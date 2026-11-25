@@ -635,6 +635,7 @@ theorem written_le_sentNew_of_endpoint {Secret M : Type}
     | wire w =>
       simp [Entry.event?] at hpr_en; subst hpr_en
       exact False.elim (hShape _ hen)
+    | user _ uc => cases uc <;> simp [Entry.event?] at hpr_en
     | _ => simp [Entry.event?] at hpr_en
   | _ => simp [Event.tx?] at heq
 
@@ -845,6 +846,116 @@ private theorem sentBefore_snoc_other (a : Agreed) (p : List Event) (e : Event)
   | received r => exact False.elim (hnr r rfl)
   | _ => rfl
 
+private theorem removeAnsweredRst_subset (s : Segment) :
+    ∀ o o', TcpProtoSpec.removeAnsweredRst s o = some o' → ∀ q ∈ o', q ∈ o := by
+  intro o
+  induction o with
+  | nil => intro _ h; cases h
+  | cons r rest ih =>
+    intro o' h q hq
+    cases r with
+    | rst orig =>
+      unfold TcpProtoSpec.removeAnsweredRst at h
+      split at h
+      · cases h; exact List.mem_cons_of_mem _ hq
+      · cases hm : TcpProtoSpec.removeAnsweredRst s rest with
+        | none => rw [hm] at h; cases h
+        | some rest' =>
+          rw [hm] at h; simp only [Option.map_some, Option.some.injEq] at h
+          subst h
+          rcases List.mem_cons.mp hq with rfl | hq'
+          · exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _ (ih rest' hm q hq')
+    | ack _ | ackData | synAck =>
+      unfold TcpProtoSpec.removeAnsweredRst at h
+      cases hm : TcpProtoSpec.removeAnsweredRst s rest with
+      | none => rw [hm] at h; cases h
+      | some rest' =>
+        rw [hm] at h; simp only [Option.map_some, Option.some.injEq] at h
+        subst h
+        rcases List.mem_cons.mp hq with rfl | hq'
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (ih rest' hm q hq')
+
+private theorem removeAnsweredRst_isSome_of_any (s : Segment) :
+    ∀ l, l.any (fun q => match q with | .rst orig => decide (RstFormOk orig s) | _ => false) = true →
+      ∃ l', TcpProtoSpec.removeAnsweredRst s l = some l' := by
+  intro l
+  induction l with
+  | nil => intro h; cases h
+  | cons r rest ih =>
+    intro h
+    cases r with
+    | rst orig =>
+      unfold TcpProtoSpec.removeAnsweredRst
+      by_cases hrf : RstFormOk orig s
+      · simp [hrf]
+      · simp only [hrf, ↓reduceIte]
+        simp only [List.any_cons, decide_eq_false hrf, Bool.false_or] at h
+        obtain ⟨l', hl'⟩ := ih h
+        exact ⟨.rst orig :: l', by rw [hl']; rfl⟩
+    | ack _ | ackData | synAck =>
+      simp only [List.any_cons, Bool.false_or] at h
+      obtain ⟨l', hl'⟩ := ih h
+      exact ⟨_, by unfold TcpProtoSpec.removeAnsweredRst; rw [hl']; rfl⟩
+
+private theorem removeAnsweredRst_rsts_synAck (s : Segment) :
+    ∀ rsts rest,
+      (∀ q ∈ rsts, ∃ o, q = .rst o) →
+      (rsts ++ .synAck :: rest).any
+        (fun q => match q with | .rst orig => decide (RstFormOk orig s) | _ => false) = true →
+      ∃ rsts' rest',
+        TcpProtoSpec.removeAnsweredRst s (rsts ++ .synAck :: rest) = some (rsts' ++ .synAck :: rest') ∧
+        (∀ q ∈ rsts', ∃ o, q = .rst o) := by
+  intro rsts
+  induction rsts with
+  | nil =>
+    intro rest _ hany
+    simp only [List.nil_append, List.any_cons, Bool.false_or] at hany ⊢
+    obtain ⟨rest', hrest'⟩ := removeAnsweredRst_isSome_of_any s rest hany
+    exact ⟨[], rest', by unfold TcpProtoSpec.removeAnsweredRst; rw [hrest']; rfl, fun _ h => by cases h⟩
+  | cons r rsts ih =>
+    intro rest hrsts hany
+    obtain ⟨orig, rfl⟩ := hrsts r List.mem_cons_self
+    have hrsts' : ∀ q ∈ rsts, ∃ o, q = .rst o := fun q hq => hrsts q (List.mem_cons_of_mem _ hq)
+    simp only [List.cons_append] at hany ⊢
+    unfold TcpProtoSpec.removeAnsweredRst
+    by_cases hrf : RstFormOk orig s
+    · simp only [hrf, ↓reduceIte]
+      exact ⟨rsts, rest, rfl, hrsts'⟩
+    · simp only [hrf, ↓reduceIte]
+      simp only [List.any_cons, decide_eq_false hrf, Bool.false_or] at hany
+      obtain ⟨rsts1, rest1, hrm1, hrsts1⟩ := ih rest hrsts' hany
+      refine ⟨.rst orig :: rsts1, rest1, by rw [hrm1]; rfl, ?_⟩
+      intro q hq
+      rcases List.mem_cons.mp hq with rfl | hq'
+      · exact ⟨orig, rfl⟩
+      · exact hrsts1 q hq'
+
+private theorem owedStep_sent_all_rst {a : Agreed} {p : List Event} {tx : Tx} {o : List Reply}
+    (hall : ∀ q ∈ o, ∃ orig, q = .rst orig) :
+    ∀ q ∈ TcpProtoSpec.owedStep a o (p, .sent tx), ∃ orig, q = .rst orig := by
+  unfold TcpProtoSpec.owedStep
+  dsimp only
+  have htail : ∀ q ∈ (match o with
+      | [] => []
+      | r :: rest => if r.isAck then rest.filter (fun (x : Reply) => !x.isAck) else rest), ∃ orig, q = .rst orig := by
+    cases o with
+    | nil => intro q hq; cases hq
+    | cons r rest =>
+      intro q hq
+      dsimp only at hq
+      have hq_rest : q ∈ rest := by
+        split at hq
+        · exact (List.mem_filter.mp hq).1
+        · exact hq
+      exact hall q (List.mem_cons_of_mem _ hq_rest)
+  split
+  · cases hrm : TcpProtoSpec.removeAnsweredRst tx.seg o with
+    | some o' => exact fun q hq => hall q (removeAnsweredRst_subset tx.seg o o' hrm q hq)
+    | none => exact htail
+  · exact htail
+
 private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {a : Agreed} {p : List Event}
@@ -852,14 +963,17 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
     (hne : ended p = false) :
     ∀ n < p.length,
       (sndState a (p.take n)).iss = none →
-      ((peerSyn (p.take n)).isNone = true ∧ owedReplies a (p.take n) = []) ∨
-      ((peerSyn (p.take n)).isSome = true ∧ ∃ rest, owedReplies a (p.take n) = .synAck :: rest) := by
+      ((peerSyn (p.take n)).isNone = true ∧
+        ∀ q ∈ owedReplies a (p.take n), ∃ o, q = .rst o) ∨
+      ((peerSyn (p.take n)).isSome = true ∧
+        ∃ rsts rest, owedReplies a (p.take n) = rsts ++ .synAck :: rest ∧
+          ∀ q ∈ rsts, ∃ o, q = .rst o) := by
   have hEvs := hvu.2.2.2.2.2.2.2.2.2.2
   intro n
   induction n with
   | zero =>
     intro _ _
-    exact Or.inl ⟨by simp [peerSyn, rxs], by simp [owedReplies, withPrefix, withPrefixAux]⟩
+    exact Or.inl ⟨by simp [peerSyn, rxs], fun _ h => by simp [owedReplies, withPrefix, withPrefixAux] at h⟩
   | succ n ih =>
     intro hnlt hiss_succ
     have hlt_n : n < p.length := by omega
@@ -925,13 +1039,9 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
       have hnot_clear : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = false := by
         simp [hact_ne_end.1, hact_ne_end.2.1, hact_ne_end.2.2]
       have hnot_rc_b : (r.d.action == .rstClose) = false := beq_eq_false_iff_ne.mpr hact_ne_rstc
-      rcases hih with ⟨hps_none, how_nil⟩ | ⟨hps_some, rest, how_cons⟩
+      rcases hih with ⟨hps_none, how_rst⟩ | ⟨hps_some, rsts, rest, how_cons, hrsts⟩
       · have hps0 : peerSyn (p.take n) = none := Option.isNone_iff_eq_none.mp hps_none
         have hno_syns_n : ourSyns (p.take n) = [] := by
-          -- If any non-RST SYN were sent, `iss` would be `some`; wait: could an RST have `syn = true`?
-          -- In `SendRules`: `f.rst = true` requires `ReplyOk (.rst o)` (with `syn = false`) or `abortMayRst` (`syn = false`).
-          -- Here even simpler: `how_nil : owedReplies = []`, and `phase` on `p.take n`:
-          -- Actually prove `∀ m ≤ n, (sndState a (p.take m)).iss = none → ourSyns (p.take m) = []` directly!
           have hns_aux : ∀ m ≤ n, (sndState a (p.take m)).iss = none → ourSyns (p.take m) = [] := by
             intro m
             induction m with
@@ -967,7 +1077,7 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
                         | nil => rw [howm] at hrul; have := (hrul hr).2.2.2; unfold Segment.isSyn at hsyn; rw [this] at hsyn; cases hsyn
                         | cons rm0 _ =>
                           rw [howm] at hrul
-                          rcases hrul with hrep | ⟨_, _, _, _, hnsy⟩
+                          rcases hrul with hrep | ⟨_, hany⟩ | ⟨_, _, _, _, hnsy⟩
                           · cases rm0 with
                             | ack _ => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
                             | ackData => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
@@ -975,6 +1085,12 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
                             | rst o =>
                               unfold TcpProtoSpec.ReplyOk RstFormOk at hrep
                               have hnsy := hrep.2.2.2.2.1; unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
+                          · obtain ⟨q, _, hq⟩ := List.any_eq_true.mp hany
+                            cases q with
+                            | rst orig =>
+                              have hro : RstFormOk orig txm.seg := of_decide_eq_true hq
+                              have hnsy := hro.2.2.2.2.1; unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
+                            | ack _ | ackData | synAck => cases hq
                           · unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
                     have hka : keepAliveForm (sndState a (p.take m)) txm.seg = false := by
                       unfold keepAliveForm; unfold Segment.isSyn at hsyn; simp [hsyn]
@@ -996,35 +1112,75 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
         have hph_start : phase a (p.take n) = .start := by
           unfold phase established; simp [hps0, hno_syns_n]
         have hrecv := hevOk.2.2.2.2.2.2
-        by_cases hdis : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
-        · have hact_drop : r.d.action = .dropSilent := by
-            have := hrecv.2.2.2.2.2.2.2.1; rw [hdis] at this; exact this
-          left
+        have hps0_f : (rxs (p.take n)).find? (fun x => x.seg.isSyn && x.d.action == .process) = none := hps0
+        have hdrop_case : r.d.action = .dropSilent →
+            ((peerSyn (p.take n ++ [.received r])).isNone = true ∧
+              ∀ q ∈ owedReplies a (p.take n ++ [.received r]), ∃ o, q = .rst o) := by
+          intro hact_drop
           refine ⟨?_, ?_⟩
           · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
               simp [rxs, List.filterMap_append, Event.rx?]]
-            rw [List.find?_append]; simp [show (rxs (p.take n)).find? _ = none from hps0, hact_drop]
+            rw [List.find?_append, hps0_f]; simp [hact_drop]
           · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-            have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = [] := how_nil
-            rw [h1]; unfold TcpProtoSpec.owedStep demandedReply; simp [hact_drop]
+            have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
+            rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
+            simp only [hact_drop, beq_self_eq_true, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+            exact how_rst
+        by_cases hdis : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
+        · have hact_drop : r.d.action = .dropSilent := by
+            have := hrecv.2.2.2.2.2.2.2.1; rw [hdis] at this; exact this
+          exact Or.inl (hdrop_case hact_drop)
         · have hdis_f : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = false := by
             cases h0 : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) <;> simp_all
           have hact := hrecv.2.2.2.2.2.2.2.1
           rw [hdis_f] at hact; simp only [Bool.false_eq_true, ↓reduceIte] at hact
           unfold ActionOk at hact; rw [hph_start] at hact
           simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hact
-          have hsyn_r : r.seg.isSyn = true := by
-            unfold Segment.isInitialSyn at hact; unfold Segment.isSyn
-            exact (Bool.and_eq_true _ _ |>.mp hact.1).1
-          have hproc_r : r.d.action = .process := hact.2.2
-          right
-          refine ⟨?_, [], ?_⟩
-          · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
-              simp [rxs, List.filterMap_append, Event.rx?]]
-            rw [List.find?_append]; simp [show (rxs (p.take n)).find? _ = none from hps0, hsyn_r, hproc_r]
-          · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-            have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = [] := how_nil
-            rw [h1]; unfold TcpProtoSpec.owedStep demandedReply; simp [hproc_r, hph_start]
+          cases hack : r.seg.header.flags.ack with
+          | true =>
+            simp only [hack, ↓reduceIte] at hact
+            cases hrst : r.seg.header.flags.rst with
+            | true =>
+              simp only [hrst, ↓reduceIte] at hact
+              exact Or.inl (hdrop_case hact)
+            | false =>
+              simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hact
+              left
+              refine ⟨?_, ?_⟩
+              · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
+                  simp [rxs, List.filterMap_append, Event.rx?]]
+                rw [List.find?_append, hps0_f]; simp [hact]
+              · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+                have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
+                rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
+                simp only [hact, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+                intro q hq
+                rcases List.mem_append.mp hq with hq1 | hq2
+                · exact how_rst q hq1
+                · simp only [List.mem_singleton] at hq2; exact ⟨r.seg, hq2⟩
+          | false =>
+            simp only [hack, Bool.false_eq_true, ↓reduceIte] at hact
+            cases hrst : r.seg.header.flags.rst with
+            | true =>
+              simp only [hrst, ↓reduceIte] at hact
+              exact Or.inl (hdrop_case hact)
+            | false =>
+              simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hact
+              cases hsyn_r : r.seg.header.flags.syn with
+              | true =>
+                simp only [hsyn_r, ↓reduceIte] at hact
+                right
+                refine ⟨?_, owedReplies a (p.take n), [], ?_, how_rst⟩
+                · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
+                    simp [rxs, List.filterMap_append, Event.rx?]]
+                  rw [List.find?_append, hps0_f]; simp [Segment.isSyn, hsyn_r, hact]
+                · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+                  have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
+                  rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
+                  simp [hact, hph_start]
+              | false =>
+                simp only [hsyn_r, Bool.false_eq_true, ↓reduceIte] at hact
+                exact Or.inl (hdrop_case hact)
       · right
         have hps_s' : (peerSyn (p.take n ++ [.received r])).isSome = true := by
           obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp hps_some
@@ -1034,41 +1190,77 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
           rw [List.find?_append, hps]; rfl
         refine ⟨hps_s', ?_⟩
         unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = .synAck :: rest := how_cons
+        have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = rsts ++ .synAck :: rest := how_cons
         rw [h1]; unfold TcpProtoSpec.owedStep
         simp only [hnot_clear, Bool.false_eq_true, ↓reduceIte]
         cases demandedReply a (p.take n) r with
-        | none => exact ⟨rest, rfl⟩
-        | some dr => simp only [hnot_rc_b, Bool.false_eq_true, ↓reduceIte]; exact ⟨rest ++ [dr], rfl⟩
+        | none => exact ⟨rsts, rest, rfl, hrsts⟩
+        | some dr =>
+          simp only [hnot_rc_b, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨rsts, rest ++ [dr], by simp [List.append_assoc], hrsts⟩
     | sent tx =>
-      rcases hih with ⟨hps_none, how_nil⟩ | ⟨hps_some, rest, how_cons⟩
+      rcases hih with ⟨hps_none, how_rst⟩ | ⟨hps_some, rsts, rest, how_cons, hrsts⟩
       · left
         have hps' : (peerSyn (p.take n ++ [.sent tx])).isNone = true := by
           unfold peerSyn at hps_none ⊢
           simpa [rxs, List.filterMap_append, Event.rx?] using hps_none
         refine ⟨hps', ?_⟩
         unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        have h1 : (withPrefix (p.take n)).foldl (owedStep a) [] = [] := how_nil
-        rw [h1]; rfl
-      · exfalso
-        have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
-        rw [how_cons] at hrul
-        rcases hrul with hrep | ⟨hrst, _, _, _, _⟩
-        · unfold TcpProtoSpec.ReplyOk at hrep
-          have hsyn_t : tx.seg.isSyn = true := hrep.1
-          have hrf : tx.seg.header.flags.rst = false := hrep.2.2.1
-          have hka : keepAliveForm (sndState a (p.take n)) tx.seg = false := by
-            unfold keepAliveForm; simp [hrep.1]
-          rw [htk] at hiss_succ
-          unfold sndState at hiss_succ
-          rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hiss_succ
-          have h1 : (withPrefix (p.take n)).foldl (sndStep a) SndState.init = sndState a (p.take n) := rfl
-          rw [h1] at hiss_succ; unfold sndStep at hiss_succ
-          simp [hrf, hka, hiss_n, hsyn_t] at hiss_succ
-        · have hpab_t : pendingAbort a (p.take (n + 1)) = true := by
+        have h1 : (withPrefix (p.take n)).foldl (owedStep a) [] = owedReplies a (p.take n) := rfl
+        rw [h1]
+        exact owedStep_sent_all_rst how_rst
+      · have hps_s' : (peerSyn (p.take n ++ [.sent tx])).isSome = true := by
+          unfold peerSyn at hps_some ⊢
+          simpa [rxs, List.filterMap_append, Event.rx?] using hps_some
+        have hrf_or : tx.seg.header.flags.rst = true := by
+          have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
+          rw [how_cons] at hrul
+          cases rsts with
+          | nil =>
+            simp only [List.nil_append] at hrul
+            rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
+            · exfalso
+              unfold TcpProtoSpec.ReplyOk at hrep
+              have hsyn_t : tx.seg.isSyn = true := hrep.1
+              have hrf : tx.seg.header.flags.rst = false := hrep.2.2.1
+              have hka : keepAliveForm (sndState a (p.take n)) tx.seg = false := by
+                unfold keepAliveForm; simp [hrep.1]
+              rw [htk] at hiss_succ
+              unfold sndState at hiss_succ
+              rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hiss_succ
+              have h1 : (withPrefix (p.take n)).foldl (sndStep a) SndState.init = sndState a (p.take n) := rfl
+              rw [h1] at hiss_succ; unfold sndStep at hiss_succ
+              simp [hrf, hka, hiss_n, hsyn_t] at hiss_succ
+            · exact hrst
+            · exact hrst
+          | cons q0 rsts' =>
+            obtain ⟨o0, rfl⟩ := hrsts q0 List.mem_cons_self
+            simp only [List.cons_append] at hrul
+            rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
+            · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; exact hrep.2.2.2.1
+            · exact hrst
+            · exact hrst
+        have hany : (rsts ++ .synAck :: rest).any
+            (fun q => match q with | .rst orig => decide (RstFormOk orig tx.seg) | _ => false) = true := by
+          by_contra hnf
+          have hbf : ((rsts ++ .synAck :: rest).any
+              (fun q => match q with | .rst orig => decide (RstFormOk orig tx.seg) | _ => false)) = false := by
+            cases h0 : (rsts ++ .synAck :: rest).any
+              (fun q => match q with | .rst orig => decide (RstFormOk orig tx.seg) | _ => false) <;> simp_all
+          have hpab_t : pendingAbort a (p.take (n + 1)) = true := by
             rw [htk]; unfold pendingAbort
-            simp [List.getLast?_append_of_ne_nil, hrst, how_cons]
+            rw [List.getLast?_concat, List.dropLast_concat]
+            dsimp only
+            rw [hrf_or, how_cons]
+            simp only [Bool.true_and, Bool.not_eq_true']
+            exact hbf
           rw [hno_pab_succ] at hpab_t; cases hpab_t
+        obtain ⟨rsts', rest', hrm, hrsts'⟩ := removeAnsweredRst_rsts_synAck tx.seg rsts rest hrsts hany
+        right
+        refine ⟨hps_s', rsts', rest', ?_, hrsts'⟩
+        unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = rsts ++ .synAck :: rest := how_cons
+        rw [h1]; unfold TcpProtoSpec.owedStep; simp [hrf_or, hrm]
     | closed t c =>
       exfalso
       have hend_t : ended (p.take (n + 1)) = true := by
@@ -1096,6 +1288,12 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
       have hps_eq : peerSyn (p.take n ++ [.pathProbeRequested t v u]) = peerSyn (p.take n) := by
         unfold peerSyn; simp [rxs, List.filterMap_append, Event.rx?]
       have how_eq : owedReplies a (p.take n ++ [.pathProbeRequested t v u]) = owedReplies a (p.take n) := by
+        unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]; rfl
+      rw [hps_eq, how_eq]; exact hih
+    | closeRequested t =>
+      have hps_eq : peerSyn (p.take n ++ [.closeRequested t]) = peerSyn (p.take n) := by
+        unfold peerSyn; simp [rxs, List.filterMap_append, Event.rx?]
+      have how_eq : owedReplies a (p.take n ++ [.closeRequested t]) = owedReplies a (p.take n) := by
         unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]; rfl
       rw [hps_eq, how_eq]; exact hih
 
@@ -1303,6 +1501,21 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
         have hsb' : ∀ y, sentBefore a (proj (tr.take n) ++ [w]) y = false := fun y =>
           (sentBefore_snoc_other a (proj (tr.take n)) w hw_nsent hw_nrecv y).trans (ih_sb y)
         rw [hsnd_eq]; exact ⟨ih_nxt, hsb'⟩
+      | user t uc =>
+        cases uc with
+        | close =>
+          have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) ++ [.closeRequested t] := by
+            simpa [Entry.event?] using hproj_tk
+          rw [hproj1]
+          have hsnd_eq : sndState a (proj (tr.take n) ++ [.closeRequested t]) = sndState a (proj (tr.take n)) := by
+            rw [sndState_snoc_eq]; rfl
+          have hsb' : ∀ y, sentBefore a (proj (tr.take n) ++ [.closeRequested t]) y = false := fun y =>
+            (sentBefore_snoc_other a (proj (tr.take n)) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h) y).trans (ih_sb y)
+          rw [hsnd_eq]; exact ⟨ih_nxt, hsb'⟩
+        | _ =>
+          have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) := by
+            simpa [Entry.event?] using hproj_tk
+          rw [hproj1]; exact ⟨ih_nxt, ih_sb⟩
       | _ =>
         have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) := by
           simpa [Entry.event?] using hproj_tk
@@ -1333,6 +1546,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
           obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hen
           exact ⟨k, tx1, m1, hk, hpr.1, hpr.2⟩
         | wire w => simp [Entry.event?] at hpr_en; subst hpr_en; exact False.elim (hShape _ hen)
+        | user _ uc => cases uc <;> simp [Entry.event?] at hpr_en
         | _ => simp [Entry.event?] at hpr_en
       | _ => simp [Event.tx?] at heq
     classical
@@ -1363,6 +1577,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
         | wire w =>
           simp [Entry.event?] at hpr2; subst hpr2
           exact False.elim (hShape _ (List.mem_of_getElem? hj))
+        | user _ uc => cases uc <;> simp [Entry.event?] at hpr2
         | _ => simp [Entry.event?] at hpr2
       | _ => simp [Event.tx?] at heq2
     have hfs_eq : finSeqOf tx1.seg = fs := by
@@ -1447,13 +1662,24 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
       have hdisj := owedReplies_head_synAck_of_iss_none hValid hne (proj (tr.take k)).length hk_p_lt
         (by rw [htk_p]; exact hiss_k)
       rw [htk_p] at hdisj
-      rcases hdisj with ⟨hpn, _⟩ | ⟨_, rest, how_cons⟩
+      rcases hdisj with ⟨hpn, _⟩ | ⟨_, rsts, rest, how_cons, hrsts⟩
       · rw [Option.isNone_iff_eq_none.mp hpn] at hps_some; cases hps_some
       · have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
         rw [how_cons] at hrul
-        rcases hrul with hrep | ⟨hrst, _, _, _, _⟩
-        · unfold TcpProtoSpec.ReplyOk at hrep; rw [hsyn_f] at hrep; cases hrep.1
-        · rw [hr1] at hrst; cases hrst
+        cases rsts with
+        | nil =>
+          simp only [List.nil_append] at hrul
+          rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
+          · unfold TcpProtoSpec.ReplyOk at hrep; rw [hsyn_f] at hrep; cases hrep.1
+          · rw [hr1] at hrst; cases hrst
+          · rw [hr1] at hrst; cases hrst
+        | cons q0 rsts' =>
+          obtain ⟨o0, rfl⟩ := hrsts q0 List.mem_cons_self
+          simp only [List.cons_append] at hrul
+          rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
+          · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hr1] at hrep; cases hrep.2.2.2.1
+          · rw [hr1] at hrst; cases hrst
+          · rw [hr1] at hrst; cases hrst
     | some i0 =>
       have hi0_eq : i0 = iss0 := by
         have hsp : proj tr = proj (tr.take k) ++ proj (tr.drop k) := by
@@ -1513,7 +1739,7 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
   have hrmi := hact.2.2.2
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hmax_diff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin_wf, _⟩ :=
+  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hmax_diff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin_wf, _⟩ :=
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
   have hstate := hrmi.state_sync h4t
   rw [htw] at hstate
@@ -1594,9 +1820,9 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
   have hidle_ex := hNb.idle_deadlines_exact i row hslot
   have hka_far : row.keep_alive_at = seq.FAR := by
     cases hid : row.idle with
-    | Off => exact (hidle_ex.2.1 hid).1
+    | Off => exact (hidle_ex.2.2.1 hid).1
     | On =>
-      have h1 := (hidle_ex.2.2 hid).1
+      have h1 := (hidle_ex.2.2.2 hid).1
       have hkd : keepAliveDeadline row = seq.FAR.val := by
         unfold keepAliveDeadline; simp [htw]
       exact UScalar.eq_of_val_eq (h1.trans hkd)
@@ -1607,7 +1833,7 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
     have hb := row.user_timeout_at.hBounds; change row.user_timeout_at.val < 2 ^ 64 at hb
     omega
   have hrecv_fin : row.recv.fin = true := by
-    obtain ⟨rs, _, _, _, _, hpf_eq⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
+    obtain ⟨rs, _, _, _, _, hpf_eq, _⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
     unfold timeWait at htw_proto
     have hpf_some : (peerFinSeq inc.agreed inc.proto).isSome = true :=
       (Bool.and_eq_true _ _ |>.mp htw_proto).2
@@ -1722,6 +1948,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.state = conn.State.TimeWait)
     (hnot_tw : isTimeWaitDue c now1 = false)
     (hnot_idle : ¬ (c.timers.idle.val < seq.FAR.val ∧ c.timers.idle.val ≤ now1.val))
+    (hidle_ut : c.timers.idle = c.user_timeout_at)
     (huna_max : c.send.una = c.send.max)
     (hka_far : c.keep_alive_at = seq.FAR) :
     ∃ c1, output.Conn.tick iR iM eR eM { c with now := now1 } now1 = ok c1 ∧
@@ -1739,11 +1966,13 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
   simp only [htw_f, seq_reached_eq, bind_ok]
   by_cases hwake : c.timers.wake.val < seq.FAR.val ∧ c.timers.wake.val ≤ now1.val
   · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
+    have hnot_ut : ¬ (c.user_timeout_at.val < seq.FAR.val ∧ c.user_timeout_at.val ≤ now1.val) := by
+      rwa [← hidle_ut]
     have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
         ok (false, { c with owes := true, now := now1 }) := by
       unfold alive.Conn.idle_due
-      rw [seq_reached_eq]
-      simp only [hnot_idle, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+      cases hpa : c.probe_answered <;>
+        simp [htw, seq.sub0, seq_reached_eq, hnot_idle, hnot_ut, hka_far]
     rw [hidle_due, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq, bind_ok]
     have hnot_gt : ¬ (c.send.max > c.send.una) := by
@@ -1861,9 +2090,11 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val))
+    (hidle_ut : row.timers.idle = row.user_timeout_at)
     (huna_max : row.send.una = row.send.max)
     (hka_far : row.keep_alive_at = seq.FAR)
-    (hrep_sound : row.reports.pending = true → s.reports_owed = true) :
+    (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
     ∃ row1 rows1,
       Tcp.tick_row_for_take mem s at_ now1 = ok (false, { s with rows := rows1 }) ∧
       TwPreserved row row1 now1 ∧
@@ -1919,7 +2150,7 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now1 htw hnot_tw hnot_idle huna_max hka_far
+        row now1 htw hnot_tw hnot_idle hidle_ut huna_max hka_far
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -1937,18 +2168,31 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; exact congrArg ok (UScalar.eq_of_val_eq (by omega))
   simp only [uncurry_apply_pair, hi_res, bind_ok]
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [htp1.reports]
+  have hadv_eq : row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by rw [htp1.retrans]
   rw [seq_reached_eq, bind_ok] at hrun1 ⊢
   by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte] at hrun1 ⊢
     rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok]
-    cases hpend : row1.reports.pending with
-    | false => simp [hpend]
-    | true => have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend); simp [hpend, hs_owed]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    · simp [hpend, hadv]
+    · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_adv]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      simp [hpend, hadv, hs_owed]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_owed, hs_adv]
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at hrun1 ⊢
     rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok]
-    cases hpend : row1.reports.pending with
-    | false => simp [hpend]
-    | true => have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend); simp [hpend, hs_owed]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    · simp [hpend, hadv]
+    · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_adv]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      simp [hpend, hadv, hs_owed]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_owed, hs_adv]
 
 #print axioms TcpLayerTopCloseArriveCommon.decode_ok_spec_facts
 #print axioms TcpLayerTopCloseArriveCommon.below_transport_exact
