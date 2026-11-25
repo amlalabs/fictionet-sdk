@@ -13,6 +13,9 @@ Reusable building blocks for `retransmit_timeout_rel_step` (`TickRtoRel`) and
 3. `sndState_snoc_nonTxRx`, `phase_snoc_nonTxRx`, `listenCarried_snoc_nonUser_nonStart`.
 4. `ev_time_le_of_recReads`, `incReopens_extendLast`, `hostReads_snoc_timer_entry`, and
    `hostReads_snoc_reincarnate` (`.listen` and `.resumed`).
+5. The v2.2 listener rules: `hostPrefixAt_snoc_self`, `awaitsOverlap_comm`,
+   `nextStart_toListenTimeout`, and `listening_resumed_nil` (a TIME-WAIT restore listens on nothing).
+   The blocked case (no return to LISTEN) is `TcpLayerTopTimersTickListen`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -833,8 +836,207 @@ theorem pairsLinked_append_reincarnate (c c' c_new : Inc Msg) (hp : c'.pair = c.
     simp only [List.cons_append, PairsLinked] at h ⊢
     exact ⟨h.1, pairsLinked_append_reincarnate c c' c_new hp hs ho hp_new (a2 :: l) h.2⟩
 
+/-! ## 5. The listener rules of the host (`HostRules` listener uniqueness and `ToListenOk`) -/
+
+/-- The host prefix before the `(n+1)`-th event of record `nm`, when that event is the last of
+the log, is the log before it. -/
+theorem hostPrefixAt_snoc_self (nm : Nat) (x : Tagged Msg) :
+    ∀ L : List (HostEv Msg),
+      hostPrefixAt nm (L ++ [HostEv.conn nm x]) ((subLog nm L).length + 1) = L
+  | [] => by simp [hostPrefixAt, subLog]
+  | e :: rest => by
+    have ih := hostPrefixAt_snoc_self nm x rest
+    cases e with
+    | conn n y =>
+      by_cases hn : n = nm
+      · subst hn
+        have h1 : ¬ (subLog n rest).length + 1 + 1 ≤ 1 := by omega
+        simp only [List.cons_append, hostPrefixAt, subLog, ↓reduceIte, List.length_cons, h1,
+          Nat.add_sub_cancel, ih]
+      · simp only [List.cons_append, hostPrefixAt, subLog, hn, ↓reduceIte, ih]
+    | _ => simp only [List.cons_append, hostPrefixAt, subLog, ih]
+
+theorem beq_comm_lawful {α : Type} [BEq α] [LawfulBEq α] (a b : α) : (a == b) = (b == a) := by
+  cases h : a == b <;> cases h' : b == a <;> simp_all
+
+theorem awaitsOverlap_comm (a b : Lookup.Awaits AddressesRoutes.Address) :
+    awaitsOverlap a b = awaitsOverlap b a := by
+  unfold awaitsOverlap
+  rw [beq_comm_lawful a.port b.port]
+  rcases a.address with _ | u <;> rcases b.address with _ | v
+  all_goals first | rfl | (dsimp only; rw [beq_comm_lawful u v])
+
+/-- A record listens only on what its latest passive OPEN awaits. -/
+theorem stateOf_listening_eq {cs : List (Inc Msg)} {k : Nat}
+    {aw : Option (Lookup.Awaits AddressesRoutes.Address)} {w : Lookup.Awaits AddressesRoutes.Address}
+    (h : w ∈ (stateOf cs k aw).listening) : aw = some w := by
+  unfold stateOf at h
+  rcases hc : current cs k with _ | ⟨d, l⟩
+  · rw [hc] at h; simp at h
+  · rw [hc] at h
+    dsimp only at h
+    split_ifs at h <;> (cases aw <;> simp_all)
+
+theorem mem_names_of_subLog_ne_nil {n : Nat} :
+    ∀ (L : List (HostEv Msg)), subLog n L ≠ [] → n ∈ names L
+  | [], h => by simp [subLog] at h
+  | e :: rest, h => by
+    cases e with
+    | conn m z =>
+      by_cases hm : m = n
+      · subst hm; simp [names]
+      · simp only [subLog, hm, ↓reduceIte] at h
+        simp only [names]
+        exact List.mem_cons_of_mem _ (mem_names_of_subLog_ne_nil rest h)
+    | _ =>
+      simp only [subLog] at h
+      simp only [names]
+      exact mem_names_of_subLog_ne_nil rest h
+
+/-- A record that listens after `L` is named in `L`. -/
+theorem mem_names_of_listening {cs : Nat → List (Inc Msg)} {L : List (HostEv Msg)} {n : Nat}
+    {w : Lookup.Awaits AddressesRoutes.Address} (h : w ∈ (recordAt cs L n).listening) : n ∈ names L := by
+  unfold recordAt at h
+  have haw : awaitsAt n L = some w := stateOf_listening_eq h
+  apply mem_names_of_subLog_ne_nil
+  intro h0
+  unfold awaitsAt at haw
+  rw [h0] at haw
+  simp at haw
+
+/-- Where the log after a `toListenTimeout` ending starts (`nextStart`). -/
+theorem nextStart_toListenTimeout (c : Inc Msg) (t : Nat) (before : Option (Conn Msg)) :
+    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn before =
+      if c.start = .reopened then
+        .resumed (match before with | some b => b.start.isReopened | none => false)
+      else .listen := by
+  have hp : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn.proto =
+      c.toConn.proto ++ [.closed t .toListenTimeout] :=
+    TcpLayerTopRecoverable.proto_extendLast_eq c _
+  unfold nextStart
+  rw [hp, List.getLast?_concat]
+  by_cases h0 : c.start = .reopened
+  · simp [h0, extendLast]
+    cases before <;> rfl
+  · simp [h0, extendLast]
+
+theorem nextStart_toListenTimeout_reopened {c : Inc Msg} {t : Nat} {before : Option (Conn Msg)}
+    (h : c.start = .reopened) :
+    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn before =
+      .resumed (match before with | some b => b.start.isReopened | none => false) := by
+  rw [nextStart_toListenTimeout]; simp [h]
+
+theorem nextStart_toListenTimeout_listen {c : Inc Msg} {t : Nat} {before : Option (Conn Msg)}
+    (h : c.start ≠ .reopened) :
+    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn before = .listen := by
+  rw [nextStart_toListenTimeout]; simp [h]
+
+/-- RFC 9293 section 3.10.7.4: a segment that reopens the connection arrives past `Phase.start`. -/
+theorem phase_ne_start_of_reopen {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
+    (h : ActionOk cfg a p x) (hre : x.d.action = .reopen) : phase a p ≠ .start := by
+  intro hph
+  unfold ActionOk at h
+  simp only [hph, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+  split_ifs at h <;> (rw [hre] at h; cases h)
+
+theorem linked_last_pair (b c : Conn Msg) :
+    ∀ (before : Option (Conn Msg)) (xs : List (Conn Msg)),
+      Linked before (xs ++ [b, c]) → ∃ bf, Follows bf b c
+  | before, [], h => by
+    simp only [List.nil_append, Linked] at h
+    exact ⟨before, h.1⟩
+  | _, a :: xs, h => by
+    cases xs with
+    | nil =>
+      simp only [List.cons_append, List.nil_append, Linked] at h
+      exact ⟨some a, h.2.1⟩
+    | cons a2 xs' =>
+      simp only [List.cons_append, Linked] at h
+      exact linked_last_pair b c (some a) (a2 :: xs') h.2
+
+theorem incReopens_last_pair {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} (b c : Inc Msg) :
+    ∀ (xs : List (Inc Msg)), IncReopens cfgOf secret tolPpm (xs ++ [b, c]) →
+      c.start = .reopened → ∀ net, network b.pair = some net →
+        ReopenOkUntimed cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
+          (proj (entries (resumedOwn (([] : List (Inc Msg)).map Inc.toConn))))
+  | [], h => by
+    simp only [List.nil_append, IncReopens] at h
+    exact h.1
+  | [a], h => by
+    simp only [List.cons_append, List.nil_append, IncReopens] at h
+    exact h.2.1
+  | a :: a2 :: xs, h => by
+    simp only [List.cons_append, IncReopens] at h
+    exact incReopens_last_pair b c (a2 :: xs) h.2
+
+/-- After a TIME-WAIT restore the record listens on nothing: the resumed log carries the
+TIME-WAIT log before the reopening SYN, which is past `Phase.start`. -/
+theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig}
+    {pre : List (Inc Msg)} {c c_new : Inc Msg} {t : Nat} {r : Bool}
+    (hlk : Linked none ((pre ++ [c]).map Inc.toConn))
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
+    (hok : ∀ d ∈ pre ++ [c], d.Ok cfgOf secret tolPpm cfg)
+    (hfol : Follows (pre.getLast?.map Inc.toConn)
+      (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn c_new.toConn)
+    (hst : c_new.start = .resumed r) (aw : Option (Lookup.Awaits AddressesRoutes.Address)) :
+    (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
+      (total pre + c.own.length + 1) aw).listening = [] := by
+  have hreop : c.start = .reopened := by
+    by_contra h0
+    have h21 := hfol.2.1
+    rw [nextStart_toListenTimeout_listen h0] at h21
+    rw [show c_new.toConn.start = c_new.start from rfl, hst] at h21
+    rcases h21 with h | ⟨-, h⟩ <;> cases h
+  have hcar := hfol.2.2
+  rw [show c_new.toConn.start = c_new.start from rfl, hst] at hcar
+  obtain ⟨b, hb, hcb, hab, -⟩ := hcar
+  cases hgl : pre.getLast? with
+  | none => rw [hgl] at hb; cases hb
+  | some bI =>
+    rw [hgl] at hb
+    simp only [Option.map_some, Option.some.injEq] at hb
+    subst hb
+    obtain ⟨pre0, hpre⟩ := List.getLast?_eq_some_iff.mp hgl
+    subst hpre
+    have hlk' : Linked none (pre0.map Inc.toConn ++ [bI.toConn, c.toConn]) := by
+      simpa [List.map_append] using hlk
+    have hre' : IncReopens cfgOf secret tolPpm (pre0 ++ [bI, c]) := by
+      simpa [List.append_assoc] using hre
+    obtain ⟨bf, hfol_bc⟩ := linked_last_pair bI.toConn c.toConn none _ hlk'
+    have hbc := hfol_bc.2.2
+    rw [show c.toConn.start = c.start from rfl, hreop] at hbc
+    obtain ⟨x0, -, m0, hb_last, -⟩ := hbc
+    obtain ⟨net, hnet, -, -⟩ := hok bI (by simp)
+    have hrop := incReopens_last_pair bI c pre0 hre' hreop net hnet
+    obtain ⟨x', -, -, hx', hx'_reop, -⟩ := hrop.2.2.1
+    obtain ⟨init, hsplit⟩ := List.getLast?_eq_some_iff.mp hx'
+    have hev := hrop.1.2.2.2.2.2.2.2.2.2.2 (init, .received x')
+      (by rw [hsplit, withPrefix_snoc_local]; simp)
+    have hax := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have hno_d : (discardsSyn x'.arrival || (x'.seg.header.flags.syn && net.localGroup)) = false := by
+      cases hd : (discardsSyn x'.arrival || (x'.seg.header.flags.syn && net.localGroup)) with
+      | false => rfl
+      | true => simp only [hd, ↓reduceIte] at hax; rw [hx'_reop] at hax; cases hax
+    simp only [hno_d, Bool.false_eq_true, ↓reduceIte] at hax
+    have hph := phase_ne_start_of_reopen hax hx'_reop
+    have hpd : proj (entries bI.log.dropLast) = init := by
+      rw [proj_entries_dropLast_of_getLast_received hb_last]
+      show bI.proto.dropLast = init
+      rw [hsplit]; simp
+    have hph' : (phase bI.agreed init == .start) = false := by simp [hph]
+    unfold stateOf
+    rw [current_reincarnate_new]
+    dsimp only
+    rw [hcb, hab, hpd, hph']
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> rfl
+
 /-- `HostReads` step for `.wire (.closed t .toListenTimeout)` followed by reincarnated `c_new`
-(`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`). -/
+(`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`): `c_new` returns to
+LISTEN (`hunblocked`: no other record listens on an overlapping bound of what the record
+awaits) or restores TIME-WAIT (`.resumed`); it does not close (`hnew_fresh`). -/
 theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -848,6 +1050,9 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
     (hnot_end_new : ended c_new.proto = false)
     (hfol : Follows (pre.getLast?.map Inc.toConn)
       (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn c_new.toConn)
+    (hnew_fresh : c_new.start ≠ .fresh)
+    (hunblocked : c_new.start = .listen →
+      ∀ aw, awaitsAt nm L = some aw → ¬ otherListenerAt cs L nm aw)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
@@ -858,6 +1063,32 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩])
       (csReincarnate cs nm pre c (.entry (.wire (.closed t .toListenTimeout))) c_new) := by
+  -- `c_new` returns to LISTEN, or restores TIME-WAIT after a reopened log
+  have hstart_new : c_new.start = .listen ∨ (c.start = .reopened ∧ ∃ r, c_new.start = .resumed r) := by
+    have h21 := hfol.2.1
+    by_cases h0 : c.start = .reopened
+    · rw [nextStart_toListenTimeout_reopened h0] at h21
+      rcases h21 with h | ⟨h, -⟩
+      · exact Or.inr ⟨h0, _, h⟩
+      · cases h
+    · rw [nextStart_toListenTimeout_listen h0] at h21
+      rcases h21 with h | ⟨-, h⟩
+      · exact Or.inl h
+      · exact absurd h hnew_fresh
+  -- what the record listens on after the step: nothing another record listens on
+  have hnew_listen : ∀ w ∈ (stateOf
+      (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
+      (total pre + c.own.length + 1) (awaitsAt nm L)).listening,
+      awaitsAt nm L = some w ∧ ¬ otherListenerAt cs L nm w := by
+    intro w hw
+    have haw := stateOf_listening_eq hw
+    refine ⟨haw, ?_⟩
+    rcases hstart_new with hl | ⟨-, r, hr⟩
+    · exact hunblocked hl w haw
+    · have hR' := hR.1 nm hnm
+      rw [hcs] at hR'
+      rw [listening_resumed_nil hR'.2.1 hR'.2.2.2.1 hR'.2.2.2.2.2.2.2.2 hfol hr] at hw
+      cases hw
   let x : Tagged Msg := ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩
   set c' := extendLast c x.ev with hc'
   set cs' := csReincarnate cs nm pre c x.ev c_new with hcs'
@@ -980,8 +1211,8 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
       have hne : ¬ nm = n := fun h => hnn h.symm
       simp only [hne, ↓reduceIte, List.append_nil]
       exact hrec n hnL
-  · obtain ⟨hev, hopen, huniq, hact, htime⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · obtain ⟨hev, hopen, huniq, hact, hlistUniq, htoListen, htime⟩ := hrules
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he; rw [htakeL i (by omega), evOk_congr (hrecAt i) e]; exact hev i e he
@@ -1060,6 +1291,160 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
         simp only [HostEv.conn.injEq] at he'
         obtain ⟨-, rfl⟩ := he'
         cases hcall
+    · -- listener uniqueness
+      intro i n₁ n₂ aw₁ aw₂ hne haw₁ haw₂
+      by_cases hi : i ≤ L.length
+      · rw [htakeL i hi] at haw₁ haw₂
+        rw [hrecAt] at haw₁ haw₂
+        exact hlistUniq i n₁ n₂ aw₁ aw₂ hne haw₁ haw₂
+      · have htk : (L ++ [HostEv.conn nm x]).take i = L ++ [HostEv.conn nm x] :=
+          List.take_of_length_le (by simp; omega)
+        rw [htk] at haw₁ haw₂
+        have hsame : ∀ n, n ≠ nm → recordAt cs' (L ++ [HostEv.conn nm x]) n = recordAt cs L n := by
+          intro n hn; unfold recordAt
+          rw [hcs'ne n hn, hsub, awaitsAt_snoc n nm x L rfl]
+          have hne' : ¬ nm = n := fun h => hn h.symm; simp [hne']
+        have hnm_l : ∀ w ∈ (recordAt cs' (L ++ [HostEv.conn nm x]) nm).listening,
+            awaitsAt nm L = some w ∧ ¬ otherListenerAt cs L nm w := by
+          intro w hw; unfold recordAt at hw
+          rw [hcs'nm, hsub, awaitsAt_snoc nm nm x L rfl] at hw
+          simp only [↓reduceIte, List.length_append, List.length_singleton] at hw
+          rw [hlen] at hw; exact hnew_listen w hw
+        have hfree : ∀ n aw, n ≠ nm → aw ∈ (recordAt cs' (L ++ [HostEv.conn nm x]) n).listening →
+            ∀ w, ¬ otherListenerAt cs L nm w → awaitsOverlap aw w = false := by
+          intro n aw hn haw w hnb
+          rw [hsame n hn] at haw
+          cases hov : awaitsOverlap aw w
+          · rfl
+          · exact absurd ⟨n, mem_names_of_listening haw, hn, aw, haw, hov⟩ hnb
+        by_cases h₁ : n₁ = nm
+        · rw [h₁] at haw₁
+          rw [awaitsOverlap_comm]
+          exact hfree n₂ aw₂ (fun h => hne (h₁.trans h.symm)) haw₂ aw₁ (hnm_l aw₁ haw₁).2
+        · by_cases h₂ : n₂ = nm
+          · rw [h₂] at haw₂
+            exact hfree n₁ aw₁ h₁ haw₁ aw₂ (hnm_l aw₂ haw₂).2
+          · rw [hsame n₁ h₁] at haw₁
+            rw [hsame n₂ h₂] at haw₂
+            have hu := hlistUniq L.length n₁ n₂ aw₁ aw₂ hne
+            rw [List.take_length] at hu
+            exact hu haw₁ haw₂
+    · -- `ToListenOk`
+      intro n hn idx d hget hend hns
+      have hnL : n ∈ names L := by
+        rw [hnames, List.mem_append, List.mem_singleton] at hn
+        rcases hn with h | rfl
+        · exact h
+        · exact hnm
+      have hrec_n := hrec n hnL
+      have hrecL : ∀ n', recordAt cs' L n' = recordAt cs L n' := by
+        intro n'; have := hrecAt L.length n'; rwa [List.take_length] at this
+      have hblocked_eq : ∀ (k : Nat), 1 ≤ k → k ≤ (subLog n L).length →
+          ((∃ aw, awaitsAt n (hostPrefixAt n (L ++ [HostEv.conn nm x]) k) = some aw ∧
+            otherListenerAt cs' (hostPrefixAt n (L ++ [HostEv.conn nm x]) k) n aw) ↔
+          (∃ aw, awaitsAt n (hostPrefixAt n L k) = some aw ∧
+            otherListenerAt cs (hostPrefixAt n L k) n aw)) := by
+        intro k hk1 hkle
+        rw [hostPrefixAt_append_left n L [HostEv.conn nm x] k hk1 hkle]
+        obtain ⟨m, hm, htk⟩ := hostPrefixAt_eq_take n L k
+        rw [htk]
+        constructor
+        · rintro ⟨aw, haw, nm', hnm', hne', aw', hmem', hov⟩
+          exact ⟨aw, haw, nm', hnm', hne', aw', by rwa [← hrecAt m nm'], hov⟩
+        · rintro ⟨aw, haw, nm', hnm', hne', aw', hmem', hov⟩
+          exact ⟨aw, haw, nm', hnm', hne', aw', by rwa [hrecAt m nm'], hov⟩
+      by_cases heqn : n = nm
+      · subst heqn
+        rw [hcs'nm] at hget ⊢
+        by_cases hidx : idx < pre.length
+        · have hget_old : (cs n)[idx]? = some d := by
+            rw [hcs, List.getElem?_append_left hidx]
+            rwa [List.getElem?_append_left hidx] at hget
+          have htake_eq : (pre ++ [c', c_new]).take (idx + 1) = (cs n).take (idx + 1) := by
+            rw [hcs, List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)]
+          have hk1 : 1 ≤ ((cs n).take (idx + 1)).foldl (fun acc y => acc + y.own.length) 0 :=
+            foldl_own_length_pos_of_ended hrec_n.1 hrec_n.2.1 hget_old hend
+          have hkle : ((cs n).take (idx + 1)).foldl (fun acc y => acc + y.own.length) 0 ≤
+              (subLog n L).length := by
+            rw [foldl_own_length_eq, Nat.zero_add, hlen, hcs, List.take_append_of_le_length (by omega)]
+            have : ((pre.take (idx + 1)).map fun y => y.own).flatten.length ≤
+                (pre.map fun y => y.own).flatten.length := by
+              conv_rhs => rw [← List.take_append_drop (idx + 1) pre]
+              simp only [List.map_append, List.flatten_append, List.length_append]
+              omega
+            have htot : (pre.map fun y => y.own).flatten.length = total pre := by simp [total]
+            omega
+          have h0 := htoListen n hnL idx d hget_old hend hns
+          have hbe := hblocked_eq _ hk1 hkle
+          rw [htake_eq]
+          by_cases hnext_lt : idx + 1 < pre.length
+          · have h1 : (pre ++ [c', c_new])[idx + 1]? = (cs n)[idx + 1]? := by
+              rw [hcs, List.getElem?_append_left hnext_lt, List.getElem?_append_left hnext_lt]
+            rw [h1]
+            cases h2 : (cs n)[idx + 1]? with
+            | none => rw [h2] at h0; exact hbe.mpr h0
+            | some e0 => rw [h2] at h0; exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
+          · have hidx_eq : idx + 1 = pre.length := by omega
+            have h1 : (pre ++ [c', c_new])[idx + 1]? = some c' := by
+              rw [hidx_eq, List.getElem?_append_right (le_refl _)]; simp
+            have h2 : (cs n)[idx + 1]? = some c := by
+              rw [hcs, hidx_eq, List.getElem?_append_right (le_refl _)]; simp
+            rw [h1]; rw [h2] at h0
+            exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
+        · have hlt := (List.getElem?_eq_some_iff.mp hget).1
+          simp only [List.length_append, List.length_cons, List.length_nil] at hlt
+          by_cases hidx_eq : idx = pre.length
+          · subst hidx_eq
+            rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hget
+            simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
+            subst hget
+            have hns' : nextStart
+                (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn = .listen := hns
+            have hnreop : c.start ≠ .reopened := by
+              intro h0; rw [nextStart_toListenTimeout_reopened h0] at hns'; cases hns'
+            have hlisten : c_new.start = .listen := by
+              rcases hstart_new with h | ⟨h, -⟩
+              · exact h
+              · exact absurd h hnreop
+            have hnb : ¬ ∃ aw, awaitsAt n L = some aw ∧ otherListenerAt cs' L n aw := by
+              rintro ⟨aw, haw, n', hn', hne', aw', hmem', hov⟩
+              exact hunblocked hlisten aw haw ⟨n', hn', hne', aw', by rwa [← hrecL n'], hov⟩
+            have htk2 : (pre ++ [c', c_new]).take (pre.length + 1) = pre ++ [c'] := by
+              rw [show pre ++ [c', c_new] = (pre ++ [c']) ++ [c_new] by simp,
+                List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
+            have hk : (pre ++ [c']).foldl (fun acc y => acc + y.own.length) 0 =
+                (subLog n L).length + 1 := by
+              rw [foldl_own_length_eq, hlen]
+              simp [total, c', extendLast]
+              try omega
+            have hget2 : (pre ++ [c', c_new])[pre.length + 1]? = some c_new := by simp
+            dsimp only
+            rw [htk2, hk, hget2, hostPrefixAt_snoc_self]
+            exact ⟨⟨fun h => (by rw [hlisten] at h; cases h), fun h => absurd h hnb⟩,
+              ⟨fun _ => hnb, fun _ => hlisten⟩⟩
+          · have hidx1 : idx = pre.length + 1 := by omega
+            subst hidx1
+            rw [List.getElem?_append_right (by omega)] at hget
+            simp at hget
+            subst hget
+            rw [hnot_end_new] at hend; cases hend
+      · rw [hcs'ne n heqn] at hget ⊢
+        have hk1 : 1 ≤ ((cs n).take (idx + 1)).foldl (fun acc y => acc + y.own.length) 0 :=
+          foldl_own_length_pos_of_ended hrec_n.1 hrec_n.2.1 hget hend
+        have hkle : ((cs n).take (idx + 1)).foldl (fun acc y => acc + y.own.length) 0 ≤
+            (subLog n L).length := by
+          rw [foldl_own_length_eq, Nat.zero_add]
+          have hm := congrArg List.length hrec_n.2.2.2.2.2.1
+          simp only [List.length_map] at hm
+          rw [hm]
+          conv_rhs => rw [← List.take_append_drop (idx + 1) (cs n)]
+          simp only [List.map_append, List.flatten_append, List.length_append]
+          omega
+        have h0 := htoListen n hnL idx d hget hend hns
+        have hbe := hblocked_eq _ hk1 hkle
+        cases h2 : (cs n)[idx + 1]? with
+        | none => rw [h2] at h0; exact hbe.mpr h0
+        | some e0 => rw [h2] at h0; exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
     · rw [List.pairwise_append]
       refine ⟨htime, by simp, ?_⟩
       intro a ha b hb ta tb hta htb
