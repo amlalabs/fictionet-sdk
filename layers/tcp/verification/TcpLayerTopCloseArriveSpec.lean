@@ -366,9 +366,12 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
 
 /-! ## `can_reopen_time_wait_spec` -/
 
-/-- Pure Boolean predicate matching `arrive.Conn.can_reopen_time_wait`. -/
+/-- Pure Boolean predicate matching `arrive.Conn.can_reopen_time_wait`: a
+TIME-WAIT row with no ACK owed or scheduled, nothing unread, room in the
+sequence space, and a bare `<SYN>` past the old connection (RFC 6191). -/
 def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   (match c.state with | .TimeWait => true | _ => false) &&
+  !c.ack_owed && decide (c.timers.ack.val = seq.FAR.val) &&
   decide (c.recv.buffer.len = 0#usize) &&
   decide (c.send.max.val < seq.LIMIT.val - 2 ^ 33) &&
   ((seg.flags &&& arrive.SYN) != 0#u8) &&
@@ -391,7 +394,16 @@ def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
 theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok (canReopenTw c seg) := by
   unfold arrive.Conn.can_reopen_time_wait canReopenTw
-  cases hst : c.state <;> simp [hst]
+  by_cases hak : c.ack_owed = true ∨ ¬ (c.timers.ack.val = seq.FAR.val)
+  · rcases hak with h | h <;> cases hst : c.state <;> simp [hst, h]
+  have h1 : c.ack_owed = false := by
+    cases h : c.ack_owed
+    · rfl
+    · exact absurd (Or.inl h) hak
+  have h2 : c.timers.ack.val = seq.FAR.val := by
+    by_contra h'
+    exact hak (Or.inr h')
+  cases hst : c.state <;> simp [hst, h1, h2]
   by_cases hbuf : 0 < c.recv.buffer.len.val
   · have hbuf0 : ¬ (c.recv.buffer.len = 0#usize) := by
       intro heq; rw [heq] at hbuf; exact absurd hbuf (by decide)
