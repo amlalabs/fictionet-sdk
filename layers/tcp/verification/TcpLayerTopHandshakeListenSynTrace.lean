@@ -1,5 +1,4 @@
 import TcpLayerTopHandshakeArriveDispatch
-import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopHandshakeTrace
 import TcpSegment
 
@@ -33,7 +32,6 @@ open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeTrace
 open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
-open TcpLayerTopHandshakeArriveIcmp
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -53,7 +51,7 @@ def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
     | _ => False
   | .refused _ c _ =>
     match c with
-    | .openActive .. | .openPassive .. => False
+    | .openActive .. => False
     | _ => True
   | _ => False
 
@@ -135,6 +133,10 @@ private theorem linked_resumed_proto_ne_nil {Secret M : Type}
           rfl
         · simp only [htl, ↓reduceIte] at hns2
           by_cases hrp : x.d.action = .reopen <;> simp [hrp] at hns2
+      | closed _ cause =>
+        cases cause <;> simp at hns2
+        cases hbs : b.start <;> simp [hbs, Inc.toConn] at hns2
+        rfl
       | _ => cases hns2
   have hfol1' : b.toConn.start = nextStart prev.toConn ∧
       ∃ x y m, prev.toConn.log.getLast? = some (.entry (.received x m)) ∧
@@ -335,9 +337,38 @@ private theorem incReopens_congr_last_listen {Secret M : Type}
       rw [hres]
       exact h0
 
-private theorem stateOf_snoc_listen_le {M : Type} (init : List (Inc M)) (inc : Inc M)
+private theorem activeOpen_false_of_listenClean {M : Type} {bound : conn.Bound} {lg : List (Ev M)}
+    (h : ∀ e ∈ entries lg, ListenEntryOk bound e) :
+    activeOpen lg = false := by
+  unfold activeOpen
+  by_contra hne
+  have htrue : lastCall (entries lg) (fun c => match c with
+      | .openActive .. => some true
+      | .openPassive _ => some false
+      | _ => none) = some true := by
+    cases hlc : lastCall (entries lg) (fun c => match c with
+        | .openActive .. => some true
+        | .openPassive _ => some false
+        | _ => none) with
+    | none => simp [hlc] at hne
+    | some b => cases b <;> simp [hlc] at hne ⊢
+  unfold lastCall at htrue
+  have hmem : true ∈ (entries lg).reverse.filterMap (fun e => match e with
+      | .user _ c => match c with
+          | .openActive .. => some true
+          | .openPassive _ => some false
+          | _ => none
+      | _ => none) := List.mem_of_head? htrue
+  obtain ⟨e, he_rev, he_eq⟩ := List.mem_filterMap.mp hmem
+  have hok := h e (List.mem_reverse.mp he_rev)
+  cases e with
+  | user _ uc => cases uc <;> simp [ListenEntryOk] at hok he_eq
+  | _ => simp at he_eq
+
+private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : List (Inc M)) (inc : Inc M)
     (pair' : Lookup.Pair AddressesRoutes.Address) (agreed' : Agreed) (ev : Ev M)
     (hproto : inc.proto = [])
+    (hent_ok : ∀ e ∈ entries inc.log, ListenEntryOk bound e)
     {k : Nat} (hk : k ≤ totalOwn (init ++ [inc]))
     (aw : Option (Lookup.Awaits AddressesRoutes.Address)) :
     stateOf (init ++ [{ inc with pair := pair', agreed := agreed', own := inc.own ++ [ev] }]) k aw =
@@ -359,8 +390,23 @@ private theorem stateOf_snoc_listen_le {M : Type} (init : List (Inc M)) (inc : I
         exact hproto
       rw [entries_append_ev, proj_append_entry, h1.1, proj_entries_take_nil h1.2]
       rfl
+    have hno_act : activeOpen (inc.carried ++ inc.own.take (k - totalOwn init)) = false := by
+      apply activeOpen_false_of_listenClean (bound := bound)
+      intro e he
+      apply hent_ok e
+      have hsub : entries (inc.carried ++ inc.own.take (k - totalOwn init)) ⊆ entries inc.log := by
+        intro x hx
+        unfold Conn.log
+        rw [entries_append_ev, List.mem_append] at hx ⊢
+        rcases hx with h1 | h2
+        · exact Or.inl h1
+        · right
+          have hsp : inc.own = inc.own.take (k - totalOwn init) ++ inc.own.drop (k - totalOwn init) :=
+            (List.take_append_drop _ _).symm
+          rw [hsp, entries_append_ev]; exact List.mem_append_left _ h2
+      exact hsub he
     rw [hp0]
-    simp [ended, phase, withPrefix, withPrefixAux, established, peerSyn, ourSyns, ourFinSeq, rxs, txs]
+    simp [ended, phase, withPrefix, withPrefixAux, established, peerSyn, ourSyns, ourFinSeq, rxs, txs, hno_act]
 
 private theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
@@ -415,7 +461,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       simp only [cs', ↓reduceIte, hcs_nm]
       have hle : (subLog nm (log.take k)).length ≤ totalOwn (init ++ [inc]) := by
         rw [← htot]; exact subLog_length_take_le nm log k
-      exact stateOf_snoc_listen_le init inc pair' agreed' x.ev hproto hle (awaitsAt nm (log.take k))
+      exact stateOf_snoc_listen_le init inc pair' agreed' x.ev hproto hent_ok hle (awaitsAt nm (log.take k))
     · simp [cs', hn]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. RecReads
@@ -526,7 +572,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
                 cases uc <;> simp [ListenEntryOk] at hok_e
                 all_goals (cases hyo : y.opens with
                   | none => simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢
-                  | some op => cases op <;> simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢)
+                  | some op => cases op <;> (simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢; try exact hop))
               | _ => simp [ListenEntryOk] at hok_e
             | _ =>
               cases hyo : y.opens with
@@ -661,9 +707,11 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         split at hq
         · cases hq
         · split at hq
-          · cases haw : awaitsAt nm (log ++ [.conn nm x]) with
-            | none => rw [haw] at hq; cases hq
-            | some _ => rw [haw] at hq; dsimp only at hq; split at hq <;> cases hq
+          · split at hq
+            · cases haw : awaitsAt nm (log ++ [.conn nm x]) <;> simp [haw] at hq
+            · split at hq
+              · simpa [inc'] using hq
+              · simp at hq
           · simpa [inc'] using hq
       by_cases h1 : nm₁ = nm
       · subst nm₁
@@ -897,7 +945,8 @@ theorem validTraceUntimed_listen_syn
     (hmss : SendMss net.version rx.seg a.sendMss)
     (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal) :
     ValidTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 a [.received rx] := by
-  have hmax : 1460 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
+  have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
+    cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
   have hip : fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes key).initialPathLimit ∧
       (tcpLocalConfigOf receiveBytes key).initialPathLimit ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
@@ -1122,7 +1171,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     -- 7. R2Ok
     · refine ⟨fun j z n hj => absurd hj (hno_sent j z n), fun i t0 hi => absurd hi (hno_tmr i t0)⟩
     -- 8. TimeoutCloseOk
-    · intro i t0 hi; exact absurd hi (hno_wire i (.closed t0 .timeout))
+    · intro i t0 c _ hi; exact absurd hi (hno_wire i (.closed t0 c))
     -- 9. KeepAliveOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
       · cases e <;> simp [ListenEntryOk] at h ⊢
@@ -1142,8 +1191,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       · cases e <;> simp [ListenEntryOk] at h ⊢
       · cases h; trivial
     -- 13. EceTimerOk
-    · refine ⟨fun i x m _ _ _ _ _ _ _ j s n _ hj => absurd hj (hno_sent j s n),
-        fun i x m _ _ _ _ _ _ _ k t0 _ hk => absurd hk (hno_tmr k t0)⟩
+    · refine ⟨fun i x m _ _ _ _ _ _ _ _ j s n _ hj => absurd hj (hno_sent j s n),
+        fun i x m _ _ _ _ _ _ _ _ k t0 _ hk => absurd hk (hno_tmr k t0)⟩
     -- 14. EcnResponseOk
     · intro i x m pc _ _ _ _ _ _ _ j s n _ hj; exact absurd hj (hno_sent j s n)
     -- 15. CwndReducedOk
@@ -1215,7 +1264,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
         fun i x m hi hrep => ?_,
         fun i x m hi hrep => ?_,
         fun i j s n x m _ _ i' _ _ hi' => absurd hi' (hno_sent i' s n),
-        fun i t0 y hi => absurd hi (hno_loss i t0 y)⟩
+        fun i t0 y hi => absurd hi (hno_loss i t0 y),
+        fun i s n e r hi => absurd hi (hno_sent i s n)⟩
       · obtain ⟨hi_eq, rfl, rfl⟩ := hrx_only i x m hi
         rw [hi_eq, List.take_append_of_le_length (Nat.le_refl _)] at hrep
         unfold repairs at hrep
@@ -1337,7 +1387,7 @@ private def optPeerMss (net : fictionet_proto_tcp.segment.Network) (mss : Option
   | some m => m.val
 
 private def netMaxMss (net : fictionet_proto_tcp.segment.Network) : Nat :=
-  match net with | .V4 _ _ => 1460 | .V6 _ _ => 1440
+  match net with | .V4 _ _ => 1460 | .V6 _ _ => 1220
 
 private def stampsOptLen (st : conn.Stamps) : Nat :=
   match st with | .On => 12 | .Off => 0
@@ -1371,7 +1421,11 @@ private theorem agree_full_spec {B E : Type}
     c'.agreed.send_mss.val ≤
       min (optPeerMss c.ends.network mss) (netMaxMss c.ends.network) - stampsOptLen c'.agreed.stamps ∧
     (c'.agreed.stamps = .On →
-      ∃ v e, stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = c.now) := by
+      ∃ v e, stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = c.now) ∧
+    c'.send_cold = c.send_cold ∧
+    c'.probe_answered = c.probe_answered ∧
+    c'.has_rx_ack_window = c.has_rx_ack_window ∧
+    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) := by
   unfold arrive.Conn.agree at h
   obtain ⟨⟨n, v6⟩, hv6, h⟩ := bind_ok_inv h
   have hv6_eq : n = c.ends.network ∧
@@ -1399,18 +1453,20 @@ private theorem agree_full_spec {B E : Type}
       simp only [optPeerMss]
       exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; have := m.hBounds; scalar_tac)
   obtain ⟨⟨ss, rs, sc⟩, hws, h⟩ := bind_ok_inv h
-  have hrs_le : rs.val ≤ 14 := by
+  have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) := by
     revert hws
     cases ws with
     | none =>
       intro hws
-      have := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).1
-      rw [← this]; decide
+      have h1 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).1
+      have h2 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).2
+      rw [← h1, ← h2]; exact ⟨by decide, by simp⟩
     | some sh =>
       intro hws
       obtain ⟨i2', _, hws2⟩ := bind_ok_inv hws
-      have := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).1
-      rw [← this]; exact hsh
+      have h1 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).1
+      have h2 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).2
+      rw [← h1, ← h2]; exact ⟨hsh, by simp⟩
   obtain ⟨⟨ts_rec, st, kr, rc, opts⟩, hts, h⟩ := bind_ok_inv h
   have hts_facts : kr.active = false ∧ rc.urgent_signaled = false ∧
       opts.val = stampsOptLen st ∧
@@ -1458,24 +1514,127 @@ private theorem agree_full_spec {B E : Type}
   let o := if v6 then conn.MSS_V6 else conn.MSS_V4
   obtain ⟨i3, hi3, hi3v⟩ := min64_spec peer o
   rw [hi3, bind_ok] at h
+  obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 c.send_cold.path_mss
+  rw [hi4, bind_ok] at h
   unfold seq.sub0 at h; simp only [bind_ok] at h
   obtain ⟨bs2, _, h⟩ := bind_ok_inv h
   obtain ⟨rep, _, h⟩ := bind_ok_inv h
   have ho_val : o.val = netMaxMss c.ends.network := by
     dsimp only [o]; rw [hv6_def]; cases c.ends.network <;> simp [netMaxMss, conn.MSS_V4, conn.MSS_V6]
   have ho_le : o.val ≤ 1460 := by rw [ho_val]; cases c.ends.network <;> simp [netMaxMss]
-  have hi4_le : (core.num.U64.saturating_sub i3 opts).val ≤ 1460 := by
+  have hi5_le : (core.num.U64.saturating_sub i4 opts).val ≤ 1460 := by
     rw [TcpLayerScoreboard.sat_val]; omega
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ :=
-    congestion_opened_spec (core.num.U64.saturating_sub i3 opts) c.send.iss rep (by omega)
+    congestion_opened_spec (core.num.U64.saturating_sub i4 opts) c.send.iss rep (by omega)
   rw [hcg, bind_ok] at h
   obtain ⟨m2, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm2] at h
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le, ?_, ?_, hts_facts.2.2.2⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le.1, ?_, ?_, hts_facts.2.2.2,
+    rfl, rfl, rfl, hrs_le.2⟩
   · refine ⟨by rw [hcg_mss]; omega, by rw [hcg_rec, hiss], by rw [hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
-  · rw [TcpLayerScoreboard.sat_val, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
+  · dsimp only
+    rw [TcpLayerScoreboard.sat_val, hi4v, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
+    omega
+
+private theorem offer_window_le_room {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (edge' : U64)
+    (hbuf0 : c.recv.buffer.len = 0#usize)
+    (hed0 : c.recv.edge = c.recv.next)
+    (hsh : c.agreed.receive_shift.val ≤ 14)
+    (hnxt_lt : c.recv.next.val < seq.LIMIT.val - 2 ^ 31)
+    (hoff : arrive.Conn.offer_window bR bM eR eM c = ok { c with recv := { c.recv with edge := edge' } }) :
+    edge'.val - c.recv.next.val ≤ (lw.view c.recv.buffer.storage).length := by
+  unfold arrive.Conn.offer_window at hoff
+  obtain ⟨w, hw, hoff⟩ := bind_ok_inv hoff
+  have hw_le : w.val ≤ (lw.view c.recv.buffer.storage).length := by
+    unfold conn.Conn.window_offered at hw
+    have hkept : conn.Conn.receive_window bR bM eR eM c = ok 0#u64 := by
+      unfold conn.Conn.receive_window seq.sub0
+      rw [hed0]; congr 1; apply UScalar.eq_of_val_eq
+      rw [TcpLayerScoreboard.sat_val]; simp
+    have hroom : conn.Conn.room bR bM eR eM c = ok (UScalar.cast .U64 (Slice.len (lw.view c.recv.buffer.storage))) := by
+      unfold conn.Conn.room ring.Ring.room
+      rw [lw.as_ref, bind_ok, hbuf0]
+      obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len (lw.view c.recv.buffer.storage)) (y := 0#usize) (by scalar_tac))
+      have hd_eq : d = Slice.len (lw.view c.recv.buffer.storage) := UScalar.eq_of_val_eq (by simpa using hdv.1)
+      rw [hd, hd_eq, bind_ok]
+    have hroom_v : (UScalar.cast .U64 (Slice.len (lw.view c.recv.buffer.storage))).val = (lw.view c.recv.buffer.storage).length := by
+      rw [UScalar.cast_val_eq, Slice.len_val]
+      apply Nat.mod_eq_of_lt
+      have hb := (Slice.len (lw.view c.recv.buffer.storage)).hBounds
+      rw [Slice.len_val] at hb
+      rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hb ⊢; omega)
+    rw [hkept, bind_ok, hroom, bind_ok] at hw
+    split at hw
+    · rw [← ok_inj hw]; simp
+    · obtain ⟨_, _, hw⟩ := bind_ok_inv hw
+      obtain ⟨_, _, hw⟩ := bind_ok_inv hw
+      split at hw
+      · obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
+          (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+        rw [hi2, bind_ok] at hw
+        have hi2_val : i2.val = 2 ^ 31 := by
+          rw [hi2v]; simp only [UScalar.size_def, UScalarTy.numBits, Nat.shiftLeft_eq]
+          have h31 : (31#i32).toNat = 31 := by decide
+          rw [h31]; norm_num
+        obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) (by
+          have : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+          omega))
+        rw [hi3, bind_ok] at hw
+        have hnot_ge : ¬ (c.recv.next >= i3) := by
+          intro hge
+          have hge_v : i3.val ≤ c.recv.next.val := hge
+          have : i3.val = seq.LIMIT.val - 2 ^ 31 := by rw [hi3v.1, hi2_val]
+          omega
+        simp only [hnot_ge, ↓reduceIte] at hw
+        rw [← ok_inj hw, hroom_v]
+      · rw [← ok_inj hw]; simp
+  have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by simp [UScalarTy.numBits]; omega
+  obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
+  rw [hwsh, bind_ok] at hoff
+  obtain ⟨fld, hfld, hfldv⟩ := min64_spec wsh 65535#u64
+  rw [hfld, bind_ok] at hoff
+  obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
+  rw [hfsh, bind_ok] at hoff
+  have hfsh_le_w : fsh.val ≤ w.val := by
+    rw [hfshv, Nat.shiftLeft_eq]
+    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
+    have hlt64 : fld.val * 2 ^ c.agreed.receive_shift.val < UScalar.size .U64 := by
+      have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
+      have : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf1 hpow
+      have : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+      omega
+    rw [Nat.mod_eq_of_lt hlt64]
+    have h1 : fld.val * 2 ^ c.agreed.receive_shift.val ≤ wsh.val * 2 ^ c.agreed.receive_shift.val :=
+      Nat.mul_le_mul_right _ (by omega)
+    rw [hwshv, Nat.shiftRight_eq_div_pow] at h1
+    exact Nat.le_trans h1 (Nat.div_mul_le_self w.val _)
+  obtain ⟨ed, hed, hedv⟩ := ok_of_spec (UScalar.add_spec (x := c.recv.next) (y := fsh) (by
+    have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
+    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
+    have : fsh.val ≤ 65535 * 2 ^ 14 := by
+      rw [hfshv, Nat.shiftLeft_eq]
+      have hlt64 : fld.val * 2 ^ c.agreed.receive_shift.val < UScalar.size .U64 := by
+        have := Nat.mul_le_mul hf1 hpow
+        have : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+        omega
+      rw [Nat.mod_eq_of_lt hlt64]
+      exact Nat.mul_le_mul hf1 hpow
+    have : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    scalar_tac))
+  rw [hed, bind_ok] at hoff
+  unfold seq.max64 at hoff
+  by_cases hlt : c.recv.edge < ed
+  · simp only [hlt, ↓reduceIte, bind_ok] at hoff
+    have heq_ed : ed = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge) (ok_inj hoff)
+    rw [← heq_ed]; omega
+  · simp only [hlt, ↓reduceIte, bind_ok] at hoff
+    have heq_ed : c.recv.edge = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge) (ok_inj hoff)
+    rw [← heq_ed, hed0]; omega
 
 theorem accept_syn_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1519,17 +1678,32 @@ theorem accept_syn_full_spec {B E : Type}
     c'.ecn.ece_owed = false ∧
     c'.ecn.cwr_owed = false ∧
     c'.ecn.timer_hold = false ∧
-    c'.ecn.reduced_until = seq.CYCLE ∧
+    c'.ecn.reduced_until = 0#u64 ∧
     c'.karn.active = false ∧
     c'.recv_cold.urgent_signaled = false ∧
     c'.last_ack_sent = c'.recv.next ∧
     c'.agreed.send_mss.val ≤
       min (match mss with | none => (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) | some m => m.val)
-          (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
+          (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match c'.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (c'.agreed.stamps = .On →
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
-    1000 ≤ c'.rtt_config.minimum.val := by
+    1000 ≤ c'.rtt_config.minimum.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
+    c'.retrans.probe_since = seq.FAR ∧
+    c'.retrans.negative_advice_owed = false ∧
+    c'.probe_answered = conn.Answered.No ∧
+    c'.has_rx_ack_window = false ∧
+    c'.recv.unacknowledged = 0#u8 ∧
+    c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+    c'.rtt.rto.val = 1000 ∧
+    c'.rtt.short_syn_timeout = false ∧
+    c'.send_cold.ts_bytes = 0#u32 ∧
+    c'.send_cold.ts_bytes_at = 0#u64 ∧
+    c'.send_cold.urgent_active = false ∧
+    c'.recv.urgent = c'.recv.next ∧
+    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -1558,10 +1732,21 @@ theorem accept_syn_full_spec {B E : Type}
       s1.retrans.r2_ms = c.retrans.r2_ms ∧ s1.tos = c.tos ∧ s1.hop_limit = c.hop_limit ∧
       s1.challenge = c.challenge ∧ s1.cc.algorithm = c.cc.algorithm ∧
       s1.ecn.ece_owed = false ∧ s1.ecn.cwr_owed = false ∧ s1.ecn.timer_hold = false ∧
-      s1.ecn.reduced_until = seq.CYCLE ∧ s1.karn.active = false ∧
-      s1.recv_cold.urgent_signaled = false := by
+      s1.ecn.reduced_until = 0#u64 ∧ s1.karn.active = false ∧
+      s1.recv_cold.urgent_signaled = false ∧
+      s1.retrans.probe_since = seq.FAR ∧
+      s1.retrans.negative_advice_owed = false ∧
+      s1.probe_answered = conn.Answered.No ∧
+      s1.has_rx_ack_window = false ∧
+      s1.recv.unacknowledged = 0#u8 ∧
+      s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+      s1.rtt.rto.val = 1000 ∧
+      s1.rtt.short_syn_timeout = false ∧
+      s1.send_cold.ts_bytes = 0#u32 ∧
+      s1.send_cold.ts_bytes_at = 0#u64 ∧
+      s1.send_cold.urgent_active = false := by
     unfold user.Conn.start_sending at hs1
-    obtain ⟨start, hseat, hstartv⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+    obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     have hstart_eq : start = seq.CYCLE :=
       UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
     rw [hseat, bind_ok] at hs1
@@ -1571,10 +1756,16 @@ theorem accept_syn_full_spec {B E : Type}
     rw [hsh, bind_ok] at hs1
     obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
     have htc_val : (RttProofs.config tc).Valid := by rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
+    have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
+      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
+      exact (ok_inj htc).symm
     have htc_min : 1000 ≤ tc.minimum.val := by
       have : (RttProofs.config tc).minimum = 1000 := by rw [htc_cfg]
       simpa [RttProofs.config] using this.ge
     obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
+    have hrt_sst : rt.short_syn_timeout = false := by
+      unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
+      exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
     rw [htc, bind_ok, hrt, bind_ok] at hs1
     obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
       (by simp [conn.DEFAULT_MSS_V4])
@@ -1601,7 +1792,13 @@ theorem accept_syn_full_spec {B E : Type}
       rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
       (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
-      (by simp [conn.RecvCold.EMPTY])⟩
+      (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
+      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY])⟩
+  obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, s1_rs,
+      s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
+      s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
+      s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
+      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga⟩ := hs1_facts
   have hsq := fromU64U32_val seg.seq
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
@@ -1617,14 +1814,14 @@ theorem accept_syn_full_spec {B E : Type}
       recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
       recv_cold := { s1.recv_cold with consumed := i8 } }
   have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm s1.agreed.receive_shift
-    hs1_facts.2.2.2.2.2.1
-    hs1_facts.2.2.2.2.2.2.2.2.1
-    hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-    hs2
-  have hends1 : s1_pre.ends = ends := hs1_facts.2.2.2.2.2.2.1
-  have hnow1 : s1_pre.now = now := hs1_facts.2.2.2.2.2.2.2.1
+    s1_iss s1_rs s1_karn s1_urg hs2
+  have hends1 : s1_pre.ends = ends := s1_ends
+  have hnow1 : s1_pre.now = now := s1_now
   rw [hends1, hnow1] at hs2_facts
+  obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
+      s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
+      s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
+      s2_sc, s2_pa, s2_hraw, s2_scaling⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -1639,6 +1836,7 @@ theorem accept_syn_full_spec {B E : Type}
   have ha_mss : a.send_mss = s2.agreed.send_mss := by dsimp only [a]; split <;> rfl
   have ha_rs : a.receive_shift = s2.agreed.receive_shift := by dsimp only [a]; split <;> rfl
   have ha_st : a.stamps = s2.agreed.stamps := by dsimp only [a]; split <;> rfl
+  have ha_sc : a.scaling = s2.agreed.scaling := by dsimp only [a]; split <;> rfl
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM { s2 with agreed := a }
   have hcms_m := refresh_cold_mask_sound bR bM eR eM { s2 with agreed := a } m hm
   rw [hm, bind_ok] at h
@@ -1646,87 +1844,114 @@ theorem accept_syn_full_spec {B E : Type}
   let i9 := core.convert.num.FromU64U16.from seg.window
   have hi9 : i9.val = seg.window.val := fromU64U16_val seg.window
   have hbuf0 : s2.recv.buffer.len.val ≤ (lw.view s2.recv.buffer.storage).length := by
-    rw [hs2_facts.2.2.2.1]; dsimp only [s1_pre]; rw [hs1_facts.2.2.2.2.2.2.2.2.2.2.1]; exact Nat.zero_le _
+    rw [s2_rcv]; dsimp only [s1_pre]; rw [s1_rbl]; exact Nat.zero_le _
   have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
-    rw [hs2_facts.2.2.2.1]; dsimp only [s1_pre]; rw [ha_mss]
+    rw [s2_rcv]; dsimp only [s1_pre]; rw [ha_mss]
     have hsm : s2.agreed.send_mss.val ≤ 1460 := by
-      have h1 := hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       have h2 : netMaxMss ends.network ≤ 1460 := by cases ends.network <;> simp [netMaxMss]
       omega
     have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
     omega
   have h1u64 : (1#u64).val = 1 := rfl
   have hnxt0 : s2.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max := by
-    rw [hs2_facts.2.2.2.1]; dsimp only [s1_pre]
+    rw [s2_rcv]; dsimp only [s1_pre]
     have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
     have : seg.seq.val < 2 ^ 32 := by scalar_tac
     omega
+  let s3 : conn.Conn B E :=
+    { s2 with
+      agreed := a, cold_mask := m, state := .SynReceived,
+      send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
   obtain ⟨edge', hoff, -, hnxt_le_ed, hed_le⟩ :=
-    offer_window_spec bR bM eR eM lw
-      { s2 with
-        agreed := a, cold_mask := m, state := .SynReceived,
-        send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
-      hbuf0 (by rw [ha_rs]; exact hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      hkept0 hnxt0
+    offer_window_spec bR bM eR eM lw s3 hbuf0 (by rw [ha_rs]; exact s2_rs) hkept0 hnxt0
+  have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv.buffer.storage).length := by
+    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+    have hsq_lt : seg.seq.val < 2 ^ 32 := by scalar_tac
+    have h0 := offer_window_le_room bR bM eR eM lw s3 edge'
+      (by dsimp only [s3]; rw [s2_rcv]; exact s1_rbl)
+      (by dsimp only [s3]; rw [s2_rcv])
+      (by dsimp only [s3]; rw [ha_rs]; exact s2_rs)
+      (by dsimp only [s3]; rw [s2_rcv]; dsimp only [s1_pre]; omega)
+      hoff
+    dsimp only [s3] at h0; rw [s2_rcv] at h0; exact h0
   rw [hoff, bind_ok] at h
   obtain rfl := ok_inj h
   have hpow : 2 ^ a.receive_shift.val ≤ 2 ^ 14 :=
-    Nat.pow_le_pow_right (by omega) (by rw [ha_rs]; exact hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+    Nat.pow_le_pow_right (by omega) (by rw [ha_rs]; exact s2_rs)
+  have hedge_diff_sh : edge'.val - i8.val ≤ 65535 * 2 ^ a.receive_shift.val := by
+    dsimp only [s3] at hed_le; rw [s2_rcv] at hed_le; dsimp only [s1_pre] at hed_le
+    omega
   have hedge_diff : edge'.val - i8.val ≤ 1073741824 := by
-    have h1 : edge'.val ≤ max i8.val (i8.val + 65535 * 2 ^ a.receive_shift.val) := by
-      simpa [hs2_facts.2.2.2.1, s1_pre] using hed_le
     have h2 : 65535 * 2 ^ a.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul_left 65535 hpow
     omega
   have hedge_lim : edge'.val < seq.LIMIT.val - 1 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have : seg.seq.val < 2 ^ 32 := by scalar_tac
+    have hsq_lt : seg.seq.val < 2 ^ 32 := by have := seg.seq.hBounds; exact this
     omega
-  have hwnd_le : seg.window.val < 65536 := by scalar_tac
+  have hwnd_le : seg.window.val < 65536 := seg.window.hBounds
   refine ⟨hcms_m,
-    by rw [hs2_facts.1]; exact hs1_facts.1,
-    by rw [hs2_facts.2.1]; exact hs1_facts.2.1,
-    by rw [hs2_facts.2.1]; exact hs1_facts.2.2.1,
-    by rw [hs2_facts.2.1]; exact hs1_facts.2.2.2.1,
-    hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by dsimp only; omega,
-    by dsimp only; omega,
-    by dsimp only; rw [hs2_facts.2.2.2.1]; exact hedge_diff,
+    by rw [s2_rcfg]; exact s1_rv,
+    by rw [s2_rtt]; exact s1_rb,
+    by rw [s2_rtt]; exact s1_rlo,
+    by rw [s2_rtt]; exact s1_rhi,
+    s2_cgwf,
+    by show (0#u64 : U64).val ≤ 1073725440; decide,
+    by show i9.val ≤ 1073741824; omega,
+    by show edge'.val - s2.recv.next.val ≤ 1073741824; rw [s2_rcv]; exact hedge_diff,
     hedge_lim,
-    by rw [hs2_facts.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by rw [hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hs1_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by dsimp only; rw [hs2_facts.2.2.2.2.1, hs2_facts.2.2.2.1],
+    by rw [s2_kaf]; exact s1_kaf,
+    by rw [s2_ret]; exact s1_unas,
+    by rw [s2_outs]; exact s1_outs,
+    by rw [s2_lh]; exact s1_lh,
+    by rw [s2_tm]; exact s1_idl,
+    by rw [s2_kaa]; exact s1_kaa,
+    by rw [s2_uta]; exact s1_uta,
+    by rw [s2_kao]; exact s1_kao,
+    by rw [s2_prb]; exact s1_prb,
+    by rw [s2_op]; exact s1_op,
+    by rw [s2_ro]; exact s1_ro,
+    by rw [s2_nag]; exact s1_nag,
+    by rw [s2_id]; exact s1_id,
+    by rw [s2_ad]; exact s1_ad,
+    by rw [s2_kam]; exact s1_kam,
+    by rw [s2_utm]; exact s1_utm,
+    by rw [s2_ret]; exact s1_r2m,
+    by rw [s2_tos]; exact s1_tos,
+    by rw [s2_hl]; exact s1_hl,
+    by rw [s2_ch]; exact s1_ch,
+    by rw [s2_cc]; exact s1_alg,
+    by rw [s2_ecn]; exact s1_ece,
+    by rw [s2_ecn]; exact s1_cwr,
+    by rw [s2_ecn]; exact s1_th,
+    by rw [s2_ecn]; exact s1_red,
+    s2_karn,
+    s2_urg,
+    by show s2.last_ack_sent = s2.recv.next; rw [s2_las, s2_rcv],
     by
-      dsimp only; rw [ha_mss, ha_st]
-      have h1 := hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      clear *- h1
+      show a.send_mss.val ≤ _
+      rw [ha_mss, ha_st]
+      clear *- s2_smss
       cases mss <;> cases hn : ends.network <;> cases hs : s2.agreed.stamps <;>
-        simpa [hn, hs, optPeerMss, netMaxMss, stampsOptLen] using h1,
-    fun hon => hs2_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by rwa [← ha_st]),
-    by rw [hs2_facts.1]; exact hs1_facts.2.2.2.2.1⟩
+        simpa [hn, hs, optPeerMss, netMaxMss, stampsOptLen] using s2_smss,
+    fun hon => s2_stamps (by rwa [← ha_st]),
+    by rw [s2_rcfg]; exact s1_rmin,
+    by show edge'.val - s2.recv.next.val ≤ 65535 * 2 ^ a.receive_shift.val; rw [s2_rcv]; exact hedge_diff_sh,
+    by show edge'.val - s2.recv.next.val ≤ (lw.view s2.recv.buffer.storage).length - s2.recv.buffer.len.val
+       rw [s2_rcv]; dsimp only [s1_pre]; rw [s1_rbl]
+       have hz : (0#usize : Usize).val = 0 := rfl
+       rw [hz, Nat.sub_zero]; exact hed_room,
+    by rw [s2_ret]; exact s1_ps,
+    by rw [s2_ret]; exact s1_nega,
+    by rw [s2_pa]; exact s1_pa,
+    by rw [s2_hraw]; exact s1_hraw,
+    by show s2.recv.unacknowledged = 0#u8; rw [s2_rcv]; exact s1_unack,
+    by rw [s2_rcfg]; exact s1_rcfg,
+    by rw [s2_rtt]; exact s1_rto,
+    by rw [s2_rtt]; exact s1_sst,
+    by rw [s2_sc]; exact s1_tsb,
+    by rw [s2_sc]; exact s1_tsba,
+    by rw [s2_sc]; exact s1_urga,
+    by show s2.recv.urgent = s2.recv.next; rw [s2_rcv],
+    by show a.scaling = conn.Scaling.On ↔ ws.isSome = true; rw [ha_sc]; exact s2_scaling⟩
 
 end TcpLayerTopHandshakeListenSynTrace

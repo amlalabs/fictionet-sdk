@@ -530,7 +530,14 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       (c.retrans.una_since.val < seq.FAR.val ∧ c.retrans.r2_syn_ms.val < seq.FAR.val ∧
        c.retrans.r2_syn_ms.val ≤ now.val - c.retrans.una_since.val →
         (c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.active = true →
-          arrive.Conn.restore_time_wait bR bM eR eM c_r1 = ok c') ∧
+          ∃ c_tw : conn.Conn B E,
+            arrive.Conn.restore_time_wait bR bM eR eM c_r1 = ok c_tw ∧
+            (do
+              let b4 ← conn.Conn.time_wait_due bR bM eR eM c_tw now
+              if b4 then
+                arrive.Conn.close_row bR bM eR eM
+                  { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
+              else ok c_tw) = ok c') ∧
         (c.state = .SynReceived → ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.active = true) →
           c.opened = .Passive →
           arrive.Conn.listen_again bR bM eR eM c_r1 = ok c') ∧
@@ -650,8 +657,13 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       exact ⟨hr2.1.1, hr2.1.2, by rw [← helv]; exact hr2.2⟩
     have hrun_r2 : output.Conn.retransmit_timeout bR bM eR eM c now =
         (let (s, b3) := (c.state, match c.state with | .SynReceived => true | _ => false)
-         if (b3 && c.reopen.from_tw) && c.reopen.saved.active then
-           arrive.Conn.restore_time_wait bR bM eR eM c_r1
+         if (b3 && c.reopen.from_tw) && c.reopen.saved.active then do
+           let self1 ← arrive.Conn.restore_time_wait bR bM eR eM c_r1
+           let b4 ← conn.Conn.time_wait_due bR bM eR eM self1 now
+           if b4 then
+             arrive.Conn.close_row bR bM eR eM
+               { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
+           else ok self1
          else do
            let b4 := match s with | .SynReceived => true | _ => false
            let (o, b5) := (c.opened, match c.opened with | .Active => false | .Passive => true)
@@ -685,7 +697,11 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               · simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
                 cases c.opened <;> rfl
             · split
-              · congr 1; dsimp only [c_r1]; rw [h]
+              · have hce : ({ c with state := conn.State.SynReceived, retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }, reports := rep1 } : conn.Conn B E) = c_r1 := by
+                  cases hc_eq : c
+                  simp only [hc_eq] at h
+                  simp only [c_r1, hc_eq, h]
+                rw [hce]
               · apply bind_ok_congr (a := (c.opened, match c.opened with | .Active => false | .Passive => true))
                 · cases c.opened <;> rfl
                 · simp only [uncurry_apply_pair, Bool.true_and]
@@ -717,10 +733,39 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     · by_cases htw : (c.reopen.from_tw && c.reopen.saved.active) = true
       · have htw_p : c.reopen.from_tw = true ∧ c.reopen.saved.active = true := Bool.and_eq_true _ _ |>.mp htw
         obtain ⟨m, tws, -, hrtw, -, -, -⟩ := restore_time_wait_spec bR bM eR eM c_r1
-        refine ⟨_, ?_, (fun _ => ⟨(fun _ _ _ => hrtw), (fun _ h _ => absurd htw_p h),
-          fun h => h.elim (fun hc => by rw [hsr] at hc; cases hc) (fun h1 => absurd htw_p h1.1)⟩),
-          (fun hbad => by rcases hbad with h1 | h2 | h3 <;> omega)⟩
-        rw [hrun_r2]; simp only [hsr, Bool.true_and, htw, ↓reduceIte]; exact hrtw
+        obtain ⟨c_tw, hrtw_tw, hrst_tw⟩ : ∃ c_tw : conn.Conn B E,
+            arrive.Conn.restore_time_wait bR bM eR eM c_r1 = ok c_tw ∧ c_tw.reset = conn.Reset.None :=
+          ⟨_, hrtw, hrst⟩
+        obtain ⟨b4, hb4, -⟩ := time_wait_due_spec bR bM eR eM c_tw now
+        cases b4 with
+        | false =>
+          refine ⟨c_tw, ?_, (fun _ => ⟨(fun _ _ _ => ⟨c_tw, hrtw_tw, by rw [hb4, bind_ok]; rfl⟩),
+            (fun _ h _ => absurd htw_p h),
+            fun h => h.elim (fun hc => by rw [hsr] at hc; cases hc) (fun h1 => absurd htw_p h1.1)⟩),
+            (fun hbad => by rcases hbad with h1 | h2 | h3 <;> omega)⟩
+          rw [hrun_r2]; simp only [hsr, Bool.true_and, htw, ↓reduceIte]
+          rw [hrtw_tw, bind_ok, hb4, bind_ok]; rfl
+        | true =>
+          obtain ⟨rs, hrs, -, -, -⟩ := reopenState_none_full_spec
+          have hcl_tw : arrive.Conn.close_row bR bM eR eM
+              { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } } =
+              ok { c_tw with
+                state := .Closed, owes := false, ack_owed := false, changed := true,
+                keep_alive_owed := conn.KeepAlive.No,
+                cold_mask := c_tw.cold_mask &&& ~~~conn.COLD_DEFERRED,
+                timers := conn.Timers.NONE,
+                send := { c_tw.send with fin := .None },
+                keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
+                reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true },
+                reopen := rs } := by
+            unfold arrive.Conn.close_row
+            simp [hrs, hrst_tw, lift, bind_ok]
+          refine ⟨_, ?_, (fun _ => ⟨(fun _ _ _ => ⟨c_tw, hrtw_tw, by rw [hb4, bind_ok]; simp only [↓reduceIte]; exact hcl_tw⟩),
+            (fun _ h _ => absurd htw_p h),
+            fun h => h.elim (fun hc => by rw [hsr] at hc; cases hc) (fun h1 => absurd htw_p h1.1)⟩),
+            (fun hbad => by rcases hbad with h1 | h2 | h3 <;> omega)⟩
+          rw [hrun_r2]; simp only [hsr, Bool.true_and, htw, ↓reduceIte]
+          rw [hrtw_tw, bind_ok, hb4, bind_ok]; simp only [↓reduceIte]; exact hcl_tw
       · have htw_f : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.active = true) := by
           intro ⟨h1, h2⟩; exact htw (by simp [h1, h2])
         by_cases hop : c.opened = .Passive
@@ -909,6 +954,52 @@ inductive TickSynOutcome {B E : Type} (c : conn.Conn B E) (now : U64) where
         seq.FAR.val ≤ c.retrans.una_since.val ∨ seq.FAR.val ≤ c.retrans.r2_syn_ms.val ∨
         now.val - c.retrans.una_since.val < c.retrans.r2_syn_ms.val)
 
+private theorem post_restore_tw_timers {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (s1_r1 c_tw s2 : conn.Conn B E) (now : U64)
+    (hrst1 : s1_r1.reset = conn.Reset.None)
+    (hrtw : arrive.Conn.restore_time_wait bR bM eR eM s1_r1 = ok c_tw)
+    (hpost : (do
+      let b4 ← conn.Conn.time_wait_due bR bM eR eM c_tw now
+      if b4 then
+        arrive.Conn.close_row bR bM eR eM
+          { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
+      else ok c_tw) = ok s2) :
+    s2.timers.ack = seq.FAR ∧ s2.timers.persist = seq.FAR ∧
+    s2.timers.wake.val = min s2.timers.retransmit.val (min s2.timers.persist.val
+      (min s2.timers.time_wait.val (min s2.timers.ack.val s2.timers.idle.val))) := by
+  have htimers_none : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
+      conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
+      conn.Timers.NONE.idle = seq.FAR ∧ conn.Timers.NONE.wake = seq.FAR := by
+    simp [conn.Timers.NONE]
+  obtain ⟨m0, tws0, -, hrtw_spec, -, -, -⟩ := restore_time_wait_spec bR bM eR eM s1_r1
+  have hctw_eq := ok_inj (hrtw.symm.trans hrtw_spec)
+  obtain ⟨b4, hb4, -⟩ := time_wait_due_spec bR bM eR eM c_tw now
+  rw [hb4, bind_ok] at hpost
+  cases b4 with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hpost
+    have hs2_eq := (ok_inj hpost).symm.trans hctw_eq
+    refine ⟨by rw [hs2_eq]; exact htimers_none.1, by rw [hs2_eq]; exact htimers_none.2.1, ?_⟩
+    rw [hs2_eq]
+    have hfar := far_val
+    have hle : s1_r1.reopen.saved.time_wait_at.val ≤ U64.max := by scalar_tac
+    simp only [htimers_none.1, htimers_none.2.1, htimers_none.2.2.1,
+      htimers_none.2.2.2.2.1, hfar]
+    omega
+  | true =>
+    simp only [↓reduceIte] at hpost
+    have hrst_tw : c_tw.reset = conn.Reset.None := by rw [hctw_eq]; exact hrst1
+    unfold arrive.Conn.close_row at hpost
+    obtain ⟨rs, hrs, -, -, -⟩ := reopenState_none_full_spec
+    simp only [hrst_tw, hrs, lift, bind_ok] at hpost
+    have hs2_eq := (ok_inj hpost).symm
+    rw [hs2_eq]
+    refine ⟨htimers_none.1, htimers_none.2.1, ?_⟩
+    simp [htimers_none.1, htimers_none.2.1, htimers_none.2.2.1,
+      htimers_none.2.2.2.1, htimers_none.2.2.2.2.1, htimers_none.2.2.2.2.2]
+
 theorem tick_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -963,7 +1054,14 @@ theorem tick_syn_spec {B E : Type}
                  r1_advised := if r1Fire then true else c.retrans.r1_advised,
                  negative_advice_owed := if r1Fire then true else c.retrans.negative_advice_owed } ∧
                s1.reports = rep1 ∧
-               arrive.Conn.restore_time_wait bR bM eR eM s1 = ok c') ∧
+               ∃ c_tw : conn.Conn B E,
+                 arrive.Conn.restore_time_wait bR bM eR eM s1 = ok c_tw ∧
+                 (do
+                   let b4 ← conn.Conn.time_wait_due bR bM eR eM c_tw now
+                   if b4 then
+                     arrive.Conn.close_row bR bM eR eM
+                       { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
+                   else ok c_tw) = ok c') ∧
            (c.state = .SynReceived → ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.active = true) →
              c.opened = .Passive →
              c'.state = .Listen ∧ c'.owes = true ∧ c'.ack_owed = false ∧
@@ -1225,23 +1323,15 @@ theorem tick_syn_spec {B E : Type}
               by rw [hs1_recv], rfl, by rw [hs1_sack], rfl, by rw [hs1_recv], by rw [hs1_recv],
               hs1_ad, hs1_ch, hs1_km, hs1_um, hs1_idl, hs1_rcfg⟩
           · by_cases htw_re : c.reopen.from_tw = true ∧ c.reopen.saved.active = true
-            · have hrtw : arrive.Conn.restore_time_wait bR bM eR eM s1_r1 = ok s2 :=
+            · obtain ⟨c_tw, hrtw, hpost_tw⟩ :=
                 hr2_tw (by rw [hs1_st]; exact hsr) (by rw [hs1_reop]; exact htw_re.1)
                   (by rw [hs1_reop]; exact htw_re.2)
-              obtain ⟨m0, tws0, -, hrtw_spec, -, -, -⟩ := restore_time_wait_spec bR bM eR eM s1_r1
-              have hs2_eq := ok_inj (hrtw.symm.trans hrtw_spec)
-              have htail : _ = ok s2 := htail_noop s2 (by rw [hs2_eq]; exact htimers_none.1)
-                (by rw [hs2_eq]; exact htimers_none.2.1)
-                (by rw [hs2_eq]
-                    have hfar := far_val
-                    have hle : s1_r1.reopen.saved.time_wait_at.val ≤ U64.max := by scalar_tac
-                    simp only [htimers_none.1, htimers_none.2.1, htimers_none.2.2.1,
-                      htimers_none.2.2.2.2.1, hfar]
-                    omega)
+              have hs2_timers := post_restore_tw_timers bR bM eR eM s1_r1 c_tw s2 now hrst1 hrtw hpost_tw
+              have htail : _ = ok s2 := htail_noop s2 hs2_timers.1 hs2_timers.2.1 hs2_timers.2.2
               refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2, htail,
                 (fun _ _ _ => ⟨s1_r1, hs1_now, hs1_owes, hs1_reop, hs1_cm, hs1_send, hs1_recv,
                   by simp only [s1_r1, r1Fire1, hs1_rtr],
-                  by simp only [s1_r1, r1On1, r1Fire1, hs1_rtr, hs1_rep], hrtw⟩),
+                  by simp only [s1_r1, r1On1, r1Fire1, hs1_rtr, hs1_rep], c_tw, hrtw, hpost_tw⟩),
                 (fun _ h _ => absurd htw_re h),
                 (fun h => h.elim (fun hc => by rw [hsr] at hc; cases hc) (fun h1 => absurd htw_re h1.1))⟩
             · by_cases hop : c.opened = .Passive

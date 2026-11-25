@@ -1433,6 +1433,11 @@ theorem accept_syn_spec {B E : Type}
     start_sending_spec bR bM eR eM lw
       { c with owes := true, now := now, ends := ends, tx_base_sum := i4, tx_max_len := ml }
   rw [hs1, bind_ok]
+  have hcap_eq : ring.Ring.capacity bR bM s1.recv.buffer = ok (Slice.len (lw.view s1.recv.buffer.storage)) := by
+    unfold ring.Ring.capacity; simp [lw.as_ref]
+  rw [hcap_eq, bind_ok]
+  obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view s1.recv.buffer.storage))
+  rw [hsh, bind_ok]
   have hsq := fromU64U32_val seg.seq
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
@@ -1448,7 +1453,7 @@ theorem accept_syn_spec {B E : Type}
         last_ack_sent := i8,
         recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
         recv_cold := { s1.recv_cold with consumed := i8 } }
-      mss ws seg.stamps sack_perm s1.agreed.receive_shift h1_shle
+      mss ws seg.stamps sack_perm sh hsh_le
   rw [hs2, bind_ok]
   let b : Bool := match s2.ecn.enabled with | .Off => false | .On => true
   rw [bind_eq_ok (v := b) (by dsimp only [b]; cases s2.ecn.enabled <;> rfl)]
@@ -1464,11 +1469,13 @@ theorem accept_syn_spec {B E : Type}
   have ha_ss : a.send_shift = s2.agreed.send_shift := by dsimp only [a]; split <;> rfl
   have ha_rs : a.receive_shift = s2.agreed.receive_shift := by dsimp only [a]; split <;> rfl
   rw [bind_eq_ok (v := a) (by dsimp only [a]; split <;> rfl)]
-  obtain ⟨m, hm, hcd3⟩ := refresh_cold_mask_spec bR bM eR eM { s2 with agreed := a }
-  rw [hm, bind_ok]
-  simp only [lift, bind_ok]
   let i9 := core.convert.num.FromU64U16.from seg.window
   have hi9 : i9.val = seg.window.val := fromU64U16_val seg.window
+  obtain ⟨m, hm, hcd3⟩ := refresh_cold_mask_spec bR bM eR eM
+    { s2 with
+      state := .SynReceived, agreed := a,
+      send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+  rw [hm, bind_ok]
   have hbuf0 : s2.recv.buffer.len.val ≤ (lw.view s2.recv.buffer.storage).length := by
     rw [h2_rcv]; dsimp only; rw [h1_rbl]; exact Nat.zero_le _
   have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by

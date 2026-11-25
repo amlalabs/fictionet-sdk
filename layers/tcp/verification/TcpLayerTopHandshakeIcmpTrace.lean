@@ -231,47 +231,53 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
-    (he2_kind : e2 = .report t (.icmp ie.ipv6 ie.type ie.code) ∨ e2 = .wire (.closed t .abort))
+    (he2_kind : e2 = .report t (.icmp ie.ipv6 ie.type ie.code) ∨
+      e2 = .wire (.closed t .abort) ∨
+      ∃ pc smss', congestionNow tr = some pc ∧ ie.sourceQuench = false ∧ ie.soft = false ∧
+        e2 = .congestion t { pc with smss := smss' })
     (hvalid2 : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.icmp t ie, e2])))
     (htxs_eq : txs (proj (tr ++ [.icmp t ie, e2])) = txs (proj tr))
     (hrxs_eq : rxs (proj (tr ++ [.icmp t ie, e2])) = rxs (proj tr))
     (hrep_case : e2 = .report t (.icmp ie.ipv6 ie.type ie.code) →
       ie.sourceQuench = false ∧ ie.seqInFlight a (proj tr) = true)
     (habort_case : e2 = .wire (.closed t .abort) →
-      ie.hard = true ∧ ie.seqInFlight a (proj tr) = true) :
+      ie.hard = true ∧ ie.seqInFlight a (proj tr) = true)
+    (hcong_smss : ∀ (pc : CongestionVars) (smss' : Nat), e2 = .congestion t { pc with smss := smss' } →
+      smss' ≤ sendMssNow net.version a (proj tr)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.icmp t ie, e2]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie, e2]) reopened := by
   let e1 : Entry M := .icmp t ie
   let tr' : List (Entry M) := tr ++ [e1, e2]
   have hnr1 : e1.isReaction = false := rfl
   have he1_time : e1.time = t := rfl
-  have he2_time : e2.time = t := by rcases he2_kind with rfl | rfl <;> rfl
+  have he2_time : e2.time = t := by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> rfl
   have hne_sent : ∀ x m, e1 ≠ .sent x m ∧ e2 ≠ .sent x m := fun x m =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_recv : ∀ x m, e1 ≠ .received x m ∧ e2 ≠ .received x m := fun x m =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_user : ∀ ti c, e1 ≠ .user ti c ∧ e2 ≠ .user ti c := fun ti c =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_timer : ∀ ti, e1 ≠ .timerExpired ti ∧ e2 ≠ .timerExpired ti := fun ti =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_loss : ∀ ti y, e1 ≠ .lossDetected ti y ∧ e2 ≠ .lossDetected ti y := fun ti y =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
-  have hne_cong : ∀ ti cv, e1 ≠ .congestion ti cv ∧ e2 ≠ .congestion ti cv := fun ti cv =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_rtt : ∀ ti r, e1 ≠ .rtt ti r ∧ e2 ≠ .rtt ti r := fun ti r =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_cwnd : ∀ ti, e1 ≠ .wire (.cwndReduced ti) ∧ e2 ≠ .wire (.cwndReduced ti) := fun ti =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_cl_fin : ∀ ti cl, (cl = .finished ∨ cl = .timeWaitDone) →
       e1 ≠ .wire (.closed ti cl) ∧ e2 ≠ .wire (.closed ti cl) := fun ti cl hcl =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by
-      rcases he2_kind with rfl | rfl
+      rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩
       · intro h; cases h
-      · intro h; cases h; rcases hcl with h | h <;> cases h)⟩
+      · intro h; cases h; rcases hcl with h | h <;> cases h
+      · intro h; cases h)⟩
   have hne_cl_to : ∀ ti c, (c = .timeout ∨ c = .toListenTimeout) →
       e1 ≠ .wire (.closed ti c) ∧ e2 ≠ .wire (.closed ti c) := fun ti c hc =>
     ⟨(by dsimp only [e1]; intro h; cases h),
-     (by rcases he2_kind with rfl | rfl <;> rcases hc with rfl | rfl <;> (intro h; cases h))⟩
+     (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> rcases hc with rfl | rfl <;> (intro h; cases h))⟩
+  have hcong_tr1 : congestionNow (tr ++ [e1]) = congestionNow tr := by
+    unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; rfl
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
@@ -295,7 +301,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       rcases hx with h | rfl | rfl
       · exact hShape x h
       · trivial
-      · rcases he2_kind with rfl | rfl <;> trivial
+      · rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial
     -- EntryTimesOk
     · intro i j hij x y hx hy
       have hjlen : j < tr.length + 2 := by
@@ -317,9 +323,9 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
           subst hi1; rw [getElem?_append2_eq1] at hx; cases hx
           exact Nat.le_refl t
     -- RttClearOk
-    · exact forall_prefixes_append2 hRttClear trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hRttClear trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- RetransmitTimingOk
-    · exact forall_prefixes_append2 hRetxTim trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hRetxTim trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- TimeoutResendOk
     · intro i j t0 hij hi hne
       dsimp only
@@ -426,9 +432,23 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr h3)
     -- KeepAliveOk
-    · exact forall_prefixes_append2 hKeepAlive trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hKeepAlive trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- CongestionRecordsOk
-    · refine ⟨forall_prefixes_append2 hCongRec.1 trivial (by rcases he2_kind with rfl | rfl <;> trivial),
+    · refine ⟨forall_prefixes_append2 hCongRec.1 trivial (by
+          rcases he2_kind with rfl | rfl | ⟨pc, smss', hpc, hnq, _, rfl⟩
+          · trivial
+          · trivial
+          · dsimp only [CongestionStepOk]
+            rw [hcong_tr1, hpc]
+            have hlt : lastTrigger (tr ++ [e1]) = some ((tr ++ [e1]).length - 1, e1) :=
+              lastTrigger_of_getLast (by simp) hnr1
+            rw [hlt]
+            have hdrop : (tr ++ [e1]).drop ((tr ++ [e1]).length - 1 + 1) = [] :=
+              List.drop_eq_nil_of_le (by simp)
+            have hp1 : proj (tr ++ [e1]) = proj tr := by
+              unfold proj; simp [e1, List.filterMap_append, Entry.event?]
+            simp [hdrop, e1, hnq, hp1]
+            exact hcong_smss pc smss' rfl),
         fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
         fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_⟩
       · have hjlt := lt_of_getElem?_append2_ne hj (hne_sent x m).1.symm (hne_sent x m).2.symm
@@ -472,7 +492,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       have hklt : k < tr.length := List.mem_range.mp (List.mem_filter.mp hk).1
       rw [getElem?_append2_lt hklt, take_append2_le tr e1 e2 (by omega)]
     -- CwndBoundOk
-    · exact forall_prefixes_append2 hCwndBnd trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hCwndBnd trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- EceTimerOk
     · refine ⟨fun i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew => ?_,
         fun i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid => ?_⟩
@@ -511,12 +531,28 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         fun i x m pc hi hact hece hest hmay hect hcv hcwnd hred j s n hij hj hnsyn hnd hnp => ?_,
         fun i ti hi => ?_⟩
       · have hjlt := lt_of_getElem?_append2_ne hj (hne_sent x m).1.symm (hne_sent x m).2.symm
-        have hilt : i < tr.length := by omega
-        rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
-        rw [take_append2_le tr e1 e2 (by omega)] at hcv hrec hect
-        rw [take_append2_le tr e1 e2 (by omega)] at hnd hnp
-        obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.1 i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp
-        exact ⟨k, tk, hik, hkj, by rwa [getElem?_append2_lt (by omega)]⟩
+        by_cases hilt : i < tr.length
+        · rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
+          rw [take_append2_le tr e1 e2 (by omega)] at hcv hrec hect
+          rw [take_append2_le tr e1 e2 (by omega)] at hnd hnp
+          obtain ⟨k, tk, hik, hkj, hk⟩ := hCwndRed.1 i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp
+          exact ⟨k, tk, hik, hkj, by rwa [getElem?_append2_lt (by omega)]⟩
+        · exfalso
+          have hlen : i < tr.length + 2 := by
+            have := (List.getElem?_eq_some_iff.mp hi).1; simpa [tr'] using this
+          by_cases h1 : i = tr.length
+          · subst h1; rw [getElem?_append2_eq1] at hi; cases hi
+          · have h2 : i = tr.length + 1 := by omega
+            subst h2; rw [getElem?_append2_eq2] at hi
+            rcases he2_kind with rfl | rfl | ⟨pc0, smss', hpc0, _, _, rfl⟩
+            · cases hi
+            · cases hi
+            · obtain ⟨rfl, rfl⟩ := Entry.congestion.inj (Option.some.inj hi)
+              have htk : tr'.take (tr.length + 1) = tr ++ [e1] := by
+                simp only [tr', List.take_append]; simp
+              rw [htk, hcong_tr1, hpc0] at hcv
+              obtain rfl := Option.some.inj hcv
+              exact Nat.lt_irrefl _ hlt
       · have hjlt := lt_of_getElem?_append2_ne hj (hne_sent x m).1.symm (hne_sent x m).2.symm
         have hilt : i < tr.length := by omega
         rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
@@ -570,7 +606,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       exact ⟨k, tk, n, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
         by rwa [getElem?_append2_lt hklt], hn⟩
     -- SendUrgentOk
-    · exact forall_prefixes_append2 hSendUrg trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hSendUrg trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- WindowUpdateBackedOk
     · intro i x m hi
       dsimp only
@@ -585,7 +621,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         fun k hjk hki y o hk => hmid k hjk hki y o (by rwa [getElem?_append2_lt (by omega)])
       exact hWinUpd i x m hi hba hwu hall j tj n hji hj hack hnsyn hnrst hmid'
     -- UserCallsStateOk
-    · exact forall_prefixes_append2 hUserState trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hUserState trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- OpenOk
     · refine ⟨fun i ti ci hi => ?_, fun i ti ci er hi l b r hci hbad j x m hij hj hsyn => ?_⟩
       · have hilt := lt_of_getElem?_append2_ne hi (hne_user ti ci).1.symm (hne_user ti ci).2.symm
@@ -618,7 +654,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         obtain ⟨k, tk, l', b', r', hkj, hk⟩ := hOpen.2 i ti ci er hi l b r hci hbad j x m hij hj hsyn
         exact ⟨k, tk, l', b', r', hkj, by rwa [getElem?_append2_lt (by omega)]⟩
     -- PushOk
-    · intro hnf; exact forall_prefixes_append2 (hPush hnf) trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · intro hnf; exact forall_prefixes_append2 (hPush hnf) trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- IcmpOk
     · refine ⟨fun i ti ci hi => ?_, fun i ti ie' hi _ => ?_⟩
       · by_cases hilt : i < tr.length
@@ -629,12 +665,13 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
           · subst h1; rw [getElem?_append2_eq1] at hi; cases hi
           · have h2 : i = tr.length + 1 := by omega
             subst h2; rw [getElem?_append2_eq2] at hi
-            rcases he2_kind with rfl | rfl
+            rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩
             · have hnq := (hrep_case rfl).1
               simp only [Option.some.injEq, Entry.report.injEq, Report.icmp.injEq] at hi
               rcases hi with ⟨-, hv6, ht4, -⟩
               unfold IcmpError.sourceQuench at hnq
               simp [hv6, ht4] at hnq
+            · cases hi
             · cases hi
       · by_cases hilt : i < tr.length
         · rw [getElem?_append2_lt hilt] at hi
@@ -676,11 +713,11 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
               have := (List.getElem?_eq_some_iff.mp hi).1; simpa [tr'] using this
             by_cases h2 : i = tr.length + 1
             · subst h2; rw [getElem?_append2_eq2] at hi
-              rcases he2_kind with rfl | rfl <;> cases hi
+              rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> cases hi
             · omega
           subst h1; rw [getElem?_append2_eq1] at hi
           obtain ⟨rfl, rfl⟩ := Entry.icmp.inj (Option.some.inj hi)
-          rcases he2_kind with rfl | rfl
+          rcases he2_kind with rfl | rfl | ⟨_, _, _, _, hns, rfl⟩
           · refine ⟨fun _ _ _ => ⟨t, getElem?_append2_eq2 tr e1 _⟩, fun _ k hik _ => ?_⟩
             refine ⟨fun x m hk _ => ?_, fun tk hk => ?_⟩
             · have hklt := lt_of_getElem?_append2_ne hk (hne_sent x m).1.symm (hne_sent x m).2.symm
@@ -691,8 +728,9 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
               subst hk2; rw [getElem?_append2_eq2] at hk; cases hk
           · have hns : ie.soft = false := icmp_hard_implies_not_soft (habort_case rfl).1
             exact ⟨(fun hs => by rw [hns] at hs; cases hs), (fun hs => by rw [hns] at hs; cases hs)⟩
+          · exact ⟨(fun hs => by rw [hns] at hs; cases hs), (fun hs => by rw [hns] at hs; cases hs)⟩
     -- IpFieldsOk
-    · exact forall_prefixes_append2 hIpFields trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hIpFields trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- LossRecoveryOk
     · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
@@ -711,7 +749,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [take_append2_le tr e1 e2 (by omega)] at hss hep
         rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
         simp only [tr', List.length_append, List.length_cons, List.length_nil]
-        rw [range_filter_append2 (by simp [e1]) (by rcases he2_kind with rfl | rfl <;> simp)]
+        rw [range_filter_append2 (by simp [e1]) (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> simp)]
         refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
         apply List.filter_congr
@@ -726,28 +764,43 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         exact ⟨k, tk, cv, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
           by rwa [getElem?_append2_lt hklt], hle⟩
       · have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
-        have hklt := lt_of_getElem?_append2_ne hk (hne_cong tk cv).1.symm (hne_cong tk cv).2.symm
-        rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hklt] at hk
-        rw [take_append2_le tr e1 e2 (by omega)] at hrep
-        rw [take_append2_le tr e1 e2 (by omega)] at hcub hpc
-        rw [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt] at hrek
-        have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
-             | .congestion _ c' =>
-                 reactionEnd tr i ≤ j →
-                 ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
-             | _ => True) := by
-          intro j hij hjk e' hj
-          have hm := hmid j hij hjk e' (by rwa [getElem?_append2_lt (by omega)])
-          cases e' with
-          | lossDetected _ _ | timerExpired _ => exact hm
-          | congestion _ c' =>
-            intro hre pc' hpc'
-            rw [← reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt] at hre
-            exact hm hre pc' (by rwa [take_append2_le tr e1 e2 (by omega)])
-          | _ => trivial
-        exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
+        by_cases hklt : k < tr.length
+        · rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hklt] at hk
+          rw [take_append2_le tr e1 e2 (by omega)] at hrep
+          rw [take_append2_le tr e1 e2 (by omega)] at hcub hpc
+          rw [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt] at hrek
+          have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
+              (match e' with
+               | .lossDetected _ _ | .timerExpired _ => False
+               | .congestion _ c' =>
+                   reactionEnd tr i ≤ j →
+                   ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
+               | _ => True) := by
+            intro j hij hjk e' hj
+            have hm := hmid j hij hjk e' (by rwa [getElem?_append2_lt (by omega)])
+            cases e' with
+            | lossDetected _ _ | timerExpired _ => exact hm
+            | congestion _ c' =>
+              intro hre pc' hpc'
+              rw [← reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt] at hre
+              exact hm hre pc' (by rwa [take_append2_le tr e1 e2 (by omega)])
+            | _ => trivial
+          exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
+        · have hlen : k < tr.length + 2 := by
+            have := (List.getElem?_eq_some_iff.mp hk).1; simpa [tr'] using this
+          by_cases hk1 : k = tr.length
+          · subst hk1; rw [getElem?_append2_eq1] at hk; cases hk
+          · have hk2 : k = tr.length + 1 := by omega
+            subst hk2; rw [getElem?_append2_eq2] at hk
+            rcases he2_kind with rfl | rfl | ⟨pc0, smss', hpc0, _, _, rfl⟩
+            · cases hk
+            · cases hk
+            · obtain ⟨rfl, rfl⟩ := Entry.congestion.inj (Option.some.inj hk)
+              have htk : tr'.take (tr.length + 1) = tr ++ [e1] := by
+                simp only [tr', List.take_append]; simp
+              rw [htk, hcong_tr1, hpc0] at hpc
+              obtain rfl := Option.some.inj hpc
+              exact Nat.le_add_right _ _
       · have hjlt := lt_of_getElem?_append2_ne hj (hne_recv x' m').1.symm (hne_recv x' m').2.symm
         have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
         have hi'lt : i' < tr.length := by omega
@@ -799,7 +852,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [getElem?_append2_lt hilt] at hi
         rw [take_append2_le tr e1 e2 (by omega)] at hss hep hmin
         simp only [tr', List.length_append, List.length_cons, List.length_nil]
-        rw [range_filter_append2 (by simp [e1]) (by rcases he2_kind with rfl | rfl <;> simp)]
+        rw [range_filter_append2 (by simp [e1]) (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> simp)]
         refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
         apply List.filter_congr
@@ -822,11 +875,11 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       · exact absurd h.symm (hne_recv x m).1
       · exact absurd h.symm (hne_recv x m).2
     -- SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk, ReceiveDataOk
-    · exact forall_prefixes_append2 hSendData trivial (by rcases he2_kind with rfl | rfl <;> trivial)
-    · exact forall_prefixes_append2 hSendAfter trivial (by rcases he2_kind with rfl | rfl <;> trivial)
-    · exact forall_prefixes_append2 hFinAfter trivial (by rcases he2_kind with rfl | rfl <;> trivial)
-    · exact forall_prefixes_append2 hAbortCall (fun _ => trivial) (fun _ => by rcases he2_kind with rfl | rfl <;> trivial)
-    · exact forall_prefixes_append2 hRecvData trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hSendData trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
+    · exact forall_prefixes_append2 hSendAfter trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
+    · exact forall_prefixes_append2 hFinAfter trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
+    · exact forall_prefixes_append2 hAbortCall (fun _ => trivial) (fun _ => by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
+    · exact forall_prefixes_append2 hRecvData trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- AbortCloseOk
     · intro i ti hi
       by_cases hilt : i < tr.length
@@ -848,17 +901,18 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         · subst h1; rw [getElem?_append2_eq1] at hi; cases hi
         · have h2 : i = tr.length + 1 := by omega
           subst h2; rw [getElem?_append2_eq2] at hi
-          rcases he2_kind with rfl | rfl
+          rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩
           · cases hi
           · obtain ⟨hhard, hinf⟩ := habort_case rfl
             exact Or.inr (Or.inr (Or.inl ⟨tr.length, Nat.lt_succ_self _, t, ie,
               getElem?_append2_eq1 tr e1 _, hhard,
               by rw [take_append2_le tr e1 _ (Nat.le_refl _), List.take_length]; exact hinf⟩))
+          · cases hi
     -- RefusedOk
-    · exact forall_prefixes_append2 hRefused trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hRefused trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- CloseCallOk
     · refine ⟨fun i ti hi => ?_, fun i ti hi hlv hph => ?_⟩
-      · have hilt := lt_of_getElem?_append2_ne hi (by intro h; cases h) (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))
+      · have hilt := lt_of_getElem?_append2_ne hi (by intro h; cases h) (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> (intro h; cases h))
         rw [getElem?_append2_lt hilt] at hi
         obtain ⟨j, tj, hij, hj, hlv⟩ := hCloseCall.1 i ti hi
         exact ⟨j, tj, hij, by rwa [getElem?_append2_lt (by omega)], by rwa [take_append2_le tr e1 e2 (by omega)]⟩
@@ -874,8 +928,8 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
           have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)], by rwa [getElem?_append2_lt hklt]⟩
     -- LossDetectedOk, SynRequiresOpenOk
-    · exact forall_prefixes_append2 hLossDet trivial (by rcases he2_kind with rfl | rfl <;> trivial)
-    · exact forall_prefixes_append2 hSynReq trivial (by rcases he2_kind with rfl | rfl <;> trivial)
+    · exact forall_prefixes_append2 hLossDet trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
+    · exact forall_prefixes_append2 hSynReq trivial (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> trivial)
     -- UserTimeoutOk
     · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
       · have hilt := lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm
@@ -966,12 +1020,13 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         · subst h1; rw [getElem?_append2_eq1] at hi; cases hi
         · have h2 : i = tr.length + 1 := by omega
           subst h2; rw [getElem?_append2_eq2] at hi
-          rcases he2_kind with rfl | rfl
+          rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩
           · obtain ⟨rfl, rfl⟩ := Entry.report.inj (Option.some.inj hi)
             obtain ⟨hnq, hinf⟩ := hrep_case rfl
             exact ⟨tr.length, t, ie, inResponse_next tr' tr.length,
               getElem?_append2_eq1 tr e1 _, rfl, rfl, rfl, hnq,
               by rw [take_append2_le tr e1 _ (Nat.le_refl _), List.take_length]; exact hinf⟩
+          · cases hi
           · cases hi
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1007,7 +1062,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         · subst h1; simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
         · have h2 : i = tr.length + 1 := by omega
           subst h2; rw [getElem?_append2_eq2] at hi
-          rcases he2_kind with rfl | rfl <;> cases hi
+          rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ <;> cases hi
     · intro i ti hi hlv hph
       have hilt := lt_of_getElem?_append2_ne hi (hne_user ti .close).1.symm (hne_user ti .close).2.symm
       rw [getElem?_append2_lt hilt] at hi
@@ -1103,6 +1158,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     (by rw [proj_append2_icmp_report])
     (fun _ => ⟨hnq, hinf⟩)
     (fun h => by cases h)
+    (fun _ _ h => by cases h)
 
 /-- Appending `[.icmp t ie, .wire (.closed t .abort)]` on a `SYN-SENT` connection
 (for a hard, sequence-validated ICMP error) yields a cleanly ended incarnation
@@ -1141,11 +1197,12 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
       (fun ⟨h, _⟩ => by rw [hnla] at h; cases h)
       (fun ⟨h, _⟩ => by rw [hntw] at h; cases h)
   have hpair := endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie
-    (.wire (.closed t .abort)) htr hno ht (Or.inr rfl) hvalid2
+    (.wire (.closed t .abort)) htr hno ht (Or.inr (Or.inl rfl)) hvalid2
     (by rw [proj_append2_icmp_closed, txs_snoc_closed])
     (by rw [proj_append2_icmp_closed, rxs_snoc_closed])
     (fun h => by cases h)
     (fun _ => ⟨hhard, hinf⟩)
+    (fun _ _ h => by cases h)
   have hend : ended (proj (tr ++ [.icmp t ie, .wire (.closed t .abort)])) = true := by
     rw [proj_append2_icmp_closed]; exact ended_snoc_closed _ _ _
   have howed : owedReplies a (proj (tr ++ [.icmp t ie, .wire (.closed t .abort)])) = [] := by
@@ -1156,7 +1213,44 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     fun _ _ _ _ _ => Or.inr (Or.inr hend),
     fun _ _ _ _ _ _ _ => Or.inr hend⟩
 
-/-! ## `RowMatchesInc` trace invariance under `tr ++ [.icmp t ie, .report t r]` -/
+theorem proj_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat) (ie : IcmpError M)
+    (c : CongestionVars) :
+    proj (tr ++ [.icmp t ie, .congestion t c]) = proj tr := by
+  unfold proj
+  simp [List.filterMap_append, Entry.event?]
+
+/-- Appending `[.icmp t ie, .congestion t { pc with smss := smss' }]` (for a
+TooBig / non-Source-Quench, non-soft ICMP error on an established connection)
+preserves `EndpointTraceUntimed` and `NoPendingEndpointObligations`. -/
+theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
+    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
+    (pc : CongestionVars) (smss' : Nat)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (ht : ∀ x ∈ tr, x.time ≤ t)
+    (hpc : congestionNow tr = some pc)
+    (hnq : ie.sourceQuench = false)
+    (hns : ie.soft = false)
+    (hsmss_le : smss' ≤ sendMssNow net.version a (proj tr)) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened ∧
+    NoPendingEndpointObligations cfg a
+      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened :=
+  endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie
+    (.congestion t { pc with smss := smss' }) htr hno ht
+    (Or.inr (Or.inr ⟨pc, smss', hpc, hnq, hns, rfl⟩))
+    (by rw [proj_append2_icmp_cong]; exact htr.2.2.2.2.1)
+    (by rw [proj_append2_icmp_cong])
+    (by rw [proj_append2_icmp_cong])
+    (fun h => by cases h)
+    (fun h => by cases h)
+    (fun _ _ h => by
+      have hsm := congrArg (fun e => match e with | .congestion _ c => c.smss | _ => 0) h
+      dsimp only at hsm; rw [← hsm]; exact hsmss_le)
+
+/-! ## `RowMatchesInc` trace invariance under `tr ++ [.icmp t ie, .report t r]` and `tr ++ [.icmp t ie, .congestion t c]` -/
 
 theorem lastCall_append2_icmp_report {M α : Type} (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (r : Report) (f : UserCall → Option α) :
@@ -1286,5 +1380,299 @@ theorem sentOnce_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M
     exact h j hjlt hne z m hzj hss y hocc (fun l hl1 hl2 => by
       have := hout l hl1 hl2
       rwa [take_append2_le tr _ _ (by omega)] at this)
+
+theorem rtoRecoveryPoint_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (r : Report) :
+    rtoRecoveryPoint a (tr ++ [.icmp t ie, .report t r]) = rtoRecoveryPoint a tr := by
+  unfold rtoRecoveryPoint; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem stalledSince_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (r : Report) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    stalledSince a (tr ++ [.icmp t ie, .report t r]) y = stalledSince a tr y := by
+  unfold stalledSince
+  rw [prefixes_append2, List.foldl_append]
+  have hp1 : proj (tr ++ [.icmp t ie]) = proj tr := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hp2 : proj ((tr ++ [.icmp t ie]) ++ [.report t r]) = proj tr := by
+    rw [List.append_assoc]; exact proj_append2_icmp_report tr t ie r
+  dsimp only [List.foldl]
+  rw [hp1, hp2, hout]; rfl
+
+theorem probeTransmissions_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (r : Report) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    probeTransmissions a (tr ++ [.icmp t ie, .report t r]) y = probeTransmissions a tr y := by
+  unfold probeTransmissions
+  rw [prefixes_append2, List.foldl_append]
+  have hp1 : proj (tr ++ [.icmp t ie]) = proj tr := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hp2 : proj ((tr ++ [.icmp t ie]) ++ [.report t r]) = proj tr := by
+    rw [List.append_assoc]; exact proj_append2_icmp_report tr t ie r
+  dsimp only [List.foldl]
+  rw [hp1, hp2, hout]; rfl
+
+theorem lastSend_append2_icmp_report {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) (ie : IcmpError M) (r : Report) (y : UInt32) :
+    lastSend p a (tr ++ [.icmp t ie, .report t r]) y = lastSend p a tr y := by
+  unfold lastSend; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem sameStall_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (r : Report) (y : UInt32) (k : Nat)
+    (hs : sameStall a tr y k tr.length) :
+    sameStall a (tr ++ [.icmp t ie, .report t r]) y k (tr ++ [Entry.icmp t ie, Entry.report t r]).length := by
+  have hlen : (tr ++ [Entry.icmp t ie, Entry.report t r]).length = tr.length + 2 := by simp
+  have hp_ge : ∀ l, tr.length ≤ l → proj ((tr ++ [Entry.icmp t ie, Entry.report t r]).take l) = proj tr := by
+    intro l hl
+    by_cases h1 : l = tr.length
+    · subst h1; rw [take_append2_le _ _ _ (Nat.le_refl _), List.take_length]
+    · by_cases h2 : l = tr.length + 1
+      · subst h2
+        have htk : (tr ++ [Entry.icmp t ie, Entry.report t r]).take (tr.length + 1) = tr ++ [.icmp t ie] := by
+          rw [List.take_append]; simp
+        rw [htk]; unfold proj; simp [List.filterMap_append, Entry.event?]
+      · have htk : (tr ++ [Entry.icmp t ie, Entry.report t r]).take l = tr ++ [.icmp t ie, .report t r] :=
+          List.take_of_length_le (by simp; omega)
+        rw [htk, proj_append2_icmp_report]
+  have htake_full : proj ((tr ++ [Entry.icmp t ie, Entry.report t r]).take (tr.length + 2)) = proj tr :=
+    hp_ge (tr.length + 2) (by omega)
+  have htake_old : proj (tr.take tr.length) = proj tr := by rw [List.take_length]
+  rcases hs with ⟨hklt, h1, h2⟩
+  rw [hlen]
+  refine ⟨by omega, fun l hkl hlj => ?_, fun l rx m hkl hlj hget hack hact => ?_⟩
+  · rw [htake_full]
+    by_cases hlt : l ≤ tr.length
+    · rw [take_append2_le _ _ _ hlt]
+      simpa [htake_old] using h1 l hkl hlt
+    · rw [hp_ge l (by omega)]
+      simpa [htake_old] using h1 tr.length (by omega) (Nat.le_refl _)
+  · have hlt : l < tr.length := lt_of_getElem?_append2_ne hget (by intro h; cases h) (by intro h; cases h)
+    rw [getElem?_append2_lt hlt] at hget
+    rw [take_append2_le _ _ _ (by omega), take_append2_le _ _ _ (by omega)]
+    exact h2 l rx m hkl hlt hget hack hact
+
+theorem rtoAfter_append2_icmp_report {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) (ie : IcmpError M) (r : Report) :
+    rtoAfter p a (tr ++ [.icmp t ie, .report t r]) = rtoAfter p a tr := by
+  unfold rtoAfter
+  rw [prefixes_append2, List.foldl_append]
+  dsimp only [List.foldl, rtoStep]
+  have hp1 : proj (tr ++ [.icmp t ie]) = proj tr := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hp2 : proj ((tr ++ [.icmp t ie]) ++ [.report t r]) = proj tr := by
+    rw [List.append_assoc]; exact proj_append2_icmp_report tr t ie r
+  simp [hp1, hp2, proj_append2_icmp_report]
+
+theorem urgentEndOffset_append2_icmp_report {M : Type} (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (r : Report) :
+    urgentEndOffset (tr ++ [.icmp t ie, .report t r]) = urgentEndOffset tr := by
+  unfold urgentEndOffset; rw [prefixes_append2, List.foldl_append]; rfl
+
+/-! ### Invariance under `tr ++ [.icmp t ie, .congestion t c]` -/
+
+theorem lastCall_append2_icmp_cong {M α : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) (f : UserCall → Option α) :
+    lastCall (tr ++ [.icmp t ie, .congestion t c]) f = lastCall tr f := by
+  unfold lastCall; rw [List.reverse_append, List.filterMap_append]; simp
+
+theorem entries_append2_icmp_cong {M : Type} (l : List (Ev M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    entries (l ++ [.entry (.icmp t ie), .entry (.congestion t c)]) =
+      entries l ++ [.icmp t ie, .congestion t c] := by
+  induction l with
+  | nil => rfl
+  | cons e rest ih => cases e <;> simp [entries, ih]
+
+theorem listening_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    listening (tr ++ [.icmp t ie, .congestion t c]) = listening tr := by
+  unfold listening; rw [lastCall_append2_icmp_cong, proj_append2_icmp_cong]
+
+theorem listens_append2_icmp_cong {M : Type} (l : List (Ev M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    HostForm.listens (l ++ [.entry (.icmp t ie), .entry (.congestion t c)]) = HostForm.listens l := by
+  unfold HostForm.listens; rw [entries_append2_icmp_cong, lastCall_append2_icmp_cong]
+
+theorem connectionLive_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M))
+    (reopened : Bool) (t : Nat) (ie : IcmpError M) (c : CongestionVars) :
+    connectionLive a (tr ++ [.icmp t ie, .congestion t c]) reopened = connectionLive a tr reopened := by
+  unfold connectionLive; rw [proj_append2_icmp_cong, List.any_append]; simp [Entry.openCall]
+
+theorem any_closeCall_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    (tr ++ [Entry.icmp t ie, Entry.congestion t c]).any Entry.closeCall = tr.any Entry.closeCall := by
+  rw [List.any_append]; simp [Entry.closeCall]
+
+theorem any_abortCall_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    (tr ++ [Entry.icmp t ie, Entry.congestion t c]).any Entry.abortCall = tr.any Entry.abortCall := by
+  rw [List.any_append]; simp [Entry.abortCall]
+
+theorem congestionNow_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    congestionNow (tr ++ [.icmp t ie, .congestion t c]) = some c := by
+  unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; rfl
+
+theorem dupAcks_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    dupAcks a (tr ++ [.icmp t ie, .congestion t c]) = dupAcks a tr := by
+  unfold dupAcks; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem inRecovery_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    inRecovery a (tr ++ [.icmp t ie, .congestion t c]) =
+      (inRecovery a tr || decide (3 ≤ dupAcks a tr)) := by
+  unfold inRecovery
+  rw [prefixes_append2, List.foldl_append]
+  have hd : dupAcks a (tr ++ [.icmp t ie]) = dupAcks a tr := by
+    unfold dupAcks; rw [prefixes_snoc, List.foldl_append]; rfl
+  simp [hd]
+
+theorem lossEpisode_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    lossEpisode a (tr ++ [.icmp t ie, .congestion t c]) = lossEpisode a tr := by
+  unfold lossEpisode; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem rtoRecoveryPoint_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (c : CongestionVars) :
+    rtoRecoveryPoint a (tr ++ [.icmp t ie, .congestion t c]) = rtoRecoveryPoint a tr := by
+  unfold rtoRecoveryPoint; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem stalledSince_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (c : CongestionVars) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    stalledSince a (tr ++ [.icmp t ie, .congestion t c]) y = stalledSince a tr y := by
+  unfold stalledSince
+  rw [prefixes_append2, List.foldl_append]
+  have hp1 : proj (tr ++ [.icmp t ie]) = proj tr := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hp2 : proj ((tr ++ [.icmp t ie]) ++ [.congestion t c]) = proj tr := by
+    rw [List.append_assoc]; exact proj_append2_icmp_cong tr t ie c
+  dsimp only [List.foldl]
+  rw [hp1, hp2, hout]; rfl
+
+theorem probeTransmissions_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (c : CongestionVars) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    probeTransmissions a (tr ++ [.icmp t ie, .congestion t c]) y = probeTransmissions a tr y := by
+  unfold probeTransmissions
+  rw [prefixes_append2, List.foldl_append]
+  have hp1 : proj (tr ++ [.icmp t ie]) = proj tr := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hp2 : proj ((tr ++ [.icmp t ie]) ++ [.congestion t c]) = proj tr := by
+    rw [List.append_assoc]; exact proj_append2_icmp_cong tr t ie c
+  dsimp only [List.foldl]
+  rw [hp1, hp2, hout]; rfl
+
+theorem lastSend_append2_icmp_cong {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) (ie : IcmpError M) (c : CongestionVars) (y : UInt32) :
+    lastSend p a (tr ++ [.icmp t ie, .congestion t c]) y = lastSend p a tr y := by
+  unfold lastSend; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem sameStall_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (c : CongestionVars) (y : UInt32) (k : Nat)
+    (hs : sameStall a tr y k tr.length) :
+    sameStall a (tr ++ [.icmp t ie, .congestion t c]) y k (tr ++ [Entry.icmp t ie, Entry.congestion t c]).length := by
+  have hlen : (tr ++ [Entry.icmp t ie, Entry.congestion t c]).length = tr.length + 2 := by simp
+  have hp_ge : ∀ l, tr.length ≤ l → proj ((tr ++ [Entry.icmp t ie, Entry.congestion t c]).take l) = proj tr := by
+    intro l hl
+    by_cases h1 : l = tr.length
+    · subst h1; rw [take_append2_le _ _ _ (Nat.le_refl _), List.take_length]
+    · by_cases h2 : l = tr.length + 1
+      · subst h2
+        have htk : (tr ++ [Entry.icmp t ie, Entry.congestion t c]).take (tr.length + 1) = tr ++ [.icmp t ie] := by
+          rw [List.take_append]; simp
+        rw [htk]; unfold proj; simp [List.filterMap_append, Entry.event?]
+      · have htk : (tr ++ [Entry.icmp t ie, Entry.congestion t c]).take l = tr ++ [.icmp t ie, .congestion t c] :=
+          List.take_of_length_le (by simp; omega)
+        rw [htk, proj_append2_icmp_cong]
+  have htake_full : proj ((tr ++ [Entry.icmp t ie, Entry.congestion t c]).take (tr.length + 2)) = proj tr :=
+    hp_ge (tr.length + 2) (by omega)
+  have htake_old : proj (tr.take tr.length) = proj tr := by rw [List.take_length]
+  rcases hs with ⟨hklt, h1, h2⟩
+  rw [hlen]
+  refine ⟨by omega, fun l hkl hlj => ?_, fun l rx m hkl hlj hget hack hact => ?_⟩
+  · rw [htake_full]
+    by_cases hlt : l ≤ tr.length
+    · rw [take_append2_le _ _ _ hlt]
+      simpa [htake_old] using h1 l hkl hlt
+    · rw [hp_ge l (by omega)]
+      simpa [htake_old] using h1 tr.length (by omega) (Nat.le_refl _)
+  · have hlt : l < tr.length := lt_of_getElem?_append2_ne hget (by intro h; cases h) (by intro h; cases h)
+    rw [getElem?_append2_lt hlt] at hget
+    rw [take_append2_le _ _ _ (by omega), take_append2_le _ _ _ (by omega)]
+    exact h2 l rx m hkl hlt hget hack hact
+
+theorem rtoAfter_append2_icmp_cong {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) (ie : IcmpError M) (c : CongestionVars) :
+    rtoAfter p a (tr ++ [.icmp t ie, .congestion t c]) = rtoAfter p a tr := by
+  unfold rtoAfter
+  rw [prefixes_append2, List.foldl_append]
+  dsimp only [List.foldl, rtoStep]
+  have hp1 : proj (tr ++ [.icmp t ie]) = proj tr := by
+    unfold proj; simp [List.filterMap_append, Entry.event?]
+  have hp2 : proj ((tr ++ [.icmp t ie]) ++ [.congestion t c]) = proj tr := by
+    rw [List.append_assoc]; exact proj_append2_icmp_cong tr t ie c
+  simp [hp1, hp2, proj_append2_icmp_cong]
+
+theorem urgentEndOffset_append2_icmp_cong {M : Type} (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (c : CongestionVars) :
+    urgentEndOffset (tr ++ [.icmp t ie, .congestion t c]) = urgentEndOffset tr := by
+  unfold urgentEndOffset; rw [prefixes_append2, List.foldl_append]; rfl
+
+theorem sendStream_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    sendStream (tr ++ [.icmp t ie, .congestion t c]) = sendStream tr := by
+  unfold sendStream; rw [List.filterMap_append]; simp
+
+theorem receivedStream_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    receivedStream (tr ++ [.icmp t ie, .congestion t c]) = receivedStream tr := by
+  unfold receivedStream; rw [List.filterMap_append]; simp
+
+theorem written_append2_icmp_cong {M : Type} (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    written (tr ++ [.icmp t ie, .congestion t c]) = written tr := by
+  unfold written; rw [sendStream_append2_icmp_cong]
+
+theorem sentNew_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) :
+    sentNew a (tr ++ [.icmp t ie, .congestion t c]) = sentNew a tr := by
+  unfold sentNew; rw [prefixes_append2, List.map_append, List.sum_append]; simp
+
+theorem reducedThisWindow_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (pc : CongestionVars) (smss' : Nat)
+    (hpc : congestionNow tr = some pc) :
+    reducedThisWindow a (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) =
+      reducedThisWindow a tr := by
+  have hlast : lastReductionOffset a (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) =
+      lastReductionOffset a tr := by
+    unfold lastReductionOffset
+    rw [prefixes_append2, List.foldl_append]
+    have hc1 : congestionNow (tr ++ [.icmp t ie]) = some pc := by
+      unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; exact hpc
+    have hlt : lastTrigger (tr ++ [Entry.icmp t ie]) = some ((tr ++ [Entry.icmp t ie]).length - 1, Entry.icmp t ie) :=
+      lastTrigger_of_getLast (by simp) rfl
+    dsimp only [List.foldl]
+    rw [hc1, hlt]
+    simp
+  unfold reducedThisWindow
+  rw [hlast, proj_append2_icmp_cong, sentNew_append2_icmp_cong]
+
+theorem sentOnce_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M) (c : CongestionVars) {i : Nat} (hi : i < tr.length) (s : Tx) :
+    sentOnce a (tr ++ [.icmp t ie, .congestion t c]) i s ↔ sentOnce a tr i s := by
+  unfold sentOnce
+  constructor
+  · intro h j hj hne z m hzj hss y hocc hout
+    exact h j (by simp; omega) hne z m (by rwa [getElem?_append2_lt hj])
+      (by rwa [take_append2_le tr _ _ (by omega)]) y hocc
+      (fun l hl1 hl2 => by rw [take_append2_le tr _ _ (by omega)]; exact hout l hl1 hl2)
+  · intro h j _ hne z m hzj hss y hocc hout
+    have hjlt : j < tr.length := lt_of_getElem?_append2_ne hzj (by intro h; cases h) (by intro h; cases h)
+    rw [getElem?_append2_lt hjlt] at hzj
+    rw [take_append2_le tr _ _ (by omega)] at hss
+    exact h j hjlt hne z m hzj hss y hocc (fun l hl1 hl2 => by
+      have := hout l hl1 hl2; rwa [take_append2_le tr _ _ (by omega)] at this)
 
 end TcpLayerTopHandshakeIcmpTrace
