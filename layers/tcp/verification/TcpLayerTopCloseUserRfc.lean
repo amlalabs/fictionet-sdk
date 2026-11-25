@@ -471,7 +471,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
   have hSendRules : SendRules net (cfgOf secret) a p tx := by
     unfold SendRules
     dsimp only
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · -- SendSequenceOk
       unfold SendSequenceOk
       simp [tx, htxf.2.2.2.2.2.2.2.2, hsyn, hfin]
@@ -522,6 +522,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     · intro _ _ _ hnew; simp [newData, hdata] at hnew
     · intro _ _ _; exact hcwr
     · intro _ _ h; simp [hrst] at h
+    · simp [OfferedEdgeOk, hrst]
   refine ⟨?_, hMms1, hMms2, ?_, hPl1, hPl2, ?_, ?_, ?_, ?_, ?_⟩
   · -- ConnectionPortsOk
     unfold ConnectionPortsOk at hPorts ⊢

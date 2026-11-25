@@ -4367,7 +4367,7 @@ theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a 
         by cases net <;> simp [fixedHeaderLen, maxSegmentLen, tx, abortTx],
         by simp [SegmentSizeOk, tx, abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg]⟩
       -- `SendRules (cfgOf secret) a p tx`
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [SendSequenceOk, keepAliveForm, tx, abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg]
       · intro _; exact ⟨rfl, rfl, rfl⟩
       · cases owedReplies a p with
@@ -4395,6 +4395,7 @@ theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a 
       · intro _ _ _ hnd; simp [newData, tx, abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg] at hnd
       · intro _ _ _; rfl
       · intro _ h; cases h
+      · simp [OfferedEdgeOk, keepAliveForm, tx, abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg]
 
 theorem ackDeadlinesOkCalls_and_no_missed_snoc_abortTx
     {l : List (HostCalls.CallsEv Message)} {nm : Nat} {net : Network} {pair : Pair Address}
