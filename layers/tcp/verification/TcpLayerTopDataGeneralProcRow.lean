@@ -144,6 +144,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   persist_floor : row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
+  persist_at_una : row'.timers.persist ≠ seq.FAR → row'.send.next = row'.send.una
   time_wait_exact : row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -208,6 +209,9 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.una.val < row'.send.max.val ∨
     row'.timers.persist ≠ seq.FAR ∨
     seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+  fin_queued_ready : row'.send.fin = conn.Fin.Queued →
+    row'.send.una = row'.send.max → row'.send.buffer.len = 0#usize →
+    RowReadyOrDeferred row'
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send.buffer.len.val →
