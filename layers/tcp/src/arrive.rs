@@ -817,8 +817,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     if offered > self.send.max_window {
                         self.send.max_window = offered;
                     }
+                    let una = self.send.una;
                     self.advance_una(ack, seg.stamps);
-                    self.update_window(self.recv.next, ack, seg.window);
+                    self.take_window(self.recv.next, una, ack, offered);
                     if matches!(self.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = seg.stamps
                         && self.recv.next <= self.last_ack_sent
@@ -1140,7 +1141,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.last_rx_ack_window = seg.window;
         let prev_window = self.send.window;
         if (una <= ack) & (ack <= self.send.max) {
-            self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
+            let position = lift_seq(self.recv.next, seg.seq);
+            self.take_window(position, una, ack, offered);
         }
         if (prev_window == 0) | (self.send.window == 0) {
             self.zwp_acked();
@@ -1645,6 +1647,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.sack_recovery();
             if was_fast & (self.congestion.cwnd < prev_cwnd) {
                 self.congestion.cwnd = prev_cwnd;
+            }
+        }
+    }
+
+    /// The scaled `window` of an ACK that moved SND.UNA from `una` to
+    /// `ack` (or left it, `una == ack`), from a segment at `position`:
+    /// taken when the segment is newer than the last update, as
+    /// [`update_window`](Self::update_window). Else SND.WND, an offset from
+    /// SND.UNA (section 3.10.7.4), shrinks by the octets acknowledged, so
+    /// the right edge stays the one the peer offered (section 3.8.6).
+    #[inline]
+    pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
+        let before = self.send.window;
+        self.update_window_scaled(position, ack, window);
+        if (self.send.wl1 != position) | (self.send.wl2 != ack) {
+            self.send.window = sub0(before, ack - una);
+            if self.send.window == 0 {
+                self.zwp_acked();
             }
         }
     }
