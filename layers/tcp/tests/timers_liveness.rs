@@ -1196,6 +1196,61 @@ fn zero_window_reopened_data_waits_for_backed_off_rto() {
     );
 }
 
+#[test]
+fn empty_ack_keeps_the_timeout_retransmission_cursor() {
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].send(&[7; 200]).unwrap();
+    let mut sent = [0; 4096];
+    let (length, _) = w.a.pull(&mut sent, w.now).expect("send data");
+    let original = Seen::of(w.now, Dir::AtoB, &sent[..length]);
+    assert_eq!(original.len, 200);
+
+    let due = w.a.rows[0].timers.retransmit;
+    w.a.tick(due);
+    let una = w.a.rows[0].send.una;
+    let max = w.a.rows[0].send.max;
+    assert_eq!(w.a.rows[0].send.next, una);
+    assert!(una < max);
+
+    let peer_seq = w.a.rows[0].recv.next as u32;
+    let peer = |window, payload: &[u8]| {
+        let outgoing = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: peer_seq.wrapping_add(1),
+            acknowledgment: una as u32,
+            flags: 0x10,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = encode(&BA, &outgoing, payload).unwrap();
+        let mut bytes = header.bytes[..usize::from(header.len)].to_vec();
+        bytes.extend_from_slice(payload);
+        bytes
+    };
+    let _ = w.a.take(&BA, &peer(0, &[1]), Syns::Taken, due);
+    assert_eq!(w.a.rows[0].send.window, 0);
+    let (length, _) =
+        w.a.pull(&mut sent, due)
+            .expect("out-of-order data owes an ACK");
+    let ack = Seen::of(due, Dir::AtoB, &sent[..length]);
+    assert_eq!(ack.len, 0);
+    assert_eq!(ack.seq, max as u32);
+
+    let _ = w.a.take(&BA, &peer(4096, &[]), Syns::Taken, due);
+    assert_eq!(w.a.rows[0].send.una, una);
+    assert!(w.a.rows[0].send.window > 0);
+    let (length, _) =
+        w.a.pull(&mut sent, due)
+            .expect("window opening permits the owed resend");
+    let resent = Seen::of(due, Dir::AtoB, &sent[..length]);
+    assert_eq!(resent.seq, original.seq);
+    assert_eq!(resent.len, original.len);
+}
+
 /// The 64-bit millisecond clock near its end: a lost segment sent less
 /// than one RTO before u64::MAX. Its retransmission deadline saturates.
 #[test]
