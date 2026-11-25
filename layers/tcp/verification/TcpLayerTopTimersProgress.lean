@@ -768,7 +768,7 @@ theorem slotInv_planned_nothing
     (h : SlotInv laws config key cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
-    (rto : row.send.una.val < row.send.max.val →
+    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
     (emptyTimeWait : ∀ inc, ActiveAt laws cs l i row inc → row.state = .TimeWait →
@@ -793,6 +793,16 @@ theorem slotInv_planned_nothing
     exact UScalar.eq_of_val_eq (Nat.le_antisymm upper lower)
   have deferredReady : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) := Or.inr
+  have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
+      (four : HasFourTuple row.state) (outstanding : row.send.una.val < row.send.max.val) :
+      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
+        row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+    cases held : row.ecn.timer_hold
+    · exact (rto held outstanding).imp_left deferredReady
+    · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
+        (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
+      obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
+      exact Or.inr (Or.inl (armed notTimeWait held))
   have persistProgress (inc : Inc Msg) (live : ActiveAt laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
       (buffered : 0 < row.send.buffer.len.val) :
@@ -841,8 +851,15 @@ theorem slotInv_planned_nothing
           cases ack
         · exact Or.inr (Or.inr timer)
       unacked_rto_armed := fun inc t0 ha ht0 => by
-        have outstanding := (h.unacked_rto_armed inc t0 (hback inc ha) ht0).1
-        exact ⟨outstanding, (rto outstanding).imp_left deferredReady⟩
+        have live := hback inc ha
+        rcases Classical.em (row.state = .Listen) with listening | notListen
+        · rw [(live.2.2.listen_sync listening).2.2.1] at ht0
+          cases ht0
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;>
+            first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
+        have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
+        exact ⟨outstanding, retransmitProgress live four outstanding⟩
       zwp_armed := fun inc _ ha peer buffered => by
         have live := hback inc ha
         rcases Classical.em (row.state = .Listen) with listening | notListen
@@ -852,7 +869,7 @@ theorem slotInv_planned_nothing
           cases state : row.state <;>
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
         exact ⟨fun same => persistProgress inc live four same.symm buffered,
-          fun outstanding => (rto (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)).imp_left deferredReady⟩
+          fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
         by_cases listen : row.state = .Listen
@@ -911,7 +928,7 @@ theorem offer_tail_planned_nothing_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (nothing : planOf mem row = ok .Nothing)
-    (rto : row.send.una.val < row.send.max.val →
+    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     let after := { s with rows := back (some { row with owes := false }) }
