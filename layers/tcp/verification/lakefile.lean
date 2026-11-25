@@ -367,3 +367,9 @@ package layerTcp where
 
 -- Phase 2 Data: RecvOk of the open-row decision.
 @[default_target] lean_lib TcpLayerTopDataGeneralRxRecv
+
+-- Phase 2 Data: the open-row classifier (outcomes of arrive_open_general_with with their decision).
+@[default_target] lean_lib TcpLayerTopDataGeneralClassify
+
+-- Phase 2 Data: classify_general_with, the outcome of an open-row arrive_open_general_with run.
+@[default_target] lean_lib TcpLayerTopDataGeneralClassifyRun
