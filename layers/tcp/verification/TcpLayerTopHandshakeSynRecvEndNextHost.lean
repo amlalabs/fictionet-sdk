@@ -40,7 +40,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem some_ok_inj {α : Type} {a b : α}
     (h : (Result.ok (some a) : Result (Option α)) = Result.ok (some b)) : a = b := by
-  injection h with h; injection h
+  have := congrArg Result.match h
+  simpa using this
 
 /-! ## Slots -/
 
@@ -149,8 +150,6 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
   rw [endNext_toHostLog]
   have hpair : pairOf inc.pair x = inc.pair := by
     unfold pairOf
-    obtain ⟨⟨la, lp⟩, ⟨ra, rp⟩⟩ := inc.pair
-    simp only at H ⊢
     rw [H.fits.1, H.fits.2.1]
   have hle_x : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ x.t := by
     intro a ha ta hta
@@ -178,10 +177,13 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
         totalOwn (init ++ [endInc inc x m]) := by
       have hrec := hR.1 nm hnm
       rw [H.cs_nm] at hrec
-      have := congrArg List.length hrec.2.2.2.2.2.1
+      have h0 : (subLog nm (toHostLog l)).length = totalOwn (init ++ [inc]) := by
+        have := congrArg List.length hrec.2.2.2.2.2.1
+        simpa [totalOwn] using this
+      rw [h0]
       simp only [totalOwn_append, totalOwn_cons, totalOwn_nil, endInc, List.length_append,
         List.length_singleton]
-      simpa [totalOwn] using this
+      omega
     have hcur : current (init ++ [endInc inc x m, d]) ((subLog nm (toHostLog l)).length + 1) =
         some (d, d.carried ++ d.own.take 0) := by
       have heq : init ++ [endInc inc x m, d] = (init ++ [endInc inc x m]) ++ [d] := by simp
@@ -290,7 +292,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
     (hRows : RowsInv mem laws config key s cs l)
     (hq : HostQueueInv mem laws s l) :
     HostQueueInv mem laws s' (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
-  have hne_cl : row.state ≠ .Closed := by rw [H.syn_recv]; decide
+  have hne_cl : row.state ≠ .Closed := by rw [H.syn_recv]; intro h; cases h
   have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row H.slot hne_cl
   have howed_l' : owedState (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) = owedState l := by
     unfold owedState; rw [owedFrom_append]
