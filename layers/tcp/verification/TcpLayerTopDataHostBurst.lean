@@ -55,7 +55,7 @@ theorem inc_ok_snoc_entry {Secret : Type}
     (hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net)
     (htr' : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
     ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg := by
   rcases hok with ⟨net, hnet, hown, _⟩
   refine ⟨net, hnet, ?_, ?_⟩
@@ -78,7 +78,7 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
@@ -146,11 +146,11 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
-    (hnot_resumed : last.start ≠ .resumed)
+    (hnot_resumed : last.start.isResumed = false)
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.wire (.cwndReduced t))⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
@@ -159,7 +159,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   refine hostReads_snoc_conn_cwndReduced hhr hmem hcs_nm hend htime ?_
-    (fun _ _ _ _ hres => absurd hres hnot_resumed) hlast_ok
+    (fun _ _ _ _ hres => by rw [hnot_resumed] at hres; cases hres) hlast_ok
   intro prev hprev hstart net hnet
   have hro := reopens_get_last_reopened hrec.2.2.2.1 hprev hstart hnet
   have hpair_eq := pairsLinked_get_last_reopened hrec.2.2.1 hprev hstart
