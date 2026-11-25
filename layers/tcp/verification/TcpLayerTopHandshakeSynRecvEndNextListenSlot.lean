@@ -216,7 +216,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hproto := listenNext_proto hm hst hop htw x m
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
-  obtain ⟨hnreop, _, _, _, hall, _, _⟩ := hf
+  obtain ⟨hnreop, _, _, _, hall, _⟩ := hf
   obtain ⟨net, hnet, hetu1, _⟩ := id hinc1_closed
   have hv0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed [] :=
     validTraceUntimed_nil _ _ _ _ _ hetu1.2.2.2.2.1
