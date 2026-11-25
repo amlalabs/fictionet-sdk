@@ -335,7 +335,7 @@ private def SndOctetsInv (a : Agreed) (p : List Event) : Prop :=
   (∀ f, ourFinSeq p = some f → st.iss.isSome = true ∧ st.nxt = f + 1 ∧ (peerSyn p).isSome = true) ∧
   (∀ w1 w2 w, st.wnd = some (w1, w2, w) → w ≤ 1073725440) ∧
   (st.iss.isSome = true →
-    (st.nxt - st.una).toNat ≤ 1073790977 + (if (ourFinSeq p).isSome then 1 else 0) ∧
+    (st.nxt - st.una).toNat ≤ 1073725441 + (if (ourFinSeq p).isSome then 1 else 0) ∧
     ∀ h ∈ sentOctets a p,
       1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
       1 ≤ (h.keepUntil - st.una).toNat ∧ (h.keepUntil - st.una).toNat ≤ (st.nxt - st.una).toNat)
@@ -572,7 +572,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
             have hak_lt := (lt32_iff st.una ak).mp hlt_ak
             have hnxt_split := u32_sub_add_split st.una ak st.nxt
             have hnxt_ak_lt := (le32_iff ak st.nxt).mp hle_ak
-            have hnxt_b : (st.nxt - st.una).toNat ≤ 1073790978 := by
+            have hnxt_b : (st.nxt - st.una).toNat ≤ 1073725442 := by
               cases h0 : (ourFinSeq pre).isSome <;> simp [h0] at hnxt_le <;> omega
             have hnxt'_le : (st'.nxt - st'.una).toNat < (st.nxt - st.una).toNat := by
               rw [hst'_nxt, huna_eq]; omega
@@ -881,7 +881,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               u32_add_toNat, u32_ofNat_toNat, h1nat]; omega)
         -- Helper: folding `sentOctets` preserves the per-octet bound whenever `e_data` is in range
         have hfold_ok : ∀ (una' nxt' : UInt32) (inside : Bool) (hs0 : List SentOctet),
-            (nxt' - una').toNat ≤ 1073790978 →
+            (nxt' - una').toNat ≤ 1073725442 →
             (∀ h ∈ hs0, 1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
               1 ≤ (h.keepUntil - una').toNat ∧ (h.keepUntil - una').toNat ≤ (nxt' - una').toNat) →
             (0 < t.seg.data.length →
@@ -1083,7 +1083,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
           -- Helper: bound on `(st'.nxt - st.una).toNat` and `ourFinSeq` preservation
           have hmain_nxt :
               (∀ f, ourFinSeq (pre ++ [.sent t]) = some f → st'.nxt = f + 1) ∧
-              (st'.nxt - st.una).toNat ≤ 1073790977 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) ∧
+              (st'.nxt - st.una).toNat ≤ 1073725441 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) ∧
               (st.nxt - st.una).toNat ≤ (st'.nxt - st.una).toNat ∧
               (0 < t.seg.data.length →
                 le32 e_data st'.nxt = true ∧
@@ -1093,7 +1093,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                   (1 ≤ (e_data - st.una).toNat ∧ (e_data - st.una).toNat ≤ (st'.nxt - st.una).toNat))) := by
             -- First bound `(e_data - st.una)` when `0 < t.seg.data.length`
             have he_data_bound : 0 < t.seg.data.length →
-                (e_data - st.una).toNat ≤ max (st.nxt - st.una).toNat 1073790977 ∨
+                (e_data - st.una).toNat ≤ max (st.nxt - st.una).toNat 1073725441 ∨
                 (∃ h ∈ sentOctets a pre, h.seq = t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1)) := by
               intro hpos
               have hlast_ok := hdw' (t.seg.data.length - 1) (by omega)
@@ -1155,7 +1155,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                     obtain ⟨h, hh, heq⟩ := List.any_eq_true.mp hsb
                     exact ⟨h, hh, beq_iff_eq.mp heq⟩
             -- Notice `y_last = h.seq` also implies `(e_data - st.una)` is either `≤ st.nxt - st.una` or wrapped near `2^32`!
-            have he_seg_ok : (st'.nxt - st.una).toNat ≤ 1073790977 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) ∧
+            have he_seg_ok : (st'.nxt - st.una).toNat ≤ 1073725441 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) ∧
                 (st.nxt - st.una).toNat ≤ (st'.nxt - st.una).toNat ∧
                 (∀ f, ourFinSeq (pre ++ [.sent t]) = some f → st'.nxt = f + 1) := by
               -- Split on whether `ourFinSeq pre` was already `some f`
@@ -1213,7 +1213,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                           have hsp := u32_sub_add_split iss st.nxt (iss + 1)
                           have h1 : (iss + 1 - iss).toNat = 1 := by
                             rw [u32_add_sub_cancel_left]; rfl
-                          have hnxt_b : (st.nxt - iss).toNat ≤ 1073790978 := by
+                          have hnxt_b : (st.nxt - iss).toNat ≤ 1073725442 := by
                             rw [← huna_iss]; cases hof0 : (ourFinSeq pre).isSome <;> simp [hof0] at hnxt_le <;> omega
                           rw [h1] at hsp; omega
                         · exfalso
@@ -1235,12 +1235,12 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                 rw [hnxt_eq, hfin'_same]
                 exact ⟨by simpa [hof] using hnxt_le, le_rfl, fun f' hf' => by obtain rfl := Option.some.inj hf'; exact hnxt_f⟩
               | none =>
-                have hnxt_le0 : (st.nxt - st.una).toNat ≤ 1073790977 := by simpa [hof] using hnxt_le
+                have hnxt_le0 : (st.nxt - st.una).toNat ≤ 1073725441 := by simpa [hof] using hnxt_le
                 by_cases hlt : lt32 st.nxt e_seg = true
                 · have hnxt_eq : st'.nxt = e_seg := by rw [hst'_nxt, hlt]; rfl
                   have hlt_v := (lt32_iff st.nxt e_seg).mp hlt
                   -- Bound `(e_seg - st.una).toNat`
-                  have he_seg_b : (e_seg - st.una).toNat ≤ 1073790977 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) := by
+                  have he_seg_b : (e_seg - st.una).toNat ≤ 1073725441 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) := by
                     by_cases hpos : 0 < t.seg.data.length
                     · rcases he_data_bound hpos with hle_ed | ⟨h0, hh0, hseq0⟩
                       · have hfin_add : (e_seg - st.una).toNat ≤ (e_data - st.una).toNat + (if t.seg.header.flags.fin then 1 else 0) := by
@@ -1414,9 +1414,9 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               · have hnxt_eq : st'.nxt = st.nxt := by rw [hst'_nxt, Bool.eq_false_iff.mpr hlt]; rfl
                 rw [hnxt_eq]
                 rcases he_data_bound hpos with hle_ed | ⟨h0, hh0, hseq0⟩
-                · have hnxt_b : (st.nxt - st.una).toNat ≤ 1073790978 := by
+                · have hnxt_b : (st.nxt - st.una).toNat ≤ 1073725442 := by
                     cases h0 : (ourFinSeq pre).isSome <;> simp [h0] at hnxt_le <;> omega
-                  have hed_b : (e_data - st.una).toNat ≤ 1073790978 := by omega
+                  have hed_b : (e_data - st.una).toNat ≤ 1073725442 := by omega
                   rw [le32_iff]
                   have hsp1 := u32_sub_add_split st.una e_data st.nxt
                   have hsp2 := u32_sub_add_split st.una st.nxt e_data
@@ -1447,7 +1447,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                   have h1 : (h0.seq + 1 - h0.seq).toNat = 1 := by rw [u32_add_sub_cancel_left]; rfl
                   have hlt1 : (st.nxt - h0.keepUntil).toNat < 4294967296 := (st.nxt - h0.keepUntil).toBitVec.isLt
                   have hlt2 : (h0.keepUntil - (h0.seq + 1)).toNat < 4294967296 := (h0.keepUntil - (h0.seq + 1)).toBitVec.isLt
-                  have hnxt_b : (st.nxt - st.una).toNat ≤ 1073790978 := by
+                  have hnxt_b : (st.nxt - st.una).toNat ≤ 1073725442 := by
                     cases h0' : (ourFinSeq pre).isSome <;> simp [h0'] at hnxt_le <;> omega
                   rw [h1] at hsp3
                   have hku_nxt : (st.nxt - h0.keepUntil).toNat = (st.nxt - st.una).toNat - (h0.keepUntil - st.una).toNat := by omega
@@ -1505,7 +1505,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                     · rw [h2] at hsp; omega
                     · exact absurd hsb hany
               have hle_ed := (le32_iff _ _).mp hle_ed_nxt'
-              have hnxt'_b : (st'.nxt - st.una).toNat ≤ 1073790978 := by
+              have hnxt'_b : (st'.nxt - st.una).toNat ≤ 1073725442 := by
                 have := he_seg_ok.1
                 cases hof' : (ourFinSeq (pre ++ [.sent t])).isSome <;> simp [hof'] at this <;> omega
               have hsp := u32_sub_add_split st.una e_data st'.nxt
@@ -1550,11 +1550,20 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
             (fun hpos => (hmain_nxt.2.2.2 hpos).2)
             (fun hpos => (hmain_nxt.2.2.2 hpos).1)
 
+/-- The outstanding sequence space fits the largest scaled peer window,
+with one sequence position for an initial SYN or a probe and one for FIN. -/
+theorem sndFlight_le_window_max_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    (selected : (sndState a p).iss.isSome = true) :
+    ((sndState a p).nxt - (sndState a p).una).toNat ≤
+      1073725441 + (if (ourFinSeq p).isSome then 1 else 0) :=
+  ((sndOctetsInv_of_eventOk events).2.2.2.2.2 selected).1
+
 theorem sndFlight_lt_half_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
     (selected : (sndState a p).iss.isSome = true) :
     ((sndState a p).nxt - (sndState a p).una).toNat < 2147483648 := by
-  have bound := ((sndOctetsInv_of_eventOk events).2.2.2.2.2 selected).1
+  have bound := sndFlight_le_window_max_of_eventOk events selected
   split_ifs at bound <;> omega
 
 theorem outstanding_sndStep_sent (a : Agreed) (st : SndState) (p : List Event)
@@ -3683,6 +3692,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
   exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩
 
 #print axioms sentBefore_false_of_ge_max
+#print axioms sndFlight_le_window_max_of_eventOk
 #print axioms sndFlight_lt_half_of_eventOk
 #print axioms outstanding_sndStep_sent
 #print axioms dataUser_preserves_meta
