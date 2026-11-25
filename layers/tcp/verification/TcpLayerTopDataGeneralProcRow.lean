@@ -2,7 +2,7 @@ import TcpLayerTopInv
 
 /-! # The row a `.process` arrival leaves (`TcpLayerTopDataGeneralProcRow`)
 
-`ProcRowOk mem laws config s' l' at_ row' inc'`: the row `row'` now in slot
+`ProcRowOk mem laws config key s' l' at_ row' inc'`: the row `row'` now in slot
 `at_` of host `s'`, with `inc'` the last incarnation of its record after the
 log `l'`, meets every per-slot clause of `RowsInv`, `NotBeforeInv` and
 `DueInv`, each stated at that one slot: the clause's body with `i := at_`,
@@ -30,7 +30,7 @@ namespace TcpLayerTopDataGeneralProcRow
 /-- The per-slot clauses of `TcpTopRel`'s row invariants at slot `at_`, for the
 row `row'` whose record's last incarnation is `inc'`. -/
 structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg) : Prop where
   -- RowsInv, at slot `at_`
@@ -42,6 +42,22 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.reports.close = conn.CloseReport.None
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view row'.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
+  retrans_limits_wf : row'.retrans.r1_ms = 3000#u64 ∧
+    row'.retrans.r2_syn_ms = 180000#u64 ∧
+    (row'.retrans.r2_ms = seq.FAR ∨ 3000 < row'.retrans.r2_ms.val)
+  syn_una_iss_sync : HasFourTuple row'.state →
+    ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
+    (row'.send.una = row'.send.iss →
+      row'.state = .SynSent ∨ row'.state = .SynReceived ∨ row'.state = .FinWait1)
+  ts_offset_sync : HasFourTuple row'.state →
+    let net := match row'.ends.network with
+      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+    row'.send_cold.ts_offset.val =
+      (tcpTsOffset key net (UInt16.ofNat row'.ends.local_port.val)
+        (UInt16.ofNat row'.ends.remote_port.val)) % 4294967296
+  receive_shift_sync : HasFourTuple row'.state →
+    row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val
   pre_sync_clean : (row'.state = .Closed →
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
     (row'.state = .Listen →
@@ -196,7 +212,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
   pending_reset_tracked : row'.reset ≠ conn.Reset.None → row'.owes = true
   pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) (inc'.start == .reopened) →
+        (entries inc'.log) inc'.start.isReopened →
     row'.reports.pending = true ∧ s'.reports_owed = true
   -- RowsInv.reopen_saved_sync, at slot `at_`
   from_tw_clear : row'.reopen.from_tw = false
