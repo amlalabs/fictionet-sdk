@@ -93,6 +93,115 @@ private theorem and_eq_far_iff (a b : U64) :
     change (seq.FAR.bv &&& seq.FAR.bv).toNat = seq.FAR.bv.toNat
     simp
 
+/-! ## The TIME-WAIT row's slot -/
+
+section RestoredSlot
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {row : conn.Conn Bf Rn} {prev inc : Inc Msg}
+
+/-- `SlotWf` of the TIME-WAIT row against the resumed log. -/
+theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)} {nm : Nat}
+    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
+    (hsv : SavedTw laws config key row inc prev) (hst : row.state = .SynReceived)
+    (hwf : SlotWf laws config last l nm row)
+    (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (restoredRow row tws mask w)
+      (resumedNext prev inc))
+    (hshifts : row.reopen.saved.agreed.send_shift.val ≤ 14 ∧ row.reopen.saved.agreed.receive_shift.val ≤ 14)
+    (hka : row.reopen.saved.keep_alive_ms = seq.FAR ∨
+      (1 ≤ row.reopen.saved.keep_alive_ms.val ∧ row.reopen.saved.keep_alive_ms.val ≤ seq.FAR.val / 4))
+    (hut : row.reopen.saved.user_timeout_ms = seq.FAR ∨
+      (1 ≤ row.reopen.saved.user_timeout_ms.val ∧ row.reopen.saved.user_timeout_ms.val ≤ seq.FAR.val / 4))
+    (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) (restoredRow row tws mask w)) :
+    SlotWf laws config (some (resumedNext prev inc)) l' nm (restoredRow row tws mask w) := by
+  unfold SavedTw at hsv
+  dsimp only at hsv
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, s15, _, s17, s18, s19, s20, s21, _, _, _, _, s26, s27, s28, s29, s30, s31, s32, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s50, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s69, s70, s71, _⟩ := hsv
+  obtain ⟨at', hfin, _, hat_lt⟩ := s15
+  have hft : HasFourTuple row.state := by rw [hst]; trivial
+  unfold SlotWf at hwf ⊢
+  obtain ⟨a1, a2, a3, a4, a5, a6, _, _, a9, a10, _, _, _, _, _, hF⟩ := hwf
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, b21, b22, b23, b24, b25, _, _,
+    _, b29, _, _, _, hgen⟩ := hF hft
+  refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
+    runsInv_empty _ _ _ _, a9, a10, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
+    fun _ => ⟨s17, Nat.le_of_lt s18, Nat.le_refl _, Nat.le_refl _, s19, by simp, s21, s20,
+      hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, b17, s69, s70, s71, b21,
+      b22, b23, b24, b25, s50, ?_, by simpa using s31, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
+  · show (if (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+        then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔ _
+    rw [← and_eq_far_iff]
+    by_cases h : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+    · simp [h]
+    · simp [h]
+  · intro at'' h''
+    have h3 : row.reopen.saved.send_fin = conn.Fin.Sent at'' := h''
+    rw [hfin] at h3; cases h3
+    refine ⟨fun h => absurd h ?_, fun _ => rfl⟩
+    show ¬ row.reopen.saved.send_max.val ≤ at'.val
+    omega
+
+/-- `NotBeforeInv`'s facts of the TIME-WAIT row's slot. -/
+theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
+    (hsv : SavedTw laws config key row inc prev)
+    (y : Rx) (my : RecvMore) (hlast : prev.log.getLast? = some (.entry (.received y my)))
+    (hw : w.val = row.reopen.saved.time_wait_at.val)
+    (hkao : row.keep_alive_owed = conn.KeepAlive.No) :
+    let R := restoredRow row tws mask w
+    let d := resumedNext prev inc
+    R.timers.retransmit = seq.FAR ∧ R.timers.persist = seq.FAR ∧ R.timers.idle = seq.FAR ∧
+    R.user_timeout_at = seq.FAR ∧
+    (R.timers.time_wait.val =
+      min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+      R.reopen.tw_at_far =
+        decide (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
+    (R.timers.idle.val = min R.keep_alive_at.val R.user_timeout_at.val ∧
+      (R.keep_alive_ms = seq.FAR → R.keep_alive_owed = conn.KeepAlive.No) ∧
+      (R.idle = conn.Idle.Off →
+        R.keep_alive_at = seq.FAR ∧ R.user_timeout_at = seq.FAR ∧
+        R.keep_alive_owed = conn.KeepAlive.No) ∧
+      (R.idle = conn.Idle.On →
+        R.keep_alive_at.val = keepAliveDeadline R ∧ R.user_timeout_at.val = userTimeoutDeadline R)) ∧
+    R.timers.wake.val =
+      min R.timers.retransmit.val (min R.timers.ack.val (min R.timers.time_wait.val
+        (min R.timers.persist.val R.timers.idle.val))) := by
+  intro R d
+  unfold SavedTw at hsv
+  dsimp only at hsv
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s39, s40, _⟩ := hsv
+  have hP : d.proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
+  have hNONE : conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
+      conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.idle = seq.FAR := by
+    unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl⟩
+  have hrt : R.timers.retransmit = seq.FAR := hNONE.1
+  have hpe : R.timers.persist = seq.FAR := hNONE.2.1
+  have hak : R.timers.ack = seq.FAR := hNONE.2.2.1
+  have hid : R.timers.idle = seq.FAR := hNONE.2.2.2
+  have htw : R.timers.time_wait = row.reopen.saved.time_wait_at := rfl
+  have hwk : R.timers.wake = w := rfl
+  have hkaR : R.keep_alive_at = seq.FAR := rfl
+  have hutR : R.user_timeout_at = seq.FAR := rfl
+  have hkoR : R.keep_alive_owed = conn.KeepAlive.No := hkao
+  have hstR : R.state = .TimeWait := rfl
+  refine ⟨hrt, hpe, hid, hutR, ⟨by rw [htw, hP]; exact s39, by rw [hP]; exact s40⟩,
+    ⟨by rw [hid, hkaR, hutR, Nat.min_self], fun _ => hkoR, fun _ => ⟨hkaR, hutR, hkoR⟩,
+      fun _ => ⟨?_, ?_⟩⟩, ?_⟩
+  · rw [hkaR]
+    unfold keepAliveDeadline
+    rw [hstR]
+    simp
+  · rw [hutR]
+    unfold userTimeoutDeadline
+    rw [hstR]
+    simp
+  · rw [hrt, hak, htw, hpe, hid, hwk, hw]
+    have hle : row.reopen.saved.time_wait_at.val ≤ seq.FAR.val := by
+      rw [s39]; exact Nat.min_le_right _ _
+    omega
+
+end RestoredSlot
+
 /-! ## `EndNextStep` for the return to TIME-WAIT -/
 
 theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -194,7 +303,6 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     EndNextStep mem laws config key s s' cs l now at_ row (restoredRow row tws mask w) (pre ++ [prev])
       inc x m (resumedNext prev inc) := by
   set nm := slotRecordId at_ row with hnm_def
-  set R := restoredRow row tws mask w with hRdef
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hcs' : cs nm = (pre ++ [prev]) ++ [inc] := by rw [hcs_nm]; simp
   have hrec := hR.1 nm hm.in_names
@@ -230,30 +338,21 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
     exact List.mem_append_left _ hm.in_names
   have hr1 : row.retrans.r1_ms.val = 3000 := by rw [(hRows.retrans_limits_wf at_ row hslot).1]; rfl
-  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm R
-      (resumedNext prev inc) :=
+  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
+      (restoredRow row tws mask w) (resumedNext prev inc) :=
     restoredRow_match tws mask w hsv hm hst hr1 y my hlast hnames hphase hsynAcked howedR hsent hmss
       (fun h => (hsyns h).1) hkarn hunack halive hlastsend
-  have hwf := hRows.slot_wf at_ row hslot
-  have hwfF := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, b21, b22, b23, b24, b25, _, _,
-    _, b29, _, _, _, hgen⟩ := hwfF
-  have htn : R.timers.retransmit = seq.FAR ∧ R.timers.persist = seq.FAR ∧ R.timers.ack = seq.FAR ∧
-      R.timers.idle = seq.FAR := by
-    simp only [R, restoredRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl⟩
-  have hts_R : textStart R = row.reopen.saved.send_max.val := by
+  obtain ⟨hrt, hpe, hid, hutR, htwe, hidle, hwake⟩ := restoredRow_timers tws mask w hsv y my hlast hw hkao
+  have hts_R : textStart (restoredRow row tws mask w) = row.reopen.saved.send_max.val := by
     show max row.reopen.saved.send_max.val (row.reopen.saved.send_iss.val + 1) = _
     omega
-  have hnRst : R.state = .TimeWait := rfl
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs', match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl,
       d_not_ended := resumedNext_not_ended prev inc y my hlast s3,
-      follows := by
-        have := follows_resumedNext prev inc x m hact hreop
-        simpa [endInc] using this,
+      follows := follows_resumedNext prev inc x m hact hreop,
       d_ok := incOk_resumedNext (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig net
         prev inc hnet_inc hetu,
       reopens := ?_, d_clean := ?_, d_syns_ws := by rw [hP]; exact hsyns,
@@ -277,16 +376,15 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       send_max_le_buf := (fun _ => by
         rw [hts_R]; show row.reopen.saved.send_max.val ≤ row.reopen.saved.send_max.val + 0 + _
         omega),
-      slot_wf := ?_,
+      slot_wf := restoredRow_slotWf tws mask w hsv hst (slotWf_of_rowsInv hRows hslot) hm' hshifts
+        hka hut hsack,
       unique_listen := (fun h => by cases h),
-      rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
-      time_wait_exact := fun _ => by rw [hP]; exact ⟨s39, s40⟩,
+      rto_floor := fun h => absurd hrt h, persist_floor := fun h => absurd hpe h,
+      time_wait_exact := fun _ => htwe,
       time_wait_only := fun h => absurd rfl h,
-      user_timeout_valid := fun h => absurd rfl h, idle_positive := fun h => absurd htn.2.2.2 h,
-      idle_exact := ⟨by rw [htn.2.2.2]; simp [R, restoredRow], fun _ => hkao, fun _ => ⟨rfl, rfl, hkao⟩,
-        fun _ => ⟨by simp [keepAliveDeadline, R, restoredRow],
-          by simp [userTimeoutDeadline, R, restoredRow]⟩⟩,
-      wake_eq := ?_,
+      user_timeout_valid := fun h => absurd hutR h, idle_positive := fun h => absurd hid h,
+      idle_exact := hidle,
+      wake_eq := hwake,
       owed_ready := fun h => absurd (by rw [hP, hA]; exact howedR) h,
       ack_armed := (fun idx rx hidx hneeds hno => by
         rw [hP] at hidx hneeds hno
@@ -339,33 +437,5 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       rw [← this, hcar]; rfl
     rw [hc] at h14
     simp [Entry.closeCall] at h14
-  · -- slot_wf
-    unfold SlotWf
-    have hwf' := hwf
-    obtain ⟨a1, a2, a3, a4, a5, a6, _, _, a9, a10, _, _, _, _, _, _⟩ := hwf'
-    refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
-      runsInv_empty _ _ _ _, a9, a10, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
-      fun _ => ⟨s17, Nat.le_of_lt s18, Nat.le_refl _, Nat.le_refl _, s19, by simp, s21, s20,
-        hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, b17, s69, s70, s71, b21,
-        b22, b23, b24, b25, s50, ?_, by simpa using s31, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
-    · show (if (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
-          then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔ _
-      rw [← and_eq_far_iff]
-      by_cases h : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
-      · simp [h]
-      · simp [h]
-    · intro at'' h''
-      have h3 : row.reopen.saved.send_fin = conn.Fin.Sent at'' := h''
-      rw [hfin] at h3; cases h3
-      exact ⟨fun h => absurd h (by show ¬ row.reopen.saved.send_max.val ≤ at'.val; omega), fun _ => rfl⟩
-  · -- wake_eq
-    rw [htn.1, htn.2.2.1, htn.2.1, htn.2.2.2]
-    show w.val = _
-    rw [hw]
-    have hle : row.reopen.saved.time_wait_at.val ≤ seq.FAR.val := by
-      rw [s39]; exact Nat.min_le_right _ _
-    show _ = min seq.FAR.val (min seq.FAR.val (min row.reopen.saved.time_wait_at.val
-      (min seq.FAR.val seq.FAR.val)))
-    omega
 
 end TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
