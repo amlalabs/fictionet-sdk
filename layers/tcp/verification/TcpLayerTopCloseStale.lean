@@ -87,11 +87,11 @@ theorem step_same {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
   back := by
     intro j r' hj
     exact ⟨r', hj, rfl, Nat.le_refl _,
-      Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow, fun _ => rfl⟩
+      Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow⟩
   fwd := by
     intro j r hj
     exact ⟨r, hj, rfl, Nat.le_refl _,
-      Nat.le_trans (hrel.clock_inv.row_now_le j r (slot_of_row hrel hj)) hnow, fun _ => rfl⟩
+      Nat.le_trans (hrel.clock_inv.row_now_le j r (slot_of_row hrel hj)) hnow⟩
 
 /-- The host step of a call that moves the host clock to `now1` and the
 clock of the row at slot `i` to `X`, writing it back (`RowSet`). -/
@@ -101,7 +101,6 @@ theorem step_rowset {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r))
     (hset : TcpLayerTopCloseSpec.RowSet mem s.rows t i r1)
     (hr1 : r1 = { r with now := X }) (hX1 : r.now.val ≤ X.val) (hX2 : X.val ≤ now1.val)
-    (hXeq : r.state ≠ conn.State.Closed → X = r.now)
     (hb : b = s.reports_owed) :
     Step mem s { s with clock := now1, rows := t, reports_owed := b } where
   key := rfl
@@ -121,11 +120,10 @@ theorem step_rowset {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     by_cases hji : j = i
     · simp only [hji, ↓reduceIte] at hj
       obtain rfl := Option.some.inj (Result.ok_injective hj)
-      exact ⟨r, hji ▸ hr, by rw [hr1], by rw [hr1]; exact hX1, by rw [hr1]; exact hX2,
-        fun hne => by rw [hr1]; exact hXeq hne⟩
+      exact ⟨r, hji ▸ hr, by rw [hr1], by rw [hr1]; exact hX1, by rw [hr1]; exact hX2⟩
     · simp only [hji, ↓reduceIte] at hj
       exact ⟨r', hj, rfl, Nat.le_refl _,
-        Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow, fun _ => rfl⟩
+        Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow⟩
   fwd := by
     intro j r0 hj
     by_cases hji : j = i
@@ -133,9 +131,9 @@ theorem step_rowset {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       rw [hr] at hj
       obtain rfl := Option.some.inj (Result.ok_injective hj)
       refine ⟨r1, by rw [hset.2 j]; simp, by rw [hr1], by rw [hr1]; exact hX1,
-        by rw [hr1]; exact hX2, fun hne => by rw [hr1]; exact hXeq hne⟩
+        by rw [hr1]; exact hX2⟩
     · exact ⟨r0, by rw [hset.2 j]; simp only [hji, ↓reduceIte]; exact hj, rfl, Nat.le_refl _,
-        Nat.le_trans (hrel.clock_inv.row_now_le j r0 (slot_of_row hrel hj)) hnow, fun _ => rfl⟩
+        Nat.le_trans (hrel.clock_inv.row_now_le j r0 (slot_of_row hrel hj)) hnow⟩
 
 /-- A call refused for a name that holds no connection, logged as
 `hostRefused` at the step's time: the `call` obligation, given the host's
@@ -254,7 +252,7 @@ theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         show (r.reports.pending || s.reports_owed) = s.reports_owed
         exact reports_owed_keep hrel hrow
       have hstep := step_rowset hrel hle hrow hset hr1 hX.1 (hX.2 (Nat.le_trans
-        (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) (fun h => absurd hsta h) hb'
+        (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) hb'
       by_cases hf : r.send.fin = conn.Fin.None
       · have hres := (hnofin hf hsta).1
         obtain ⟨te, hte, hans⟩ := herr _ hres
@@ -271,7 +269,7 @@ theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
       subst ha
       have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
-        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) (fun _ => rfl) hb
+        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
       exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
 
@@ -316,7 +314,7 @@ theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         show (r.reports.pending || s.reports_owed) = s.reports_owed
         exact reports_owed_keep hrel hrow
       have hstep := step_rowset hrel hle hrow hset hr1 hX.1 (hX.2 (Nat.le_trans
-        (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) (fun h => absurd hsta h) hb'
+        (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) hb'
       obtain ⟨te, hte, hans⟩ := herr _ hres
       simp only [tcp_error_of, Result.ok.injEq] at hte
       subst hte hans
@@ -325,7 +323,7 @@ theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
       subst ha
       have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
-        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) (fun _ => rfl) hb
+        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
       exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .abort
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
 

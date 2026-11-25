@@ -178,13 +178,8 @@ theorem activeClose_of_ourFinSeq_some_peerFinSeq_none (a : Agreed) (p : List Eve
       exact ⟨(p.take k, .sent t0), hmem_wp, hpr⟩
     | _ => simp [Event.tx?] at heq
   unfold activeClose
-  cases hfind : (withPrefix p).find? (fun pe =>
-      match pe.2 with | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst | _ => false) with
-  | none =>
-    obtain ⟨pe, hpe_mem, hpe_pr⟩ := htx_mem
-    have := List.find?_eq_none.mp hfind pe hpe_mem
-    rw [hpe_pr] at this; exact absurd rfl this
-  | some pe =>
+  split
+  · rename_i pe hfind
     have hpe_mem := List.mem_of_find?_eq_some hfind
     have hex_k : ∃ k, pe.1 = p.take k := by
       have haux : ∀ acc xs q, q ∈ withPrefixAux acc xs → ∃ k, q.1 = acc ++ xs.take k := by
@@ -201,8 +196,13 @@ theorem activeClose_of_ourFinSeq_some_peerFinSeq_none (a : Agreed) (p : List Eve
       obtain ⟨k, hk⟩ := haux [] p pe hpe_mem
       exact ⟨k, by simpa using hk⟩
     obtain ⟨k, hk⟩ := hex_k
-    dsimp only
     rw [hk, peerFinSeq_prefix_none a p k hpf]; rfl
+  · rename_i hfind
+    obtain ⟨pe, hpe_mem, hpe_pr⟩ := htx_mem
+    have h0 := List.find?_eq_none.mp hfind pe hpe_mem
+    cases hpe2 : pe.2 with
+    | sent t => rw [hpe2] at hpe_pr h0; dsimp only at hpe_pr h0; rw [hpe_pr] at h0; exact absurd rfl h0
+    | _ => rw [hpe2] at hpe_pr; cases hpe_pr
 
 /-! ## `twAnchor` across `.received r` -/
 
@@ -280,12 +280,10 @@ theorem ourFinAcked_false_of_ourFinSeq_none (a : Agreed) (p : List Event)
   unfold ourFinAcked; simp [hof]
 
 theorem activeClose_false_of_ourFinSeq_none (a : Agreed) (p : List Event)
-    (hof : ourFinSeq p = none) : activeClose a p = false := by
+    (hof : ourFinSeq p = none) (hncr : ∀ t, Event.closeRequested t ∉ p) : activeClose a p = false := by
   unfold activeClose
-  cases hfind : (withPrefix p).find? (fun pe =>
-      match pe.2 with | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst | _ => false) with
-  | none => rfl
-  | some pe =>
+  split
+  · rename_i pe hfind
     exfalso
     have hmem := List.mem_of_find?_eq_some hfind
     have hpr := List.find?_some hfind
@@ -302,6 +300,7 @@ theorem activeClose_false_of_ourFinSeq_none (a : Agreed) (p : List Event)
           · exact List.mem_cons_of_mem _ (ihv (acc ++ [u]) q hr)
       exact haux [] p pe hmem
     cases he : pe.2 with
+    | closeRequested t => rw [he] at hmem_p; exact hncr t hmem_p
     | sent tx =>
       rw [he] at hpr hmem_p
       have htx : tx ∈ txs p := List.mem_filterMap.mpr ⟨.sent tx, hmem_p, rfl⟩
@@ -311,18 +310,24 @@ theorem activeClose_false_of_ourFinSeq_none (a : Agreed) (p : List Event)
       dsimp only at hpr
       exact h0 hpr
     | _ => rw [he] at hpr; cases hpr
+  · rfl
 
-/-- Incoming in-order `<FIN>` when our FIN has NOT yet been sent (`Established`,
-or `FinWait1` with `Fin::Queued`/`Fin::None`) enters `CloseWait`. -/
+/-- Incoming in-order `<FIN>` when our FIN has NOT yet been sent and `CLOSE` was not
+called (`Established`) enters `CloseWait`. -/
 theorem arrive_fin_to_closeWait (a : Agreed) (p : List Event) (r : Rx)
-    (hof : ourFinSeq p = none) :
+    (hof : ourFinSeq p = none) (hncr : ∀ t, Event.closeRequested t ∉ p) :
     timeWait a (p ++ [.received r]) = false ∧
     closing a (p ++ [.received r]) = false ∧
     lastAck a (p ++ [.received r]) = false ∧
     ourFinAcked a (p ++ [.received r]) = false := by
   have hof' : ourFinSeq (p ++ [.received r]) = none := by rw [ourFinSeq_snoc_received, hof]
+  have hncr' : ∀ t, Event.closeRequested t ∉ p ++ [.received r] := fun t h => by
+    rw [List.mem_append, List.mem_singleton] at h
+    rcases h with h1 | h2
+    · exact hncr t h1
+    · cases h2
   have hac' : activeClose a (p ++ [.received r]) = false :=
-    activeClose_false_of_ourFinSeq_none a _ hof'
+    activeClose_false_of_ourFinSeq_none a _ hof' hncr'
   have hofa' : ourFinAcked a (p ++ [.received r]) = false :=
     ourFinAcked_false_of_ourFinSeq_none a _ hof'
   exact ⟨by unfold timeWait; simp [hac'], by unfold closing; simp [hac'],
@@ -567,9 +572,10 @@ theorem incReopens_snoc_reopen {Secret : Type}
       change (sndState cNew.agreed cNew.proto).iss = some iss at hiss
       rw [hproto_new, sndState_singleton_received_iss] at hiss
       cases hiss
-    · rintro ⟨z, hzlast, hzact⟩
-      rw [hproto_new] at hzlast; simp at hzlast; subst hzlast
-      rw [hy_proc] at hzact; cases hzact
+    · rintro (⟨z, hzlast, hzact⟩ | ⟨t0, ht0⟩)
+      · rw [hproto_new] at hzlast; simp at hzlast; subst hzlast
+        rw [hy_proc] at hzact; cases hzact
+      · rw [hproto_new] at ht0; simp at ht0
   have hpre_time_le : ∀ b ∈ pre, ∀ last, b.proto.getLast? = some last → last.time ≤ x.t := by
     intro b hb last hlast
     have hb_mem : b ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hb
@@ -580,6 +586,7 @@ theorem incReopens_snoc_reopen {Secret : Type}
     | sent s _ => simp [Entry.event?] at hpr; subst hpr; exact hle
     | received r _ => simp [Entry.event?] at hpr; subst hpr; exact hle
     | wire w => simp [Entry.event?] at hpr; subst hpr; exact hle
+    | user t0 uc => cases uc <;> simp [Entry.event?] at hpr; subst hpr; exact hle
     | _ => simp [Entry.event?] at hpr
   suffices ∀ (before : Option (Conn TcpLayerTopInv.Msg)) (xs : List (Inc TcpLayerTopInv.Msg)),
       (∀ b ∈ xs, b ∈ pre) →
@@ -616,9 +623,10 @@ theorem incReopens_snoc_reopen {Secret : Type}
         change (sndState c.agreed c'.proto).iss = some iss at hiss'
         rw [hproto_c', sndState_snoc_received_iss] at hiss'
         exact h4 iss hiss'
-      · rintro ⟨z, hzlast, hzact⟩
-        rw [hproto_c'] at hzlast; simp at hzlast; subst hzlast
-        rw [hx_reop] at hzact; cases hzact
+      · rintro (⟨z, hzlast, hzact⟩ | ⟨t0, ht0⟩)
+        · rw [hproto_c'] at hzlast; simp at hzlast; subst hzlast
+          rw [hx_reop] at hzact; cases hzact
+        · rw [hproto_c'] at ht0; simp at ht0
     | cons d ds =>
       cases ds with
       | nil =>
@@ -817,6 +825,8 @@ theorem hostReads_snoc_reopen {Secret : Type}
             | some (.received rx) =>
               if rx.d.action = .toListen then (if c'.start = .reopened then .resumed else .listen)
               else if rx.d.action = .reopen then .reopened else .fresh
+            | some (.closed _ .toListenTimeout) =>
+              if c'.start = .reopened then .resumed else .listen
             | _ => .fresh
           rw [hproto_c']; simp [hx_reop, cNew]
         · show (c.carried ++ (c.own ++ [Ev.entry (.received x m)])).getLast? = _
@@ -945,10 +955,12 @@ theorem hostReads_snoc_reopen {Secret : Type}
             · by_cases h2 : (phase cNew.agreed (proj (entries cNew.carried)) == Phase.start) = true
               · simp only [h1, h2, ↓reduceIte] at hq
                 cases haw : awaitsAt nm L with
-                | none => simp [haw] at hq
+                | none =>
+                  simp only [haw] at hq
+                  split_ifs at hq <;> (simp [cNew] at hq; try exact hq)
                 | some w =>
                   simp only [haw] at hq
-                  split_ifs at hq <;> cases hq
+                  split_ifs at hq <;> (simp [cNew] at hq; try exact hq)
               · simp only [h1, h2, ↓reduceIte] at hq
                 change q ∈ [cNew.pair] at hq
                 rw [List.mem_singleton] at hq; exact hq

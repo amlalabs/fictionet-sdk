@@ -278,9 +278,9 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     intro j r inc
     constructor
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now rfl⟩
+      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now (Nat.le_refl _)⟩
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now rfl⟩
+      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now (Nat.le_refl _)⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -346,13 +346,13 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
         slot_wf := fun i r hsl =>
-          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _) (fun _ => rfl)
+          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hh] at hnm
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
             hrows.closed_inc_ended nm hnm inc hinc (by
               rintro ⟨i, r, hsl, hst, hid, hm⟩
-              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now rfl⟩)
+              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now (Nat.le_refl _)⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -535,7 +535,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc :=
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
-    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now rfl⟩
+    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -659,7 +659,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         slot_wf := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact slotWf_reports hen (hrows.slot_wf i r hslI) hhost
-          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _) (fun _ => rfl)
+          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hhost] at hnm
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
@@ -669,7 +669,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               · subst j; subst r0
                 exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
                   rmi_reports hen hm hhost⟩
-              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now rfl⟩)
+              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now (Nat.le_refl _)⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -932,7 +932,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       by_contra hlt
       have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
       rw [hr] at h0
-      exact absurd (Result.ok_injective h0) (by simp)), fun _ => rfl⟩
+      exact absurd (Result.ok_injective h0) (by simp))⟩
   fwd := fun j r hr => ⟨r, hr, rfl, Nat.le_refl _,
     hrel.clock_inv.row_now_le j r (by
       obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
@@ -941,7 +941,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       by_contra hlt
       have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
       rw [hr] at h0
-      exact absurd (Result.ok_injective h0) (by simp)), fun _ => rfl⟩
+      exact absurd (Result.ok_injective h0) (by simp))⟩
 
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
 proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
