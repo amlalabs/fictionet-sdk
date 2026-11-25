@@ -3995,6 +3995,12 @@ structure SndState where
   synAcked : Bool := false
   /-- (SND.WL1, SND.WL2, SND.WND in octets). -/
   wnd : Option (UInt32 × UInt32 × Nat)
+  /-- The effective send width: octets from SND.UNA to the right edge of the
+  last adopted window, 0 once SND.UNA reaches or passes that edge. A window
+  update sets it to SND.WND; an ACK that moves SND.UNA without updating the
+  window takes the octets acknowledged off it, saturating at 0, so the edge
+  stays where the peer put it however far SND.UNA moves (§3.8.6, MUST-34). -/
+  effWnd : Nat := 0
   maxWnd : Nat
 deriving DecidableEq, Repr
 
@@ -4094,15 +4100,18 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let newer : Bool := (!st.synAcked && advances) || match st.wnd with
         | none => true
         | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)
+      let adopt := le32 st.una ak && le32 ak st.nxt && newer
       { st with
         una := if advances then ak else st.una
         synAcked := st.synAcked || (st.iss == some st.una && advances)
-        wnd := if le32 st.una ak && le32 ak st.nxt && newer then some (r.seg.header.seq, ak, w) else st.wnd
+        wnd := if adopt then some (r.seg.header.seq, ak, w) else st.wnd
+        effWnd := if adopt then w else if advances then st.effWnd - (ak - st.una).toNat else st.effWnd
         maxWnd := max st.maxWnd w }
     else if r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone then
       let w := peerWindow r.seg 0
       { st with
         wnd := some (r.seg.header.seq, r.seg.header.ack, w)
+        effWnd := w
         maxWnd := max st.maxWnd w }
     else st
   | _ => st
@@ -6826,7 +6835,8 @@ advances, and the rule needs no more than that maximum.
 
 The effective send window is measured from SND.UNA to the last adopted
 edge SND.WL2 + SND.WND. An accepted shrink moves this edge left, while a
-stale ACK retains it. Its width is sub0(edge, SND.UNA) (`effectiveWindow`).
+stale ACK retains it. Its width is sub0(edge, SND.UNA), kept step by step
+(`SndState.effWnd`, `effectiveWindow`).
 Before our SYN is acknowledged, an initial SYN's header ACK is not an
 acknowledgment of our sequence space: its unscaled window starts at SND.UNA. `DataWindowOk` and `peerAckWindow` keep the
 literal §3.10.7.4 window as a separate check.
@@ -6944,17 +6954,19 @@ def maxOfferedEdge (a : Agreed) (tr : List Event) : Option UInt32 :=
   (withPrefix tr).foldl (fun e pe => laterEdge e (offeredEdge a pe)) none
 
 /-- The engine's effective send window: SND.UNA and the distance to the
-last adopted SND.WL2 + SND.WND edge, with zero width when that edge is not
-ahead. Before our SYN is acknowledged, its peer's unscaled SYN window is
-anchored at SND.UNA; the raw header ACK in the protocol tuple is not a send
-sequence acknowledgment. None before a window has been adopted. The literal
-window remains `peerAckWindow`, and the historical bound `maxOfferedEdge`. -/
+last adopted right edge (`SndState.effWnd`), zero once SND.UNA reaches or
+passes that edge. A window update sets the width to SND.WND, so before our
+SYN is acknowledged the peer's unscaled SYN window starts at SND.UNA; an ACK
+that moves SND.UNA without an update takes the octets acknowledged off the
+width, saturating at 0. The width is kept step by step, not recomputed as
+SND.WL2 + SND.WND - SND.UNA in sequence space: stale ACKs can move SND.UNA
+any distance past the retained edge, and past half the sequence space the
+modular comparison would call that edge ahead again. None before a window
+has been adopted. The literal window remains `peerAckWindow`, and the
+historical bound `maxOfferedEdge`. -/
 def effectiveWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
   let st := sndState a tr
-  st.wnd.map fun (_, wl2, width) =>
-    let base := if st.synAcked then wl2 else st.una
-    let edge := base + UInt32.ofNat width
-    (st.una, if lt32 st.una edge then (edge - st.una).toNat else 0)
+  st.wnd.map fun _ => (st.una, st.effWnd)
 
 /-- The effective send window (`effectiveWindow`) is zero: the last adopted
 edge is not ahead of SND.UNA. This is the one zero-window test the engine's
