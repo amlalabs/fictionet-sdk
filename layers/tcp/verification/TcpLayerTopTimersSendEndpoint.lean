@@ -314,7 +314,8 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
 /-! ## 3. Main preservation theorem -/
 
 /-- Preservation of `EndpointTraceUntimed` and `NoPendingEndpointObligations` when
-appending a non-RST `Entry.sent x m` to a live (`ended = false`, `abortCall = false`) trace. -/
+appending an `Entry.sent x m` (either non-RST, or an owed-reply RST) to a live
+(`ended = false`, `abortCall = false`) trace. -/
 theorem endpointTraceUntimed_and_noPending_snoc_sent
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
@@ -322,7 +323,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ x.t)
-    (hnrst : x.seg.header.flags.rst = false)
+    (hrst_owed : x.seg.header.flags.rst = true → owedReplies a (proj tr) ≠ [])
     (hne : ended (proj tr) = false)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
@@ -462,14 +463,21 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], by rwa [List.getElem?_append_left hklt]⟩
+        rcases hk with hk | ⟨hp, hpo, hk⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt],
+            Or.inl (by rwa [List.getElem?_append_left hklt])⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          refine ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], Or.inr ⟨?_, ?_, ?_⟩⟩
+          · rw [List.take_append_of_le_length (by omega)]; exact hp
+          · rw [List.take_append_of_le_length (by omega)]; exact hpo
+          · rwa [List.getElem?_append_left hklt]
     -- TimeoutCloseOk
-    · intro i ti hi
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti .timeout)
+    · intro i ti c hc hi
+      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c)
       rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (by omega)]
-      rcases hTimClose i ti hi with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
+      rcases hTimClose i ti c hc hi with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
         refine ⟨j, te, y, r2, by rwa [inResponse_append_of_lt tr [e] hilt],
@@ -816,7 +824,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
               simp only [tr', e, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
                 List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hk
               obtain ⟨rfl, rfl⟩ := hk
-              rw [hnrst] at hrst; cases hrst
+              rw [show tr'.take tr.length = tr from List.take_left]
+              exact hrst_owed hrst
             · have hklt : k < tr.length := by omega
               have hi1 : i + 1 < tr.length := by omega
               rw [List.getElem?_append_left hklt] at hk

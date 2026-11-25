@@ -59,7 +59,7 @@ def NonDefLeIn (s : Tcp M Bf Rn Rw Ow) (hasDef : Bool) (count at_ : Usize) (wake
 abbrev dwalk (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
     (floor : U64) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
   Tcp.earliest_deferred_loop mem far1 s.rows s.owed s.owed_start s.owed_len s.key
-    s.turn s.prepared s.built s.reports_owed s.deferred_mask s.deferred_at s.clock
+    s.turn s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
     hasDef floor count wake at_
 
 /-- How `earliest_deferred_loop` finishes at `at_ ≥ count`. -/
@@ -213,7 +213,7 @@ theorem earliest_deferred_loop_spec
               if row.owes then
                 do let (r, b2) ← match row.reset with
                     | conn.Reset.None => ok (conn.Reset.None, false)
-                    | conn.Reset.Owed _ _ _ _ => ok (row.reset, true)
+                    | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
                    let p1 ← planOf mem { row with reset := r }
                    let b3 ← match p1 with
                     | output.Planned.Segment _ => ok false
@@ -246,7 +246,7 @@ theorem earliest_deferred_loop_spec
           | true =>
             simp only [howes, ↓reduceIte] at hstep
             obtain ⟨p, hp⟩ := hplan at_ row (le_refl _) hlt hrow0
-            rcases hr : row.reset with _ | ⟨e, sq, tos, hl⟩
+            rcases hr : row.reset with _ | ⟨e, sq, tos, hl, tp, tv, te⟩
             · have hwr : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
                 rw [← howes, ← hr]
               simp only [hr, bind_ok, uncurry_apply_pair, hwr, hp] at hstep
@@ -269,7 +269,7 @@ theorem earliest_deferred_loop_spec
                 simp only [bind_ok, Bool.false_or, decide_eq_true_eq, Bool.false_eq_true, not_false_eq_true, ↓reduceIte] at hstep
                 exact Or.inl ⟨⟨at_, row, .Held, le_refl _, hlt, hrow0, hnd, hp,
                   ⟨howes, Or.inr (by intro hc; cases hc)⟩⟩, hstep⟩
-            · have hwr : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = row := by
+            · have hwr : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl tp tv te } : conn.Conn Bf Rn) = row := by
                 rw [← howes, ← hr]
               simp only [hr, bind_ok, uncurry_apply_pair, hwr, hp] at hstep
               have hstep0 : dwalk mem s far1 hasDef floor count wake at_ = ok 0#u64 := by
@@ -295,7 +295,7 @@ theorem earliest_deferred_loop_spec
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst
                 mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := hp
-            rcases hr : row.reset with _ | ⟨e, sq, tos, hl⟩
+            rcases hr : row.reset with _ | ⟨e, sq, tos, hl, tp, tv, te⟩
             · have hwr : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
                 rw [← howes, ← hr]
               simp only [bind_ok, uncurry_apply_pair, hwr, hp', hp]
@@ -308,7 +308,7 @@ theorem earliest_deferred_loop_spec
                 by_cases hw : row.timers.wake.val < wake.val
                 · have hw' : row.timers.wake < wake := hw; simp [hw', hat1]
                 · have hw' : ¬ (row.timers.wake < wake) := hw; simp [hw', hat1]
-            · have hwr : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = row := by
+            · have hwr : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl tp tv te } : conn.Conn Bf Rn) = row := by
                 rw [← howes, ← hr]
               simp only [bind_ok, uncurry_apply_pair, hwr, hp', hp]
               cases p <;> simp
@@ -345,7 +345,6 @@ theorem earliest_deferred_loop_spec
                   · exact hw0_ge
                   · exact hfw
               · have hwf' : ¬ (row.timers.wake < seq.FAR) := hwf
-                obtain ⟨p, hp⟩ := hplan at_ row (le_refl _) hlt hrow0
                 let wfar : U64 := if far1 < wake then far1 else wake
                 have hwfar_eq : (if far1 < wake then ok far1 else ok wake) = ok wfar := by
                   dsimp [wfar]; split <;> rfl
@@ -357,37 +356,9 @@ theorem earliest_deferred_loop_spec
                   intro hfw hff; dsimp [wfar]; split
                   · exact hff
                   · exact hfw
-                have hp' : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                    mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                    mem.coreconvertAsRefSelf_RunsSliceRunInst
-                    mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := hp
-                rcases hr : row.reset with _ | ⟨e, sq, tos, hl⟩
-                · have hwr : ({ row with reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by rw [← hr]
-                  cases p with
-                  | Segment _ =>
-                    refine ⟨wfar, ?_, hwfar_le, hwfar_fl⟩
-                    unfold dwalk; rw [Tcp.earliest_deferred_loop]
-                    simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hr,
-                      uncurry_apply_pair, hwr, hp',
-                      Bool.false_eq_true, not_false_eq_true, decide_true, Bool.or_true, hwfar_eq, hat1]
-                  | Held =>
-                    refine ⟨wfar, ?_, hwfar_le, hwfar_fl⟩
-                    unfold dwalk; rw [Tcp.earliest_deferred_loop]
-                    simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hr,
-                      uncurry_apply_pair, hwr, hp',
-                      Bool.false_eq_true, not_false_eq_true, decide_true, Bool.or_true, hwfar_eq, hat1]
-                  | Nothing =>
-                    refine ⟨wake, ?_, le_refl _, fun hfw _ => hfw⟩
-                    unfold dwalk; rw [Tcp.earliest_deferred_loop]
-                    simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hr,
-                      uncurry_apply_pair, hwr, hp',
-                      Bool.false_or, not_true_eq_false, decide_false, Bool.false_eq_true, hat1]
-                · have hwr : ({ row with reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = row := by rw [← hr]
-                  refine ⟨wfar, ?_, hwfar_le, hwfar_fl⟩
-                  unfold dwalk; rw [Tcp.earliest_deferred_loop]
-                  simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hr,
-                    uncurry_apply_pair, hwr, hp']
-                  cases p <;> simp only [bind_ok, Bool.true_or, ↓reduceIte, hwfar_eq, hat1]
+                refine ⟨wfar, ?_, hwfar_le, hwfar_fl⟩
+                unfold dwalk; rw [Tcp.earliest_deferred_loop]
+                simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hwfar_eq, hat1]
             obtain ⟨w', heq, hle, hfl⟩ := hstep
             exact hcont w' heq hle
               (fun r h hnd => by cases h; exact absurd hisdef hnd)
@@ -413,7 +384,7 @@ theorem earliest_deferred_loop_spec
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := hp
-              rcases hr : row.reset with _ | ⟨e, sq, tos, hl⟩
+              rcases hr : row.reset with _ | ⟨e, sq, tos, hl, tp, tv, te⟩
               · have hwr : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
                   rw [← howes, ← hr]
                 simp only [bind_ok, uncurry_apply_pair, hwr, hp', hp]
@@ -426,7 +397,7 @@ theorem earliest_deferred_loop_spec
                   by_cases hw : row.timers.wake.val < wake.val
                   · have hw' : row.timers.wake < wake := hw; simp [hw', hat1]
                   · have hw' : ¬ (row.timers.wake < wake) := hw; simp [hw', hat1]
-              · have hwr : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = row := by
+              · have hwr : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl tp tv te } : conn.Conn Bf Rn) = row := by
                   rw [← howes, ← hr]
                 simp only [bind_ok, uncurry_apply_pair, hwr, hp', hp]
                 cases p <;> simp

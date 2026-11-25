@@ -1,5 +1,7 @@
 import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersReset
+import TcpLayerTopTimersTickRow
+import TcpLayerTopTimersRtoSpecs
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,
@@ -366,12 +368,22 @@ structure BurstRowWf {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (clk : U64) (row : conn.Conn Bf Rn) : Prop where
-  ka_ms_ok : row.keep_alive_ms = seq.FAR ∨ 1 ≤ row.keep_alive_ms.val
-  ut_ms_ok : row.user_timeout_ms = seq.FAR ∨ 1 ≤ row.user_timeout_ms.val
+  ka_ms_ok : HasFourTuple row.state → row.state ≠ .TimeWait → row.keep_alive_ms = seq.FAR ∨ 1 ≤ row.keep_alive_ms.val
+  ut_ms_ok : HasFourTuple row.state → row.state ≠ .TimeWait → row.user_timeout_ms = seq.FAR ∨ 1 ≤ row.user_timeout_ms.val
   idle_off_iff : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)
   idle_off_ka : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR
   closed_wake : row.state = .Closed → row.timers.wake = seq.FAR
   listen_wake : row.state = .Listen → row.timers.wake = seq.FAR
+  reopen_tw : row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved.active = true →
+    row.reopen.saved.send_iss.val ≤ row.reopen.saved.send_max.val ∧
+    row.reopen.saved.send_max.val < seq.LIMIT.val ∧
+    (RttProofs.tcp row.reopen.saved.rtt).Bounded ∧
+    1000 ≤ row.reopen.saved.rtt.rto.val
+  idle_exact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+    (row.idle = conn.Idle.On →
+      row.keep_alive_at.val = keepAliveDeadline row ∧
+      row.user_timeout_at.val = userTimeoutDeadline row)
   ft : HasFourTuple row.state →
     ColdTxSound row ∧
     row.send.iss.val ≤ row.send.una.val ∧
@@ -387,7 +399,7 @@ structure BurstRowWf {Bf Rn : Type}
     row.keep_alive_from.val ≤ clk.val ∧
     IdleDeadlineOk row ∧
     TxChecksumAndMtuOk row ∧
-    (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived → row.resend = conn.Resend.Lost →
+    (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧ row.state ≠ .TimeWait → row.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful eR eM,
         TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len) ∧
         ∀ r ∈ TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len, r.2 ≤ row.send.max.val)
@@ -400,12 +412,26 @@ private theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn 
     by_cases hmx : row.send.max = row.send.una <;>
     simp [hms, hmx]
 
-private theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
+private theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
+    (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
     utDeadline row = userTimeoutDeadline row := by
   unfold utDeadline userTimeoutDeadline
-  cases row.state <;> cases row.probe_answered <;>
-    by_cases hms : row.user_timeout_ms = seq.FAR <;>
-    simp [hms]
+  cases hs : row.state with
+  | Closed | Listen | TimeWait => simp
+  | _ =>
+    have hle : row.send.iss.val ≤ row.send.una.val := hiss_una (by simp [HasFourTuple, hs])
+    have hiff : (row.send.iss.val < row.send.una.val) ↔ (row.send.una == row.send.iss) = false := by
+      simp only [beq_eq_false_iff_ne]
+      constructor
+      · intro hlt heq; rw [heq] at hlt; exact lt_irrefl _ hlt
+      · intro hne
+        have hnv : row.send.una.val ≠ row.send.iss.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+        omega
+    cases row.probe_answered <;>
+      by_cases hms : row.user_timeout_ms = seq.FAR <;>
+      by_cases hwin : row.send.window = 0#u64 <;>
+      by_cases hlt : row.send.iss.val < row.send.una.val <;>
+      simp [hms, hwin, hlt, hiff.mp, mt hiff.mpr]
 
 theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -418,49 +444,71 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hwf := hRows.slot_wf i row hslot
   have hcm := hRows.cold_mask_sound i row hslot
   have hnow_le := hRel.clock_inv.row_now_le i row hslot
-  have hmin := hNb.rtt_min_floor i row hslot
+  have hmin := (hNb.rtt_min_floor i row hslot).1
   have hde := hNb.idle_deadlines_exact i row hslot
   have hidle_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hft_all := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := fun hft =>
+    (hft_all hft).2.1
   have hid : IdleDeadlineOk row := by
     refine ⟨hde.1, ?_, ?_, ?_⟩
     · cases hi : row.idle with
       | Off =>
-        have hoff := hde.2.1 hi
+        have hoff := hde.2.2.1 hi
         have hms := hidle_iff.1 hi
         rw [hoff.1, kaDeadline_eq_keepAliveDeadline]
         unfold keepAliveDeadline; simp [hms.1]
       | On =>
-        rw [(hde.2.2 hi).1, kaDeadline_eq_keepAliveDeadline]
+        rw [(hde.2.2.2 hi).1, kaDeadline_eq_keepAliveDeadline]
     · cases hi : row.idle with
       | Off =>
-        have hoff := hde.2.1 hi
+        have hoff := hde.2.2.1 hi
         have hms := hidle_iff.1 hi
-        rw [hoff.2.1, utDeadline_eq_userTimeoutDeadline]
+        rw [hoff.2.1, utDeadline_eq_userTimeoutDeadline row hiss_una]
         unfold userTimeoutDeadline; simp [hms.2]
       | On =>
-        rw [(hde.2.2 hi).2, utDeadline_eq_userTimeoutDeadline]
-    · intro ho
+        rw [(hde.2.2.2 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]
+    · intro _ ho
       cases hi : row.idle with
       | On => rfl
-      | Off => rw [(hde.2.1 hi).2.2] at ho; cases ho
-  refine ⟨?_, ?_, hidle_iff, fun hi => (hde.2.1 hi).1,
+      | Off => rw [(hde.2.2.1 hi).2.2] at ho; cases ho
+  have hreopen_tw : row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved.active = true →
+      row.reopen.saved.send_iss.val ≤ row.reopen.saved.send_max.val ∧
+      row.reopen.saved.send_max.val < seq.LIMIT.val ∧
+      (RttProofs.tcp row.reopen.saved.rtt).Bounded ∧
+      1000 ≤ row.reopen.saved.rtt.rto.val := by
+    intro hsr hftw _
+    have hft_sr : HasFourTuple row.state := by rw [hsr]; trivial
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      inc, hlast, hmatch, _⟩ := hft_all hft_sr
+    have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
+      ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
+    have hrs := hRows.reopen_saved_sync i row inc hact_inc hftw
+    obtain ⟨_, _, _, pre, prev, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      hiss_lt, hmax_lt,
+      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _,
+      hbnd, hrto, _⟩ := hrs
+    exact ⟨Nat.le_of_lt hiss_lt, hmax_lt, hbnd, hrto⟩
+  refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
-    fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1, fun hft => ?_⟩
+    fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,
+    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_⟩
   · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
   · rcases hwf.2.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
-  · have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  · rcases hft_all hft with ⟨_, h_iu, h_un, h_nm, h_ml, _, _, _, _, _, _, _, _, _, _, _,
+      h_cfg, h_bnd, h_rto, _, h_ka, _, _, _, h_tx, _⟩
     have hsb := TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hwf.2.2.2.2.2.2.1
-    exact ⟨hcm.1, hf.2.1, le_trans hf.2.1 hf.2.2.1, fun _ => hf.2.2.1, hf.2.2.2.1,
-      le_trans hf.2.2.1 hf.2.2.2.1, hf.2.2.2.2.1,
-      hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hmin,
-      le_trans hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_le,
-      hid, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      fun _ hl => hsb hl⟩
+    exact ⟨hcm.1, h_iu, le_trans h_iu h_un, fun _ => h_un, h_nm, le_trans h_un h_nm, h_ml,
+      h_cfg, h_bnd, h_rto, hmin, le_trans h_ka hnow_le, hid, h_tx, fun _ hl => hsb hl⟩
 
 /-- Monotonicity of `BurstRowWf` in the host clock `clk`. -/
 private theorem burstRowWf_mono {Bf Rn : Type}
@@ -470,7 +518,7 @@ private theorem burstRowWf_mono {Bf Rn : Type}
     (hwf : BurstRowWf lwE c1 row) (hle : c1.val ≤ c2.val) :
     BurstRowWf lwE c2 row :=
   ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-   fun hft => by
+   hwf.reopen_tw, hwf.idle_exact, fun hft => by
      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩⟩
 
@@ -490,8 +538,8 @@ structure PreparedRowReady {Bf Rn : Type}
   una_max : c.send.una.val ≤ c.send.max.val
   max_lt : c.send.max.val < seq.LIMIT.val
   rto_ge : 1000 ≤ c.rtt.rto.val
-  ka_ms_ok : c.keep_alive_ms = seq.FAR ∨ 1 ≤ c.keep_alive_ms.val
-  ut_ms_ok : c.user_timeout_ms = seq.FAR ∨ 1 ≤ c.user_timeout_ms.val
+  ka_ms_ok : c.state ≠ .TimeWait → c.keep_alive_ms = seq.FAR ∨ 1 ≤ c.keep_alive_ms.val
+  ut_ms_ok : c.state ≠ .TimeWait → c.user_timeout_ms = seq.FAR ∨ 1 ≤ c.user_timeout_ms.val
   idle_ok : IdleDeadlineOk c
 
 private theorem refresh_cold_mask_coldTx {B E : Type}
@@ -505,9 +553,12 @@ private theorem refresh_cold_mask_coldTx {B E : Type}
     rw [hm] at h; obtain rfl := ok_inj h; rfl
   refine ⟨heq, ?_⟩
   unfold conn.Conn.refresh_cold_mask at h
+  obtain ⟨⟨r_rec, in_fast⟩, hrec, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨⟨o_hop, b_hop⟩, hhop, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨⟨e_en, b_een⟩, heen, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨⟨e_on, b_eon⟩, heon, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨st_s, b_inact⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨s_ts, b_ts⟩, hts, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨⟨alg, b_reno⟩, halg, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -515,52 +566,47 @@ private theorem refresh_cold_mask_coldTx {B E : Type}
   obtain ⟨i2, _, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   intro hct
-  have hhop_e : b_hop = c.hop_limit.isSome := by
-    cases h1 : c.hop_limit <;> rw [h1] at hhop <;> exact (Prod.mk.inj (ok_inj hhop)).2.symm
-  have heen_e : b_een = (match c.ecn.enabled with | .On => true | .Off => false) := by
-    cases h1 : c.ecn.enabled <;> rw [h1] at heen <;> exact (Prod.mk.inj (ok_inj heen)).2.symm
-  have heon_e : b_eon = (match c.agreed.ecn with | .On => true | .Off => false) := by
-    cases h1 : c.agreed.ecn <;> rw [h1] at heon <;> exact (Prod.mk.inj (ok_inj heon)).2.symm
-  have hreno_e : decide (¬ b_reno = true) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
+  have hrec_e : r_rec = c.congestion.recovery ∧
+      in_fast = (match c.congestion.recovery with | .Fast => true | _ => false) := by
+    cases h1 : c.congestion.recovery <;> rw [h1] at hrec <;>
+      exact ⟨(Prod.mk.inj (ok_inj hrec)).1.symm, (Prod.mk.inj (ok_inj hrec)).2.symm⟩
+  have hhop_e : o_hop = c.hop_limit ∧ b_hop = c.hop_limit.isSome := by
+    cases h1 : c.hop_limit <;> rw [h1] at hhop <;>
+      exact ⟨(Prod.mk.inj (ok_inj hhop)).1.symm, (Prod.mk.inj (ok_inj hhop)).2.symm⟩
+  have heen_e : e_en = c.ecn.enabled ∧ b_een = (match c.ecn.enabled with | .On => true | .Off => false) := by
+    cases h1 : c.ecn.enabled <;> rw [h1] at heen <;>
+      exact ⟨(Prod.mk.inj (ok_inj heen)).1.symm, (Prod.mk.inj (ok_inj heen)).2.symm⟩
+  have heon_e : e_on = c.agreed.ecn ∧ b_eon = (match c.agreed.ecn with | .On => true | .Off => false) := by
+    cases h1 : c.agreed.ecn <;> rw [h1] at heon <;>
+      exact ⟨(Prod.mk.inj (ok_inj heon)).1.symm, (Prod.mk.inj (ok_inj heon)).2.symm⟩
+  have hst_e : st_s = c.state ∧
+      decide (¬ b_inact = true) = (match c.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
+    cases h1 : c.state <;> rw [h1] at hst <;>
+      exact ⟨(Prod.mk.inj (ok_inj hst)).1.symm, by rw [← (Prod.mk.inj (ok_inj hst)).2]; rfl⟩
+  have hts_e : s_ts = c.agreed.stamps ∧ b_ts = (match c.agreed.stamps with | .On => true | .Off => false) := by
+    cases h1 : c.agreed.stamps <;> rw [h1] at hts <;>
+      exact ⟨(Prod.mk.inj (ok_inj hts)).1.symm, (Prod.mk.inj (ok_inj hts)).2.symm⟩
+  have halg_e : alg = c.cc.algorithm ∧
+      decide (¬ b_reno = true) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
     cases h1 : c.cc.algorithm <;> rw [h1] at halg <;>
-      have hb := (Prod.mk.inj (ok_inj halg)).2.symm <;> rw [hb] <;> rfl
-  have hhop_s : o_hop = c.hop_limit := by
-    cases h1 : c.hop_limit <;> rw [h1] at hhop <;> exact (Prod.mk.inj (ok_inj hhop)).1.symm
-  have heen_s : e_en = c.ecn.enabled := by
-    cases h1 : c.ecn.enabled <;> rw [h1] at heen <;> exact (Prod.mk.inj (ok_inj heen)).1.symm
-  have heon_s : e_on = c.agreed.ecn := by
-    cases h1 : c.agreed.ecn <;> rw [h1] at heon <;> exact (Prod.mk.inj (ok_inj heon)).1.symm
-  have halg_s : alg = c.cc.algorithm := by
-    cases h1 : c.cc.algorithm <;> rw [h1] at halg <;> exact (Prod.mk.inj (ok_inj halg)).1.symm
-  have htx_true : ((((((((((c.tos != 0#u8) || b_hop) || b_een) || b_eon) || c.ecn.timer_hold) ||
+      exact ⟨(Prod.mk.inj (ok_inj halg)).1.symm, by rw [← (Prod.mk.inj (ok_inj halg)).2]; rfl⟩
+  have htx_true : ((((((((((((((c.tos != 0#u8) || b_hop) || b_een) || b_eon) || c.ecn.timer_hold) ||
       c.ecn.ece_owed) || c.ecn.cwr_owed) || c.send_cold.urgent_active) ||
-      decide (c.recv.early.len > 0#usize)) || decide (¬ b_reno = true)) = true := by
+      (c.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
+      (decide (¬ b_inact = true) && decide (c.send.window = 0#u64))) ||
+      decide (c.recv.early.len > 0#usize)) || b_ts) || decide (¬ b_reno = true)) = true := by
     unfold coldTx at hct
-    simp only [hhop_s, heen_s, heon_s, halg_s] at hct
-    rw [hhop_e, heen_e, heon_e, hreno_e]
+    simp only [hrec_e.1, hhop_e.1, heen_e.1, heon_e.1, hst_e.1, hts_e.1, halg_e.1] at hct
+    rw [hrec_e.2, hhop_e.2, heen_e.2, heon_e.2, hst_e.2, hts_e.2, halg_e.2]
     have hgt_eq : decide (c.recv.early.len > 0#usize) = decide (0 < c.recv.early.len.val) := by
       simp [UScalar.lt_equiv]
-    rw [hgt_eq]
-    simp only [Bool.or_assoc] at hct ⊢
-    exact hct
-  have htx_true2 : (((((((((((c.tos != 0#u8) || b_hop) || b_een) || b_eon) || c.ecn.timer_hold) ||
-      c.ecn.ece_owed) || c.ecn.cwr_owed) || c.send_cold.urgent_active) ||
-      (c.send_cold.prev_loss_end != 0#u64)) ||
-      decide (c.recv.early.len > 0#usize)) || decide (¬ b_reno = true)) = true := by
-    simp only [Bool.or_eq_true] at htx_true ⊢
-    rcases htx_true with (((((((((h1 | h2) | h3) | h4) | h5) | h6) | h7) | h8) | h9) | h10)
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h1)))))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h2)))))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h3))))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h4)))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h5))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h6)))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h7))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inr h8)))
-    · exact Or.inl (Or.inr h9)
-    · exact Or.inr h10
+    have hwin_eq : decide (c.send.window = 0#u64) = (c.send.window == 0#u64) := by
+      by_cases h : c.send.window = 0#u64 <;> simp [h]
+    rw [hgt_eq, hwin_eq]
+    simp only [Bool.or_eq_true] at hct ⊢
+    tauto
   dsimp only
-  rw [htx_true2]
+  rw [htx_true]
   intro hzero
   have h1 : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).val = 0 := by
     simpa [UScalar.val_and] using hzero
@@ -587,6 +633,31 @@ private theorem reached_true_of_ok (a b : U64) (h : seq.reached a b = ok true) :
   simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, UScalar.lt_equiv] at this
   exact this
 
+private theorem and_eq_far_iff (a b : U64) : (a &&& b) = seq.FAR ↔ a = seq.FAR ∧ b = seq.FAR := by
+  have hfar_bit : ∀ k : Nat, (hk : k < 64) → seq.FAR.bv[k] = true := by
+    intro k hk
+    have hbv : seq.FAR.bv = BitVec.allOnes 64 := by unfold seq.FAR; decide
+    rw [hbv]; exact BitVec.getElem_allOnes k hk
+  constructor
+  · intro h
+    have heq := congrArg UScalar.bv h
+    constructor <;>
+      apply UScalar.eq_of_val_eq <;>
+      apply congrArg BitVec.toNat <;>
+      apply BitVec.eq_of_getElem_eq <;>
+      intro k hk
+    · have := congrArg (fun v : BitVec 64 => v[k]) heq
+      simp only [UScalar.bv_and, BitVec.getElem_and, hfar_bit k hk, Bool.and_eq_true] at this
+      rw [hfar_bit k hk]; exact this.1
+    · have := congrArg (fun v : BitVec 64 => v[k]) heq
+      simp only [UScalar.bv_and, BitVec.getElem_and, hfar_bit k hk, Bool.and_eq_true] at this
+      rw [hfar_bit k hk]; exact this.2
+  · rintro ⟨rfl, rfl⟩
+    apply UScalar.eq_of_val_eq
+    apply congrArg BitVec.toNat
+    apply BitVec.eq_of_getElem_eq; intro k hk
+    simp [UScalar.bv_and, hfar_bit k hk]
+
 private theorem idle_due_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -595,208 +666,88 @@ private theorem idle_due_preserves_wf {B E : Type}
     (h : alive.Conn.idle_due iR iM eR eM row now = ok (b1, self1)) :
     BurstRowWf lwE now self1 ∧ (b1 = false → HasFourTuple self1.state) := by
   obtain ⟨hcm, hiss, hiss_nx, huna, hnext, huna_mx, hmax_lt, hcfg, hbnd, hrto, hmin, hka_le, hidle, htx, hlost⟩ := hwf.ft hft
-  have hclose_wf : ∀ {c1 c2}, arrive.Conn.close_row iR iM eR eM c1 = ok c2 →
-      c1.keep_alive_ms = row.keep_alive_ms → c1.user_timeout_ms = row.user_timeout_ms →
-      c1.idle = row.idle → c1.keep_alive_at = row.keep_alive_at →
-      BurstRowWf lwE now c2 := by
-    intro c1 c2 hcl hka1 hut1 hid1 hkat1
-    unfold arrive.Conn.close_row at hcl
-    simp only [lift, bind_ok] at hcl
-    obtain ⟨⟨_, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
-    obtain rfl := ok_inj hcl
-    exact ⟨by rw [hka1]; exact hwf.ka_ms_ok, by rw [hut1]; exact hwf.ut_ms_ok,
-      by rw [hid1, hka1, hut1]; exact hwf.idle_off_iff,
-      fun _ => rfl,
-      fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc), (fun hc => by simp [HasFourTuple] at hc)⟩
-  have hka_on_of_reached : row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val →
-      row.idle = conn.Idle.On := by
-    intro hkr
-    cases hid : row.idle with
-    | On => rfl
-    | Off => exfalso; rw [hwf.idle_off_ka hid] at hkr; exact lt_irrefl _ hkr.2
-  have hstep_ka_arm : ∀ (c0 c1 c2 : conn.Conn B E),
-      c0.state = row.state → c0.send = row.send → c0.rtt = row.rtt → c0.rtt_config = row.rtt_config →
-      c0.keep_alive_ms = row.keep_alive_ms → c0.user_timeout_ms = row.user_timeout_ms →
-      c0.idle = row.idle → c0.sacked = row.sacked → c0.resend = row.resend →
-      c0.ends = row.ends → c0.tx_base_sum = row.tx_base_sum → c0.tx_max_len = row.tx_max_len →
-      c0.tos = row.tos → c0.hop_limit = row.hop_limit → c0.ecn = row.ecn →
-      c0.agreed = row.agreed → c0.send_cold = row.send_cold → c0.recv = row.recv →
-      c0.cc = row.cc → c0.cold_mask = row.cold_mask → c0.keep_alive_from = row.keep_alive_from →
-      c0.keep_alive_owed = row.keep_alive_owed →
-      (c1 = c0 ∨ (row.idle = conn.Idle.On ∧ alive.Conn.keep_alive_due iR iM eR eM c0 now = ok c1)) →
-      alive.Conn.arm_idle iR iM eR eM c1 = ok c2 →
-      BurstRowWf lwE now c2 ∧ HasFourTuple c2.state := by
-    intro c0 c1 c2 hs hsn hr hrc hkm hum hid hsk hre hen hbs hml ht hh he hag hsc hrv hcc hcm0 hkf hko hstep harm
-    have hc1_fields : c1.state = row.state ∧ c1.send = row.send ∧ c1.rtt = row.rtt ∧
-        c1.rtt_config = row.rtt_config ∧ c1.keep_alive_ms = row.keep_alive_ms ∧
-        c1.user_timeout_ms = row.user_timeout_ms ∧ c1.idle = row.idle ∧
-        c1.sacked = row.sacked ∧ c1.resend = row.resend ∧ c1.ends = row.ends ∧
-        c1.tx_base_sum = row.tx_base_sum ∧ c1.tx_max_len = row.tx_max_len ∧
-        c1.tos = row.tos ∧ c1.hop_limit = row.hop_limit ∧ c1.ecn = row.ecn ∧
-        c1.agreed = row.agreed ∧ c1.send_cold = row.send_cold ∧ c1.recv = row.recv ∧
-        c1.cc = row.cc ∧ c1.cold_mask = row.cold_mask ∧
-        c1.keep_alive_from.val ≤ now.val ∧ (c1.keep_alive_owed = .Owed → c1.idle = .On) := by
-      rcases hstep with rfl | ⟨hon, hkd⟩
-      · exact ⟨hs, hsn, hr, hrc, hkm, hum, hid, hsk, hre, hen, hbs, hml, ht, hh, he, hag, hsc, hrv, hcc, hcm0,
-          by rw [hkf]; exact hka_le, fun ho => by rw [hid]; exact hidle.2.2.2 (by rw [← hko]; exact ho)⟩
-      · unfold alive.Conn.keep_alive_due at hkd
-        obtain ⟨⟨s', _⟩, hss', hkd⟩ := bind_ok_inv hkd; simp only [uncurry_apply_pair] at hkd
-        have hs'_e : s' = c0.state := by
-          cases h1 : c0.state <;> rw [h1] at hss' <;> exact (Prod.mk.inj (ok_inj hss')).1.symm
-        split at hkd
-        · obtain rfl := ok_inj hkd
-          exact ⟨by rw [hs'_e, hs], hsn, hr, hrc, hkm, hum, hid, hsk, hre, hen, hbs, hml, ht, hh, he, hag, hsc, hrv, hcc, hcm0,
-            by rw [hkf]; exact hka_le, fun _ => by rw [hid]; exact hon⟩
-        · obtain rfl := ok_inj hkd
-          exact ⟨by rw [hs'_e, hs], hsn, hr, hrc, hkm, hum, hid, hsk, hre, hen, hbs, hml, ht, hh, he, hag, hsc, hrv, hcc, hcm0,
-            le_refl _, fun _ => by rw [hid]; exact hon⟩
-    obtain ⟨a1, a2, _, _, _, _, a7, a8, a9, a10, _, _, _, _, a15, a16, a17⟩ :=
-      arm_idle_spec iR iM eR eM c1 c2 harm
-    have harm_rest : c2.rtt = c1.rtt ∧ c2.rtt_config = c1.rtt_config ∧
-        c2.keep_alive_ms = c1.keep_alive_ms ∧ c2.user_timeout_ms = c1.user_timeout_ms ∧
-        c2.idle = c1.idle ∧ c2.sacked = c1.sacked ∧ c2.ends = c1.ends ∧
-        c2.tx_base_sum = c1.tx_base_sum ∧ c2.tx_max_len = c1.tx_max_len ∧
-        c2.tos = c1.tos ∧ c2.hop_limit = c1.hop_limit ∧ c2.ecn = c1.ecn ∧
-        c2.agreed = c1.agreed ∧ c2.recv = c1.recv ∧ c2.cc = c1.cc ∧
-        c2.keep_alive_from = c1.keep_alive_from ∧ c2.last_heard = c1.last_heard ∧
-        c2.outstanding_since = c1.outstanding_since ∧ c2.probes_unanswered = c1.probes_unanswered ∧
-        c2.probe_answered = c1.probe_answered := by
-      unfold alive.Conn.arm_idle at harm
-      obtain ⟨⟨_, _⟩, _, harm⟩ := bind_ok_inv harm; simp only [uncurry_apply_pair] at harm
-      obtain ⟨_, _, harm⟩ := bind_ok_inv harm
-      obtain ⟨_, _, harm⟩ := bind_ok_inv harm
-      obtain ⟨_, _, harm⟩ := bind_ok_inv harm
-      obtain ⟨_, _, harm⟩ := bind_ok_inv harm
-      obtain ⟨_, _, harm⟩ := bind_ok_inv harm
-      obtain ⟨_, _, harm⟩ := bind_ok_inv harm
-      obtain rfl := ok_inj harm
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    have hka_d_eq : kaDeadline c2 = kaDeadline c1 := by
-      unfold kaDeadline; rw [harm_rest.2.2.1, a1, a7, a10, harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, harm_rest.1]
-    have hut_d_eq : utDeadline c2 = utDeadline c1 := by
-      unfold utDeadline; rw [harm_rest.2.2.2.1, a1, a7, harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
-        harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, harm_rest.2.2.1,
-        harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, harm_rest.1]
-    have hft2 : HasFourTuple c2.state := by rw [a1, hc1_fields.1]; exact hft
-    have hcm2 : ColdTxSound c2 := by
-      intro hct
-      have hct0 : coldTx row = true := by
-        unfold coldTx at hct ⊢
-        rw [← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.2.2.2.2.2.1,
-          ← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.2.2.2.2.2.2.1,
-          ← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.2.2.2.2.2.2.2.1,
-          ← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          ← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← a9,
-          ← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          ← hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-        exact hct
-      rw [a2, hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hcm hct0
-    have htx2 : TxChecksumAndMtuOk c2 := by
-      unfold TxChecksumAndMtuOk at htx ⊢
-      rw [harm_rest.2.2.2.2.2.2.1, harm_rest.2.2.2.2.2.2.2.1, harm_rest.2.2.2.2.2.2.2.2.1,
-        hc1_fields.2.2.2.2.2.2.2.2.2.1, hc1_fields.2.2.2.2.2.2.2.2.2.2.1, hc1_fields.2.2.2.2.2.2.2.2.2.2.2.1]
-      exact htx
-    refine ⟨⟨by rw [harm_rest.2.2.1, hc1_fields.2.2.2.2.1]; exact hwf.ka_ms_ok,
-      by rw [harm_rest.2.2.2.1, hc1_fields.2.2.2.2.2.1]; exact hwf.ut_ms_ok,
-      by rw [harm_rest.2.2.2.2.1, harm_rest.2.2.1, harm_rest.2.2.2.1,
-          hc1_fields.2.2.2.2.2.2.1, hc1_fields.2.2.2.2.1, hc1_fields.2.2.2.2.2.1]; exact hwf.idle_off_iff,
-      fun hi => by
-        apply UScalar.eq_of_val_eq
-        rw [a15]; unfold kaDeadline
-        have hms : row.keep_alive_ms = seq.FAR :=
-          (hwf.idle_off_iff.1 (by rw [← hc1_fields.2.2.2.2.2.2.1, ← harm_rest.2.2.2.2.1]; exact hi)).1
-        rw [hc1_fields.2.2.2.2.1, hms]; simp,
-      fun hcl => by rw [a1, hc1_fields.1] at hcl; simp [HasFourTuple, hcl] at hft,
-      fun hli => by rw [a1, hc1_fields.1] at hli; simp [HasFourTuple, hli] at hft,
-      fun _ => ⟨hcm2,
-        by rw [a7, hc1_fields.2.1]; exact hiss,
-        by rw [a7, hc1_fields.2.1]; exact hiss_nx,
-        fun hns => by rw [a7, hc1_fields.2.1]; exact huna (by rw [← hc1_fields.1, ← a1]; exact hns),
-        by rw [a7, hc1_fields.2.1]; exact hnext,
-        by rw [a7, hc1_fields.2.1]; exact huna_mx,
-        by rw [a7, hc1_fields.2.1]; exact hmax_lt,
-        by rw [harm_rest.2.1, hc1_fields.2.2.2.1]; exact hcfg,
-        by rw [harm_rest.1, hc1_fields.2.2.1]; exact hbnd,
-        by rw [harm_rest.1, hc1_fields.2.2.1]; exact hrto,
-        by rw [harm_rest.2.1, hc1_fields.2.2.2.1]; exact hmin,
-        by rw [harm_rest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        ⟨by rw [a17, a15, a16], by rw [a15, hka_d_eq], by rw [a16, hut_d_eq],
-          fun ho => by rw [harm_rest.2.2.2.2.1]; exact hc1_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by rw [← a10]; exact ho)⟩,
-        htx2,
-        fun hns hl => by
-          rw [harm_rest.2.2.2.2.2.1, hc1_fields.2.2.2.2.2.2.2.1, a7, hc1_fields.2.1]
-          exact hlost (by rw [← hc1_fields.1, ← a1]; exact hns) (by rw [← hc1_fields.2.2.2.2.2.2.2.2.1, ← a8]; exact hl)⟩⟩,
-      hft2⟩
-  unfold alive.Conn.idle_due at h
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rcases Prod.mk.inj (ok_inj h) with ⟨rfl, rfl⟩
-    exact ⟨hwf, fun _ => hft⟩
+  obtain ⟨cl, r', hid_eq, hcl_t, hcl_f⟩ := TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now
+    (fun _ => hiss) hwf.idle_exact
+  rw [hid_eq] at h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+  cases cl with
   | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨b1_u, hb1_u, h⟩ := bind_ok_inv h
-    cases b1_u with
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨⟨s, _⟩, hss, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have hs_eq : s = row.state := by cases h1 : row.state <;> rw [h1] at hss <;> exact (Prod.mk.inj (ok_inj hss)).1.symm
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        rcases Prod.mk.inj (ok_inj h) with ⟨rfl, rfl⟩
-        have hstep : c1 = { row with state := s, outstanding_since := now } ∨
-            (row.idle = conn.Idle.On ∧
-              alive.Conn.keep_alive_due iR iM eR eM { row with state := s, outstanding_since := now } now = ok c1) := by
-          cases b4 with
-          | false => simp only [Bool.false_eq_true, ↓reduceIte] at hc1; exact Or.inl (ok_inj hc1).symm
-          | true =>
-            simp only [↓reduceIte] at hc1
-            exact Or.inr ⟨hka_on_of_reached (reached_true_of_ok row.keep_alive_at now hb4), hc1⟩
-        have ⟨hw2, hft2⟩ := hstep_ka_arm { row with state := s, outstanding_since := now } c1 c2
-          hs_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hstep hc2
-        exact ⟨hw2, fun _ => hft2⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hcl, h⟩ := bind_ok_inv h
-        rcases Prod.mk.inj (ok_inj h) with ⟨rfl, rfl⟩
-        exact ⟨hclose_wf hcl rfl rfl rfl rfl, fun hc => by cases hc⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-      cases b2 with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨c0, hc0, h⟩ := bind_ok_inv h
-        obtain rfl := ok_inj hc0
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        rcases Prod.mk.inj (ok_inj h) with ⟨rfl, rfl⟩
-        have ⟨hw2, hft2⟩ := hstep_ka_arm row row c2
-          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          (Or.inl rfl) hc2
-        exact ⟨hw2, fun _ => hft2⟩
-      | true =>
-        simp only [↓reduceIte] at h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        rcases Prod.mk.inj (ok_inj h) with ⟨rfl, rfl⟩
-        have hon := hka_on_of_reached (reached_true_of_ok row.keep_alive_at now hb2)
-        have ⟨hw2, hft2⟩ := hstep_ka_arm row c1 c2
-          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          (Or.inr ⟨hon, hc1⟩) hc2
-        exact ⟨hw2, fun _ => hft2⟩
+    obtain ⟨_, rs, hrs_none, hr'_eq⟩ := hcl_t rfl
+    obtain ⟨rs0, hrs0, _, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
+    have hrs_eq : rs = rs0 := ok_inj (hrs_none.symm.trans hrs0)
+    subst hr'_eq
+    refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
+      fun _ => rfl, fun _ => by unfold conn.Timers.NONE; rfl,
+      (fun hc => by cases hc),
+      (fun hsr _ _ => by cases hsr),
+      ⟨by unfold conn.Timers.NONE; simp, fun _ => ⟨rfl, rfl⟩,
+       fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+      (fun hc => by simp [HasFourTuple] at hc)⟩,
+      (fun hc => by cases hc)⟩
+  | false =>
+    obtain ⟨_, hbranch⟩ := hcl_f rfl
+    rcases hbranch with ⟨_, rfl⟩ | ⟨hon, row1, ka, ut, idle_t, wake_t, hr1_disj, hr'_eq, hka_v, hut_v, hidle_v, _⟩
+    · exact ⟨hwf, fun _ => hft⟩
+    · subst hr'_eq
+      have hrow1_eq : row1.state = row.state ∧ row1.send = row.send ∧ row1.rtt = row.rtt ∧
+          row1.rtt_config = row.rtt_config ∧ row1.keep_alive_ms = row.keep_alive_ms ∧
+          row1.user_timeout_ms = row.user_timeout_ms ∧ row1.idle = row.idle ∧
+          row1.sacked = row.sacked ∧ row1.resend = row.resend ∧ row1.ends = row.ends ∧
+          row1.tx_base_sum = row.tx_base_sum ∧ row1.tx_max_len = row.tx_max_len ∧
+          row1.tos = row.tos ∧ row1.hop_limit = row.hop_limit ∧ row1.ecn = row.ecn ∧
+          row1.agreed = row.agreed ∧ row1.send_cold = row.send_cold ∧ row1.recv = row.recv ∧
+          row1.cc = row.cc ∧ row1.cold_mask = row.cold_mask ∧ row1.congestion = row.congestion ∧
+          row1.reopen = row.reopen ∧ row1.keep_alive_from.val ≤ now.val := by
+        rcases hr1_disj with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hka_le⟩
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hka_le⟩
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _⟩
+      have hka_d : kaDeadline { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } = keepAliveDeadline row1 := by
+        rw [kaDeadline_eq_keepAliveDeadline]; rfl
+      have hut_d : utDeadline { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } = userTimeoutDeadline row1 := by
+        rw [utDeadline_eq_userTimeoutDeadline _ (fun _ => by rw [hrow1_eq.2.1]; exact hiss)]; rfl
+      have hcm' : ColdTxSound { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } := by
+        intro hct
+        have hct0 : coldTx row = true := by
+          unfold coldTx at hct ⊢
+          rw [← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            ← hrow1_eq.1, ← hrow1_eq.2.1]
+          exact hct
+        rw [hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hcm hct0
+      have htx' : TxChecksumAndMtuOk { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } := by
+        unfold TxChecksumAndMtuOk at htx ⊢
+        rw [hrow1_eq.2.2.2.2.2.2.2.2.2.1, hrow1_eq.2.2.2.2.2.2.2.2.2.2.1, hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.1]; exact htx
+      refine ⟨⟨fun hft1 hnt => by rw [hrow1_eq.2.2.2.2.1]; exact hwf.ka_ms_ok (hrow1_eq.1 ▸ hft1) (hrow1_eq.1 ▸ hnt),
+        fun hft1 hnt => by rw [hrow1_eq.2.2.2.2.2.1]; exact hwf.ut_ms_ok (hrow1_eq.1 ▸ hft1) (hrow1_eq.1 ▸ hnt),
+        by rw [hrow1_eq.2.2.2.2.2.2.1, hrow1_eq.2.2.2.2.1, hrow1_eq.2.2.2.2.2.1]; exact hwf.idle_off_iff,
+        (fun hi => by rw [hrow1_eq.2.2.2.2.2.2.1, hon] at hi; cases hi),
+        fun hcl => by rw [hrow1_eq.1] at hcl; simp [HasFourTuple, hcl] at hft,
+        fun hli => by rw [hrow1_eq.1] at hli; simp [HasFourTuple, hli] at hft,
+        fun hsr hftw hact => by
+          rw [hrow1_eq.1] at hsr
+          rw [hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hftw hact ⊢
+          exact hwf.reopen_tw hsr hftw hact,
+        ⟨hidle_v, (fun hi => by rw [hrow1_eq.2.2.2.2.2.2.1, hon] at hi; cases hi),
+         fun _ => ⟨hka_v, hut_v⟩⟩,
+        fun _ => ⟨hcm', by rw [hrow1_eq.2.1]; exact hiss, by rw [hrow1_eq.2.1]; exact hiss_nx,
+          fun hns => by rw [hrow1_eq.2.1]; exact huna (hrow1_eq.1 ▸ hns),
+          by rw [hrow1_eq.2.1]; exact hnext, by rw [hrow1_eq.2.1]; exact huna_mx,
+          by rw [hrow1_eq.2.1]; exact hmax_lt, by rw [hrow1_eq.2.2.2.1]; exact hcfg,
+          by rw [hrow1_eq.2.2.1]; exact hbnd, by rw [hrow1_eq.2.2.1]; exact hrto,
+          by rw [hrow1_eq.2.2.2.1]; exact hmin, hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+          ⟨hidle_v, by rw [hka_v, hka_d], by rw [hut_v, hut_d], fun _ _ => by rw [hrow1_eq.2.2.2.2.2.2.1]; exact hon⟩,
+          htx', fun hns hl => by
+            rw [hrow1_eq.2.2.2.2.2.2.2.1, hrow1_eq.2.1]
+            exact hlost (hrow1_eq.1 ▸ hns) (hrow1_eq.2.2.2.2.2.2.2.2.1 ▸ hl)⟩⟩,
+        fun _ => by rw [hrow1_eq.1]; exact hft⟩
 
 private theorem retransmit_timeout_idle_ok {B E : Type}
     (row c_res : conn.Conn B E)
     (hidle : IdleDeadlineOk row)
+    (_hiss_una : row.send.iss.val ≤ row.send.una.val)
     (hgt : row.send.una.val < row.send.max.val)
     (h1 : c_res.timers.idle = row.timers.idle)
     (h2 : c_res.keep_alive_at = row.keep_alive_at)
@@ -804,28 +755,48 @@ private theorem retransmit_timeout_idle_ok {B E : Type}
     (h4 : c_res.keep_alive_owed = row.keep_alive_owed)
     (h5 : c_res.idle = row.idle)
     (h6 : c_res.state = row.state)
-    (h7 : c_res.send.una = row.send.una)
-    (h8 : c_res.send.max = row.send.max)
-    (h9 : c_res.send.window = row.send.window)
-    (h10 : c_res.user_timeout_ms = row.user_timeout_ms)
-    (h11 : c_res.probe_answered = row.probe_answered)
-    (h12 : c_res.outstanding_since = row.outstanding_since) :
+    (h7 : c_res.send.iss = row.send.iss)
+    (h8 : c_res.send.una = row.send.una)
+    (h9 : c_res.send.max = row.send.max)
+    (h10 : c_res.send.window = row.send.window)
+    (h11 : c_res.user_timeout_ms = row.user_timeout_ms)
+    (h12 : c_res.probe_answered = row.probe_answered)
+    (h13 : c_res.outstanding_since = row.outstanding_since) :
     IdleDeadlineOk c_res := by
-  refine ⟨by rw [h1, h2, h3]; exact hidle.1, ?_, ?_, fun ho => by rw [h5]; exact hidle.2.2.2 (h4 ▸ ho)⟩
+  refine ⟨by rw [h1, h2, h3]; exact hidle.1, ?_, ?_, fun hnt ho => by rw [h5]; exact hidle.2.2.2 (h6 ▸ hnt) (h4 ▸ ho)⟩
   · have hne : row.send.max ≠ row.send.una := fun heq => by have := congrArg UScalar.val heq; omega
     have hka1 : kaDeadline row = seq.FAR.val := by unfold kaDeadline; simp [hne]
-    have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline; rw [h7, h8]; simp [hne]
+    have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline; rw [h8, h9]; simp [hne]
     rw [h2, hka2, ← hka1]; exact hidle.2.1
   · have hut_eq : utDeadline c_res = utDeadline row := by
-      unfold utDeadline; rw [h10, h6, h9, h11, h7, h8, h12]
+      unfold utDeadline; rw [h11, h6, h10, h12, h7, h8, h9, h13]
       by_cases hms : row.user_timeout_ms = seq.FAR
       · simp [hms]
       · simp only [hms, ↓reduceIte]
-        cases row.state
-        · rfl
-        · rfl
-        all_goals simp only [hgt, ↓reduceIte]
+        cases row.state with
+        | Closed | Listen | TimeWait => rfl
+        | _ =>
+          by_cases hza : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.iss.val < row.send.una.val <;>
+            simp [hza, hgt]
     rw [h3, hut_eq]; exact hidle.2.2.1
+
+private theorem restore_time_wait_coldTx {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E)
+    (h : arrive.Conn.restore_time_wait iR iM eR eM row = ok row') :
+    ColdTxSound row' := by
+  unfold arrive.Conn.restore_time_wait at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨self1, href, h⟩ := bind_ok_inv h
+  obtain rfl := ok_inj h
+  exact (refresh_cold_mask_coldTx iR iM eR eM _ self1 href).2
 
 private theorem retransmit_timeout_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -835,61 +806,122 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
     (hgt : row.send.una.val < row.send.max.val)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
     BurstRowWf lwE now row' ∧
-    (row'.state = .Closed → row'.timers = conn.Timers.NONE) ∧
-    row'.state ≠ .Listen := by
+    ((row'.state = .Closed ∨ row'.state = .Listen) → row'.timers = conn.Timers.NONE) := by
   obtain ⟨hcm, hiss, hiss_nx, huna, hnext, huna_mx, hmax_lt, hcfg, hbnd, hrto, hmin, hka_le, hidle, htx, hlost⟩ := hwf.ft hft
   unfold output.Conn.retransmit_timeout at h
-  obtain ⟨⟨s, syn⟩, hss, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hst_syn : s = row.state ∧
-      syn = (match row.state with | .SynSent | .SynReceived => true | _ => false) := by
-    cases h1 : row.state <;> rw [h1] at hss <;>
-      exact ⟨(Prod.mk.inj (ok_inj hss)).1.symm, (Prod.mk.inj (ok_inj hss)).2.symm⟩
-  obtain ⟨hs_eq, hsyn_eq⟩ := hst_syn
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    unfold arrive.Conn.close_row at h
-    simp only [lift, bind_ok] at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain rfl := ok_inj h
-    exact ⟨⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, fun _ => rfl,
-      fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc), (fun hc => by simp [HasFourTuple] at hc)⟩,
-      fun _ => rfl, fun hc => by cases hc⟩
-  · obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨e, _⟩, he, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have he_eq : e = row.agreed.ecn := by cases h1 : row.agreed.ecn <;> rw [h1] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
+  · obtain ⟨⟨s, b3⟩, hsb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    have hs_eq : s = row.state ∧ (b3 = true ↔ row.state = .SynReceived) := by
+      cases h1 : row.state <;> rw [h1] at hsb <;>
+        exact ⟨(Prod.mk.inj (ok_inj hsb)).1.symm, by rw [← (Prod.mk.inj (ok_inj hsb)).2]; simp⟩
+    split at h
+    · rename_i htw_c
+      have htw_and : row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true := by
+        simp only [Bool.and_eq_true] at htw_c
+        exact ⟨hs_eq.2.mp htw_c.1.1, htw_c.1.2, htw_c.2⟩
+      obtain ⟨hiss_sv, hmax_sv, hbnd_sv, hrto_sv⟩ := hwf.reopen_tw htw_and.1 htw_and.2.1 htw_and.2.2
+      obtain ⟨tws, mask, wake_t, r_tw, _, hrtw, _, _, hr_eq⟩ :=
+        TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
+          { row with state := s, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+      have hcm_tw := restore_time_wait_coldTx iR iM eR eM _ r_tw hrtw
+      rw [hrtw, bind_ok] at h
+      obtain ⟨b4, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨rs, hrs, _, _⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
+        unfold arrive.Conn.close_row at h
+        rw [hrs, bind_ok] at h
+        simp only [lift, bind_ok] at h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        obtain rfl := ok_inj h
+        exact ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc,
+          (by
+            subst hr_eq; dsimp only
+            by_cases hfar : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+            · simp only [hfar, ↓reduceIte, true_iff]; exact (and_eq_far_iff _ _).mp hfar
+            · simp only [hfar, ↓reduceIte, reduceCtorEq, false_iff]
+              intro hboth; exact hfar ((and_eq_far_iff _ _).mpr hboth)),
+          fun _ => rfl,
+          fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc),
+          (fun hsr _ _ => by cases hsr),
+          ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+           fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+          fun hc => by simp [HasFourTuple] at hc⟩,
+          fun _ => rfl⟩
+      · obtain rfl := ok_inj h; subst hr_eq
+        refine ⟨⟨fun _ hc => absurd rfl hc, fun _ hc => absurd rfl hc, ?_, fun _ => rfl,
+          (fun hc => by cases hc), (fun hc => by cases hc), (fun hsr _ _ => by cases hsr),
+          ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+           fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+          fun _ => ⟨hcm_tw, hiss_sv, hiss_sv, fun _ => le_refl _, le_refl _, le_refl _, hmax_sv,
+            hcfg, hbnd_sv, hrto_sv, hmin, hka_le,
+            ⟨by simp [conn.Timers.NONE], by unfold kaDeadline; simp, by unfold utDeadline; simp,
+             fun hc _ => absurd rfl hc⟩,
+            htx, fun hns _ => absurd rfl hns.2.2⟩⟩,
+          by rintro (hc | hc) <;> cases hc⟩
+        · dsimp only
+          by_cases hfar : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+          · simp only [hfar, ↓reduceIte, true_iff]; exact (and_eq_far_iff _ _).mp hfar
+          · simp only [hfar, ↓reduceIte, reduceCtorEq, false_iff]
+            intro hboth; exact hfar ((and_eq_far_iff _ _).mpr hboth)
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨⟨o, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      split at h
+      · obtain ⟨rs, r_la, hrs_none, hla, hr_eq, _, hwake_la, hftw_la, _⟩ :=
+          TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM
+            { row with state := s, opened := o, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+        rw [hla] at h; obtain rfl := ok_inj h; subst hr_eq
+        refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
+          fun _ => rfl, (fun hc => by cases hc), fun _ => hwake_la,
+          (fun hsr _ _ => by cases hsr),
+          ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+           fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+          fun hc => by simp [HasFourTuple] at hc⟩,
+          fun _ => rfl⟩
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨rs, hrs, _, hftw_none⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
+        unfold arrive.Conn.close_row at h
+        rw [hrs, bind_ok] at h
+        simp only [lift, bind_ok] at h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        obtain rfl := ok_inj h
+        exact ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff, fun _ => rfl,
+          fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc),
+          (fun hsr _ _ => by cases hsr),
+          ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+           fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+          fun hc => by simp [HasFourTuple] at hc⟩,
+          fun _ => rfl⟩
+  · obtain ⟨r1, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨a_ag, c_cc, _, _, _, _, c1_cc⟩, hac, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨self1, href, h⟩ := bind_ok_inv h
     obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM _ self1 href
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨c_cc, c1_cc⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
-    obtain ⟨i3_rto, _, h⟩ := bind_ok_inv h
+    obtain ⟨i5_rto, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     obtain rfl := ok_inj h
-    let i4_ret := core.num.U64.saturating_add now i3_rto
+    let i6_ret := core.num.U64.saturating_add now i5_rto
     have ht1_id : t1.idle = row.timers.idle := by
       split at ht1 <;> (obtain rfl := ok_inj ht1; rw [hm_eq])
-    have hi1_eq : i1 = if syn then self1.send.iss else self1.send.una := by
-      split at hi1 <;> rename_i hs <;> simp [hs] <;> exact (ok_inj hi1).symm
-    have hsp := RttProofs.tcp_expire_spec self1.rtt_config self1.rtt syn
+    have hi3_eq : i3 = if row.send.una = row.send.iss then self1.send.iss else self1.send.una := by
+      split at hi3 <;> rename_i hs <;> simp [hs] <;> exact (ok_inj hi3).symm
+    have hsp := RttProofs.tcp_expire_spec self1.rtt_config self1.rtt (decide (row.send.una = row.send.iss))
       (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd)
     rw [ht] at hsp
     have hsp' : RttProofs.tcp t = RttSpec.FiniteTcp.expire ⟨RttProofs.config self1.rtt_config, by rw [hm_eq]; exact hcfg⟩
-        (RttProofs.tcp self1.rtt) syn := by simpa using hsp
+        (RttProofs.tcp self1.rtt) (decide (row.send.una = row.send.iss)) := by simpa using hsp
     have ht_bnd : (RttProofs.tcp t).Bounded := by
-      rw [hsp']; exact rtt_expire_bounded _ _ syn (by rw [hm_eq]; exact hbnd)
+      rw [hsp']; exact rtt_expire_bounded _ _ _ (by rw [hm_eq]; exact hbnd)
     have ht_ge : 1000 ≤ t.rto.val := by
       rw [RttFacts.expire_eq] at hsp'
       have hrto_eq : t.rto.val = (RttProofs.tcp t).rto := rfl
@@ -904,41 +936,57 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
         have hle_cap : (RttProofs.config self1.rtt_config).minimum ≤ cap := by
           have h2 := hvalid.2.2; simp [hcap] at h2; exact le_trans h2.1 h2.2.2
         omega
-    have hst_out : self1.state = row.state := by rw [hm_eq]; exact hs_eq
+    have hst_out : self1.state = row.state := by rw [hm_eq]
     have hcm_out : ColdTxSound ({ self1 with
         resend := conn.Resend.No,
-        timers := { t1 with retransmit := i4_ret },
-        send := { self1.send with next := i1 },
-        congestion := c_cc, rtt := t,
-        cc := { self1.cc with cubic := c1_cc } } : conn.Conn B E) := by
+        timers := { t1 with retransmit := i6_ret },
+        send := { self1.send with next := i3 },
+        rtt := t } : conn.Conn B E) := by
       intro hct
       exact hcm1 (by simpa [coldTx] using hct)
-    refine ⟨⟨by rw [hm_eq]; exact hwf.ka_ms_ok,
-      by rw [hm_eq]; exact hwf.ut_ms_ok,
+    have hka_d_eq : keepAliveDeadline ({ self1 with resend := conn.Resend.No, timers := { t1 with retransmit := i6_ret }, send := { self1.send with next := i3 }, rtt := t } : conn.Conn B E) = keepAliveDeadline row := by
+      have hne : row.send.max ≠ row.send.una := fun heq => by have := congrArg UScalar.val heq; omega
+      unfold keepAliveDeadline; dsimp only; rw [hm_eq]; simp [hne]
+    have hut_d_eq : userTimeoutDeadline ({ self1 with resend := conn.Resend.No, timers := { t1 with retransmit := i6_ret }, send := { self1.send with next := i3 }, rtt := t } : conn.Conn B E) = userTimeoutDeadline row := by
+      unfold userTimeoutDeadline; dsimp only; rw [hm_eq]
+      by_cases hms : row.user_timeout_ms = seq.FAR
+      · simp [hms]
+      · simp only [hms, ↓reduceIte]
+        cases row.state with
+        | Closed | Listen | TimeWait => rfl
+        | _ =>
+          by_cases hza : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ (row.send.una == row.send.iss) = false <;>
+            simp [hza, hgt]
+    refine ⟨⟨fun hft1 hnt => by rw [hm_eq]; exact hwf.ka_ms_ok (hst_out ▸ hft1) (hst_out ▸ hnt),
+      fun hft1 hnt => by rw [hm_eq]; exact hwf.ut_ms_ok (hst_out ▸ hft1) (hst_out ▸ hnt),
       by rw [hm_eq]; exact hwf.idle_off_iff,
       fun hi => by rw [hm_eq]; exact hwf.idle_off_ka (by rw [hm_eq] at hi; exact hi),
       fun hcl => by rw [hst_out] at hcl; simp [HasFourTuple, hcl] at hft,
       fun hli => by rw [hst_out] at hli; simp [HasFourTuple, hli] at hft,
+      fun hsr hftw hact => by rw [hm_eq] at hsr hftw hact ⊢; exact hwf.reopen_tw hsr hftw hact,
+      ⟨by rw [ht1_id, hm_eq]; exact hwf.idle_exact.1,
+       fun hi => by rw [hm_eq] at hi ⊢; exact hwf.idle_exact.2.1 hi,
+       fun hi => by
+         have h1 := hwf.idle_exact.2.2 (by rw [hm_eq] at hi; exact hi)
+         rw [hka_d_eq, hut_d_eq, hm_eq]; exact h1⟩,
       (fun _ => by
         refine ⟨hcm_out, by rw [hm_eq]; exact hiss,
-          by rw [hi1_eq]; split <;> [exact le_refl _; (rw [hm_eq]; exact hiss)],
+          by rw [hi3_eq]; split <;> [exact le_refl _; (rw [hm_eq]; exact hiss)],
           fun hns => by
-            have hsyn_f : syn = false := by
-              rw [hsyn_eq]; rw [hst_out] at hns
-              cases hst : row.state <;> simp [hst] at hns ⊢
-            rw [hi1_eq, hsyn_f]; exact le_refl _,
-          by rw [hi1_eq]; split <;> (rw [hm_eq]; dsimp only; omega),
+            rw [hi3_eq]; split
+            · rename_i heq; rw [hm_eq, heq]
+            · exact le_refl _,
+          by rw [hi3_eq]; split <;> (rw [hm_eq]; dsimp only; omega),
           by rw [hm_eq]; exact huna_mx,
           by rw [hm_eq]; exact hmax_lt,
           by rw [hm_eq]; exact hcfg, ht_bnd, ht_ge, by rw [hm_eq]; exact hmin,
           by rw [hm_eq]; exact hka_le,
-          retransmit_timeout_idle_ok row _ hidle hgt ht1_id (by rw [hm_eq]) (by rw [hm_eq])
-            (by rw [hm_eq]) (by rw [hm_eq]) hst_out (by rw [hm_eq]) (by rw [hm_eq])
+          retransmit_timeout_idle_ok row _ hidle hiss hgt ht1_id (by rw [hm_eq]) (by rw [hm_eq])
+            (by rw [hm_eq]) (by rw [hm_eq]) hst_out (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
             (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq]),
           by unfold TxChecksumAndMtuOk at htx ⊢; rw [hm_eq]; exact htx,
           fun _ hc => by cases hc⟩)⟩,
-      fun hcl => by exfalso; rw [hst_out] at hcl; simp [HasFourTuple, hcl] at hft,
-      fun hli => by rw [hst_out] at hli; simp [HasFourTuple, hli] at hft⟩
+      by rintro (hcl | hli) <;> [rw [hst_out] at hcl; rw [hst_out] at hli] <;> simp [HasFourTuple, *] at hft⟩
 
 private theorem tick_preserves_ft_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -971,20 +1019,26 @@ private theorem tick_preserves_ft_wf {B E : Type}
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain rfl := ok_inj h
     exact ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-      hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.ft⟩
+      hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft⟩
   have hclose_wf : ∀ {c1 c2}, arrive.Conn.close_row iR iM eR eM c1 = ok c2 →
       c1.keep_alive_ms = row.keep_alive_ms → c1.user_timeout_ms = row.user_timeout_ms →
       c1.idle = row.idle → c1.keep_alive_at = row.keep_alive_at →
       BurstRowWf lwE now c2 := by
     intro c1 c2 hcl hka1 hut1 hid1 hkat1
+    obtain ⟨rs, hrs, _, hftw_none⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
     unfold arrive.Conn.close_row at hcl
+    rw [hrs, bind_ok] at hcl
     simp only [lift, bind_ok] at hcl
     obtain ⟨⟨_, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
     obtain rfl := ok_inj hcl
-    exact ⟨by rw [hka1]; exact hwf_now.ka_ms_ok, by rw [hut1]; exact hwf_now.ut_ms_ok,
+    exact ⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc,
       by rw [hid1, hka1, hut1]; exact hwf_now.idle_off_iff,
       fun _ => rfl,
-      fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc), (fun hc => by simp [HasFourTuple] at hc)⟩
+      fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc),
+      (fun hsr _ _ => by cases hsr),
+      ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+       fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+      (fun hc => by simp [HasFourTuple] at hc)⟩
   have hbody : ∀ i_now (tw_due : Bool),
       (if tw_due = true then
         arrive.Conn.close_row iR iM eR eM
@@ -1030,7 +1084,7 @@ private theorem tick_preserves_ft_wf {B E : Type}
       obtain ⟨⟨b1, self1⟩, hidle_due, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
       have hwf_row0 : BurstRowWf lwE now { row with owes := true, now := i_now } :=
         ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-          hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.ft⟩
+          hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft⟩
       obtain ⟨hwf1, hft1⟩ := idle_due_preserves_wf iR iM eR eM lwE now _ self1 b1 hwf_row0 hft hidle_due
       cases b1 with
       | true => simp only [↓reduceIte] at hb; obtain rfl := ok_inj hb; exact hwf1
@@ -1040,13 +1094,11 @@ private theorem tick_preserves_ft_wf {B E : Type}
         obtain ⟨b2, _, hb⟩ := bind_ok_inv hb
         obtain ⟨self2, hself2, hb⟩ := bind_ok_inv hb
         have hwf2_all : BurstRowWf lwE now self2 ∧
-            (self2.state = .Closed → self2.timers = conn.Timers.NONE) ∧
-            self2.state ≠ .Listen := by
+            ((self2.state = .Closed ∨ self2.state = .Listen) → self2.timers = conn.Timers.NONE) := by
           cases b2 with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hself2; obtain rfl := ok_inj hself2
-            exact ⟨hwf1, fun hcl => by exfalso; simp [HasFourTuple, hcl] at hft1',
-              fun hli => by simp [HasFourTuple, hli] at hft1'⟩
+            exact ⟨hwf1, by rintro (hcl | hli) <;> simp [HasFourTuple, *] at hft1'⟩
           | true =>
             simp only [↓reduceIte] at hself2
             by_cases hgt : self1.send.max > self1.send.una
@@ -1061,15 +1113,20 @@ private theorem tick_preserves_ft_wf {B E : Type}
                 fun hi => by rw [hm_eq]; exact hwf1.idle_off_ka (by rw [hm_eq] at hi; exact hi),
                 fun hcl => by rw [hm_eq] at hcl; dsimp only at hcl; simp [HasFourTuple, hcl] at hft1',
                 fun hli => by rw [hm_eq] at hli; dsimp only at hli; simp [HasFourTuple, hli] at hft1',
+                fun hsr hftw hact => by rw [hm_eq] at hsr hftw hact ⊢; exact hwf1.reopen_tw hsr hftw hact,
+                ⟨by rw [hm_eq]; exact hwf1.idle_exact.1,
+                 fun hi => by rw [hm_eq] at hi ⊢; exact hwf1.idle_exact.2.1 hi,
+                 fun hi => by
+                   have h1 := hwf1.idle_exact.2.2 (by rw [hm_eq] at hi; exact hi)
+                   rw [hm_eq]; exact h1⟩,
                 fun _ => ⟨hcm2, by rw [hm_eq]; exact a2, by rw [hm_eq]; exact a2',
                   by rw [hm_eq]; exact a3, by rw [hm_eq]; exact a4, by rw [hm_eq]; exact a4',
                   by rw [hm_eq]; exact a5, by rw [hm_eq]; exact a6, by rw [hm_eq]; exact a7,
                   by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9,
                   by rw [hm_eq]; exact a10, by rw [hm_eq]; exact a11,
                   by rw [hm_eq]; exact a12, by rw [hm_eq]; exact a13⟩⟩,
-                fun hcl => by exfalso; rw [hm_eq] at hcl; dsimp only at hcl; simp [HasFourTuple, hcl] at hft1',
-                fun hli => by rw [hm_eq] at hli; dsimp only at hli; simp [HasFourTuple, hli] at hft1'⟩
-        obtain ⟨hwf2, hcl2_none, hne2_li⟩ := hwf2_all
+                by rintro (hcl | hli) <;> [rw [hm_eq] at hcl; rw [hm_eq] at hli] <;> dsimp only at * <;> simp [HasFourTuple, *] at hft1'⟩
+        obtain ⟨hwf2, hcl2_none⟩ := hwf2_all
         obtain ⟨b3, _, hb⟩ := bind_ok_inv hb
         obtain ⟨⟨b4, i1⟩, hi1_eq, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
         obtain ⟨b5, _, hb⟩ := bind_ok_inv hb
@@ -1087,7 +1144,7 @@ private theorem tick_preserves_ft_wf {B E : Type}
           obtain ⟨_, _, ht⟩ := bind_ok_inv ht
           obtain ⟨_, _, ht⟩ := bind_ok_inv ht
           obtain rfl := ok_inj ht; rfl
-        have hcl_wake : self2.state = .Closed → t.wake = seq.FAR := by
+        have hcl_wake : (self2.state = .Closed ∨ self2.state = .Listen) → t.wake = seq.FAR := by
           intro hcl
           have hnone := hcl2_none hcl
           have hi1_far : i1 = seq.FAR := by
@@ -1108,15 +1165,24 @@ private theorem tick_preserves_ft_wf {B E : Type}
           have m1 := min64_val h1; have m2 := min64_val h2
           have m3 := min64_val h3; have m4 := min64_val h4
           apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE] at m1 m2 m3 m4 ⊢; omega
-        exact ⟨hwf2.ka_ms_ok, hwf2.ut_ms_ok, hwf2.idle_off_iff, hwf2.idle_off_ka,
-          fun hcl => hcl_wake (hs2_eq ▸ hcl),
-          fun hli => absurd (hs2_eq ▸ hli) hne2_li,
+        exact ⟨fun hft2 hnt => hwf2.ka_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
+          fun hft2 hnt => hwf2.ut_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
+          hwf2.idle_off_iff, hwf2.idle_off_ka,
+          fun hcl => hcl_wake (Or.inl (hs2_eq ▸ hcl)),
+          fun hli => hcl_wake (Or.inr (hs2_eq ▸ hli)),
+          fun hsr hftw hact => hwf2.reopen_tw (hs2_eq ▸ hsr) hftw hact,
+          ⟨by rw [ht_id]; exact hwf2.idle_exact.1, hwf2.idle_exact.2.1,
+           fun hi => by
+             have h1 := hwf2.idle_exact.2.2 hi
+             exact ⟨by unfold keepAliveDeadline; dsimp only; rw [hs2_eq]; exact h1.1,
+                    by unfold userTimeoutDeadline; dsimp only; rw [hs2_eq]; exact h1.2⟩⟩,
           fun hft2 => by
             have hft2' : HasFourTuple self2.state := hs2_eq ▸ hft2
             obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf2.ft hft2'
-            exact ⟨a1, a2, a2', fun hns => a3 (by rw [← hs2_eq]; exact hns), a4, a4', a5, a6, a7, a8, a9, a10,
+            exact ⟨by intro hct; exact a1 (by unfold coldTx at hct ⊢; dsimp only at hct; rw [hs2_eq] at hct; exact hct),
+              a2, a2', fun hns => a3 (by rw [← hs2_eq]; exact hns), a4, a4', a5, a6, a7, a8, a9, a10,
               ⟨by rw [ht_id]; exact a11.1, by unfold kaDeadline; rw [hs2_eq]; exact a11.2.1,
-               by unfold utDeadline; rw [hs2_eq]; exact a11.2.2.1, a11.2.2.2⟩,
+               by unfold utDeadline; rw [hs2_eq]; exact a11.2.2.1, fun hnt ho => a11.2.2.2 (hs2_eq ▸ hnt) ho⟩,
               a12, fun hns hl => a13 (by rw [← hs2_eq]; exact hns) hl⟩⟩
   unfold output.Conn.tick at h
   obtain ⟨i_now, _, h⟩ := bind_ok_inv h
@@ -1132,79 +1198,74 @@ private theorem tick_preserves_ft_wf {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain rfl := ok_inj h
       exact ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.ft⟩
+        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft⟩
 
-private theorem check_fast_retrans_preserves_wf {B E : Type}
+private theorem check_retrans_r1_r2_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (row row' : conn.Conn B E) (b : Bool)
     (hwf : BurstRowWf lwE clk row)
-    (h : arrive.Conn.check_fast_retrans_r1_r2 iR iM eR eM row now = ok (b, row')) :
+    (h : arrive.Conn.check_retrans_r1_r2 iR iM eR eM row now = ok (b, row')) :
     BurstRowWf lwE clk row' := by
-  unfold arrive.Conn.check_fast_retrans_r1_r2 at h
-  obtain ⟨⟨r, _⟩, hrb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hr_eq : r = row.resend := by cases hr : row.resend <;> rw [hr] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
+  unfold arrive.Conn.check_retrans_r1_r2 at h
+  obtain ⟨⟨a, _⟩, hab, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have ha_eq : a = row.probe_answered := by
+    cases ha : row.probe_answered <;> rw [ha] at hab <;> exact (Prod.mk.inj (ok_inj hab)).1.symm
+  have hrow_id : { row with probe_answered := a } = row := by rw [ha_eq]
   split at h
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-    have : { row with resend := r } = row := by rw [hr_eq]
-    rw [this]; exact hwf
-  · obtain ⟨⟨s, _⟩, hss, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hs_eq : s = row.state := by cases hs : row.state <;> rw [hs] at hss <;> exact (Prod.mk.inj (ok_inj hss)).1.symm
-    obtain ⟨⟨a, _⟩, hab, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have ha_eq : a = row.probe_answered := by
-      cases ha : row.probe_answered <;> rw [ha] at hab <;> exact (Prod.mk.inj (ok_inj hab)).1.symm
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rw [hrow_id]; exact hwf
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-      have : { row with state := s, resend := r, probe_answered := a } = row := by rw [hs_eq, hr_eq, ha_eq]
-      rw [this]; exact hwf
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rw [hrow_id]; exact hwf
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        have hst : { row with state := s, resend := conn.Resend.No, probe_answered := a } =
-            { row with resend := conn.Resend.No } := by rw [hs_eq, ha_eq]
+        have hst : { row with resend := conn.Resend.No, probe_answered := a } =
+            { row with resend := conn.Resend.No } := by rw [ha_eq]
         rw [hst]
         exact ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-          fun hft => by
+          hwf.reopen_tw, hwf.idle_exact, fun hft => by
             obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, _⟩ := hwf.ft hft
             exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, fun _ hc => by cases hc⟩⟩
       · split at h
         · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
           obtain ⟨self1, href, h⟩ := bind_ok_inv h
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
           obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM _ self1 href
-          have hst : self1.state = row.state := by rw [hm_eq]; exact hs_eq
           refine ⟨by rw [hm_eq]; exact hwf.ka_ms_ok, by rw [hm_eq]; exact hwf.ut_ms_ok,
             by rw [hm_eq]; exact hwf.idle_off_iff,
             fun hi => by rw [hm_eq]; exact hwf.idle_off_ka (by rw [hm_eq] at hi; exact hi),
-            fun hcl => by rw [hm_eq]; exact hwf.closed_wake (hst ▸ hcl),
-            fun hli => by rw [hm_eq]; exact hwf.listen_wake (hst ▸ hli),
+            fun hcl => by rw [hm_eq]; exact hwf.closed_wake (by rw [hm_eq] at hcl; exact hcl),
+            fun hli => by rw [hm_eq]; exact hwf.listen_wake (by rw [hm_eq] at hli; exact hli),
+            fun hsr hftw hact => by rw [hm_eq] at hsr hftw hact ⊢; exact hwf.reopen_tw hsr hftw hact,
+            ⟨by rw [hm_eq]; exact hwf.idle_exact.1,
+             fun hi => by rw [hm_eq] at hi ⊢; exact hwf.idle_exact.2.1 hi,
+             fun hi => by
+               have h1 := hwf.idle_exact.2.2 (by rw [hm_eq] at hi; exact hi)
+               rw [hm_eq]; exact ⟨h1.1, by unfold userTimeoutDeadline; dsimp only; rw [ha_eq]; exact h1.2⟩⟩,
             fun hft => by
-              obtain ⟨_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft (hst ▸ hft)
+              obtain ⟨_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ :=
+                hwf.ft (by rw [hm_eq] at hft; exact hft)
               exact ⟨hcm1, by rw [hm_eq]; exact a2, by rw [hm_eq]; exact a2',
-                fun hns => by rw [hm_eq]; exact a3 (by rw [← hst]; exact hns),
-                by rw [hm_eq]; exact a4, by rw [hm_eq]; exact a4', by rw [hm_eq]; exact a5,
-                by rw [hm_eq]; exact a6, by rw [hm_eq]; exact a7,
-                by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9,
-                by rw [hm_eq]; exact a10,
-                ⟨by rw [hm_eq]; exact a11.1,
-                 by rw [hm_eq]; unfold kaDeadline; dsimp only; rw [hs_eq]; exact a11.2.1,
-                 by rw [hm_eq]; unfold utDeadline; dsimp only; rw [hs_eq, ha_eq]; exact a11.2.2.1,
+                by rw [hm_eq]; exact a3, by rw [hm_eq]; exact a4, by rw [hm_eq]; exact a4',
+                by rw [hm_eq]; exact a5, by rw [hm_eq]; exact a6, by rw [hm_eq]; exact a7,
+                by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9, by rw [hm_eq]; exact a10,
+                ⟨by rw [hm_eq]; exact a11.1, by rw [hm_eq]; exact a11.2.1,
+                 by rw [hm_eq]; unfold utDeadline; dsimp only; rw [ha_eq]; exact a11.2.2.1,
                  by rw [hm_eq]; exact a11.2.2.2⟩,
                 by unfold TxChecksumAndMtuOk at a12 ⊢; rw [hm_eq]; exact a12,
-                fun hns hl => by rw [hm_eq]; exact a13 (by rw [← hst]; exact hns) (by rw [hm_eq] at hl; exact hr_eq ▸ hl)⟩⟩
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-          have : { row with state := s, resend := r, probe_answered := a } = row := by rw [hs_eq, hr_eq, ha_eq]
-          rw [this]; exact hwf
+                by rw [hm_eq]; exact a13⟩⟩
+        · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rw [hrow_id]; exact hwf
 
 private theorem plan_row_ready {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (key : Std.Array U8 32#usize)
-    (row row3 : conn.Conn B E) (built b5 : output.Built) (len : Usize)
+    (row row3 : conn.Conn B E) (built b5 : output.Built) (res : U8) (len : Usize)
     (hwf : BurstRowWf lwE clk row)
-    (hplan : plan_row iR iM eR eM row key built now = ok (true, row3, b5))
+    (hres : (res &&& 1#u8) ≠ 0#u8)
+    (hplan : plan_row iR iM eR eM row key built now = ok (res, row3, b5))
     (hlen : output.Built.length b5 = ok len) :
     PreparedRowReady iR iM eR eM row3 b5 len := by
   have hlen_eq : len.val = b5.header.val + (UScalar.cast UScalarTy.Usize b5.plan.text).val := by
@@ -1241,10 +1302,12 @@ private theorem plan_row_ready {B E : Type}
       unfold seat_syn_iss at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hrow1
-      simp only [lift, bind_ok] at hrow1
-      obtain ⟨start, hstart, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨r_seat, hr_seat, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨tso, _, hrow1⟩ := bind_ok_inv hrow1
       obtain rfl := ok_inj hrow1
+      unfold user.Conn.seat_iss at hr_seat
+      simp only [lift, bind_ok] at hr_seat
+      obtain ⟨start, hstart, hr_seat⟩ := bind_ok_inv hr_seat
       have hstart_lt : start.val < seq.LIMIT.val := by
         have hv := add_ok seq.CYCLE _ start hstart
         have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
@@ -1257,62 +1320,182 @@ private theorem plan_row_ready {B E : Type}
             exact Nat.mod_eq_of_lt (lt_of_lt_of_le hb (show 2 ^ UScalarTy.U32.numBits ≤ 2 ^ UScalarTy.U64.numBits by decide))
           simp [U32.numBits] at hb; omega
         omega
-      refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        fun _ => ⟨a1, le_refl _, le_refl _, fun _ => le_refl _, le_refl _, le_refl _, hstart_lt,
-          a6, a7, a8, a9, a10, ?_, a12, fun hns _ => by
-            exfalso; rcases hsyn_st.1 with h1 | h1
-            · exact hns.1 h1
-            · exact hns.2 h1⟩⟩
-      have hka_eq : kaDeadline ({ row with send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start }, isn := conn.Isn.Seated } : conn.Conn B E) =
+      have hr_seat_eq : ∃ urg : U64, r_seat = { row with
+            send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start },
+            isn := conn.Isn.Seated,
+            send_cold := { row.send_cold with urgent := urg } } := by
+        split at hr_seat
+        · obtain ⟨_, _, hr_seat⟩ := bind_ok_inv hr_seat
+          obtain rfl := ok_inj hr_seat
+          exact ⟨_, rfl⟩
+        · obtain rfl := ok_inj hr_seat
+          exact ⟨row.send_cold.urgent, rfl⟩
+      obtain ⟨urg, rfl⟩ := hr_seat_eq
+      have hnot_lt_old : ¬ row.send.una.val < row.send.max.val := by
+        have hmx : row.send.max.val = row.send.iss.val := congrArg UScalar.val hsyn_st.2
+        omega
+      have hiss_eq : row.send.una = row.send.iss :=
+        UScalar.eq_of_val_eq (by have hmx := congrArg UScalar.val hsyn_st.2; omega)
+      have hnot_lt_iu : ¬ row.send.iss.val < row.send.una.val := by
+        rw [hiss_eq]; exact lt_irrefl _
+      have hnot_lt_im : ¬ row.send.iss.val < row.send.max.val := by
+        rw [hsyn_st.2]; exact lt_irrefl _
+      have hka_eq : kaDeadline ({ row with send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start }, isn := conn.Isn.Seated, send_cold := { row.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
           kaDeadline row := by
         unfold kaDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_eq : utDeadline ({ row with send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start }, isn := conn.Isn.Seated } : conn.Conn B E) =
+      have hut_eq : utDeadline ({ row with send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start }, isn := conn.Isn.Seated, send_cold := { row.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
           utDeadline row := by
-        have hnot_lt_old : ¬ row.send.una.val < row.send.max.val := by
-          have hmx : row.send.max.val = row.send.iss.val := congrArg UScalar.val hsyn_st.2
-          omega
         unfold utDeadline
         by_cases hms : row.user_timeout_ms = seq.FAR
         · simp [hms]
         · simp only [hms, ↓reduceIte]
-          rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old]
-      exact ⟨a11.1, by rw [hka_eq]; exact a11.2.1, by rw [hut_eq]; exact a11.2.2.1, a11.2.2.2⟩
+          rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old, hnot_lt_iu]
+      have hka_ex : keepAliveDeadline ({ row with send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start }, isn := conn.Isn.Seated, send_cold := { row.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
+          keepAliveDeadline row := by
+        unfold keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
+      have hut_ex : userTimeoutDeadline ({ row with send := { row.send with iss := start, una := start, next := start, max := start, wl2 := start }, isn := conn.Isn.Seated, send_cold := { row.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
+          userTimeoutDeadline row := by
+        unfold userTimeoutDeadline
+        by_cases hms : row.user_timeout_ms = seq.FAR
+        · simp [hms]
+        · simp only [hms, ↓reduceIte]
+          rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old, hiss_eq, hnot_lt_im]
+      refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
+        hwf.reopen_tw,
+        ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hi => by rw [hka_ex, hut_ex]; exact hwf.idle_exact.2.2 hi⟩,
+        fun _ => ⟨a1, le_refl _, le_refl _, fun _ => le_refl _, le_refl _, le_refl _, hstart_lt,
+          a6, a7, a8, a9, a10, ⟨a11.1, by rw [hka_eq]; exact a11.2.1, by rw [hut_eq]; exact a11.2.2.1, a11.2.2.2⟩,
+          a12, fun hns _ => by
+            exfalso; rcases hsyn_st.1 with h1 | h1
+            · exact hns.1 h1
+            · exact hns.2.1 h1⟩⟩
+  have hbuild_ready : ∀ (r_in : conn.Conn B E) (pl : output.Plan) (i_now : U64),
+      BurstRowWf lwE clk r_in →
+      PlanFacts r_in pl →
+      HasFourTuple r_in.state →
+      output.Conn.build iR iM eR eM { r_in with now := i_now } pl = ok (some b5) →
+      PreparedRowReady iR iM eR eM { r_in with now := i_now } b5 len := by
+    intro r_in pl i_now hwf_in hpf hft_in ho
+    obtain ⟨a1, a2, a2', _, a4, a4', a5, _, _, a8, _, _, a11, a12, _⟩ := hwf_in.ft hft_in
+    have hpl_eq : b5.plan = pl :=
+      (build_header_and_len iR iM eR eM { r_in with now := i_now } pl b5 a1 a12 ho).1
+    have hpf' : PlanFacts { r_in with now := i_now } b5.plan := by
+      rw [hpl_eq]; exact ⟨hpf.seq_ge_una_or_ka, hpf.seq_le_max, hpf.progress⟩
+    exact ⟨hlen_eq, by rwa [hpl_eq], hpf', a1, a12, a2, a2', a4, a4', a5, a8,
+      hwf_in.ka_ms_ok hft_in, hwf_in.ut_ms_ok hft_in, a11⟩
+  have hzero_absurd : (0#u8 &&& 1#u8) ≠ 0#u8 → False := by decide
   obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Held =>
     obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
-    cases (Prod.mk.inj (ok_inj hplan)).1
+    obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+    exact absurd hres hzero_absurd
   | Nothing =>
-    cases (Prod.mk.inj (ok_inj hplan)).1
+    obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+    exact absurd hres hzero_absurd
   | Segment pl =>
-    obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
-    obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
-    cases o with
-    | none => cases (Prod.mk.inj (ok_inj hplan)).1
-    | some b1 =>
-      obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-      have hft1 : HasFourTuple row1.state := by
-        by_contra hn
-        have hcl_or_li : row1.state = .Closed ∨ row1.state = .Listen := by
-          cases hs : row1.state <;> simp [HasFourTuple, hs] at hn ⊢
-        unfold output.Conn.plan at hp
-        rcases hcl_or_li with h1 | h1 <;> rw [h1] at hp
-        · obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp
-          unfold output.Conn.plan_ack at ho0; simp [h1] at ho0; subst ho0
-          unfold output.segment_or_nothing at hp; cases ok_inj hp
-        · obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp
-          unfold output.Conn.plan_ack at ho0; simp [h1] at ho0; subst ho0
-          unfold output.segment_or_nothing at hp; cases ok_inj hp
-      obtain ⟨a1, a2, a2', a3, a4, a4', a5, _, _, a8, _, _, a11, a12, a13⟩ := hwf1.ft hft1
-      have hpl_eq : b5.plan = pl :=
-        (build_header_and_len iR iM eR eM { row1 with now := i_now } pl b5 a1 a12 ho).1
-      have hpf : PlanFacts row1 pl :=
-        plan_gives_facts iR iM eR eM row1 pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
-          (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 hns hl) hp
-      have hpf' : PlanFacts { row1 with now := i_now } b5.plan := by
-        rw [hpl_eq]
-        exact ⟨hpf.seq_ge_una_or_ka, hpf.seq_le_max, hpf.progress⟩
-      exact ⟨hlen_eq, by rwa [hpl_eq], hpf', a1, a12, a2, a2', a4, a4', a5, a8, hwf1.ka_ms_ok, hwf1.ut_ms_ok, a11⟩
+    dsimp only at hplan
+    have hft1 : HasFourTuple row1.state := by
+      by_contra hn
+      have hcl_or_li : row1.state = .Closed ∨ row1.state = .Listen := by
+        cases hs : row1.state <;> simp [HasFourTuple, hs] at hn ⊢
+      unfold output.Conn.plan at hp
+      rcases hcl_or_li with h1 | h1 <;> rw [h1] at hp
+      · obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp
+        unfold output.Conn.plan_ack at ho0; simp [h1] at ho0; subst ho0
+        unfold output.segment_or_nothing at hp; cases ok_inj hp
+      · obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp
+        unfold output.Conn.plan_ack at ho0; simp [h1] at ho0; subst ho0
+        unfold output.segment_or_nothing at hp; cases ok_inj hp
+    obtain ⟨_, a2, a2', a3, a4, a4', _, _, _, _, _, _, _, _, a13⟩ := hwf1.ft hft1
+    have hpf1 : PlanFacts row1 pl := by
+      by_cases htw1 : row1.state = .TimeWait
+      · unfold output.Conn.plan at hp
+        rw [htw1] at hp
+        obtain ⟨o0, ho0, hp⟩ := bind_ok_inv hp
+        cases o0 with
+        | none => unfold output.segment_or_nothing at hp; cases ok_inj hp
+        | some pl0 =>
+          unfold output.segment_or_nothing at hp
+          obtain rfl := output.Planned.Segment.inj (ok_inj hp)
+          unfold output.Conn.plan_ack at ho0
+          obtain ⟨_, _, ho0⟩ := bind_ok_inv ho0
+          split at ho0
+          · rename_i hc
+            have hao : row1.ack_owed = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
+            obtain rfl := Option.some.inj (ok_inj ho0)
+            exact ⟨Or.inl (le_trans a2 a4'), le_refl _,
+              Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
+          · cases ok_inj ho0
+      · exact plan_gives_facts iR iM eR eM row1 pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
+          (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, htw1⟩ hl) hp
+    split at hplan
+    · simp only [lift, bind_ok] at hplan
+      split at hplan
+      · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
+        obtain ⟨fl0, hfl0, hplan⟩ := bind_ok_inv hplan
+        obtain ⟨fl1, hfl1, hplan⟩ := bind_ok_inv hplan
+        have hfl1_bit0 : (fl1 &&& 1#u8) = 0#u8 := by
+          have hfl0_b : fl0 = 2#u8 ∨ fl0 = 0#u8 := by
+            split at hfl0 <;> [exact Or.inl (ok_inj hfl0).symm; exact Or.inr (ok_inj hfl0).symm]
+          split at hfl1 <;> obtain rfl := ok_inj hfl1 <;> rcases hfl0_b with rfl | rfl <;> decide
+        cases allow with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hplan
+          obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+          split at hplan
+          · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+            obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+            exact absurd hfl1_bit0 hres
+          · obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+            exact absurd hfl1_bit0 hres
+        | true =>
+          simp only [↓reduceIte] at hplan
+          obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
+          cases o with
+          | none =>
+            obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+            exact absurd hfl1_bit0 hres
+          | some b1 =>
+            simp only [lift, bind_ok] at hplan
+            obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+            have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now row1 row2 true hwf1 hcr
+            obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row1 now
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
+            have hr2_core : row2.state = row1.state ∧ row2.send = row1.send ∧
+                row2.resend = row1.resend ∧ row2.keep_alive_owed = row1.keep_alive_owed ∧
+                row2.ack_owed = row1.ack_owed ∧ row2.send_cold = row1.send_cold := by
+              rcases hcr_t rfl with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+              · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+              · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+            have hpf2 : PlanFacts row2 pl := by
+              refine ⟨?_, ?_, ?_⟩
+              · rw [hr2_core.2.1, hr2_core.2.2.2.1]; exact hpf1.seq_ge_una_or_ka
+              · rw [hr2_core.2.1]; exact hpf1.seq_le_max
+              · rw [hr2_core.1, hr2_core.2.1, hr2_core.2.2.1, hr2_core.2.2.2.1, hr2_core.2.2.2.2.1, hr2_core.2.2.2.2.2]
+                exact hpf1.progress
+            exact hbuild_ready row2 pl i_now hwf2 hpf2 (hr2_core.1 ▸ hft1) ho
+      · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+        obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
+        cases o with
+        | none =>
+          obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+          exact absurd hres hzero_absurd
+        | some b1 =>
+          simp only [lift, bind_ok] at hplan
+          obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+          exact hbuild_ready row1 pl i_now hwf1 hpf1 hft1 ho
+    · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+      obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
+      cases o with
+      | none =>
+        obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+        exact absurd hres hzero_absurd
+      | some b1 =>
+        simp only [lift, bind_ok] at hplan
+        obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+        exact hbuild_ready row1 pl i_now hwf1 hpf1 hft1 ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_burst_le` -/
 
@@ -1355,7 +1538,7 @@ private theorem offer_burst_le
     exact ⟨le_refl _, le_refl _, hcnt, fun _ _ _ => rfl, fun _ hc => by cases hc⟩
   | some row =>
     have hwf := hwf_at row hrow0
-    obtain ⟨⟨b_rep, clk1, row1⟩, htick_part, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨b_rep, b_adv, clk1, row1⟩, htick_part, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have htick_props : s.clock.val ≤ clk1.val ∧
         (clk1 = s.clock → rowBurstLe s.clock row row1) ∧
         BurstRowWf lwE clk1 row1 := by
@@ -1367,9 +1550,10 @@ private theorem offer_burst_le
           · obtain rfl := ok_inj heff; exact le_refl _
           · rename_i hge; obtain rfl := ok_inj heff; have : ¬ now.val < s.clock.val := hge; omega
         split at htick_part
-        · obtain ⟨⟨_, row2⟩, ht2, htick_part⟩ := bind_ok_inv htick_part; simp only [uncurry_apply_pair] at htick_part
+        · obtain ⟨⟨⟨_, _⟩, row2⟩, ht2, htick_part⟩ := bind_ok_inv htick_part; simp only [uncurry_apply_pair] at htick_part
           obtain ⟨_, _, htick_part⟩ := bind_ok_inv htick_part
-          obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj htick_part)
+          obtain ⟨_, _, htick_part⟩ := bind_ok_inv htick_part
+          obtain ⟨_, _, rfl, rfl⟩ := Prod.mk.inj (ok_inj htick_part)
           have hwf2 : BurstRowWf lwE clk1 row1 := by
             unfold tick_if_not_deferred at ht2
             simp only [lift, bind_ok] at ht2
@@ -1391,9 +1575,9 @@ private theorem offer_burst_le
             have hlt_v : row.timers.wake.val < seq.FAR.val := hlt_far
             rw [hwake] at hlt_v
             exact lt_irrefl _ hlt_v
-        · obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj htick_part)
+        · obtain ⟨_, _, rfl, rfl⟩ := Prod.mk.inj (ok_inj htick_part)
           exact ⟨le_refl _, fun _ => rowBurstLe_refl s.clock row, hwf⟩
-      · obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj htick_part)
+      · obtain ⟨_, _, rfl, rfl⟩ := Prod.mk.inj (ok_inj htick_part)
         exact ⟨le_refl _, fun _ => rowBurstLe_refl s.clock row, hwf⟩
     obtain ⟨hclk1_ge, hrb1, hwf1⟩ := htick_props
     split at h
@@ -1406,7 +1590,7 @@ private theorem offer_burst_le
         have hr1_eq : { row1 with reset := r_rst } = row1 := by rw [hrst_eq]
         rw [hr1_eq] at h
         let s_mid : Tcp M Bf Rn Rw Ow :=
-          { s with rows := back0 (some row1), reports_owed := b_rep, clock := clk1 }
+          { s with rows := back0 (some row1), reports_owed := b_rep, advice_owed := b_adv, clock := clk1 }
         obtain ⟨hcnt_mid, hread_mid⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row1
         have hcnt_m : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_mid.rows = ok n := hcnt_mid.trans hcnt
         have hb_rst := offer_reset_burst_le mem hRows s_mid s1 at_ now o n hcnt_m hat h
@@ -1431,27 +1615,10 @@ private theorem offer_burst_le
           split at hieff
           · rename_i hgt; obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hieff); have : clk1.val < now.val := hgt; omega
           · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hieff); exact le_refl _
-        obtain ⟨⟨r1_res, b2_res⟩, hres1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        have hres1_eq : r1_res = row1.resend := by
-          cases hr : row1.resend <;> rw [hr] at hres1 <;> exact (Prod.mk.inj (ok_inj hres1)).1.symm
-        obtain ⟨⟨b3_rep, row2⟩, hrow2, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        have hrow1_id : { row1 with resend := r1_res, reset := r_rst } = row1 := by rw [hres1_eq, hrst_eq]
-        have hrow2_props : rowBurstLe s.clock row1 row2 ∧ BurstRowWf lwE clk1 row2 := by
-          cases b2_res with
-          | true =>
-            simp only [↓reduceIte] at hrow2
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrow2)
-            rw [hrow1_id]; exact ⟨rowBurstLe_refl s.clock row1, hwf1⟩
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hrow2
-            obtain ⟨⟨_, row3_c⟩, hcf, hrow2⟩ := bind_ok_inv hrow2; simp only [uncurry_apply_pair] at hrow2
-            obtain ⟨_, _, hrow2⟩ := bind_ok_inv hrow2
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrow2)
-            rw [hrow1_id] at hcf
-            exact ⟨check_fast_retrans_burst_le _ _ _ _ s.clock eff2 row1 row3_c _ hcf,
-              check_fast_retrans_preserves_wf _ _ _ _ lwE clk1 eff2 row1 row3_c _ hwf1 hcf⟩
-        obtain ⟨⟨b4_ok, row3, b5_built⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        have hrb_plan := plan_row_burst_le _ _ _ _ s.clock eff2 s.key row2 row3 s.built b5_built b4_ok hplan
+        have hr1_eq : { row1 with reset := r_rst } = row1 := by rw [hrst_eq]
+        obtain ⟨⟨res, row3, b5_built⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        rw [hr1_eq] at hplan
+        have hrb_plan := plan_row_burst_le _ _ _ _ s.clock eff2 s.key row1 row3 s.built b5_built res hplan
         obtain ⟨hcnt3, hread3⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row3
         have hburst_row3 : ∀ (s_out : Tcp M Bf Rn Rw Ow),
             s_out.clock = i_clk → s_out.rows = back0 (some row3) →
@@ -1464,36 +1631,54 @@ private theorem offer_burst_le
           · have hce1 : clk1 = s.clock := UScalar.eq_of_val_eq (by omega)
             have hce2 : s_out.clock = s.clock := by rw [hco]; exact UScalar.eq_of_val_eq (by omega)
             have hrb_all : rowBurstLe s.clock row row3 :=
-              rowBurstLe_trans (hrb1 hce1) (rowBurstLe_trans hrow2_props.1 hrb_plan)
+              rowBurstLe_trans (hrb1 hce1) hrb_plan
             exact burst_le_of_row_update mem (s := s) (s' := s_out) hce2
               (by unfold L5; rw [hdmo, hdao, hce2]) (by rw [howo])
               hcnt (by rw [hro]; exact hcnt3.trans hcnt) hat hrow0
               (by rw [hro, hread3 at_]; simp)
               (fun j hj => by rw [hro, hread3 j]; simp [hj]) hrb_all
-        cases b4_ok with
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          refine ⟨hburst_row3 _ rfl rfl rfl rfl rfl, le_trans hclk1_ge hi_ge, hcnt3.trans hcnt,
-            (fun hc _ _ => by cases hc),
-            fun len hlo => ?_⟩
-          obtain rfl := Option.some.inj hlo
-          refine Or.inr ⟨rfl, row3, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) at_ = _; rw [hread3 at_]; simp, ?_⟩
-          exact plan_row_ready _ _ _ _ lwE clk1 eff2 s.key row2 row3 s.built b5_built len1 hrow2_props.2 hplan hlen1
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        split at h
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
           exact ⟨hburst_row3 _ rfl rfl rfl rfl rfl, le_trans hclk1_ge hi_ge, hcnt3.trans hcnt,
             fun _ j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) j = _; rw [hread3 j]; simp [hj],
             fun _ hc => by cases hc⟩
+        · rename_i hne0
+          split at h
+          · simp only [lift, bind_ok] at h
+            split at h
+            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+              exact ⟨hburst_row3 _ rfl rfl rfl rfl rfl, le_trans hclk1_ge hi_ge, hcnt3.trans hcnt,
+                fun _ j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) j = _; rw [hread3 j]; simp [hj],
+                fun _ hc => by cases hc⟩
+            · rename_i hbit0
+              obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+              refine ⟨hburst_row3 _ rfl rfl rfl rfl rfl, le_trans hclk1_ge hi_ge, hcnt3.trans hcnt,
+                (fun hc _ _ => by cases hc), fun len hlo => ?_⟩
+              obtain rfl := Option.some.inj hlo
+              refine Or.inr ⟨rfl, row3, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) at_ = _; rw [hread3 at_]; simp, ?_⟩
+              exact plan_row_ready _ _ _ _ lwE clk1 eff2 s.key row1 row3 s.built b5_built res len1 hwf1 hbit0 hplan hlen1
+          · rename_i hle1
+            have hres1 : res = 1#u8 := by
+              have hnv : res.val ≠ 0 := fun hv => hne0 (UScalar.eq_of_val_eq hv)
+              have hle : ¬ 1 < res.val := hle1
+              have h1u : (1#u8).val = 1 := rfl
+              apply UScalar.eq_of_val_eq; omega
+            obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+            refine ⟨hburst_row3 _ rfl rfl rfl rfl rfl, le_trans hclk1_ge hi_ge, hcnt3.trans hcnt,
+              (fun hc _ _ => by cases hc), fun len hlo => ?_⟩
+            obtain rfl := Option.some.inj hlo
+            refine Or.inr ⟨rfl, row3, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) at_ = _; rw [hread3 at_]; simp, ?_⟩
+            exact plan_row_ready _ _ _ _ lwE clk1 eff2 s.key row1 row3 s.built b5_built res len1 hwf1
+              (by rw [hres1]; decide) hplan hlen1
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
       obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row1
-      have hb_le : burst mem { s with rows := back0 (some row1), reports_owed := b_rep, clock := clk1 } ≤ burst mem s := by
+      have hb_le : burst mem { s with rows := back0 (some row1), reports_owed := b_rep, advice_owed := b_adv, clock := clk1 } ≤ burst mem s := by
         by_cases hgt : s.clock.val < clk1.val
         · exact Nat.le_of_lt (burst_lt_of_clock_gt mem hgt)
         · have hce : clk1 = s.clock := UScalar.eq_of_val_eq (by omega)
-          exact burst_le_of_row_update mem (s := s) (s' := { s with rows := back0 (some row1), reports_owed := b_rep, clock := clk1 }) hce
+          exact burst_le_of_row_update mem (s := s) (s' := { s with rows := back0 (some row1), reports_owed := b_rep, advice_owed := b_adv, clock := clk1 }) hce
             (by unfold L5; change (if s.deferred_mask ≠ 0#u8 ∧ s.deferred_at.val < clk1.val then 1 else 0) ≤ _; rw [hce])
             (le_refl _) hcnt (hcnt1.trans hcnt) hat hrow0
             (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row1)) at_ = _; rw [hread1 at_]; simp)
@@ -1763,7 +1948,7 @@ private theorem walkRow_preserves_wf
   · unfold TcpLayerTopTimersDeferred.clrRow
     split
     · refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        fun hft => ?_⟩
+        hwf.reopen_tw, hwf.idle_exact, fun hft => ?_⟩
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
       refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩
       change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
@@ -1880,15 +2065,27 @@ theorem choose_len_burst_le
           (by omega) hcnt2 (fun hlt => hat_lt (by omega)) (huv_of_all s2 at_ hwf2) hc3
         cases o3 with
         | none =>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3, fun _ _ => Or.inl rfl⟩
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+            exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3, fun _ _ => Or.inl rfl⟩
+          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+            exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3, fun _ _ => Or.inl rfl⟩
         | some p =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
           obtain ⟨hr_lt, c, hc, hready⟩ := hp3 p.1 p.2 rfl
           exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3,
             fun len hlo => by obtain rfl := Option.some.inj hlo; exact Or.inr ⟨p.1, c, rfl, hr_lt, hc, hready⟩⟩
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨le_trans hb2 hb_st, hcnt2, fun _ _ => Or.inl rfl⟩
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          exact ⟨le_trans hb2 hb_st, hcnt2, fun _ _ => Or.inl rfl⟩
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          exact ⟨le_trans hb2 hb_st, hcnt2, fun _ _ => Or.inl rfl⟩
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
       rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
       obtain ⟨at_, hat_, h⟩ := bind_ok_inv h
