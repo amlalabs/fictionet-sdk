@@ -296,7 +296,7 @@ theorem station_step_clock {sc : _root_.Link.Station.Config}
   | arpBad _ _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arpIgnored _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arp _ _ t _ _ =>
-    obtain ⟨-, -, -, -, hle, rfl⟩ := hs
+    obtain ⟨-, -, -, -, hle, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hs; rfl
   | send _ _ => obtain ⟨-, rfl⟩ := hs; rfl
@@ -4983,6 +4983,8 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
   | Err _ => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
   | Ok frame =>
     dsimp only at h
+    split at h
+    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h

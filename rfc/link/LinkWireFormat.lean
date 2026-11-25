@@ -140,7 +140,7 @@ theorem decodeFor_layout (limit : FrameLimit) (enforce : Bool) (dst src : Mac)
     have dr : (dst.toList ++ (src.toList ++ (u16 lt ++ data))).drop 14 = data := by
       rw [← List.append_assoc, ← List.append_assoc]
       exact List.drop_left' (by simp)
-    unfold decodeFor
+    unfold decodeFor decodeLeast
     simp only [m0, m6, o12, ne, ite_false, dr, Option.isSome_none, Option.map_none]
     rfl
   | some t =>
@@ -187,7 +187,7 @@ theorem decodeFor_layout (limit : FrameLimit) (enforce : Bool) (dst src : Mac)
         = data := by
       rw [← List.append_assoc, ← List.append_assoc, ← List.append_assoc, ← List.append_assoc]
       exact List.drop_left' (by simp [ht2])
-    unfold decodeFor
+    unfold decodeFor decodeLeast
     simp only [m0, m6, o12, b14, b15, tci, ite_true, dr, Option.isSome_some, Option.map_some]
     simp only [show (18 : Nat) - 2 = 16 from rfl, o16]
 
@@ -399,7 +399,7 @@ envelope capacity. -/
 theorem encodes_of_decodeFor {limit : FrameLimit} {enforce : Bool} {b : Bytes} {f : Frame}
     (h : decodeFor limit enforce b = .ok f) (individual : isGroup f.src = false)
     (fits : b.length ≤ FrameLimit.envelope.withoutFcs) : Encodes f.request b := by
-  unfold decodeFor at h
+  unfold decodeFor decodeLeast at h
   by_cases short : b.length < minFrameNoFcs
   · simp [short] at h
   simp only [short, ite_false] at h
@@ -541,7 +541,7 @@ theorem decodeWithFcsFor_append (limit : FrameLimit) (enforce : Bool) (f : Bytes
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [minFrameNoFcs] at long ⊢; omega))]
   by_cases big : enforce = true ∧ f.length > limit.withoutFcs
   · rw [ite_eq_left_of_eq_true _ _ (eq_true big)]
-    unfold decodeFor
+    unfold decodeFor decodeLeast
     simp only [show ¬ f.length < minFrameNoFcs by omega, ite_false]
     simp [big]
   · rw [ite_eq_right_of_eq_false _ _ (eq_false big)]
@@ -559,6 +559,53 @@ theorem decodeWithFcsFor_of_encodesWithFcs {r : Request} {b : Bytes} (h : Encode
   obtain ⟨pad, hf, dec⟩ := decodeFor_of_encodes enc limit enforce
     (fun e => by have := fits e; simp [lf] at this; exact this)
   exact ⟨f, pad, rfl, hf, by rw [decodeWithFcsFor_append limit enforce f enc.length_bounds.1, dec]⟩
+
+/-! ### Frames shorter than minFrameSize (RFC 894: the sender pads)
+
+`short_arp_read`: RFC 826's request in a 42-octet broadcast frame, unpadded,
+is received as that request's frame. `short_header_refused`: octets too few
+for a header are no frame under either reading. -/
+
+/-- RFC 826's example request from X, broadcast, unpadded. -/
+def shortArpFrame : Bytes :=
+  broadcast.toList ++ Examples.xMac.toList ++ [8, 6] ++ Examples.requestWire
+
+set_option maxRecDepth 4096 in
+theorem short_arp_read :
+    Receives shortArpFrame (.ok ⟨broadcast, Examples.xMac, none, .typed etherTypeArp Examples.requestWire⟩) :=
+  ⟨.envelope, false, Or.inr rfl⟩
+
+/-- A frame read as `.ok` holds at least its header. -/
+theorem Receives.header_le {b : Bytes} {f : Frame} (h : Receives b (.ok f)) :
+    headerSize b ≤ b.length := by
+  obtain ⟨limit, enforce, h | h⟩ := h
+  · unfold decodeFor decodeLeast at h
+    split_ifs at h
+    unfold headerSize minFrameNoFcs at *
+    split <;> omega
+  · unfold decodeLeast at h
+    split_ifs at h
+    omega
+
+/-- Two readings that both decode give one frame: the readings differ only
+in the fewest octets they read. -/
+theorem decodeLeast_ok_unique {l1 l2 : Nat} {lim1 lim2 : FrameLimit} {e1 e2 : Bool} {b : Bytes}
+    {f1 f2 : Frame} (h1 : decodeLeast l1 lim1 e1 b = .ok f1) (h2 : decodeLeast l2 lim2 e2 b = .ok f2) :
+    f1 = f2 := by
+  unfold decodeLeast at h1 h2
+  split_ifs at h1 h2
+  simp_all
+
+/-- A frame has one `.ok` reading. -/
+theorem Receives.ok_unique {b : Bytes} {f1 f2 : Frame} (h1 : Receives b (.ok f1))
+    (h2 : Receives b (.ok f2)) : f1 = f2 := by
+  obtain ⟨_, _, h1 | h1⟩ := h1 <;> obtain ⟨_, _, h2 | h2⟩ := h2 <;> exact decodeLeast_ok_unique h1 h2
+
+theorem short_header_refused (f : Frame) : ¬ Receives (List.replicate 13 0) (.ok f) := by
+  intro h
+  have := h.header_le
+  simp [headerSize] at this
+  split at this <;> omega
 
 end Eth
 
@@ -1037,3 +1084,6 @@ theorem Encodes.eq_build {s : Sender} {cause : Cause} {body : Body} {opts : List
 
 end Nd
 end Link
+
+#print axioms Link.Eth.short_arp_read
+#print axioms Link.Eth.short_header_refused

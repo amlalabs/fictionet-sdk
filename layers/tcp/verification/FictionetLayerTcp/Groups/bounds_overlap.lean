@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -63,55 +64,95 @@ def row_listen_conflicts
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen_conflicts]: loop 0:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::has_listen_conflict]: loop 0:
+    Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
-def Tcp.listen_conflicts_loop
+def Tcp.has_listen_conflict_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (skip : Std.Usize) (port : Std.U16) (bound : conn.Bound) (count : Std.Usize)
-  (i : Std.Usize) :
+  («at» : Std.Usize) (port : Std.U16) (bound : conn.Bound)
+  (count : Std.Usize) (j : Std.Usize) :
   Result Bool
   := do
-  if i < count
+  if j < count
   then
-    if i != skip
+    if j != «at»
     then
       let o ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t i
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t j
       match o with
       | none =>
-        let i1 ← i + 1#usize
-        Tcp.listen_conflicts_loop memoryMemoryInst t skip port bound count i1
-      | some row =>
-        let b ← row_listen_conflicts row port bound
+        let j1 ← j + 1#usize
+        Tcp.has_listen_conflict_loop memoryMemoryInst t «at» port bound count
+          j1
+      | some other =>
+        let b ← row_listen_conflicts other port bound
         if b
         then ok true
         else
-          let i1 ← i + 1#usize
-          Tcp.listen_conflicts_loop memoryMemoryInst t skip port bound count i1
+          let j1 ← j + 1#usize
+          Tcp.has_listen_conflict_loop memoryMemoryInst t «at» port bound
+            count j1
     else
-      let i1 ← i + 1#usize
-      Tcp.listen_conflicts_loop memoryMemoryInst t skip port bound count i1
+      let j1 ← j + 1#usize
+      Tcp.has_listen_conflict_loop memoryMemoryInst t «at» port bound count
+        j1
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen_conflicts]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.listen_conflicts
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::has_listen_conflict]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.has_listen_conflict
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (skip : Std.Usize) (port : Std.U16) (bound : conn.Bound) :
+  («at» : Std.Usize) (port : Std.U16) (bound : conn.Bound) :
   Result Bool
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-  Tcp.listen_conflicts_loop memoryMemoryInst self.rows skip port bound count
-    0#usize
+  Tcp.has_listen_conflict_loop memoryMemoryInst self.rows «at» port bound
+    count 0#usize
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::settle_listen]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.settle_listen
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  («at» : Std.Usize) :
+  Result (Bool × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
+  := do
+  let o ←
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
+      «at»
+  match o with
+  | none => ok (false, self)
+  | some row =>
+    let b ←
+      Tcp.has_listen_conflict memoryMemoryInst self «at» row.ends.local_port
+        row.bound
+    if b
+    then
+      let (o1, row_mut_back) ←
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+          self.rows «at»
+      match o1 with
+      | none => let t := row_mut_back none
+                ok (false, { self with rows := t })
+      | some row1 =>
+        let row2 ←
+          arrive.Conn.close_row
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+        let t := row_mut_back (some row2)
+        ok (true, { self with rows := t })
+    else ok (false, self)
 
 end fictionet_layer_tcp
