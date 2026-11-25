@@ -178,7 +178,8 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
         show RxAction.process = ackAction true true (sndState a p).una (sndState a p).nxt
           (sndState a p).maxWnd arv.segment.header.ack
-        rw [haa, if_pos hrange, if_pos hpast]
+        rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
+          ite_eq_left_of_eq_true _ _ (eq_true hpast)]
       · -- At or below SND.UNA: the reset <SEQ=SEG.ACK><CTL=RST>.
         have hrst_eq := hrst hrange.1 hrange.2 (by omega)
         rw [hrst_eq] at hstep
@@ -190,7 +191,8 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
         show RxAction.replyRst = ackAction true true (sndState a p).una (sndState a p).nxt
           (sndState a p).maxWnd arv.segment.header.ack
-        rw [haa, if_pos hrange, if_neg hpast]
+        rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
+          ite_eq_right_of_eq_false _ _ (eq_false hpast)]
     · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
       have hout_eq := hout (by omega)
       rw [hout_eq] at hstep
@@ -206,7 +208,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
       show RxAction.replyAck = ackAction true true (sndState a p).una (sndState a p).nxt
         (sndState a p).maxWnd arv.segment.header.ack
-      rw [haa, if_neg hrange]
+      rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
   · -- No <ACK>: dropped; the CE mark taken (RFC 3168 section 6.1.3).
     have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
     have has : arv.segment.header.flags.ack = false := by rw [hseg.flags]; exact hack'
@@ -318,8 +320,9 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           have hpo : passiveOpen p = true := env.passive.mpr (Or.inl hop)
           obtain ⟨m, rs', hc1', hm, hr1, hr2, hr3⟩ := hpas_c hn hop
           refine Outcome.toListenPassive hrep ?_ hop hftw
-            ⟨rs', hr1, hr2, hr3, fun hh => by rw [hrs] at hh; cases hh,
-              fun _ => ⟨m, by rw [hc1']; rfl, hm, hcold⟩⟩
+            ⟨rs', hr1, hr2, hr3,
+              fun (hh : arv.segment.header.flags.rst = false) => by rw [hrs] at hh; cases hh,
+              fun (_ : arv.segment.header.flags.rst = true) => ⟨m, by rw [hc1']; rfl, hm, hcold⟩⟩
           refine hunproc .toListen false (by decide) (fun hh => by cases hh) (hactOk _ ?_)
           simp [hpo]
         | Active =>
@@ -488,7 +491,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                   obtain ⟨hrep, hcc⟩ := hhand e1
                   rw [hcc, e2]
                   exact Outcome.toListenPassive hrep (hlistenOk hpo hle) hop hftw
-                    ⟨rs', hr1, hr2, hr3, fun _ => rfl, fun hh => by rw [hrs] at hh; cases hh⟩
+                    ⟨rs', hr1, hr2, hr3, fun (_ : arv.segment.header.flags.rst = false) => rfl,
+                      fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
                 · have hlt : pos.val < c.recv.next.val := by omega
                   exact hstage (Or.inr ⟨hsyn, (hpascase hn hop).2 hlt⟩)
                     (Or.inr ⟨hpo, hnotIn hlt⟩)
