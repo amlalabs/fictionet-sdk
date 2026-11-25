@@ -35,7 +35,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit)
+open TcpLayerTopTimersTickRtoShape (CongestionBackoff RtoR2Hit)
 open TcpLayerTopTimersTickRtoCond
 open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 
@@ -550,6 +550,51 @@ theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFou
   simp only [Option.isSome_some, ↓reduceIte, UInt32.toNat_sub, UInt32.toNat_ofNat', Nat.reducePow]
   omega
 
+/-- The expiry log's timer observer enters the same recovery phase as the
+runtime row. The zero-window path remains outside timeout recovery. -/
+theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
+    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (noTimeWait : r.state ≠ .TimeWait)
+    (issUna : r.send.iss.val ≤ r.send.una.val) (outstanding : r.send.una.val < r.send.max.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (congestion : CongestionBackoff r row.congestion) (clk : U64) (pos : UInt32) :
+    (timerResentPosition inc.agreed
+      (entries inc.log ++ rtoEntries inc r row.congestion clk) pos).1 =
+      (match row.congestion.recovery with | .Timeout => true | _ => false) := by
+  unfold rtoEntries
+  rw [timerResentActive_backoff]
+  change ((earliestOutstanding inc.agreed inc.proto).isSome &&
+    (!(sndState inc.agreed inc.proto).synAcked ||
+      !((peerAckWindow inc.agreed inc.proto).any fun (_, w) => w == 0))) = _
+  have first := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
+    (Nat.le_of_lt outstanding) flight
+  have synAcked := synAcked_false_iff hrm four issUna outstanding
+  have phase := congestion.2.2.2.1
+  change row.congestion.recovery = (if rtoZwp r then .None else .Timeout) at phase
+  rw [first, ite_eq_left outstanding, phase]
+  by_cases syn : r.send.una = r.send.iss
+  · simp [synAcked.mpr syn, rtoZwp, rtoSyn, syn]
+  · have acked : (sndState inc.agreed inc.proto).synAcked = true := by
+      cases word : (sndState inc.agreed inc.proto).synAcked
+      · exact absurd (synAcked.mp word) syn
+      · rfl
+    have hasWindow := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked inc.agreed inc.proto acked
+    cases window : (sndState inc.agreed inc.proto).wnd with
+    | none => rw [window] at hasWindow; cases hasWindow
+    | some w =>
+      have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
+        w.1 w.2.1 w.2.2 window).2.2
+      unfold peerAckWindow
+      rw [window]
+      simp only [Option.map_some, Option.any_some, Option.isSome_some,
+        Bool.true_and, acked, Bool.not_true, Bool.false_or, size]
+      by_cases zero : r.send.window = 0#u64
+      · simp [rtoZwp, rtoSyn, syn, zero]
+      · have positive : r.send.window.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
+        simp [rtoZwp, rtoSyn, syn, zero, positive]
+
+#print axioms timer_resent_active_backoff
+
 /-- The per-position relation supplies the repeated-timeout test whenever
 there is outstanding sequence space. -/
 theorem resent_by_timer_of_range (hrm : RowMatchesInc lwB lwE l nm r inc)
@@ -983,7 +1028,10 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       simpa only [protoAfter, established_cw] using establishedAfter
     obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, _, seenAck, lastAck, _⟩ :=
       hrm.cong_sync four establishedBefore
-    obtain ⟨smss, dupZero, recoverPoint, noFast, _, probeSizes, _⟩ := congestionAfter
+    obtain ⟨smss, dupZero, recoverPoint, recovery, _, probeSizes, _⟩ := congestionAfter
+    have noFast : row.congestion.recovery ≠ .Fast := by
+      rw [recovery]
+      split <;> intro impossible <;> cases impossible
     have agreed : row.agreed = r.agreed := unchanged .agreed (by decide)
     have ends : row.ends = r.ends := unchanged .ends (by decide)
     have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
