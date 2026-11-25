@@ -3,8 +3,7 @@ import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopHandshakeSynRecvRstRx
 import TcpLayerTopHandshakeSynRecvRstTrace
 import TcpLayerTopCloseArriveOpenFinRfc
-import TcpLayerTopFrame
-import TcpLayerTopFrameTx
+import TcpLayerTopFrameEvents
 
 /-! # A SYN-RECEIVED row against its log after a bad ACK and its reset
 
