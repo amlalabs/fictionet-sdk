@@ -141,29 +141,29 @@ def v6.gather
             then
               ok (fictionet_core.layer.Arrival.Done, { ip1 with reasm := r })
             else
-              let (b1, r1) ←
-                reasm.Reassembly.ends memoryMemoryInst r «at» «end» f.more
+              let (p1, r1) ←
+                reasm.Reassembly.place memoryMemoryInst r «at» start data
+                  reasm.Overlaps.Refused
+              let b1 ←
+                match p1 with
+                | reasm.Placed.In => ok false
+                | reasm.Placed.Overlap => ok true
               if b1
               then
-                let i6 ← fictionet_proto_ip.ipv6.ecn p
+                let r2 ← reasm.Reassembly.abandon memoryMemoryInst r1 «at»
+                ok (fictionet_core.layer.Arrival.Done,
+                  { host := { ip1.host with now := eff }, reasm := r2 })
+              else
                 let (b2, r2) ←
-                  reasm.Reassembly.mark_ecn memoryMemoryInst r1 «at» i6
+                  reasm.Reassembly.ends memoryMemoryInst r1 «at» «end»
+                    f.more
                 if b2
                 then
-                  let (p1, r3) ←
-                    reasm.Reassembly.place memoryMemoryInst r2 «at» start
-                      data reasm.Overlaps.Refused
-                  let b3 ←
-                    match p1 with
-                    | reasm.Placed.In => ok false
-                    | reasm.Placed.Overlap => ok true
+                  let i6 ← fictionet_proto_ip.ipv6.ecn p
+                  let (b3, r3) ←
+                    reasm.Reassembly.mark_ecn memoryMemoryInst r2 «at» i6
                   if b3
                   then
-                    let r4 ←
-                      reasm.Reassembly.abandon memoryMemoryInst r3 «at»
-                    ok (fictionet_core.layer.Arrival.Done,
-                      { host := { ip1.host with now := eff }, reasm := r4 })
-                  else
                     if start = 0#usize
                     then
                       let s ←
@@ -246,13 +246,13 @@ def v6.gather
                       else
                         ok (fictionet_core.layer.Arrival.Done,
                           { host := { ip1.host with now := eff }, reasm := r3 })
+                  else
+                    let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
+                    ok (fictionet_core.layer.Arrival.Done,
+                      { host := { ip1.host with now := eff }, reasm := r4 })
                 else
                   let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
                   ok (fictionet_core.layer.Arrival.Done,
                     { host := { ip1.host with now := eff }, reasm := r3 })
-              else
-                let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
-                ok (fictionet_core.layer.Arrival.Done,
-                  { host := { ip1.host with now := eff }, reasm := r2 })
 
 end fictionet_layer_ip
