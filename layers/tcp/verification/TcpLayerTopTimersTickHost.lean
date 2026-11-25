@@ -87,6 +87,32 @@ theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf 
   rw [hrd] at hr
   exact (Option.some.inj (ok_inj hr)).symm
 
+/-- Writing the identical occupied row back preserves the relation with
+nothing logged, even if its storage representation changes. This is the
+writeback used by a quiet present aggregate slot. -/
+theorem slot_writeback_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (relation : TcpTopRel mem laws config key s l h)
+    (slot : SlotSome mem s at_ row)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    TcpTopRel mem laws config key { s with rows := back (some row) } l h := by
+  have update : SlotUpdate mem s { s with rows := back (some row) } at_ row := by
+    obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back read row
+    refine
+      { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
+        key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
+        count := sameCount, other := ?_, at_row := ?_ }
+    · intro j different
+      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+      rw [reads]; simp only [different, ↓reduceIte]
+    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
+      rw [reads]; simp
+  exact rel_of_slot_update relation slot update (fun yes => yes) (fun yes => yes)
+    rfl rfl rfl rfl rfl rfl rfl rfl (fun _ matched => matched) (fun _ _ _ invariant => invariant)
+
+#print axioms slot_writeback_rel
+
 /-- **The quiet arrival tick.** No timer is due: only the row clock moves to `now`
 (the host clock); nothing is logged. -/
 theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
