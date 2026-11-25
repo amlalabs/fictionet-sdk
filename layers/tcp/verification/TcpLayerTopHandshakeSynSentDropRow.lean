@@ -168,18 +168,6 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
     fun t => bytesSent_snoc_rx _ _ t
   have hts_none : tsState inc.agreed (inc.proto ++ [.received x]) = none :=
     tsState_none_of_peerSyn_none inc.agreed _ (by rw [peerSyn_snoc_np hne]; exact hps)
-  have hdefl : isRecoveryDeflation inc.agreed (entries inc.log ++ [.received x m]) = false := by
-    have hacks : acksNew inc.agreed inc.proto x = false := by
-      unfold acksNew; rw [hsnd]; exact lt32_self_false _
-    unfold isRecoveryDeflation
-    rw [lastTrigger_of_getLast (tr := entries inc.log ++ [Entry.received x m])
-      (e := Entry.received x m) (by simp) rfl]
-    have htk : (entries inc.log ++ [Entry.received x m]).take
-        ((entries inc.log ++ [Entry.received x m]).length - 1) = entries inc.log := by
-      simp
-    dsimp only
-    rw [htk, show proj (entries inc.log) = inc.proto from rfl, hacks]
-    simp
   refine
     { in_names := by
         rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -262,10 +250,6 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         refine e9 htw i y m' hi hproc hece hmay hred c hc hcw fun j hij hjl e' he' => ?_
         exact hno j hij (by simp; omega) e'
           (by rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hjl]; exact he')
-      last_send_sync := fun h => by
-        obtain ⟨l1, -⟩ := hm.last_send_sync h
-        refine ⟨fun t0 ht0 => l1 t0 ?_, by rw [hent]; exact hdefl⟩
-        rw [hproto, txs_snoc_rx] at ht0; exact ht0
       owed_sync := fun h r hr => by
         rw [hproto, howed] at hr; exact hm.owed_sync h r hr
       receive_mss_ok := hm.receive_mss_ok
