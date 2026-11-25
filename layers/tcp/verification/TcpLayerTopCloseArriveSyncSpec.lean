@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveSpec
 import TcpLayerArrive
+import TcpLayerTopCloseArriveAckOfSynSpec
 
 /-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for synchronized-state arrivals
 
@@ -424,8 +425,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
               owes := resetOwes c.reset,
               ack_owed := false,
               changed := true,
-              cold_mask := cm,
-              timers := conn.Timers.NONE,
+              cold_mask := cm, timers := conn.Timers.NONE,
               send := { c.send with
                 fin := conn.Fin.None,
                 buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
@@ -699,22 +699,52 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
       rw [arrive_open_eq_general_of_phase3 iR iM eR eM c seg bytes hp3]
       rfl)
 
-/-- Total spec for 2H `arrive.Conn.arrive_ack_with` in `TimeWait`. -/
+/-- `accept_ack` in `TimeWait`: MAX.SND.WND raised to the offered window and the
+window field noted, nothing else. -/
+theorem accept_ack_tw_spec (x : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack offered : U64)
+    (hst : x.state = conn.State.TimeWait)
+    (hoff : (core.convert.num.FromU64U16.from seg.window <<< x.agreed.send_shift) = ok offered) :
+    arrive.Conn.accept_ack iR iM eR eM x seg sack sack_len ack =
+      ok (arrive.Step.Go, { x with
+        has_rx_ack_window := true,
+        last_rx_ack_window := seg.window,
+        send := { x.send with
+          max_window := if offered > x.send.max_window then offered else x.send.max_window } }) := by
+  unfold arrive.Conn.accept_ack
+  simp only [lift, bind_ok, hoff]
+  by_cases hgt : offered > x.send.max_window <;>
+    simp only [hgt, ↓reduceIte, bind_ok, hst, uncurry_apply_pair]
+
+/-- Total spec for 2H `arrive.Conn.arrive_ack_with` in `TimeWait`. An in-range
+ACK raises MAX.SND.WND and notes the window field; when SND.UNA = ISS and the
+ACK advances SND.UNA it also takes the window from the segment (RFC 9293
+section 3.10.7.4). -/
 theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hstate : c.state = conn.State.TimeWait)
-    (huna_lim : c.send.una.val < seq.LIMIT.val) (hsh : c.agreed.send_shift.val ≤ 14) :
+    (huna_lim : c.send.una.val < seq.LIMIT.val) (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14) :
     ∃ ack : U64, seq.lift_seq c.send.una seg.ack = ok ack ∧
       ∃ step c', arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
         let bad := ack.val < c.send.una.val - c.send.max_window.val ∨ ack.val > c.send.max.val
         (bad → step = arrive.Step.Drop ∧ c' = { c with ack_owed := true }) ∧
         (¬ bad → step = arrive.Step.Go ∧
           ∃ maxw' : U64,
-            c' = { c with
-              has_rx_ack_window := true,
-              last_rx_ack_window := seg.window,
-              send := { c.send with max_window := maxw' } } ∧
-            maxw'.val = max (seg.window.val * 2 ^ c.agreed.send_shift.val) c.send.max_window.val) := by
+            maxw'.val = max (seg.window.val * 2 ^ c.agreed.send_shift.val) c.send.max_window.val ∧
+            (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
+              c' = { c with
+                has_rx_ack_window := true,
+                last_rx_ack_window := seg.window,
+                send := { c.send with max_window := maxw' } }) ∧
+            (c.send.una = c.send.iss ∧ c.send.una.val < ack.val →
+              ∃ (wnd pos : U64) (cm : U8),
+                seq.lift_seq c.recv.next seg.seq = ok pos ∧
+                wnd.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+                c' = { c with
+                  has_rx_ack_window := true,
+                  last_rx_ack_window := seg.window,
+                  cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' } })) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.send.una c.send.max_window
@@ -735,43 +765,35 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
       rcases h with h1 | h2
       · left; change ack.val < low.val; omega
       · right; exact h2
-    have hw_lt : seg.window.val < 65536 := by
-      have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
-    have hfrom_v : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val := by
-      unfold core.convert.num.FromU64U16.from
-      simp only [UScalar.val, BitVec.toNat_setWidth, UScalarTy.numBits]
-      exact Nat.mod_eq_of_lt (by omega)
-    obtain ⟨offered, hoff, hoffv, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec (x := core.convert.num.FromU64U16.from seg.window)
-        (y := c.agreed.send_shift) (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
-    have hoff_val : offered.val = seg.window.val * 2 ^ c.agreed.send_shift.val := by
-      rw [hoffv, hfrom_v, Nat.shiftLeft_eq]
-      have hpow : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) hsh
-      have hprod : seg.window.val * 2 ^ c.agreed.send_shift.val < 2 ^ 64 := by
-        have : seg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
-          Nat.mul_le_mul (by omega) hpow
-        omega
-      exact Nat.mod_eq_of_lt (by simpa [UScalar.size_def, UScalarTy.numBits] using hprod)
-    set maxw' := if offered > c.send.max_window then offered else c.send.max_window
-    have hmaxw_eq : (if offered > c.send.max_window then ok offered else ok c.send.max_window) = ok maxw' := by
-      dsimp only [maxw']; split <;> rfl
-    have hmaxw_v : maxw'.val = max (seg.window.val * 2 ^ c.agreed.send_shift.val) c.send.max_window.val := by
-      dsimp only [maxw']
+    have hin : ((ack < low) || (ack > c.send.max)) = false := Bool.eq_false_iff.mpr hbad
+    have hns : c.state ≠ conn.State.SynReceived := by rw [hstate]; intro h; cases h
+    obtain ⟨offered, hoff, hoff_val⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+    obtain ⟨hnt_run, ht_run⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack sack_len
+        ack low hack hlow hin hns
+    by_cases ht : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+    · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+      obtain ⟨cm, -, -, -, hrun⟩ := ht_run ht offered pos hpos hoff
+      set mw : U64 := if offered > c.send.max_window then offered else c.send.max_window with hmw
+      have hmwv : mw.val = max c.send.max_window.val offered.val :=
+        TcpLayerTopCloseArriveAckOfSynSpec.max_if_val offered c.send.max_window
+      have hacc := accept_ack_tw_spec iR iM eR eM
+        { c with cold_mask := cm, send := { c.send with window := offered, wl1 := pos, wl2 := ack, max_window := mw } }
+        seg sack sack_len ack offered hstate hoff
+      refine ⟨ack, hack, arrive.Step.Go, _, hrun.trans hacc, fun h => absurd h hgoodp,
+        fun _ => ⟨rfl, if offered > mw then offered else mw, ?_, fun hn => absurd ht hn,
+          fun _ => ⟨offered, pos, cm, hpos, hoff_val, rfl⟩⟩⟩
+      by_cases hgt : offered > mw
+      · simp only [hgt, ↓reduceIte]; have : mw.val < offered.val := hgt; omega
+      · simp only [hgt, ↓reduceIte]; have : ¬ (mw.val < offered.val) := hgt; omega
+    · have hacc := accept_ack_tw_spec iR iM eR eM c seg sack sack_len ack offered hstate hoff
+      refine ⟨ack, hack, arrive.Step.Go, _, (hnt_run ht).trans hacc, fun h => absurd h hgoodp,
+        fun _ => ⟨rfl, if offered > c.send.max_window then offered else c.send.max_window, ?_,
+          fun _ => rfl, fun h => absurd h ht⟩⟩
       by_cases hgt : offered > c.send.max_window
-      · have hgtv : offered.val > c.send.max_window.val := hgt
-        simp only [hgt, ↓reduceIte]; omega
-      · have hgtv : ¬ (offered.val > c.send.max_window.val) := hgt
-        simp only [hgt, ↓reduceIte]; omega
-    refine ⟨ack, hack, arrive.Step.Go,
-      { c with
-        has_rx_ack_window := true,
-        last_rx_ack_window := seg.window,
-        send := { c.send with max_window := maxw' } },
-      ?_, fun h => absurd h hgoodp, fun _ => ⟨rfl, maxw', rfl, hmaxw_v⟩⟩
-    unfold arrive.Conn.arrive_ack_with
-    rw [hack, bind_ok, hlow, bind_ok]
-    simp only [hbad, Bool.false_eq_true, ↓reduceIte, hstate, bind_ok, uncurry_apply_pair, lift]
-    rw [hoff, bind_ok, hmaxw_eq, bind_ok]
+      · simp only [hgt, ↓reduceIte]; have : c.send.max_window.val < offered.val := hgt; omega
+      · simp only [hgt, ↓reduceIte]; have : ¬ (c.send.max_window.val < offered.val) := hgt; omega
 
 private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B E)
     (seg : arrive.Seg) (bytes : Slice U8)
