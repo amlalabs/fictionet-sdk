@@ -857,7 +857,7 @@ theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
     (ht_pre : ∀ r ∈ pre, ∀ last, r.proto.getLast? = some last → last.time ≤ t)
     (hlast_ok : ∀ net, network c.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
-        (entries (c.carried ++ c.own) ++ [.wire (.closed t .timeout)]) (c.start == .reopened)) :
+        (entries (c.carried ++ c.own) ++ [.wire (.closed t .timeout)]) c.start.isReopened) :
     let tag : Tagged Message := ⟨none, none, closeEv t .timeout⟩
     HostReads cfgOf secret tolPpm cfg (L ++ [.conn nm tag])
       (csSnoc cs nm pre c (closeEv t .timeout)) := by
@@ -869,7 +869,7 @@ theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
   have hent' : entries c'.log = entries (c.carried ++ c.own) ++ [.wire (.closed t .timeout)] := by
     unfold Conn.log c' extendLast closeEv
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_append]; rfl
-  have htr' : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c'.log) (c.start == .reopened) := by
+  have htr' : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c'.log) c.start.isReopened := by
     rw [hent']; exact hlast_ok net hnet
   have hok' : c'.Ok cfgOf secret tolPpm cfg := by
     refine ⟨net, hnet, fun ev hev => ?_, htr'⟩
