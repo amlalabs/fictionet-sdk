@@ -630,6 +630,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           · subst j; subst r; exact hrows.send_max_le_buf at_ row hsb
           · exact hrows.send_max_le_buf j r hsb
         reopen_no_syn_data := hrows.reopen_no_syn_data
+        listen_start_clean := hrows.listen_start_clean
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
@@ -689,6 +690,10 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hnb.rto_floor at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hnb.rto_floor j r inc ⟨hsb, hne, hlast, hrm⟩
+        persist_at_una := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hnb.persist_at_una at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · exact hnb.persist_at_una j r inc ⟨hsb, hne, hlast, hrm⟩
         persist_floor := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hnb.persist_floor at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
@@ -750,6 +755,10 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.fin_queued_progress at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.fin_queued_progress j r inc ⟨hsb, hne, hlast, hrm⟩
+        fin_queued_ready := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hdue.fin_queued_ready at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · exact hdue.fin_queued_ready j r inc ⟨hsb, hne, hlast, hrm⟩
         unsent_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

@@ -295,7 +295,8 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (row.state = .SynSent →
       row.recv.fin = false ∧ row.recv.buffer.len = 0#usize ∧
       row.send.max.val ≤ row.send.iss.val + 1 ∧
-      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)
+      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+      row.recv.early.len = 0#usize)
   send_max_le_buf : HasFourTuple row.state →
     row.send.max.val ≤ textStart row + row.send.buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
