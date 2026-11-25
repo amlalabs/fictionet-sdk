@@ -376,3 +376,37 @@ package layerTcp where
 
 -- Phase 2 Data: OpenEnv of an open row from RowsInv / RowMatchesInc and its log trace facts.
 @[default_target] lean_lib TcpLayerTopDataGeneralEnv
+-- Phase 1 (Handshake) per-function *_spec lemmas and no-op steppers.
+@[default_target] lean_lib TcpLayerTopHandshakeSpecs
+
+-- Phase 1 (Handshake) datagram/segment/row *_spec lemmas and PathMtu/ProbeDue arrivals.
+@[default_target] lean_lib TcpLayerTopHandshakeRowSpecs
+
+-- Phase 1 (Handshake) connection-level *_spec lemmas and refusal CallObl helpers.
+@[default_target] lean_lib TcpLayerTopHandshakeConnSpecs
+
+-- Phase 1 (Handshake) host-call refusal CallObl, unmatched ICMP ArriveObl, and non-conn HostEv stepper.
+@[default_target] lean_lib TcpLayerTopHandshakeHostSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeConnOps
+@[default_target] lean_lib TcpLayerTopHandshakeArriveBase
+@[default_target] lean_lib TcpLayerTopHandshakeTrace
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeHostLog
+@[default_target] lean_lib TcpLayerTopHandshakeOnTime
+-- Wave 2 (syncing next): IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeOpen
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
+@[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
+lean_lib TcpLayerTopHandshakeIcmpSpecs
+lean_lib TcpLayerTopHandshakeArriveIcmp
+lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
+lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeTickTrace
+@[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
+@[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace

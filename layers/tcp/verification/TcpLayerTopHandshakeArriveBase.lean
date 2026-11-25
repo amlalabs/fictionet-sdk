@@ -1,0 +1,549 @@
+import TcpLayerTopHandshakeConnOps
+import TcpLayerHost
+
+/-! # Phase 1 arrival foundation: datagram reading, `Dropped`, and `Ignored`
+
+Reusable transport-arrival setup and complete `ArriveObl` discharges for:
+* `netSwap` and `received_swap` (TCP checksum symmetry under swapping source/destination)
+* `arrive_transport_setup` (exact alignment between translated `Datagram` helpers
+  and `RfcFormTcpReading.tcpReading.below`)
+* `arrive_transport_discarded_same` (any decode error where `Tcp.take`/`take_with_ce`
+  leaves `s` unchanged)
+* `arrive_transport_ignored` (any `syn_ignored = true` arrival, including when `s`
+  holds `Established` rows, via `take_falls_to_general_of_syn` + `TcpLayerHost.syn_ignored_rfc`)
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSpecs
+open TcpLayerTopHandshakeRowSpecs
+open TcpLayerTopHandshakeConnSpecs
+open TcpLayerTopHandshakeHostSpecs
+open TcpLayerTopHandshakeConnOps
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeArriveBase
+
+/-! ## Network swap and checksum / `Received` symmetry -/
+
+def netOf : fictionet_proto_tcp.segment.Network → TcpProtoSpec.Network
+  | .V4 s d => .ipv4 s.bv d.bv
+  | .V6 s d => .ipv6 s.bv d.bv
+
+def netSwap : TcpProtoSpec.Network → TcpProtoSpec.Network
+  | .ipv4 s d => .ipv4 d s
+  | .ipv6 s d => .ipv6 d s
+
+private theorem beBytes_length : ∀ (n v : Nat), (TcpProtoSpec.beBytes n v).length = n
+  | 0, _ => rfl
+  | n + 1, v => by simp [TcpProtoSpec.beBytes, beBytes_length n]
+
+private theorem words16_append_even : ∀ (xs ys : TcpProtoSpec.Bytes), xs.length % 2 = 0 →
+    TcpProtoSpec.words16 (xs ++ ys) = TcpProtoSpec.words16 xs ++ TcpProtoSpec.words16 ys
+  | [], _, _ => rfl
+  | [_], _, h => by simp at h
+  | x :: y :: rest, ys, h => by
+    simp only [List.cons_append, TcpProtoSpec.words16]
+    rw [words16_append_even rest ys (by simp at h; omega)]
+
+private theorem onesAdd_lt {a b : Nat} (ha : a < 65536) (hb : b < 65536) :
+    TcpProtoSpec.onesAdd a b < 65536 := by
+  unfold TcpProtoSpec.onesAdd
+  dsimp only
+  split <;> omega
+
+private theorem onesAdd_comm (a b : Nat) :
+    TcpProtoSpec.onesAdd a b = TcpProtoSpec.onesAdd b a := by
+  unfold TcpProtoSpec.onesAdd
+  simp only [Nat.add_comm]
+
+private theorem onesAdd_assoc {a b c : Nat} (ha : a < 65536) (hb : b < 65536) (hc : c < 65536) :
+    TcpProtoSpec.onesAdd (TcpProtoSpec.onesAdd a b) c =
+      TcpProtoSpec.onesAdd a (TcpProtoSpec.onesAdd b c) := by
+  unfold TcpProtoSpec.onesAdd
+  dsimp only
+  split <;> split <;> split <;> split <;> omega
+
+private theorem onesAdd_zero_left {a : Nat} (ha : a < 65536) :
+    TcpProtoSpec.onesAdd 0 a = a := by
+  unfold TcpProtoSpec.onesAdd
+  simp [ha]
+
+private theorem words16_lt : ∀ (bs : TcpProtoSpec.Bytes) (w : Nat),
+    w ∈ TcpProtoSpec.words16 bs → w < 65536
+  | [], _, h => by simp [TcpProtoSpec.words16] at h
+  | [x], w, h => by
+    simp only [TcpProtoSpec.words16, List.mem_singleton] at h
+    subst h
+    have := x.toNat_lt
+    omega
+  | x :: y :: rest, w, h => by
+    simp only [TcpProtoSpec.words16, List.mem_cons] at h
+    rcases h with rfl | hr
+    · have := x.toNat_lt; have := y.toNat_lt; omega
+    · exact words16_lt rest w hr
+
+private theorem foldl_onesAdd_lt : ∀ (ws : List Nat) (acc : Nat),
+    acc < 65536 → (∀ w ∈ ws, w < 65536) → ws.foldl TcpProtoSpec.onesAdd acc < 65536
+  | [], _, ha, _ => ha
+  | w :: ws, _, ha, hws =>
+    foldl_onesAdd_lt ws _ (onesAdd_lt ha (hws w List.mem_cons_self))
+      (fun x hx => hws x (List.mem_cons_of_mem _ hx))
+
+private theorem foldl_onesAdd_init : ∀ (ws : List Nat) (acc : Nat),
+    acc < 65536 → (∀ w ∈ ws, w < 65536) →
+    ws.foldl TcpProtoSpec.onesAdd acc = TcpProtoSpec.onesAdd acc (ws.foldl TcpProtoSpec.onesAdd 0)
+  | [], acc, ha, _ => by
+    simp only [List.foldl_nil]
+    rw [onesAdd_comm, onesAdd_zero_left ha]
+  | w :: ws, acc, ha, hws => by
+    have hw := hws w List.mem_cons_self
+    have hrest : ∀ x ∈ ws, x < 65536 := fun x hx => hws x (List.mem_cons_of_mem _ hx)
+    simp only [List.foldl_cons]
+    rw [foldl_onesAdd_init ws (TcpProtoSpec.onesAdd acc w) (onesAdd_lt ha hw) hrest,
+      foldl_onesAdd_init ws (TcpProtoSpec.onesAdd 0 w) (onesAdd_lt (by omega) hw) hrest,
+      onesAdd_zero_left hw,
+      onesAdd_assoc ha hw (foldl_onesAdd_lt ws 0 (by omega) hrest)]
+
+private theorem onesSum_append (xs ys : List Nat) (hxs : ∀ w ∈ xs, w < 65536)
+    (hys : ∀ w ∈ ys, w < 65536) :
+    TcpProtoSpec.onesSum (xs ++ ys) =
+      TcpProtoSpec.onesAdd (TcpProtoSpec.onesSum xs) (TcpProtoSpec.onesSum ys) := by
+  unfold TcpProtoSpec.onesSum
+  rw [List.foldl_append]
+  exact foldl_onesAdd_init ys _ (foldl_onesAdd_lt xs 0 (by omega) hxs) hys
+
+private theorem onesSum_lt (ws : List Nat) (hws : ∀ w ∈ ws, w < 65536) :
+    TcpProtoSpec.onesSum ws < 65536 :=
+  foldl_onesAdd_lt ws 0 (by omega) hws
+
+private theorem pseudoHeader_onesSum_swap (net : TcpProtoSpec.Network) (len : Nat) :
+    TcpProtoSpec.onesSum (TcpProtoSpec.words16 (TcpProtoSpec.pseudoHeader (netSwap net) len)) =
+      TcpProtoSpec.onesSum (TcpProtoSpec.words16 (TcpProtoSpec.pseudoHeader net len)) := by
+  cases net with
+  | ipv4 s d =>
+    simp only [netSwap, TcpProtoSpec.pseudoHeader, List.append_assoc]
+    have h4s : (TcpProtoSpec.beBytes 4 s.toNat).length % 2 = 0 := by simp [beBytes_length]
+    have h4d : (TcpProtoSpec.beBytes 4 d.toNat).length % 2 = 0 := by simp [beBytes_length]
+    rw [words16_append_even _ _ h4d, words16_append_even _ _ h4s,
+      words16_append_even _ _ h4s, words16_append_even _ _ h4d]
+    rw [onesSum_append _ _ (words16_lt _) (fun w hw => by
+        rw [List.mem_append] at hw; rcases hw with h | h <;> exact words16_lt _ _ h),
+      onesSum_append _ _ (words16_lt _) (words16_lt _),
+      onesSum_append _ _ (words16_lt _) (fun w hw => by
+        rw [List.mem_append] at hw; rcases hw with h | h <;> exact words16_lt _ _ h),
+      onesSum_append _ _ (words16_lt _) (words16_lt _)]
+    have h1 := onesSum_lt _ (words16_lt (TcpProtoSpec.beBytes 4 d.toNat))
+    have h2 := onesSum_lt _ (words16_lt (TcpProtoSpec.beBytes 4 s.toNat))
+    have h3 := onesSum_lt _ (words16_lt ([0, TcpProtoSpec.protocolTcp] ++ TcpProtoSpec.beBytes 2 len))
+    rw [← onesAdd_assoc h1 h2 h3, ← onesAdd_assoc h2 h1 h3, onesAdd_comm (TcpProtoSpec.onesSum _)]
+  | ipv6 s d =>
+    simp only [netSwap, TcpProtoSpec.pseudoHeader, List.append_assoc]
+    have h16s : (TcpProtoSpec.beBytes 16 s.toNat).length % 2 = 0 := by simp [beBytes_length]
+    have h16d : (TcpProtoSpec.beBytes 16 d.toNat).length % 2 = 0 := by simp [beBytes_length]
+    rw [words16_append_even _ _ h16d, words16_append_even _ _ h16s,
+      words16_append_even _ _ h16s, words16_append_even _ _ h16d]
+    rw [onesSum_append _ _ (words16_lt _) (fun w hw => by
+        rw [List.mem_append] at hw; rcases hw with h | h <;> exact words16_lt _ _ h),
+      onesSum_append _ _ (words16_lt _) (words16_lt _),
+      onesSum_append _ _ (words16_lt _) (fun w hw => by
+        rw [List.mem_append] at hw; rcases hw with h | h <;> exact words16_lt _ _ h),
+      onesSum_append _ _ (words16_lt _) (words16_lt _)]
+    have h1 := onesSum_lt _ (words16_lt (TcpProtoSpec.beBytes 16 d.toNat))
+    have h2 := onesSum_lt _ (words16_lt (TcpProtoSpec.beBytes 16 s.toNat))
+    have h3 := onesSum_lt _ (words16_lt (TcpProtoSpec.beBytes 4 len ++ [0, 0, 0, TcpProtoSpec.protocolTcp]))
+    rw [← onesAdd_assoc h1 h2 h3, ← onesAdd_assoc h2 h1 h3, onesAdd_comm (TcpProtoSpec.onesSum _)]
+
+private theorem pseudoHeader_even (net : TcpProtoSpec.Network) (len : Nat) :
+    (TcpProtoSpec.pseudoHeader net len).length % 2 = 0 := by
+  cases net <;> simp [TcpProtoSpec.pseudoHeader, beBytes_length]
+
+theorem checksumOk_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes) :
+    TcpProtoSpec.checksumOk (netSwap net) bs = TcpProtoSpec.checksumOk net bs := by
+  unfold TcpProtoSpec.checksumOk TcpProtoSpec.computedChecksum
+  rw [words16_append_even _ _ (pseudoHeader_even _ _),
+    words16_append_even _ _ (pseudoHeader_even _ _),
+    onesSum_append _ _ (words16_lt _) (words16_lt _),
+    onesSum_append _ _ (words16_lt _) (words16_lt _),
+    pseudoHeader_onesSum_swap]
+
+theorem maxSegmentLen_swap (net : TcpProtoSpec.Network) :
+    TcpProtoSpec.maxSegmentLen (netSwap net) = TcpProtoSpec.maxSegmentLen net := by
+  cases net <;> rfl
+
+theorem hasError_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
+    (e : TcpProtoSpec.DecodeError) :
+    TcpProtoSpec.HasError net bs e → TcpProtoSpec.HasError (netSwap net) bs e := by
+  cases e <;> simp [TcpProtoSpec.HasError, maxSegmentLen_swap, checksumOk_swap]
+
+theorem received_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
+    (out : TcpProtoSpec.RxOutcome) :
+    TcpProtoSpec.Received net bs out → TcpProtoSpec.Received (netSwap net) bs out := by
+  cases out with
+  | accept seg =>
+    simp only [TcpProtoSpec.Received, maxSegmentLen_swap, checksumOk_swap]
+    exact id
+  | drop e => exact hasError_swap net bs e
+  | reset e => rintro ⟨hk, he⟩; exact ⟨hk, hasError_swap net bs e he⟩
+
+/-! ## Transport datagram setup aligned with `tcpReading.below` -/
+
+/-- Unpack any incoming `Upward (.Transport proto dg)` into its translated
+`src`, `dst`, `net`, `bytes`, `syns`, `ce`, and the exact `TcpProtoSpec.SegmentIn`
+matching `tcpReading.below`. -/
+theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (h : List LayerEv) :
+    ∃ (srcA dstA : fictionet_core.addresses.Address)
+      (net : fictionet_proto_tcp.segment.Network)
+      (bytes : Slice U8) (syns : Syns) (ce : Bool) (segIn : TcpProtoSpec.SegmentIn),
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA) ∧
+      network_of srcA dstA = ok (some net) ∧
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+      syns_of dg = ok syns ∧
+      ce_of net dg = ok ce ∧
+      segIn.bytes = tcpOcts bytes.val ∧
+      segIn.ip.localAddress = tcpToAddr dstA ∧
+      segIn.facts.broadcastDestination =
+        (dg.directed_broadcast ||
+          (match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) ∧
+      segIn.facts.sourceValid =
+        (!dg.source_directed_broadcast &&
+          !dg.source_anycast &&
+          !(netSwap (netOf net)).remoteGroup) ∧
+      (∀ sp dp : UInt16,
+        HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
+          some (netSwap (netOf net))) ∧
+      tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+        .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) ∧
+      (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
+        (if ce then Tcp.take_with_ce mem s net bytes syns true now
+         else Tcp.take mem s net bytes syns now) = ok (r, s') →
+        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) := by
+  obtain ⟨srcA, dstA, net, haddr, hnet_of, hsrc_eq, hdst_eq, hfam⟩ := dg_addresses_spec dg
+  obtain ⟨bytes, hbytes, hbytes_val⟩ := dg_datagram_spec dg
+  let syns : Syns := if (dg.directed_broadcast || (match dg.link with
+      | .Unicast => false | _ => true)) || (dg.source_directed_broadcast || dg.source_anycast)
+    then Syns.Ignored else Syns.Taken
+  have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
+  obtain ⟨ce, hce⟩ := ce_of_spec net dg
+  have hsrc_dst_net :
+      (match tcpToAddr srcA, tcpToAddr dstA with
+        | .v4 s, .v4 d => TcpProtoSpec.Network.ipv4 d s
+        | .v6 s, .v6 d => TcpProtoSpec.Network.ipv6 d s
+        | _, _ => TcpProtoSpec.Network.ipv4 0#32 0#32) = netSwap (netOf net) := by
+    rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;> rfl
+  have hnet_pair : ∀ (sp dp : UInt16),
+      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
+        some (netSwap (netOf net)) := by
+    intro sp dp
+    rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;>
+      simp [HostForm.network, netSwap, netOf, tcpToAddr]
+  let segIn : TcpProtoSpec.SegmentIn :=
+    { bytes := tcpOcts bytes.val
+      facts :=
+        { segment := ()
+          broadcastDestination :=
+            dg.directed_broadcast ||
+            (match dg.link with | .Unicast => false | _ => true) ||
+            (netSwap (netOf net)).localGroup
+          sourceValid :=
+            !dg.source_directed_broadcast &&
+            !dg.source_anycast &&
+            !(netSwap (netOf net)).remoteGroup
+          more := false
+          ce :=
+            if dg.packet.val.length < 2 then false
+            else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
+              (((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
+                (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3
+            else ((dg.packet.val.getD 1 0#u8).val % 4) == 3
+          returnRoute := none }
+      ip := { localAddress := tcpToAddr dstA, ipOptions := [] } }
+  have hbelow_eq :
+      tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+        .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) := by
+    dsimp only [tcpReading, segIn]
+    simp only [← hsrc_eq, ← hdst_eq, hbytes_val]
+    have hbytes_b :
+        (if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length then
+          tcpOcts (List.slice dg.start.val dg.«end».val dg.packet.val) else []) =
+        tcpOcts (if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length then
+          List.slice dg.start.val dg.«end».val dg.packet.val else []) := by
+      by_cases hc : dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length <;>
+        simp [hc, tcpOcts]
+    have hbd :
+        ((dg.directed_broadcast ||
+            match dg.link with | .Unicast => false | _ => true) ||
+          (match tcpToAddr srcA, tcpToAddr dstA with
+            | .v4 s, .v4 d => Network.ipv4 d s
+            | .v6 s, .v6 d => Network.ipv6 d s
+            | _, _ => Network.ipv4 0#32 0#32).localGroup) =
+        ((dg.directed_broadcast ||
+            match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) := by
+      rw [hsrc_dst_net]
+    have hsv :
+        (!dg.source_directed_broadcast && !dg.source_anycast &&
+          !(match tcpToAddr srcA, tcpToAddr dstA with
+            | .v4 s, .v4 d => Network.ipv4 d s
+            | .v6 s, .v6 d => Network.ipv6 d s
+            | _, _ => Network.ipv4 0#32 0#32).remoteGroup) =
+        (!dg.source_directed_broadcast && !dg.source_anycast &&
+          !(netSwap (netOf net)).remoteGroup) := by
+      rw [hsrc_dst_net]
+    exact congrArg CallsBelow.host (congrArg (Below.segment (tcpToAddr srcA) (tcpToAddr dstA))
+      (congrArg₂ (fun (b : TcpProtoSpec.Bytes) (f : StackBoundary.Arrival Unit) =>
+        ({ bytes := b, facts := f, ip := { localAddress := tcpToAddr dstA, ipOptions := [] } } :
+          TcpProtoSpec.SegmentIn))
+        hbytes_b
+        (congrArg₂ (fun (bd sv : Bool) =>
+          ({ segment := (), broadcastDestination := bd, sourceValid := sv, more := false,
+             ce := if dg.packet.val.length < 2 then false
+               else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
+                 (((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
+                   (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3
+               else ((dg.packet.val.getD 1 0#u8).val % 4) == 3,
+             returnRoute := none } : StackBoundary.Arrival Unit)) hbd hsv)))
+  refine ⟨srcA, dstA, net, bytes, syns, ce, segIn,
+    haddr, hnet_of, hbytes, hsyns, hce, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_⟩
+  intro s s' now r ht
+  simp only [tcpTakes,
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
+  cases ce with
+  | true =>
+    simp only [↓reduceIte] at ht
+    simp only [haddr, hnet_of, hsyns, hce, hbytes, ht, bind_ok, uncurry_apply_pair, ↓reduceIte]
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at ht
+    simp only [haddr, hnet_of, hsyns, hce, hbytes, ht, bind_ok, uncurry_apply_pair,
+      Bool.false_eq_true, ↓reduceIte]
+
+/-! ## `ArriveObl` for malformed/dropped segments (unchanged `s`) -/
+
+def decodeErrorOf : fictionet_proto_tcp.segment.DecodeError → TcpProtoSpec.DecodeError
+  | .TooShort => .tooShort
+  | .TooLong => .tooLong
+  | .DataOffsetTooSmall => .dataOffsetTooSmall
+  | .DataOffsetBeyondSegment => .dataOffsetBeyondSegment
+  | .BadChecksum => .badChecksum
+  | .IllegalOptionLength k => .illegalOptionLength (UInt8.ofNat k.val)
+  | .NonZeroPadding => .nonZeroPadding
+
+/-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
+returns `.Err decErr` and where `(tcpTakes mem).arrive` advances `clock` to `eff`. -/
+theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (srcA dstA : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (heff : eff.val = max s.clock.val now.val)
+    (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
+      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
+    (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hnet_pair : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
+        some (netSwap (netOf net)))
+    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr))) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)
+  have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) hrec_raw
+  obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
+    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
+    (fun _ _ hc => by simp [he] at hc) rfl rfl
+    (fun _ _ _ => ⟨hloc_eq, netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩)
+    (fun _ _ _ hc => by simp [he] at hc)
+    (by simp [he, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
+    (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
+    (by simp [he, CallsEv.up, HostEv.up, ups, answer])
+    (by simp [he, CallsEv.down, HostEv.down, downs, answer])
+  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[.host he], hRel', hAt, hOT,
+    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+/-! ## `ArriveObl` for MUST-57 / MUST-63 `syn_ignored` segments (any `s`) -/
+
+/-- `ArriveObl` for any `Upward (.Transport proto dg)` whose decoded segment is
+discarded by `syn_ignored = ok true`. Works for ANY `s` (even with `Established`
+rows) because `SYN = true` prevents `Tcp.take` from entering the fast path! -/
+theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (srcA dstA : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (segIn : TcpProtoSpec.SegmentIn)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
+      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hsyns : syns_of dg = ok syns)
+    (hign : syn_ignored decoded.fields.flags syns net = ok true)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val })
+    (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hbcast_eq : segIn.facts.broadcastDestination =
+      (dg.directed_broadcast ||
+        (match dg.link with | .Unicast => false | _ => true) ||
+        (netSwap (netOf net)).localGroup))
+    (hsrcv_eq : segIn.facts.sourceValid =
+      (!dg.source_directed_broadcast &&
+        !dg.source_anycast &&
+        !(netSwap (netOf net)).remoteGroup))
+    (hnet_pair : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
+        some (netSwap (netOf net)))
+    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
+    unfold Tcp.step_clock; simp [s1]
+  have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
+  have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
+    have h1 := hrec_raw.2.2.2.1
+    rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
+    simpa [Slice.length, tcpOcts] using h1
+  have hdo_le : decoded.fields.data_offset.val ≤ 15 := by
+    have hph := congrArg TcpProtoSpec.Header.dataOffset (hrec_raw.2.2.2.2.2.1.symm.trans hseg_hdr)
+    dsimp only [TcpProtoSpec.parseHeader, TcpProtoSpec.byteAt] at hph
+    have hlt : ((tcpOcts bytes.val).getD 12 0).toNat < 256 := UInt8.toNat_lt _
+    omega
+  obtain ⟨sg, hsg, -, -, gfl, -, -, -, -, -⟩ := seg_of_spec decoded (Slice.len bytes)
+    hdo_le (by simpa [Slice.len_val] using h4do)
+  have hseg_flags : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
+    rw [hseg_hdr, gfl]
+  -- Extract `SYN` bit from `syn_ignored = ok true` so `Tcp.take` falls through to `take_general`
+  have hsyn_bit : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true := by
+    unfold syn_ignored at hign
+    rw [TcpLayerHost.has_syn, bind_ok] at hign
+    cases hs : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn with
+    | true => rfl
+    | false => simp [hs] at hign
+  have hsyn_bytes : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0 := by
+    intro h20
+    have hph : TcpProtoSpec.parseHeader (tcpOcts bytes.val) = seg.header := hrec_raw.2.2.2.2.2.1.symm
+    have hfl_eq : (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).flags =
+        TcpProtoSpec.Flags.ofNat decoded.fields.flags.val := by
+      rw [hph, hseg_hdr]
+    have h13 : (tcpOcts bytes.val).getD 13 0 = UInt8.ofNat (bytes.val[13]'(by omega)).val := by
+      have hlt : 13 < (tcpOcts bytes.val).length := by simp [tcpOcts]; omega
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+      simp [tcpOcts]
+    have hfl_b13 : (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).flags =
+        TcpProtoSpec.Flags.ofNat (bytes.val[13]'(by omega)).val := by
+      unfold TcpProtoSpec.parseHeader TcpProtoSpec.byteAt
+      dsimp only
+      rw [h13]
+      have hlt256 : (bytes.val[13]'(by omega)).val < 256 := by scalar_tac
+      simp [UInt8.toNat_ofNat_of_lt' hlt256]
+    have hsyn13 : (TcpProtoSpec.Flags.ofNat (bytes.val[13]'(by omega)).val).syn = true := by
+      rw [← hfl_b13, hfl_eq]; exact hsyn_bit
+    simp only [TcpProtoSpec.Flags.ofNat] at hsyn13
+    intro hzero
+    have hb1 : ((bytes.val[13]'(by omega)).val &&& 2).testBit 1 = false := by rw [hzero]; rfl
+    rw [Nat.testBit_and] at hb1
+    have h2b : (2 : Nat).testBit 1 = true := by decide
+    rw [h2b, Bool.and_true] at hb1
+    rw [hb1] at hsyn13
+    cases hsyn13
+  have htg_s : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, s1) := by
+    unfold Tcp.take_general
+    rw [hclk, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [hdec, bind_ok]
+    dsimp only
+    rw [hsg, bind_ok, gfl, hign, bind_ok]
+    rfl
+  have htg_s1 : Tcp.take_general mem s1 net bytes syns false eff = ok (.Ignored, s1) := by
+    unfold Tcp.take_general
+    rw [hclk_idem, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [hdec, bind_ok]
+    dsimp only
+    rw [hsg, bind_ok, gfl, hign, bind_ok]
+    rfl
+  have htake_ok :
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (.Ignored, s1) := by
+    cases ce with
+    | true =>
+      simp only [↓reduceIte]
+      unfold Tcp.take_with_ce
+      simp only [↓reduceIte]
+      exact htg_s
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨eff', hclk', hfall⟩ := take_falls_to_general_of_syn mem s net bytes syns now hsyn_bytes
+      rw [hclk] at hclk'
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hclk'.symm)
+      rw [hfall]
+      exact htg_s1
+  have harr := htake_arr .Ignored s1 htake_ok
+  let arr : HostForm.Arriving :=
+    { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
+  have hacc : arr.Accepted := ⟨netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩
+  obtain ⟨syns', hsyns', hign_rfc⟩ := TcpLayerHost.syn_ignored_rfc dg net sg.flags seg hseg_flags
+  rw [hsyns] at hsyns'
+  have hsyns_eq : syns' = syns := TcpLayerScoreboard.ok_inj hsyns'.symm
+  subst hsyns_eq
+  rw [gfl, hign] at hign_rfc
+  have hdisc_true : TcpProtoSpec.discardsSyn arr.arrival = true := by
+    have h1 : TcpProtoSpec.discardsSyn
+        ({ segment := seg
+           broadcastDestination :=
+             dg.directed_broadcast ||
+               (match dg.link with | .Unicast => false | _ => true) ||
+               (netSwap (netOf net)).localGroup
+           sourceValid :=
+             !dg.source_directed_broadcast &&
+               !dg.source_anycast &&
+               !(netSwap (netOf net)).remoteGroup } : TcpProtoSpec.Arrival) = true := by
+      cases net <;> exact (TcpLayerScoreboard.ok_inj hign_rfc).symm
+    unfold TcpProtoSpec.discardsSyn at h1 ⊢
+    simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let he : HostEv Msg := .ignored t arr
+  obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
+    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
+    (fun _ _ hc => by simp [he] at hc) rfl rfl
+    (fun _ _ _ => ⟨hloc_eq, hacc, by simp [TcpProtoSpec.Lookup.Dispatch, hdisc_true]⟩)
+    (fun _ _ _ hc => by simp [he] at hc)
+    (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
+    (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
+    (by simp [he, CallsEv.up, HostEv.up, ups, answer])
+    (by simp [he, CallsEv.down, HostEv.down, downs, answer])
+  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[.host he], hRel', hAt, hOT,
+    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+end TcpLayerTopHandshakeArriveBase
