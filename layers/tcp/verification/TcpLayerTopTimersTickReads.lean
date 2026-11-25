@@ -18,7 +18,10 @@ asking the connection's rules only of the final log.
   with `c` extended by the events of `xs`, given that the final log meets
   the connection's rules, that the record holds no TCB part way through
   that it did not hold before, and that a final log that ends starts the
-  record afresh.
+  record afresh, or returns it to LISTEN where another record already
+  listens on an overlapping bound (`ToListenOk`'s closing case).
+* `hostPrefixAt_append_conns`: the host log before the last of the record's
+  appended events.
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
@@ -37,6 +40,45 @@ def csAppend (cs : Nat → List (Inc Message)) (nm : Nat) (pre : List (Inc Messa
     (es : List (Ev Message)) : Nat → List (Inc Message) :=
   fun n => if n = nm then pre ++ [extendMany c es] else cs n
 
+theorem hostPrefixAt_conn_self (nm : Nat) (x : Tagged Message) (L : List (HostEv Message))
+    (k : Nat) :
+    hostPrefixAt nm (HostEv.conn nm x :: L) (k + 1 + 1) =
+      HostEv.conn nm x :: hostPrefixAt nm L (k + 1) := by
+  simp [hostPrefixAt]
+
+theorem hostPrefixAt_map_conns (nm : Nat) :
+    ∀ (xs : List (Tagged Message)), xs ≠ [] →
+      hostPrefixAt nm (xs.map (HostEv.conn nm)) xs.length = xs.dropLast.map (HostEv.conn nm)
+  | [], h => absurd rfl h
+  | [_], _ => by simp [hostPrefixAt]
+  | x :: y :: rest, _ => by
+    have ih := hostPrefixAt_map_conns nm (y :: rest) (List.cons_ne_nil _ _)
+    rw [List.dropLast_cons_cons]
+    simp only [List.map_cons, List.length_cons]
+    rw [hostPrefixAt_conn_self]
+    simp only [List.map_cons, List.length_cons] at ih
+    rw [ih]
+
+/-- The host log before the last of record `nm`'s events `xs` appended after `L`. -/
+theorem hostPrefixAt_append_conns (nm : Nat) (xs : List (Tagged Message)) (hxs : xs ≠ []) :
+    ∀ (L : List (HostEv Message)),
+      hostPrefixAt nm (L ++ xs.map (HostEv.conn nm)) ((subLog nm L).length + xs.length) =
+        L ++ xs.dropLast.map (HostEv.conn nm)
+  | [] => by simpa [subLog] using hostPrefixAt_map_conns nm xs hxs
+  | e :: rest => by
+    have ih := hostPrefixAt_append_conns nm xs hxs rest
+    have hpos : 0 < xs.length := List.length_pos_of_ne_nil hxs
+    cases e with
+    | conn n y =>
+      by_cases hn : n = nm
+      · subst hn
+        have h1 : ¬ (subLog n rest).length + 1 + xs.length ≤ 1 := by omega
+        have h2 : (subLog n rest).length + 1 + xs.length - 1 = (subLog n rest).length + xs.length := by
+          omega
+        simp only [List.cons_append, hostPrefixAt, subLog, ↓reduceIte, List.length_cons, h1, h2, ih]
+      · simp only [List.cons_append, hostPrefixAt, subLog, hn, ↓reduceIte, ih]
+    | _ => simp only [List.cons_append, hostPrefixAt, subLog, ih]
+
 section Step
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -49,7 +91,9 @@ log `c` keeps the host reading, given that the final log meets the
 connection's rules (`hok`, `hre`), that each event fits the log's pair and
 meets the host's arrival rules (`hpair`, `hevok`), that after every nonempty
 prefix of `xs` the record holds no TCB it did not hold before (`htcb`), and
-that the final log, if it ends, starts the record afresh (`hnext`). -/
+that the final log, if it ends, starts the record afresh or, when another
+record already listens on an overlapping bound, returns to LISTEN with no log
+after it (`hnext`). -/
 theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
@@ -60,7 +104,9 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
     (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x))
     (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
-      nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh)
+      nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh ∨
+      (nextStart (extendMany c (xs.map (·.ev))).toConn = .listen ∧ xs ≠ [] ∧
+        ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw))
     (htcb : ∀ ys, ys <+: xs → ys ≠ [] → ∀ p,
       p ∈ (stateOf (pre ++ [extendMany c (ys.map (·.ev))]) (total pre + c.own.length + ys.length)
         (awaitsAt nm L)).tcbs →
@@ -205,7 +251,7 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
         rw [List.getLast?_append] at hd
         simp only [List.getLast?_singleton, Option.some_or] at hd
         cases hd
-        exact Or.inl (hnext hdend)
+        exact (hnext hdend).imp id And.left
       · rw [List.map_append, hR6, List.map_append, List.map_append, List.flatten_append,
           List.flatten_append]
         simp [extendMany]
@@ -431,8 +477,31 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
           rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hget
           simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
           subst hget
-          have hfr := hnext hend
-          rw [hfr] at hns; cases hns
+          rcases hnext hend with hfr | ⟨_, hxs, aw, haw, hbl⟩
+          · rw [hfr] at hns; cases hns
+          · -- the ended log returns to LISTEN with no log after it: another record listens
+            have htk2 : (pre ++ [extendMany c (xs.map (·.ev))]).take (pre.length + 1) =
+                pre ++ [extendMany c (xs.map (·.ev))] := List.take_of_length_le (by simp)
+            have hk : (pre ++ [extendMany c (xs.map (·.ev))]).foldl
+                (fun acc y => acc + y.own.length) 0 = (subLog n L).length + xs.length := by
+              rw [foldl_own_length_eq, hlen]
+              simp [total, extendMany]
+              try omega
+            have hget2 : (pre ++ [extendMany c (xs.map (·.ev))])[pre.length + 1]? = none := by
+              simp
+            have hdl : ∀ x ∈ xs.dropLast, x.ev.isOpen = false :=
+              fun x hx => hnopen x (List.mem_of_mem_dropLast hx)
+            dsimp only
+            rw [htk2, hk, hget2, hostPrefixAt_append_conns n xs hxs L,
+              awaitsAt_append_noOpen n n L _ hdl]
+            obtain ⟨n', hn', hne', aw', hmem', hov⟩ := hbl
+            refine ⟨aw, haw, n', ?_, hne', aw', ?_, hov⟩
+            · rw [names_append]; exact List.mem_append_left _ hn'
+            · unfold recordAt at hmem' ⊢
+              have hnn : ¬ n = n' := fun h0 => hne' h0.symm
+              rw [hcs'ne n' hne', subLog_append_map_conn, awaitsAt_append_noOpen n' n L _ hdl]
+              simp only [hnn, ↓reduceIte, List.append_nil]
+              exact hmem'
       · rw [hcs'ne n heqn] at hget ⊢
         have hk1 : 1 ≤ ((cs n).take (idx + 1)).foldl (fun acc y => acc + y.own.length) 0 :=
           foldl_own_length_pos_of_ended hrec_n.1 hrec_n.2.1 hget hend

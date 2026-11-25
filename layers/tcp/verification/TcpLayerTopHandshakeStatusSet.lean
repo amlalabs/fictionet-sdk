@@ -501,7 +501,7 @@ private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry 
     · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
       exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
-private theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event),
+theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event),
     ev ∈ proj tr → ∃ e ∈ tr, e.time = ev.time
   | [], _, h => by simp [proj] at h
   | e :: rest, ev, h => by
@@ -524,14 +524,14 @@ private theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event
       · obtain ⟨e', he', ht⟩ := mem_proj_time rest ev hr
         exact ⟨e', List.mem_cons_of_mem _ he', ht⟩
 
-private theorem mem_rxs_event {p : List Event} {r : Rx} (hr : r ∈ rxs p) :
+theorem mem_rxs_event {p : List Event} {r : Rx} (hr : r ∈ rxs p) :
     Event.received r ∈ p := by
   unfold rxs at hr
   obtain ⟨ev, hev, hfev⟩ := List.mem_filterMap.mp hr
   cases ev <;> simp [Event.rx?] at hfev
   subst hfev; exact hev
 
-private theorem lastKeepAliveTime_mem {a : Agreed} {p : List Event} {t0 : Nat}
+theorem lastKeepAliveTime_mem {a : Agreed} {p : List Event} {t0 : Nat}
     (h : lastKeepAliveTime a p = some t0) :
     ∃ x : Tx, Event.sent x ∈ p ∧ x.t = t0 := by
   have hgen : ∀ (xs : List (List Event × Event)) (acc : Option Nat),
@@ -4289,5 +4289,11 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           unfold conn.Conn.set_challenge_ack_interval at happly
           split at happly <;> (obtain rfl := ok_inj happly; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
         exact hdispatch_local rfl hleq
+
+#print axioms mem_proj_time
+
+#print axioms mem_rxs_event
+
+#print axioms lastKeepAliveTime_mem
 
 end TcpLayerTopHandshakeStatusSet

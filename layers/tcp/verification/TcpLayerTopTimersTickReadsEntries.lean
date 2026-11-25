@@ -174,7 +174,8 @@ theorem nonTxRx_of_quiet {c : Inc Message} {E : List (Entry Message)}
 quiet entries `E`, all at a time `t` no earlier than any event of `L`,
 keeps the host reading with `c` extended by `E`, given that the final log
 meets the connection's rules (`hok`, `hre`) and, if it ends, starts the
-record afresh (`hnext`). -/
+record afresh or, when another record already listens on an overlapping bound,
+returns to LISTEN with no log after it (`hnext`). -/
 theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
@@ -183,7 +184,9 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
     (hEt : ∀ e ∈ E, e.time = t)
     (hEq : ∀ e ∈ E, QuietEntry e)
     (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
-      nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
+      nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh ∨
+      (nextStart (extendMany c (E.map Ev.entry)).toConn = .listen ∧ E ≠ [] ∧
+        ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw))
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg)
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
@@ -204,7 +207,9 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
     (fun x hx => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
       exact evOk_tickTag (hEq e he) nm)
-    (by rw [tickTag_ev]; exact hnext)
+    (fun h => by
+      rw [tickTag_ev] at h ⊢
+      exact (hnext h).imp id (fun ⟨h1, h2, h3⟩ => ⟨h1, by rwa [Ne, List.map_eq_nil_iff], h3⟩))
     (fun ys hys _ q hq => by
       refine tcbs_extendMany_sub pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
       · intro e he
@@ -431,7 +436,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
       have : net' = net := Option.some.inj (hnet'.symm.trans hnet)
       subst this
       exact htr'.2.2.2.2.1)
-  exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq hnext hok hre
+  exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq (fun h => Or.inl (hnext h)) hok hre
 
 end Step
 
