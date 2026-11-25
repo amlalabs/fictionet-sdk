@@ -110,7 +110,8 @@ theorem rmi_reports {Bf Rn : Type}
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
   syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_listen_carried := h.syn_recv_listen_carried
+  syn_recv_not_resumed := h.syn_recv_not_resumed
+  syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
@@ -134,6 +135,8 @@ theorem rmi_reports {Bf Rn : Type}
   receive_mss_ok := h.receive_mss_ok
   syn_ack_peer_sync := h.syn_ack_peer_sync
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
+  path_room := h.path_room
+  syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
@@ -360,6 +363,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.send_max_le_buf i r ((hslotIff i r).mp hsl) hft
         reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
+        listen_start_clean := by rw [hh]; exact hrows.listen_start_clean
         slot_wf := fun i r hsl =>
           slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
@@ -379,6 +383,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   · refine
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hactIff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hactIff i r inc).mp ha)
+        persist_at_una := fun i r inc ha => hnb.persist_at_una i r inc ((hactIff i r inc).mp ha)
         time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hactIff i r inc).mp ha)
         time_wait_only := fun i r hsl => hnb.time_wait_only i r ((hslotIff i r).mp hsl)
         user_timeout_valid := fun i r hsl => hnb.user_timeout_valid i r ((hslotIff i r).mp hsl)
@@ -420,6 +425,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
+        fin_queued_ready := fun i r inc ha =>
+          hdue.fin_queued_ready i r inc ((hactIff i r inc).mp ha)
         fin_queued_progress := fun i r inc ha hf => by
           rcases hdue.fin_queued_progress i r inc ((hactIff i r inc).mp ha) hf with h | h | h | h
           · exact Or.inl h
@@ -687,6 +694,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact hrows.send_max_le_buf j r' hsl0 hft
         reopen_no_syn_data := by rw [hhost]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hhost]; exact hrows.all_syns_ws
+        listen_start_clean := by rw [hhost]; exact hrows.listen_start_clean
         slot_wf := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact slotWf_reports hen (hrows.slot_wf i r hslI) hhost
@@ -731,6 +739,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hnb.persist_floor i r inc ha0
           · exact hnb.persist_floor j r' inc ha0
+        persist_at_una := fun j r' inc ha => by
+          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+          · subst j; subst r'; exact hnb.persist_at_una i r inc ha0
+          · exact hnb.persist_at_una j r' inc ha0
         time_wait_exact := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hnb.time_wait_exact i r inc ha0
@@ -815,6 +827,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
+        fin_queued_ready := fun j r' inc ha h1 h2 h3 => by
+          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+          · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3
+          · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3
         fin_queued_progress := fun j r' inc ha hf => by
           have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
               r'.timers.persist ≠ seq.FAR ∨

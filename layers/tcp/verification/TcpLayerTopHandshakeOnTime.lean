@@ -444,7 +444,7 @@ theorem hostReads_clean {Secret M : Type}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hreads : HostReads cfgOf secret tolPpm cfg log cs) :
     HostReads cfgOf secret tolPpm cfg log (fun n => if n ∈ names log then cs n else []) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hlisU, htoL, hpw⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n ∈ names log then cs n else []
   have hrec_mem : ∀ k n, n ∈ names log → recordAt cs' (log.take k) n = recordAt cs (log.take k) n := by
     intro k n hn; simp [recordAt, cs', hn]
@@ -458,7 +458,7 @@ theorem hostReads_clean {Secret M : Type}
       rw [hrec_mem k n (mem_names_take hn)]
     · apply List.flatMap_congr; intro n hn
       rw [hrec_mem k n (mem_names_take hn)]
-  refine ⟨?_, ?_, ?_, ?_, ?_, hpw⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hpw⟩
   · intro nm hnm; simp only [cs', hnm, ↓reduceIte]; exact hrecs nm hnm
   · intro i e hi
     have hev0 := hev_all i e hi
@@ -538,6 +538,33 @@ theorem hostReads_clean {Secret M : Type}
     · rw [hrec_mem i nm' h2]
       exact hact_all i nm x t0 l b r p hi hx hp nm' hne
     · rw [hrec_nmem i nm' h2]; simp
+  · intro i n1 n2 aw1 aw2 hne h1 h2
+    by_cases hn1 : n1 ∈ names log
+    · by_cases hn2 : n2 ∈ names log
+      · rw [hrec_mem i n1 hn1] at h1; rw [hrec_mem i n2 hn2] at h2
+        exact hlisU i n1 n2 aw1 aw2 hne h1 h2
+      · rw [hrec_nmem i n2 hn2] at h2; cases h2
+    · rw [hrec_nmem i n1 hn1] at h1; cases h1
+  · intro n hn idx c hget hend hns
+    have hcs : cs' n = cs n := by simp [cs', hn]
+    rw [hcs] at hget ⊢
+    have h0 := htoL n hn idx c hget hend hns
+    dsimp only at h0 ⊢
+    obtain ⟨m, hm, htk⟩ := hostPrefixAt_eq_take n log
+      (((cs n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0)
+    rw [htk] at h0 ⊢
+    have hbe : ((∃ aw, awaitsAt n (log.take m) = some aw ∧ otherListenerAt cs' (log.take m) n aw) ↔
+        (∃ aw, awaitsAt n (log.take m) = some aw ∧ otherListenerAt cs (log.take m) n aw)) := by
+      constructor
+      · rintro ⟨aw, haw, nm', hnm', hne', aw', hmem', hov⟩
+        exact ⟨aw, haw, nm', hnm', hne', aw', by rwa [← hrec_mem m nm' (mem_names_take hnm')], hov⟩
+      · rintro ⟨aw, haw, nm', hnm', hne', aw', hmem', hov⟩
+        exact ⟨aw, haw, nm', hnm', hne', aw', by rwa [hrec_mem m nm' (mem_names_take hnm')], hov⟩
+    cases h2 : (cs n)[idx + 1]? with
+    | none => rw [h2] at h0; exact hbe.mpr h0
+    | some d =>
+      rw [h2] at h0
+      exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
 
 /-! ## `Agreed`-independence of protocol core state & `recordAt` -/
 
