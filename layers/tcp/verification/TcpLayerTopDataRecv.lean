@@ -971,7 +971,8 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                   refine ⟨by rw [hr_rfin]; exact hps.1,
                     UScalar.eq_of_val_eq (by rw [hlen_rbuf'', hps.2.1]; simp),
                     by rw [hr_send]; exact hps.2.2.1,
-                    by rw [hr_agreed]; exact hps.2.2.2⟩)
+                    by rw [hr_agreed]; exact hps.2.2.2.1,
+                    by rw [hr_rearly]; exact hps.2.2.2.2⟩)
               (fun hft => by
                 rw [hr_send, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
                 exact hrows.send_max_le_buf nm.row row hslot (hr_state ▸ hft))
