@@ -386,9 +386,6 @@ fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
 /// 3.2.2.2): updates the host's Redirect cache when valid and sent by the
 /// current first hop for the quoted datagram.
 fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
-    if host.icmp.len > 0 {
-        return;
-    }
     if message.len() < 28 {
         return;
     }
@@ -420,6 +417,17 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if hop != sender {
         return;
     }
+    // The cache holds one redirect: messages owed on the path it held go
+    // by that path's own first hop again once it is replaced.
+    let replaced = host.redirect4_set
+        & ((host.redirect4_src != q_src)
+            | (host.redirect4_dst != q_dst)
+            | (host.redirect4_tos != q_tos));
+    let (old_src, old_dst, old_tos) = (host.redirect4_src, host.redirect4_dst, host.redirect4_tos);
+    host.redirect4_set = false;
+    if replaced && let Some(back) = host.next_hop4_for_at(old_src, old_dst, old_tos, host.now) {
+        host.icmp.reroute4(old_src, old_dst, old_tos, back);
+    }
     host.redirect4_src = q_src;
     host.redirect4_dst = q_dst;
     host.redirect4_tos = q_tos;
@@ -427,6 +435,10 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     host.redirect4_gw = gateway;
     host.last4 = (0, None);
     host.last4_until = u64::MAX;
+    // RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST update its
+    // routing information accordingly": the messages already owed on that
+    // path leave by the new gateway too.
+    host.icmp.reroute4(q_src, q_dst, q_tos, gateway);
 }
 
 /// An ICMP message to this host, checked (RFC 792: its checksum; RFC
@@ -756,7 +768,7 @@ fn fragment<'a, M: Memory>(
     let data = &p[h.header_len..h.total_len];
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.
-    if data.is_empty() || (more & !data.len().is_multiple_of(8)) {
+    if more & !data.len().is_multiple_of(8) {
         return Arrival::Done;
     }
     if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
@@ -771,6 +783,7 @@ fn fragment<'a, M: Memory>(
         protocol: h.protocol,
         id: u32::from(h.identification),
     };
+    ip.expire_key(&key, eff);
     let at = slot_for(
         &mut ip.reasm,
         &key,
@@ -818,7 +831,7 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
         }
         return found;
     }
-    gathered.open(*key, now.saturating_add(timeout_ms))
+    gathered.open(*key, now, timeout_ms)
 }
 
 /// The datagram slot `at` completed: its header made the whole
