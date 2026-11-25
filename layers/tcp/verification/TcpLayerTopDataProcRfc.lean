@@ -165,7 +165,7 @@ theorem peerOctets_length_eq_rcvdData (a : Agreed) (p : List Event) :
     | sent _ =>
       dsimp only [recvOctetStep]
       cases receiveState a (xs ++ [.sent _]) <;> (simp only [Nat.add_zero]; exact ih)
-    | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ =>
+    | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ =>
       dsimp only [recvOctetStep]
       simp only [Nat.add_zero]
       exact ih
@@ -219,7 +219,7 @@ theorem acceptedBytes_fst_eq_rcvdData (a : Agreed) (p : List Event) :
       change (acceptedBytesAcc a xs).1 + _ = rcvdData a xs + (_ + 0)
       rw [ih, Nat.add_zero]
       cases receiveState a xs <;> cases receiveState a (xs ++ [.received r]) <;> rfl
-    | sent _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ =>
+    | sent _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ =>
       dsimp only
       change (acceptedBytesAcc a xs).1 = rcvdData a xs + (0 + 0)
       rw [ih, Nat.add_zero]
