@@ -246,7 +246,10 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
       seg.header.flags = Flags.ofNat o.flags.val ∧
       seg.header.window = 0 ∧
       seg.header.urgent = 0 ∧
-      seg.data = [] ∧ seg.options = [] ∧
+      seg.data = [] ∧
+      seg.options = (if o.ts_present then
+        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
+      else []) ∧
       bs = TcpProtoSpec.WireRoundTrip.encode net seg ∧
       Encodes net seg bs
   | .conn src' dst' tx more =>
@@ -260,7 +263,10 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
       tx.seg.header.flags = Flags.ofNat o.flags.val ∧
       tx.seg.header.window = 0 ∧
       tx.seg.header.urgent = 0 ∧
-      tx.seg.data = [] ∧ tx.seg.options = [] ∧
+      tx.seg.data = [] ∧
+      tx.seg.options = (if o.ts_present then
+        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
+      else []) ∧
       tx.bytes = TcpProtoSpec.WireRoundTrip.encode net tx.seg ∧
       tx.dontFragment = true ∧
       tx.ect = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1)) ∧
@@ -360,9 +366,10 @@ structure RowMatchesInc {Bf Rn : Type}
   not_awaiting_rst  : awaitingRstClose inc.proto = false
   not_pending_abort : pendingAbort inc.agreed inc.proto = false
   no_abort_call     : (entries inc.log).any TcpProtoSpec.Entry.abortCall = false
-  no_owed_rst       : ∀ o rest, TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ .rst o :: rest
+  no_owed_rst       : ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc.agreed inc.proto
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-    (entries inc.log) (inc.start == .reopened)
+    (entries inc.log) inc.start.isReopened
+  sent_le_now       : ∀ t, row.now.val ≤ t → bytesSent inc.proto t = bytesSent inc.proto row.now.val
   pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
   phase_eq          : phase inc.agreed inc.proto = rowPhase row
   listening_eq      : listening (entries inc.log) =
@@ -377,6 +384,7 @@ structure RowMatchesInc {Bf Rn : Type}
       match e with
       | .user _ (.openPassive la) => la = boundToAddr row.bound
       | .user _ .status => True
+      | .user _ (.receive []) => True
       | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
       | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
       | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
@@ -393,11 +401,33 @@ structure RowMatchesInc {Bf Rn : Type}
   syn_recv_passive  : row.state = .SynReceived →
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
+  syn_recv_reopened : row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true
+  syn_recv_listen_carried : row.state = .SynReceived → row.opened = conn.Opened.Passive →
+    row.reopen.from_tw = false →
+    let lc := listenCarried inc.agreed inc.log
+    inc.start ≠ .reopened ∧
+    listens lc = true ∧
+    listening (entries lc) = true ∧
+    proj (entries lc) = [] ∧
+    (∀ e ∈ entries lc,
+      match e with
+      | .user _ (.openPassive la) => la = boundToAddr row.bound
+      | .user _ .status => True
+      | .user _ (.receive []) => True
+      | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
+      | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
+      | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .refused _ _ _ => True
+      | _ => False) ∧
+    (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network),
+      network inc.pair = some net →
+      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries lc) false) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries lc) false
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
   live_sync         : HasFourTuple row.state →
-    connectionLive inc.agreed (entries inc.log) (inc.start == .reopened) = true ∧
+    connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
     (row.state = .SynSent → listens inc.log = false)
   state_sync        : HasFourTuple row.state →
     timeWait inc.agreed inc.proto = (match row.state with | .TimeWait => true | _ => false) ∧
@@ -421,6 +451,7 @@ structure RowMatchesInc {Bf Rn : Type}
     st.iss = some (UInt32.ofNat row.send.iss.val) ∧
     st.una = UInt32.ofNat row.send.una.val ∧
     st.nxt = UInt32.ofNat row.send.max.val ∧
+    st.synAcked = decide (row.send.iss.val < row.send.una.val) ∧
     st.maxWnd = row.send.max_window.val ∧
     (row.state ≠ .TimeWait →
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
@@ -493,8 +524,9 @@ structure RowMatchesInc {Bf Rn : Type}
       (match row.nagle with | .On => true | .Off => false) ∧
     cubicOn (entries inc.log) =
       (match row.cc.algorithm with | .Cubic => true | .Reno => false) ∧
-    r2Now tcpEndpointConfig (entries inc.log) =
+    r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig (entries inc.log)) =
       (if row.retrans.r2_ms = seq.FAR then none else some (.elapsed row.retrans.r2_ms.val)) ∧
+    row.retrans.r1_ms.val = 3000 ∧
     userTimeoutNow (entries inc.log) =
       (if row.user_timeout_ms = seq.FAR then none else some row.user_timeout_ms.val) ∧
     (keepAliveNow tcpEndpointConfig (entries inc.log)).1 =
@@ -590,7 +622,37 @@ structure RowMatchesInc {Bf Rn : Type}
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
-    (row.state ≠ .TimeWait → row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR)
+    (row.state ≠ .TimeWait → row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR) ∧
+    (row.state ≠ .TimeWait →
+      let tr := entries inc.log
+      ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+        x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+        reducedThisWindow inc.agreed (tr.take i) = false →
+        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+        (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
+          match e' with | .timerExpired _ => False | _ => True) →
+        row.ecn.timer_hold = true ∧
+        (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
+          (row.timers.retransmit.val : Rat))
+  last_send_sync    : HasFourTuple row.state →
+    (∀ t0, ((txs inc.proto).filter (!·.seg.data.isEmpty)).getLast?.map (·.t) = some t0 →
+      row.last_send.val = t0) ∧
+    isRecoveryDeflation inc.agreed (entries inc.log) = false
+  owed_sync         : HasFourTuple row.state →
+    ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
+      (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨
+      (r = .ackData ∧ row.ack_owed = true) ∨
+      (r = .synAck ∧ row.send.next = row.send.iss)
+  receive_mss_ok    : row.agreed.receive_mss.val + 20 ≤ 1480
+  syn_ack_peer_sync : HasFourTuple row.state →
+    (row.state = .SynReceived ∨ row.state = .FinWait1) →
+    row.send.una = row.send.iss →
+    ∃ ps, TcpProtoSpec.peerSyn inc.proto = some ps ∧
+      UInt32.ofNat row.recv.next.val = ps.seg.header.seq + 1
+  ecn_setup_syn_ack : HasFourTuple row.state →
+    row.agreed.ecn = .On →
+    row.send.una = row.send.iss →
+    (TcpProtoSpec.peerSyns inc.proto).any TcpProtoSpec.Segment.isEcnSetupSyn = true
   urgent_sync       : HasFourTuple row.state →
     match urgentEndOffset (entries inc.log) with
     | none => row.send_cold.urgent_active = false
@@ -608,6 +670,7 @@ structure RowMatchesInc {Bf Rn : Type}
       probesAnswered inc.agreed inc.proto = true)
   ack_allowance_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
+    ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
     (row.ack_owed = true →
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
       owedReplies inc.agreed inc.proto ≠ [] ∨
@@ -782,6 +845,23 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   rx_shift_eq : ∀ i row, SlotSome mem s i row →
     tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
+  retrans_limits_wf : ∀ i row, SlotSome mem s i row →
+    row.retrans.r1_ms = 3000#u64 ∧
+    row.retrans.r2_syn_ms = 180000#u64 ∧
+    (row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
+  syn_una_iss_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
+    ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
+    (row.send.una = row.send.iss →
+      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1)
+  ts_offset_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
+    let net := match row.ends.network with
+      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+    row.send_cold.ts_offset.val =
+      (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
+        (UInt16.ofNat row.ends.remote_port.val)) % 4294967296
+  receive_shift_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
+    row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val
   pre_sync_clean : ∀ i row, SlotSome mem s i row →
     (row.state = .Closed →
       row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
@@ -874,13 +954,13 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       ended inc.proto = true ∧
       (∃ net, network inc.pair = some net ∧
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-          inc.agreed (entries inc.log) (inc.start == .reopened) ∧
+          inc.agreed (entries inc.log) inc.start.isReopened ∧
         owedReplies inc.agreed inc.proto = [] ∧
         pendingAbort inc.agreed inc.proto = false ∧
         (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
           timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (entries inc.log) (inc.start == .reopened) ∧
+          (entries inc.log) inc.start.isReopened ∧
         ((entries inc.log).any Entry.closeCall = true →
           (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
         ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
@@ -915,8 +995,11 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       pTr.any TcpProtoSpec.Entry.abortCall = false ∧
       (∀ o rest, TcpProtoSpec.owedReplies prev.agreed pProto ≠ .rst o :: rest) ∧
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig prev.agreed
-        pTr (prev.start == .reopened) ∧
-      TcpProtoSpec.connectionLive prev.agreed pTr (prev.start == .reopened) = true ∧
+        pTr prev.start.isReopened ∧
+      TcpProtoSpec.connectionLive prev.agreed pTr prev.start.isReopened = true ∧
+      (∃ net, network prev.pair = some net ∧
+        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+          prev.agreed pTr prev.start.isReopened) ∧
       TcpProtoSpec.closing prev.agreed pProto = false ∧
       TcpProtoSpec.lastAck prev.agreed pProto = false ∧
       TcpProtoSpec.ourFinAcked prev.agreed pProto = true ∧
@@ -1064,8 +1147,9 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         (match sv.nagle with | .On => true | .Off => false) ∧
       TcpProtoSpec.cubicOn pTr =
         (match sv.algorithm with | .Cubic => true | .Reno => false) ∧
-      TcpProtoSpec.r2Now tcpEndpointConfig pTr =
+      TcpProtoSpec.r2AboveR1 tcpEndpointConfig.r1 (TcpProtoSpec.r2Now tcpEndpointConfig pTr) =
         (if sv.r2_ms = seq.FAR then none else some (.elapsed sv.r2_ms.val)) ∧
+      (sv.r2_ms = seq.FAR ∨ 3000 < sv.r2_ms.val) ∧
       TcpProtoSpec.userTimeoutNow pTr =
         (if sv.user_timeout_ms = seq.FAR then none else some sv.user_timeout_ms.val) ∧
       (TcpProtoSpec.keepAliveNow tcpEndpointConfig pTr).1 =
@@ -1248,7 +1332,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.reset ≠ conn.Reset.None → row.owes = true
   pending_report_pullable : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries inc.log) (inc.start == .reopened) →
+        (entries inc.log) inc.start.isReopened →
     row.reports.pending = true ∧ s.reports_owed = true
 
 /-! ## Group 4 (`CleanAt`) & `HostWakeEq` -/

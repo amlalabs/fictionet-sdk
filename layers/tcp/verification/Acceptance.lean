@@ -1196,7 +1196,7 @@ theorem syn_sent_bad_ack :
     unfold TcpProtoSpec.ActionOk at hact
     simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
     exact absurd (hrst hact).1 (by simp))
-  (pin := 9186151774646398515)
+  (pin := 7675927359760758765)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -3442,8 +3442,19 @@ theorem plan_row_reopen_wit :
   simp only [hu, Bool.false_eq_true, ↓reduceIte, bind_ok]
   obtain ⟨tso, htso⟩ := ts_offset_v4_ok (Array.repeat 32#usize 0#u8)
   rw [htso, bind_ok]
-  unfold output.Conn.plan output.Conn.plan_syn output.segment_or_nothing
-  simp only [lt_irrefl, ↓reduceIte, bind_ok]
+  simp only [Bool.false_eq_true, lt_irrefl, ↓reduceIte, bind_ok, uncurry_apply_pair]
+  have hplan_syn : ∀ (c : conn.Conn (Slice U8) (Slice assemble.Run)),
+      c.state = .SynSent → c.send.next = c.send.iss →
+      output.Conn.plan asRef asMut asRefRuns asMutRuns c =
+        ok (output.Planned.Segment { seq := c.send.iss, text := 0#u64, flags := arrive.SYN }) := by
+    intro c hst_c hnx
+    rw [output.Conn.plan, hst_c]
+    change (do let o ← output.Conn.plan_syn asRef asMut asRefRuns asMutRuns c arrive.SYN; output.segment_or_nothing o) = _
+    rw [output.Conn.plan_syn, ite_eq_left hnx]
+    simp [output.segment_or_nothing]
+  rw [hplan_syn _ rfl rfl, bind_ok]
+  dsimp only
+  rw [ite_eq_right (lt_irrefl _)]
   rw [ite_eq_right (show ¬ (0#u64 > row.now) from by decide), bind_ok]
   have hbuild : ∀ (c : conn.Conn (Slice U8) (Slice assemble.Run)) (pl : output.Plan),
       c.recv = row.recv → c.agreed = row.agreed → c.ends = row.ends →
@@ -4034,7 +4045,7 @@ private theorem prefix_record_empty {Msg Secret : Type}
             exact htr.1
           have hd2_fresh : d2.start = .fresh ∧ d2.carried = [] := by
             obtain ⟨-, hns, hcar2⟩ := hlnk.1
-            have hns_f : TcpProtoSpec.nextStart d.toConn = .fresh := by
+            have hns_f : TcpProtoSpec.nextStart d.toConn before = .fresh := by
               unfold TcpProtoSpec.nextStart TcpProtoSpec.Conn.proto TcpProtoSpec.Conn.log
               rw [hcar_d, List.nil_append]
               cases hgl : (TcpProtoSpec.proj (TcpProtoSpec.entries d.own)).getLast? with
@@ -4611,7 +4622,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 2346065726437221209)
+  (pin := 12663759346089922656)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

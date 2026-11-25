@@ -11,12 +11,14 @@ public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
+public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
@@ -221,83 +223,111 @@ def plan_row
       seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now
     else ok row
+  let (s, b1) ←
+    match row1.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, true)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+  let row2 ←
+    if b1
+    then ok { row1 with state := s }
+    else
+      if row1.send.una > row1.send.iss
+      then
+        do
+        let i ← seq.sub0 now row1.last_send
+        if i > 1000#u64
+        then
+          output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { row1 with state := s } i 1000#u64
+        else ok { row1 with state := s }
+      else ok { row1 with state := s }
   let p ←
     output.Conn.plan coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row2
   match p with
   | output.Planned.Segment plan =>
-    if plan.seq < row1.send.max
+    if plan.seq < row2.send.max
     then
       let i ← lift (arrive.SYN ||| arrive.FIN)
       let i1 ← lift (plan.flags &&& i)
       if (plan.text > 0#u64) || (i1 != 0#u8)
       then
-        let (allow, row2) ←
+        let (allow, row3) ←
           arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 now
+            coreconvertAsMutESliceRunInst row2 now
         let flags ←
-          if row2.reports.pending
+          if row3.reports.pending
           then ok (0#u8 ||| 2#u8)
           else ok 0#u8
         let flags1 ←
-          if row2.retrans.negative_advice_owed
+          if row3.retrans.negative_advice_owed
           then ok (flags ||| 4#u8)
           else ok flags
         if allow
         then
-          let i2 ← if now > row2.now
+          let i2 ← if now > row3.now
                      then ok now
-                     else ok row2.now
+                     else ok row3.now
           let o ←
             output.Conn.build coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { row2 with now := i2 } plan
+              coreconvertAsMutESliceRunInst { row3 with now := i2 } plan
           match o with
-          | none => ok (flags1, { row2 with now := i2 }, built)
-          | some b1 =>
+          | none => ok (flags1, { row3 with now := i2 }, built)
+          | some b2 =>
             let flags2 ← lift (flags1 ||| 1#u8)
-            ok (flags2, { row2 with now := i2 }, b1)
+            ok (flags2, { row3 with now := i2 }, b2)
         else
-          let b1 ← seq.reached row2.timers.persist now
-          if b1
+          let b2 ← seq.reached row3.timers.persist now
+          if b2
           then
             let t ←
-              conn.Timers.settle { row2.timers with persist := seq.FAR }
-            ok (flags1, { row2 with owes := false, timers := t }, built)
-          else ok (flags1, { row2 with owes := false }, built)
+              conn.Timers.settle { row3.timers with persist := seq.FAR }
+            ok (flags1, { row3 with owes := false, timers := t }, built)
+          else ok (flags1, { row3 with owes := false }, built)
       else
-        let i2 ← if now > row1.now
+        let i2 ← if now > row2.now
                    then ok now
-                   else ok row1.now
+                   else ok row2.now
         let o ←
           output.Conn.build coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { row1 with now := i2 } plan
+            coreconvertAsMutESliceRunInst { row2 with now := i2 } plan
         match o with
-        | none => ok (0#u8, { row1 with now := i2 }, built)
-        | some b1 =>
+        | none => ok (0#u8, { row2 with now := i2 }, built)
+        | some b2 =>
           let flags ← lift (0#u8 ||| 1#u8)
-          ok (flags, { row1 with now := i2 }, b1)
+          ok (flags, { row2 with now := i2 }, b2)
     else
-      let i ← if now > row1.now
+      let i ← if now > row2.now
                 then ok now
-                else ok row1.now
+                else ok row2.now
       let o ←
         output.Conn.build coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { row1 with now := i } plan
+          coreconvertAsMutESliceRunInst { row2 with now := i } plan
       match o with
-      | none => ok (0#u8, { row1 with now := i }, built)
-      | some b1 =>
+      | none => ok (0#u8, { row2 with now := i }, built)
+      | some b2 =>
         let flags ← lift (0#u8 ||| 1#u8)
-        ok (flags, { row1 with now := i }, b1)
+        ok (flags, { row2 with now := i }, b2)
   | output.Planned.Held =>
-    let row2 ←
+    let row3 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { row1 with owes := false } now
-    ok (0#u8, row2, built)
-  | output.Planned.Nothing => ok (0#u8, { row1 with owes := false }, built)
+        coreconvertAsMutESliceRunInst { row2 with owes := false } now
+    ok (0#u8, row3, built)
+  | output.Planned.Nothing => ok (0#u8, { row2 with owes := false }, built)
 
 end fictionet_layer_tcp

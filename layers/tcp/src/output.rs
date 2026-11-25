@@ -261,20 +261,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_ack()
     }
 
-    /// An owed acknowledgment alone. When the peer's window is zero after a
-    /// probe has advanced `send.max`/`send.next` past `send.una`, uses
-    /// `send.una` (the peer's `RCV.NXT`) so strict RFC 9293 Table 5 receivers
-    /// accept the ACK; otherwise uses `send.next`.
+    /// An owed acknowledgment alone (RFC 9293 §3.10.7.4): always carries
+    /// `SEG.SEQ = SND.NXT` (`self.send.max`), including when the peer's window
+    /// is zero or after an RTO pulled `self.send.next` below `self.send.max`.
     const fn plan_ack(&self) -> Option<Plan> {
         if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
-            let seq = if (self.send.window == 0) & (self.send.una > self.send.iss) {
-                self.send.una
-            } else {
-                self.send.next
-            };
             return Some(Plan {
                 flags: ACK,
-                seq,
+                seq: self.send.max,
                 text: 0,
             });
         }
@@ -936,7 +930,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// exceeding RTO (RFC 5681 section 4.1, RFC 9438 section 5.8).
     #[cold]
     #[inline(never)]
-    const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
+    pub(crate) const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
         let prev_cwnd = self.congestion.cwnd;
         let algo = self.cc.algorithm;
         match algo {
@@ -1096,8 +1090,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 if (self.cold_mask & COLD_TX) != 0 {
                     self.sent_cold(plan, prev_max, end, now);
                 }
-                if sub0(now, self.last_send) > rto {
-                    self.sent_idle_restart(now - self.last_send, rto);
+                let idle_rto = 1_000u64;
+                if sub0(now, self.last_send) > idle_rto {
+                    self.sent_idle_restart(now - self.last_send, idle_rto);
                 }
                 self.last_send = now;
                 if self.timers.persist != FAR {
