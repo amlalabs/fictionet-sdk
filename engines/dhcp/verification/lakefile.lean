@@ -187,14 +187,12 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineClientEncodeWrite
 
-@[default_target] lean_lib DhcpEngineClientEncodePrl
-
 @[default_target] lean_lib DhcpEngineClientEncodeParts
-
-@[default_target] lean_lib DhcpEngineClientEncodeMsg
-
-@[default_target] lean_lib DhcpEngineClientEncodeConfig
 
 @[default_target] lean_lib DhcpEngineClientEncodeAccept
 
 @[default_target] lean_lib DhcpEngineClientEncodeConform
+
+@[default_target] lean_lib DhcpEngineClientEncodePairs
+
+@[default_target] lean_lib DhcpEngineClientEncodeSend

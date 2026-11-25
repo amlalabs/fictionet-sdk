@@ -1,4 +1,4 @@
-import DhcpEngineClientEncodeAccept
+import DhcpEngineClientEncodePairs
 
 /-! # The octets of a client send conform
 
@@ -103,5 +103,221 @@ theorem entriesFrom_facts (V : Slice U8) :
       split
       · simp [hbytes]
       · exact ih6 c
+
+theorem entriesFrom_length : ∀ (P : List (UInt8 × Dhcp.Bytes)) (st : Nat),
+    (entriesFrom st P).length = P.length
+  | [], _ => rfl
+  | _ :: r, st => by simp [entriesFrom, entriesFrom_length r]
+
+/-- The instances of the pairs, written, are the pairs' option octets. -/
+theorem flatMap_chunks (P : List (UInt8 × Dhcp.Bytes)) :
+    (P.flatMap (fun p => chunksInsts p.1 p.2)).flatMap (fun p => tlvBytes p.1 p.2) =
+      P.flatMap (fun p => chunksBytes p.1 p.2) := by
+  induction P with
+  | nil => rfl
+  | cons p r ih => simp only [List.flatMap_cons, List.flatMap_append, ih]; rfl
+
+theorem flatMap_chunksBytes_length (P : List (UInt8 × Dhcp.Bytes)) :
+    (P.flatMap (fun p => chunksBytes p.1 p.2)).length =
+      (P.map (fun p => minTlvCost p.2.length)).sum := by
+  induction P with
+  | nil => rfl
+  | cons p r ih => simp [List.flatMap_cons, chunksBytes_length, ih]
+
+theorem sum_length_le_cost (P : List (UInt8 × Dhcp.Bytes)) :
+    (P.map (fun p => p.2.length)).sum ≤ (P.map (fun p => minTlvCost p.2.length)).sum := by
+  induction P with
+  | nil => simp
+  | cons p r ih =>
+    simp only [List.map_cons, List.sum_cons]
+    have := DhcpEncode.minTlvCost_ge p.2.length
+    omega
+
+/-- Two messages with the same fields are the same message. -/
+theorem message_ext {m m' : Dhcp.Message} (h1 : m.op = m'.op) (h2 : m.htype = m'.htype)
+    (h3 : m.hlen = m'.hlen) (h4 : m.hops = m'.hops) (h5 : m.xid = m'.xid)
+    (h6 : m.secs = m'.secs) (h7 : m.broadcast = m'.broadcast)
+    (h8 : m.reservedFlags = m'.reservedFlags) (h9 : m.ciaddr = m'.ciaddr)
+    (h10 : m.yiaddr = m'.yiaddr) (h11 : m.siaddr = m'.siaddr) (h12 : m.giaddr = m'.giaddr)
+    (h13 : m.chaddr = m'.chaddr) (h14 : m.sname = m'.sname) (h15 : m.file = m'.file)
+    (h16 : m.opts = m'.opts) : m = m' := by
+  cases m; cases m'
+  simp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16
+  subst h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16
+  rfl
+
+/-- The message `write_fixed` and the option rows describe is the spec
+message of the send. -/
+theorem target_eq (s : Send) (cfg : ClientConfig) (vals : List U8) (fx : dhcp.Fixed)
+    (O : Slice dhcp.OptionEntry) (V : Slice U8) (hfx : Send.fixed s cfg = ok fx)
+    (hopts : ∀ c, (O.val.find? (fun e => ofW e.code == c)).map (fun e => entryBytes e V) =
+      (DhcpEngineSend.sendToMessage cfg vals s).opts c) :
+    targetMessage fx noSlice noSlice O V = DhcpEngineSend.sendToMessage cfg vals s := by
+  obtain ⟨fx', hfx', hov, hop, hht, hhlen, hhops, hxid, hsecs, hflags, hci, hyi, hsi, hgi, hch⟩ :=
+    fixed_spec s cfg
+  rw [hfx] at hfx'
+  have hEq : fx = fx' := by simpa using hfx'
+  subst hEq
+  have hhw := DhcpEngineSend.hwOf_length_le cfg
+  apply message_ext
+  · simp [targetMessage, DhcpEngineSend.sendToMessage, hop]
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hht]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage]
+    apply UInt8.toNat_inj.mp
+    rw [ofW_toNat]; simp only [UInt8.toNat_ofNat', Nat.reducePow]; rw [hhlen]
+    omega
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hhops]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hxid]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hsecs]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hflags]
+    cases s.broadcast <;> decide
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hflags]
+    cases s.broadcast <;> decide
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hci]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hyi]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hsi]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hgi]; rfl
+  · simp only [targetMessage, DhcpEngineSend.sendToMessage, hch, List.map_append,
+      List.map_replicate, DhcpEngineSend.chaddrOf, DhcpEngineSend.specBytes]
+    rw [List.take_of_length_le (by simp only [List.length_map]; exact hhw)]
+    rfl
+  · simp [targetMessage, DhcpEngineSend.sendToMessage, hov, ovOf, Dhcp.usesSname, wire,
+      Std.Array.empty]
+  · simp [targetMessage, DhcpEngineSend.sendToMessage, hov, ovOf, Dhcp.usesFile, wire,
+      Std.Array.empty]
+  · funext c
+    exact hopts c
+
+/-- `Send::encode` of a send whose options fit before the octet kept for
+'end': its octets are a `Conforms` encoding of the send's spec message
+(RFC 2131 section 2, RFC 2132, RFC 3396), under the checks `Client::new`
+makes. -/
+theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
+    (hacc : Accepted cfg values.val) (hout : 300 ≤ out.val.length)
+    (hroom : 241 + (encBytes s cfg values.val).length ≤ min out.val.length 65507) :
+    ∃ n out', Send.encode s cfg values out = ok (some n, out') ∧ n.val ≤ 65507 ∧
+      Dhcp.Conforms ((out'.val.take n.val).map ofW)
+        (DhcpEngineSend.sendToMessage cfg values.val s) := by
+  have hfilt : s.prl = .Filtered → ∀ sp, cfg.prl = some sp →
+      (DhcpEngineSend.spanOctets values.val sp).filter DhcpEngineSend.keptBeforeDiscover ≠ [] :=
+    fun _ sp hsp => (hacc.prl sp hsp).2.2
+  obtain ⟨fx, n, out', hfx, henc, hn, hnl, hn65, hhdr, harea⟩ :=
+    encode_spec s cfg values out hout hfilt hroom
+  obtain ⟨fx', hfx', hov, hop, -⟩ := fixed_spec s cfg
+  rw [hfx] at hfx'
+  have hEq : fx = fx' := by simpa using hfx'
+  subst hEq
+  set P := pairsOf s cfg values.val with hPdef
+  have hE := encBytes_eq s cfg values.val
+  have hcost : (P.map (fun p => minTlvCost p.2.length)).sum ≤ 65507 := by
+    have h1 := flatMap_chunksBytes_length P
+    rw [← hE] at h1
+    omega
+  have hvl : (valuesOf P).length ≤ 65507 := by
+    rw [valuesOf_length]
+    exact le_trans (sum_length_le_cost P) hcost
+  obtain ⟨V, hV⟩ : ∃ V : Slice U8, V.val = valuesOf P :=
+    ⟨Slice.from (valuesOf P) (by have := hvl; scalar_tac), Slice.from_val _ _⟩
+  have hOl : (entriesFrom 0 P).length ≤ 9 := by
+    rw [entriesFrom_length]; exact pairsOf_length s cfg values.val
+  obtain ⟨O, hO⟩ : ∃ O : Slice dhcp.OptionEntry, O.val = entriesFrom 0 P :=
+    ⟨Slice.from (entriesFrom 0 P) (by have := hOl; scalar_tac), Slice.from_val _ _⟩
+  obtain ⟨f1, -, f3, f4, f5, f6⟩ := entriesFrom_facts V P 0 (by rw [List.drop_zero, hV])
+    (Nat.zero_le _) (by omega)
+  rw [← hO] at f1 f3 f4 f5 f6
+  have hnd : (O.val.map (·.code)).Nodup := by
+    rw [f3]
+    have hm : P.map (fun p => toW p.1) = (P.map (·.1)).map toW := by
+      simp [List.map_map, Function.comp_def]
+    rw [hm]
+    exact List.Nodup.map (fun a b h => by simpa using congrArg ofW h)
+      (pairsOf_nodup s cfg values.val)
+  have hcode : ∀ i (hi : i < O.val.length), ∃ p ∈ P, O.val[i].code = toW p.1 ∧
+      entryBytes O.val[i] V = p.2 := fun i hi => (f1 _ (List.getElem_mem hi)).2
+  have hnot : ∀ i (hi : i < O.val.length) (n : Nat), n < 256 → UInt8.ofNat n ∉ clientCodes →
+      O.val[i].code.val ≠ n := by
+    intro i hi n hn hnc h
+    obtain ⟨p, hp, hc, -⟩ := hcode i hi
+    apply hnc
+    have hpc : p.1 = UInt8.ofNat n := by
+      apply code_of_toNat hn
+      rw [← ofW_toW p.1, ← hc, ofW_toNat, h]
+    rw [← hpc]
+    exact pairsOf_code_mem hp
+  have h53 : (O.val.find? (fun e => ofW e.code == 53)).map (fun e => entryBytes e V) =
+      some [(DhcpEngineSend.sendTypeToMessageType s.kind).code] := by
+    rw [f6, pairs_opts]
+    simp [DhcpEngineSend.sendToMessage]
+  obtain ⟨e53, hfe, he53⟩ := Option.map_eq_some_iff.mp h53
+  have hc53 : ofW e53.code = 53 := by simpa using List.find?_some hfe
+  obtain ⟨i53, hi53, hie⟩ := List.getElem_of_mem (List.mem_of_find?_eq_some hfe)
+  have hval : OptionsValid fx O V := {
+    codes_ne := fun i hi => ⟨fun h => hnot i hi 0 (by decide) (by decide) (by rw [h]; rfl),
+      fun h => hnot i hi 255 (by decide) (by decide) (by rw [h]; rfl)⟩
+    nodup := hnd
+    bounds := fun i hi => (f1 _ (List.getElem_mem hi)).1
+    kind_ok := by
+      intro i hi k hk
+      obtain ⟨p, hp, hc, hb⟩ := hcode i hi
+      obtain ⟨k', hk', hd⟩ := pairs_kind_ok s cfg values.val hacc p hp
+      rw [hc, ofW_toW, hk'] at hk
+      obtain rfl := Option.some.inj hk
+      rw [hb]
+      exact hd
+    has_53 := by
+      refine ⟨i53, hi53, DhcpEngineSend.sendTypeToMessageType s.kind, ?_, ?_, ?_⟩
+      · rw [hie, (ofW_eq _ _).mp hc53]; rfl
+      · rw [hie, he53]
+        cases s.kind <;> rfl
+      · rw [hop]
+        cases s.kind <;> simp [DhcpEngineSend.sendTypeToMessageType, Dhcp.MessageType.fromClient]
+    ov_52 := ⟨fun _ i hi h => hnot i hi 52 (by decide) (by decide) (by rw [h]; rfl),
+      fun h => absurd hov h⟩
+    bcast_ok := fun i hi h => absurd (by rw [h]; rfl) (hnot i hi 28 (by decide) (by decide))
+    cost_le := by rw [f5]; exact hcost }
+  have hpos : 240 ≤ n.val := by omega
+  have harea' : (out'.val.slice 240 n.val).map ofW =
+      (P.flatMap (fun p => chunksInsts p.1 p.2)).flatMap (fun p => tlvBytes p.1 p.2) ++
+        (255 :: List.replicate (n.val - 241 - (encBytes s cfg values.val).length) 0) := by
+    rw [harea, flatMap_chunks, ← hE]
+  have hopt_ok : ∀ p ∈ P.flatMap (fun p => chunksInsts p.1 p.2),
+      p.1 ≠ 0 ∧ p.1 ≠ 255 ∧ p.2.length ≤ 255 := by
+    intro p hp
+    obtain ⟨q, hq, hpq⟩ := List.mem_flatMap.mp hp
+    obtain ⟨h1, h2⟩ := chunksInsts_codes q.1 q.2 p hpq
+    obtain ⟨a, b, -, -⟩ := clientCodes_ne (pairsOf_code_mem hq)
+    exact ⟨h1 ▸ a, h1 ▸ b, h2⟩
+  have hany : (P.flatMap (fun p => chunksInsts p.1 p.2)).any (fun p => p.1 == 52) = false := by
+    rw [List.any_eq_false]
+    intro p hp
+    obtain ⟨q, hq, hpq⟩ := List.mem_flatMap.mp hp
+    obtain ⟨h1, -⟩ := chunksInsts_codes q.1 q.2 p hpq
+    obtain ⟨-, -, c52, -⟩ := clientCodes_ne (pairsOf_code_mem hq)
+    simp [h1, c52]
+  have h52 : Dhcp.collect (P.flatMap (fun p => chunksInsts p.1 p.2)) 52 =
+      match ovOf fx.overload with
+      | none => none
+      | some .file => some [1] | some .sname => some [2] | some .both => some [3] := by
+    rw [hov]
+    have hs := DhcpSpecFacts.collect_isSome (P.flatMap (fun p => chunksInsts p.1 p.2)) 52
+    rw [hany] at hs
+    cases hc : Dhcp.collect (P.flatMap (fun p => chunksInsts p.1 p.2)) 52 with
+    | none => rfl
+    | some _ => simp [hc] at hs
+  have hcollect : ∀ c : UInt8,
+      Dhcp.collect (P.flatMap (fun p => chunksInsts p.1 p.2) ++ [] ++ []) c =
+        (targetMessage fx noSlice noSlice O V).opts c := by
+    intro c
+    rw [List.append_nil, List.append_nil, ← f4, collect_directInsts O V hnd c]
+    rfl
+  have hnofile : Dhcp.usesFile (ovOf fx.overload) = false := by rw [hov]; rfl
+  have hnosname : Dhcp.usesSname (ovOf fx.overload) = false := by rw [hov]; rfl
+  obtain ⟨rd, hdec, hmsg, -, hdev, -, -⟩ := conforms_of_encoded_areas fx noSlice noSlice O V out'
+    n.val hnl hpos hn65 (fixed_inputs_ok s cfg fx out' hfx (by omega)) hhdr hval
+    (P.flatMap (fun p => chunksInsts p.1 p.2)) [] [] _ harea' hopt_ok
+    (fun h => absurd h (by rw [hnofile]; simp)) (fun _ => rfl)
+    (fun h => absurd h (by rw [hnosname]; simp)) (fun _ => rfl) h52 hcollect
+  have htarget := target_eq s cfg values.val fx O V hfx (fun c => by rw [f6, pairs_opts])
+  exact ⟨n, out', henc, hn65, rd, hdec, hmsg.trans htarget, hdev⟩
 
 end DhcpClientEncode
