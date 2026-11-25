@@ -410,3 +410,74 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
+-- Phase 4: row planning totality, ACK non-emptiness, and Takes.pull facts.
+@[default_target] lean_lib TcpLayerTopTimersPlan
+
+-- Phase 4: Tcp::earliest_deferred walk and wake_step.
+@[default_target] lean_lib TcpLayerTopTimersWakeStep
+
+-- Phase 4: progress rank and Clauses 1–4 of Phase4Timers.progress_step.
+@[default_target] lean_lib TcpLayerTopTimersProgress
+
+-- Phase 4: 6-level burst metric and Clauses 5–6 foundations.
+@[default_target] lean_lib TcpLayerTopTimersBurst
+
+-- Phase 4: row-level burst monotonicity and strict decrease (tick, plan_row, sent).
+@[default_target] lean_lib TcpLayerTopTimersBurstRows
+
+-- Phase 4: PlanFacts, sent_burst_lt, and Clauses 5–6 (prepare + emit / unsent).
+@[default_target] lean_lib TcpLayerTopTimersBurstSent
+
+-- Phase 4: step_clock, deferred, offer_reset, and Prepared.Reset emit/unsent.
+@[default_target] lean_lib TcpLayerTopTimersReset
+
+-- Phase 4: BurstHost — choose_len / prepare_emit / prepare_unsent strict burst decrease.
+@[default_target] lean_lib TcpLayerTopTimersBurstHost
+
+-- Phase 4: Quietness after prepare = ok (none, s'), Clause 4 advance, and o = none OnTime / not Due.
+@[default_target] lean_lib TcpLayerTopTimersQuiet
+
+-- Phase 4: progress_step 6-clause wrapper and owes_prepare_of_owed_pos.
+@[default_target] lean_lib TcpLayerTopTimersProgressWrap
+
+-- Phase 4: prepare_none_finished (wake = U64.max -> Finished).
+@[default_target] lean_lib TcpLayerTopTimersFinished
+
+-- Phase 4: isolated user-timeout RFC lemmas (userTimeoutExpiredAt, UserTimeoutOk, TimeoutCloseOk).
+@[default_target] lean_lib TcpLayerTopTimersUserTimeout
+
+-- Phase 4: pure-RFC timer-close burst preservation (time_wait_due, idle_due, R2 timeout).
+@[default_target] lean_lib TcpLayerTopTimersCloseRfc
+
+-- Phase 4: pure-RFC .sent step equations, AckCountOk credit invariant, TsClockOk, ValidTraceUntimed snoc.
+@[default_target] lean_lib TcpLayerTopTimersSendRfc
+
+-- Phase 4: pure-RFC EndpointTraceUntimed + NoPendingEndpointObligations snoc for .sent x m.
+@[default_target] lean_lib TcpLayerTopTimersSendEndpoint
+
+-- Phase 4: pure-RFC single-step snoc for timerExpired / negativeAdvice / reportR1 / congestion / cwndReduced.
+@[default_target] lean_lib TcpLayerTopTimersAuxRfc
+
+-- Phase 4: row-level timer helpers (settle, refresh_cold_mask, close_row, time_wait_due, arm_idle, idle_due, check_retrans_r1_r2).
+@[default_target] lean_lib TcpLayerTopTimersTickRow
+
+-- Phase 4: unsent, listen_again/restore_time_wait, congestion timeouts, and RTO expiry.
+@[default_target] lean_lib TcpLayerTopTimersRtoSpecs
+
+-- Phase 4: output.Conn.retransmit_timeout (all four branches).
+@[default_target] lean_lib TcpLayerTopTimersRetransmit
+
+-- Phase 4: output.Conn.tick and tick_if_not_deferred.
+@[default_target] lean_lib TcpLayerTopTimersTickRto
+
+-- Phase 4: row-level emission helpers (isn_hash_total, seat_syn_iss, arm_persist, hold).
+@[default_target] lean_lib TcpLayerTopTimersEmitRow
+
+-- Phase 4: output.Conn.sent sub-helper specs (resent, idle_sent, after_fin_sent, sent_karn, sent_cold, sent_idle_restart, offered).
+@[default_target] lean_lib TcpLayerTopTimersEmitSent
+
+-- Phase 4: RowMatchesInc preservation across Conn::tick sub-steps.
+@[default_target] lean_lib TcpLayerTopTimersTickRfc
+
+-- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
+@[default_target] lean_lib TcpLayerTopTimersRtoRfc
