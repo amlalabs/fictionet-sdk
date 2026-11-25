@@ -78,8 +78,7 @@ theorem output_tick_exists
     (fun _ => a2) (by omega) a6 a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
   exact ⟨row1, htick⟩
 
-/-- **A due tick that logs nothing.** `hack_pos` is the delayed-ACK fact A1 (see
-`tick_row_calm_rel`), not yet a field of `TcpTopInv`. -/
+/-- **A due tick that logs nothing.** -/
 theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -87,8 +86,6 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (hack_pos : HasFourTuple row.state → row.state ≠ .SynSent → row.timers.ack ≠ seq.FAR →
-      0 < row.recv.unacknowledged.val)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' := by
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
@@ -135,7 +132,7 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact hrun0
   -- the row facts of the calm tick
   obtain ⟨_, hst, hgen, hends, _⟩ :=
-    slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hack_pos hrun0
+    slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
   have hst1 : row1.state = row.state := hst
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick
   rw [hst1, backToListen_same] at htick
@@ -146,7 +143,7 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     tickFrame_of_slotUpdate hup rfl rfl, fun hw _ => absurd hwake hw, row1,
     slotSome_of_slotUpdate hup hslot, ?_, Or.inl hst1⟩
   · rw [List.append_nil]
-    exact tick_row_calm_rel hRel hnow hslot hmut' hft hcalm hack_pos hrun0
+    exact tick_row_calm_rel hRel hnow hslot hmut' hft hcalm hrun0
   · rw [stateClosed_iff, hst1]
 
 end

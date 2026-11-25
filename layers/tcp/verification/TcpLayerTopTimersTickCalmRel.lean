@@ -39,8 +39,6 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (hack_pos : HasFourTuple row.state → row.state ≠ .SynSent → row.timers.ack ≠ seq.FAR →
-      0 < row.recv.unacknowledged.val)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -73,7 +71,7 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row0) row0 inc →
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row0) row1 inc) :=
     fun cs hold => slotInv_tick_calm _ _ _ _ (slotInv_now_bump hold hle hclk) hft hnow.symm hcalm
-      hack_pos hrun
+      hrun
   -- the side facts do not depend on the reading: take them from the one in hRel
   obtain ⟨cs0, _, hRows0, hnb0, hdue0⟩ := hRel.witness
   obtain ⟨_, hst, hgen, hends, hbound, hreset, hrep, _, hdef, hrmi⟩ :=
