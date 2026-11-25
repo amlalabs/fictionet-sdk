@@ -345,7 +345,7 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : 
     TcpProtoSpec.NewReno.RecoveryAckOk nr⟦x.congestion⟧ ack.val acked.val flight
       (match d.congestion.recovery with | .Fast => true | _ => false) nr⟦d.congestion⟧ ∧
     (d.congestion.recovery = .Fast →
-      d.resend = (if epSent < x.send_cold.ep_seg_budget then .First else .No) ∧
+      d.resend = (if (x.send.una >= x.send_cold.rxt) && (epSent < x.send_cold.ep_seg_budget) then .First else .No) ∧
       d.karn.active = false) ∧
     (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
   dsimp only

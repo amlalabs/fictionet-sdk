@@ -136,7 +136,7 @@ def openIdle : Nat → Entry Unit := withIdle (wit.take 2) 1
 theorem closeIdle_valid (n : Nat) :
     ValidTrace exWireCfgOf 0 exNet 0 agreed (proj ((List.range n).map closeIdle)) :=
   withIdle_valid 31 (show ValidTrace _ _ _ _ _ (proj (wit.take 14)) from
-    (show proj (wit.take 14) = conn.take 6 from rfl) ▸ Progress.validTrace_take 6 conn_valid) n
+    (show proj (wit.take 14) = witProto.take 7 from rfl) ▸ Progress.validTrace_take 7 wit_proto_valid) n
 
 theorem abortIdle_valid (n : Nat) :
     ValidTrace exWireCfgOf 0 exNet 0 agreed (proj ((List.range n).map abortIdle)) :=
@@ -262,7 +262,7 @@ theorem closeIdle_rejected : ¬CallsCarriedOutInRun exNet agreed closeIdle := by
     dsimp only
     rw [show closeIdle = withIdle (wit.take 14) 31 from rfl, withIdle_pre_le _ _ 14 (by decide)]
     decide +kernel)
-  have hge : ∀ k, 14 ≤ k → proj ((List.range k).map closeIdle) = conn.take 6 := fun k hk =>
+  have hge : ∀ k, 14 ≤ k → proj ((List.range k).map closeIdle) = witProto.take 7 := fun k hk =>
     proj_withIdle_ge _ 31 k (by rw [List.length_take, wit_length]; omega)
   dsimp only at hc
   rcases hc with ⟨k, hk, hf⟩ | ⟨k, hk, hall⟩
@@ -318,7 +318,7 @@ def witRun : Nat → Entry Unit := withIdle wit (twEnd + 1)
 
 theorem witRun_valid (n : Nat) :
     ValidTrace exWireCfgOf 0 exNet 0 agreed (proj ((List.range n).map witRun)) :=
-  withIdle_valid _ (proj_wit ▸ conn_valid) n
+  withIdle_valid _ wit_proto_valid n
 
 /-- **Satisfiable.** `witRun` meets `CallsCarriedOutInRun`: its active OPEN
 (entry 0) sent the <SYN> (entry 2), its CLOSE (entry 13) the FIN (entry

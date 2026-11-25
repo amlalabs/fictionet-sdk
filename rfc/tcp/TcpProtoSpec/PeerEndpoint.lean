@@ -141,8 +141,8 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
   intro k t r h
   peer_at k h
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨3, helloTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, 2, synAckSent, peerSendMore,
-      by decide, rfl, by decide +kernel, ⟨5000, by decide +kernel⟩, rfl, .inl ?_⟩
+    refine ⟨3, helloTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, Or.inl ⟨2, synAckSent, peerSendMore,
+      by decide, rfl, by decide +kernel, ⟨5000, by decide +kernel⟩, rfl, ?_⟩⟩
     intro j hj hji z m hz hs
     have hj3 : j < 3 := hj
     have hz' : peerWit[j]? = some (.sent z m) := by
@@ -150,8 +150,8 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
       exact hz
     peer_at j hz'
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨9, worldAckTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, 8, worldSent, peerSendMore,
-      by decide, rfl, by decide +kernel, ⟨5001, by decide +kernel⟩, rfl, .inl ?_⟩
+    refine ⟨9, worldAckTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, Or.inl ⟨8, worldSent, peerSendMore,
+      by decide, rfl, by decide +kernel, ⟨5001, by decide +kernel⟩, rfl, ?_⟩⟩
     intro j hj hji z m hz hs
     have hj9 : j < 9 := hj
     have hz' : peerWit[j]? = some (.sent z m) := by
@@ -162,8 +162,8 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
       obtain ⟨rfl, rfl⟩ := hz'
       exact fun y hy _ => forall_occupies _ (fun y => occupies _ y = false) (by decide +kernel) y hy
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨16, lastAckTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, 15, peerFinSent, peerSendMore,
-      by decide, rfl, by decide +kernel, ⟨5007, by decide +kernel⟩, rfl, .inl ?_⟩
+    refine ⟨16, lastAckTaken, peerRecvMore, by decide, rfl, rfl, by decide +kernel, Or.inl ⟨15, peerFinSent, peerSendMore,
+      by decide, rfl, by decide +kernel, ⟨5007, by decide +kernel⟩, rfl, ?_⟩⟩
     intro j hj hji z m hz hs
     have hj16 : j < 16 := hj
     have hz' : peerWit[j]? = some (.sent z m) := by
@@ -177,7 +177,7 @@ theorem peerWit_rttSamples : RttSamplesOk peerAgreed peerWit := by
 /-- Every segment sent once and acknowledged is measured: the <SYN,ACK> at
 4, "world!" at 10, the FIN at 17. -/
 theorem peerWit_rttPerRtt : RttPerRttOk peerAgreed peerWit := by
-  intro i j s n x m hij hj hs hx _ _ hex
+  intro i j s n x m hij hj hs hx _ _ hex _
   peer_at i hs <;> peer_at j hx
   all_goals obtain ⟨rfl, rfl⟩ := hs
   all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -210,8 +210,8 @@ theorem peerWit_r2 : R2Ok ecfg peerAgreed peerWit := by
     peer_at i h
 
 theorem peerWit_timeoutClose : TimeoutCloseOk ecfg peerAgreed peerWit := by
-  intro i t h
-  peer_at i h
+  intro i t c hc h
+  rcases hc with rfl | rfl <;> peer_at i h
 
 theorem peerWit_keepAlive : KeepAliveOk ecfg peerAgreed peerWit := by
   unfold KeepAliveOk
@@ -326,7 +326,7 @@ theorem peerWit_ipFields : IpFieldsOk ecfg peerWit := by
       exact absurd hr (by decide +kernel)
 
 theorem peerWit_lossRecovery : LossRecoveryOk peerAgreed peerWit := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i t y h
     peer_at i h
   · intro i j s n x m e hij hs hx _ he
@@ -347,6 +347,10 @@ theorem peerWit_lossRecovery : LossRecoveryOk peerAgreed peerWit := by
     all_goals exact absurd hr (by decide +kernel)
   · intro i t y h
     peer_at i h
+  · intro i s n e r hi _ he _
+    peer_at i hi
+    all_goals obtain ⟨rfl, rfl⟩ := hi
+    all_goals exact absurd (congrArg Option.isSome he) (by rw [Option.isSome_some]; decide +kernel)
 
 theorem peerWit_localAddress : LocalAddressOk peerWit := by
   intro i j x m hij hx
@@ -411,7 +415,7 @@ theorem peerWit_reportSound : ReportSoundOk ecfg peerAgreed peerWit := by
 every MUST rule of the endpoint. -/
 theorem peerWit_valid :
     EndpointTrace peerCfgOf 0 peerNet 0 ecfg peerAgreed peerWit :=
-  ⟨peerWit_shape, peerWit_times, ecfg_valid, rfl, proj_peerWit ▸ peerConn_valid, peerWit_rttClear,
+  ⟨peerWit_shape, peerWit_times, ecfg_valid, rfl, peerWit_proto_valid, peerWit_rttClear,
    peerWit_retransmitTiming, peerWit_timeoutResend, peerWit_rttSamples, peerWit_rttPerRtt, peerWit_r1,
    peerWit_r2, peerWit_timeoutClose, peerWit_keepAlive, peerWit_congestion, peerWit_caPerRtt,
    peerWit_cwndBound, peerWit_eceTimer, peerWit_ecnResponse, peerWit_cwndReduced,
@@ -460,7 +464,7 @@ nothing left to do: its protocol log is finished (the deletion in LAST-ACK
 made), and the application's CLOSE was carried out by the FIN. -/
 theorem peerWit_finished :
     EndpointFinished peerCfgOf 0 peerNet 0 ecfg peerAgreed peerWit :=
-  ⟨peerWit_valid, proj_peerWit ▸ peerConn_finished, peerWit_noPending,
+  ⟨peerWit_valid, peerWit_proto_finished, peerWit_noPending,
    fun _ => .inl (by decide +kernel),
    fun h => absurd h (by decide), fun i t y h => by peer_at i h, fun i t l r h _ _ => by peer_at i h⟩
 

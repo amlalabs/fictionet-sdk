@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -119,23 +120,51 @@ def output.Conn.sent_cold
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok true
     | congestion.Recovery.Timeout => ok false
-  if (((sc.prev_loss_end != 0#u64) && (¬ b2)) && (self2.send.una =
-    sc.prev_loss_start)) && (self2.send.max > sc.prev_loss_end)
+  let i2 ←
+    if (((sc.prev_loss_end != 0#u64) && (¬ b2)) && (self2.send.una =
+      sc.prev_loss_start)) && (self2.send.max > sc.prev_loss_end)
+    then ok self2.send.max
+    else ok sc.prev_loss_end
+  let (s, b3) ←
+    match self2.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+    | conn.Stamps.On => ok (conn.Stamps.On, true)
+  if b3 && (plan.text > 0#u64)
   then
-    ok
-      {
-        self2
-          with
-          congestion := { self2.congestion with recovery := r },
-          send_cold := { sc with prev_loss_end := self2.send.max }
-      }
+    let delta ← lift (UScalar.cast .U32 plan.text)
+    if now > sc.ts_bytes_at
+    then
+      ok
+        {
+          self2
+            with
+            agreed := { self2.agreed with stamps := s },
+            congestion := { self2.congestion with recovery := r },
+            send_cold :=
+              {
+                sc
+                  with
+                  prev_loss_end := i2, ts_bytes_at := now, ts_bytes := delta
+              }
+        }
+    else
+      let i3 ← lift (core.num.U32.saturating_add sc.ts_bytes delta)
+      ok
+        {
+          self2
+            with
+            agreed := { self2.agreed with stamps := s },
+            congestion := { self2.congestion with recovery := r },
+            send_cold := { sc with prev_loss_end := i2, ts_bytes := i3 }
+        }
   else
     ok
       {
         self2
           with
+          agreed := { self2.agreed with stamps := s },
           congestion := { self2.congestion with recovery := r },
-          send_cold := sc
+          send_cold := { sc with prev_loss_end := i2 }
       }
 
 end fictionet_layer_tcp

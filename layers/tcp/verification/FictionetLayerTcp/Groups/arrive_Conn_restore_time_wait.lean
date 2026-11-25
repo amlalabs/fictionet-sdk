@@ -6,14 +6,24 @@ public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.arrive_URG
+public import FictionetLayerTcp.Groups.arrive_Seg
+public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.seq_LIMIT
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+public import FictionetLayerTcp.Groups.conn_MSL_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,6 +53,7 @@ def arrive.Conn.restore_time_wait
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let tws ← conn.TimeWaitSaved.NONE
   let i ←
     lift (self.reopen.saved.keep_alive_ms &&&
       self.reopen.saved.user_timeout_ms)
@@ -73,28 +84,40 @@ def arrive.Conn.restore_time_wait
           nagle := self.reopen.saved.nagle,
           idle := i1,
           ts_recent := self.reopen.saved.ts_recent,
+          has_rx_ack_window := self.reopen.saved.has_rx_ack_window,
+          last_rx_ack_window := self.reopen.saved.last_rx_ack_window,
+          last_ack_sent := self.reopen.saved.last_ack_sent,
           agreed := self.reopen.saved.agreed,
           timers := t,
           send :=
             {
-              self.send
-                with
-                una := self.reopen.saved.send_max,
-                next := self.reopen.saved.send_max,
-                max := self.reopen.saved.send_max,
-                buffer := r
+              iss := self.reopen.saved.send_iss,
+              una := self.reopen.saved.send_max,
+              next := self.reopen.saved.send_max,
+              max := self.reopen.saved.send_max,
+              window := self.reopen.saved.send_window,
+              wl1 := self.reopen.saved.send_wl1,
+              wl2 := self.reopen.saved.send_wl2,
+              max_window := self.reopen.saved.send_max_window,
+              buffer := r,
+              fin := self.reopen.saved.send_fin
             },
           recv :=
             {
               self.recv
                 with
                 next := self.reopen.saved.recv_next,
-                edge := self.reopen.saved.recv_next,
+                edge := self.reopen.saved.recv_edge,
                 buffer := r1,
+                irs := self.reopen.saved.recv_irs,
+                urgent := self.reopen.saved.recv_urgent,
                 fin := true,
                 early := r2
             },
+          congestion := self.reopen.saved.cc_state,
+          rtt := self.reopen.saved.rtt,
           opened := self.reopen.saved.opened,
+          probe_answered := self.reopen.saved.probe_answered,
           keep_alive_ms := self.reopen.saved.keep_alive_ms,
           user_timeout_ms := self.reopen.saved.user_timeout_ms,
           keep_alive_at := seq.FAR,
@@ -108,10 +131,12 @@ def arrive.Conn.restore_time_wait
             {
               self.reopen
                 with
-                saved := conn.TimeWaitSaved.NONE,
+                saved := tws,
                 from_tw := false,
                 tw_at_far := self.reopen.saved.tw_at_far
             },
+          ecn := self.reopen.saved.ecn,
+          send_cold := self.reopen.saved.send_cold,
           recv_cold :=
             {
               self.recv_cold
@@ -218,5 +243,92 @@ def arrive.Conn.reset
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self1
     ok { self2 with changed := true }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_text]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.arrive_text
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
+  (bytes : Slice Std.U8) :
+  Result (conn.Conn B E)
+  := do
+  let (s, takes_text) ←
+    match self.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, true)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let position ← seq.lift_seq self.recv.next seg.seq
+  let b ← arrive.has seg.flags arrive.SYN
+  let i ← lift (core.convert.num.FromU64Bool.from b)
+  let text_pos ← position + i
+  let b1 ← arrive.has seg.flags arrive.URG
+  let self1 ←
+    if (b1 && takes_text) && (¬ self.recv.fin)
+    then
+      arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst { self with state := s } seg
+        self.recv.next
+    else ok { self with state := s }
+  let (self2, whole) ←
+    if takes_text && (seg.text > 0#usize)
+    then
+      do
+      let i1 ←
+        conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1
+      if i1 > 0#u64
+      then
+        let (whole1, self3) ←
+          arrive.Conn.take_text coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 seg bytes text_pos
+        ok (self3, whole1)
+      else ok (self1, false)
+    else
+      if takes_text
+      then
+        do
+        let (b2, b3) ←
+          if text_pos = self1.recv.next
+          then ok (self1.ack_owed, true)
+          else
+            do
+            let b4 ← arrive.has seg.flags arrive.FIN
+            let b5 ←
+              if b4 && (text_pos > self1.recv.next)
+              then ok true
+              else ok self1.ack_owed
+            ok (b5, false)
+        ok ({ self1 with ack_owed := b2 }, b3)
+      else ok (self1, true)
+  let b2 ← arrive.has seg.flags arrive.FIN
+  let self3 ←
+    if b2 && whole
+    then
+      if self2.recv.fin || (self2.recv.next < self2.recv.edge)
+      then
+        arrive.Conn.arrive_fin coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self2
+      else ok { self2 with ack_owed := true }
+    else ok self2
+  if self3.recv.next >= seq.LIMIT
+  then
+    arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self3
+  else ok self3
 
 end fictionet_layer_tcp

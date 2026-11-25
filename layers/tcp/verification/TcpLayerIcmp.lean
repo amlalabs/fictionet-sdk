@@ -47,13 +47,21 @@ theorem reading_quench (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Boo
 
 theorem reading_hard (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (h : icmp.reading m v6 = ok .Hard) :
-    v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8) := by
+    (v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∨
+    (v6 = true ∧ m.kind = 1#u8 ∧ (m.code = 1#u8 ∨ m.code = 4#u8)) := by
   unfold icmp.reading at h
   split at h
-  · split at h
+  · rename_i hv
+    split at h
     · iterate 14 obtain ⟨_, _, h⟩ := bind_ok_inv h
       exact absurd (ok_inj h) (by simp)
-    · exact absurd (ok_inj h) (by simp)
+    · split at h
+      · rename_i hk
+        split at h
+        · rename_i hc
+          exact Or.inr ⟨hv, hk, by simpa using hc⟩
+        · exact absurd (ok_inj h) (by simp)
+      · exact absurd (ok_inj h) (by simp)
   · rename_i hv
     split at h
     · exact absurd (ok_inj h) (by simp)
@@ -64,19 +72,22 @@ theorem reading_hard (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
           exact absurd (ok_inj h) (by simp)
         · split at h
           · rename_i hc
-            exact ⟨by simpa using hv, hk, by simpa using hc⟩
+            exact Or.inl ⟨by simpa using hv, hk, by simpa using hc⟩
           · exact absurd (ok_inj h) (by simp)
       · exact absurd (ok_inj h) (by simp)
 
 /-- What the translated `icmp_error` does, in the message's own terms: it
-aborts only on an ICMP (not ICMPv6) Destination Unreachable, codes 2 and 3,
-and leaves the connection as it was on an ICMP Source Quench. -/
+aborts only on a hard error (ICMPv4 Destination Unreachable codes 2 and 3, or
+ICMPv6 Destination Unreachable codes 1 and 4), and leaves the connection as it
+was on an ICMP Source Quench. -/
 theorem icmp_error_facts (c c' : conn.Conn B E) (m : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (q : U32) (eff : icmp.Effect)
     (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
-    (eff = .Abort → v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∧
+    (eff = .Abort →
+      (v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∨
+      (v6 = true ∧ m.kind = 1#u8 ∧ (m.code = 1#u8 ∨ m.code = 4#u8))) ∧
     (v6 = false → m.kind = 4#u8 → eff = .Kept ∧ c' = c) := by
-  unfold icmp.Conn.icmp_error at h
+  unfold icmp.Conn.icmp_error icmp.Conn.icmp_error_with_quote at h
   obtain ⟨said, hs, h⟩ := bind_ok_inv h
   refine ⟨?_, ?_⟩
   · intro ha
@@ -135,16 +146,25 @@ theorem icmp_rfc {Message : Type} (c c' : conn.Conn B E)
   obtain ⟨habort, hquench⟩ := icmp_error_facts iR iM eR eM c c' m v6 q eff h
   have hard : eff = .Abort → e.hard = true := by
     intro ha
-    obtain ⟨h6, hk, hcd⟩ := habort ha
-    have k3 : e.type = 3 := by rw [ht, hk]; rfl
-    have v : e.ipv6 = false := by rw [hv, h6]
-    have c23 : e.code = 2 ∨ e.code = 3 := by
-      rcases hcd with x | x
-      · left; rw [hc, x]; rfl
-      · right; rw [hc, x]; rfl
-    unfold TcpProtoSpec.IcmpError.hard
-    rw [v, k3]
-    rcases c23 with x | x <;> rw [x] <;> rfl
+    rcases habort ha with ⟨h6, hk, hcd⟩ | ⟨h6, hk, hcd⟩
+    · have k3 : e.type = 3 := by rw [ht, hk]; rfl
+      have v : e.ipv6 = false := by rw [hv, h6]
+      have c23 : e.code = 2 ∨ e.code = 3 := by
+        rcases hcd with x | x
+        · left; rw [hc, x]; rfl
+        · right; rw [hc, x]; rfl
+      unfold TcpProtoSpec.IcmpError.hard
+      rw [v, k3]
+      rcases c23 with x | x <;> rw [x] <;> rfl
+    · have k1 : e.type = 1 := by rw [ht, hk]; rfl
+      have v : e.ipv6 = true := by rw [hv, h6]
+      have c14 : e.code = 1 ∨ e.code = 4 := by
+        rcases hcd with x | x
+        · left; rw [hc, x]; rfl
+        · right; rw [hc, x]; rfl
+      unfold TcpProtoSpec.IcmpError.hard
+      rw [v, k1]
+      rcases c14 with x | x <;> rw [x] <;> rfl
   refine ⟨?_, hard, ?_⟩
   · intro hq
     unfold TcpProtoSpec.IcmpError.sourceQuench at hq
@@ -158,16 +178,25 @@ theorem icmp_rfc {Message : Type} (c c' : conn.Conn B E)
     | Kept => rfl
     | Abort =>
       exfalso
-      obtain ⟨h6, hk, hcd⟩ := habort rfl
-      have k3 : e.type = 3 := by rw [ht, hk]; rfl
-      have v : e.ipv6 = false := by rw [hv, h6]
-      have c23 : e.code = 2 ∨ e.code = 3 := by
-        rcases hcd with x | x
-        · left; rw [hc, x]; rfl
-        · right; rw [hc, x]; rfl
-      unfold TcpProtoSpec.IcmpError.soft at hs
-      rw [v, k3] at hs
-      rcases c23 with x | x <;> rw [x] at hs <;> simp at hs
+      rcases habort rfl with ⟨h6, hk, hcd⟩ | ⟨h6, hk, hcd⟩
+      · have k3 : e.type = 3 := by rw [ht, hk]; rfl
+        have v : e.ipv6 = false := by rw [hv, h6]
+        have c23 : e.code = 2 ∨ e.code = 3 := by
+          rcases hcd with x | x
+          · left; rw [hc, x]; rfl
+          · right; rw [hc, x]; rfl
+        unfold TcpProtoSpec.IcmpError.soft at hs
+        rw [v, k3] at hs
+        rcases c23 with x | x <;> rw [x] at hs <;> simp at hs
+      · have k1 : e.type = 1 := by rw [ht, hk]; rfl
+        have v : e.ipv6 = true := by rw [hv, h6]
+        have c14 : e.code = 1 ∨ e.code = 4 := by
+          rcases hcd with x | x
+          · left; rw [hc, x]; rfl
+          · right; rw [hc, x]; rfl
+        unfold TcpProtoSpec.IcmpError.soft at hs
+        rw [v, k1] at hs
+        rcases c14 with x | x <;> rw [x] at hs <;> simp at hs
 
 end conn
 

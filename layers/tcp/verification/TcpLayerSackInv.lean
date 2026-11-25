@@ -1005,20 +1005,20 @@ private theorem ingest_sack_loop_inv {B E : Type}
     (limit : Usize) (fuel : Nat) (c c' : conn.Conn B E) (i : Usize)
     (hfuel : limit.val - i.val ≤ fuel)
     (hinv : SackBoardInv lw c)
-    (h : arrive.Conn.ingest_sack_loop eR eM c a limit i = ok c') :
+    (h : arrive.Conn.ingest_sack_blocks_loop eR eM c a limit i = ok c') :
     SackBoardInv lw c' ∧
     c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state ∧
     (lw.view c'.sacked.rows).length = (lw.view c.sacked.rows).length := by
   induction fuel generalizing c i with
   | zero =>
-    unfold arrive.Conn.ingest_sack_loop at h
+    unfold arrive.Conn.ingest_sack_blocks_loop at h
     have hge : ¬ (i < limit) := fun hlt => by
       have : i.val < limit.val := hlt; omega
     simp only [hge, ↓reduceIte] at h
     obtain rfl := ok_inj h
     exact ⟨hinv, rfl, rfl, rfl, rfl⟩
   | succ fuel ih =>
-    unfold arrive.Conn.ingest_sack_loop at h
+    unfold arrive.Conn.ingest_sack_blocks_loop at h
     split at h
     · rename_i hlt
       have hltv : i.val < limit.val := hlt
@@ -1066,6 +1066,7 @@ private theorem refresh_cold_mask_preserves {B E : Type}
     cases hx : c.state <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
   subst hs_eq
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -1077,7 +1078,7 @@ private theorem refresh_cold_mask_preserves {B E : Type}
   obtain rfl := ok_inj h
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- `arrive.Conn.ingest_sack` preserves `SackBoardInv` (`RunsInv lw c.sacked
+/-- `arrive.Conn.ingest_sack_blocks` preserves `SackBoardInv` (`RunsInv lw c.sacked
 c.send.una.val c.send.max.val`) and leaves `send`, `recv`, `state`, and the
 scoreboard backing capacity unchanged. -/
 theorem ingest_sack_inv {B E : Type}
@@ -1085,18 +1086,19 @@ theorem ingest_sack_inv {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM)
-    (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (c c' : conn.Conn B E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hinv : SackBoardInv lw c)
-    (h : arrive.Conn.ingest_sack iR iM eR eM c decoded = ok c') :
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len = ok c') :
     SackBoardInv lw c' ∧
     c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state ∧
     (lw.view c'.sacked.rows).length = (lw.view c.sacked.rows).length := by
-  unfold arrive.Conn.ingest_sack at h
+  unfold arrive.Conn.ingest_sack_blocks at h
   obtain ⟨cnt, -, h⟩ := bind_ok_inv h
   obtain ⟨limit, -, h⟩ := bind_ok_inv h
   obtain ⟨c1, hloop, h⟩ := bind_ok_inv h
   obtain ⟨hinv1, hs1, hr1, hst1, hcap1⟩ :=
-    ingest_sack_loop_inv lw decoded.options.sack limit limit.val c c1 0#usize (by simp) hinv hloop
+    ingest_sack_loop_inv lw sack limit limit.val c c1 0#usize (by simp) hinv hloop
   obtain ⟨hsack2, hs2, hr2, hst2⟩ := refresh_cold_mask_preserves iR iM eR eM c1 c' h
   refine ⟨?_, hs2.trans hs1, hr2.trans hr1, hst2.trans hst1, by rw [hsack2]; exact hcap1⟩
   unfold SackBoardInv at hinv1 ⊢
