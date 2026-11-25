@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvRstRfc
 import TcpLayerTopTimersSendRfc
 import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopHandshakePreEstRxTrace
 
 /-! # What a reset changes in the protocol log, read by each observer
 
@@ -100,6 +101,7 @@ theorem phase_snoc_quiet : phase a (p ++ [.sent x]) = phase a p := by
 theorem passiveOpen_snoc_quiet : passiveOpen (p ++ [.sent x]) = passiveOpen p := by
   unfold passiveOpen; rw [ourSyns_snoc_quiet p x hq]
 
+omit hq in
 theorem receiveState_snoc_quiet
     (hheld : ∀ q, receiveState a p = some q → ∀ y ∈ q.queued, x.loc.held y = true ∨ q.fin = some y) :
     receiveState a (p ++ [.sent x]) = receiveState a p := by
@@ -116,6 +118,7 @@ theorem receiveState_snoc_quiet
       · simp [h]
     rw [hfilt]
 
+omit hq in
 theorem peerFinSeq_snoc_quiet (hrs : receiveState a (p ++ [.sent x]) = receiveState a p) :
     peerFinSeq a (p ++ [.sent x]) = peerFinSeq a p := by
   unfold peerFinSeq; rw [hrs]
@@ -228,21 +231,25 @@ theorem keepAlive_observers_snoc_quiet :
 theorem ackedStreamOffset_snoc_quiet : ackedStreamOffset a (p ++ [.sent x]) = ackedStreamOffset a p := by
   unfold ackedStreamOffset
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [sndStep, hq.rst, lt32_self_false]
+  simp [sndStep, hq.rst, TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]
 
+omit hq in
 theorem rcvdData_snoc_quiet : rcvdData a (p ++ [.sent x]) = rcvdData a p := by
   unfold rcvdData
   rw [withPrefix_snoc, List.map_append, List.sum_append]
   simp
 
+omit hq in
 theorem rcvUpOffset_snoc_quiet : rcvUpOffset a (p ++ [.sent x]) = rcvUpOffset a p := by
   unfold rcvUpOffset
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
+omit hq in
 theorem acceptedBytes_snoc_quiet : acceptedBytes a (p ++ [.sent x]) = acceptedBytes a p := by
   unfold acceptedBytes
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
+omit hq in
 theorem recvOctets_snoc_quiet (hrs : receiveState a (p ++ [.sent x]) = receiveState a p) :
     recvOctets a (p ++ [.sent x]) = recvOctets a p := by
   unfold recvOctets
@@ -287,11 +294,8 @@ theorem probesAnswered_snoc_quiet (a : Agreed) (p : List Event) (x : Tx) (hq : Q
   have hpw : peerAckWindow a (p ++ [.sent x]) = peerAckWindow a p := by
     unfold peerAckWindow; rw [sndState_snoc_quiet a p x hq]
   rw [hpw, withPrefix_snoc, List.filter_append]
-  have hnp : ([(p, Event.sent x)].filter fun pe => match pe.2 with
-      | .sent y => isProbe a pe.1 y.seg
-      | _ => false) = [] := by
-    simp [isProbe_quiet a x hq]
-  rw [hnp, List.append_nil]
+  simp only [List.filter_cons, List.filter_nil, isProbe_quiet a x hq, Bool.false_eq_true,
+    ↓reduceIte, List.append_nil]
   congr 1
   cases hl : ((withPrefix p).filter fun pe => match pe.2 with
       | .sent y => isProbe a pe.1 y.seg
