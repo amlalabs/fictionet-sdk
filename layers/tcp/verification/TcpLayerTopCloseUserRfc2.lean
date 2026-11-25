@@ -96,6 +96,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (pre : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
+    (ts : Option (UInt32 × UInt32) := none)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (pre ++ [.user t .abort]) reopened)
     (hno : NoPendingEndpointObligations cfg a (pre ++ [.user t .abort]) reopened)
     (hne : ended (proj (pre ++ [.user t .abort])) = false)
@@ -112,9 +113,12 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
         | _ => none),
       pe = (srcPort, dstPort))
     (hlocal : (∀ y n, Entry.sent y n ∈ pre ++ [.user t .abort] → n.localAddress = net.localAddress) ∧
-              (∀ y n, Entry.received y n ∈ pre ++ [.user t .abort] → n.localAddress = net.localAddress)) :
+              (∀ y n, Entry.received y n ∈ pre ++ [.user t .abort] → n.localAddress = net.localAddress))
+    (hts_val : ∀ tv te, ts = some (tv, te) → tv = (cfgOf secret).tsValue net srcPort dstPort t)
+    (hts_clk : ts.isSome = true → TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj (pre ++ [.user t .abort]))) mslMs)
+    (hpl_ts : ts.isSome = true → 32 ≤ pathLimit (cfgOf secret) (proj (pre ++ [.user t .abort]))) :
     let tr := pre ++ [.user t .abort]
-    let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t
+    let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
     let more := abortRstMore net cfg tr
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened := by
@@ -124,17 +128,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
   have hlast_at : tr[pre.length]? = some (.user t .abort) := by simp [tr]
   have hre_eq : ∀ j, j < pre.length → reactionEnd tr' j = reactionEnd tr j := fun j hj =>
     reactionEnd_snoc_of_last_nonReaction pre (.user t .abort) (.sent tx more) rfl hj
-  have htxf :
-      tx.seg.header.srcPort = srcPort ∧
-      tx.seg.header.dstPort = dstPort ∧
-      tx.seg.header.seq = (sndState a (proj tr)).nxt ∧
-      tx.seg.header.ack = 0 ∧
-      tx.seg.header.flags = Flags.ofNat 4 ∧
-      tx.seg.header.window = 0 ∧
-      tx.seg.header.urgent = 0 ∧
-      tx.seg.options = [] ∧
-      tx.seg.data = [] :=
-    abortRstTx_fields net srcPort dstPort (sndState a (proj tr)).nxt t
+  have htxf := abortRstTx_fields net srcPort dstPort (sndState a (proj tr)).nxt t ts
   have hrst : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
   have hsyn : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   have hack : tx.seg.header.flags.ack = false := by rw [htxf.2.2.2.2.1]; decide
@@ -185,7 +179,8 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
   have hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr') := by
     rw [proj_snoc_sent]
     exact validTraceUntimed_snoc_abort_rst cfgOf secret net tolPpm a (proj tr)
-      srcPort dstPort t hValid hproto_time_le hne hnrst hnpab habMay hnla hntw hports
+      srcPort dstPort t ts hValid hproto_time_le hne hnrst hnpab habMay hnla hntw hports
+      hts_val hts_clk hpl_ts
   have hrxs_eq : rxs (proj tr') = rxs (proj tr) := by
     rw [proj_snoc_sent]; simp [rxs, List.filterMap_append, Event.rx?]
   have htxs_eq : txs (proj tr') = txs (proj tr) ++ [tx] := by

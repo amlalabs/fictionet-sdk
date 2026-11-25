@@ -311,9 +311,10 @@ private theorem receiveState_finInv {Secret : Type}
                                   rcases hph with hph | hph
                                   · rw [hph] at hact
                                     simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hact
-                                    unfold Segment.isInitialSyn at hact
+                                    rw [hrm_proc] at hact
                                     unfold Segment.isSyn
-                                    exact (Bool.and_eq_true _ _ |>.mp hact.1).1
+                                    cases ha : rm.seg.header.flags.ack <;> cases hr : rm.seg.header.flags.rst <;>
+                                      cases hs : rm.seg.header.flags.syn <;> simp [ha, hr, hs] at hact ⊢
                                   · rw [hph] at hact
                                     by_cases hc1 : ((Phase.synSent != Phase.start && rm.seg.header.flags.rst &&
                                         !rstEchoAccepted (cfgOf secret) a (p.take m) rm) = true)

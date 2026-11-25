@@ -539,6 +539,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   no_owed_rst := h.no_owed_rst
   no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
+  sent_le_now := h.sent_le_now
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
@@ -557,6 +558,8 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   unsent_syn_no_syns := h.unsent_syn_no_syns
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   agreed_scaling_sync := h.agreed_scaling_sync
@@ -573,6 +576,10 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
@@ -608,6 +615,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   no_owed_rst := h.no_owed_rst
   no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
+  sent_le_now := h.sent_le_now
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
@@ -625,6 +633,8 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   unsent_syn_no_syns := h.unsent_syn_no_syns
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   agreed_scaling_sync := h.agreed_scaling_sync
@@ -641,6 +651,10 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
@@ -1028,7 +1042,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
             have hta_eq : ta = y.t := by simpa [Ev.time, Entry.time] using hta.symm
             rw [hta_eq, hy_eq, hyt, ← hx_eq]
             exact ih m (by omega) p hpm (.entry (.received x m0)) (List.mem_of_getLast? hplast) x.t rfl
-          | resumed =>
+          | resumed _ =>
             simp only [hst] at hcm
             obtain ⟨bf0, hbf_eq, hcar_eq, -⟩ := hcm
             rw [hcar_eq] at hcar
