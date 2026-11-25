@@ -54,6 +54,37 @@ for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
 window, timestamps, delayed ACKs, the congestion controller. lwIP has no
 user timeout.
 
+## FreeRTOS-Plus-TCP (feature `freertos`, off by default)
+
+With `--features freertos`, FreeRTOS-Plus-TCP 4.4.2 runs as another stack on
+the FreeRTOS kernel 11.1.0 (the kernel it pins), built by `build.rs` from the
+release directories `FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name (the
+`V4.4.2` tag of https://github.com/FreeRTOS/FreeRTOS-Plus-TCP and the
+`V11.1.0` tag of https://github.com/FreeRTOS/FreeRTOS-Kernel). The port in
+`freertos/` runs the kernel's tasks (the IP task, an application task that
+makes the socket calls, the idle task) as coroutines in one thread, with the
+tick moved by the harness; the shim behind `src/freertos.rs` is the network
+interface and the socket calls. It adds the columns `freertos>ours`,
+`freertos>smol` (and `freertos>lwip` with the `lwip` feature too) with
+FreeRTOS under test, and `ours>freertos`, `smol>freertos` with FreeRTOS as the
+peer; the probes, the settings sweep and the in-process net cases run on it.
+
+```
+FREERTOS_TCP_SRC=/path/to/FreeRTOS-Plus-TCP-4.4.2 \
+FREERTOS_KERNEL_SRC=/path/to/FreeRTOS-Kernel-11.1.0 \
+  cargo run --release -p fictionet-difftest --features freertos \
+  --bin difftest -- --sim-only
+```
+
+The kernel and the stack keep their state in globals, so they are built into
+a shared library that each host loads afresh: one FreeRTOS host exists at a
+time, and no run has FreeRTOS on both ends. FreeRTOS-Plus-TCP fixes at build
+time, for every socket, what the harness sets per socket elsewhere
+(`freertos/FreeRTOSIPConfig.h`): Nagle, timestamps, delayed ACKs, the
+congestion controller, keep-alive (off) and the hop limit. It has no user
+timeout and no ABORT (closing a socket frees it without a RST). Its DHCP and
+DNS clients are not built.
+
 ## The parts (`--part`)
 
 - `tcp`: TCP scenarios, each a pair of applications (sink, source, duplex,
