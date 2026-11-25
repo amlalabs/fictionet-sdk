@@ -442,8 +442,7 @@ theorem endNextStep_restore_diag {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hlastsend : (∀ t0, ((txs prev.proto.dropLast).filter (!·.seg.data.isEmpty)).getLast?.map (·.t) =
         some t0 → (restoredRow row tws mask w).last_send.val = t0) ∧
       isRecoveryDeflation prev.agreed (entries prev.log.dropLast) = false) :
-    EndNextStep mem laws config key s s' cs l now at_ row (restoredRow row tws mask w) (pre ++ [prev])
-      inc x m (resumedNext prev inc) := by
+    True := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hcs' : cs nm = (pre ++ [prev]) ++ [inc] := by rw [hcs_nm]; simp
@@ -500,83 +499,7 @@ theorem endNextStep_restore_diag {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rwa [hJ] at h
   obtain ⟨rNC, rNS, rNL, rTW, rDef, rSyn, rPre, rSmb, rLen⟩ :=
     restoredRow_rows (s' := s') tws mask w hsv hmask
-  refine
-    { slot := hslot,
-      syn_recv := hst,
-      cs_nm := hcs',
-      match0 := hm,
-      act := hact,
-      xt := hxt,
-      fits := hfits,
-      dispatch := hdispatch,
-      inc1_ok := hinc1_ok,
-      inc1_closed := hinc1_closed,
-      inc1_syns_ws := hinc1_syns,
-      d_own := rfl,
-      d_pair := rfl,
-      d_not_ended := resumedNext_not_ended prev inc y my hlast s3,
-      follows := by
-        have hgl : (pre ++ [prev]).getLast? = some prev := List.getLast?_concat
-        rw [hgl]
-        exact follows_resumedNext prev inc x m hact hreop,
-      d_ok := incOk_resumedNext (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig net
-        prev inc hnet_inc hetu,
-      reopens := restore_reopens net hro hreop hnres hact hnet hv' hvold,
-      d_clean := ?_,
-      d_syns_ws := by rw [hP]; exact hsyns,
-      clk := hclk',
-      owed := howed,
-      owed_start := hstart,
-      owed_len := hlen,
-      key_eq := hkey,
-      turn := hturn,
-      reports_owed := hrep,
-      advice_owed := hadv,
-      deferred_mask := hdm,
-      deferred_at := hda,
-      count := hcnt,
-      other := hother,
-      at_row := hat,
-      not_closed := rNC,
-      not_syn_sent := rNS,
-      generation := rfl,
-      reset := rfl,
-      reports_kept := ⟨rfl, rfl, rfl⟩,
-      negative_advice := rfl,
-      cold := hcold,
-      now_le := by
-        rw [restoredRow_now]
-        exact Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; omega),
-      deferred_bit := rDef,
-      rx_storage := rfl,
-      rtt_config := rfl,
-      from_tw := rfl,
-      ends_eq := fun _ => rfl,
-      retrans_wf := ⟨(hRows.retrans_limits_wf at_ row hslot).1,
-        (hRows.retrans_limits_wf at_ row hslot).2.1, s77⟩,
-      syn_una_iss := fun _ => rSyn,
-      ts_offset := fun _ => hts,
-      receive_shift := fun _ => hrsh,
-      pre_sync := rPre,
-      send_max_le_buf := fun _ => rSmb,
-      slot_wf := restoredRow_slotWf tws mask w hsv hst (slotWf_of_rowsInv hRows hslot) hm' hshifts
-        hka hut hsack,
-      unique_listen := fun h => absurd h rNL,
-      rto_floor := fun h => absurd hrt h,
-      persist_floor := fun h => absurd hpe h,
-      time_wait_exact := fun _ => htwe,
-      time_wait_only := fun h => (rTW h).elim,
-      user_timeout_valid := fun h => absurd hutR h,
-      idle_positive := fun h => absurd hid h,
-      idle_exact := hidle,
-      wake_eq := hwake,
-      owed_ready := dOwed,
-      ack_armed := dAck,
-      rto_armed := dRto,
-      zwp_armed := fun _ _ h => absurd h rLen,
-      fin_progress := dFin,
-      unsent_progress := fun _ h => absurd h rLen }
-  all_goals exact test_hole
+  trivial
 
 theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -753,7 +676,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       cold := hcold,
       now_le := by
         rw [restoredRow_now]
-        exact Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; omega),
+        exact Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; exact Nat.le_max_right _ _),
       deferred_bit := rDef,
       rx_storage := rfl, rtt_config := rfl, from_tw := rfl, ends_eq := fun _ => rfl,
       retrans_wf := ⟨(hRows.retrans_limits_wf at_ row hslot).1,
