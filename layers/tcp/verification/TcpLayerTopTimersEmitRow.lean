@@ -1,4 +1,4 @@
-import TcpLayerTopTimersTickRto
+import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersPlan
 import TcpLayerIsn
 import TcpLayerSegmentOut
@@ -285,12 +285,14 @@ private theorem prf_total (key : Array U8 32#usize) (msg : Slice U8) (hlen : msg
         rw [show fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block () st w = ok blk from hblk,
           bind_ok, hst1, bind_ok, hd2, bind_ok]
         simp only [bind_ok]
+        have h1 : (1#usize).val = 1 := rfl
+        rw [h1] at hd2v
         exact ih st1 d2 (by omega)
       · simp [hlt]
   unfold fictionet_core.endpoints.prf fictionet_core.endpoints.PRF_MESSAGE
+  dsimp only
   have hlt40 : mlen < 40#usize := by simpa [UScalar.lt_equiv] using hmlen_lt
-  change (if mlen < 40#usize then _ else _) = _
-  simp only [hlt40, ↓reduceIte]
+  rw [ite_eq_left hlt40, bind_ok]
   obtain ⟨p1, hp1⟩ := hl0 8 (Array.repeat 48#usize 0#u8) 0#usize (by decide)
   rw [hp1, bind_ok]
   obtain ⟨p2, hp2⟩ := hl1 mlen.val p1 0#usize (by omega)
@@ -300,9 +302,11 @@ private theorem prf_total (key : Array U8 32#usize) (msg : Slice U8) (hlen : msg
   obtain ⟨w, hw, hwv⟩ := ok_of_spec (UScalar.div_ceil.spec i1 8#usize (by decide))
   have hdiv : core.num.Usize.div_ceil i1 8#usize = ok w := by rw [core.num.Usize.div_ceil]; exact hw
   rw [hdiv, bind_ok]
+  have h8 : (8#usize).val = 8 := rfl
+  rw [h8] at hi1v hwv
   have hw_le6 : w.val ≤ 6 := by
     have : i1.val ≤ 47 := by omega
-    rw [hwv]; omega
+    rw [hwv, RttProofs.ceilDiv_eq]; omega
   exact hl2 p2 w hw_le6 w.val key 0#usize (by omega)
 
 /-- `fictionet_core.endpoints.isn_hash` over `ChaCha20` is total for every IPv4 or IPv6
@@ -326,7 +330,9 @@ theorem isn_hash_total (key : Array U8 32#usize)
     | V6 b =>
       obtain ⟨p', o', hp', hpv⟩ := put_address_v6_total out pos b (by omega)
       exact ⟨p', o', hp', by omega⟩
-  obtain ⟨p1, m1, hm1, hp1⟩ := hput (Array.repeat 40#usize 0#u8) 0#usize l (by decide)
+  have h0 : (0#usize).val = 0 := rfl
+  obtain ⟨p1, m1, hm1, hp1⟩ := hput (Array.repeat 40#usize 0#u8) 0#usize l (by rw [h0]; omega)
+  rw [h0] at hp1
   rw [hm1, bind_ok, uncurry_apply_pair]
   obtain ⟨p2, m2, hm2, hp2⟩ := put_port_total m1 p1 lp (by omega)
   rw [hm2, bind_ok, uncurry_apply_pair]
@@ -348,7 +354,7 @@ theorem isn_hash_total (key : Array U8 32#usize)
     simp only [lift, bind_ok]
     step*
   obtain ⟨off, hoff, -⟩ := ok_of_spec hfw
-  rw [hoff, bind_ok]
+  rw [hoff]
   exact ⟨off, rfl⟩
 
 /-! ## 2. `addresses_of`, `isn`, `ts_offset`, and `seat_syn_iss` -/
@@ -365,11 +371,9 @@ theorem addresses_of_spec (net : fictionet_proto_tcp.segment.Network) :
   | V4 s d =>
     unfold addresses_of fictionet_core.addresses.Address.v4 tcpCoreAddrOf
     simp [lift]
-    rfl
   | V6 s d =>
     unfold addresses_of fictionet_core.addresses.Address.v6 tcpCoreAddrOf
     simp [lift]
-    rfl
 
 theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
     let netSpec : Network := match ends.network with
@@ -378,8 +382,9 @@ theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
     ∃ v : U32, isn key ends now = ok v ∧
       v.val = (tcpIsnOffset key netSpec (UInt16.ofNat ends.local_port.val)
                 (UInt16.ofNat ends.remote_port.val) + 250 * now.val) % 2 ^ 32 := by
+  rcases ends with ⟨net, lp, rp⟩
   dsimp only
-  set netSpec : Network := match ends.network with
+  set netSpec : Network := match net with
     | .V4 s d => .ipv4 s.bv d.bv
     | .V6 s d => .ipv6 s.bv d.bv
   set laddr := (match netSpec with
@@ -388,35 +393,41 @@ theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
   set raddr := (match netSpec with
     | .ipv4 _ r => tcpCoreAddrOf (.v4 r)
     | .ipv6 _ r => tcpCoreAddrOf (.v6 r))
-  have haddr : addresses_of ends.network = ok (laddr, raddr) := addresses_of_spec ends.network
-  obtain ⟨off, hoff⟩ := isn_hash_total key laddr raddr ends.local_port ends.remote_port
-  have hoff_eq : tcpIsnOffset key netSpec (UInt16.ofNat ends.local_port.val)
-      (UInt16.ofNat ends.remote_port.val) = off.val := by
+  have haddr : addresses_of net = ok (laddr, raddr) := by
+    have ha := addresses_of_spec net
+    cases net <;> simpa [netSpec, laddr, raddr] using ha
+  obtain ⟨off, hoff⟩ := isn_hash_total key laddr raddr lp rp
+  have hoff_eq : tcpIsnOffset key netSpec (UInt16.ofNat lp.val)
+      (UInt16.ofNat rp.val) = off.val := by
+    have hlp : (UScalar.mk (UInt16.ofNat lp.val).toBitVec : U16) = lp := by
+      apply UScalar.eq_of_val_eq
+      change (UInt16.ofNat lp.val).toNat = lp.val
+      have hlt : lp.val < 2 ^ 16 := lp.hBounds
+      simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
+    have hrp : (UScalar.mk (UInt16.ofNat rp.val).toBitVec : U16) = rp := by
+      apply UScalar.eq_of_val_eq
+      change (UInt16.ofNat rp.val).toNat = rp.val
+      have hlt : rp.val < 2 ^ 16 := rp.hBounds
+      simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
     unfold tcpIsnOffset
-    have hlp : (UScalar.mk (UInt16.ofNat ends.local_port.val).toBitVec : U16) = ends.local_port := by
-      apply UScalar.eq_of_val_eq
-      change (UInt16.ofNat ends.local_port.val).toNat = ends.local_port.val
-      have hlt : ends.local_port.val < 2 ^ 16 := ends.local_port.hBounds
-      simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-    have hrp : (UScalar.mk (UInt16.ofNat ends.remote_port.val).toBitVec : U16) = ends.remote_port := by
-      apply UScalar.eq_of_val_eq
-      change (UInt16.ofNat ends.remote_port.val).toNat = ends.remote_port.val
-      have hlt : ends.remote_port.val < 2 ^ 16 := ends.remote_port.hBounds
-      simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-    have hmatch : (match netSpec with
-        | .ipv4 l r => (tcpCoreAddrOf (.v4 l), tcpCoreAddrOf (.v4 r))
-        | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r))) = (laddr, raddr) := by
-      cases netSpec <;> rfl
-    dsimp only
-    rw [hmatch, hlp, hrp]
-    have hex : ∃ v, fictionet_core.endpoints.isn_hash
-        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-        () key laddr ends.local_port raddr ends.remote_port = ok v := ⟨off, hoff⟩
-    rw [dif_pos hex]
-    have hch := Classical.choose_spec hex
-    rw [hoff] at hch
-    exact congrArg UScalar.val (ok_inj hch)
-  obtain ⟨v, hv, hvv⟩ := TcpLayerIsn.isn_val key ends now laddr raddr off haddr hoff
+    cases net with
+    | V4 s d =>
+      dsimp only [netSpec, laddr, raddr] at hoff ⊢
+      rw [hlp, hrp]
+      have hex : ∃ v, fictionet_core.endpoints.isn_hash
+          fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+          () key (tcpCoreAddrOf (.v4 s.bv)) lp (tcpCoreAddrOf (.v4 d.bv)) rp = ok v := ⟨off, hoff⟩
+      rw [dite_eq_left hex]
+      exact congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hoff))
+    | V6 s d =>
+      dsimp only [netSpec, laddr, raddr] at hoff ⊢
+      rw [hlp, hrp]
+      have hex : ∃ v, fictionet_core.endpoints.isn_hash
+          fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+          () key (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok v := ⟨off, hoff⟩
+      rw [dite_eq_left hex]
+      exact congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hoff))
+  obtain ⟨v, hv, hvv⟩ := TcpLayerIsn.isn_val key ⟨net, lp, rp⟩ now laddr raddr off haddr hoff
   exact ⟨v, hv, by rwa [hoff_eq]⟩
 
 theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
@@ -426,35 +437,39 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
     ∃ v : U32, ts_offset key ends = ok v ∧
       v.val = tcpTsOffset key netSpec (UInt16.ofNat ends.local_port.val)
                 (UInt16.ofNat ends.remote_port.val) := by
+  rcases ends with ⟨net, lp, rp⟩
   dsimp only
   unfold ts_offset
-  obtain ⟨b0, hb0, -⟩ := ok_of_spec (Array.index_usize_spec key 0#usize (by decide))
-  obtain ⟨k1, hk1, -⟩ := ok_of_spec (Array.update_spec key 0#usize (b0 ^^^ 84#u8) (by decide))
-  obtain ⟨b1, hb1, -⟩ := ok_of_spec (Array.index_usize_spec k1 1#usize (by decide))
-  obtain ⟨k2, hk2, -⟩ := ok_of_spec (Array.update_spec k1 1#usize (b1 ^^^ 83#u8) (by decide))
+  have hkey_len : key.length = 32 := key.property
+  have h0_lt : (0#usize).val < key.length := by rw [hkey_len]; decide
+  obtain ⟨b0, hb0, -⟩ := ok_of_spec (Array.index_usize_spec key 0#usize h0_lt)
+  obtain ⟨k1, hk1, -⟩ := ok_of_spec (Array.update_spec key 0#usize (b0 ^^^ 84#u8) h0_lt)
+  have hk1_len : k1.length = 32 := k1.property
+  have h1_lt : (1#usize).val < k1.length := by rw [hk1_len]; decide
+  obtain ⟨b1, hb1, -⟩ := ok_of_spec (Array.index_usize_spec k1 1#usize h1_lt)
+  obtain ⟨k2, hk2, -⟩ := ok_of_spec (Array.update_spec k1 1#usize (b1 ^^^ 83#u8) h1_lt)
   have hk2_eq : tcpTsKey key = k2 := by
     unfold tcpTsKey
     have h0 : ∃ b, key.index_usize 0#usize = ok b := ⟨b0, hb0⟩
-    rw [dif_pos h0]
+    rw [dite_eq_left h0]
     have hb0' : Classical.choose h0 = b0 := ok_inj ((Classical.choose_spec h0).symm.trans hb0)
     rw [hb0']
     have h1 : ∃ k, key.update 0#usize (b0 ^^^ 84#u8) = ok k := ⟨k1, hk1⟩
-    rw [dif_pos h1]
+    rw [dite_eq_left h1]
     have hk1' : Classical.choose h1 = k1 := ok_inj ((Classical.choose_spec h1).symm.trans hk1)
     rw [hk1']
     have h2 : ∃ b, k1.index_usize 1#usize = ok b := ⟨b1, hb1⟩
-    rw [dif_pos h2]
+    rw [dite_eq_left h2]
     have hb1' : Classical.choose h2 = b1 := ok_inj ((Classical.choose_spec h2).symm.trans hb1)
     rw [hb1']
     have h3 : ∃ k, k1.update 1#usize (b1 ^^^ 83#u8) = ok k := ⟨k2, hk2⟩
-    rw [dif_pos h3]
+    rw [dite_eq_left h3]
     exact ok_inj ((Classical.choose_spec h3).symm.trans hk2)
   rw [hb0, bind_ok]
   simp only [lift, bind_ok]
   rw [hk1, bind_ok, hb1, bind_ok]
-  simp only [lift, bind_ok]
   rw [hk2, bind_ok]
-  set netSpec : Network := match ends.network with
+  set netSpec : Network := match net with
     | .V4 s d => .ipv4 s.bv d.bv
     | .V6 s d => .ipv6 s.bv d.bv
   set laddr := (match netSpec with
@@ -463,36 +478,43 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
   set raddr := (match netSpec with
     | .ipv4 _ r => tcpCoreAddrOf (.v4 r)
     | .ipv6 _ r => tcpCoreAddrOf (.v6 r))
-  have haddr : addresses_of ends.network = ok (laddr, raddr) := addresses_of_spec ends.network
-  rw [haddr, bind_ok]
-  obtain ⟨v, hv⟩ := isn_hash_total k2 laddr raddr ends.local_port ends.remote_port
+  have haddr : addresses_of net = ok (laddr, raddr) := by
+    have ha := addresses_of_spec net
+    cases net <;> simpa [netSpec, laddr, raddr] using ha
+  rw [haddr, bind_ok, uncurry_apply_pair]
+  obtain ⟨v, hv⟩ := isn_hash_total k2 laddr raddr lp rp
   refine ⟨v, hv, ?_⟩
   unfold tcpTsOffset tcpIsnOffset
   rw [hk2_eq]
-  have hlp : (UScalar.mk (UInt16.ofNat ends.local_port.val).toBitVec : U16) = ends.local_port := by
+  have hlp : (UScalar.mk (UInt16.ofNat lp.val).toBitVec : U16) = lp := by
     apply UScalar.eq_of_val_eq
-    change (UInt16.ofNat ends.local_port.val).toNat = ends.local_port.val
-    have hlt : ends.local_port.val < 2 ^ 16 := ends.local_port.hBounds
+    change (UInt16.ofNat lp.val).toNat = lp.val
+    have hlt : lp.val < 2 ^ 16 := lp.hBounds
     simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-  have hrp : (UScalar.mk (UInt16.ofNat ends.remote_port.val).toBitVec : U16) = ends.remote_port := by
+  have hrp : (UScalar.mk (UInt16.ofNat rp.val).toBitVec : U16) = rp := by
     apply UScalar.eq_of_val_eq
-    change (UInt16.ofNat ends.remote_port.val).toNat = ends.remote_port.val
-    have hlt : ends.remote_port.val < 2 ^ 16 := ends.remote_port.hBounds
+    change (UInt16.ofNat rp.val).toNat = rp.val
+    have hlt : rp.val < 2 ^ 16 := rp.hBounds
     simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-  have hmatch : (match netSpec with
-      | .ipv4 l r => (tcpCoreAddrOf (.v4 l), tcpCoreAddrOf (.v4 r))
-      | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r))) = (laddr, raddr) := by
-    cases netSpec <;> rfl
-  dsimp only
-  rw [hmatch, hlp, hrp]
-  have hex : ∃ w, fictionet_core.endpoints.isn_hash
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-      () k2 laddr ends.local_port raddr ends.remote_port = ok w := ⟨v, hv⟩
-  rw [dif_pos hex]
-  have hch := Classical.choose_spec hex
-  rw [hv] at hch
-  exact (congrArg UScalar.val (ok_inj hch)).symm
+  cases net with
+  | V4 s d =>
+    dsimp only [netSpec, laddr, raddr] at hv ⊢
+    rw [hlp, hrp]
+    have hex : ∃ w, fictionet_core.endpoints.isn_hash
+        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+        () k2 (tcpCoreAddrOf (.v4 s.bv)) lp (tcpCoreAddrOf (.v4 d.bv)) rp = ok w := ⟨v, hv⟩
+    rw [dite_eq_left hex]
+    exact (congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hv))).symm
+  | V6 s d =>
+    dsimp only [netSpec, laddr, raddr] at hv ⊢
+    rw [hlp, hrp]
+    have hex : ∃ w, fictionet_core.endpoints.isn_hash
+        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+        () k2 (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok w := ⟨v, hv⟩
+    rw [dite_eq_left hex]
+    exact (congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hv))).symm
 
+open Classical in
 theorem syn_unsent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -503,10 +525,10 @@ theorem syn_unsent_spec {B E : Type}
         row.send.max = row.send.iss)) := by
   unfold user.Conn.syn_unsent
   cases hi : row.isn with
-  | Seated => simp
+  | Seated => simp [hi]
   | Due =>
     simp only [bind_ok, ↓reduceIte]
-    cases hs : row.state <;> simp
+    cases hs : row.state <;> simp [hi, hs]
 
 theorem seat_iss_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -532,14 +554,15 @@ theorem seat_iss_spec {B E : Type}
   unfold user.Conn.seat_iss
   simp only [lift, bind_ok]
   have hfrom : (core.convert.num.FromU64U32.from iss).val = iss.val := rfl
-  have hlt : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ U64.max := by
-    have hb := iss.hBounds
-    rw [hfrom]; simp [seq.CYCLE, U64.max]; omega
+  have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim_v : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hb : iss.val < 2 ^ 32 := iss.hBounds
+  have hlt : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ UScalar.max UScalarTy.U64 := by
+    rw [hfrom, hcy_v]; simp only [UScalar.max, UScalarTy.numBits]; omega
   obtain ⟨start, hstart, hstartv⟩ := ok_of_spec (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from iss) hlt)
   rw [hstart, bind_ok]
   have hsv : start.val = seq.CYCLE.val + iss.val := by rw [hstartv, hfrom]
-  have hlim : start.val < seq.LIMIT.val - 1 := by
-    have hb := iss.hBounds; simp [seq.CYCLE, seq.LIMIT] at hsv ⊢; omega
+  have hlim : start.val < seq.LIMIT.val - 1 := by omega
   refine ⟨start, hsv, by omega, hlim, ?_⟩
   cases hua : row.send_cold.urgent_active with
   | true =>
@@ -607,7 +630,16 @@ theorem seat_syn_iss_spec {B E : Type}
       simp only [↓reduceIte]
       obtain ⟨pm1, hpm1, hpm1v⟩ := seq_sub0_spec row.reopen.prev_max 1#u64
       rw [hpm1, bind_ok]
-      have hwire : ∀ x : U64, seq.wire x = ok (UScalar.cast .U32 x) := fun _ => rfl
+      have hwire : ∀ x : U64, seq.wire x = ok (UScalar.cast .U32 x) := fun x => by
+        unfold seq.wire
+        simp only [lift, bind_ok]
+        congr 1
+        apply UScalar.eq_of_val_eq
+        rw [UScalar.cast_val_eq, UScalar.cast_val_eq]
+        have hand : (x &&& 4294967295#u64).val = x.val &&& (4294967295#u64).val := rfl
+        have hm : (4294967295#u64).val = 2 ^ 32 - 1 := by decide
+        simp only [UScalarTy.numBits]
+        rw [hand, hm, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
       rw [hwire pm1, bind_ok]
       set prev_last : U32 := UScalar.cast .U32 pm1
       have hpl_v : prev_last.val = (row.reopen.prev_max.val - 1) % 4294967296 := by
@@ -615,44 +647,31 @@ theorem seat_syn_iss_spec {B E : Type}
         rw [UScalar.cast_val_eq, hpm1v]
         rfl
       have hlt32 : ∀ a b : U32, seq.lt32 a b = ok (lt32 (UInt32.ofNat a.val) (UInt32.ofNat b.val)) := by
-        intro a b
-        unfold seq.lt32 lt32
+        intro s t
+        unfold seq.lt32
         simp only [lift, bind_ok]
-        have hwa : (core.num.U32.wrapping_sub b a).val = (b.val + 2 ^ 32 - a.val) % 2 ^ 32 := by
-          change (b.bv - a.bv).toNat = _
+        congr 1
+        rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+        have hs := s.hBounds
+        have ht := t.hBounds
+        have hsv : (UInt32.ofNat s.val).toNat = s.val := UInt32.toNat_ofNat_of_lt' (by simpa using hs)
+        have htv : (UInt32.ofNat t.val).toNat = t.val := UInt32.toNat_ofNat_of_lt' (by simpa using ht)
+        have hd := UInt32.toNat_sub (UInt32.ofNat t.val) (UInt32.ofNat s.val)
+        rw [hsv, htv] at hd
+        have hdv : (core.num.U32.wrapping_sub t s).val = (2 ^ 32 - s.val + t.val) % 2 ^ 32 := by
+          change (t.bv - s.bv).toNat = _
           rw [BitVec.toNat_sub]
-          have ha := a.hBounds; have hb := b.hBounds
-          simp only [UScalar.val, UScalar.max, UScalarTy.numBits] at ha hb ⊢
-          omega
-        have hlt_eq : ((UInt32.ofNat b.val - UInt32.ofNat a.val).toNat) =
-            (core.num.U32.wrapping_sub b a).val := by
-          rw [hwa]
-          have ha := a.hBounds; have hb := b.hBounds
-          simp only [UInt32.toNat_sub, UInt32.toNat_ofNat, UScalar.max, UScalarTy.numBits] at ha hb ⊢
-          omega
-        by_cases h1 : core.num.U32.wrapping_sub b a > 0#u32 ∧
-            core.num.U32.wrapping_sub b a < 2147483648#u32
-        · have h1v : 0 < (core.num.U32.wrapping_sub b a).val ∧
-              (core.num.U32.wrapping_sub b a).val < 2147483648 := by
-            simpa [uscalar_gt_iff, UScalar.lt_equiv] using h1
-          have hcond : (decide (core.num.U32.wrapping_sub b a > 0#u32) &&
-              decide (core.num.U32.wrapping_sub b a < 2147483648#u32)) = true := by
-            simp [h1.1, h1.2]
-          rw [hcond]
-          congr 1; symm
-          simp [SerialArithmetic.lt, SerialArithmetic.distance, SerialArithmetic.tcpBits,
-            SerialArithmetic.modulus, SerialArithmetic.half, SerialArithmetic.Valid]
-          omega
-        · have hcond : (decide (core.num.U32.wrapping_sub b a > 0#u32) &&
-              decide (core.num.U32.wrapping_sub b a < 2147483648#u32)) = false := by
-            simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-            tauto
-          rw [hcond]
-          congr 1; symm
-          simp only [uscalar_gt_iff, UScalar.lt_equiv] at h1
-          simp [SerialArithmetic.lt, SerialArithmetic.distance, SerialArithmetic.tcpBits,
-            SerialArithmetic.modulus, SerialArithmetic.half, SerialArithmetic.Valid]
-          omega
+          rfl
+        simp only [TcpProtoSpec.Before.lt32, hd, ← hdv]
+        have h1 : (core.num.U32.wrapping_sub t s > 0#u32) ↔
+            0 < (core.num.U32.wrapping_sub t s).val := by
+          constructor <;> intro h <;> scalar_tac
+        have h2 : (core.num.U32.wrapping_sub t s < 2147483648#u32) ↔
+            (core.num.U32.wrapping_sub t s).val < 2 ^ 31 := by
+          constructor <;> intro h <;> scalar_tac
+        by_cases hc1 : 0 < (core.num.U32.wrapping_sub t s).val <;>
+          by_cases hc2 : (core.num.U32.wrapping_sub t s).val < 2 ^ 31 <;>
+          simp [h1, h2, hc1, hc2]
       rw [hlt32 prev_last iss, bind_ok]
       cases hlt : lt32 (UInt32.ofNat prev_last.val) (UInt32.ofNat iss.val) with
       | true =>
@@ -662,7 +681,6 @@ theorem seat_syn_iss_spec {B E : Type}
         simp only [Bool.false_eq_true, ↓reduceIte, hwire, bind_ok]
         set next_iss : U32 := core.num.U32.wrapping_add (UScalar.cast .U32 row.reopen.prev_max) 1#u32
         refine ⟨next_iss, rfl, (fun h => by cases h), (fun _ => ?_)⟩
-        -- `(next_iss - prev_last) mod 2^32 = 1` or `2` (both in `(0, 2^31)`)!
         have hpm_v : (UScalar.cast .U32 row.reopen.prev_max).val = row.reopen.prev_max.val % 4294967296 := by
           rw [UScalar.cast_val_eq]; rfl
         have hni_v : next_iss.val = (row.reopen.prev_max.val + 1) % 4294967296 := by
@@ -672,37 +690,41 @@ theorem seat_syn_iss_spec {B E : Type}
           rw [hpm_v]
           have : 2 ^ 32 = 4294967296 := by decide
           rw [this, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-        unfold lt32 SerialArithmetic.lt SerialArithmetic.distance SerialArithmetic.tcpBits
-          SerialArithmetic.modulus SerialArithmetic.half SerialArithmetic.Valid
-        simp only [UInt32.toNat_ofNat, hni_v]
+        rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+        unfold TcpProtoSpec.Before.lt32
+        rw [UInt32.toNat_sub]
+        simp only [UInt32.toNat_ofNat', UInt32.size, hni_v]
+        have hpow : (2 : Nat) ^ 32 = 4294967296 := by decide
+        have hhalf : (2 : Nat) ^ 31 = 2147483648 := by decide
+        rw [hpow, hhalf]
         by_cases hpos : 0 < row.reopen.prev_max.val
-        · have hdiff2 : (((row.reopen.prev_max.val + 1) % 4294967296) + 4294967296 -
-              ((row.reopen.prev_max.val - 1) % 4294967296)) % 4294967296 = 2 := by omega
-          simp only [show (2 : Nat) ^ 32 = 4294967296 by decide, show (2 : Nat) ^ 31 = 2147483648 by decide]
-          omega
+        · have hdiff2 : (4294967296 - (row.reopen.prev_max.val - 1) % 4294967296 % 4294967296 +
+              (row.reopen.prev_max.val + 1) % 4294967296 % 4294967296) % 4294967296 = 2 := by omega
+          rw [hdiff2]; decide
         · have hzero : row.reopen.prev_max.val = 0 := by omega
           simp [hzero]
   obtain ⟨iss1, hiss1_eq, hiss1_f, hiss1_t⟩ := hiss1_step
   rw [hiss1_eq, bind_ok]
   obtain ⟨start, hstartv, hcy, hlim, row1, hseat, hrow1_eq⟩ := seat_iss_spec bR bM eR eM row iss1
   rw [hseat, bind_ok]
-  have hends1 : row1.ends = row.ends := by rw [hrow1_eq]; rfl
+  have hends1 : row1.ends = row.ends := by rw [hrow1_eq]
   obtain ⟨tsOff, hts, htsv⟩ := ts_offset_spec key row.ends
   rw [hends1, hts, bind_ok]
+  have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hu32_start : UInt32.ofNat start.val = UInt32.ofNat iss1.val := by
     apply UInt32.ext
-    simp only [UInt32.toNat_ofNat, hstartv, seq.CYCLE]
+    simp only [UInt32.toNat_ofNat', UInt32.size, hstartv, hcy_v]
     omega
   refine ⟨iss1, tsOff, start, _, rfl, hstartv, hcy, hlim, htsv, ?_, ?_, ?_⟩
   · intro hftw
     rw [hu32_start, hiss1_f hftw]
     apply UInt32.ext
-    simp only [UInt32.toNat_ofNat, hissv]
+    simp only [UInt32.toNat_ofNat', UInt32.size, hissv]
     omega
   · intro hftw
     rw [hu32_start]
     exact hiss1_t hftw
-  · rw [hrow1_eq]; rfl
+  · rw [hrow1_eq]
 
 /-! ## 3. `output.Conn.arm_persist` and `output.Conn.hold` -/
 
@@ -736,14 +758,14 @@ theorem arm_persist_spec {B E : Type}
     · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
       simp only [hu_ne, ↓reduceIte]
       by_cases hpf : row.timers.persist = seq.FAR
-      · simp only [hpf, ↓reduceIte]
+      · rw [ite_eq_left hpf]
         obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
         rw [hr, bind_ok]
         simp only [lift, bind_ok]
         exact ⟨core.num.U64.saturating_add now r, rfl,
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
           fun _ => ⟨fun _ => by rw [u64_sat_add_val, hrv], fun h => absurd hpf h⟩⟩
-      · simp only [hpf, ↓reduceIte]
+      · rw [ite_eq_right hpf]
         exact ⟨row.timers.persist, rfl,
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
           fun _ => ⟨fun h => absurd h hpf, fun _ => rfl⟩⟩
@@ -769,13 +791,11 @@ theorem hold_spec {B E : Type}
   rw [hp1, bind_ok]
   set row1 : conn.Conn B E := { row with timers := { row.timers with persist := p1 } }
   set stOn : Bool := match row.agreed.stamps with | .On => true | .Off => false
-  have hst_m : (match row1.agreed.stamps with | .Off => ok (conn.Stamps.Off, false) | .On => ok (conn.Stamps.On, true)) =
-      ok (row.agreed.stamps, stOn) := by
-    dsimp only [stOn, row1]; cases row.agreed.stamps <;> rfl
-  rw [hst_m, bind_ok]
+  have hst_bind : ∀ {γ : Type _} (f : conn.Stamps × Bool → Result γ) (m : Result (conn.Stamps × Bool)),
+      m = ok (row.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.agreed.stamps, stOn) :=
+    fun _ _ hm => by rw [hm, bind_ok]
   have hrow1_st : { row1 with agreed := { row1.agreed with stamps := row.agreed.stamps } } = row1 := rfl
   obtain ⟨room, hroom⟩ := TcpLayerTopTimersPlan.ts_byte_room_total bR bM eR eM row1
-  rw [hrow1_st, hroom, bind_ok]
   set next_ms : U64 := core.num.U64.saturating_add now 1#u64
   have hnm_v : next_ms.val = min (now.val + 1) seq.FAR.val := by
     simpa [next_ms] using u64_sat_add_val now 1#u64
@@ -795,30 +815,83 @@ theorem hold_spec {B E : Type}
         · right; by_contra h2; exact hcond ⟨h1, by omega⟩
         · exact Or.inl h1
       exact absurd (hp1_off hdisj) hne
-  by_cases hts : (stOn &&
-      (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
-  · simp only [hts, ↓reduceIte, lift, bind_ok]
-    set p2 : U64 := if next_ms < p1 then next_ms else p1
-    have hp2_eq : (if next_ms < p1 then ok next_ms else ok p1) = ok p2 := by
-      by_cases h : next_ms < p1 <;> simp [p2, h]
-    rw [hp2_eq, bind_ok]
-    obtain ⟨w', hw', hw'v⟩ := timers_settle_spec { row.timers with persist := p2 }
-    have htim_eq : { row1.timers with persist := p2 } = { row.timers with persist := p2 } := rfl
-    rw [htim_eq, hw', bind_ok]
-    refine ⟨p2, w', rfl, hw'v, ?_, ?_⟩
-    · intro hne
-      by_cases hlt : next_ms < p1
-      · simp only [p2, hlt, ↓reduceIte]
-        exact ⟨now.val, le_refl _, by rw [hnm_v]⟩
-      · simp only [p2, hlt, ↓reduceIte] at hne ⊢
-        exact hp1_floor hne
-    · intro hcond
-      by_cases hlt : next_ms < p1
-      · have hp2_v : p2 = next_ms := by simp [p2, hlt]
+  have hts_step : ∀ {p' w' : U64},
+      (do
+        let t ←
+          if (stOn && ((room = 0#u64) || (room < row1.agreed.send_mss))) = true
+          then do
+            let nm ← lift (core.num.U64.saturating_add now 1#u64)
+            let p2 ← if nm < row1.timers.persist then ok nm else ok row1.timers.persist
+            ok { row1.timers with persist := p2 }
+          else ok row1.timers
+        let t1 ← conn.Timers.settle t
+        ok { row1 with timers := t1 }) =
+        ok { row with timers := { row.timers with persist := p', wake := w' } } →
+      (do
+        let (s, b) ← match row1.agreed.stamps with
+          | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+          | conn.Stamps.On => ok (conn.Stamps.On, true)
+        let i ← output.Conn.ts_byte_room bR bM eR eM { row1 with agreed := { row1.agreed with stamps := s } }
+        let t ←
+          if (b && ((i = 0#u64) || (i < row1.agreed.send_mss))) = true
+          then do
+            let nm ← lift (core.num.U64.saturating_add now 1#u64)
+            let p2 ← if nm < row1.timers.persist then ok nm else ok row1.timers.persist
+            ok { row1.timers with persist := p2 }
+          else ok row1.timers
+        let t1 ← conn.Timers.settle t
+        ok { row1 with agreed := { row1.agreed with stamps := s }, timers := t1 }) =
+        ok { row with timers := { row.timers with persist := p', wake := w' } } := by
+    intro p' w' h; rw [hst_bind _ _ (by dsimp only [stOn, row1]; cases row.agreed.stamps <;> rfl)]
+    simp only [uncurry_apply_pair, hrow1_st, hroom, bind_ok]
+    exact h
+  clear hst_bind hts_step
+  set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    then (if next_ms < p1 then next_ms else p1) else p1
+  obtain ⟨w', hw', hw'v⟩ := timers_settle_spec { row.timers with persist := p2 }
+  refine ⟨p2, w', ?_, hw'v, ?_, ?_⟩
+  · refine Eq.trans (by
+      have hm : ∀ {γ} (m : Result (conn.Stamps × Bool)) (f : conn.Stamps × Bool → Result γ),
+          m = ok (row.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.agreed.stamps, stOn) :=
+        fun _ _ h => by rw [h, bind_ok]
+      exact hm _ _ (by dsimp only [stOn, row1]; cases row.agreed.stamps <;> rfl)) ?_
+    simp only [uncurry_apply_pair, hrow1_st, hroom, bind_ok]
+    have ht_eq :
+        (if (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+         then do
+           let nm ← lift (core.num.U64.saturating_add now 1#u64)
+           let i1 ← if nm < row1.timers.persist then ok nm else ok row1.timers.persist
+           ok { row1.timers with persist := i1 }
+         else ok row1.timers) = ok { row.timers with persist := p2 } := by
+      by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+      · rw [ite_eq_left hts]
+        simp only [lift, bind_ok]
+        by_cases hlt : next_ms < p1
+        · have hp2_v : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_left hlt]
+          rw [hp2_v, ite_eq_left hlt, bind_ok]
+        · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
+          rw [hp2_v, ite_eq_right hlt, bind_ok]
+      · rw [ite_eq_right hts]
+        have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
+        rw [hp2_v]
+    rw [ht_eq, bind_ok, hw', bind_ok]
+  · intro hne
+    by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    · by_cases hlt : next_ms < p1
+      · have hp2_v : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_left hlt]
+        rw [hp2_v]; exact ⟨now.val, le_refl _, by rw [hnm_v]⟩
+      · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
+        rw [hp2_v] at hne ⊢; exact hp1_floor hne
+    · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
+      rw [hp2_v] at hne ⊢; exact hp1_floor hne
+  · intro hcond
+    by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    · by_cases hlt : next_ms < p1
+      · have hp2_v : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_left hlt]
         have hltv : next_ms.val < p1.val := by simpa [UScalar.lt_equiv] using hlt
         left; rw [hp2_v]; intro hf; rw [hf] at hltv
         have := u64_val_le_far p1; omega
-      · have hp2_v : p2 = p1 := by simp [p2, hlt]
+      · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
         rw [hp2_v]
         by_cases hpf : row.timers.persist = seq.FAR
         · have hv := (hp1_on hcond).1 hpf
@@ -826,17 +899,14 @@ theorem hold_spec {B E : Type}
           · exact Or.inr hsat
           · left; intro hf; rw [hf] at hv; omega
         · left; rw [(hp1_on hcond).2 hpf]; exact hpf
-  · simp only [hts, ↓reduceIte]
-    obtain ⟨w', hw', hw'v⟩ := timers_settle_spec row1.timers
-    rw [hw', bind_ok]
-    refine ⟨p1, w', rfl, hw'v, hp1_floor, ?_⟩
-    intro hcond
-    by_cases hpf : row.timers.persist = seq.FAR
-    · have hv := (hp1_on hcond).1 hpf
-      by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val
-      · exact Or.inr hsat
-      · left; intro hf; rw [hf] at hv; omega
-    · left; rw [(hp1_on hcond).2 hpf]; exact hpf
+    · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
+      rw [hp2_v]
+      by_cases hpf : row.timers.persist = seq.FAR
+      · have hv := (hp1_on hcond).1 hpf
+        by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val
+        · exact Or.inr hsat
+        · left; intro hf; rw [hf] at hv; omega
+      · left; rw [(hp1_on hcond).2 hpf]; exact hpf
 
 #print axioms isn_hash_total
 #print axioms isn_spec

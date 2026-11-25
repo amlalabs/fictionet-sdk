@@ -207,7 +207,13 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 -- Phase 4: row-level timer helpers (settle, refresh_cold_mask, close_row, time_wait_due, arm_idle, idle_due, check_retrans_r1_r2).
 @[default_target] lean_lib TcpLayerTopTimersTickRow
 
--- Phase 4: RTO expiry, listen_again/restore_time_wait, output.Conn.tick, and tick_if_not_deferred.
+-- Phase 4: unsent, listen_again/restore_time_wait, congestion timeouts, and RTO expiry.
+@[default_target] lean_lib TcpLayerTopTimersRtoSpecs
+
+-- Phase 4: output.Conn.retransmit_timeout (all four branches).
+@[default_target] lean_lib TcpLayerTopTimersRetransmit
+
+-- Phase 4: output.Conn.tick and tick_if_not_deferred.
 @[default_target] lean_lib TcpLayerTopTimersTickRto
 
 -- Phase 4: row-level emission helpers (isn_hash_total, seat_syn_iss, arm_persist, hold).
