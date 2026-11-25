@@ -286,12 +286,16 @@ theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl 
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     obtain ⟨held, hheld, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨room, _, h⟩ := bind_ok_inv h
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := min64_val hi3
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
+    obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
+    have htext0v := min64_val htext0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -324,7 +328,7 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
-    (hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
+    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
     (hmss0 : 0 < c.agreed.send_mss.val)
     (hmss : c.agreed.send_mss.val ≤ c.congestion.mss.val) :
     NextSeg1Ok board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
@@ -353,6 +357,8 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     have hi1v := sub0_val hi1
     obtain ⟨held, hheld, h⟩ := bind_ok_inv h
     have hheldv := sub0_val hheld
+    obtain ⟨w_edge, hw_edge, h⟩ := bind_ok_inv h
+    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
@@ -360,6 +366,8 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
     have hdm0 := hdm_pos hmss0
+    obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
+    have htext0v := min64_val htext0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -372,6 +380,7 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     · cases ok_inj h
     · rename_i hcw
       simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcw
+      have htxt_ne : text.val ≠ 0 := fun hz => hcw.1 (UScalar.eq_of_val_eq hz)
       have hcwv : ¬ (i5.val < i4.val) := hcw.2
       obtain ⟨p, hp, h⟩ := bind_ok_inv h
       have hpl : p = pl := Option.some.inj (ok_inj h)
@@ -397,7 +406,7 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
-    (hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
+    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
     (hmss0 : 0 < c.agreed.send_mss.val) :
     (∀ s, ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
       c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∨
@@ -409,7 +418,8 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
       text ≤ c.agreed.send_mss.val ∧
       (∀ s, start ≤ s → s < start + text →
         sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
-      c.send.una.val + c.congestion.cwnd.val < start + text) := by
+      (c.send.una.val + c.congestion.cwnd.val < start + text ∨
+       c.send.una.val + c.send.window.val ≤ start)) := by
   unfold output.Conn.plan_lost at h
   obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
   obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
@@ -435,6 +445,11 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     have hi1v := sub0_val hi1
     obtain ⟨held, hheld, h⟩ := bind_ok_inv h
     have hheldv := sub0_val hheld
+    obtain ⟨w_edge, hw_edge, h⟩ := bind_ok_inv h
+    have hwev : w_edge.val = min (UScalar.max .U64) (c.send.una.val + c.send.window.val) := by
+      rw [← ok_inj hw_edge, core.num.U64.saturating_add_val_eq]
+    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
+    have hroomv := sub0_val hroom
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
@@ -442,6 +457,8 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
     have hdm0 := hdm_pos hmss0
+    obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
+    have htext0v := min64_val htext0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -456,12 +473,15 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
       unfold Rule1 at hR'
       obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR'
       have hhi := highest_le (fun r hr => (hin r hr).2)
-      have htxt_pos : 0 < text.val := by omega
+      have htxt0_pos : 0 < text0.val := by omega
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hcw
       rcases hcw with hz | hgt
-      · exfalso; have : text.val = 0 := congrArg UScalar.val hz; omega
+      · have htz : text.val = 0 := congrArg UScalar.val hz
+        have hrmz : room.val = 0 := by omega
+        have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
+        refine Or.inr ⟨hs.val, 0, hR, hmin, by omega, fun s hs1 hs2 => by omega, Or.inr (by omega)⟩
       · have hcwv : i5.val < i4.val := hgt
-        refine Or.inr ⟨hs.val, text.val, hR, hmin, by omega, ?_, by omega⟩
+        refine Or.inr ⟨hs.val, text.val, hR, hmin, by omega, ?_, Or.inl (by omega)⟩
         intro s hs1 hs2
         exact hun s hs1 (by omega)
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h
@@ -799,7 +819,7 @@ SACKed, it starts at `SND.UNA`. With runs, when some octet at or past
 first such octet and none of its octets is SACKed; when every such octet
 is SACKed, it starts at `SND.UNA`. -/
 theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_first rB mB rE mE c = ok pl)
+    (h : output.Conn.plan_first rB mB rE mE c = ok (some pl))
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hum : c.send.una.val ≤ c.send.max.val) :
     pl.text.val ≤ c.agreed.send_mss.val ∧
@@ -828,81 +848,93 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
   have hfrmv := max64_val hfrm
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
   obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨room, _, h⟩ := bind_ok_inv h
   obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
   obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
+  obtain ⟨i0, hi0, h⟩ := bind_ok_inv h
+  have hi0v := min64_val hi0
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v := min64_val hi1
-  obtain ⟨hseq, htext⟩ := plan_again_ok rB mB rE mE c start i1 pl h
-  rw [runs_first_hole_eq rE mE lw] at hhole
-  have hF := first_hole_rfc _ _ frm c.send.max hs he hhole hap
-  rw [hseq, htext]
-  split at hsa
-  · -- The scoreboard has runs and a hole at or past `from`.
-    rename_i hc
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hc
-    obtain ⟨hc1, hc2⟩ := hc
-    have hlen : 0 < c.sacked.len.val := hc1
-    have hlt : hs.val < he.val := hc2
-    obtain ⟨j1, hj1, hsa⟩ := bind_ok_inv hsa
-    obtain ⟨j2, hj2, hsa⟩ := bind_ok_inv hsa
-    obtain ⟨held, hheld, hsa⟩ := bind_ok_inv hsa
-    obtain ⟨j3, hj3, hsa⟩ := bind_ok_inv hsa
-    have hj3v := sub_ok he hs j3 hj3
-    obtain ⟨j4, hj4, hsa⟩ := bind_ok_inv hsa
-    have hj4v := min64_val hj4
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-    rcases hF with ⟨_, e1, e2⟩ | ⟨f1, f2, f3, f4⟩
-    · omega
-    rcases f4 with ⟨g1, g2, g3⟩ | ⟨g1, g2⟩
-    swap
-    · omega
-    refine ⟨by omega, by omega, ?_, fun _ => ⟨?_, ?_⟩⟩
-    · intro hh
-      rcases hh with h0 | ⟨hr, hu⟩
+  have hi1v : i1.val ≤ min avail.val dm.val := by
+    have := min64_val hi1; omega
+  obtain ⟨p, hp, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · cases ok_inj h
+  · have hpl_eq : p = pl := Option.some.inj (ok_inj h)
+    subst hpl_eq
+    obtain ⟨hseq, htext⟩ := plan_again_ok rB mB rE mE c start i1 p hp
+    rw [runs_first_hole_eq rE mE lw] at hhole
+    have hF := first_hole_rfc _ _ frm c.send.max hs he hhole hap
+    rw [hseq, htext]
+    split at hsa
+    · -- The scoreboard has runs and a hole at or past `from`.
+      rename_i hc
+      rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hc
+      obtain ⟨hc1, hc2⟩ := hc
+      have hlen : 0 < c.sacked.len.val := hc1
+      have hlt : hs.val < he.val := hc2
+      obtain ⟨j1, hj1, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨j2, hj2, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨held, hheld, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨j3, hj3, hsa⟩ := bind_ok_inv hsa
+      have hj3v := sub_ok he hs j3 hj3
+      obtain ⟨j4, hj4, hsa⟩ := bind_ok_inv hsa
+      have hj4v := min64_val hj4
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
+      rcases hF with ⟨_, e1, e2⟩ | ⟨f1, f2, f3, f4⟩
       · omega
-      · have hsu : hs.val = c.send.una.val := by
-          by_contra hne
-          have hsk := f3 c.send.una.val (by omega) (by omega)
-          rw [hu] at hsk
-          cases hsk
-        exact UScalar.eq_of_val_eq hsu
-    · intro s0 h1 h2 h3
-      refine ⟨by omega, ?_, g3 hs.val (Nat.le_refl _) g1, fun t ht1 ht2 => g3 t ht1 (by omega)⟩
-      by_contra hne
-      have hsk := f3 s0 (by omega) (by omega)
-      rw [h3] at hsk
-      cases hsk
-    · intro hall
-      have hsk := hall hs.val (by omega) (by omega)
-      rw [g3 hs.val (Nat.le_refl _) g1] at hsk
-      cases hsk
-  · -- No runs, or no hole: from `SND.UNA`.
-    rename_i hc
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hc
-    have hc' : ¬ (0 < c.sacked.len.val ∧ hs.val < he.val) := hc
-    obtain ⟨k1, hk1, hsa⟩ := bind_ok_inv hsa
-    have hk1v := sub0_val hk1
-    obtain ⟨k2, hk2, hsa⟩ := bind_ok_inv hsa
-    obtain ⟨k3, hk3, hsa⟩ := bind_ok_inv hsa
-    have hk3v := min64_val hk3
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-    refine ⟨by omega, by omega, fun _ => rfl, fun hlen => ⟨?_, fun _ => rfl⟩⟩
-    intro s0 h1 h2 h3
-    exfalso
-    rcases hF with ⟨e0, _, _⟩ | ⟨f1, f2, f3, f4⟩
-    · omega
-    rcases f4 with ⟨g1, g2, g3⟩ | ⟨g1, g2⟩
-    · exact hc' ⟨hlen, g1⟩
-    · have hsk := f3 s0 (by omega) (by omega)
-      rw [h3] at hsk
-      cases hsk
+      rcases f4 with ⟨g1, g2, g3⟩ | ⟨g1, g2⟩
+      swap
+      · omega
+      refine ⟨by omega, by omega, ?_, fun _ => ⟨?_, ?_⟩⟩
+      · intro hh
+        rcases hh with h0 | ⟨hr, hu⟩
+        · omega
+        · have hsu : hs.val = c.send.una.val := by
+            by_contra hne
+            have hsk := f3 c.send.una.val (by omega) (by omega)
+            rw [hu] at hsk
+            cases hsk
+          exact UScalar.eq_of_val_eq hsu
+      · intro s0 h1 h2 h3
+        refine ⟨by omega, ?_, g3 hs.val (Nat.le_refl _) g1, fun t ht1 ht2 => g3 t ht1 (by omega)⟩
+        by_contra hne
+        have hsk := f3 s0 (by omega) (by omega)
+        rw [h3] at hsk
+        cases hsk
+      · intro hall
+        have hsk := hall hs.val (by omega) (by omega)
+        rw [g3 hs.val (Nat.le_refl _) g1] at hsk
+        cases hsk
+    · -- No runs, or no hole: from `SND.UNA`.
+      rename_i hc
+      rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hc
+      have hc' : ¬ (0 < c.sacked.len.val ∧ hs.val < he.val) := hc
+      obtain ⟨k1, hk1, hsa⟩ := bind_ok_inv hsa
+      have hk1v := sub0_val hk1
+      obtain ⟨k2, hk2, hsa⟩ := bind_ok_inv hsa
+      obtain ⟨k3, hk3, hsa⟩ := bind_ok_inv hsa
+      have hk3v := min64_val hk3
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
+      refine ⟨by omega, by omega, fun _ => rfl, fun hlen => ⟨?_, fun _ => rfl⟩⟩
+      intro s0 h1 h2 h3
+      exfalso
+      rcases hF with ⟨e0, _, _⟩ | ⟨f1, f2, f3, f4⟩
+      · omega
+      rcases f4 with ⟨g1, g2, g3⟩ | ⟨g1, g2⟩
+      · exact hc' ⟨hlen, g1⟩
+      · have hsk := f3 s0 (by omega) (by omega)
+        rw [h3] at hsk
+        cases hsk
 
 /-! ## `plan_owed`: which segment is owed -/
 
 /-- RFC 6675 section 5, step C, and RFC 5681 section 3.2, step 3: when
 lost segments are owed (`Resend.Lost`), `plan_owed` answers the segment of
 `plan_lost` when it has one, and exactly what `plan_new` answers when it
-has none; otherwise it answers the segment of `plan_first`. -/
+has none; otherwise it answers the segment of `plan_first` when it has one,
+and `plan_new` when it has none. -/
 theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.Off) :
     (c.resend = conn.Resend.Lost →
       ∀ pl, output.Conn.plan_lost rB mB rE mE c = ok (some pl) →
@@ -911,7 +943,7 @@ theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.O
       output.Conn.plan_lost rB mB rE mE c = ok none →
         output.Conn.plan_owed rB mB rE mE c = output.Conn.plan_new rB mB rE mE c) ∧
     (c.resend ≠ conn.Resend.Lost →
-      ∀ pl, output.Conn.plan_first rB mB rE mE c = ok pl →
+      ∀ pl, output.Conn.plan_first rB mB rE mE c = ok (some pl) →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) := by
   have hroom : output.Conn.ts_byte_room rB mB rE mE c = ok seq.FAR := by
     unfold output.Conn.ts_byte_room
@@ -983,7 +1015,7 @@ segment owed `r` and the congestion window `cwnd`. -/
     resend := r
     send :=
       { c0.send with
-        una := 10#u64, max := 24#u64, fin := conn.Fin.None,
+        una := 10#u64, max := 24#u64, window := 20#u64, fin := conn.Fin.None,
         buffer := { c0.send.buffer with len := 14#usize } }
     send_cold :=
       { c0.send_cold with
@@ -1044,6 +1076,8 @@ theorem witness_plan_lost :
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
+    sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
+    sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp),
     sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
     sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
     sat_add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
@@ -1066,6 +1100,8 @@ theorem witness_plan_lost_none :
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
+    sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
+    sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp),
     sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
     sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
     sat_add_lit (x := 10#u64) (y := 0#u64) (z := 10#u64) (by simp)]
@@ -1128,19 +1164,21 @@ theorem witness_first_hole_max :
 segment. -/
 theorem witness_plan_first :
     ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
-      (exConn c0 conn.Resend.First 8#u64) = ok pl := by
+      (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
   simp [output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
     assemble.Runs.first_hole, runsRef, exConn, witness_first_hole_max, seq.max64, seq.min64,
     seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
+    sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
+    sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp),
     sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp)]
 
 /-- `plan_first_rfc` on the example: its hypotheses hold together. -/
 example (pl : output.Plan)
     (h : output.Conn.plan_first bufRef bufMut runsRef runsMut
-      (exConn c0 conn.Resend.First 8#u64) = ok pl) :=
+      (exConn c0 conn.Resend.First 8#u64) = ok (some pl)) :=
   plan_first_rfc bufRef bufMut runsRef runsMut runsLawful _ pl h (ex_apart c0 _ _)
     (ex_una_le_max c0 _ _)
 

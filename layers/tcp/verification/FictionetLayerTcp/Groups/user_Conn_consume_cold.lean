@@ -92,31 +92,31 @@ def user.Conn.consume
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self1.recv.buffer
   let cap ← lift (UScalar.cast .U64 i1)
-  let i2 ← 2#u64 * offered
-  if i2 <= cap
+  let (s, synchronized) ←
+    match self1.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, true)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  if synchronized
   then
-    let (s, synchronized) ←
-      match self1.state with
-      | conn.State.Closed => ok (conn.State.Closed, false)
-      | conn.State.Listen => ok (conn.State.Listen, false)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-      | conn.State.Established => ok (conn.State.Established, true)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    let room ←
-      conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-        { self1 with state := s }
-    let i3 ← room >>> self1.agreed.receive_shift
-    let i4 ← seq.min64 i3 65535#u64
-    let scaled ← i4 <<< self1.agreed.receive_shift
-    if synchronized
+    let i2 ← 2#u64 * offered
+    if i2 <= cap
     then
+      let room ←
+        conn.Conn.room coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { self1 with state := s }
+      let i3 ← room >>> self1.agreed.receive_shift
+      let i4 ← seq.min64 i3 65535#u64
+      let scaled ← i4 <<< self1.agreed.receive_shift
       if scaled > offered
       then
         let i5 ←
@@ -129,6 +129,6 @@ def user.Conn.consume
         else ok { self1 with state := s }
       else ok { self1 with state := s }
     else ok { self1 with state := s }
-  else ok self1
+  else ok { self1 with state := s }
 
 end fictionet_layer_tcp

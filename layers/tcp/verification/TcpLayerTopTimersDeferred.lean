@@ -618,6 +618,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [heq] at hft ⊢
           exact hrows.send_max_le_buf i row hrow hft
         reopen_no_syn_data := hrows.reopen_no_syn_data
+        listen_start_clean := hrows.listen_start_clean
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
@@ -675,6 +676,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hne ⊢
           exact hnb.persist_floor i row inc hrow hne
+        persist_at_una := fun i row' inc ha hne => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hne ⊢
+          exact hnb.persist_at_una i row inc hrow hne
         time_wait_exact := fun i row' inc ha htw => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
@@ -770,6 +776,12 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hfin hready ⊢
           exact (hdue.fin_queued_progress i row inc hrow hfin).imp_left hready
+        fin_queued_ready := fun i row' inc ha hfin hum hlen => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          have hready := walkRow_ready b row
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hfin hum hlen hready ⊢
+          exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen)
         pending_reset_tracked := fun i row' hs hne => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_reset] at hne

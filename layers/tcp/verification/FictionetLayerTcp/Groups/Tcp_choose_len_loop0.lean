@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_step_clock
-public import FictionetLayerTcp.Groups.Tcp_offer_reset
+public import FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 public import FictionetLayerTcp.Groups.Tcp_choose_rows_cold_loop
 @[expose] public section

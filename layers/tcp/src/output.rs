@@ -546,15 +546,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(self.resend, Resend::Lost) {
             self.plan_lost()
         } else {
-            Some(self.plan_first())
+            self.plan_first()
         }
     }
 
     /// A fast retransmit, or a partial acknowledgment's (RFC 5681 section
     /// 3.2, step 3; RFC 6582 section 3.2, step 3): the first unacknowledged
     /// segment, at most one SMSS; with a scoreboard, from the first
-    /// position past `HighRxt` that is not `SACKed`.
-    fn plan_first(&self) -> Plan {
+    /// position past `HighRxt` that is not `SACKed`. It stays in the send
+    /// window, ending by SND.UNA + SND.WND (RFC 9293 section 3.8.6.2.1:
+    /// the sender sends no data past the right edge of the window). With
+    /// no octet and no FIN to send again, none: what a pull sends is then
+    /// what [`plan_new`](Self::plan_new) plans.
+    fn plan_first(&self) -> Option<Plan> {
         let s = &self.send;
         let from = max64(s.una, min64(self.send_cold.rxt, s.max));
         let (h_start, h_end) = self.sacked.first_hole(from, s.max);
@@ -564,14 +568,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
         };
-        self.plan_again(start, min64(avail, self.data_mss()))
+        let room = sub0(s.una.saturating_add(s.window), start);
+        let p = self.plan_again(start, min64(min64(avail, self.data_mss()), room));
+        if (p.text == 0) & ((p.flags & FIN) == 0) {
+            return None;
+        }
+        Some(p)
     }
 
     /// A lost segment (RFC 6675 section 4, `NextSeg` rule 1): from the
     /// first position past `HighRxt` that is not `SACKed` and is lost, at
     /// most one SMSS, when it lies in cwnd (RFC 5681 section 2: no data
     /// "with a sequence number higher than the sum of the highest
-    /// acknowledged sequence number and the minimum of cwnd and rwnd").
+    /// acknowledged sequence number and the minimum of cwnd and rwnd"),
+    /// and in the send window, ending by SND.UNA + SND.WND.
     fn plan_lost(&self) -> Option<Plan> {
         let s = &self.send;
         let from = max64(s.una, self.send_cold.rxt);
@@ -581,7 +591,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
-        let text = min64(min64(h_end - h_start, held), self.data_mss());
+        let room = sub0(s.una.saturating_add(s.window), h_start);
+        let text = min64(min64(min64(h_end - h_start, held), self.data_mss()), room);
         if (text == 0) | (h_start.saturating_add(text) > s.una.saturating_add(self.congestion.cwnd))
         {
             return None;
