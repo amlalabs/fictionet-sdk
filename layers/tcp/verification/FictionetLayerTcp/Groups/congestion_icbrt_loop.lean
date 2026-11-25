@@ -6,27 +6,27 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
-public import FictionetLayerTcp.Groups.congestion_flight
-public import FictionetLayerTcp.Groups.assemble_first_hole_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_recovery_acked
 public import FictionetLayerTcp.Groups.congestion_new_ack
 public import FictionetLayerTcp.Groups.assemble_prune_below_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_update_est
@@ -276,7 +276,9 @@ def arrive.Conn.advance_una_cold
     else ok self.sacked
   let (tws, b1) ←
     if self.reopen.from_tw
-    then ok (conn.TimeWaitSaved.NONE, false)
+    then do
+         let tws1 ← conn.TimeWaitSaved.NONE
+         ok (tws1, false)
     else ok (self.reopen.saved, self.reopen.from_tw)
   let self1 ←
     arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
@@ -467,6 +469,13 @@ def arrive.Conn.advance_una_inner
   let i2 ← if self.send.next < ack
              then ok ack
              else ok self.send.next
+  let t ←
+    if self.send.una = self.send.iss
+    then
+      if ack > self.send.iss
+      then fictionet_core.rtt.Tcp.begin_data self.rtt
+      else ok self.rtt
+    else ok self.rtt
   let i3 ← lift (self.cold_mask &&& conn.COLD_RX)
   let self1 ←
     if (i3 != 0#u8) || ece_block
@@ -478,7 +487,8 @@ def arrive.Conn.advance_una_inner
           self
             with
             send :=
-              { self.send with una := ack, next := i2, buffer := r, fin := f }
+              { self.send with una := ack, next := i2, buffer := r, fin := f },
+            rtt := t
         } self.send.una ack acked stamps ece_block
     else
       do
@@ -491,7 +501,8 @@ def arrive.Conn.advance_una_inner
               with
               send :=
                 { self.send with una := ack, next := i2, buffer := r, fin := f
-                }
+                },
+              rtt := t
           } stamps ack
       let (r1, b) ←
         match self2.congestion.recovery with
@@ -675,20 +686,5 @@ def arrive.Conn.advance_una_inner
     if b
     then ok { self2 with changed := true, outstanding_since := self2.now }
     else ok { self2 with changed := true }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::advance_una]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.advance_una
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (ack : Std.U64)
-  (stamps : Option (Std.U32 × Std.U32)) :
-  Result (conn.Conn B E)
-  := do
-  arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self ack stamps false
 
 end fictionet_layer_tcp

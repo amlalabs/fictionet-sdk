@@ -585,7 +585,7 @@ impl<'a> Socket<'a> {
 
     /// Turns Nagle's algorithm on or off.
     pub const fn set_nagle_enabled(&mut self, enabled: bool) {
-        self.conn.nagle = if enabled { Nagle::On } else { Nagle::Off };
+        self.conn.set_nagle(enabled);
     }
 
     /// Whether Nagle's algorithm is on.
@@ -648,7 +648,7 @@ impl<'a> Socket<'a> {
     /// or `Conn::open_active` resets per-connection defaults.
     const fn restore_socket_settings(&mut self, nagle: Nagle, tos: u8, algorithm: Algorithm) {
         if !matches!(nagle, Nagle::On) {
-            self.conn.nagle = nagle;
+            self.conn.set_nagle(false);
         }
         if tos != 0 {
             self.conn.set_tos(tos);

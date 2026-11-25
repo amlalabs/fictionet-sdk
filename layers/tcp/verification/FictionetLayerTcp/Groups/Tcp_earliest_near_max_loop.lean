@@ -158,7 +158,7 @@ def Tcp.earliest_deferred_loop
             let (r, b3) ←
               match row.reset with
               | conn.Reset.None => ok (conn.Reset.None, false)
-              | conn.Reset.Owed _ _ _ _ => ok (row.reset, true)
+              | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
             let p1 ←
               output.Conn.plan
                 memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -195,7 +195,7 @@ def Tcp.earliest_deferred_loop
           let (r, b3) ←
             match row.reset with
             | conn.Reset.None => ok (conn.Reset.None, false)
-            | conn.Reset.Owed _ _ _ _ => ok (row.reset, true)
+            | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
           let p1 ←
             output.Conn.plan
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -306,7 +306,7 @@ def Tcp.earliest_loop
         let (r, b3) ←
           match row.reset with
           | conn.Reset.None => ok (conn.Reset.None, false)
-          | conn.Reset.Owed _ _ _ _ => ok (row.reset, true)
+          | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, true)
         let p1 ←
           output.Conn.plan
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst

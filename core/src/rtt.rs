@@ -141,6 +141,15 @@ pub struct TcpConfig {
 }
 
 impl TcpConfig {
+    /// Default RFC 6298 TCP RTO configuration (1 ms granularity, 1 s initial
+    /// and floor, 60 s ceiling).
+    pub const DEFAULT: Self = Self {
+        granularity: 1,
+        initial_rto: 1000,
+        minimum: 1000,
+        maximum: Some(60000),
+    };
+
     /// Reject settings that defeat the RFC's recommended floor or ceiling rules.
     #[must_use]
     pub const fn new(
