@@ -25,6 +25,37 @@ namespace TcpLayerTopDataProcRetransObs
 
 variable {Message : Type}
 
+theorem timerResentPosition_snoc_timerExpired (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (t : Nat) :
+    timerResentPosition a (tr ++ [.timerExpired t]) y =
+      let p := proj tr
+      let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+      ((earliestOutstanding a p).isSome && (!(sndState a p).synAcked || !zeroWindow),
+        (timerResentPosition a tr y).2) := by
+  unfold timerResentPosition
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem timerResentPosition_snoc_sent (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (x : Tx) (m : SendMore) :
+    timerResentPosition a (tr ++ [.sent x m]) y =
+      let p := proj tr
+      let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+      let before := timerResentPosition a tr y
+      (before.1, before.2 ||
+        (before.1 && retransmits a p x.seg y && (!zeroWindow || x.seg.header.flags.syn))) := by
+  unfold timerResentPosition
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem timerResentPosition_snoc_received (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (x : Rx) (m : RecvMore) :
+    timerResentPosition a (tr ++ [.received x m]) y =
+      let p := proj tr
+      let before := timerResentPosition a tr y
+      (before.1 && !acksNew a p x,
+        before.2 && outstanding (sndState a (p ++ [.received x])) y) := by
+  unfold timerResentPosition
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
 /-! ## General helpers on `earliestOutstanding` and `firstTransmissionIdx` -/
 
 theorem earliestOutstanding_outstanding (a : Agreed) (p : List Event) (y : UInt32)
@@ -141,18 +172,12 @@ theorem retrans_obs_snoc_quiet (a : Agreed) (tr : List (Entry Message)) (e : Ent
     cases he : earliestOutstanding a (proj tr) with
     | none => rfl
     | some y =>
-      dsimp only
-      have hout := earliestOutstanding_outstanding a (proj tr) y he
-      rw [hft_y y, hout]
-      simp only [↓reduceIte]
-      cases firstTransmissionIdx a tr y with
-      | none => rfl
-      | some idx =>
-        dsimp only
-        rw [prefixes_snoc, List.any_append, List.any_cons, List.any_nil]
-        cases e with
-        | sent _ _ | received _ _ | timerExpired _ => cases hkind
-        | _ => simp
+      change (timerResentPosition a (tr ++ [e]) y).2 = (timerResentPosition a tr y).2
+      unfold timerResentPosition
+      rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      cases e with
+      | sent _ _ | received _ _ | timerExpired _ => cases hkind
+      | _ => rfl
   exact ⟨htr_y, hst_y, hpr_y, hft_y, hrto, hres⟩
 
 theorem probesAnswered_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) :
@@ -227,9 +252,7 @@ theorem retrans_obs_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (
          | none => some nxt
          | some rp => some (if lt32 rp nxt then nxt else rp)
        else rtoRecoveryPoint a tr) ∧
-    (∀ y idx, earliestOutstanding a (proj tr) = some y →
-      firstTransmissionIdx a tr y = some idx →
-      resentByTimer a (tr ++ [.timerExpired t]) = true) := by
+    resentByTimer a (tr ++ [.timerExpired t]) = resentByTimer a tr := by
   have hproj : proj (tr ++ [.timerExpired t]) = proj tr := proj_snoc_none tr _ rfl
   have htr_y : ∀ y, transmissions a (tr ++ [.timerExpired t]) y =
       if outstanding (sndState a (proj tr)) y then transmissions a tr y else (0, none) := fun y => by
@@ -261,15 +284,14 @@ theorem retrans_obs_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (
     conv_lhs => unfold rtoRecoveryPoint
     rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     dsimp only; rfl
-  refine ⟨htr_y, hst_y, hpr_y, hft_y, hrto, fun y idx heo hidx => ?_⟩
+  refine ⟨htr_y, hst_y, hpr_y, hft_y, hrto, ?_⟩
   unfold resentByTimer
-  rw [hproj, heo]
-  dsimp only
-  rw [hft_y y, earliestOutstanding_outstanding a (proj tr) y heo]
-  simp only [↓reduceIte, hidx]
-  rw [prefixes_snoc, List.any_append, List.any_cons, List.any_nil]
-  have hlt := firstTransmissionIdx_lt_length a tr y idx hidx
-  simp [hlt]
+  rw [hproj]
+  cases earliestOutstanding a (proj tr) with
+  | none => rfl
+  | some y =>
+    change (timerResentPosition a (tr ++ [.timerExpired t]) y).2 = (timerResentPosition a tr y).2
+    rw [timerResentPosition_snoc_timerExpired]
 
 /-! ## `.received x m` retransmission / stall / probe observers -/
 

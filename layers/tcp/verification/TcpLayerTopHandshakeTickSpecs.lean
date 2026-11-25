@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopInv
+import TcpLayerTopTimersRtoSpecs
 
 /-! # Phase 1 (`Handshake`) per-function `*_spec` lemmas for `tick`, `idle_due`, `retransmit_timeout`
 
@@ -156,92 +157,33 @@ private theorem coldRx_eq_of_fields {B E : Type} (c1 c2 : conn.Conn B E)
 
 /-! ## `congestion.timeout` and `congestion.cubic_timeout` -/
 
-private theorem loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
-    ∃ th : U64, congestion.loss_threshold flight mss = ok th ∧
-      th.val = max (flight.val / 2) (2 * mss.val) := by
-  unfold congestion.loss_threshold
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := flight) (y := 2#u64) (by decide)
-  obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
-  obtain ⟨r, hr, hrv⟩ := max64_spec q m2
-  rw [hq, bind_ok, hm2, bind_ok, hr]
-  exact ⟨r, rfl, by rw [hrv, hqv, hm2v]; rfl⟩
-
-private theorem cubic_ssthresh_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
-    ∃ th : U64, congestion.cubic_ssthresh flight mss = ok th ∧
-      th.val = max (flight.val * 7 / 10) (2 * mss.val) := by
-  unfold congestion.cubic_ssthresh
-  simp only [lift, bind_ok]
-  have hcast1 : (UScalar.cast .U128 flight).val = flight.val := by
-    rw [UScalar.cast_val_eq]
-    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; have := flight.hBounds; scalar_tac)
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-    (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by
-      have := flight.hBounds; rw [hcast1]; scalar_tac))
-  obtain ⟨i2, hi2, hi2v⟩ := UScalar.div_spec (x := i1) (y := 10#u128) (by decide)
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
-    (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
-  obtain ⟨r, hr, hrv⟩ := max64_spec (UScalar.cast .U64 i2) i3
-  rw [hi1, bind_ok, hi2, bind_ok, hi3, bind_ok, hr]
-  have hi2_lt : i2.val < 2 ^ 64 := by
-    have := flight.hBounds
-    rw [hi2v, hi1v, hcast1]; scalar_tac
-  have hcast2 : (UScalar.cast .U64 i2).val = i2.val := by
-    rw [UScalar.cast_val_eq]
-    exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using hi2_lt)
-  refine ⟨r, rfl, ?_⟩
-  rw [hrv, hcast2, hi2v, hi1v, hcast1, hi3v]; rfl
-
 theorem congestion_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
-    (flight next : U64)
+    (flight next : U64) (resent : Bool)
     (hmss : c.mss.val ≤ 65535)
     (hnext_lo : seq.CYCLE.val < next.val) (hnext_hi : next.val < seq.LIMIT.val) :
     ∃ c' : congestion.Congestion,
-      congestion.timeout c flight next = ok c' ∧
+      congestion.timeout c flight next resent = ok c' ∧
       CongestionWf c' cb ∧
       c'.mss = c.mss ∧ c'.cwnd = c.mss ∧ c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 := by
-  unfold congestion.timeout
-  obtain ⟨r, hr, hrv⟩ := sub0_spec next 1#u64
-  have hrv' : r.val = next.val - 1 := by simpa using hrv
-  cases hrec : c.recovery with
-  | Timeout =>
-    simp only [bind_ok, ↓reduceIte, hr]
-    exact ⟨_, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | None =>
-    obtain ⟨th, hth, -⟩ := loss_threshold_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | Fast =>
-    obtain ⟨th, hth, -⟩ := loss_threshold_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
+  obtain ⟨c1, run, cwnd, mss, dup, recovery, recover, _⟩ :=
+    TcpLayerTopTimersTickRto.congestion_timeout_spec c flight next resent hmss
+  refine ⟨c1, run, ⟨by simpa only [mss] using hmss, by omega, by omega⟩, mss, cwnd, dup, recovery, recover⟩
 
 theorem congestion_cubic_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
-    (flight next : U64)
+    (flight next : U64) (resent : Bool)
     (hmss : c.mss.val ≤ 65535)
     (hnext_lo : seq.CYCLE.val < next.val) (hnext_hi : next.val < seq.LIMIT.val) :
     ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic),
-      congestion.cubic_timeout c cb flight next = ok (c', cb') ∧
+      congestion.cubic_timeout c cb flight next resent = ok (c', cb') ∧
       CongestionWf c' cb' ∧
       c'.mss = c.mss ∧ c'.cwnd = c.mss ∧ c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 := by
-  unfold congestion.cubic_timeout
-  obtain ⟨r, hr, hrv⟩ := sub0_spec next 1#u64
-  have hrv' : r.val = next.val - 1 := by simpa using hrv
-  cases hrec : c.recovery with
-  | Timeout =>
-    simp only [bind_ok, ↓reduceIte, uncurry_apply_pair, hr]
-    exact ⟨_, _, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | None =>
-    obtain ⟨th, hth, -⟩ := cubic_ssthresh_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-    exact ⟨_, _, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | Fast =>
-    obtain ⟨th, hth, -⟩ := cubic_ssthresh_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-    exact ⟨_, _, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
+  obtain ⟨c1, cb1, run, cwnd, mss, dup, recovery, recover, _⟩ :=
+    TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec c cb flight next resent hmss
+  refine ⟨c1, cb1, run, ⟨by simpa only [mss] using hmss, by omega, by omega⟩, mss, cwnd, dup, recovery, recover⟩
 
 /-! ## `alive.Conn.idle_due` on `SynSent` / `SynReceived` -/
 
@@ -836,18 +778,24 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       rw [← huna_eq]; unfold congestion.flight; exact hfl
     have hcg_ex : ∃ (cg1 : congestion.Congestion) (cb1 : congestion.Cubic),
         (match c.cc.algorithm with
-          | .Reno => do let c4 ← congestion.timeout c.congestion fl c.send.max; ok (c4, c.cc.cubic)
-          | .Cubic => congestion.cubic_timeout c.congestion c.cc.cubic fl c.send.max) = ok (cg1, cb1) ∧
+          | .Reno => do
+              let c4 ← congestion.timeout c.congestion fl c.send.max
+                (c.send.una < c.send_cold.timer_resent_end)
+              ok (c4, c.cc.cubic)
+          | .Cubic => congestion.cubic_timeout c.congestion c.cc.cubic fl c.send.max
+              (c.send.una < c.send_cold.timer_resent_end)) = ok (cg1, cb1) ∧
         CongestionWf cg1 cb1 ∧ cg1.mss = c.congestion.mss ∧ cg1.cwnd = c.congestion.mss ∧
         cg1.recovery = congestion.Recovery.Timeout := by
       cases halg : c.cc.algorithm with
       | Reno =>
         obtain ⟨cg1, hcg1, hwf1, hmss1, hcwnd1, -, hrec1, -⟩ :=
-          congestion_timeout_spec c.congestion c.cc.cubic fl c.send.max hcg.1 hmax_lo hmax_hi
+          congestion_timeout_spec c.congestion c.cc.cubic fl c.send.max
+            (c.send.una < c.send_cold.timer_resent_end) hcg.1 hmax_lo hmax_hi
         rw [hcg1, bind_ok]; exact ⟨cg1, c.cc.cubic, rfl, hwf1, hmss1, hcwnd1, hrec1⟩
       | Cubic =>
         obtain ⟨cg1, cb1, hcg1, hwf1, hmss1, hcwnd1, -, hrec1, -⟩ :=
-          congestion_cubic_timeout_spec c.congestion c.cc.cubic fl c.send.max hcg.1 hmax_lo hmax_hi
+          congestion_cubic_timeout_spec c.congestion c.cc.cubic fl c.send.max
+            (c.send.una < c.send_cold.timer_resent_end) hcg.1 hmax_lo hmax_hi
         rw [hcg1]; exact ⟨cg1, cb1, rfl, hwf1, hmss1, hcwnd1, hrec1⟩
     obtain ⟨cg1, cb1, hcg_eq, hwf1, hmss1, hcwnd1, hrec1⟩ := hcg_ex
     let pre1 : conn.Conn B E :=
@@ -902,7 +850,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
                   simp only [uncurry_apply_pair]
                   rw [hfl_eq, bind_ok]
                   apply bind_ok_congr (a := (cg1, cb1))
-                  · cases halg : c.cc.algorithm <;> simpa [halg] using hcg_eq
+                  · cases halg : c.cc.algorithm <;> simpa [halg, huna_eq] using hcg_eq
                   · simp only [uncurry_apply_pair]
           · simp only [uncurry_apply_pair, bind_ok]
             have hpre_eq :

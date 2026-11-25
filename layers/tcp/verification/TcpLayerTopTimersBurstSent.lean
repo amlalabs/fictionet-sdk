@@ -847,12 +847,17 @@ private theorem sent_cold_fields {B E : Type}
   obtain ⟨⟨r, b1⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hr_eq : r = self2.congestion.recovery := by
     cases hr0 : self2.congestion.recovery <;> rw [hr0] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
+  obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
+    self2.send_cold self2.send.una pl.seq pm endSeq self2.send.window (pl.flags &&& arrive.SYN) b1
+  rw [timedRun, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
   have hsc_rxt : sc.rxt = self2.send_cold.rxt := by
+    have timedRxt : timed.rxt = self2.send_cold.rxt := by rw [timedFrame]
     split at hsc
     · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; rfl
-    · obtain rfl := ok_inj hsc; rfl
+      obtain rfl := ok_inj hsc; exact timedRxt
+    · obtain rfl := ok_inj hsc; exact timedRxt
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

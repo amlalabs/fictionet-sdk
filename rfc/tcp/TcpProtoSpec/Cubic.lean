@@ -839,19 +839,18 @@ def EceDecreaseOk (s : State) (flight : ℝ) (s' : State) : Prop :=
    avoidance stage.
 -/
 
-/-- RFC 9438 §4.8: retransmission timeout reduces `cwnd` to 1 SMSS, sets
-`ssthresh = max(flight * β_cubic, 2 * SMSS)` (on initial timeout entry), and
-resets `K = 0`, `W_max = 0`, `epochActive = false`. -/
-def TimeoutOk (s : State) (flight : ℝ) (s' : State) : Prop :=
+/-- RFC 9438 §4.8 sets the loss window and resets the avoidance epoch.
+RFC 5681 §3.1 keeps `ssthresh` when the outstanding segment was already
+retransmitted by the timer. The timeout episode separately controls
+whether to update `cwndPrior`. -/
+def TimeoutOk (s : State) (flight : ℝ) (resentByTimer : Bool) (s' : State) : Prop :=
   s'.cwnd = s.smss ∧
   s'.k = 0 ∧
   s'.wMax = 0 ∧
   s'.epochActive = false ∧
   s'.inTimeout = true ∧
-  (if s.inTimeout = false then
-    s'.cwndPrior = s.cwnd ∧ s'.ssthresh = cubicSsthresh flight s.smss
-  else
-    s'.cwndPrior = s.cwndPrior ∧ s'.ssthresh = s.ssthresh)
+  s'.cwndPrior = (if s.inTimeout then s.cwndPrior else s.cwnd) ∧
+  s'.ssthresh = (if resentByTimer then s.ssthresh else cubicSsthresh flight s.smss)
 
 /-- RFC 9438 §§4.2, 4.3, and 4.8: initializing a congestion avoidance epoch at
 time `now` with current window `cwnd`. Sets `t_epoch = now`, `cwnd_epoch = cwnd`,
@@ -1217,7 +1216,7 @@ theorem witness_ece_decrease_neg :
 /-- Positive witness: `TimeoutOk` resets `cwnd = 1 SMSS`, `K = 0`, `W_max = 0`,
 and sets `ssthresh = 0.7 * flight`. -/
 theorem witness_timeout_pos :
-    TimeoutOk exState 87600
+    TimeoutOk exState 87600 false
       { exState with cwnd := 1460, ssthresh := 61320, k := 0, wMax := 0,
                      cwndPrior := 146000, epochActive := false, inTimeout := true } := by
   unfold TimeoutOk cubicSsthresh exState betaCubic
@@ -1227,12 +1226,23 @@ theorem witness_timeout_pos :
 
 /-- Negative witness: `TimeoutOk` rejects keeping `K ≠ 0` after a timeout. -/
 theorem witness_timeout_neg :
-    ¬ TimeoutOk exState 87600
+    ¬ TimeoutOk exState 87600 false
       { exState with cwnd := 1460, ssthresh := 61320, k := 5, wMax := 0,
                      cwndPrior := 146000, epochActive := false, inTimeout := true } := by
   unfold TimeoutOk
   rintro ⟨_, hk, _⟩
   norm_num at hk
+
+/-- Holding the threshold requires an emitted retransmission even when the
+sender already entered timeout recovery. -/
+theorem witness_timeout_resent_threshold :
+    let before := { exState with
+      smss := 60, cwnd := 1460, ssthresh := 2920, inTimeout := true }
+    let after := { before with cwnd := 60, k := 0, wMax := 0, epochActive := false }
+    TimeoutOk before 1000 true after ∧
+      ¬ TimeoutOk before 1000 false after ∧
+      TimeoutOk before 1000 false { after with ssthresh := 700 } := by
+  norm_num [TimeoutOk, cubicSsthresh, betaCubic]
 
 /-- Positive witness: `EpochStartOk` computes exact `K` after loss (`W_max > cwnd`)
 and sets `W_max' = cwnd, K' = 0` after timeout (`W_max = 0 ≤ cwnd`). -/

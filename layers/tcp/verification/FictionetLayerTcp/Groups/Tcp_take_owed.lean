@@ -228,7 +228,17 @@ def Tcp.unsent_chosen
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
             self1.built now1
-        ok (row_mut_back (some conn1))
+        ok (row_mut_back (some
+          {
+            conn1
+              with
+              send_cold :=
+                {
+                  conn1.send_cold
+                    with
+                    timer_resent_end := conn.send_cold.timer_resent_end
+                }
+          }))
     let next ← row + 1#usize
     let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
     if next < i

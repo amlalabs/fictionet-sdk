@@ -28,7 +28,7 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 def congestion.cubic_timeout
   (c : congestion.Congestion) (cb : congestion.Cubic) (flight : Std.U64)
-  (next : Std.U64) :
+  (next : Std.U64) (una_resent_by_timer : Bool) :
   Result (congestion.Congestion × congestion.Cubic)
   := do
   let b ←
@@ -36,13 +36,16 @@ def congestion.cubic_timeout
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok false
     | congestion.Recovery.Timeout => ok true
-  let (out, cb_out) ←
-    if b
-    then ok (c, cb)
+  let cb_out ← if b
+                 then ok cb
+                 else ok { cb with cwnd_prior := c.cwnd }
+  let out ←
+    if una_resent_by_timer
+    then ok c
     else
       do
       let i ← congestion.cubic_ssthresh flight c.mss
-      ok ({ c with ssthresh := i }, { cb with cwnd_prior := c.cwnd })
+      ok { c with ssthresh := i }
   let i ← seq.sub0 next 1#u64
   ok
     ({

@@ -244,7 +244,18 @@ theorem firstTransmissionIdx_eqA (y : UInt32) :
   simp only [streamSend_eqA a a' hq, sndState_agreed_noProc a a' _ hqe]
 
 theorem resentByTimer_eqA : resentByTimer a tr = resentByTimer a' tr := by
-  simp only [resentByTimer, earliestOutstanding_eqA a a' h, firstTransmissionIdx_eqA a a' h]
+  simp only [resentByTimer, earliestOutstanding_eqA a a' h]
+  split
+  · rfl
+  · apply congrArg Prod.snd
+    unfold timerResentPosition
+    apply foldl_congr_mem
+    intro acc pe hpe
+    have hq := np_prefixes h hpe
+    rcases pe with ⟨pre, e⟩
+    cases e <;> simp only [peerAckWindow, earliestOutstanding_eqA a a' hq,
+      retransmits, streamSend_eqA a a' hq, acksNew_eqA a a' hq,
+      sndState_agreed_noProc a a' _ hq, sndState_snoc_eqA a a' hq]
 
 end Entries
 

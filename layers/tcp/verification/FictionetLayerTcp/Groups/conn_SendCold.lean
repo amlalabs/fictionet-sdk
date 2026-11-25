@@ -33,6 +33,7 @@ structure conn.SendCold where
   ep_seg_budget : Std.U64
   ep_seg_sent : Std.U64
   ep_round_end : Std.U64
+  timer_resent_end : Std.U64
   path_mss : Std.U64
   ts_bytes_at : Std.U64
   ts_bytes : Std.U32

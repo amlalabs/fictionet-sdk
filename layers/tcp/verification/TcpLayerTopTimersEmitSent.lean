@@ -275,6 +275,91 @@ theorem sent_zwp_spec {B E : Type}
   · have hb : ((plan.flags &&& arrive.SYN) != 0#u8) = true := by simp [hsyn]
     simp [hsyn, hb]
 
+def timerResentEndAfter (cold : conn.SendCold)
+    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : Nat :=
+  if inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
+    (0 < window.val ∨ synFlags ≠ 0#u8) ∧ seqNo.val ≤ max una.val cold.timer_resent_end.val
+  then max cold.timer_resent_end.val (min endSeq.val prevMax.val)
+  else cold.timer_resent_end.val
+
+/-- An outstanding position below the resulting end was recorded earlier or
+covered by the new contiguous timer retransmission. -/
+theorem timerResentEndAfter_covers (cold : conn.SendCold)
+    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool)
+    (offset : Nat) (huna : una.val ≤ offset) (hmax : offset < prevMax.val) :
+    offset < timerResentEndAfter cold una seqNo prevMax endSeq window synFlags inTimeout ↔
+      offset < cold.timer_resent_end.val ∨
+        (inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
+         (0 < window.val ∨ synFlags ≠ 0#u8) ∧
+         seqNo.val ≤ max una.val cold.timer_resent_end.val ∧ seqNo.val ≤ offset ∧
+         offset < endSeq.val) := by
+  unfold timerResentEndAfter
+  split
+  · rename_i h
+    constructor
+    · intro held
+      by_cases old : offset < cold.timer_resent_end.val
+      · exact Or.inl old
+      · have newly := (lt_max_iff.mp held).resolve_left old
+        have covered : seqNo.val ≤ offset := by omega
+        exact Or.inr ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, covered, by omega⟩
+    · rintro (old | ⟨_, _, _, _, _, _, newEnd⟩)
+      · exact lt_max_iff.mpr (Or.inl old)
+      · exact lt_max_iff.mpr (Or.inr (lt_min_iff.mpr ⟨newEnd, hmax⟩))
+  · rename_i h
+    constructor
+    · exact Or.inl
+    · rintro (old | ⟨active, sentBefore, occupies, windowOpen, adjacent, _, _⟩)
+      · exact old
+      · exact False.elim (h ⟨active, sentBefore, occupies, windowOpen, adjacent⟩)
+
+theorem timer_resent_end_spec (cold : conn.SendCold)
+    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
+    ∃ cold',
+      (if (((inTimeout && decide (seqNo < prevMax)) && decide (endSeq > seqNo)) &&
+          (decide (window > 0#u64) || (synFlags != 0#u8))) = true then do
+        let frontier ← seq.max64 una cold.timer_resent_end
+        let resentEnd ← if seqNo <= frontier then do
+            let cappedEnd ← seq.min64 endSeq prevMax
+            seq.max64 cold.timer_resent_end cappedEnd
+          else ok cold.timer_resent_end
+        ok { cold with timer_resent_end := resentEnd }
+      else ok cold) = ok cold' ∧
+      cold' = { cold with timer_resent_end := cold'.timer_resent_end } ∧
+      cold'.timer_resent_end.val = timerResentEndAfter cold una seqNo prevMax endSeq window
+        synFlags inTimeout := by
+  unfold timerResentEndAfter
+  have base :
+      (((inTimeout && decide (seqNo < prevMax)) && decide (endSeq > seqNo)) &&
+          (decide (window > 0#u64) || (synFlags != 0#u8))) = true ↔
+        inTimeout = true ∧ seqNo.val < prevMax.val ∧ seqNo.val < endSeq.val ∧
+          (0 < window.val ∨ synFlags ≠ 0#u8) := by
+    have hne : (synFlags != 0#u8) = true ↔ synFlags ≠ 0#u8 := by simp
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
+      UScalar.lt_equiv, uscalar_gt_iff, hne]
+    tauto
+  split
+  · rename_i enabled
+    have hbase := base.mp enabled
+    obtain ⟨frontier, run, frontVal⟩ := seq_max64_spec una cold.timer_resent_end
+    rw [run, bind_ok]
+    by_cases adjacent : seqNo <= frontier
+    · have room : seqNo.val ≤ max una.val cold.timer_resent_end.val := by
+        rwa [← frontVal]
+      rw [ite_eq_left adjacent]
+      obtain ⟨cap, capRun, capVal⟩ := seq_min64_spec endSeq prevMax
+      obtain ⟨edge, edgeRun, edgeVal⟩ := seq_max64_spec cold.timer_resent_end cap
+      rw [capRun, bind_ok, edgeRun, bind_ok]
+      refine ⟨_, rfl, rfl, ?_⟩
+      rw [ite_eq_left ⟨hbase.1, hbase.2.1, hbase.2.2.1, hbase.2.2.2, room⟩, edgeVal, capVal]
+    · have outside : ¬ seqNo.val ≤ max una.val cold.timer_resent_end.val := by
+        rwa [← frontVal]
+      rw [ite_eq_right adjacent, bind_ok]
+      exact ⟨_, rfl, rfl, by simp [outside]⟩
+  · rename_i disabled
+    have outside := mt base.mpr disabled
+    exact ⟨_, rfl, rfl, by rw [ite_eq_right (fun h => outside ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)]⟩
+
 open Classical in
 theorem sent_cold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -329,7 +414,11 @@ theorem sent_cold_spec {B E : Type}
             core.num.U32.saturating_add row.send_cold.ts_bytes (UScalar.cast .U32 plan.text))) ∧
       (row.agreed.stamps = conn.Stamps.Off ∨ plan.text = 0#u64 →
         row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
-        row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) := by
+        row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) ∧
+      row'.send_cold.timer_resent_end.val =
+        timerResentEndAfter row.send_cold row.send.una plan.seq prev_max endSeq row.send.window
+          (plan.flags &&& arrive.SYN)
+          (match row.congestion.recovery with | .Timeout => true | _ => false) := by
   unfold output.Conn.sent_cold
   set row1 : conn.Conn B E :=
     if row.send.window = 0#u64 then
@@ -428,26 +517,49 @@ theorem sent_cold_spec {B E : Type}
       exact ⟨row1, rfl, row1.cold_mask, rfl, rfl⟩
   obtain ⟨row2, hrow2_eq, mask, hcm2, hrow2_def⟩ := hstep2
   rw [hrow2_eq, bind_ok]
+  set rec2Timeout : Bool := match row2.congestion.recovery with | .Timeout => true | _ => false
+  apply bind_exists_of_ok (row2.congestion.recovery, rec2Timeout)
+    (by dsimp only [rec2Timeout]; cases row2.congestion.recovery <;> rfl)
+  simp only [uncurry_apply_pair, lift, bind_ok]
+  obtain ⟨timed, timedRun, timedFrame, timedEnd⟩ := timer_resent_end_spec row2.send_cold
+    row2.send.una plan.seq prev_max endSeq row2.send.window (plan.flags &&& arrive.SYN) rec2Timeout
+  rw [timedRun, bind_ok]
   set rec2Fast : Bool := match row2.congestion.recovery with | .Fast => true | _ => false
-  apply bind_exists_of_ok (row2.congestion.recovery, rec2Fast)
+  apply bind_exists_of_ok rec2Fast
     (by dsimp only [rec2Fast]; cases row2.congestion.recovery <;> rfl)
-  simp only [uncurry_apply_pair]
   set sc : conn.SendCold :=
     if (rec2Fast && decide (endSeq > plan.seq)) = true
-    then { row2.send_cold with
-      ep_seg_sent := core.num.U64.saturating_add row2.send_cold.ep_seg_sent 1#u64,
-      ep_round_end := if endSeq > row2.send_cold.ep_round_end then endSeq else row2.send_cold.ep_round_end }
-    else row2.send_cold
+    then { timed with
+      ep_seg_sent := core.num.U64.saturating_add timed.ep_seg_sent 1#u64,
+      ep_round_end := if endSeq > timed.ep_round_end then endSeq else timed.ep_round_end }
+    else timed
   apply bind_exists_of_ok sc (by
     by_cases hc : (rec2Fast && decide (endSeq > plan.seq)) = true
     · rw [ite_eq_left hc]; dsimp only [sc]; rw [ite_eq_left hc]
-      by_cases hgt : endSeq > row2.send_cold.ep_round_end
+      by_cases hgt : endSeq > timed.ep_round_end
       · rw [ite_eq_left hgt, ite_eq_left hgt, bind_ok]
       · rw [ite_eq_right hgt, ite_eq_right hgt, bind_ok]
     · rw [ite_eq_right hc]; dsimp only [sc]; rw [ite_eq_right hc])
+  have hr2_sc : row2.send_cold = row.send_cold := by
+    rw [hrow2_def]
+    exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have hsc_end : sc.timer_resent_end.val =
+      timerResentEndAfter row.send_cold row.send.una plan.seq prev_max endSeq row.send.window
+        (plan.flags &&& arrive.SYN)
+        (match row.congestion.recovery with | .Timeout => true | _ => false) := by
+    have hsc : sc.timer_resent_end = timed.timer_resent_end := by
+      dsimp only [sc]
+      split <;> rfl
+    have hs : row2.send = row.send := by
+      rw [hrow2_def]
+      exact hr1_eqs.2.2.2.2.2.1
+    have hc : row2.congestion = row.congestion := by
+      rw [hrow2_def]
+      exact hr1_eqs.2.2.2.2.2.2.2.1
+    rw [hsc, timedEnd, hr2_sc, hs]
+    simp only [rec2Timeout, hc]
   have hsc_ts : sc.ts_bytes = row.send_cold.ts_bytes ∧ sc.ts_bytes_at = row.send_cold.ts_bytes_at := by
-    have hr2_sc : row2.send_cold = row.send_cold := by rw [hrow2_def]; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-    dsimp only [sc]; split <;> simp [hr2_sc]
+    dsimp only [sc]; split <;> rw [timedFrame] <;> simp [hr2_sc]
   apply bind_exists_of_ok rec2Fast
     (by dsimp only [rec2Fast]; cases row2.congestion.recovery <;> rfl)
   set pcond : Bool :=
@@ -530,7 +642,8 @@ theorem sent_cold_spec {B E : Type}
         fun h => by
           rcases h with h | h
           · rw [hts.1] at h; cases h
-          · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2)⟩
+          · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2),
+        hsc_end⟩
     · have hnow_b : ¬ (now > sc.ts_bytes_at) := by simpa [uscalar_gt_iff, hsc_ts.2] using hnow
       simp only [hnow_b, ↓reduceIte]
       have hb := hbase
@@ -559,7 +672,8 @@ theorem sent_cold_spec {B E : Type}
         fun h => by
           rcases h with h | h
           · rw [hts.1] at h; cases h
-          · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2)⟩
+          · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2),
+        hsc_end⟩
   · have hts_b : ¬ ((st2On && decide (plan.text > 0#u64)) = true) := by
       simp only [Bool.and_eq_true, hst2_iff, decide_eq_true_eq, hr2_st, uscalar_gt_iff]; exact hts
     simp only [hts_b, ↓reduceIte, hr2_cong, hr2_ag]
@@ -583,7 +697,7 @@ theorem sent_cold_spec {B E : Type}
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
       fun h1 h2 => absurd ⟨h1, h2⟩ hts,
-      fun _ => hsc_ts⟩
+      fun _ => hsc_ts, hsc_end⟩
 
 /-! ## 4. `congestion.initial_window`, `idle_restart`, `cubic_idle_restart`, `sent_idle_restart` -/
 
