@@ -134,8 +134,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
 -- Wave 2 (syncing next): StatusSet, Open, ArriveDispatch, DiscardedHelpers, ArriveDiscarded, IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ArriveListenSyn
-lean_lib TcpLayerTopHandshakeStatusSet
-lean_lib TcpLayerTopHandshakeOpen
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeOpen
 lean_lib TcpLayerTopHandshakeArriveDispatch
 lean_lib TcpLayerTopHandshakeDiscardedHelpers
 lean_lib TcpLayerTopHandshakeArriveDiscarded
@@ -305,3 +305,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedCongFns
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a3): congestion, ECN and loss rules under NoProc.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedCongRules
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): derived log state before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventCommon
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): EventOk / ValidTraceUntimed under any Agreed.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventTrace
