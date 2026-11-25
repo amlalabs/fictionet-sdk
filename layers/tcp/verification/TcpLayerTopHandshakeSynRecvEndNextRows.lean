@@ -259,8 +259,9 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     · exact hRows.all_syns_ws _ hnm_l inc0 hold hcr
   · -- slot_wf
     intro i r0 hs'
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne_i, hs⟩
-    · show SlotWf laws config (cs2 (slotRecordId i row')).getLast? l' (slotRecordId i row') row'
+    rcases endNext_slot_rel H i r0 hs' with ⟨hi, hr⟩ | ⟨hne_i, hs⟩
+    · rw [hi, hr]
+      show SlotWf laws config (cs2 (slotRecordId at_ row')).getLast? l' (slotRecordId at_ row') row'
       rw [hrec']
       have hg : (cs2 nm).getLast? = some d := by
         show (endCs cs nm init inc x m d nm).getLast? = some d
