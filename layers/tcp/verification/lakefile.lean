@@ -487,3 +487,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: the .process arrival step, host side.
 @[default_target] lean_lib TcpLayerTopDataGeneralProcHost
+
+-- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
+@[default_target] lean_lib TcpLayerTopDataGeneralGo
