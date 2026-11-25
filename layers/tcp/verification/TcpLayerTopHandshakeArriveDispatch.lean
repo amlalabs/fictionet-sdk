@@ -823,7 +823,7 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         rw [List.getElem?_append_right (Nat.le_refl _)] at hi
         simp at hi; subst hi
         rw [List.take_left]
-        exact hevok cs ⟨hrec_r, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩ hrows
+        exact hevok cs ⟨hrec_r, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩ hrows
     · constructor
       · intro i nm x hi hop j hj x'
         have hlt : i < (toHostLog l).length := by
@@ -1202,7 +1202,7 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           simp at hle; omega
         subst heq; rw [List.getElem?_append_right (Nat.le_refl _)] at hi
         simp at hi; subst hi; rw [List.take_left]
-        exact hevok cs ⟨hrec_r, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩ hrows
+        exact hevok cs ⟨hrec_r, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩ hrows
     · constructor
       · intro i nm x hi hop j hj x'
         have hlt : i < (toHostLog l).length := by
