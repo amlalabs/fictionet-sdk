@@ -563,6 +563,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopTimersTickListen
 
 -- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
+@[default_target] lean_lib TcpLayerTopTimersTickBridges
 
 -- Phase 4: the invariant facts of one row slot (SlotInv), read off TcpTopInv.
 @[default_target] lean_lib TcpLayerTopTimersTickSlot
