@@ -263,6 +263,37 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
     let t := back (some row)
     ok (none, { s with rows := t })
 
+/-- The actual offer reaches its planner without ticking a future or absent timer. -/
+theorem offer_of_not_due
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
+    Tcp.offer mem s i now = offerTail mem s i now row back := by
+  unfold Tcp.offer
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair]
+  by_cases finite : row.timers.wake < seq.FAR
+  · simp only [finite, ↓reduceIte]
+    have effective :
+        (if now < s.clock then ok s.clock else ok now) = ok (effNow s now) := by
+      split
+      · rename_i earlier
+        congr 1
+        apply UScalar.eq_of_val_eq
+        rw [effNow_val, max_eq_right (Nat.le_of_lt earlier)]
+      · rename_i later
+        congr 1
+        apply UScalar.eq_of_val_eq
+        rw [effNow_val, max_eq_left (Nat.le_of_not_gt later)]
+    have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue finite)
+    simp only [effective, bind_ok, future, ↓reduceIte]
+    rfl
+  · simp only [finite, ↓reduceIte]
+    rfl
+
+#print axioms offer_of_not_due
+
 private theorem offer_slot_update {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
