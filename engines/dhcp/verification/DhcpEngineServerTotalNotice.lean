@@ -1,5 +1,6 @@
 import DhcpEngineServerNotice
 import DhcpEngineServerTotalGrant
+import DhcpEngineServerTotalRequest
 
 /-! # DHCPDECLINE, DHCPRELEASE and DHCPINFORM never panic
 
@@ -112,15 +113,25 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
     | none => exact ⟨_, rfl⟩
     | some j =>
       simp only
-      obtain ⟨sb, back, hsb, hmut, hview, -, -, -⟩ := bindings_view laws hinv
+      obtain ⟨sb, back, hsb, hmut, hview, -, hrows, -⟩ := bindings_view laws hinv
       have hjs : j.val < sb.val.length := by
         have := hinv.blen; rw [hview] at this; have := hrowl j rfl; omega
+      have hkey : sb.val[j.val].key.length.val ≤ 255 := by
+        have hjr : j.val < (rowsOf inst s).length := by
+          rw [hrows]; simp only [List.length_take]; have := hrowl j rfl; omega
+        have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
+        rw [← hget]
+        exact (hinv.rows _ (List.getElem_mem hjr)).key
       rw [row_eq (sb := sb) _ hsb j hjs, bind_ok]
       split
       · exact ⟨_, rfl⟩
       · rw [hmut, DhcpServerDraft.bind_ok₂]
         obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
         rw [hidx, DhcpServerDraft.bind_ok₂]
+        obtain ⟨s1, hs1⟩ := DhcpServerTotalRequest.forget_offer_total inst laws
+          { s with arenas := { s.arenas with bindings := back (ib { d with state := .Released }) } }
+          hinv.olen (fun o ho => (hinv.offers o ho).key) _ hkey
+        rw [hs1, bind_ok]
         exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 

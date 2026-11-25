@@ -69,7 +69,8 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
     owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
     limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
-    sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
+    sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
+    frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
 
 end IpLayerV4
 
@@ -120,6 +121,20 @@ theorem outTooBig_io (hc : HostConfig) (ch : Choices) (t : Nat) (f : StackBounda
     (Whole.whole hc ch).down (.outTooBig t f) = [] ∧
     (Whole.whole hc ch).time (.outTooBig t f) = some t :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- What an arrival logs ahead of its own event when it settles the owed queue first (`Host.settle_owed`):
+the `outTooBig` events for the outgrown head messages `ds`, all at `t`, leaving the related state `(s1, q0)`;
+with nothing dropped the host is as it was, and the clock moves to `t` when anything was. -/
+def SettlePre {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
+  ∃ ds : List StackBoundary.Frame, pre = ds.map (Whole.Ev.outTooBig t) ∧
+    Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0 ∧
+    q0 = { q with owed := q0.owed } ∧
+    IpInv mem c e4 e6 g4 g6 s1 q0 ∧
+    (∃ h1, s1 = { s with host := h1 }) ∧ s1.host.limit.last = s.host.limit.last ∧
+    (ds = [] → s1 = s) ∧ (ds ≠ [] → s1.host.now.val = t)
 
 /-- What `Icmp.front_fitting_loop` leaves from `s` and the records `q` at time
 `t`: the head frames `drops`, exactly the longest outgrown prefix of the owed
@@ -278,8 +293,9 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             icmpSize := by rw [hsz]; exact hinv.icmpSize,
             owedOk := fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx),
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone,
-            defaults := hinv.defaults, pmtu := hinv.pmtu }
+            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
+            defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound,
+            v4Live := hinv.v4Live, pmtu := hinv.pmtu }
         obtain ⟨o, i', q', drops, hloop, hft⟩ := ih s1 q1 rfl hinv1
         refine ⟨o, i', q', f :: drops, ?_, ?_⟩
         · rw [hbody]; simp only [hfit, ↓reduceIte, hpop, bind_ok]; exact hloop
