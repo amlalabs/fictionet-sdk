@@ -481,3 +481,9 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
 @[default_target] lean_lib TcpLayerTopTimersRtoRfc
+
+-- Phase 2 Data: burst facts of a .process arrival.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcEvs
+
+-- Phase 2 Data: the .process arrival step, host side.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcHost
