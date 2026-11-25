@@ -370,7 +370,8 @@ theorem user_consume_spec {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (count : Usize)
     (hwf : RingWf lw c.recv.buffer)
     (hw : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
-    (hsh : c.agreed.receive_shift.val ≤ 14) :
+    (hsh : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 →
+      c.agreed.receive_shift.val ≤ 14) :
     ∃ c', user.Conn.consume bR bM eR eM c count = ok c' ∧
       c' = { c with
         recv := { c.recv with buffer := c'.recv.buffer }
@@ -440,6 +441,24 @@ theorem user_consume_spec {B E : Type}
   have hcap_eq : ring.Ring.capacity bR bM c1.recv.buffer = ok (Slice.len (lw.view c1.recv.buffer.storage)) := by
     unfold ring.Ring.capacity; rw [lw.as_ref, bind_ok]
   rw [hcap_eq, bind_ok]
+  have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
+      Std.bind m f = f a := by rw [hm, bind_ok]
+  rw [hstep (a := (c1.state, match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false))
+    (by cases c1.state <;> rfl)]
+  simp only [uncurry_apply_pair]
+  by_cases hsync : (match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) = true
+  swap
+  · have quiet : (match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) = false := by
+      cases state : c1.state <;> simp [state] at hsync ⊢
+    simp only [quiet, Bool.false_eq_true, ↓reduceIte]
+    refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
+      by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+      fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
+      fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+  simp only [hsync, ↓reduceIte]
+  have hsh : c.agreed.receive_shift.val ≤ 14 := hsh (by
+    rw [← hc1_st]
+    cases state : c1.state <;> simp [state] at hsync ⊢)
   have hoff_le : off.val ≤ 1073741824 := by rw [hoffv, hc1_recv]; exact hw
   have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
     simp only [u64_max_eq, U64.max_def, U64.numBits, UScalarTy.numBits]
@@ -451,11 +470,6 @@ theorem user_consume_spec {B E : Type}
   set cap64 := UScalar.cast .U64 (Slice.len (lw.view c1.recv.buffer.storage))
   by_cases hle : i2 <= cap64
   · simp only [hle, ↓reduceIte]
-    have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
-        Std.bind m f = f a := by rw [hm, bind_ok]
-    rw [hstep (a := (c1.state, match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false))
-      (by cases c1.state <;> rfl)]
-    simp only [uncurry_apply_pair]
     have hc1_sh : c1.agreed.receive_shift = c.agreed.receive_shift := by rw [hc1eq]
     obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lw c1 (by rw [hc1_recv]; exact hwf_r)
     have hsh64 : c1.agreed.receive_shift.val < 64 := by rw [hc1_sh]; omega
@@ -478,47 +492,38 @@ theorem user_consume_spec {B E : Type}
       rw [hscv, hsz64, Nat.mod_eq_of_lt hlt64, hi4v, hi3v, hrmv, hc1_sh, hc1_recv]
       simp only [c0, hst_r]; rfl
     erw [hrm, bind_ok, hi3, bind_ok, hi4, bind_ok, hsc, bind_ok]
-    cases hsync : (match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-        by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
-        fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-        fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
-    | true =>
-      simp only [↓reduceIte]
-      by_cases hgt : sc > off
-      · simp only [hgt, ↓reduceIte]
-        obtain ⟨us, hus, husv⟩ := update_step_spec eR eM lw c1
-        have hus_le : us.val ≤ Usize.max / 4 := by
-          have h1 : (lw.view c1.recv.buffer.storage).length ≤ Usize.max / 2 := by
-            rw [hc1_recv]; exact hwf_r.1
-          omega
-        have husize_le : Usize.max ≤ 2 ^ 64 - 1 := by
-          have h := usize_max_le_u64_max
-          simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
-        obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec
-          (UScalar.add_spec (x := off) (y := us) (by rw [h64]; omega))
-        erw [hus, bind_ok, hi6, bind_ok]
-        by_cases hge6 : rm >= i6
-        · simp only [hge6, ↓reduceIte]
-          have hsc_gt : c.recv.edge.val - c.recv.next.val < sc.val := by
-            have : off.val < sc.val := hgt
-            rw [hoffv, hc1_recv] at this; exact this
-          refine ⟨{ c1 with owes := true, ack_owed := true }, rfl, by rw [hc1eq],
-            by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-            by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
-            fun _ => rfl, fun _ => rfl, fun _ _ => by dsimp only; rw [hc1_recv]; rw [← hsc_val]; exact hsc_gt⟩
-        · simp only [hge6, ↓reduceIte]
-          refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-            by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
-            fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-            fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
-      · simp only [hgt, ↓reduceIte]
+    by_cases hgt : sc > off
+    · simp only [hgt, ↓reduceIte]
+      obtain ⟨us, hus, husv⟩ := update_step_spec eR eM lw c1
+      have hus_le : us.val ≤ Usize.max / 4 := by
+        have h1 : (lw.view c1.recv.buffer.storage).length ≤ Usize.max / 2 := by
+          rw [hc1_recv]; exact hwf_r.1
+        omega
+      have husize_le : Usize.max ≤ 2 ^ 64 - 1 := by
+        have h := usize_max_le_u64_max
+        simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
+      obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec
+        (UScalar.add_spec (x := off) (y := us) (by rw [h64]; omega))
+      erw [hus, bind_ok, hi6, bind_ok]
+      by_cases hge6 : rm >= i6
+      · simp only [hge6, ↓reduceIte]
+        have hsc_gt : c.recv.edge.val - c.recv.next.val < sc.val := by
+          have : off.val < sc.val := hgt
+          rw [hoffv, hc1_recv] at this; exact this
+        refine ⟨{ c1 with owes := true, ack_owed := true }, rfl, by rw [hc1eq],
+          by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
+          by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+          fun _ => rfl, fun _ => rfl, fun _ _ => by dsimp only; rw [hc1_recv]; rw [← hsc_val]; exact hsc_gt⟩
+      · simp only [hge6, ↓reduceIte]
         refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
           by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
           fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
           fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+    · simp only [hgt, ↓reduceIte]
+      refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
+        by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+        fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
+        fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
   · simp only [hle, ↓reduceIte]
     refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
       by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
@@ -657,7 +662,8 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv.buffer ∧
       (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
-      (row.state ≠ .Closed → row.agreed.receive_shift.val ≤ 14)) :
+      (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
+        row.agreed.receive_shift.val ≤ 14)) :
     ∃ ans s' out', Tcp.host_receive mem s now nm out = ok (ans, s', out') ∧
       s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
@@ -827,7 +833,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
         obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl) (hsh_rx hne_cl)
+          (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl) hsh_rx
         simp only [hn_eq, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs0, hs1, hcons,
           bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
@@ -1126,18 +1132,21 @@ theorem user_consume_urgent_and_cold {B E : Type}
   obtain ⟨hc1eq, hcm1, hurg0, hurg1, htsra1⟩ := hc1_props
   obtain ⟨off, -, h⟩ := bind_ok_inv h
   obtain ⟨cap, -, h⟩ := bind_ok_inv h
-  obtain ⟨i2, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨state, sync⟩, hs, h⟩ := bind_ok_inv h
+  have hs_eq : state = c1.state := by
+    cases hx : c1.state <;> rw [hx] at hs <;>
+      exact (Prod.mk.inj (ok_inj hs)).1.symm
+  subst hs_eq
+  simp only [uncurry_apply_pair] at h
   have hc'_eq : c' = { c1 with owes := c'.owes, ack_owed := c'.ack_owed } := by
     split at h
-    · obtain ⟨⟨s, sync⟩, hs, h⟩ := bind_ok_inv h
-      have hs_eq : s = c1.state := by cases hx : c1.state <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-      subst hs_eq
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
+    · obtain ⟨i2, -, h⟩ := bind_ok_inv h
       split at h
-      · split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        split at h
         · obtain ⟨_, -, h⟩ := bind_ok_inv h
           obtain ⟨_, -, h⟩ := bind_ok_inv h
           split at h <;> (obtain rfl := ok_inj h; rfl)
