@@ -159,6 +159,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       | _ => False) ∧
     (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
         (a : TcpProtoSpec.Agreed),
+      (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew →
       TcpProtoSpec.ValidTraceUntimed cfgOf secret net 0 a [] →
       (∀ l, boundToAddr row.bound = some l → net.localAddress = l) →
       EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig a (entries lc) false ∧
