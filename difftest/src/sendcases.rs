@@ -2053,15 +2053,20 @@ fn chaos(r: &mut Remote<'_>) -> Result<(), String> {
                 continue;
             }
             let ack = r.rcv_nxt();
-            let mut window = if shut { 0 } else { full };
-            if !shut && r.draw(30_000) {
+            let window = if shut {
+                0
+            } else if r.draw(30_000) {
                 // A shrink: the edge moves left, never below the ACK.
-                window = (r.rng % u64::from(full)) as u32;
-            }
-            if !shut && r.draw(10_000) {
+                (r.rng % u64::from(full)) as u32
+            } else {
+                full
+            };
+            let window = if !shut && r.draw(10_000) {
                 shut_until = Some(r.now() + (r.rng % 3_000_000) as i64);
-                window = 0;
-            }
+                0
+            } else {
+                window
+            };
             let copies = if r.draw(50_000) { 2 + r.rng % 3 } else { 1 };
             for _ in 0..copies {
                 r.ack_with(ack, window);
