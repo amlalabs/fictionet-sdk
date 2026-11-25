@@ -925,15 +925,37 @@ theorem note_urgent_frame (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+theorem update_window_scaled_frame (x d : conn.Conn B E) (p a w : U64)
+    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una := by
+  unfold arrive.Conn.update_window_scaled at h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
+
+/-- Taking an ACK's window (the update of section 3.10.7.4, or the shrink
+that keeps the right edge) leaves the receiving side, the state and SND.UNA. -/
+theorem take_window_frame (x d : conn.Conn B E) (p u a w : U64)
+    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una := by
+  unfold arrive.Conn.take_window at h
+  obtain ⟨y, hy, h⟩ := bind_ok_inv h
+  obtain ⟨a1, a2, a3⟩ := update_window_scaled_frame iR iM eR eM _ _ _ _ _ hy
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨b1, b2, b3⟩ := zwp_acked_frame iR iM eR eM _ _ h
+      exact ⟨b1.trans a1, b2.trans a2, by rw [b3]; exact a3⟩
+    · rw [← ok_inj h]; exact ⟨a1, a2, a3⟩
+  · rw [← ok_inj h]; exact ⟨a1, a2, a3⟩
+
 theorem update_window_frame (x d : conn.Conn B E) (p a : U64) (w : U16)
     (h : arrive.Conn.update_window iR iM eR eM x p a w = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una := by
   unfold arrive.Conn.update_window at h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
+  exact update_window_scaled_frame iR iM eR eM _ _ _ _ _ h
 
 theorem note_timestamp_frame (x d : conn.Conn B E) (sg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM x sg = ok d) :
@@ -1167,7 +1189,7 @@ theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bo
 /-- The tail every passed ACK check shares: the send window is updated,
 the keep-alive's idle timer rearmed when it runs, then the state's own
 steps. -/
-theorem ack_tail_go (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (st : arrive.Step)
+theorem ack_tail_go (x0 : conn.Conn B E) (sg : arrive.Seg) (p u w : U64) (st : arrive.Step)
     (x1 : conn.Conn B E) (S1 : Result (conn.Conn B E))
     (hS1 : ∀ y, S1 = ok y → y.recv = x0.recv ∧
       (y.state = .Established ∨ y.state = .FinWait1 ∨ y.state = .FinWait2))
@@ -1177,8 +1199,8 @@ theorem ack_tail_go (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (st : arriv
       let self2 ←
         if c self1 = true then do
           let i3 ← seq.lift_seq self1.recv.next sg.seq
-          arrive.Conn.update_window iR iM eR eM
-            { self1 with has_rx_ack_window := true, last_rx_ack_window := sg.window } i3 p sg.window
+          arrive.Conn.take_window iR iM eR eM
+            { self1 with has_rx_ack_window := true, last_rx_ack_window := sg.window } i3 u p w
         else ok { self1 with has_rx_ack_window := true, last_rx_ack_window := sg.window }
       let self3 ←
         if (self1.send.window = 0#u64) || (self2.send.window = 0#u64) then
@@ -1196,7 +1218,7 @@ theorem ack_tail_go (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (st : arriv
       (y2.state = .Established ∨ y2.state = .FinWait1 ∨ y2.state = .FinWait2) := by
     split at hy2
     · obtain ⟨i3, -, hy2⟩ := bind_ok_inv hy2
-      obtain ⟨a, b, -⟩ := update_window_frame iR iM eR eM _ _ _ _ _ hy2
+      obtain ⟨a, b, -⟩ := take_window_frame iR iM eR eM _ _ _ _ _ _ hy2
       exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
     · rw [← ok_inj hy2]; exact f1
   obtain ⟨y3, hy3, h⟩ := bind_ok_inv h
@@ -1335,7 +1357,7 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
     · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
       exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
     · rw [← ok_inj hy0]; exact f1
-  refine ack_tail_go iR iM eR eM x sg p st x1 _ ?_ _ h
+  refine ack_tail_go iR iM eR eM x sg p _ _ st x1 _ ?_ _ h
   intro y hy
   obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) y hy
   exact ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
