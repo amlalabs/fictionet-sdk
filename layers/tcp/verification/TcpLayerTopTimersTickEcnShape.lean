@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickCalm
 import TcpLayerTopTimersTickEcnRfc
 import TcpLayerTopTimersTickEcnSlot
 import TcpProtoSpec.SendStream
+import TcpLayerTopTimersTickBridges
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnShape`): the run of an ECN timer-hold release
 
@@ -16,10 +17,6 @@ a hold, which logs nothing).
 * `tick_ecn_shape`: on such a row the tick is `idle_due` keeping the row, the release
   (`timers.retransmit := FAR`, `timer_hold := false`, `refresh_cold_mask`), and the
   tail (delayed ACK, persist stop, wake settle), as `output_tick_spec` states them.
-* `EcnHoldClearExpired`, `UnaEqNxtCongClean`: the statements of CODEX's
-  `TcpLayerTopTimersTickBridges.rmi_ecn_hold_clear_expired` (rebuild/codex-tick-bridges-checked
-  9e6e8f70c3) and `una_eq_nxt_cong_clean` (draft, not committed yet), taken as named
-  hypotheses until the bridges module is in this branch.
 * `cong_clean_of_row`: the congestion history is clean on a row with nothing
   outstanding, from `una_eq_nxt_cong_clean`.
 * `ended_of_nextStart_listen`: a log whose next log starts in LISTEN has ended.
@@ -54,44 +51,6 @@ def TickEcnRelease {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   ¬ row.send.una.val < row.send.max.val ∧
   row.ecn.timer_hold = true
 
-/-- The statement of `TcpLayerTopTimersTickBridges.rmi_ecn_hold_clear_expired` (CODEX,
-rebuild/codex-tick-bridges-checked 9e6e8f70c3). -/
-def EcnHoldClearExpired : Prop :=
-  ∀ {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    {now : U64} {mask : U8},
-    RowMatchesInc lwB lwE l nm row inc →
-    row.state ≠ .Listen →
-    (HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) →
-    row.send.una = row.send.max →
-    (HasFourTuple row.state → established inc.agreed inc.proto = true →
-      dupAcks inc.agreed (entries inc.log) = 0 ∧
-      inRecovery inc.agreed (entries inc.log) = false ∧
-      (lossEpisode inc.agreed (entries inc.log)).1 = none) →
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened →
-    nm ∈ names (toHostLog (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)])) →
-    RowMatchesInc lwB lwE
-      (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)]) nm
-      { row with
-        cold_mask := mask,
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } }
-      (extendLast inc (.entry (.timerExpired now.val)))
-
-/-- The statement of `TcpLayerTopTimersTickBridges.una_eq_nxt_cong_clean` (CODEX's
-draft, not committed yet). -/
-def UnaEqNxtCongClean : Prop :=
-  ∀ {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool},
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened →
-    (sndState a (proj tr)).maxWnd ≤ 1073725440 →
-    (sndState a (proj tr)).una = (sndState a (proj tr)).nxt →
-    dupAcks a tr = 0 ∧ inRecovery a tr = false ∧ (lossEpisode a tr).1 = none
-
 /-- A connection log whose next log starts in LISTEN has ended: its last protocol
 event returned it to LISTEN or closed it. -/
 theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (h : nextStart c = .listen) :
@@ -125,7 +84,6 @@ sent, SND.UNA = SND.NXT in the protocol log (`snd_sync`), and `una_eq_nxt_cong_c
 applies; with none sent, the connection is not established. -/
 theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hcong : UnaEqNxtCongClean)
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hmw : row.send.max_window.val ≤ 1073725440)
@@ -138,7 +96,7 @@ theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   intro hft hest
   by_cases him : row.send.iss.val < row.send.max.val
   · obtain ⟨_, h2, h3, _, h5, _⟩ := hrm.snd_sync hft him
-    refine hcong htr ?_ ?_
+    refine TcpLayerTopTimersTickBridges.una_eq_nxt_cong_clean htr ?_ ?_
     · change (sndState inc.agreed inc.proto).maxWnd ≤ 1073725440
       rw [h5]; exact hmw
     · change (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt

@@ -48,15 +48,10 @@ arrival tick runs `Conn::tick` at the host clock `now` in the branch
 `TickEcnRelease`. The host after the write-back and the raised flags meets
 `TcpTopRel` with the log grown by own events `es` at `now`: `[.timerExpired now]` of
 the row's record outside TIME-WAIT, nothing in TIME-WAIT. The row keeps its
-generation, four-tuple and state.
-
-`hbr_ecn` and `hbr_cong` are CODEX's `rmi_ecn_hold_clear_expired` and
-`una_eq_nxt_cong_clean` (`TcpLayerTopTimersTickBridges`), stated as hypotheses until
-that module is in this branch. -/
+generation, four-tuple and state. -/
 theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hbr_ecn : EcnHoldClearExpired) (hbr_cong : UnaEqNxtCongClean)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
@@ -285,12 +280,12 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
             { r2 with timers := { r2.timers with wake := w } } inc' := by
         intro mask' heq w
         obtain ⟨net, _, _, htr⟩ := hok
-        have hcl := cong_clean_of_row hbr_cong hmI hissI hunaI hmwI htr
+        have hcl := cong_clean_of_row hmI hissI hunaI hmwI htr
         have hnm' : nm ∈ names (toHostLog
             (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)])) := by
           rw [toHostLog_append]
           exact TcpLayerTopTimersTickLogParts.names_subset_append _ _ hnm
-        have hx := hbr_ecn (mask := mask') (now := now) hmI (ne_listen_of_ft hftI) (fun _ => hissI)
+        have hx := TcpLayerTopTimersTickBridges.rmi_ecn_hold_clear_expired (mask := mask') (now := now) hmI (ne_listen_of_ft hftI) (fun _ => hissI)
           hunaI hcl hno' hnm'
         rw [hpair] at hx
         rw [heq]
