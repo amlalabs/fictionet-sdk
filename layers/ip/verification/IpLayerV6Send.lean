@@ -71,7 +71,8 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (howedOk : ∀ f ∈ q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf h') f)
     (hlim : LimitInv h'.limit q'.errors6)
     (hlimNow : h'.limit.last.val ≤ h'.now.val)
-    (hq_held : q'.held = q.held := by rfl) :
+    (hq_held : q'.held = q.held := by rfl)
+    (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
   rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, _, hpm, _⟩
@@ -99,6 +100,10 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       paths := by rw [hq_paths, hredir]; exact hinv.paths
       sent4Atomic := by rw [hq_sent4]; exact hinv.sent4Atomic
       heldNone := by rw [hq_held]; exact hinv.heldNone
+      holdNone := hinv.holdNone
+      frozen := hinv.frozen_of hq_slots hq_ring rfl hcnt rfl
+      sound := fun k r hm => hinv.sound k r (by rw [← hq_reasm]; exact hm)
+      v4Live := fun s0 d0 p0 i0 r hm => hinv.v4Live s0 d0 p0 i0 r (by rw [← hq_reasm]; exact hm)
       defaults := ⟨hinv.defaults.1, by rw [h18]; exact hinv.defaults.2.1, by rw [h19]; exact hinv.defaults.2.2⟩
       pmtu := by rw [hq_paths, hpm]; exact hinv.pmtu }
 

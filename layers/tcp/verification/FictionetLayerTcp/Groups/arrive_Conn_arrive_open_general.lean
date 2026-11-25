@@ -31,7 +31,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent

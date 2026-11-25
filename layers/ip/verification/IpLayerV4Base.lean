@@ -1682,7 +1682,8 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             icmpSize := by simpa [h', hback_eq] using hinv.icmpSize,
             owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
             paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
-            heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
+            heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
+            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           by simp [h', hback_eq],
           Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩⟩
@@ -1891,14 +1892,15 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [hf_eq] at howes'
         have hf_len : f.bytes.length = 28 + data.length := by
           dsimp only [f]; rw [wire_length]; exact hlen4.trans hout3_len
-        have hnot6 : ¬ (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) := by
-          rintro ⟨_, h6⟩
+        have hv4_all : byteAt f.bytes 0 / 16 = 4 := by
           have hv4_b : v4Version f.bytes = 4 := by
             by_contra hne
             have h1 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) out4.val).length ≥ 1 := by
               change f.bytes.length ≥ 1; omega
             exact henc4.1 .badVersion ⟨h1, hne⟩
-          unfold v4Version at hv4_b; omega
+          unfold v4Version at hv4_b; exact hv4_b
+        have hnot6 : ¬ (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) := by
+          rintro ⟨_, h6⟩; omega
         have hkey4_f : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩ := by
           have hmd : ipv4Meaning f.bytes true = some dg := henc4.2.2.2.2
           have hlen_ge20 : 20 ≤ f.bytes.length := by omega
@@ -1976,7 +1978,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
             decide_eq_false hnot6
           refine ⟨by omega, rfl,
-            fun _ => ⟨dg, by rw [← ipv4Meaning_sending_eq_recv_no_opts _ hhl_f]; exact henc4.2.2.2.2, hdf4, hmf4, hfo4⟩,
+            fun _ => ⟨⟨dg, by rw [← ipv4Meaning_sending_eq_recv_no_opts _ hhl_f]; exact henc4.2.2.2.2, hdf4, hmf4, hfo4⟩, hv4_all⟩,
             fun st hst => ?_⟩
           rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
           have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ to_ 0#u8
@@ -1999,7 +2001,8 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               · exact hinv.owedOk fr hm
               · exact howed_f
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
+            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
+            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hcnt_eq']) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩
         have hsend_eq : v4.send mem s.host (from_, to_) msg data = ok h' := by

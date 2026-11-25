@@ -213,7 +213,10 @@ theorem passiveRun_passive (n : Nat) : passiveOpen (pre passiveRun n) = true := 
 
 /-- After its log, a run owes nothing for ever. -/
 theorem repliesSent_of {a : Agreed} {l : List Event} (hl : ∀ n < l.length, owedReplies a (l.take n) ≠ [] →
-      ∃ k < l.length, n ≤ k ∧ (l[k]?.bind Event.tx?).isSome = true)
+      ∃ k < l.length, n ≤ k ∧ (l[k]?.bind Event.tx?).any (fun x =>
+        match owedReplies a (l.take k) with
+        | q :: _ => decide (ReplyOk a (l.take k) x.seg q)
+        | [] => false) = true)
     (hend : ended l = false) (haw : awaitingRstClose l = false) (hpa : pendingAbort a l = false)
     (hla : lastAck a l = false) (htw : timeWait a l = false) (howed : owedReplies a l = []) :
     RepliesSent a (extend l) := by
@@ -225,7 +228,14 @@ theorem repliesSent_of {a : Agreed} {l : List Event} (hl : ∀ n < l.length, owe
     rw [List.getElem?_eq_getElem hk] at hx
     have hek : extend l k = l[k] := by simp only [extend, hk, ↓reduceDIte]
     cases hlk : l[k] with
-    | sent x => exact .inl ⟨k, x, hnk, by rw [hek, hlk]⟩
+    | sent x =>
+      rw [hlk] at hx; simp only [Event.tx?, Option.bind_some, Option.any_some] at hx
+      refine .inl ⟨k, x, hnk, by rw [hek, hlk], ?_⟩
+      dsimp only
+      rw [show (List.range k).map (extend l) = pre (extend l) k from rfl, extend_pre_le l k (by omega)]
+      cases ho : owedReplies a (l.take k) with
+      | nil => rw [ho] at hx; cases hx
+      | cons q rest => rw [ho] at hx; exact of_decide_eq_true hx
     | _ => rw [hlk] at hx; simp [Event.tx?] at hx
   · obtain ⟨d, rfl⟩ : ∃ d, n = l.length + d := ⟨n - l.length, by omega⟩
     rw [show (List.range (l.length + d)).map (extend l) = pre (extend l) (l.length + d) from rfl,
@@ -246,17 +256,17 @@ theorem carries_ab : Carries activeRun passiveRun where
   taken := by
     intro j y hj
     match j with
-    | 0 => cases hj; exact ⟨0, openSyn, rfl, rfl, rfl, rfl, rfl⟩
+    | 0 => cases hj; exact ⟨0, openSyn, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | 1 => cases hj
-    | 2 => cases hj; exact ⟨2, probeAck, rfl, rfl, rfl, rfl, rfl⟩
+    | 2 => cases hj; exact ⟨2, probeAck, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | 3 => cases hj
     | n + 4 => simp [passiveRun, extend, passiveLog] at hj
   fair := by
     intro i x hi
     match i with
-    | 0 => cases hi; exact ⟨0, synTaken, rfl, rfl, rfl⟩
+    | 0 => cases hi; exact ⟨0, synTaken, rfl, rfl, rfl, by decide⟩
     | 1 => cases hi
-    | 2 => cases hi; exact ⟨2, probeRejected, rfl, rfl, rfl⟩
+    | 2 => cases hi; exact ⟨2, probeRejected, rfl, rfl, rfl, by decide⟩
     | 3 => cases hi
     | n + 4 => simp [activeRun, extend, activeLog] at hi
 
@@ -265,17 +275,17 @@ theorem carries_ba : Carries passiveRun activeRun where
     intro j y hj
     match j with
     | 0 => cases hj
-    | 1 => cases hj; exact ⟨1, zeroSynAckSent, rfl, rfl, rfl, rfl, rfl⟩
+    | 1 => cases hj; exact ⟨1, zeroSynAckSent, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | 2 => cases hj
-    | 3 => cases hj; exact ⟨3, zeroAckSent, rfl, rfl, rfl, rfl, rfl⟩
+    | 3 => cases hj; exact ⟨3, zeroAckSent, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | n + 4 => simp [activeRun, extend, activeLog] at hj
   fair := by
     intro i x hi
     match i with
     | 0 => cases hi
-    | 1 => cases hi; exact ⟨1, ZeroWindow.zeroSynAck, rfl, rfl, rfl⟩
+    | 1 => cases hi; exact ⟨1, ZeroWindow.zeroSynAck, rfl, rfl, rfl, by decide⟩
     | 2 => cases hi
-    | 3 => cases hi; exact ⟨3, zeroAckTaken, rfl, rfl, rfl⟩
+    | 3 => cases hi; exact ⟨3, zeroAckTaken, rfl, rfl, rfl, by decide⟩
     | n + 4 => simp [passiveRun, extend, passiveLog] at hi
 
 /-- Each segment is taken no earlier than it was sent, on one clock. -/

@@ -9,7 +9,6 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -17,8 +16,6 @@ public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_plateau_below
@@ -276,88 +273,15 @@ def Tcp.report
                       | icmp.Effect.Abort => ok true
                     if b1
                     then
-                      let (s1, b2) ←
-                        match row1.state with
-                        | conn.State.Closed => ok (conn.State.Closed, false)
-                        | conn.State.Listen => ok (conn.State.Listen, false)
-                        | conn.State.SynSent => ok (conn.State.SynSent, false)
-                        | conn.State.SynReceived =>
-                          ok (conn.State.SynReceived, true)
-                        | conn.State.Established =>
-                          ok (conn.State.Established, false)
-                        | conn.State.FinWait1 =>
-                          ok (conn.State.FinWait1, false)
-                        | conn.State.FinWait2 =>
-                          ok (conn.State.FinWait2, false)
-                        | conn.State.CloseWait =>
-                          ok (conn.State.CloseWait, false)
-                        | conn.State.Closing => ok (conn.State.Closing, false)
-                        | conn.State.LastAck => ok (conn.State.LastAck, false)
-                        | conn.State.TimeWait =>
-                          ok (conn.State.TimeWait, false)
-                      if b2
-                      then
-                        let (o4, b3) ←
-                          match row1.opened with
-                          | conn.Opened.Active =>
-                            ok (conn.Opened.Active, false)
-                          | conn.Opened.Passive =>
-                            ok (conn.Opened.Passive, true)
-                        if b3
-                        then
-                          if row1.reopen.from_tw
-                          then
-                            if row1.reopen.saved.active
-                            then
-                              let row2 ←
-                                arrive.Conn.restore_time_wait
-                                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                  { row1 with state := s1, opened := o4 }
-                              let t1 := row_mut_back (some row2)
-                              ok (t1, row2.reports.pending)
-                            else
-                              let row2 ←
-                                arrive.Conn.listen_again
-                                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                  { row1 with state := s1, opened := o4 }
-                              let t1 := row_mut_back (some row2)
-                              ok (t1, row2.reports.pending)
-                          else
-                            let row2 ←
-                              arrive.Conn.listen_again
-                                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                { row1 with state := s1, opened := o4 }
-                            let t1 := row_mut_back (some row2)
-                            ok (t1, row2.reports.pending)
-                        else
-                          let (_, row2) ←
-                            user.Conn.abort
-                              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                              { row1 with state := s1, opened := o4 }
-                          let t1 := row_mut_back (some row2)
-                          ok (t1, row2.reports.pending)
-                      else
-                        let (_, row2) ←
-                          user.Conn.abort
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            { row1 with state := s1 }
-                        let t1 := row_mut_back (some row2)
-                        ok (t1, row2.reports.pending)
+                      let (_, row2) ←
+                        user.Conn.abort
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row1
+                      let t1 := row_mut_back (some row2)
+                      ok (t1, row2.reports.pending)
                     else
                       let t1 := row_mut_back (some row1)
                       ok (t1, row1.reports.pending)
