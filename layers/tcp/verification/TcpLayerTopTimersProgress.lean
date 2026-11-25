@@ -368,7 +368,7 @@ theorem offer_tail_planned_nothing_spec
 #print axioms offer_tail_planned_nothing_spec
 
 /-- An ECN hold still plans a queued FIN when no unsent text remains. -/
-theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
+private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
     (queued : row.send.fin = conn.Fin.Queued)
     (run : output.Conn.plan_ecn_hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -388,7 +388,7 @@ theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
   cases ok_inj run
 
 /-- A cold planner that suppresses a queued pure FIN must be capped in Fast recovery. -/
-theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
+private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
     (queued : row.send.fin = conn.Fin.Queued)
     (run : output.Conn.plan_new_cold mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -431,7 +431,7 @@ theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
       cases ok_inj run
 
 /-- A queued FIN with no buffered text can be suppressed by the new-output planner only at the Fast cap. -/
-theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
     (run : output.Conn.plan_new mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -466,7 +466,7 @@ theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       cases ok_inj run
 
 /-- The resend planner cannot hide a queued pure FIN except through the new-output Fast cap. -/
-theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
     (run : output.Conn.plan_owed mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -482,7 +482,7 @@ theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     split at run <;> cases ok_inj run
 
 /-- An open planner's Nothing result with a queued pure FIN requires the Fast cap. -/
-theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+private theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
     (run : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
