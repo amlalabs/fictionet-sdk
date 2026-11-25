@@ -265,7 +265,7 @@ theorem resentByTimer_eqA : resentByTimer a tr = resentByTimer a' tr := by
     intro acc pe hpe
     have hq := np_prefixes h hpe
     rcases pe with ⟨pre, e⟩
-    cases e <;> simp only [peerAckWindow, earliestOutstanding_eqA a a' hq,
+    cases e <;> simp only [adoptedZero, effectiveWindow, earliestOutstanding_eqA a a' hq,
       retransmits, streamSend_eqA a a' hq, acksNew_eqA a a' hq,
       sndState_agreed_noProc a a' _ hq, sndState_snoc_eqA a a' hq]
 

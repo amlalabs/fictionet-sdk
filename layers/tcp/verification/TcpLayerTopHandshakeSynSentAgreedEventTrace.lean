@@ -124,7 +124,7 @@ theorem maxOfferedEdge_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
 
 theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
     OfferedEdgeOk a p s = OfferedEdgeOk a' p s := by
-  unfold OfferedEdgeOk isEffProbe effectiveWindow
+  unfold OfferedEdgeOk isEffProbe adoptedZero effectiveWindow
   simp only [sndState_agreed_noProc a a' p h, maxOfferedEdge_agreed a a' h]
 
 theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
