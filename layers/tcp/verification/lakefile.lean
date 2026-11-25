@@ -263,6 +263,12 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClose
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
