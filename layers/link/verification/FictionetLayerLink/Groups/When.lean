@@ -38,6 +38,6 @@ structure nd.Neighbour6 where
   deadline : Std.U64
   sent : Std.U8
   want_ns : nd.Solicit
-  last_ns : When
+  ns_spaced_from : When
 
 end fictionet_layer_link
