@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickCloseR2Row
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersTickBridges
+import TcpLayerTopTimersTickRelCalm
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2`): the R2 abort of a row tick
 
@@ -397,6 +398,109 @@ theorem tick_row_r2_rel
         hrmi.no_pending_obl htimes hrmi.no_abort_call hvalid hcond.2 (fun _ => hr1_cond))
   exact ⟨_, hrel, hat, hown, by rw [hrowF, hIeq], by rw [hrowF, hIeq], by rw [hrowF]⟩
 
+/-- The direct R2 close of the actual arrival tick, including an unacknowledged SYN. -/
+theorem tick_row_out_r2
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (slot : SlotSome mem s at_ row)
+    (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
+    (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
+      ¬ idleUtAtFar row now)
+    (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
+    (outstanding : row.send.una.val < row.send.max.val)
+    (reached :
+      let syn : Bool := decide (row.send.una = row.send.iss)
+      let zwp : Bool := !syn && (row.send.window == 0#u64)
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+      ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
+        row.probe_answered = conn.Answered.Yes))
+    (direct : ¬ (row.state = .SynReceived ∧
+      ((row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∨
+        row.opened = conn.Opened.Passive)))
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' := by
+  obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
+  have live := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl wake)
+  obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows at_
+  have mutableRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
+      ok (some row, back) := by
+    obtain ⟨_, _, _, slotRead⟩ := slot
+    rw [read] at slotRead
+    rw [readMut, ok_inj slotRead]
+  obtain ⟨row1, actual⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst now inv live
+  have run := (output_tick_bumped _ _ _ _ row now).trans actual
+  have dispatch : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.reopen.tw_at_far = true) := Or.inl wake
+  have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
+    simpa [TickRun, dispatch] using run
+  obtain ⟨es, holds, atNow, own, _, _, state⟩ :=
+    tick_row_r2_rel rel clock slot mutableRead run wake notIdle retransmit outstanding reached direct
+  exact TcpLayerTopTimersTickRelOut.tick_row_out_of_due slot mutableRead (Or.inl wake) step
+    (Or.inr state) ⟨es, holds, atNow, own⟩ tick
+
+/-- Before SYN acknowledgment, the R2 clock and limit come from the actual SYN send fold. -/
+theorem tick_row_out_syn_r2
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (slot : SlotSome mem s at_ row)
+    (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
+    (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
+      ¬ idleUtAtFar row now)
+    (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
+    (outstanding : row.send.una.val < row.send.max.val)
+    (syn : row.send.una = row.send.iss)
+    (elapsed : row.retrans.una_since.val < seq.FAR.val ∧
+      180000 ≤ now.val - row.retrans.una_since.val)
+    (direct : ¬ (row.state = .SynReceived ∧
+      ((row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∨
+        row.opened = conn.Opened.Passive)))
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' := by
+  obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
+  have limit := inv.retrans_limits_wf.2.1
+  apply tick_row_out_r2 rel clock slot wake notIdle retransmit outstanding ?_ direct tick
+  simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+    limit, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true]
+  exact ⟨elapsed.1, by rw [TcpLayerTopTimersWake.far_val]; decide, elapsed.2⟩
+
+/-- A SYN-SENT R2 expiry closes directly; its invariant supplies the unacknowledged SYN. -/
+theorem tick_row_out_syn_sent_r2
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
+    (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
+    (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
+      ¬ idleUtAtFar row now)
+    (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
+    (outstanding : row.send.una.val < row.send.max.val)
+    (elapsed : row.retrans.una_since.val < seq.FAR.val ∧
+      180000 ≤ now.val - row.retrans.una_since.val)
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' := by
+  obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
+  have live : HasFourTuple row.state := by rw [state]; trivial
+  have syn := (inv.syn_una_iss_sync live).1 (Or.inl state)
+  apply tick_row_out_syn_r2 rel clock slot wake notIdle retransmit outstanding syn elapsed ?_ tick
+  rintro ⟨same, _⟩
+  rw [state] at same
+  cases same
+
 end
 
 end TcpLayerTopTimersTickCloseR2
+
+#print axioms TcpLayerTopTimersTickCloseR2.tick_row_out_r2
+#print axioms TcpLayerTopTimersTickCloseR2.tick_row_out_syn_r2
+#print axioms TcpLayerTopTimersTickCloseR2.tick_row_out_syn_sent_r2
