@@ -1,5 +1,5 @@
 import TcpLayerTopFrameRx
-import TcpLayerTopDataGeneralProcEvs
+import TcpLayerTopDataRfc
 
 /-! # Event classes: a reset sent, and quiet call-log events (`TcpLayerTopFrameTx`)
 
@@ -13,7 +13,7 @@ kept, in general: the owed replies (the owed reset is sent), the endpoint
 obligations, ECN, and the LISTEN facts.
 
 `hostQuiet_kept`: call-log events whose host events are non-OPEN events of
-the record (`QuietOf`) keep the record names and the record's awaited bound.
+the record (`NonOpenOf`) keep the record names and the record's awaited bound.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -138,11 +138,24 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case ackAllowance =>
     exact TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet inc.agreed inc.proto x hq
 
+/-- A host event of record `nm` that is not an OPEN. -/
+def NonOpenOf (nm : Nat) (he : HostEv Msg) : Prop :=
+  ∃ tg : Tagged Msg, he = .conn nm tg ∧ tg.ev.isOpen = false
+
+theorem awaitsAt_append_nonOpen {nm n : Nat} {L L2 : List (HostEv Msg)}
+    (h : ∀ h0 ∈ L2, NonOpenOf nm h0) : awaitsAt n (L ++ L2) = awaitsAt n L := by
+  induction L2 generalizing L with
+  | nil => simp
+  | cons a L2 ih =>
+    obtain ⟨tg, rfl, hno⟩ := h a List.mem_cons_self
+    rw [show L ++ HostEv.conn nm tg :: L2 = (L ++ [HostEv.conn nm tg]) ++ L2 by simp,
+      ih (fun h0 hh0 => h h0 (List.mem_cons_of_mem _ hh0))]
+    exact TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen n nm L tg hno
+
 /-- Call-log events whose host events are non-OPEN events of record `nm`
 keep the record names and `nm`'s awaited bound. -/
-theorem hostQuiet_kept {nm t : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg}
-    {sfx : List (Ev Msg)}
-    (hq : ∀ h0 ∈ toHostLog evs, TcpLayerTopDataGeneralProcEvs.QuietOf nm t h0) :
+theorem hostQuiet_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg}
+    {sfx : List (Ev Msg)} (hq : ∀ h0 ∈ toHostLog evs, NonOpenOf nm h0) :
     ∀ o ∈ [Obs.names, Obs.awaits], o.Kept nm l inc (l ++ evs) sfx := by
   intro o ho
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho
@@ -153,16 +166,16 @@ theorem hostQuiet_kept {nm t : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg}
     exact List.mem_append_left _ hn
   · simp only [Obs.Kept, keptOf]
     rw [toHostLog_append]
-    exact TcpLayerTopDataGeneralProcEvs.awaitsAt_append_quiet hq
+    exact awaitsAt_append_nonOpen hq
 
 /-- A record's arrival of `RxQuiet` and the reset of `TxQuiet` that answers
-it, logged by call-log events quiet for the record, keep `rxKept`, the
-record names and the awaited bound. -/
-theorem rxTx_kept {nm t : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : Rx}
+it, logged by call-log events that are non-OPEN events of the record, keep
+`rxKept`, the record names and the awaited bound. -/
+theorem rxTx_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : Rx}
     {mx : RecvMore} {tx : Tx} {mt : SendMore}
     (hrx : RxQuiet inc.agreed inc.proto x)
     (htx : TxQuiet inc.agreed (inc.proto ++ [.received x]) tx)
-    (hq : ∀ h0 ∈ toHostLog evs, TcpLayerTopDataGeneralProcEvs.QuietOf nm t h0) :
+    (hq : ∀ h0 ∈ toHostLog evs, NonOpenOf nm h0) :
     ∀ o ∈ Obs.names :: Obs.awaits :: rxKept,
       o.Kept nm l inc (l ++ evs) [.entry (.received x mx), .entry (.sent tx mt)] := by
   have hp : (Inc.appendOwn inc [.entry (.received x mx)]).proto = inc.proto ++ [.received x] := by
