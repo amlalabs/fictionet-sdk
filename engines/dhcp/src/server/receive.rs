@@ -143,13 +143,14 @@ pub(super) const fn deadline_s(now_s: u64, d: Duration) -> Option<u64> {
 }
 
 /// `serverTimers`: RFC 2131 section 4.4.5, the renewal and rebinding times
-/// a reply advertising `duration` carries. For an infinite lease the
-/// configured ones when a client accepts them, else none; for a finite
-/// lease under three seconds none. Otherwise the configured ones when they
-/// come in order before the lease ends, else one half and seven eighths
-/// of the lease; each default moved later by the same fuzz, `word` modulo
-/// a sixteenth of the lease ("Times T1 and T2 SHOULD be chosen with some
-/// random 'fuzz' around a fixed value").
+/// the server would give with a lease of `duration`, when no rule selects
+/// them. For an infinite lease the configured ones when both are finite
+/// and in order, else infinity for both. For a finite lease the configured
+/// ones when they come in order before the lease ends, else one half and
+/// seven eighths of the lease; each default moved later by the same fuzz,
+/// `word` modulo a sixteenth of the lease ("Times T1 and T2 SHOULD be
+/// chosen with some random 'fuzz' around a fixed value"). Both are always
+/// given: [`choose_timers`] decides which a reply carries.
 pub(super) fn server_timers(
     duration: Duration,
     t1: Option<Duration>,
@@ -160,9 +161,6 @@ pub(super) fn server_timers(
         Duration::Infinity => return infinite_timers(t1, t2),
         Duration::Seconds(n) => n,
     };
-    if n < 3 {
-        return (None, None);
-    }
     let fuzz = if n < 16 { 0 } else { word % (n / 16) };
     // Each sum is below `n`: the fuzz is below a sixteenth of it.
     let half = Duration::Seconds(n / 2 + fuzz);
@@ -182,33 +180,29 @@ pub(super) fn server_timers(
     }
 }
 
-/// The timers of an infinite lease: the configured ones when the client's
-/// test of a lease (`leaseFrom`) accepts them, both absent or T1 before a
-/// finite T2; else none (RFC 2131 section 4.4.5).
-fn infinite_timers(
+/// The timers of an infinite lease: the configured ones when both are
+/// finite and T1 comes before T2, else infinity for both, the defaults of
+/// RFC 2131 section 4.4.5 ("T1 defaults to (0.5 * duration_of_lease)").
+const fn infinite_timers(
     t1: Option<Duration>,
     t2: Option<Duration>,
 ) -> (Option<Duration>, Option<Duration>) {
-    let a = crate::relative_timer(Duration::Infinity, t1, 1, 2);
-    let b = crate::relative_timer(Duration::Infinity, t2, 7, 8);
-    if infinite_coherent(a, b) {
+    if finite_in_order(t1, t2) {
         (t1, t2)
     } else {
-        (None, None)
+        (Some(Duration::Infinity), Some(Duration::Infinity))
     }
 }
 
-/// `(a.isNone && b.isNone) || (ltT a b && ltT b none)`.
-const fn infinite_coherent(a: Option<u64>, b: Option<u64>) -> bool {
-    match a {
-        None => match b {
-            None => true,
-            Some(_) => false,
-        },
-        Some(x) => match b {
-            None => false,
-            Some(y) => x < y,
-        },
+/// Whether `t1` and `t2` are finite, `t1` the earlier.
+const fn finite_in_order(t1: Option<Duration>, t2: Option<Duration>) -> bool {
+    let x = match t1 {
+        Some(Duration::Seconds(x)) => x,
+        _ => return false,
+    };
+    match t2 {
+        Some(Duration::Seconds(y)) => x < y,
+        _ => false,
     }
 }
 
@@ -372,44 +366,142 @@ fn rank(a: Timer, b: Timer, carry1: bool, carry2: bool) -> u32 {
     r
 }
 
-/// Whether carrying `carry1` of `a` and `carry2` of `b` is possible and
-/// meets `ServerTimesMust` with `lease`.
-fn timers_fit(lease: Duration, a: Timer, b: Timer, carry1: bool, carry2: bool) -> bool {
-    if carry1 & matches!(a.value, None) {
-        return false;
-    }
-    if carry2 & matches!(b.value, None) {
-        return false;
-    }
-    let t1 = if carry1 { a.value } else { None };
-    let t2 = if carry2 { b.value } else { None };
-    times_ok(lease, t1, t2)
+/// The timers a reply carries: T1 (58) and T2 (59), each absent or its
+/// value.
+#[derive(Clone, Copy)]
+pub(super) struct Timers {
+    pub t1: Option<Duration>,
+    pub t2: Option<Duration>,
 }
 
-/// Which of the two timers to carry: the best-ranked choice among the four
-/// that meets `ServerTimesMust` (carrying neither always does, for a lease
-/// of at least a second), earlier ones winning ties.
-pub(super) fn choose_timers(lease: Duration, a: Timer, b: Timer) -> (bool, bool) {
-    let mut best = (false, false);
+/// Whether the server picks the value of timer `t`: no rule selects one
+/// and the client did not request it (its candidate is then the server's
+/// computed timer).
+const fn free(t: Timer) -> bool {
+    if t.selected {
+        return false;
+    }
+    match t.value {
+        Some(_) => true,
+        None => false,
+    }
+}
+
+/// The candidate of `t` when it is carried, else none.
+const fn carried(carry: bool, t: Timer) -> Option<Duration> {
+    if carry { t.value } else { None }
+}
+
+/// The finite value of T2 when it is carried and the server does not pick
+/// it.
+const fn fixed_finite(carry2: bool, b: Timer) -> Option<u32> {
+    if !carry2 {
+        return None;
+    }
+    if free(b) {
+        return None;
+    }
+    match b.value {
+        Some(Duration::Seconds(y)) => Some(y),
+        _ => None,
+    }
+}
+
+/// Half of a finite lease, or of the second before it ends when T2 is
+/// carried too; infinity for an infinite lease.
+const fn lease_half(lease: Duration, carry2: bool) -> Duration {
+    match lease {
+        Duration::Infinity => Duration::Infinity,
+        Duration::Seconds(n) => {
+            if carry2 {
+                Duration::Seconds(n.saturating_sub(1) / 2)
+            } else {
+                Duration::Seconds(n / 2)
+            }
+        }
+    }
+}
+
+/// The T1 the server gives when its computed one does not meet
+/// `ServerTimesMust`: half of a finite T2 the server does not pick, else
+/// [`lease_half`].
+const fn fallback_t1(lease: Duration, carry2: bool, b: Timer) -> Duration {
+    match fixed_finite(carry2, b) {
+        Some(y) => Duration::Seconds(y / 2),
+        None => lease_half(lease, carry2),
+    }
+}
+
+/// The T2 the server gives when its computed one does not meet
+/// `ServerTimesMust`: the second before a finite lease ends; for an
+/// infinite lease the last finite second after a finite T1, else infinity.
+const fn fallback_t2(lease: Duration, t1: Option<Duration>) -> Duration {
+    match lease {
+        Duration::Seconds(n) => Duration::Seconds(n.saturating_sub(1)),
+        Duration::Infinity => match t1 {
+            Some(Duration::Seconds(_)) => Duration::Seconds(0xffff_fffe),
+            _ => Duration::Infinity,
+        },
+    }
+}
+
+/// The values of carrying `carry1` of `a` and `carry2` of `b` that meet
+/// `ServerTimesMust` with `lease`: the candidates, else, for the timers the
+/// server picks, the fallbacks; none when neither does. The fallbacks meet
+/// it whenever any values the server may pick do.
+fn timers_fit(lease: Duration, a: Timer, b: Timer, carry1: bool, carry2: bool) -> Option<Timers> {
+    if carry1 & matches!(a.value, None) {
+        return None;
+    }
+    if carry2 & matches!(b.value, None) {
+        return None;
+    }
+    let t1 = carried(carry1, a);
+    let t2 = carried(carry2, b);
+    if times_ok(lease, t1, t2) {
+        return Some(Timers { t1, t2 });
+    }
+    let u1 = if carry1 & free(a) {
+        Some(fallback_t1(lease, carry2, b))
+    } else {
+        t1
+    };
+    let u2 = if carry2 & free(b) {
+        Some(fallback_t2(lease, u1))
+    } else {
+        t2
+    };
+    if times_ok(lease, u1, u2) {
+        Some(Timers { t1: u1, t2: u2 })
+    } else {
+        None
+    }
+}
+
+/// Which timers to carry, and their values: the best-ranked choice among
+/// the four that meets `ServerTimesMust` (carrying neither always does,
+/// for a lease of at least a second), earlier ones winning ties.
+pub(super) fn choose_timers(lease: Duration, a: Timer, b: Timer) -> Timers {
+    let mut best = Timers { t1: None, t2: None };
     let mut score = 0;
-    if timers_fit(lease, a, b, false, true) {
+    if let Some(t) = timers_fit(lease, a, b, false, true) {
         let r = rank(a, b, false, true);
         if r > score {
-            best = (false, true);
+            best = t;
             score = r;
         }
     }
-    if timers_fit(lease, a, b, true, false) {
+    if let Some(t) = timers_fit(lease, a, b, true, false) {
         let r = rank(a, b, true, false);
         if r > score {
-            best = (true, false);
+            best = t;
             score = r;
         }
     }
-    if timers_fit(lease, a, b, true, true) {
+    if let Some(t) = timers_fit(lease, a, b, true, true) {
         let r = rank(a, b, true, true);
         if r > score {
-            best = (true, true);
+            best = t;
         }
     }
     best
@@ -425,18 +517,14 @@ fn lease_options(draft: &mut Draft, ctx: Context<'_>, d: Duration, pool: &Pool) 
     let (t1, t2) = server_timers(d, pool.renewal_time, pool.rebinding_time, word);
     let a = select::timer(ctx, 58, t1);
     let b = select::timer(ctx, 59, t2);
-    let (carry1, carry2) = choose_timers(d, a, b);
-    if carry1 {
-        if let Some(v) = a.value {
-            if !draft.push(58, &duration_octets(v)) {
-                return false;
-            }
+    let timers = choose_timers(d, a, b);
+    if let Some(v) = timers.t1 {
+        if !draft.push(58, &duration_octets(v)) {
+            return false;
         }
     }
-    if carry2 {
-        if let Some(v) = b.value {
-            return draft.push(59, &duration_octets(v));
-        }
+    if let Some(v) = timers.t2 {
+        return draft.push(59, &duration_octets(v));
     }
     true
 }
@@ -459,7 +547,7 @@ fn grant_options(draft: &mut Draft, ctx: Context<'_>, answer: Answer, grant: Gra
     if !lease_options(draft, ctx, grant.lease, &pool) {
         return false;
     }
-    if !reply::closing(draft, ctx.request, answer) {
+    if !reply::closing(draft, ctx.request, ctx.joined, answer) {
         return false;
     }
     if !select::parameters(draft, ctx) {
@@ -487,7 +575,15 @@ pub(super) fn grant(
         None => return None,
     };
     let fixed = reply::fixed(ctx.config, ctx.request, answer, address);
-    let length = match reply::encode(ctx.config, ctx.request, answer, &fixed, &mut draft, out) {
+    let length = match reply::encode(
+        ctx.config,
+        ctx.request,
+        ctx.joined,
+        answer,
+        &fixed,
+        &mut draft,
+        out,
+    ) {
         Some(n) => n,
         None => return None,
     };
@@ -502,6 +598,7 @@ pub(super) fn grant(
 pub(super) fn parameters_only(
     config: Config<'_>,
     request: &Request,
+    joined: &[u8],
     pool: usize,
     key: &Key,
     binding: &Params,
@@ -512,6 +609,7 @@ pub(super) fn parameters_only(
         pool,
         key,
         request,
+        joined,
         binding,
     };
     let own = config.pools[pool].server_address;
@@ -519,14 +617,22 @@ pub(super) fn parameters_only(
     if !reply::controls(&mut draft, Answer::Inform, own) {
         return None;
     }
-    if !reply::closing(&mut draft, request, Answer::Inform) {
+    if !reply::closing(&mut draft, request, joined, Answer::Inform) {
         return None;
     }
     if !select::parameters(&mut draft, ctx) {
         return None;
     }
     let fixed = reply::fixed(config, request, Answer::Inform, 0);
-    let length = match reply::encode(config, request, Answer::Inform, &fixed, &mut draft, out) {
+    let length = match reply::encode(
+        config,
+        request,
+        joined,
+        Answer::Inform,
+        &fixed,
+        &mut draft,
+        out,
+    ) {
         Some(n) => n,
         None => return None,
     };
@@ -563,19 +669,67 @@ pub(super) fn available(t: Tables<'_>, pool: usize, key: &Key, a: u32) -> bool {
     !offered_elsewhere(t.offers, t.offers.len(), t.now_ms, pool, key, a)
 }
 
-/// The first address of pool `p` (row `pool`) available to `key`.
-fn free_address(t: Tables<'_>, p: Pool, pool: usize, key: &Key) -> Option<u32> {
+/// Which addresses an allocation may take.
+#[derive(Clone, Copy)]
+enum Reuse {
+    /// Only addresses no binding records.
+    Never,
+    /// Any available address.
+    Allowed,
+}
+
+/// Whether some binding row, live or kept, records `a`.
+fn on_record(t: Tables<'_>, a: u32) -> bool {
+    let mut i = 0;
+    while i < t.bindings.len() {
+        if t.bindings[i].address == a {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `a` is available to `key` and, unless `reuse` allows it, no
+/// binding records it.
+fn takes(t: Tables<'_>, pool: usize, key: &Key, a: u32, reuse: Reuse) -> bool {
+    if !available(t, pool, key, a) {
+        return false;
+    }
+    match reuse {
+        Reuse::Never => !on_record(t, a),
+        Reuse::Allowed => true,
+    }
+}
+
+/// The first address of pool `p` (row `pool`) that `key` `takes`.
+fn first_free(t: Tables<'_>, p: Pool, pool: usize, key: &Key, reuse: Reuse) -> Option<u32> {
     let mut a = p.first;
     while a < p.last {
-        if available(t, pool, key, a) {
+        if takes(t, pool, key, a, reuse) {
             return Some(a);
         }
         a += 1;
     }
-    if available(t, pool, key, p.last) {
+    if takes(t, pool, key, p.last, reuse) {
         Some(p.last)
     } else {
         None
+    }
+}
+
+/// A new address for `key` from pool `p` (row `pool`): the first one no
+/// binding records, else the first available. RFC 2131 section 2.2: the
+/// server "attempts to return the same network address each time the
+/// client requests an address", and "In some environments it will be
+/// necessary to reassign network addresses due to exhaustion of available
+/// addresses. In such environments, the allocation mechanism will reuse
+/// addresses whose lease has expired." So an address an expired or
+/// released lease records is kept for its client while others are free.
+fn free_address(t: Tables<'_>, p: Pool, pool: usize, key: &Key) -> Option<u32> {
+    match first_free(t, p, pool, key, Reuse::Never) {
+        Some(a) => Some(a),
+        None => first_free(t, p, pool, key, Reuse::Allowed),
     }
 }
 
@@ -700,7 +854,10 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// RFC 2131 section 4.3.1: a DHCPOFFER of an address on the client's
-    /// subnet, held for the client.
+    /// subnet, held for the client. Silent for a client identifier longer
+    /// than `client_id_bytes_max`, which no binding keeps (section 4.3.1:
+    /// the server "may refuse to allocate an address to a particular
+    /// client even though free addresses are available").
     pub(super) fn discover(
         &mut self,
         request: &Request,
@@ -711,8 +868,20 @@ impl<M: Memory> Server<'_, M> {
             Some(p) => p,
             None => return Outcome::Silent,
         };
-        let key = request.key();
+        if request.client_id.length > self.config.client_id_bytes_max {
+            return Outcome::Silent;
+        }
+        if !request.identified() {
+            return Outcome::Silent;
+        }
+        let key = request.key(self.arenas.joined.as_ref());
         let row = self.binding_of(pool, &key);
+        // An offer the server could not commit is not made: with every
+        // binding row a live lease of another client, the DHCPREQUEST that
+        // answers it would get a DHCPNAK (RFC 2131 section 3.1 step 4).
+        if let None = self.slot(row) {
+            return Outcome::Silent;
+        }
         let address = match self.offer_address(pool, &key, row, request.requested.valid()) {
             Some(a) => a,
             None => return Outcome::Silent,
@@ -727,25 +896,39 @@ impl<M: Memory> Server<'_, M> {
             pool,
             key: &key,
             request,
+            joined: self.arenas.joined.as_ref(),
             binding: &params,
         };
-        let (length, dest, _) = match grant(ctx, Answer::Offer, address, lease, out) {
+        let (length, dest, given) = match grant(ctx, Answer::Offer, address, lease, out) {
             Some(r) => r,
             None => return Outcome::Silent,
         };
-        self.hold(pool, &key, address);
+        let offer = Offer {
+            pool,
+            key,
+            address,
+            xid: request.header.xid,
+            lease,
+            params: given,
+            held_until_ms: self.now_ms + self.config.offer_hold_ms,
+        };
+        // An offer the server cannot hold is not sent: the DHCPACK to the
+        // client's answer needs it (RFC 2131 section 3.1 step 4).
+        if !self.hold(offer) {
+            return Outcome::Silent;
+        }
         Outcome::Reply { length, dest }
     }
 
-    /// Holds `address` for `key`'s offer.
-    fn hold(&mut self, pool: usize, key: &Key, address: u32) {
-        let offer = Offer {
-            pool,
-            key: *key,
-            address,
-            held_until_ms: self.now_ms + self.config.offer_hold_ms,
-        };
+    /// Holds `offer`; `false`, with nothing changed, when there is no room.
+    fn hold(&mut self, offer: Offer) -> bool {
         let len = self.offers_len;
-        self.offers_len = table::hold(self.arenas.offers.as_mut(), len, offer);
+        match table::hold(self.arenas.offers.as_mut(), len, offer) {
+            Some(n) => {
+                self.offers_len = n;
+                true
+            }
+            None => false,
+        }
     }
 }

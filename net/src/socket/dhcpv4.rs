@@ -20,7 +20,7 @@ use core::task::Waker;
 use fictionet_engine_dhcp::{
     Arenas, Client, ClientConfig, ClientId, Command, Configuration, Duration as DhcpDuration,
     Entropy, HostContext, Memory, Notice, Output, Parameter, Phase, ProbeResult, Received,
-    Send as DhcpSend, Span, XidPolicy, layout,
+    Send as DhcpSend, SendType, Span, XidPolicy, layout,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -47,10 +47,14 @@ const DEFAULT_PARAMETER_REQUEST_LIST: &[u8] = &[
 ];
 
 const MAX_PACKET_SIZE: usize = 1500;
-const MAX_OUTGOING_SIZE: usize = 576;
-const ETH_HEADER_LEN: usize = 14;
-const IPV4_HEADER_LEN: usize = 20;
-const UDP_HEADER_LEN: usize = 8;
+/// The octets of the longest message the client sends.
+pub(crate) const MAX_OUTGOING_SIZE: usize = 576;
+/// The octets of the longest frame the client sends.
+pub(crate) const MAX_FRAME_SIZE: usize =
+    ETH_HEADER_LEN + IPV4_HEADER_LEN + UDP_HEADER_LEN + MAX_OUTGOING_SIZE;
+pub(crate) const ETH_HEADER_LEN: usize = 14;
+pub(crate) const IPV4_HEADER_LEN: usize = 20;
+pub(crate) const UDP_HEADER_LEN: usize = 8;
 const IPV4_PROTO_UDP: u8 = 17;
 const ETHERTYPE_IPV4: [u8; 2] = [0x08, 0x00];
 const FALLBACK_MAC: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
@@ -251,12 +255,40 @@ struct StoredConfig {
     dns_servers: DnsServers,
 }
 
+/// A datagram the client has to send: its addresses and ports, whether it
+/// goes in a link-layer broadcast frame (the engine's `link_broadcast`, RFC
+/// 1122 section 3.3.6: a link-layer broadcast carries only an IP broadcast
+/// or multicast), and the length of its encoding.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Outgoing {
+    pub source: Ipv4Address,
+    pub destination: Ipv4Address,
+    pub link_broadcast: bool,
+    pub local_port: u16,
+    pub remote_port: u16,
+    pub length: usize,
+}
+
+/// Whether `send` is a message of an exchange the client is in: a
+/// DHCPDISCOVER, DHCPREQUEST or DHCPINFORM, which the client sends again
+/// until it is answered (RFC 2131 section 4.1). DHCPDECLINE and DHCPRELEASE
+/// are sent once and answered by no one (sections 4.4.1 and 4.4.6).
+const fn is_exchange(send: &DhcpSend) -> bool {
+    matches!(
+        send.kind,
+        SendType::Discover | SendType::Request | SendType::Inform
+    )
+}
+
 /// Fixed-capacity ring of pending outgoing DHCP sends drained from the engine.
 #[derive(Debug)]
 struct PendingSends {
     items: [Option<DhcpSend>; 4],
     head: usize,
     len: usize,
+    /// The first send waits for the link to resolve its next hop; set by
+    /// [`Socket::wait_for_link`], cleared when the first send changes.
+    waiting: bool,
 }
 
 impl PendingSends {
@@ -265,10 +297,22 @@ impl PendingSends {
             items: [None; 4],
             head: 0,
             len: 0,
+            waiting: false,
         }
     }
 
-    const fn push(&mut self, send: DhcpSend) {
+    /// Queues `send`. A message of an exchange retires the exchange
+    /// messages still queued: the engine has moved on, to a new exchange
+    /// or phase (a renewal to the rebinding broadcast at T2, RFC 2131
+    /// section 4.4.5) or to its next transmission of the same one, and
+    /// only its latest message is sent.
+    fn push(&mut self, send: DhcpSend) {
+        if is_exchange(&send) {
+            self.retire(is_exchange);
+        }
+        if self.len == 0 {
+            self.waiting = false;
+        }
         if self.len == self.items.len() {
             // Overwrite oldest unsent message so fresh retransmissions go out.
             self.items[self.head] = Some(send);
@@ -280,6 +324,13 @@ impl PendingSends {
         }
     }
 
+    const fn front(&self) -> Option<DhcpSend> {
+        if self.len == 0 {
+            return None;
+        }
+        self.items[self.head]
+    }
+
     const fn pop(&mut self) -> Option<DhcpSend> {
         if self.len == 0 {
             return None;
@@ -287,7 +338,35 @@ impl PendingSends {
         let item = self.items[self.head].take();
         self.head = (self.head + 1) % self.items.len();
         self.len -= 1;
+        self.waiting = false;
         item
+    }
+
+    /// Drops the queued sends `stale` picks, keeping the others in order.
+    fn retire(&mut self, stale: impl Fn(&DhcpSend) -> bool) {
+        let size = self.items.len();
+        let mut kept = [None; 4];
+        let mut count = 0;
+        let mut first_kept = true;
+        let mut at = 0;
+        while at < self.len {
+            let slot = (self.head + at) % size;
+            if let Some(send) = self.items[slot].take() {
+                if stale(&send) {
+                    first_kept &= at != 0;
+                } else {
+                    kept[count] = Some(send);
+                    count += 1;
+                }
+            }
+            at += 1;
+        }
+        if !first_kept {
+            self.waiting = false;
+        }
+        self.items = kept;
+        self.head = 0;
+        self.len = count;
     }
 
     const fn is_empty(&self) -> bool {
@@ -328,8 +407,11 @@ pub struct Socket<'a> {
     configured: Option<StoredConfig>,
     /// True whenever `poll()` should emit a new `Event`.
     config_changed: bool,
-    /// Source IP of the last received DHCP server datagram (for `ServerInfo::address`).
+    /// Source IP of the datagram that gave the lease the engine is checking
+    /// or bound to (for `ServerInfo::address`).
     last_server_src: Option<Ipv4Address>,
+    /// Source IP of the datagram the engine is reading now.
+    arriving_src: Option<Ipv4Address>,
     /// Pending probe address when `auto_probe` is disabled.
     pending_probe: Option<Ipv4Address>,
     /// Whether `Output::CheckAddress` is automatically answered `ProbeResult::Clear`.
@@ -388,6 +470,7 @@ impl<'a> Socket<'a> {
             configured: None,
             config_changed: true,
             last_server_src: None,
+            arriving_src: None,
             pending_probe: None,
             auto_probe: true,
             max_lease_duration: None,
@@ -580,7 +663,7 @@ impl<'a> Socket<'a> {
         let Some(client) = self.client.as_deref() else {
             return Some(Instant::ZERO);
         };
-        if !client.pending_sends.is_empty() {
+        if !client.pending_sends.is_empty() && !client.pending_sends.waiting {
             return Some(Instant::ZERO);
         }
         let base_ms = self.base_ms.unwrap_or(0);
@@ -626,7 +709,7 @@ impl<'a> Socket<'a> {
         }
 
         if let IpAddress::Ipv4(src_ip) = src.addr {
-            self.last_server_src = Some(src_ip);
+            self.arriving_src = Some(src_ip);
         }
 
         let entropy = self.entropy;
@@ -634,6 +717,7 @@ impl<'a> Socket<'a> {
             let _ = client.engine.receive(&entropy, received);
         }
         self.drain_engine();
+        self.arriving_src = None;
         true
     }
 
@@ -695,58 +779,91 @@ impl<'a> Socket<'a> {
         else {
             return false;
         };
+        if !for_this_host(medium, frame, hardware_addr, dst_ip) {
+            return false;
+        }
         let src = IpEndpoint::new(IpAddress::Ipv4(src_ip), src_port);
         let dst = IpEndpoint::new(IpAddress::Ipv4(dst_ip), dst_port);
         self.process(now, hardware_addr, seed, src, dst, payload)
     }
 
-    /// Advances timers and, if an outgoing `DHCPv4` datagram is ready, emits a
-    /// complete link-layer (`Ethernet` or `Ip`) frame via `emit`.
-    pub(crate) fn dispatch_frame<F>(
+    /// Advances timers and, if an outgoing `DHCPv4` datagram is ready,
+    /// encodes it into `wire` and says where it goes, leaving it queued until
+    /// [`Self::sent`]. A length of 0 is a datagram that did not encode.
+    pub(crate) fn next_outgoing(
         &mut self,
-        medium: Medium,
         now: Instant,
         hardware_addr: HardwareAddress,
         seed: u64,
-        emit: F,
-    ) -> bool
-    where
-        F: FnOnce(&[u8]),
-    {
-        let mut frame =
-            [0u8; ETH_HEADER_LEN + IPV4_HEADER_LEN + UDP_HEADER_LEN + MAX_OUTGOING_SIZE];
-        let mut frame_len = 0usize;
-        let ip_id = self.ip_ident;
+        wire: &mut [u8; MAX_OUTGOING_SIZE],
+    ) -> Option<Outgoing> {
+        self.ensure_booted(now, hardware_addr, seed);
+        self.advance_clock(now);
+        self.drain_engine();
+        let client = self.client.as_mut()?;
+        let outgoing = client.pending_sends.front()?;
+        let length = encode_send(
+            &outgoing,
+            client.engine.config(),
+            client.engine.values(),
+            self.outgoing_options,
+            wire,
+        );
+        Some(Outgoing {
+            source: Ipv4Address::from_bits(outgoing.source),
+            destination: Ipv4Address::from_bits(outgoing.destination),
+            link_broadcast: outgoing.link_broadcast,
+            local_port: self.client_port,
+            remote_port: self.server_port,
+            length,
+        })
+    }
+
+    /// Notes that the datagram [`Self::next_outgoing`] showed waits for the
+    /// link to resolve its next hop. Until the queue's first datagram
+    /// changes, [`Self::poll_at`] asks for no poll for it: the link's own
+    /// retry wake brings the next one.
+    pub(crate) fn wait_for_link(&mut self) {
+        if let Some(client) = self.client.as_mut() {
+            client.pending_sends.waiting = true;
+        }
+    }
+
+    /// Takes the datagram [`Self::next_outgoing`] showed off the queue.
+    pub(crate) fn sent(&mut self) {
+        if let Some(client) = self.client.as_mut() {
+            let _ = client.pending_sends.pop();
+        }
+    }
+
+    /// The link-layer broadcast frame of `out`, whose encoding is `payload`,
+    /// in `frame`: its length.
+    pub(crate) fn broadcast_frame(
+        &mut self,
+        medium: Medium,
+        hardware_addr: HardwareAddress,
+        out: &Outgoing,
+        payload: &[u8],
+        frame: &mut [u8],
+    ) -> usize {
         let src_mac = match hardware_addr {
             HardwareAddress::Ethernet(mac) => mac.0,
             HardwareAddress::Ip => FALLBACK_MAC,
         };
-        let sent = self.dispatch(
-            now,
-            hardware_addr,
-            seed,
-            |src_ip, dst_ip, src_port, dst_port, payload| {
-                frame_len = build_udp_ipv4_frame(
-                    medium,
-                    src_mac,
-                    EthernetAddress::BROADCAST.0,
-                    ip_id,
-                    src_ip,
-                    dst_ip,
-                    src_port,
-                    dst_port,
-                    payload,
-                    &mut frame,
-                );
-            },
+        let length = build_udp_ipv4_frame(
+            medium,
+            src_mac,
+            EthernetAddress::BROADCAST.0,
+            self.ip_ident,
+            out.source,
+            out.destination,
+            out.local_port,
+            out.remote_port,
+            payload,
+            frame,
         );
-        if sent && frame_len > 0 {
-            self.ip_ident = self.ip_ident.wrapping_add(1);
-            emit(&frame[..frame_len]);
-            true
-        } else {
-            false
-        }
+        self.ip_ident = self.ip_ident.wrapping_add(1);
+        length
     }
 
     #[allow(
@@ -864,6 +981,10 @@ impl<'a> Socket<'a> {
                     }
                 }
                 Output::CheckAddress(addr) => {
+                    // The datagram being read gave this lease.
+                    if let Some(src) = self.arriving_src {
+                        self.last_server_src = Some(src);
+                    }
                     if self.auto_probe {
                         if let Some(client) = self.client.as_mut() {
                             let _ = client.engine.probe(&entropy, addr, ProbeResult::Clear);
@@ -875,9 +996,21 @@ impl<'a> Socket<'a> {
                 Output::AnnounceAddress(_) => {}
                 Output::Notice(notice) => match notice {
                     Notice::Initialized(cfg) => {
+                        if let Some(src) = self.arriving_src {
+                            self.last_server_src = Some(src);
+                        }
                         self.apply_configuration(&cfg);
                     }
-                    Notice::StopAddress(_) => {
+                    Notice::StopAddress(address) => {
+                        // The exchange messages sent from the address the
+                        // client stops using go with it (RFC 2131 section
+                        // 4.4.5: when the lease expires the client "MUST
+                        // immediately stop any other network processing").
+                        if let Some(client) = self.client.as_mut() {
+                            client
+                                .pending_sends
+                                .retire(|send| is_exchange(send) & (send.source == address));
+                        }
                         if self.configured.take().is_some() {
                             self.receive_packet_len = 0;
                             self.mark_config_changed();
@@ -894,7 +1027,10 @@ impl<'a> Socket<'a> {
 
     fn apply_configuration(&mut self, cfg: &Configuration<PacketBuf>) {
         let ip = Ipv4Address::from_bits(cfg.address);
-        let mut prefix_len = 24u8;
+        // The mask the engine judged the address under: a valid option 1,
+        // else the address's unsubnetted mask (RFC 1122 section 3.2.2.9: a
+        // host with no mask will "use an unsubnetted mask").
+        let mut mask = fictionet_engine_dhcp::unsubnetted_mask(cfg.address);
         let mut router = None;
         let mut dns_servers = DnsServers::new();
         let mut server_id = self.last_server_src.unwrap_or(Ipv4Address::UNSPECIFIED);
@@ -902,16 +1038,13 @@ impl<'a> Socket<'a> {
         if let Some(src) = &cfg.source {
             let bytes = src.payload().as_ref();
             let overload = src.reading().overload;
-            let mut opt_buf = [0u8; 64];
+            // Joined option values are never longer than the message.
+            let mut opt_buf = [0u8; MAX_PACKET_SIZE];
 
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 1, &mut opt_buf)
-                && n == 4
+                && dhcp::option_valid(1, &opt_buf[..n])
             {
-                let mask = u32::from_be_bytes([opt_buf[0], opt_buf[1], opt_buf[2], opt_buf[3]]);
-                let ones = mask.leading_ones() as u8;
-                if ones <= 32 && crate::wire::mask4(ones) == mask {
-                    prefix_len = ones;
-                }
+                mask = u32::from_be_bytes([opt_buf[0], opt_buf[1], opt_buf[2], opt_buf[3]]);
             }
 
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 3, &mut opt_buf)
@@ -956,7 +1089,7 @@ impl<'a> Socket<'a> {
                 address: self.last_server_src.unwrap_or(server_id),
                 identifier: server_id,
             },
-            address: Ipv4Cidr::new(ip, prefix_len),
+            address: Ipv4Cidr::new(ip, mask.leading_ones() as u8),
             router,
             dns_servers,
         };
@@ -1034,6 +1167,18 @@ fn parse_udp_ipv4_frame(
     if udp_len < UDP_HEADER_LEN || udp_len > udp.len() {
         return None;
     }
+    // RFC 1122 section 3.2.1.2: "A host MUST verify the IP header checksum
+    // on every received datagram and silently discard every datagram that
+    // has a bad checksum"; section 4.1.3.4: "If a UDP datagram is received
+    // with a checksum that is non-zero and invalid, UDP MUST silently
+    // discard the datagram."
+    if internet_checksum(&ip[..ihl]) != 0 {
+        return None;
+    }
+    let udp = &udp[..udp_len];
+    if (u16::from_be_bytes([udp[6], udp[7]]) != 0) & !udp_checksum_ok(src_ip, dst_ip, udp) {
+        return None;
+    }
     Some((
         src_ip,
         dst_ip,
@@ -1048,7 +1193,7 @@ fn parse_udp_ipv4_frame(
     clippy::too_many_arguments,
     reason = "internal frame builder combining link, IPv4, and UDP fields"
 )]
-fn build_udp_ipv4_frame(
+pub(crate) fn build_udp_ipv4_frame(
     medium: Medium,
     src_mac: [u8; 6],
     dst_mac: [u8; 6],
@@ -1127,6 +1272,40 @@ fn internet_checksum(data: &[u8]) -> u16 {
     checksum_finish(checksum_add(0, data))
 }
 
+/// Whether an Ethernet `frame` (already parsed) is addressed to this host:
+/// to its hardware address, or to the link-layer broadcast with the IP
+/// limited broadcast. RFC 1122 section 3.3.6: "A host SHOULD silently
+/// discard a datagram that is received via a link-layer broadcast (see
+/// Section 2.4) but does not specify an IP multicast or broadcast
+/// destination address." A frame for another host is not this client's.
+fn for_this_host(
+    medium: Medium,
+    frame: &[u8],
+    hardware_addr: HardwareAddress,
+    dst_ip: Ipv4Address,
+) -> bool {
+    let (Medium::Ethernet, HardwareAddress::Ethernet(own)) = (medium, hardware_addr) else {
+        return true;
+    };
+    let to = &frame[..6];
+    if to == EthernetAddress::BROADCAST.0 {
+        return dst_ip == Ipv4Address::BROADCAST;
+    }
+    to == own.0
+}
+
+/// Whether the checksum of the UDP datagram `udp` (its field included) from
+/// `src_ip` to `dst_ip` is right: the sum over the pseudo-header and the
+/// datagram is all ones.
+fn udp_checksum_ok(src_ip: Ipv4Address, dst_ip: Ipv4Address, udp: &[u8]) -> bool {
+    let mut pseudo = [0u8; 12];
+    pseudo[0..4].copy_from_slice(&src_ip.octets());
+    pseudo[4..8].copy_from_slice(&dst_ip.octets());
+    pseudo[9] = IPV4_PROTO_UDP;
+    pseudo[10..12].copy_from_slice(&(udp.len() as u16).to_be_bytes());
+    checksum_finish(checksum_add(checksum_add(0, &pseudo), udp)) == 0
+}
+
 fn udp_ipv4_checksum(src_ip: Ipv4Address, dst_ip: Ipv4Address, udp: &[u8]) -> u16 {
     let mut pseudo = [0u8; 12];
     pseudo[0..4].copy_from_slice(&src_ip.octets());
@@ -1161,6 +1340,60 @@ mod tests {
     const ROUTER_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 254);
     const DNS1: Ipv4Address = Ipv4Address::new(1, 1, 1, 1);
     const DNS2: Ipv4Address = Ipv4Address::new(8, 8, 8, 8);
+
+    /// A send of `kind` from `source`.
+    fn send_of(kind: SendType, source: Ipv4Address) -> DhcpSend {
+        DhcpSend {
+            kind,
+            xid: 7,
+            secs: 0,
+            broadcast: false,
+            ciaddr: source.to_bits(),
+            server_id: None,
+            requested_ip: None,
+            lease_time: None,
+            prl: fictionet_engine_dhcp::Prl::Omitted,
+            extras: false,
+            diagnostic: fictionet_engine_dhcp::Diagnostic::None,
+            source: source.to_bits(),
+            destination: SERVER_IP.to_bits(),
+            link_broadcast: false,
+        }
+    }
+
+    /// The kinds queued, first to last.
+    fn kinds(q: &mut PendingSends) -> Vec<SendType> {
+        let mut out = Vec::new();
+        while let Some(send) = q.pop() {
+            out.push(send.kind);
+        }
+        out
+    }
+
+    /// RFC 2131 section 4.4.5: a renewal's DHCPREQUEST waiting for the
+    /// server's hardware address goes when the rebinding DHCPREQUEST is
+    /// queued at T2; a DHCPRELEASE queued between them stays, in order.
+    /// When the client stops using its address, the exchange messages
+    /// sent from it go; a DHCPDISCOVER from no address and the
+    /// DHCPRELEASE stay. A first send that changes ends the wait for the
+    /// link.
+    #[test]
+    fn a_new_exchange_message_retires_the_queued_ones() {
+        let mut q = PendingSends::new();
+        q.push(send_of(SendType::Request, CLIENT_IP));
+        q.waiting = true;
+        q.push(send_of(SendType::Release, CLIENT_IP));
+        assert!(q.waiting, "the first send is the same");
+        q.push(send_of(SendType::Request, CLIENT_IP));
+        assert!(!q.waiting, "the first send changed");
+        assert_eq!(kinds(&mut q), [SendType::Release, SendType::Request]);
+
+        q.push(send_of(SendType::Request, CLIENT_IP));
+        q.push(send_of(SendType::Release, CLIENT_IP));
+        q.retire(|send| is_exchange(send) & (send.source == CLIENT_IP.to_bits()));
+        q.push(send_of(SendType::Decline, Ipv4Address::UNSPECIFIED));
+        assert_eq!(kinds(&mut q), [SendType::Release, SendType::Decline]);
+    }
 
     /// Builds a valid RFC 2131 server reply (OFFER = 2, ACK = 5, NAK = 6).
     fn build_server_reply(msg_type: u8, xid: u32, yiaddr: Ipv4Address, lease_secs: u32) -> Vec<u8> {
@@ -1457,7 +1690,7 @@ mod tests {
     fn interface_poll_end_to_end_ethernet_dora() {
         let mut device = LoopbackDevice::new(Medium::Ethernet);
         let mut iface = Interface::new(
-            IfaceConfig::new(HardwareAddress::Ethernet(MAC)),
+            IfaceConfig::with_seed(HardwareAddress::Ethernet(MAC), 0),
             &mut device,
             Instant::ZERO,
         );

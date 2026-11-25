@@ -265,8 +265,8 @@ impl<M: Memory> Link<M> {
         let mut at = 0;
         while at < own_len {
             let own = self.nd.own.as_ref()[at];
-            if matches!(own.state, OwnState::Tentative) & (own.dad.sent > 0) {
-                self.nd.own.as_mut()[at].deadline = active_at(own.last.saturating_add(retrans_ms));
+            if matches!(own.state, OwnState::Tentative) {
+                self.nd.own.as_mut()[at].deadline = dad_deadline(own, retrans_ms);
             }
             at += 1;
         }
@@ -417,7 +417,7 @@ impl<M: Memory> Link<M> {
         let Some(en) = after else {
             if at < self.nd.cache_len() {
                 let evicted = self.nd.cache.as_ref()[at];
-                self.note_ns_evicted(evicted.last_ns);
+                self.note_ns_evicted(evicted.ns_spaced_from);
                 self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
             }
             return;
@@ -431,10 +431,11 @@ impl<M: Memory> Link<M> {
         }
         let before = self.nd.cache.as_ref()[at];
         if fresh & (before.address != 0) {
-            self.note_ns_evicted(before.last_ns);
+            self.note_ns_evicted(before.ns_spaced_from);
         }
         let moved = fresh | !same_reach(before.entry.reach, en.reach);
-        let last_ns = if fresh { When::Never } else { before.last_ns };
+        let unheld = self.nd.ns_unheld;
+        let ns_spaced_from = if fresh { unheld } else { before.ns_spaced_from };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
             actions.solicit
         } else if moved {
@@ -449,7 +450,7 @@ impl<M: Memory> Link<M> {
             deadline: before.deadline,
             sent: before.sent,
             want_ns,
-            last_ns,
+            ns_spaced_from,
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
@@ -481,7 +482,7 @@ impl<M: Memory> Link<M> {
         self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
         if !matches!(place.want_ns, Solicit::Nothing) {
-            self.schedule(active_at(self.ns_ready_at(place.last_ns)));
+            self.schedule(active_at(self.ns_ready_at(place.ns_spaced_from)));
         }
         self.resolve_owed_na(now, place.address, place.entry);
     }
@@ -528,25 +529,26 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Records the last solicitation time of a deleted or evicted neighbour.
-    const fn note_ns_evicted(&mut self, last_ns: When) {
-        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, last_ns);
+    /// Records the spacing base of a deleted or evicted neighbour, a time no
+    /// earlier than its last solicitation.
+    const fn note_ns_evicted(&mut self, ns_spaced_from: When) {
+        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, ns_spaced_from);
     }
 
-    /// Earliest time a solicitation for a neighbour whose last went at
-    /// `last_ns` may be emitted (RFC 4861 section 7.3.3).
+    /// Earliest time a solicitation for a neighbour whose solicitations are
+    /// spaced from `ns_spaced_from` may be emitted (RFC 4861 section 7.3.3).
+    /// Each neighbour waits only on its own spacing base.
     #[must_use]
-    pub const fn ns_ready_at(&self, last_ns: When) -> u64 {
-        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
-        crate::when_ready_at(base, self.nd.retrans_ms)
+    pub const fn ns_ready_at(&self, ns_spaced_from: When) -> u64 {
+        crate::when_ready_at(ns_spaced_from, self.nd.retrans_ms)
     }
 
-    /// Whether a solicitation for a neighbour whose last went at `last_ns`
-    /// meets `NsSpacing` at `now` (RFC 4861 section 7.3.3).
+    /// Whether a solicitation for a neighbour whose solicitations are spaced
+    /// from `ns_spaced_from` meets `NsSpacing` at `now` (RFC 4861 section
+    /// 7.3.3).
     #[must_use]
-    pub const fn ns_ready(&self, last_ns: When, now: u64) -> bool {
-        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
-        crate::when_elapsed(base, now, self.nd.retrans_ms)
+    pub const fn ns_ready(&self, ns_spaced_from: When, now: u64) -> bool {
+        crate::when_elapsed(ns_spaced_from, now, self.nd.retrans_ms)
     }
 
     /// Queues a Neighbor Discovery message, if the codec writes it; answers
@@ -590,7 +592,7 @@ impl<M: Memory> Link<M> {
             if !stale_idle {
                 return;
             }
-            self.note_ns_evicted(entry.last_ns);
+            self.note_ns_evicted(entry.ns_spaced_from);
             self.nd.cache.as_mut()[place] = NO_NEIGHBOUR6;
         } else if self.nd.assigned_source() == 0 {
             return;
@@ -632,6 +634,15 @@ impl<M: Memory> Link<M> {
         let at = self.nd.place(address);
         if at == self.nd.cache_len() {
             return;
+        }
+        let n = self.nd.cache.as_ref()[at];
+        // RFC 4861 section 7.3.3: "When ReachableTime milliseconds have
+        // passed since receipt of the last reachability confirmation for a
+        // neighbor, the Neighbor Cache entry's state changes from REACHABLE
+        // to STALE." A send later than the prepare that would have run the
+        // entry's timer runs it first, so the send finds the entry STALE.
+        if matches!(n.entry.reach, Reach::Reachable) & matches!(n.want_ns, Solicit::Nothing) {
+            self.neighbour_timer(now, n);
         }
         let en = self.nd.cache.as_ref()[at].entry;
         if !matches!(en.reach, Reach::Stale) {
@@ -1074,14 +1085,18 @@ impl<M: Memory> Link<M> {
     }
 
     /// The first tentative address whose DAD solicitation is ready at `now`,
-    /// or `own_len`.
-    fn ready_dad(&self, now: u64) -> usize {
+    /// or `own_len`: one with a solicitation left to send, at once when
+    /// installed, else `RetransTimer` after the last one sent, and
+    /// `RetransTimer` after the last one the layer below refused.
+    pub(crate) fn ready_dad(&self, now: u64) -> usize {
         let transmits = u32::from(self.nd.dad_transmits);
+        let retrans_ms = self.nd.retrans_ms;
         let owned = self.nd.owned();
         let mut at = 0;
         while at < owned.len() {
             let own = owned[at];
-            let ready = (own.dad.sent == 0) | crate::elapsed(now, own.last, self.nd.retrans_ms);
+            let spaced = (own.dad.sent == 0) | crate::elapsed(now, own.last, retrans_ms);
+            let ready = spaced & crate::when_elapsed(own.refused, now, retrans_ms);
             if matches!(own.state, OwnState::Tentative) & (own.dad.sent < transmits) & ready {
                 return at;
             }
@@ -1103,7 +1118,7 @@ impl<M: Memory> Link<M> {
             let n = cache[place];
             if (n.address != 0)
                 & !matches!(n.want_ns, Solicit::Nothing)
-                & self.ns_ready(n.last_ns, now)
+                & self.ns_ready(n.ns_spaced_from, now)
             {
                 return place;
             }
@@ -1181,6 +1196,19 @@ impl<M: Memory> Link<M> {
         let tested = &mut self.nd.own.as_mut()[at];
         tested.dad.sent += 1;
         tested.last = now;
+        tested.refused = When::Never;
+        tested.deadline = deadline;
+        self.due = self.next_due();
+    }
+
+    /// The layer below refused the DAD solicitation for `self.nd.own[at]`:
+    /// none went, so none is counted (RFC 4862 section 5.4.2: the test
+    /// sends `DupAddrDetectTransmits` solicitations), and the next try is
+    /// `RetransTimer` later.
+    pub(crate) fn dad_refused(&mut self, now: u64, at: usize) {
+        let deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+        let tested = &mut self.nd.own.as_mut()[at];
+        tested.refused = When::At(now);
         tested.deadline = deadline;
         self.due = self.next_due();
     }
@@ -1217,7 +1245,7 @@ impl<M: Memory> Link<M> {
         entry.want_ns = Solicit::Nothing;
         entry.sent = entry.sent.saturating_add(1);
         entry.since = now;
-        entry.last_ns = When::At(now);
+        entry.ns_spaced_from = When::At(now);
         entry.deadline = deadline;
         self.due = self.next_due();
     }
@@ -1273,7 +1301,7 @@ impl<M: Memory> Link<M> {
                     due = n.deadline;
                 }
                 if !matches!(n.want_ns, Solicit::Nothing) {
-                    let ready = active_at(self.ns_ready_at(n.last_ns));
+                    let ready = active_at(self.ns_ready_at(n.ns_spaced_from));
                     if ready < due {
                         due = ready;
                     }
@@ -1291,6 +1319,23 @@ impl<M: Memory> Link<M> {
             r += 1;
         }
         due
+    }
+}
+
+/// When the test of the tentative address `own` next acts with
+/// `RetransTimer` `retrans_ms`: `RetransTimer` after a solicitation refused
+/// since the last one sent, else `RetransTimer` after the last one sent;
+/// before any, its deadline as installed.
+const fn dad_deadline(own: Own, retrans_ms: u64) -> u64 {
+    match own.refused {
+        When::At(t) => active_at(t.saturating_add(retrans_ms)),
+        When::Never => {
+            if own.dad.sent == 0 {
+                own.deadline
+            } else {
+                active_at(own.last.saturating_add(retrans_ms))
+            }
+        }
     }
 }
 

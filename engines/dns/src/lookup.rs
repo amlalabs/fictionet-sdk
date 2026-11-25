@@ -2,8 +2,8 @@
 //! of a send, and its share of a lost connection.
 
 use crate::slots::Slots;
-use crate::table::{self, OnTcp, SameEndpoint};
-use crate::{Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
+use crate::table::{self, HandleIs, OnTcp, SameEndpoint};
+use crate::{Address, Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
 
 /// A row no lookup holds.
 pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
@@ -17,6 +17,7 @@ pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
             },
             servers: [Endpoint::ZERO; S],
             server_count: 0,
+            sources: [Address::ZERO; S],
             deadline: 0,
             tcp_first: false,
             edns: EdnsMode::Off,
@@ -390,6 +391,26 @@ pub fn lose<const S: usize, const A: usize>(pending: &mut Pending<S, A>, key: u6
     }
     pending.attempt_count = table::remove(&mut pending.attempts, pending.attempt_count, &test);
     pending.next = now;
+}
+
+/// Every lookup with handle `handle` leaves the list; the others keep
+/// their order. The credits they held (`pendingCredits`), to give back.
+pub fn remove_handle<const L: usize, const S: usize, const A: usize>(
+    lookups: &mut Slots<Pending<S, A>, L>,
+    handle: u64,
+) -> u64 {
+    let test = HandleIs(handle);
+    let mut credits = 0;
+    let mut at = lookups.find(&test);
+    while at < lookups.count {
+        let slot = lookups.slot(at);
+        if slot < L {
+            credits += 2 * lookups.rows[slot].remaining as u64 + 1;
+        }
+        lookups.remove_at(at);
+        at = lookups.find_from(&test, at);
+    }
+    credits
 }
 
 /// `loseConnection` for every outstanding lookup, in list order.

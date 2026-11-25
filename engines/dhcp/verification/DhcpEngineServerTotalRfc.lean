@@ -24,23 +24,27 @@ every configuration and every lawful memory, is a trace `Dhcp.ServerRunOk`
 allows, and from the state it ends in every `tick` and every `receive`
 returns. -/
 scoped notation "srvRunsTotal " tick:max =>
-  ∀ {M B O D : Type} (inst : server.Memory M B O D),
+  ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D),
+    Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+        inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
+    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D J),
       server.Server.new inst config arenas now restored = ok (some s0) →
-      ∀ (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      ∀ (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
         (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
         (∀ i < n, if ticks i then (tick) inst (st i) (ms i) = ok (done i, st (i + 1))
           else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i)) →
+        (∀ i < n, ticks i = false → outcome i = server.Outcome.Refused →
+          srvRefusal inst config (st i) (payload i) (out i)) ∧
         Dhcp.ServerRunOk (srvSelf config) (srvCfg config)
           ((List.range n).filterMap (fun i =>
             if ticks i then
@@ -65,17 +69,18 @@ spec alone: every run of the translated server from `Server::new` is a
 trace `Dhcp.ServerRunOk` allows, and from every state a run reaches every
 `tick` and every `receive` returns. -/
 theorem server_never_panics_rfc : srvRunsTotal server.Server.tick := by
-  intro M B O D inst hb ho hd config arenas now restored s0 hs0 n st ticks ms done payload iface
+  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload iface
     out outcome out' h0 hcalls
-  refine ⟨server_meets_rfc_rfc inst hb ho hd config arenas now restored s0 hs0 n st ticks ms done
-    payload iface out outcome out' h0 hcalls, ?_⟩
+  obtain ⟨hrefs, hrun⟩ := server_meets_rfc_rfc inst hb ho hd hj config arenas now restored s0 hs0 n st
+    ticks ms done payload iface out outcome out' h0 hcalls
+  refine ⟨hrefs, hrun, ?_⟩
   have hc : ∀ i < n, DhcpServerView.Called inst (st i)
       (if ticks i then .tick (ms i) else .recv (payload i) (iface i) (out i))
       (if ticks i then .ticked (done i) else .received (outcome i) (out' i)) (st (i + 1)) := by
     intro i hi
     have hi' := hcalls i hi
     cases hk : ticks i <;> simp only [hk] at hi' <;> exact hi'
-  exact DhcpServerTotal.server_never_panics inst hb ho hd config arenas now restored s0 hs0 n st
+  exact DhcpServerTotal.server_never_panics inst hb ho hd hj config arenas now restored s0 hs0 n st
     _ _ h0 hc
 
 #print axioms server_never_panics_rfc

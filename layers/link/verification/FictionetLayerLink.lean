@@ -57,7 +57,6 @@ public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.when_ready_at
-public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Routers
 public import FictionetLayerLink.Groups.nd_Queued
@@ -74,7 +73,7 @@ public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
-public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
+public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
@@ -90,7 +89,7 @@ public import FictionetLayerLink.Groups.nd_ra_learn
 public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
-public import FictionetLayerLink.Groups.discovery_Link_refresh_deadlines_loop0
+public import FictionetLayerLink.Groups.discovery_dad_deadline
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_router_of
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
@@ -122,6 +121,7 @@ public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.IPV4
@@ -195,6 +195,7 @@ public import FictionetLayerLink.Groups.Link_write_arp
 public import FictionetLayerLink.Groups.Link_pull_owed
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_arp_frame
+public import FictionetLayerLink.Groups.Link_sent_here
 public import FictionetLayerLink.Groups.Link_request_header
 public import FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
@@ -205,7 +206,7 @@ public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unsent
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop

@@ -1,5 +1,6 @@
 import DhcpEngineServerNotice
 import DhcpEngineServerTotalGrant
+import DhcpEngineServerTotalRequest
 
 /-! # DHCPDECLINE, DHCPRELEASE and DHCPINFORM never panic
 
@@ -18,16 +19,16 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable D
 
 namespace DhcpServerTotalNotice
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The row `client_row` finds is below the binding table's length. -/
 theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
-    {s : server.Server M B O D} (hinv : Inv inst config s) {r : server.request.Request}
-    {m : Dhcp.Message} (req : ReqOf r m) (iface : U32) {k : server.Key}
-    (hk : server.request.Request.key r = ok k) (hkm : keyOf k = m.key) (hkl : k.length.val ≤ 255) :
+    {s : server.Server M B O D J} (hinv : Inv inst config s) {r : server.request.Request}
+    {m : Dhcp.Message} (req : ReqOf r m (joinedOf inst s)) (hkf : KeyFacts r m (joinedOf inst s))
+    (iface : U32) :
     ∃ row, server.notice.Server.client_row inst s r iface = ok row ∧
       ∀ j, row = some j → j.val < s.bindings_len.val := by
-  obtain ⟨row, hrow, hrs⟩ := client_row_spec laws hinv req iface hk hkm hkl
+  obtain ⟨row, hrow, hrs⟩ := client_row_spec laws hinv req hkf iface
   refine ⟨row, hrow, fun j hj => ?_⟩
   subst hj
   obtain ⟨hj, -⟩ := hrs
@@ -36,11 +37,10 @@ theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
   omega
 
 theorem decline_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (hinv : Inv inst config s) (r : server.request.Request)
-    (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m)
-    (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255) :
+    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
+    (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
+    (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.decline inst s r iface = ok x := by
-  obtain ⟨k, hk, hkm, hkl⟩ := hkey
   unfold server.notice.Server.decline
   obtain ⟨nb, hnb⟩ : ∃ b, server.notice.Server.named inst s r = ok b :=
     ⟨_, named_spec inst hinv r⟩
@@ -55,11 +55,22 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
     | none => exact ⟨_, rfl⟩
     | some a =>
       simp only
-      obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq iface hk hkm hkl
+      obtain ⟨ob, hob, -⟩ := DhcpServerOwns.owns_spec laws hinv hreq hkf iface a
+      rw [hob, bind_ok]
+      cases ob
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        exact ⟨_, rfl⟩
+      simp only [↓reduceIte]
+      obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
       obtain ⟨ns, hns, -⟩ := now_s_spec inst s
-      obtain ⟨sd, backd, -, hsdmut, hviewd, -⟩ := lawful_view laws.declined s.arenas.declined
+      obtain ⟨sd, backd, hsdref, hsdmut, hviewd, -⟩ := lawful_view laws.declined s.arenas.declined
       have hdlen : s.declined_len.val ≤ sd.val.length := by
         have := hinv.dlen; rwa [hviewd] at this
+      obtain ⟨room, hroom, -, -⟩ := DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
+      rw [hroom, bind_ok]
+      cases room
+      · exact ⟨_, rfl⟩
+      simp only [↓reduceIte]
       obtain ⟨o1, s1, hmark, -⟩ := mark_declined_spec sd s.declined_len a ns hdlen
       rw [hrow, bind_ok, hns, bind_ok, hsdmut, DhcpServerDraft.bind_ok₂, hmark,
         DhcpServerDraft.bind_ok₂]
@@ -85,11 +96,10 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   · exact ⟨_, rfl⟩
 
 theorem release_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (hinv : Inv inst config s) (r : server.request.Request)
-    (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m)
-    (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255) :
+    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
+    (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m (joinedOf inst s))
+    (hkf : KeyFacts r m (joinedOf inst s)) :
     ∃ x, server.notice.Server.release inst s r iface = ok x := by
-  obtain ⟨k, hk, hkm, hkl⟩ := hkey
   unfold server.notice.Server.release
   obtain ⟨nb, hnb⟩ : ∃ b, server.notice.Server.named inst s r = ok b :=
     ⟨_, named_spec inst hinv r⟩
@@ -97,31 +107,39 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
   cases nb
   swap
   · simp only [↓reduceIte]
-    obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq iface hk hkm hkl
+    obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
     rw [hrow, bind_ok]
     cases row with
     | none => exact ⟨_, rfl⟩
     | some j =>
       simp only
-      obtain ⟨sb, back, hsb, hmut, hview, -, -, -⟩ := bindings_view laws hinv
+      obtain ⟨sb, back, hsb, hmut, hview, -, hrows, -⟩ := bindings_view laws hinv
       have hjs : j.val < sb.val.length := by
         have := hinv.blen; rw [hview] at this; have := hrowl j rfl; omega
+      have hkey : sb.val[j.val].key.length.val ≤ 255 := by
+        have hjr : j.val < (rowsOf inst s).length := by
+          rw [hrows]; simp only [List.length_take]; have := hrowl j rfl; omega
+        have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
+        rw [← hget]
+        exact (hinv.rows _ (List.getElem_mem hjr)).key
       rw [row_eq (sb := sb) _ hsb j hjs, bind_ok]
       split
       · exact ⟨_, rfl⟩
       · rw [hmut, DhcpServerDraft.bind_ok₂]
         obtain ⟨⟨d, ib⟩, hidx, -, -⟩ := Library.ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
         rw [hidx, DhcpServerDraft.bind_ok₂]
+        obtain ⟨s1, hs1⟩ := DhcpServerTotalRequest.forget_offer_total inst laws
+          { s with arenas := { s.arenas with bindings := back (ib { d with state := .Released }) } }
+          hinv.olen (fun o ho => (hinv.offers o ho).key) _ hkey
+        rw [hs1, bind_ok]
         exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
-theorem inform_total (config : server.config.Config) (s : server.Server M B O D)
-    (hinv : Inv inst config s) (r : server.request.Request) (m : Dhcp.Message) (out : Slice U8)
-    (hreq : ReqOf r m) (hroom : 548 ≤ out.val.length)
-    (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)
-    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c))) :
+theorem inform_total (config : server.config.Config) (s : server.Server M B O D J)
+    (r : server.request.Request) (m : Dhcp.Message) (out : Slice U8)
+    (hpre : Premises inst config s r m out) :
     ∃ x, server.notice.Server.inform inst s r out = ok x := by
-  obtain ⟨k, hk, hkm, hkl⟩ := hkey
+  obtain ⟨laws, hinv, hreq, hroom, hkf, hrf⟩ := hpre
   unfold server.notice.Server.inform
   split
   · exact ⟨_, rfl⟩
@@ -131,12 +149,24 @@ theorem inform_total (config : server.config.Config) (s : server.Server M B O D)
     | none => exact ⟨_, rfl⟩
     | some p =>
       simp only
+      split
+      · exact ⟨_, rfl⟩
+      rename_i hlong
+      have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+        have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+        omega
+      have hidle : r.client_id.length.val ≤ 255 :=
+        le_trans hid (hinv.cfg ▸ (DhcpServerSound.sound_settings _ hinv.sound).clientIdMax)
+      obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+      have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+      obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv hidle
+      have hreqs := hrf jsl hjv
       have hp : p.val < s.config.pools.val.length := by
         obtain ⟨hp, -⟩ := hpov; exact hp
-      have hprem : Prem s.config p k r m out :=
-        ⟨by rw [hinv.cfg]; exact hinv.sound, hp, hreq, hkm, hkl, hreqs, hroom⟩
+      have hprem : Prem s.config p k r jsl m out :=
+        ⟨by rw [hinv.cfg]; exact hinv.sound, hp, hjv ▸ hreq, hkm, hkl, hreqs, hroom⟩
       obtain ⟨⟨o1, out1⟩, hpar⟩ := parameters_only_total hprem
-      rw [hk, bind_ok, hpar, DhcpServerDraft.bind_ok₂]
+      rw [hjsl, bind_ok, hk, bind_ok, hpar, DhcpServerDraft.bind_ok₂]
       cases o1 with
       | none => exact ⟨_, rfl⟩
       | some p1 => exact ⟨_, rfl⟩

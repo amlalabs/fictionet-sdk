@@ -39,11 +39,13 @@ takes or gives is an input or output of an event the RFC allows:
 * an ICMP message the host decided to send leaves later, to a first hop of
   its path (`out`: `FirstHop`, `CacheAfterSend`, within both the link MTU
   and `sendLimit`, RFC 791 3.2, RFC 8201 1), or is dropped if the link below
-  refuses it (`outUnsent`, RFC 1122 3.2.2);
+  refuses it (`outUnsent`, RFC 1122 3.2.2), or, an ICMPv6 message longer than
+  its path allows after a Packet Too Big lowered the path's PMTU, is dropped
+  (`outTooBig`, RFC 8201 4, 5.4);
 * reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`,
-  `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4)
-  and IPsec SA management and processing (`ipsecInstall`, `ipsecIn`,
-  `ipsecOut`; RFC 4302 3.4, RFC 4303 3.4);
+  `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4);
+* a held reassembled packet let go without being handed up (`releaseHeld`):
+  a Packet Too Big in it still lowers its path (`HeldReleased`, RFC 8201 4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`.
 
 The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
@@ -69,7 +71,14 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
 * `sent6`: `(source, destination)` pairs of IPv6 packets sent (RFC 8201 4 PTB validation),
 * `sent6Frag`: recent fragmented IPv6 packets sent with timestamps and Identification (RFC 8200 4.5),
 * `reasm`: active reassembly buffers (RFC 1122 3.3.2, RFC 8200 4.5),
-* `ipsec`: active IPsec Security Associations (RFC 4302, RFC 4303). -/
+* `slots`: how many datagrams the host reassembles at once, its reassembly
+  resources (RFC 791 3.2 "allocate reassembly resources"), fixed for the run,
+* `ring`: how many ICMP messages it keeps owed at once, its reply ring, fixed
+  for the run.
+
+The host implements no IPsec (RFC 4301): it keeps no Security Association, so
+an ESP or AH datagram is one with no valid SA and is discarded (RFC 4303 3.4.2,
+RFC 4302 3.4.2). -/
 structure State where
   paths : HostPaths
   owed : List StackBoundary.Frame
@@ -78,19 +87,23 @@ structure State where
   sent6 : List (List UInt8 × List UInt8)
   sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)
   reasm : List (Key × Reassembly)
-  ipsec : List IpsecSa
+  slots : Nat
+  ring : Nat
   /-- Key of the completed reassembly slot currently held for the upper layer
   (`Arrival::Held`), if any. Set when `frag4`/`frag6` finishes a slot put into
   `Held`, and cleared when the slot is delivered (`completeReasm*`), dropped
   (`dropReasm*`), expired (`expireReasm*`), or released by the caller
-  (`.releaseHeld k`). -/
+  (`.releaseHeld now k`). -/
   held : Option Key := none
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
-packet sent, no open reassembly, no IPsec SA, and no held reassembled unit. -/
+packet sent, no open reassembly, and no held reassembled unit, with room to
+reassemble at least one datagram ("The IP layer MUST implement reassembly of IP
+datagrams", RFC 1122 3.3.2) and to owe at least one ICMP message (an Echo
+Reply, RFC 1122 3.2.2.6). -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.ipsec = [] ∧ q.held = none
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
 ("the user addressed does not exist", RFC 791 3.3; "the designated transport
@@ -108,12 +121,10 @@ inductive Below where
   | unsent (why : StackBoundary.SendRefusal)
 
 /-- What IP hands up: a received datagram or ICMP error for a transport, a
-SEND refusal (RFC 791 3.3, RFC 1122 3.4), or cleartext recovered by inbound
-IPsec processing (RFC 4302 3.4, RFC 4303 3.4). -/
+SEND refusal (RFC 791 3.3, RFC 1122 3.4), or the sizes `GET_MAXSIZES` answers. -/
 inductive Up where
   | upward (u : Upward)
   | refused (why : StackBoundary.SendRefusal)
-  | ipsec (res : IpsecCleartext)
   | maxSizes (mmsR mmsS : Nat)
 
 /-- What the transports hand IP: a SEND, advice, a datagram IP passed up
@@ -430,6 +441,46 @@ and `Ipv6NodeMaySend`, RFC 8200 3, RFC 4291 2.5.2, 2.5.3, 2.7). -/
 abbrev Sends6 (cfg : HostConfig) (req : Send) (f : StackBoundary.Frame) : Prop :=
   Ipv6Built cfg req f
 
+/-- The IPv6 packet `full` rebuilt from the reassembly `r` is an accepted
+ICMPv6 Packet Too Big reporting `mtu` about the invoking packet `q0`: the
+reassembly was not abandoned and is not too long, the packet is addressed to
+this node with an ICMPv6 upper layer, and the message has no error (the
+conditions under which `completeReasmIcmp6` reads it and its `Answer6`
+applies `TooBigReceived6`). -/
+def HeldTooBig6 (cfg : HostConfig) (r : Reassembly) (full : List UInt8) (mtu : BitVec 32)
+    (q0 : List UInt8) : Prop :=
+  r.abandoned = false ∧ ¬ r.TooLong ∧
+  ∃ position, Accepted6 cfg full 58 position ∧
+    (∀ e, ¬ FictionetSpec.Ip.Icmp6HasError (addr6 (source6 full)) (addr6 (destination6 full))
+      (slice full position (limit6 full - position)) e) ∧
+    FictionetSpec.Ip.icmp6Meaning (slice full position (limit6 full - position)) =
+      some (.packetTooBig mtu q0)
+
+/- RFC text (verbatim):
+RFC 8201 4:
+  When a node receives a Packet Too Big message, it must reduce its
+  estimate of the PMTU for the relevant path, based on the value of the
+  MTU field in the message.
+-/
+/-- The paths after the held finished reassembly `k` (fragments `r`, `n`
+octets after its first fragment `z`) is let go at millisecond time `now`
+without being handed up (`releaseHeld`). The node received the packet whether
+or not a transport takes it, so an IPv6 packet rebuilt from the reassembly
+that is an accepted Packet Too Big changes the paths as `TooBigReceived6`
+says, as when it is handed up (`completeReasmIcmp6`, RFC 8201 4: "When a node
+receives a Packet Too Big message, it must reduce its estimate of the PMTU for
+the relevant path"); any other packet leaves them. -/
+def HeldReleased (cfg : HostConfig) (q : State) (now : Nat) (k : Key) (r : Reassembly) (n : Nat)
+    (z : Zero) (paths : HostPaths) : Prop :=
+  match k with
+  | .v6 .. =>
+      ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+        ((∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0 ∧
+            TooBigReceived6 cfg q.paths now (key6 q0) mtu.toNat
+              (decide ((source6 q0, destination6 q0) ∈ q.sent6)) paths) ∨
+         ((¬ ∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0) ∧ paths = q.paths))
+  | .v4 .. => paths = q.paths
+
 /-- What happens at IP's sides. -/
 inductive Ev where
   | recv4 (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
@@ -453,6 +504,10 @@ inductive Ev where
       (nextHop : List UInt8) (bytes tos : Nat)
   | out (now : Nat) (f : StackBoundary.Frame)
   | outUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
+  /-- The first ICMPv6 message owed is longer than its path now allows, a
+  Packet Too Big having lowered the path's PMTU since it was decided: it is
+  dropped, not sent (RFC 8201 4, 5.4). -/
+  | outTooBig (now : Nat) (f : StackBoundary.Frame)
   | frag4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
   | completeReasm4 (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | completeReasmIcmp4 (now : Nat) (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast)
@@ -475,29 +530,80 @@ inductive Ev where
   In a composed stack, `LayerJoin.chain_arrive` immediately invokes
   `LayerJoin.chain_held` (`layer.held_through`) on `Arrival::Held`, and
   `LayerRfc.Reach.release` / `LayerRfc.Reach.heldRefused` ensure no reachable
-  state remains in an unreleased `Held` state. -/
-  | releaseHeld (k : Key)
+  state remains in an unreleased `Held` state. At millisecond time `now`, the
+  paths change as `HeldReleased` says (a Packet Too Big received lowers its
+  path's PMTU, RFC 8201 4). -/
+  | releaseHeld (now : Nat) (k : Key)
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
-  | ipsecInstall (sa : IpsecSa)
-  | ipsecIn4 (crypto : IpsecTransforms) (p : List UInt8) (link : StackBoundary.LinkCast)
-      (res : IpsecCleartext)
-  | ipsecIn6 (crypto : IpsecTransforms) (p : List UInt8) (group : Bool) (position : Nat)
-      (res : IpsecCleartext)
-  | completeReasmIpsec4 (crypto : IpsecTransforms) (k : Key) (full : List UInt8)
-      (link : StackBoundary.LinkCast) (res : IpsecCleartext)
-  | completeReasmIpsec6 (crypto : IpsecTransforms) (k : Key) (full : List UInt8)
-      (group : Bool) (position : Nat) (res : IpsecCleartext)
-  | ipsecOut (now : Nat) (crypto : IpsecTransforms) (req : Send) (sa sa' : IpsecSa)
-      (frame : StackBoundary.Frame)
   | advice (sense : Advice) (k : PathKey)
   | linkFailure (f : StackBoundary.LinkFailure)
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
 
+/-- The path an owed ICMP message's octets name: IPv6 or IPv4 by its version. -/
+def frameKey (f : StackBoundary.Frame) : PathKey :=
+  if decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) then key6 f.bytes
+  else key4 f.bytes
+
+/- RFC text (verbatim):
+RFC 1122 3.2.2.2:
+  A host receiving a Redirect message MUST update its routing
+  information accordingly.
+-/
+/-- The messages owed after the host's routes changed to `st`: the same
+messages in the same order, each going to its old next hop or to a first hop
+of its path in `st`. A Redirect moves the messages already owed on its path to
+the new gateway (RFC 1122 3.2.2.2); `out` checks the hop again when one
+leaves. -/
+def Rerouted (cfg : HostConfig) (st : HostPaths) (owed owed' : List StackBoundary.Frame) : Prop :=
+  List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
+    (f'.nextHop = f.nextHop ∨ FirstHop cfg st (frameKey f) f'.nextHop)) owed owed'
+
 /-- The owed messages after one more decided: `owe` at the back. -/
 def State.owe (q : State) (paths : HostPaths) (owe : Option StackBoundary.Frame) : State :=
   { q with paths := paths, owed := q.owed ++ owe.toList }
+
+/- RFC text (verbatim):
+RFC 1122 3.3.2:
+  The IP layer MUST implement reassembly of IP datagrams.
+-/
+/-- An IPv4 fragment `frag4` can take: well formed, with sound options, to
+this host from a valid source, and not a whole datagram. -/
+def Frag4Input (cfg : HostConfig) (p : List UInt8) (link : StackBoundary.LinkCast)
+    (timestamps : Bool) : Prop :=
+  WellFormed4 p ∧ Clean4 p timestamps ∧ Addressed4 cfg p link ∧ ¬ Whole4 p
+
+/- RFC text (verbatim):
+RFC 1122 3.3.2:
+  We designate the largest datagram size that can be reassembled
+  by EMTU_R ("Effective MTU to receive"); this is sometimes
+  called the "reassembly buffer size".  EMTU_R MUST be greater
+  than or equal to 576, SHOULD be either configurable or
+  indefinite, and SHOULD be greater than or equal to the MTU of
+  the connected network(s).
+
+RFC 791 3.2:
+  If no other fragment with this buffer identifier is on hand then
+  reassembly resources are allocated.  The reassembly resources
+  consist of a data buffer, a header buffer, a fragment block bit
+  table, a total data length field, and a timer.
+
+RFC 791 3.2:
+  fragmentation strategy is designed so than an unfragmented datagram
+  has all zero fragmentation information (MF = 0, fragment offset =
+  0).  If an internet datagram is fragmented, its data portion must be
+  broken on 8 octet boundaries.
+-/
+/-- Why an IPv4 fragment `frag4` could take may be discarded instead, the only
+reasons: it is not a multiple of 8 octets though more follow (`Aligned`); the
+datagram it belongs to would be longer than the host's reassembly buffer,
+EMTU_R (`limit4`; its header is at least 20 octets); or it would start a new
+datagram while every reassembly resource of the host is in use. -/
+def FragDrop4 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
+  ¬ Aligned (piece4 p) ∨
+  limit4 cfg < 20 + (piece4 p).finish ∨
+  ((∀ r, (Host.key4 p, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length)
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
@@ -531,25 +637,23 @@ RFC 8201 4:
   node must not reduce its estimate of the Path MTU below the IPv6
   minimum link MTU on receipt of a Packet Too Big message.
 
-RFC 4302 3.4.1:
-  If required, reassembly is performed prior to AH processing.  If a
-  packet offered to AH for processing appears to be an IP fragment,
-  i.e., the OFFSET field is nonzero or the MORE FRAGMENTS flag is set,
-  the receiver MUST discard the packet; this is an auditable event.
+RFC 8201 4:
+  After receiving a Packet Too Big message, a node must attempt to
+  avoid eliciting more such messages in the near future.  The node must
+  reduce the size of the packets it is sending along the path.
 
-RFC 4303 3.4.1:
-  If required, reassembly is performed prior to ESP processing.  If a
-  packet offered to ESP for processing appears to be an IP fragment,
-  i.e., the OFFSET field is non-zero or the MORE FRAGMENTS flag is set,
-  the receiver MUST discard the packet; this is an auditable event.
+RFC 8201 5.4:
+  A packetization layer (e.g., TCP) must use the PMTU for the path(s)
+  in use by a connection; it should not send segments that would result
+  in packets larger than the PMTU, except to probe during PMTU
+  Discovery (this probe packet must not be fragmented to the PMTU).
 -/
 /-- One event, over the state, by the rules of `rfc/ip`. -/
 def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .recv4 p link out, q' =>
       Recv4 cfg p link out ch.timestampOption ∧
         ¬ (FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption) ∧
-        ¬ (q.ipsec ≠ [] ∧ (FictionetSpec.Ip.v4Protocol p = 50 ∨ FictionetSpec.Ip.v4Protocol p = 51) ∧
-            Accepted4 cfg p link ch.timestampOption) ∧
+        (Frag4Input cfg p link ch.timestampOption → FragDrop4 cfg q p) ∧
         q' = q
   | .recv6 p group out, q' =>
       ((Recv6 cfg p group out ∧ ¬ ∃ position, Accepted6 cfg p 58 position) ∨
@@ -564,8 +668,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .icmp4 now p link out act owe, q' =>
       FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption ∧
         RecvIcmp4 cfg p link out ch.timestampOption ∧
-        ∃ paths, Answer4 cfg ch now q.paths p link act owe paths ∧
-          q' = { q with paths := paths, owed := q.owed ++ owe }
+        ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
+          Rerouted cfg paths q.owed owed' ∧
+          q' = { q with paths := paths, owed := owed' ++ owe }
   | .icmp6 now p _ out act owe, q' =>
       (match act with
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
@@ -649,6 +754,11 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           let k := if is6 then key6 f.bytes else key4 f.bytes
           FirstHop cfg q.paths k f.nextHop ∧
           q' = { q with owed := rest }
+  | .outTooBig _ f, q' =>
+        ∃ rest, q.owed = f :: rest ∧
+          decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) = true ∧
+          q.paths.sendLimit cfg (key6 f.bytes) < f.bytes.length ∧
+          q' = { q with owed := rest }
   | .frag4 now p link, q' =>
       q.held = none ∧
       WellFormed4 p ∧ Clean4 p ch.timestampOption ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
@@ -661,11 +771,11 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           (((∀ r, (k, r) ∉ q.reasm) ∧
             r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
                    zero := z, abandoned := false }) ∨
-           (∃ r, (k, r) ∈ q.reasm ∧
+           (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
             r' = { r with fragments := r.fragments ++ [g],
                           last := if g.more then r.last else some g.finish,
                           zero := match r.zero with | some z0 => some z0 | none => z })) ∧
-        (q' = { q with reasm := rest ++ [(k, r')] } ∨
+        (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
          ((∃ n z', Finished r' n z') ∧
           q' = { q with reasm := rest ++ [(k, r')], held := some k }))
   | .completeReasm4 k full link out, q' =>
@@ -676,8 +786,6 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (link != .unicast) = z.linkGroup ∧
         Recv4 cfg full link out ch.timestampOption ∧
         ¬ (FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption) ∧
-        ¬ (q.ipsec ≠ [] ∧ (FictionetSpec.Ip.v4Protocol full = 50 ∨ FictionetSpec.Ip.v4Protocol full = 51) ∧
-            Accepted4 cfg full link ch.timestampOption) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
   | .completeReasmIcmp4 now k full link out act owe, q' =>
@@ -688,15 +796,16 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (link != .unicast) = z.linkGroup ∧
         FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption ∧
         RecvIcmp4 cfg full link out ch.timestampOption ∧
-        ∃ paths, Answer4 cfg ch now q.paths full link act owe paths ∧
-          q' = { q with paths := paths, owed := q.owed ++ owe,
+        ∃ paths owed', Answer4 cfg ch now q.paths full link act owe paths ∧
+          Rerouted cfg paths q.owed owed' ∧
+          q' = { q with paths := paths, owed := owed' ++ owe,
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
   | .dropReasm4 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         ((∃ n z, Finished r n z ∧
             (limit4 cfg < z.header.length + n ∨
-             (q.owed ≠ [] ∧ z.header.length + n ≤ limit4 cfg ∧
+             (q.ring ≤ q.owed.length ∧ z.header.length + n ≤ limit4 cfg ∧
               ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
@@ -706,8 +815,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                       held := if q.held = some k then none else q.held }
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + timeout cfg k ≤ now ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨
+        r.first + timeout cfg k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
             ∃ z, r.zero = some z ∧
               (FictionetSpec.Ip.Icmp4ErrorSuppressed false
                 (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
@@ -740,13 +849,13 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           (((∀ r, (k, r) ∉ q.reasm) ∧
             r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
                    zero := z, abandoned := false }) ∨
-           (∃ r, (k, r) ∈ q.reasm ∧
+           (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
             let bad := r.abandoned = true ∨ ∃ h ∈ r.fragments, Overlap g h ∧ (ch.dropDuplicates6 = true ∨ ¬ SameFragment g h)
             (bad ∧ r' = { r with abandoned := true }) ∨
             (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
                                    last := if g.more then r.last else some g.finish,
                                    zero := match r.zero with | some z0 => some z0 | none => z }))) ∧
-        (q' = { q with reasm := rest ++ [(k, r')] } ∨
+        (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
          ((∃ n z', Finished r' n z') ∧
           q' = { q with reasm := rest ++ [(k, r')], held := some k }))
   | .completeReasm6 k full group out, q' =>
@@ -787,10 +896,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           held := if q.held = some k then none else q.held }
   | .dropReasm6 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
-        (r.abandoned = true ∨ r.TooLong ∨
-         (∃ n z, Finished r n z ∧
+        ((∃ n z, Finished r n z ∧
             ((ch.jumbograms6 = false ∧ z.header.length - 40 + n > 65535) ∨
-             (q.owed ≠ [] ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+             (q.ring ≤ q.owed.length ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 let full := rebuildEcn6 z body code
                 (∃ pos, Accepted6 cfg full 58 pos) ∨
                 (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) full e)))) ∨
@@ -798,13 +906,14 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
-  | .releaseHeld k, q' =>
+  | .releaseHeld now k, q' =>
       q.held = some k ∧
-      ∃ r n z, (k, r) ∈ q.reasm ∧ Finished r n z ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
+      ∃ r n z paths, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased cfg q now k r n z paths ∧
+        q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                      held := none }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
-        r.first + timeout cfg k ≤ now ∧
+        r.first + timeout cfg k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         (match owe with
           | none => True
           | some f => ∃ z report out x, r.zero = some z ∧ r.abandoned = false ∧
@@ -817,71 +926,10 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
           errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList,
           held := if q.held = some k then none else q.held }
-  | .ipsecInstall sa, q' =>
-      sa.Initial ∧ (∀ b ∈ q.ipsec, b.id ≠ sa.id) ∧
-        q' = { q with ipsec := q.ipsec ++ [sa] }
-  | .ipsecIn4 crypto p link res, q' =>
-      Accepted4 cfg p link ch.timestampOption ∧
-        (FictionetSpec.Ip.v4Protocol p = 50 ∨ FictionetSpec.Ip.v4Protocol p = 51) ∧
-        ∃ spec ipsec', SpecDest cfg false (destination4 p) spec ∧
-          let d : Delivery :=
-            ⟨false, source4 p, destination4 p, FictionetSpec.Ip.v4Protocol p, header4 p,
-              spec, payload4 p, datagram4 p, mayReport4 cfg p link⟩
-          IpsecReceive crypto q.ipsec d ipsec' res ∧
-          q' = { q with ipsec := ipsec' }
-  | .ipsecIn6 crypto p group position res, q' =>
-      ∃ prot, (prot = 50 ∨ prot = 51) ∧ Accepted6 cfg p prot position ∧
-        ∃ spec ipsec', SpecDest cfg true (destination6 p) spec ∧
-          let d : Delivery :=
-            ⟨true, source6 p, destination6 p, prot, p.take position,
-              spec, slice p position (limit6 p - position), p.take (limit6 p),
-              mayReport6 cfg p (limit6 p) group false⟩
-          IpsecReceive crypto q.ipsec d ipsec' res ∧
-          q' = { q with ipsec := ipsec' }
-  | .completeReasmIpsec4 crypto k full link res, q' =>
-      ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
-        Finished r n z ∧ z.header.length + n ≤ limit4 cfg ∧
-        Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
-        full = reassembledEcn4 z.header n code ++ body ∧
-        (link != .unicast) = z.linkGroup ∧
-        Accepted4 cfg full link ch.timestampOption ∧
-        (FictionetSpec.Ip.v4Protocol full = 50 ∨ FictionetSpec.Ip.v4Protocol full = 51) ∧
-        ∃ spec ipsec', SpecDest cfg false (destination4 full) spec ∧
-          let d : Delivery :=
-            ⟨false, source4 full, destination4 full, FictionetSpec.Ip.v4Protocol full, header4 full,
-              spec, payload4 full, datagram4 full, mayReport4 cfg full link⟩
-          IpsecReceive crypto q.ipsec d ipsec' res ∧
-          q' = { q with ipsec := ipsec', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
-                        held := if q.held = some k then none else q.held }
-  | .completeReasmIpsec6 crypto k full group position res, q' =>
-      ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
-        r.abandoned = false ∧ ¬ r.TooLong ∧
-        Finished r n z ∧ Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
-        full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
-        ∃ prot, (prot = 50 ∨ prot = 51) ∧ Accepted6 cfg full prot position ∧
-        ∃ spec ipsec', SpecDest cfg true (destination6 full) spec ∧
-          let d : Delivery :=
-            ⟨true, source6 full, destination6 full, prot, full.take position,
-              spec, slice full position (limit6 full - position), full.take (limit6 full),
-              mayReport6 cfg full (limit6 full) group false⟩
-          IpsecReceive crypto q.ipsec d ipsec' res ∧
-          q' = { q with ipsec := ipsec', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
-                        held := if q.held = some k then none else q.held }
-  | .ipsecOut _ crypto req sa sa' frame, q' =>
-      sa ∈ q.ipsec ∧ sa.ipv6 = req.ipv6 ∧ sa.inbound = false ∧
-        ∃ outerHeader sealed paths,
-          IpsecSend crypto sa sa' req.protocol outerHeader req.payload sealed ∧
-          frame.bytes = outerHeader ++ sealed ∧ frame.tos = req.tos ∧
-          frame.bytes.length ≤ (if req.ipv6 then cfg.mtu6 else cfg.mtu4) ∧
-          frame.bytes.length ≤ q.paths.sendLimit cfg (sendKey req) ∧
-          FirstHop cfg q.paths (sendKey req) frame.nextHop ∧
-          CacheAfterSend cfg q.paths (sendKey req) frame.nextHop paths ∧
-          q' = { q with paths := paths,
-                        ipsec := q.ipsec.map (fun b => if b.id = sa.id then sa' else b) }
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
-  | .forget now k, q' => ∃ paths, PathForgotten q.paths now k paths ∧ q' = { q with paths := paths }
+  | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
   | .maxSizes k mmsR mmsS, q' => MaxSizes4 cfg q.paths k false mmsR mmsS ∧ q' = q
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
@@ -895,29 +943,62 @@ def controlOnly (cfg : HostConfig) (_ : List Ev) : Below → Prop
       (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) p e)
   | _ => False
 
+/- RFC text (verbatim):
+RFC 1122 3.3.2:
+  There MUST be a reassembly timeout.  The reassembly timeout
+  value SHOULD be a fixed value, not set from the remaining TTL.
+  It is recommended that the value lie between 60 seconds and 120
+  seconds.  If this timeout expires, the partially-reassembled
+  datagram MUST be discarded and an ICMP Time Exceeded message
+  sent to the source host (if fragment zero has been received).
+
+RFC 8200 4.5:
+  o  If insufficient fragments are received to complete reassembly
+     of a packet within 60 seconds of the reception of the first-
+     arriving fragment of that packet, reassembly of that packet
+     must be abandoned and all the fragments that have been received
+     for that packet must be discarded.  If the first fragment
+     (i.e., the one with a Fragment Offset of zero) has been
+     received, an ICMP Time Exceeded -- Fragment Reassembly Time
+     Exceeded message should be sent to the source of that fragment.
+-/
+/-- A reassembly in `q` is past its deadline at `t`: still incomplete, though
+its timeout ran out before `t` (`first + timeout < t`). The host had to end it
+by then (`expireReasm4`, `expireReasm6`). -/
+def State.Overdue (cfg : HostConfig) (q : State) (t : Nat) : Prop :=
+  ∃ k r, (k, r) ∈ q.reasm ∧ (¬ ∃ n z, Finished r n z) ∧ r.first + timeout cfg k < t
+
+/-- No timed event of the log happened while a reassembly was past its
+deadline: every deadline was kept. Once one is missed the log can never be
+finished, the way the link's `missedDeadline` latch works
+(`RfcFormLinkCalls`), here read off the log instead of kept in the state. -/
+def OnTimeLog (cfg : HostConfig) (ch : Choices) (time : Ev → Option Nat) (log : List Ev) : Prop :=
+  ∀ pre e post q t, log = pre ++ e :: post → Rfc.Runs State.Initial (Step cfg ch) pre q →
+    time e = some t → ¬ q.Overdue cfg t
+
 /-- The host rules of `rfc/ip` as core reads an RFC spec, for a whole host.
 Below is what the link hands IP (an arrival/failure, or a SEND refusal),
-above what the transports hand it, up a datagram, ICMP error, SEND refusal, or
-IPsec cleartext for a transport, down a frame or frame request to the link. -/
+above what the transports hand it, up a datagram, ICMP error, SEND refusal or
+sizes for a transport, down a frame or frame request to the link. A log is
+finished when nothing is owed, no reassembly is open or held, and every
+reassembly deadline was kept (`OnTimeLog`). -/
 def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
-  { Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
+  let base := Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
-        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .ipsecIn4 _ p link _ =>
+        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link =>
             [.input (.ipv4 p link)]
-        | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group ..
-        | .ipsecIn6 _ p group .. =>
+        | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. =>
             [.input (.ipv6 p group)]
         | .linkFailure f => [.input (.failure f)]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
         | _ => [])
       (fun
-        | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req ..
-        | .ipsecOut _ _ req .. =>
+        | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req .. =>
             [.send req]
         | .advice sense k => [.advice sense k]
         | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
         | .maxSizes k _ _ => [.maxSizes k]
-        | .releaseHeld _ => [.releaseHeld]
+        | .releaseHeld .. => [.releaseHeld]
         | _ => [])
       (fun
         | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
@@ -926,11 +1007,6 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
             match out with
             | .none => []
             | o => [.upward o]
-        | .ipsecIn4 _ _ _ res | .ipsecIn6 _ _ _ _ res
-        | .completeReasmIpsec4 _ _ _ _ res | .completeReasmIpsec6 _ _ _ _ _ res =>
-            match res with
-            | .discard => []
-            | r => [.ipsec r]
         | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
         | .maxSizes _ mmsR mmsS => [.maxSizes mmsR mmsS]
@@ -939,16 +1015,19 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
         | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos =>
             [.request nh bytes tos]
-        | .out _ f | .ipsecOut _ _ _ _ _ f => [.frame f]
+        | .out _ f => [.frame f]
         | .outUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
         | _ => [])
       (fun
         | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
         | .send4 now _ _ (.sent _ _) _ _ | .send6 now _ (_ :: _) _
-        | .out now .. | .frag4 now .. | .completeReasmIcmp4 now .. | .expireReasm4 now ..
+        | .out now .. | .outTooBig now .. | .frag4 now .. | .completeReasmIcmp4 now ..
+        | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
-        | .expireReasm6 now .. | .ipsecOut now .. | .raise now .. | .forget now .. => some now
-        | _ => none) with
+        | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now .. => some now
+        | _ => none)
+  { base with
+    Finished := fun log => base.Finished log ∧ OnTimeLog cfg ch base.time log
     controlOnly := controlOnly cfg }
 
 end FictionetSpec.Ip.Host.Whole

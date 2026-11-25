@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Declined
-public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_Stored
+public import FictionetEngineDhcp.Groups.server_Key
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,7 +44,7 @@ structure server.Binding where
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Memory (Self : Type _) (Self_Bindings : Type _) (Self_Offers :
-  Type _) (Self_Declined : Type _) where
+  Type _) (Self_Declined : Type _) (Self_Joined : Type _) where
   coreconvertAsRefSelf_BindingsSliceBindingInst : core.convert.AsRef
     Self_Bindings (Slice server.Binding)
   coreconvertAsMutSelf_BindingsSliceBindingInst : core.convert.AsMut
@@ -57,5 +57,9 @@ structure server.Memory (Self : Type _) (Self_Bindings : Type _) (Self_Offers :
     Self_Declined (Slice server.Declined)
   coreconvertAsMutSelf_DeclinedSliceDeclinedInst : core.convert.AsMut
     Self_Declined (Slice server.Declined)
+  coreconvertAsRefSelf_JoinedSliceU8Inst : core.convert.AsRef Self_Joined
+    (Slice Std.U8)
+  coreconvertAsMutSelf_JoinedSliceU8Inst : core.convert.AsMut Self_Joined
+    (Slice Std.U8)
 
 end fictionet_engine_dhcp

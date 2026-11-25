@@ -130,7 +130,8 @@ def v6.reassembled
           match h1.tail with
           | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
             match i1 with
-            | 58#uscalar => v6.echo_whole memoryMemoryInst ip.host h1 icmp_at s
+            | 58#uscalar =>
+              v6.echo_whole memoryMemoryInst ip.host now h1 icmp_at s
             | _ => ok ip.host
           | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => ok ip.host
           | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok ip.host

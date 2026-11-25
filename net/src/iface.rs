@@ -41,7 +41,7 @@ use fictionet_stack::{
 };
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
-use crate::socket::dns::DnsRuntime;
+use crate::socket::dns::{DnsArrival, DnsRuntime};
 use crate::socket::tcp::RunTable;
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
@@ -111,6 +111,7 @@ impl Interface {
                 routes: Routes::default(),
                 tcp_key: key_of_seed(config.random_seed),
                 draw: config.random_seed | 1,
+                dns_stream: fictionet_core::Stream::new(types::dns_key(config.random_seed)),
             },
             hardware: config.hardware_addr,
             stack,
@@ -746,7 +747,7 @@ impl Interface {
     #[cold]
     #[inline(never)]
     fn dispatch_dhcpv4<D: Device + ?Sized>(
-        &self,
+        &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
@@ -757,13 +758,84 @@ impl Interface {
         let mut emitted = false;
         for slot in sockets.tcp.rows.storage.iter_mut() {
             if let Some(Socket::Dhcpv4(s)) = &mut slot.socket {
-                while s.dispatch_frame(medium, timestamp, hardware, seed, |frame| {
-                    if let Some(tx) = device.transmit(timestamp) {
-                        tx.consume(frame.len(), |buf| {
-                            buf[..frame.len()].copy_from_slice(frame);
-                        });
+                let at = DhcpAt {
+                    medium,
+                    hardware,
+                    seed,
+                    timestamp,
+                };
+                emitted |= Self::drain_dhcpv4(&mut self.stack, s, at, device);
+            }
+        }
+        emitted
+    }
+
+    /// Sends what `DHCPv4` socket `s` has queued. A datagram the engine sends
+    /// in a link-layer broadcast goes out as a frame of the socket's own (the
+    /// client may have no address yet); a unicast one (the RENEWING
+    /// DHCPREQUEST and the DHCPRELEASE, RFC 2131 section 4.4.5: "sends (via
+    /// unicast) a DHCPREQUEST message to the server") goes through the
+    /// stack's routing and ARP, to the server's or the router's hardware
+    /// address. A datagram waiting for ARP stays queued.
+    #[cfg(feature = "socket-dhcpv4")]
+    fn drain_dhcpv4<D: Device + ?Sized>(
+        stack: &mut Stack,
+        s: &mut crate::socket::dhcpv4::Socket<'_>,
+        at: DhcpAt,
+        device: &mut D,
+    ) -> bool {
+        let mut emitted = false;
+        let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
+        while let Some(out) = s.next_outgoing(at.timestamp, at.hardware, at.seed, &mut wire) {
+            if out.length == 0 {
+                s.sent();
+                continue;
+            }
+            let payload = &wire[..out.length];
+            if out.link_broadcast {
+                let Some(tx) = device.transmit(at.timestamp) else {
+                    break;
+                };
+                let mut frame = [0u8; crate::socket::dhcpv4::MAX_FRAME_SIZE];
+                let n = s.broadcast_frame(at.medium, at.hardware, &out, payload, &mut frame);
+                tx.consume(n, |buf| buf[..n].copy_from_slice(&frame[..n]));
+                s.sent();
+                emitted = true;
+                continue;
+            }
+            let udp_len = fictionet_layer_udp::HEADER + out.length;
+            let to_ip = IpSend {
+                source: core_address_of(IpAddress::Ipv4(out.source)),
+                destination: core_address_of(IpAddress::Ipv4(out.destination)),
+                protocol: fictionet_layer_udp::PROTOCOL,
+                tos: 0,
+                hop_limit: None,
+                dont_fragment: false,
+                options: (),
+                payload: fictionet_interface_datagrams::length(udp_len),
+                receiver_limit: None,
+                initializing: false,
+            };
+            match stack.prepare_raw_udp(to_ip, udp_len) {
+                RawUdpStep::Drop => s.sent(),
+                RawUdpStep::Wait => {
+                    s.wait_for_link();
+                    break;
+                }
+                RawUdpStep::DrainLink => {
+                    emitted |= Self::drain_link(stack, at.timestamp, device);
+                    if stack.has_link_owed() {
+                        break;
                     }
-                }) {
+                }
+                RawUdpStep::Emit(plan) => {
+                    let Some(tx) = device.transmit(at.timestamp) else {
+                        break;
+                    };
+                    tx.consume(plan.frame_len, |buf| {
+                        stack.emit_raw_udp(&plan, out.local_port, out.remote_port, payload, buf);
+                    });
+                    s.sent();
                     emitted = true;
                 }
             }
@@ -1255,6 +1327,17 @@ impl UdpState {
     }
 }
 
+/// How and when a `DHCPv4` socket's frames go out: the device's medium, the
+/// interface's hardware address and secret seed, and the moment.
+#[cfg(feature = "socket-dhcpv4")]
+#[derive(Clone, Copy)]
+struct DhcpAt {
+    medium: Medium,
+    hardware: HardwareAddress,
+    seed: u64,
+    timestamp: Instant,
+}
+
 const fn core_address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
@@ -1560,20 +1643,22 @@ impl<'a> SocketSet<'a> {
     }
 
     /// Removes the socket at `handle` and gives it back, as it is. A reset
-    /// its ABORT still owes is not sent.
+    /// its ABORT still owes is not sent. A DNS socket's pending queries
+    /// leave this set's resolver, which sends nothing more for them; they
+    /// start over when the socket is added to a set again.
     ///
     /// # Panics
     ///
     /// When `handle` names no socket.
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
-        let removed = self
+        let mut removed = self
             .tcp
             .rows
             .storage
             .get_mut(handle.0)
             .and_then(|s| s.socket.take())
             .expect("handle does not refer to a valid socket");
-        match removed {
+        match &mut removed {
             Socket::Tcp(_) => self.bounds.tcp_count -= 1,
             Socket::Udp(_) => self.bounds.udp_count -= 1,
             #[cfg(feature = "socket-dhcpv4")]
@@ -1581,7 +1666,8 @@ impl<'a> SocketSet<'a> {
                 self.dhcp_count -= 1;
                 self.update_has_aux();
             }
-            Socket::Dns(_) => {
+            Socket::Dns(sock) => {
+                sock.leave_set();
                 self.dns_count -= 1;
                 self.update_has_aux();
             }
@@ -1643,13 +1729,7 @@ impl<'a> SocketSet<'a> {
         let Some(runtime) = self.dns_runtime.as_mut() else {
             return false;
         };
-        let mut changed = false;
-        for slot in self.tcp.rows.storage.iter_mut() {
-            if let Some(Socket::Dns(sock)) = &mut slot.socket {
-                changed |= sock.drive(runtime, cx, now_ms);
-            }
-        }
-        changed
+        runtime.drive(&mut self.tcp.rows.storage, cx, now_ms)
     }
 
     /// Delivers a validated UDP datagram whose destination port was unclaimed
@@ -1673,39 +1753,37 @@ impl<'a> SocketSet<'a> {
         let Some(runtime) = self.dns_runtime.as_mut() else {
             return false;
         };
-        let mut claimed = false;
-        for slot in self.tcp.rows.storage.iter_mut() {
-            if let Some(Socket::Dns(sock)) = &mut slot.socket
-                && sock.uses_port(local_port)
-            {
-                claimed = true;
-                if sock.process_reply(runtime, now_ms, local, remote, u.data) {
-                    self.arrived_changed = true;
-                    break;
-                }
+        match runtime.arrive(&mut self.tcp.rows.storage, now_ms, local, remote, u.data) {
+            DnsArrival::Unclaimed => false,
+            DnsArrival::Claimed => true,
+            DnsArrival::Settled => {
+                self.arrived_changed = true;
+                true
             }
         }
-        claimed
     }
 
     /// Incorporates earliest `DHCPv4` and DNS poll deadlines into `wake`.
     #[cold]
     #[inline(never)]
     fn aux_poll_at(&self, timestamp: Instant, mut wake: Option<Instant>) -> Option<Instant> {
-        for slot in self.tcp.rows.storage.iter() {
-            let candidate = match &slot.socket {
-                #[cfg(feature = "socket-dhcpv4")]
-                Some(Socket::Dhcpv4(s)) => s.poll_at(),
-                Some(Socket::Dns(s)) => s.poll_at_ms().map(ms_to_instant),
-                _ => None,
-            };
-            if let Some(dw) = candidate {
-                let clamped = if dw < timestamp { timestamp } else { dw };
-                wake = Some(match wake {
-                    Some(cur) if cur < clamped => cur,
-                    _ => clamped,
-                });
-            }
+        #[cfg(feature = "alloc")]
+        let dns_wake = self.dns_runtime.as_deref().and_then(DnsRuntime::poll_at_ms);
+        #[cfg(not(feature = "alloc"))]
+        let dns_wake = self.dns_runtime.as_ref().and_then(DnsRuntime::poll_at_ms);
+        let runtime = dns_wake.map(ms_to_instant);
+        let sockets = self.tcp.rows.storage.iter().map(|slot| match &slot.socket {
+            #[cfg(feature = "socket-dhcpv4")]
+            Some(Socket::Dhcpv4(s)) => s.poll_at(),
+            Some(Socket::Dns(s)) => s.poll_at_ms().map(ms_to_instant),
+            _ => None,
+        });
+        for dw in core::iter::once(runtime).chain(sockets).flatten() {
+            let clamped = if dw < timestamp { timestamp } else { dw };
+            wake = Some(match wake {
+                Some(cur) if cur < clamped => cur,
+                _ => clamped,
+            });
         }
         wake
     }
