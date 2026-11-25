@@ -515,6 +515,21 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 -- Phase 2 Data: TcpLayerTopDataGeneralEnvTraceSyn.
 @[default_target] lean_lib TcpLayerTopDataGeneralEnvTraceSyn
 
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSeq.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSeq
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckCa.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckCa
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckObs.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckObs
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSnd.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSnd
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBuf.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBuf
+
 -- Phase 2 Data: TcpLayerTopDataGeneralRowWith.
 @[default_target] lean_lib TcpLayerTopDataGeneralRowWith
 
@@ -560,3 +575,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralEnvTrace.
 @[default_target] lean_lib TcpLayerTopDataGeneralEnvTrace
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBounds.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBounds
