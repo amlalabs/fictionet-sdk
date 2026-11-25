@@ -426,3 +426,33 @@ package layerTcp where
 
 -- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
 @[default_target] lean_lib TcpLayerTopTimersRtoRfc
+
+-- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
+@[default_target] lean_lib TcpLayerTopDataGeneralDefs
+
+-- Phase 2 Data: arrive_open_general_with branch spec (general path).
+@[default_target] lean_lib TcpLayerTopDataGeneralOpenBranch
+
+-- Phase 2 Data: ProcRowOk, the per-slot invariant clauses of a processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcRow
+
+-- Phase 2 Data: the receiver decision on an open row (openRx, rxVerd) against rfc/tcp.
+@[default_target] lean_lib TcpLayerTopDataGeneralRx
+
+-- Phase 2 Data: ActionOk / SyncedActionOk on an open synchronized row, by outcome.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxAction
+
+-- Phase 2 Data: the Rust arrival checks against the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxBridge
+
+-- Phase 2 Data: RecvOk of the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxRecv
+
+-- Phase 2 Data: the open-row classifier (outcomes of arrive_open_general_with with their decision).
+@[default_target] lean_lib TcpLayerTopDataGeneralClassify
+
+-- Phase 2 Data: classify_general_with, the outcome of an open-row arrive_open_general_with run.
+@[default_target] lean_lib TcpLayerTopDataGeneralClassifyRun
+
+-- Phase 2 Data: OpenEnv of an open row from RowsInv / RowMatchesInc and its log trace facts.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnv
