@@ -1904,11 +1904,21 @@ fn syn_window_zero(r: &mut Remote<'_>) -> Result<(), String> {
 /// more. RFC 5681 4.1: "TCP SHOULD set cwnd to no more than RW before
 /// beginning transmission if the TCP has not sent data in an interval
 /// exceeding the retransmission timeout", RW = min(IW, cwnd): the burst
-/// after the pause, before an ACK can come back, is at most IW.
+/// after the pause, before an ACK can come back, is at most IW (RFC 5681
+/// 3.1: 2, 3 or 4 segments by SMSS). The stack's SMSS lies between its
+/// largest segment and the MSS the harness offered; the burst is judged
+/// against the most any SMSS there allows.
 fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 30_000)?;
-    let mss = u64::from(r.open.mss.unwrap_or(536));
-    let iw = (4 * mss).min((2 * mss).max(4380));
+    let largest = r
+        .log
+        .iter()
+        .map(|(_, t)| t.payload.len() as u64)
+        .max()
+        .unwrap_or(0);
+    let offered = u64::from(r.open.mss.unwrap_or(536)).max(largest);
+    let iw = crate::monitor::initial_window_max(largest, offered);
+    let segments = crate::monitor::iw_segments(largest);
     let data: Vec<(i64, u64, u64)> = r
         .log
         .iter()
@@ -1924,14 +1934,16 @@ fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
         .iter()
         .find(|(at, ack, _)| *at >= resumed && r.off(*ack) > from)
         .map_or(i64::MAX, |a| a.0);
-    let burst: u64 = data
+    let sent: Vec<u64> = data
         .iter()
         .filter(|(at, start, _)| *at >= resumed && *at <= answered && *start >= from)
         .map(|(_, _, len)| *len)
-        .sum();
-    if burst > iw {
+        .collect();
+    let burst: u64 = sent.iter().sum();
+    if burst > iw || sent.len() as u64 > segments {
         return Err(format!(
-            "{burst} octets sent after 3 s idle before an ACK could come: over the restart window RW = min(IW, cwnd) <= {iw} (RFC 5681 4.1 SHOULD)"
+            "{burst} octets in {} segments sent after 3 s idle before an ACK could come: over the restart window RW = min(IW, cwnd) <= {iw} octets, {segments} segments, for an SMSS between {largest} and {offered} (RFC 5681 4.1 SHOULD, IW by 3.1)",
+            sent.len()
         ));
     }
     Ok(())

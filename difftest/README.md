@@ -144,9 +144,18 @@ what never arrived, TSecr echoing a real TSval, ACKs within 0.5 s, nothing
 after FIN, retransmission and zero-window probe backoff, sequence numbers
 that never skip octets that were never sent, no new data past the window
 the peer gave last (`window-now`, RFC 9293 3.8.6 SHLD-15), the initial
-window (`initial-window`, RFC 5681 3.1) and one segment after a
-retransmission timeout (`loss-window`, RFC 5681 3.1). "note" marks what the RFC allows but differs from
-Linux (a FIN held back an RTO, a slow but moving run). Failed runs print their
+window (RFC 5681 3.1: at most 2, 3 or 4 segments by SMSS,
+`initial-window-segments`, and that many SMSS octets, `initial-window`) and
+one segment after a retransmission timeout (`loss-window`, RFC 5681 3.1).
+The sender's SMSS is known when its largest segment equals the peer's MSS;
+otherwise it lies between the two, only what no SMSS there allows is a
+rule, and what only the peer's MSS would forbid is the note
+`initial-window-unknown-smss`. The loss window is a rule when the wire
+identifies the timer (nothing delivered to the sender since the resent
+segment first went, and data past it sent); a resend only the 50 ms
+heuristic takes for the timer's is the note `loss-window-inferred`.
+"note" marks what the RFC allows but differs from Linux (a FIN held back
+an RTO, a slow but moving run), or what the wire cannot settle. Failed runs print their
 frames and leave a pcap in `target/difftest/pcap/` (`difftest --read-pcap FILE`
 prints one).
 

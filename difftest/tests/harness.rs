@@ -189,19 +189,24 @@ fn both(log: &mut Vec<Event>, time_us: i64, out: bool, frame: &[u8]) {
     }
 }
 
-const MSS_1000: [u8; 4] = [2, 4, 0x03, 0xe8];
-
 /// The stack under test opens (ISS 0) to a peer (ISN 5000) that offers
 /// MSS 1000 and a window of `window`.
 fn opened(window: u16) -> Vec<Event> {
+    opened_mss(window, 1000)
+}
+
+/// As [`opened`], with both sides offering MSS `mss`.
+fn opened_mss(window: u16, mss: u16) -> Vec<Event> {
+    let [hi, lo] = mss.to_be_bytes();
+    let option = [2, 4, hi, lo];
     let mut log = Vec::new();
     both(
         &mut log,
         0,
         true,
-        &seg(true, 0, 0, flag::SYN, 65535, 0, &MSS_1000),
+        &seg(true, 0, 0, flag::SYN, 65535, 0, &option),
     );
-    let syn_ack = seg(false, 5000, 1, flag::SYN | flag::ACK, window, 0, &MSS_1000);
+    let syn_ack = seg(false, 5000, 1, flag::SYN | flag::ACK, window, 0, &option);
     both(&mut log, 1, false, &syn_ack);
     both(
         &mut log,
@@ -209,6 +214,23 @@ fn opened(window: u16) -> Vec<Event> {
         true,
         &seg(true, 1, 5001, flag::ACK, 65535, 0, &[]),
     );
+    log
+}
+
+/// The stack under test's segments of `lens` octets, back to back from
+/// sequence 1 at time 10, on a connection opened with MSS `mss`.
+fn flight(mss: u16, lens: &[usize]) -> Vec<Event> {
+    let mut log = opened_mss(65535, mss);
+    let mut seq = 1u32;
+    for len in lens {
+        both(
+            &mut log,
+            10,
+            true,
+            &seg(true, seq, 5001, flag::ACK, 65535, *len, &[]),
+        );
+        seq += *len as u32;
+    }
     log
 }
 
@@ -319,6 +341,93 @@ fn more_than_the_initial_window_is_flagged() {
     assert!(rules(&log).contains(&"initial-window"), "{:?}", rules(&log));
 }
 
+/// RFC 5681 3.1 with SMSS 1500 (the largest segment equals the peer's
+/// MSS): IW is 3 segments, 3 * 1500 = 4500 octets. Three full segments
+/// are compliant; the old rule, min(4*SMSS, max(2*SMSS, 4380)) from RFC
+/// 3390, flagged them at 4380.
+#[test]
+fn three_segments_at_smss_1500_are_compliant() {
+    let log = flight(1500, &[1500, 1500, 1500]);
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+    let log = flight(1500, &[1500, 1500, 1500, 1500]);
+    let r = rules(&log);
+    assert!(r.contains(&"initial-window-segments"), "{r:?}");
+    assert!(r.contains(&"initial-window"), "{r:?}");
+}
+
+/// RFC 5681 3.1 with SMSS 1200: IW is 3 segments, 3600 octets. 4200
+/// octets in four segments is flagged on both counts (the old rule let
+/// up to 4380 through).
+#[test]
+fn more_than_3600_at_smss_1200_is_flagged() {
+    let log = flight(1200, &[1200, 1200, 1200]);
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+    let log = flight(1200, &[1200, 1200, 1200, 600]);
+    let r = rules(&log);
+    assert!(r.contains(&"initial-window-segments"), "{r:?}");
+    assert!(r.contains(&"initial-window"), "{r:?}");
+}
+
+/// With the peer offering 1460 and the largest segment 1000, the sender's
+/// SMSS is anywhere in 1000..=1460. Four segments of 1000 are compliant
+/// for an SMSS up to 1095, so they are a note, not a MUST failure. Four
+/// segments when the largest is 1200 are over the 3 any SMSS from 1200
+/// up allows: a MUST failure.
+#[test]
+fn an_unknown_smss_is_judged_by_the_most_it_allows() {
+    let log = flight(1460, &[1000, 1000, 1000, 1000]);
+    let mut monitor = Monitor::default();
+    monitor.check(&log);
+    let out: Vec<_> = monitor
+        .violations
+        .iter()
+        .filter(|v| v.sender == Direction::Out)
+        .collect();
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].rule, "initial-window-unknown-smss");
+    assert!(!out[0].must());
+
+    let log = flight(1460, &[1200, 1200, 1200, 1000]);
+    let r = rules(&log);
+    assert!(r.contains(&"initial-window-segments"), "{r:?}");
+    assert!(!r.contains(&"initial-window-unknown-smss"), "{r:?}");
+}
+
+/// A zero-window probe goes by the probe timer whatever cwnd is (RFC 9293
+/// 3.8.6.1): with SMSS 1460, a probe and then three full segments when
+/// the window opens are not four segments of initial window.
+#[test]
+fn a_zero_window_probe_is_not_part_of_the_initial_window() {
+    let mut log = opened_mss(0, 1460);
+    both(
+        &mut log,
+        1_000_000,
+        true,
+        &seg(true, 1, 5001, flag::ACK, 65535, 1, &[]),
+    );
+    both(
+        &mut log,
+        1_000_001,
+        false,
+        &seg(false, 5001, 1, flag::ACK, 0, 0, &[]),
+    );
+    both(
+        &mut log,
+        2_000_000,
+        false,
+        &seg(false, 5001, 1, flag::ACK, 65535, 0, &[]),
+    );
+    for s in [1, 1461, 2921] {
+        both(
+            &mut log,
+            2_000_001,
+            true,
+            &seg(true, s, 5001, flag::ACK, 65535, 1460, &[]),
+        );
+    }
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+}
+
 /// RFC 5681 3.1: after a resend by the timer (nothing came for a second),
 /// one segment until new data is acknowledged; after duplicate ACKs (fast
 /// retransmit) the loss window does not apply.
@@ -373,6 +482,56 @@ fn more_than_one_segment_after_a_timeout_is_flagged() {
         &seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(!rules(&log).contains(&"loss-window"), "{:?}", rules(&log));
+}
+
+/// An ACK of nothing new delivered after the first segment went and
+/// before the rest, then a second of quiet: the 50 ms heuristic takes
+/// the resend for the timer's, but the wire does not identify it (the
+/// ACK came after the resent segment first went), so the verdict is a
+/// note that says so.
+#[test]
+fn a_resend_the_wire_does_not_tie_to_the_timer_is_a_note() {
+    let mut log = opened(65535);
+    both(
+        &mut log,
+        10,
+        true,
+        &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    both(
+        &mut log,
+        15,
+        false,
+        &seg(false, 5001, 1, flag::ACK, 65535, 0, &[]),
+    );
+    for s in [1001, 2001] {
+        both(
+            &mut log,
+            20,
+            true,
+            &seg(true, s, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+    }
+    for at in [1_000_000, 1_000_001] {
+        let s = if at == 1_000_000 { 1 } else { 1001 };
+        both(
+            &mut log,
+            at,
+            true,
+            &seg(true, s, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+    }
+    let mut monitor = Monitor::default();
+    monitor.check(&log);
+    let v: Vec<_> = monitor
+        .violations
+        .iter()
+        .filter(|v| v.rule.starts_with("loss-window"))
+        .collect();
+    assert_eq!(v.len(), 1, "{v:?}");
+    assert_eq!(v[0].rule, "loss-window-inferred");
+    assert!(!v[0].must());
+    assert!(v[0].detail.contains("50 ms"), "{}", v[0].detail);
 }
 
 /// A zero-window probe sent again looks like a keep-alive, but its octet
