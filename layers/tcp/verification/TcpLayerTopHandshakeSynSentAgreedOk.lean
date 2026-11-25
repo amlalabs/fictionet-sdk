@@ -26,73 +26,67 @@ open TcpLayerTopHandshakePreEstRxTrace (txs_snoc_rx rxs_snoc_rx ourSyns_snoc_rx)
 
 set_option autoImplicit false
 
+set_option linter.unusedSimpArgs false
+
 namespace TcpLayerTopHandshakeSynSentAgreedOk
 
-section
-variable {p : List Event} {x : Rx} (hp : NoProc p) (hact : x.d.action = .process)
-  (hsyn : x.seg.isSyn = true)
-include hp hact hsyn
-
 /-- No received segment of `p` is processed, so `find?` of a processed one is `none`. -/
-private theorem find_process_none (f : Rx → Bool) :
+private theorem find_process_none {p : List Event} (hp : NoProc p) (f : Rx → Bool) :
     (rxs p).find? (fun r => f r && r.d.action == .process) = none := by
   rw [List.find?_eq_none]
   intro r hr h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   exact hp r hr h.2
 
-theorem peerSyn_snoc_syn : peerSyn (p ++ [.received x]) = some x := by
+theorem peerSyn_snoc_syn {p : List Event} {x : Rx} (hp : NoProc p)
+    (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true) :
+    peerSyn (p ++ [.received x]) = some x := by
   unfold peerSyn
-  rw [rxs_snoc_rx, List.find?_append, find_process_none hp hact hsyn (fun r => r.seg.isSyn)]
+  rw [rxs_snoc_rx, List.find?_append, find_process_none hp (fun r => r.seg.isSyn)]
   simp [hsyn, hact]
 
-theorem peerSyns_snoc_syn : peerSyns (p ++ [.received x]) = [x.seg] := by
-  unfold peerSyns
-  have hsa : (withPrefix (p ++ [.received x])).findSome? (fun pe =>
-      match pe.2 with
-      | .received r =>
-        if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg
-        else none
-      | _ => none) =
-      if x.seg.isSynAck then some x.seg else none := by
-    rw [Progress.withPrefix_append, List.findSome?_append]
-    have hnone : (withPrefix p).findSome? (fun pe =>
-        match pe.2 with
-        | .received r =>
-          if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg
-          else none
-        | _ => none) = none := by
-      rw [List.findSome?_eq_none_iff]
-      intro pe hpe
-      have hnp := noProc_of_mem_withPrefix hp hpe
-      have hnp1 := noProc_fst_of_mem_withPrefix hp hpe
-      cases he : pe.2 with
-      | received r =>
-        have hr : r.d.action ≠ .process := by
-          rw [he] at hnp; exact noProc_snoc_received hnp
-        have hc : crossingSynAck pe.1 r = false := by
-          unfold crossingSynAck
-          rw [find_process_none hnp1 hact hsyn (fun r => r.seg.isInitialSyn)]
-          split <;> rfl
-        simp [hr, hc]
-      | _ => rfl
-    rw [hnone]
-    simp [hact]
-  dsimp only
-  rw [hsa, rxs_snoc_rx, List.find?_append, find_process_none hp hact hsyn (fun r => r.seg.isInitialSyn)]
-  cases hi : x.seg.isInitialSyn with
-  | true =>
-    have hsa' : x.seg.isSynAck = false := by
-      unfold Segment.isInitialSyn at hi; unfold Segment.isSynAck
-      cases hf : x.seg.header.flags.ack <;> simp_all
-    simp [hi, hact, hsa']
-  | false =>
-    have hsa' : x.seg.isSynAck = true := by
-      unfold Segment.isInitialSyn at hi; unfold Segment.isSynAck; unfold Segment.isSyn at hsyn
-      cases hf : x.seg.header.flags.ack <;> simp_all
-    simp [hi, hsa']
+/-- Before any processed segment, no received segment is a crossed SYNACK. -/
+private theorem crossingSynAck_noProc {p : List Event} (hp : NoProc p) (r : Rx) :
+    crossingSynAck p r = false := by
+  unfold crossingSynAck
+  rw [find_process_none hp (fun r => r.seg.isInitialSyn)]
+  cases (txs p).find? (·.seg.isInitialSyn) <;> rfl
 
-theorem crossingSyns_snoc_syn (hours : (ourSyns p).any (·.isInitialSyn) = true) :
+theorem peerSyns_snoc_syn {p : List Event} {x : Rx} (hp : NoProc p)
+    (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true) :
+    peerSyns (p ++ [.received x]) = [x.seg] := by
+  have hnone : ∀ (f : List Event × Event → Option Segment),
+      (∀ pe ∈ withPrefix p, f pe = none) → (withPrefix p).findSome? f = none :=
+    fun f hf => List.findSome?_eq_none_iff.mpr hf
+  unfold peerSyns
+  dsimp only
+  rw [Progress.withPrefix_append, List.findSome?_append, hnone _ ?side, rxs_snoc_rx, List.find?_append,
+    find_process_none hp (fun r => r.seg.isInitialSyn)]
+  · cases hi : x.seg.isInitialSyn with
+    | true =>
+      have hsa' : x.seg.isSynAck = false := by
+        unfold Segment.isInitialSyn at hi; unfold Segment.isSynAck
+        cases hf : x.seg.header.flags.ack <;> simp_all
+      simp [hi, hact, hsa']
+    | false =>
+      have hsa' : x.seg.isSynAck = true := by
+        unfold Segment.isInitialSyn at hi; unfold Segment.isSynAck; unfold Segment.isSyn at hsyn
+        cases hf : x.seg.header.flags.ack <;> simp_all
+      simp [hi, hsa', hact]
+  case side =>
+    intro pe hpe
+    have hnp := noProc_of_mem_withPrefix hp hpe
+    have hnp1 := noProc_fst_of_mem_withPrefix hp hpe
+    dsimp only
+    cases he : pe.2 with
+    | received r =>
+      have hr : r.d.action ≠ .process := by
+        rw [he] at hnp; exact noProc_snoc_received hnp
+      simp [hr, crossingSynAck_noProc hnp1 r]
+    | _ => rfl
+
+theorem crossingSyns_snoc_syn {p : List Event} {x : Rx} (hp : NoProc p)
+    (hact : x.d.action = .process) (hours : (ourSyns p).any (·.isInitialSyn) = true) :
     crossingSyns (p ++ [.received x]) = x.seg.isInitialSyn := by
   unfold crossingSyns
   rw [ourSyns_snoc_rx, hours, rxs_snoc_rx, List.any_append]
@@ -103,21 +97,21 @@ theorem crossingSyns_snoc_syn (hours : (ourSyns p).any (·.isInitialSyn) = true)
     exact hp r hr h.2
   simp [hno, hact]
 
-theorem windowScaleSeen_snoc_syn :
+theorem windowScaleSeen_snoc_syn {p : List Event} {x : Rx} (hp : NoProc p)
+    (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true) :
     windowScaleSeen (p ++ [.received x]) =
       ((ourSyns p).any (fun s => !s.wsValues.isEmpty) && !x.seg.wsValues.isEmpty) := by
   unfold windowScaleSeen
   rw [ourSyns_snoc_rx, peerSyns_snoc_syn hp hact hsyn]
   simp
 
-theorem crossingOptionsSettled_snoc_initialSyn (hinit : x.seg.isInitialSyn = true)
+theorem crossingOptionsSettled_snoc_initialSyn {p : List Event} {x : Rx} (hp : NoProc p)
+    (hinit : x.seg.isInitialSyn = true)
     (hours : ∀ s ∈ ourSyns p, s.isInitialSyn = true) :
     crossingOptionsSettled (p ++ [.received x]) = false := by
   have hack : x.seg.header.flags.ack = false := by
     unfold Segment.isInitialSyn at hinit
     cases hf : x.seg.header.flags.ack <;> simp_all
-  unfold crossingOptionsSettled crossingAckSeen
-  rw [txs_snoc_rx, rxs_snoc_rx, ourSyns_snoc_rx]
   have hno_sa : (ourSyns p).any (·.isSynAck) = false := by
     rw [List.any_eq_false]
     intro s hs hsa
@@ -125,23 +119,21 @@ theorem crossingOptionsSettled_snoc_initialSyn (hinit : x.seg.isInitialSyn = tru
     unfold Segment.isInitialSyn at hi; unfold Segment.isSynAck at hsa
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi hsa
     rw [hi.2] at hsa; cases hsa.2
-  have hno_rx : ∀ (q : Rx → Bool),
-      (rxs p ++ [x]).any (fun r => r.d.action == .process && r.seg.header.flags.ack && q r) = false := by
-    intro q
-    rw [List.any_eq_false]
-    intro r hr h
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    rcases List.mem_append.mp hr with hr | hr
-    · exact hp r hr h.1.1
-    · rw [List.mem_singleton] at hr; subst hr; rw [hack] at h; exact absurd h.1.2 (by decide)
-  rw [hno_sa]
-  split
-  · rfl
-  · simp only [Bool.or_false]
-    have := hno_rx (fun r => lt32 _ r.seg.header.ack && le32 r.seg.header.ack _)
-    simpa only [Bool.and_assoc] using this
+  have hcas : crossingAckSeen (p ++ [.received x]) = false := by
+    unfold crossingAckSeen
+    split
+    · rfl
+    · dsimp only
+      rw [rxs_snoc_rx, List.any_eq_false]
+      intro r hr h
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      rcases List.mem_append.mp hr with hr | hr
+      · exact hp r hr h.1.1.1
+      · rw [List.mem_singleton] at hr; subst hr; rw [hack] at h; exact absurd h.1.1.2 (by decide)
+  unfold crossingOptionsSettled
+  rw [hcas, ourSyns_snoc_rx, hno_sa]
+  rfl
 
-end
 
 /-- The `Agreed` a processed peer SYN fixes satisfies `AgreedOk` at that event,
 given our SYNs (all initial `<SYN>`s offering Window Scale `r`, timestamps on
@@ -169,9 +161,10 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
       !(ourSyns p).any (fun o => !o.tsValues.isEmpty) := by
     cases hT : (ourSyns p).any (fun o => !o.tsValues.isEmpty) with
     | true =>
-      rw [List.any_eq_false]; intro s hs h
+      rw [Bool.not_true, List.any_eq_false]; intro s hs h
       have := (hours s hs).2.2; rw [hT, h] at this; cases this
     | false =>
+      rw [Bool.not_false]
       obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
       have := (hours s hs).2.2; rw [hT] at this
       exact List.any_eq_true.mpr ⟨s, hs, by simpa using this⟩
@@ -180,11 +173,11 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
     obtain rfl := Option.some.inj hps
     exact hmss
   · dsimp only
-    rw [peerSyns_snoc_syn hp hact hsyn, ourSyns_snoc_rx, crossingSyns_snoc_syn hp hact hsyn hours_init,
+    rw [peerSyns_snoc_syn hp hact hsyn, ourSyns_snoc_rx, crossingSyns_snoc_syn hp hact hours_init,
       windowScaleSeen_snoc_syn hp hact hsyn, hours_ws]
     cases hi : x.seg.isInitialSyn with
     | true =>
-      have hset := crossingOptionsSettled_snoc_initialSyn hp hact hsyn hi (fun s hs => (hours s hs).1)
+      have hset := crossingOptionsSettled_snoc_initialSyn hp hi (fun s hs => (hours s hs).1)
       simp only [↓reduceIte, hset, Bool.true_and, List.any_cons, List.any_nil, Bool.or_false,
         Bool.false_eq_true]
       refine ⟨?_, ?_⟩
@@ -206,7 +199,7 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
       refine ⟨?_, ?_⟩
       · rcases hws with ⟨he, h1, h2⟩ | ⟨h1, sc, hsc, h2⟩
         · exact Or.inl ⟨⟨h1, h2⟩, Or.inl (by simp [he])⟩
-        · refine Or.inr ⟨h1, ?_, hours_ws⟩
+        · refine Or.inr ⟨h1, ?_, by first | trivial | exact hours_ws⟩
           first
             | exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h2⟩
             | exact ⟨sc, hsc, h2⟩
