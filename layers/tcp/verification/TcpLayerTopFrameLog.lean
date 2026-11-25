@@ -127,7 +127,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have hok : SentAcksOk inc.agreed inc.proto row.recv.next.val row.recv.edge.val := by
       unfold SentAcksOk; exact ⟨hs1, hs2⟩
     have hok' := ks.2 row.recv.next.val row.recv.edge.val
-      (fun rs' h' => by rw [hrs] at h'; cases h'; exact hn) hok
+      ⟨rs, hrs, hn⟩ hok
     unfold SentAcksOk at hok'
     obtain ⟨t1, t2⟩ := hok'
     exact ⟨rs, by rw [kr.1]; exact hrs, hn, hfd, hfn, by rw [kr.2.1]; exact hpf, t1, t2, hq⟩

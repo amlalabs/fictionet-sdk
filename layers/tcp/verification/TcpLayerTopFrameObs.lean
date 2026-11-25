@@ -196,7 +196,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     recvOctets inc.agreed (Inc.appendOwn inc sfx).proto = recvOctets inc.agreed inc.proto
   | .sentAcks =>
     receiveState inc.agreed (Inc.appendOwn inc sfx).proto = receiveState inc.agreed inc.proto ∧
-    ∀ n e, (∀ rs, receiveState inc.agreed inc.proto = some rs → rs.next = UInt32.ofNat n) →
+    ∀ n e, (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ rs.next = UInt32.ofNat n) →
       SentAcksOk inc.agreed inc.proto n e → SentAcksOk inc.agreed (Inc.appendOwn inc sfx).proto n e
   | .ts =>
     ((tsState inc.agreed inc.proto).isSome = true →

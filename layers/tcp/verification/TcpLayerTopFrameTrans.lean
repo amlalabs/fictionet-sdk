@@ -49,8 +49,9 @@ theorem Obs.Kept.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)} {inc
     obtain ⟨b, hb⟩ := h2
     exact ⟨a ++ b, by rw [hb, ha, List.append_assoc]⟩
   case sentAcks =>
-    refine ⟨h2.1.trans h1.1, fun n e hn hok => h2.2 n e (fun rs hrs => hn rs ?_) (h1.2 n e hn hok)⟩
-    rw [← h1.1]; exact hrs
+    refine ⟨h2.1.trans h1.1, fun n e hn hok => h2.2 n e ?_ (h1.2 n e hn hok)⟩
+    obtain ⟨rs, hrs, hnx⟩ := hn
+    exact ⟨rs, by rw [h1.1]; exact hrs, hnx⟩
   case ts =>
     refine ⟨fun x => h2.1 (h1.1 x), fun tc2 htc2 => ?_⟩
     obtain ⟨tc1, htc1, a1, a2, a3, a4⟩ := h2.2 tc2 htc2

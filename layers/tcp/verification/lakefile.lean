@@ -650,3 +650,5 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopFrameLog
 @[default_target] lean_lib TcpLayerTopFrame
 @[default_target] lean_lib TcpLayerTopFrameTrans
+@[default_target] lean_lib TcpLayerTopFrameRx
+@[default_target] lean_lib TcpLayerTopFrameTx
