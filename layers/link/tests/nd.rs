@@ -263,6 +263,38 @@ fn a_new_address_is_tested_then_assigned() {
 }
 
 #[test]
+fn a_refused_solicitation_is_not_counted_and_goes_again_a_retrans_timer_later() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    assert!(l.prepare(0).is_some(), "the test's solicitation is ready");
+    l.unsent(0, SendRefusal::LocalNetwork);
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "RFC 4862 5.4.2: an address is assigned only after its solicitations were sent"
+    );
+    assert!(
+        not_rs(drain(&mut l, 999)).is_empty(),
+        "not again before RetransTimer"
+    );
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "the refused solicitation did not count as sent"
+    );
+    let sent = not_rs(drain(&mut l, 1000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].target, Some(ME));
+    assert_eq!(sent[0].source, 0);
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    assert!(not_rs(drain(&mut l, 1999)).is_empty());
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    drain(&mut l, 2000);
+    assert!(
+        l.nd.own_in(ME, OwnState::Assigned),
+        "assigned RetransTimer after the solicitation actually sent"
+    );
+}
+
+#[test]
 fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
     let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
@@ -518,6 +550,89 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
     }
     assert_eq!(probes, 3, "MAX_UNICAST_SOLICIT");
     assert_eq!(l.nd.entry(YOU), None);
+}
+
+#[test]
+fn a_reachable_entry_past_reachable_time_ages_before_a_send() {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    drain(&mut l, 3000);
+    let f = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    let t = 3000 + l.nd.reachable_ms;
+    // IP's datagram at the deadline: the link's prepare runs first, so the
+    // entry is STALE (RFC 4861 7.3.3) when the datagram goes, and the send
+    // moves it to DELAY.
+    drain(&mut l, t);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Stale));
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Delay));
+}
+
+/// A link with `YOU` confirmed REACHABLE at time 3000 by a solicited
+/// Neighbor Advertisement.
+fn reachable_you() -> Link<Arrays> {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    drain(&mut l, 3000);
+    let f = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    l
+}
+
+#[test]
+fn a_reachable_entry_past_reachable_time_is_stale_to_a_send_without_a_prepare() {
+    let mut l = reachable_you();
+    // RFC 4861 7.3.3: the change from REACHABLE to STALE may wait for the
+    // send. No prepare or drain runs between the confirmation and the wrap.
+    let t = 3000 + l.nd.reachable_ms + 10;
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Delay));
+}
+
+#[test]
+fn a_reachable_entry_within_reachable_time_stays_reachable_through_a_send() {
+    let mut l = reachable_you();
+    let t = 3000 + l.nd.reachable_ms - 1;
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+}
+
+#[test]
+fn a_reachable_next_hop_waits_when_a_send_could_fill_the_last_active_place() {
+    let mut l = reachable_you();
+    // Seven places active (INCOMPLETE) beside the REACHABLE one: a send that
+    // finds the REACHABLE entry aged would make the eighth place active.
+    for i in 10u128..17 {
+        let addr = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        l.want(3000, &hop(addr));
+    }
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    assert_eq!(l.nd.active_count(), 7);
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
 }
 
 #[test]

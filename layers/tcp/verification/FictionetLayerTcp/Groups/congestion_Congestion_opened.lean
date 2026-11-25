@@ -11,11 +11,11 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_MSS_V6
 @[expose] public section

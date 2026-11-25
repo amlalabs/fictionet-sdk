@@ -23,7 +23,6 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/request.rs' -/
 @[global_simps, irreducible]
 def server.request.Octets.ABSENT : server.request.Octets :=
-  let a := Array.repeat 255#usize 0#u8
-  { present := false, length := 0#usize, bytes := a }
+  { present := false, start := 0#usize, length := 0#usize }
 
 end fictionet_engine_dhcp

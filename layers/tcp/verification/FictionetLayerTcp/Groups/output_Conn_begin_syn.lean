@@ -8,8 +8,8 @@ public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.output_Built

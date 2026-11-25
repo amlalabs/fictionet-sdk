@@ -13,6 +13,7 @@ public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Host
@@ -75,7 +76,8 @@ def v6.Host.for_us6_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
   (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
   (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (destination : Std.U128)
+  (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i1
@@ -87,7 +89,7 @@ def v6.Host.for_us6_loop
     else
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1 i4
-        i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 destination
+        i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 a2 destination
         addresses at1
   else
     let i16 ← destination >>> 120#i32
@@ -124,7 +126,8 @@ def v6.Host.for_us6_loop
             groups4_len := i14,
             groups6_len := i15,
             groups4 := a,
-            groups6 := a1
+            groups6 := a1,
+            pmtu6 := a2
           } destination
       if b1
       then ok true
@@ -161,7 +164,8 @@ def v6.Host.for_us6_loop
               groups4_len := i14,
               groups6_len := i15,
               groups4 := a,
-              groups6 := a1
+              groups6 := a1,
+              pmtu6 := a2
             } destination
         else ok false
     else
@@ -197,7 +201,8 @@ def v6.Host.for_us6_loop
             groups4_len := i14,
             groups6_len := i15,
             groups4 := a,
-            groups6 := a1
+            groups6 := a1,
+            pmtu6 := a2
           } destination
       else ok false
 partial_fixpoint
@@ -229,7 +234,7 @@ def v6.Host.for_us6
       self.now self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 destination addresses 0#usize
+      self.groups4 self.groups6 self.pmtu6 destination addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'
@@ -289,7 +294,15 @@ def v6.arrive
           | none => ok (fictionet_core.layer.Arrival.Done, ip)
           | some problem =>
             if ip.host.icmp.len >= ip.host.icmp.count
-            then ok (fictionet_core.layer.Arrival.Done, ip)
+            then
+              let h ← Host.settle_owed memoryMemoryInst ip.host now
+              if h.icmp.len >= h.icmp.count
+              then
+                ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
+              else
+                let (now1, h1) ← Host.tick memoryMemoryInst h now
+                let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
+                ok (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
             else
               let (now1, h) ← Host.tick memoryMemoryInst ip.host now
               let h1 ← v6.parameter memoryMemoryInst h now1 link p problem

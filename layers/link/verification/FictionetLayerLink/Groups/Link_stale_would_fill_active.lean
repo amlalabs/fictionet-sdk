@@ -53,7 +53,7 @@ def Link.stale_would_fill_active
         let b ←
           match en.reach with
           | nd.Reach.Incomplete => ok false
-          | nd.Reach.Reachable => ok false
+          | nd.Reach.Reachable => ok true
           | nd.Reach.Stale => ok true
           | nd.Reach.Delay => ok false
           | nd.Reach.Probe => ok false

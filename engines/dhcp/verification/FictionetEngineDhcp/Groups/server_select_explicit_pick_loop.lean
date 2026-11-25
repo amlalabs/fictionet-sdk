@@ -7,7 +7,7 @@ public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_select_or
 public import FictionetEngineDhcp.Groups.server_select_address_octets
-public import FictionetEngineDhcp.Groups.server_table_param_of_loop
+public import FictionetEngineDhcp.Groups.server_select_stored_pick
 public import FictionetEngineDhcp.Groups.server_select_subnet_pick_loop
 public import FictionetEngineDhcp.Groups.server_select_class_pick_loop
 public import FictionetEngineDhcp.Groups.server_table_span_is_key
@@ -62,7 +62,8 @@ def server.select.requested_pick
   Result server.select.Pick
   := do
   let client ← server.select.client_pick ctx.config ctx.pool ctx.key code
-  let «class» ← server.select.class_pick ctx.config ctx.request code
+  let «class» ←
+    server.select.class_pick ctx.config ctx.request ctx.joined code
   let subnet ← server.select.subnet_pick ctx.config ctx.pool code
   let stored ← server.select.stored_pick ctx.binding code
   let explicit ← server.select.explicit_pick ctx.config code

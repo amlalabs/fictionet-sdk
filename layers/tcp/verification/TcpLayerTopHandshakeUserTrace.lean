@@ -296,14 +296,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
+        rcases hk with hk | ⟨hph, hpo, hk⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
+            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)],
+              by rwa [getElem?_snoc_lt hklt]⟩⟩
     -- TimeoutCloseOk
-    · intro i ti hi
+    · intro i ti c hc hi
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)]
-      rcases hTimClose i ti hi with
+      rcases hTimClose i ti c hc hi with
         ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
