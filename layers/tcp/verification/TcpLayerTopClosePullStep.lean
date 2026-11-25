@@ -106,6 +106,9 @@ theorem rmi_reports {Bf Rn : Type}
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
   listen_sync := by rw [hl]; exact h.listen_sync
+  syn_sent_syns := h.syn_sent_syns
+  syn_recv_passive := h.syn_recv_passive
+  agreed_scaling_sync := h.agreed_scaling_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
   fin_called_iff := h.fin_called_iff
@@ -114,6 +117,8 @@ theorem rmi_reports {Bf Rn : Type}
   snd_sync := h.snd_sync
   unsent_syn_no_syns := h.unsent_syn_no_syns
   rcv_sync := h.rcv_sync
+  rx_ack_window_sync := h.rx_ack_window_sync
+  rx_urgent_sync := h.rx_urgent_sync
   agreed_sync := h.agreed_sync
   our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
@@ -122,6 +127,12 @@ theorem rmi_reports {Bf Rn : Type}
     exact ⟨s1, s2, s3, s4, s5, s6, by simpa [hen] using s7, s8, s9, s10⟩
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  urgent_sync := h.urgent_sync
+  alive_sync := h.alive_sync
+  ack_allowance_sync := h.ack_allowance_sync
+  retrans_sync := h.retrans_sync
+  rto_sync := h.rto_sync
+  retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
@@ -139,10 +150,10 @@ theorem slotWf_reports {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     obtain ⟨w, inc, h1, h2, h3⟩ := a15 hst
     exact ⟨w, inc, h1, rmi_reports hen h2 hl, h3⟩
   · intro hf
-    obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b20b, b21, b22, b23, b24, b25, inc, h1, h2, h3⟩ := a16 hf
-    exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b20b, b21, b22, b23, b24, b25, inc, h1, rmi_reports hen h2 hl, h3⟩
+    obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
+      b19, b20, b20b, b21, b22, b23, b24, b25, b26, b27, inc, h1, h2, h3⟩ := a16 hf
+    exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
+      b19, b20, b20b, b21, b22, b23, b24, b25, b26, b27, inc, h1, rmi_reports hen h2 hl, h3⟩
 
 /-! ## `Kept` across `pullReport` -/
 
@@ -267,9 +278,9 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     intro j r inc
     constructor
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now (Nat.le_refl _)⟩
+      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now rfl⟩
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now (Nat.le_refl _)⟩
+      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now rfl⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -291,10 +302,10 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     refine
       { owed_match := ⟨ost, by rw [ho]; exact ho', hlen, hk1, hnd,
           fun nm entry hm => by
-            obtain ⟨i, r, ends, seqNo, tos, hop, hsl, hid, hre, hm'⟩ := hab1 nm entry hm
-            exact ⟨i, r, ends, seqNo, tos, hop, (hslotIff i r).mpr hsl, hid, hre, hm'⟩,
-          fun i r ends seqNo tos hop hsl hre =>
-            hab2 i r ends seqNo tos hop ((hslotIff i r).mp hsl) hre⟩
+            obtain ⟨i, r, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hsl, hid, hre, hm'⟩ := hab1 nm entry hm
+            exact ⟨i, r, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, (hslotIff i r).mpr hsl, hid, hre, hm'⟩,
+          fun i r ends seqNo tos hop ts_p ts_v ts_e hsl hre =>
+            hab2 i r ends seqNo tos hop ts_p ts_v ts_e ((hslotIff i r).mp hsl) hre⟩
         deferred_rows_sync := fun ⟨i, r, hsl, hst, hcold⟩ =>
           hq.deferred_rows_sync ⟨i, r, (hslotIff i r).mp hsl, hst, hcold⟩
         deferred_row_logged := fun i r hsl hst hcold =>
@@ -303,6 +314,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
         reports_owed_sound := fun _ => hnoPend
+        advice_owed_sound := fun hf i r hsl => hq.advice_owed_sound hf i r ((hslotIff i r).mp hsl)
         pending_reports_match := ⟨prs, by rw [hp]; exact hp', hpnd,
           fun i r hsl => hp1 i r ((hslotIff i r).mp hsl),
           fun nm rr => by
@@ -334,13 +346,13 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
         slot_wf := fun i r hsl =>
-          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _)
+          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _) (fun _ => rfl)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hh] at hnm
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
             hrows.closed_inc_ended nm hnm inc hinc (by
               rintro ⟨i, r, hsl, hst, hid, hm⟩
-              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now (Nat.le_refl _)⟩)
+              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now rfl⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -393,8 +405,17 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
-        fin_queued_progress := fun i r inc ha =>
-          hdue.fin_queued_progress i r inc ((hactIff i r inc).mp ha)
+        fin_queued_progress := fun i r inc ha hf => by
+          rcases hdue.fin_queued_progress i r inc ((hactIff i r inc).mp ha) hf with h | h | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Or.inl h))
+          · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
+        unsent_progress := fun i r inc ha hft hne hbuf huna => by
+          rcases hdue.unsent_progress i r inc ((hactIff i r inc).mp ha) hft hne hbuf huna with h | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
         pending_reset_tracked := fun i r hsl =>
           hdue.pending_reset_tracked i r ((hslotIff i r).mp hsl)
         pending_report_pullable := fun i r inc ha hno =>
@@ -514,7 +535,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc :=
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
-    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
+    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now rfl⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -537,15 +558,15 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     refine
       { owed_match := ⟨ost, by rw [howed]; exact ho', hlen, hk1, hnd,
           fun nm entry hm => by
-            obtain ⟨j, r0, ends, seqNo, tos, hop, hsl, hid, hre, hm'⟩ := hab1 nm entry hm
+            obtain ⟨j, r0, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hsl, hid, hre, hm'⟩ := hab1 nm entry hm
             rcases hslotFwd j r0 hsl with ⟨hji, hr0, hsl'⟩ | ⟨-, hsl'⟩
             · subst j; subst r0
-              exact ⟨i, { r with reports := rs }, ends, seqNo, tos, hop, hsl', hid, hre, hm'⟩
-            · exact ⟨j, r0, ends, seqNo, tos, hop, hsl', hid, hre, hm'⟩,
-          fun j r' ends seqNo tos hop hsl hre => by
+              exact ⟨i, { r with reports := rs }, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hsl', hid, hre, hm'⟩
+            · exact ⟨j, r0, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hsl', hid, hre, hm'⟩,
+          fun j r' ends seqNo tos hop ts_p ts_v ts_e hsl hre => by
             rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-            · subst j; subst r'; exact hab2 i r ends seqNo tos hop hslI hre
-            · exact hab2 j r' ends seqNo tos hop hsl0 hre⟩
+            · subst j; subst r'; exact hab2 i r ends seqNo tos hop ts_p ts_v ts_e hslI hre
+            · exact hab2 j r' ends seqNo tos hop ts_p ts_v ts_e hsl0 hre⟩
         deferred_rows_sync := fun ⟨j, r', hsl, hst, hcold⟩ => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hq.deferred_rows_sync ⟨i, r, hslI, hst, hcold⟩
@@ -558,6 +579,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
         reports_owed_sound := fun hfalse => by rw [hsro] at hfalse; cases hfalse
+        advice_owed_sound := fun hf j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hq.advice_owed_sound hf i r hslI
+          · exact hq.advice_owed_sound hf j r' hsl0
         pending_reports_match := ⟨prs', hpendL', hpnd', ?_, ?_⟩ }
     · intro j r' hsl
       rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
@@ -634,7 +659,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         slot_wf := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact slotWf_reports hen (hrows.slot_wf i r hslI) hhost
-          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _)
+          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _) (fun _ => rfl)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hhost] at hnm
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
@@ -644,7 +669,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               · subst j; subst r0
                 exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
                   rmi_reports hen hm hhost⟩
-              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now (Nat.le_refl _)⟩)
+              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now rfl⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -759,10 +784,28 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
             · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
-        fin_queued_progress := fun j r' inc ha => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hdue.fin_queued_progress i r inc ha0
-          · exact hdue.fin_queued_progress j r' inc ha0
+        fin_queued_progress := fun j r' inc ha hf => by
+          have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
+              r'.timers.persist ≠ seq.FAR ∨
+              seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val := by
+            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+            · subst j; subst r'; exact hdue.fin_queued_progress i r inc ha0 hf
+            · exact hdue.fin_queued_progress j r' inc ha0 hf
+          rcases h0 with h | h | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Or.inl h))
+          · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
+        unsent_progress := fun j r' inc ha hft hne hbuf huna => by
+          have h0 : RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
+              seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val := by
+            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+            · subst j; subst r'; exact hdue.unsent_progress i r inc ha0 hft hne hbuf huna
+            · exact hdue.unsent_progress j r' inc ha0 hft hne hbuf huna
+          rcases h0 with h | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
         pending_reset_tracked := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hdue.pending_reset_tracked i r hslI
@@ -878,6 +921,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   deferred_mask := rfl
   deferred_at := rfl
   reports_owed := rfl
+  advice_owed := rfl
   clock_le := Nat.le_refl _
   count := rfl
   back := fun j r hr => ⟨r, hr, rfl, Nat.le_refl _,
@@ -888,7 +932,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       by_contra hlt
       have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
       rw [hr] at h0
-      exact absurd (Result.ok_injective h0) (by simp))⟩
+      exact absurd (Result.ok_injective h0) (by simp)), fun _ => rfl⟩
   fwd := fun j r hr => ⟨r, hr, rfl, Nat.le_refl _,
     hrel.clock_inv.row_now_le j r (by
       obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
@@ -897,7 +941,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       by_contra hlt
       have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
       rw [hr] at h0
-      exact absurd (Result.ok_injective h0) (by simp))⟩
+      exact absurd (Result.ok_injective h0) (by simp)), fun _ => rfl⟩
 
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
 proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
