@@ -321,7 +321,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           obtain ⟨m, rs', hc1', hm, hr1, hr2, hr3⟩ := hpas_c hn hop
           refine Outcome.toListenPassive hrep ?_ hop hftw
             ⟨rs', hr1, hr2, hr3,
-              fun (hh : arv.segment.header.flags.rst = false) => by rw [hrs] at hh; cases hh,
+              fun (hh : arv.segment.header.flags.rst = false) => (by rw [hrs] at hh; cases hh),
               fun (_ : arv.segment.header.flags.rst = true) => ⟨m, by rw [hc1']; rfl, hm, hcold⟩⟩
           refine hunproc .toListen false (by decide) (fun hh => by cases hh) (hactOk _ ?_)
           simp [hpo]
