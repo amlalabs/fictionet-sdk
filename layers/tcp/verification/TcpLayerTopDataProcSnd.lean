@@ -110,7 +110,8 @@ theorem isDuplicateAck_open (a : Agreed) (p : List Event) (x : Rx)
       (((sndState a p).una != (sndState a p).nxt) &&
        x.seg.data.isEmpty &&
        (x.seg.header.ack == (sndState a p).una) &&
-       (((rxs p).filter (·.seg.header.flags.ack)).getLast?.map (·.seg.header.window) ==
+       (((rxs p).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
+           (·.seg.header.window) ==
          some x.seg.header.window)) := by
   unfold isDuplicateAck
   simp only [hact, beq_self_eq_true, hack, hiss, hno_syn, hno_fin, Bool.not_false,
@@ -181,11 +182,7 @@ theorem nonSyn_observers_snoc_rx (a : Agreed) (p : List Event) (x : Rx)
   have hac : activeClose a (p ++ [.received x]) = activeClose a p := by
     unfold activeClose
     rw [withPrefix_snoc, List.find?_append]
-    cases (withPrefix p).find? (fun pe => match pe.2 with
-        | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst
-        | _ => false) with
-    | some _ => rfl
-    | none => rfl
+    simp only [List.find?_cons, List.find?_nil, Option.or_none]
   exact ⟨hps, hpss, hcs, hos, hof, hac⟩
 
 theorem crossingAckSeen_mono_snoc_rx (p : List Event) (x : Rx)

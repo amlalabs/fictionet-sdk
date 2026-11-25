@@ -386,14 +386,18 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hi1 := hnp6 i t hi' y hy r2 hr2 hreach hpa
       obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
       have hltk : k < tr.length := by
-        by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
-      exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+        rcases hk with hk | ⟨_, _, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
+      refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
+      rcases hk with hk | ⟨hp, hpo, hk⟩
+      · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
+      · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
+          by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hpo,
+          by rw [getElem?_snoc_lt hltk]; exact hk⟩
   -- 13. TimeoutCloseOk
-  · intro i t hi
+  · intro i t cause hcause hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rx_ne_wire x m _)
     rw [take_snoc_of_le (Nat.le_of_lt hlti)]
-    rcases hTimeoutClose i t hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
+    rcases hTimeoutClose i t cause hcause hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
     · have hji := lt_of_inResponse hresp
       exact Or.inl ⟨j, te, y, r2,
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,

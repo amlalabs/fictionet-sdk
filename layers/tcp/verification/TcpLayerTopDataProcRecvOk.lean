@@ -286,6 +286,11 @@ theorem tsState_lastRecord_le_lastSegment (a : Agreed) (p : List Event)
       obtain ⟨h1, _⟩ := ih hxs_t c hc
       obtain ⟨_, h2⟩ := hxs_le c hc
       exact ⟨h1, fun e0 he0 => by simp at he0; subst he0; exact h2⟩
+    | closeRequested t0 =>
+      simp only [tsStep] at hc
+      obtain ⟨h1, _⟩ := ih hxs_t c hc
+      obtain ⟨_, h2⟩ := hxs_le c hc
+      exact ⟨h1, fun e0 he0 => by simp at he0; subst he0; exact h2⟩
 
 /-! ## PAWS / `PawsTsInput` / `InvalidateOk` / `rxEffect` / `tsState` step -/
 
@@ -362,6 +367,7 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
       | none => false
       | some v => lt32 v tc.st.tsRecent && decide (x.t - tc.lastRecordMs ≤ tsIdleLimitMs)
     let records : Bool :=
+      x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack &&
       match x.d.tsVal with
       | none => false
       | some v =>
@@ -415,7 +421,7 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
   cases htv : x.d.tsVal with
   | none =>
     simp only [paws, pawsRecords, hno_rst, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
-      Bool.true_and]
+      Bool.true_and, Bool.and_false]
     refine ⟨by simp, _, rfl, hst1_las, by simp, fun h => by simp at h, fun _ => ⟨hst1_recent, rfl, fun hval => ?_⟩⟩
     dsimp only at hval ⊢
     rw [hst1_valid, decide_eq_false_iff_not] at hval; omega
@@ -444,7 +450,7 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
           rw [show v.toNat + 4294967296 - tc.st.tsRecent.toNat = 4294967296 + (v.toNat - tc.st.tsRecent.toNat) by omega,
               Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]; omega
       simp only [hst1_valid, hnot_valid, hle_idle, hgt_f, hltv, hle_t, Bool.and_self, ↓reduceIte,
-        Bool.not_true, Bool.false_or, Bool.false_and, Bool.false_eq_true]
+        Bool.not_true, Bool.false_or, Bool.false_and, Bool.and_false, Bool.false_eq_true]
       refine ⟨by simp, _, rfl, hst1_las, by simp, fun h => by simp at h, fun _ => ⟨hst1_recent, rfl, fun hval => ?_⟩⟩
       dsimp only at hval; rw [hst1_valid, hle_idle] at hval; cases hval
     · have hpf_f : (lt32 v tc.st.tsRecent && decide (x.t - tc.lastRecordMs ≤ tsIdleLimitMs)) = false :=
@@ -465,13 +471,20 @@ theorem rxEffect_and_tsState_snoc_sync_tsOn (a : Agreed) (p : List Event) (x : R
         cases hrec : ((decide (tsIdleLimitMs < x.t - tc.lastRecordMs) || le32 tc.st.tsRecent v) &&
             le32 x.seg.header.seq tc.st.lastAckSent) with
         | true =>
-          simp only [↓reduceIte]
-          refine ⟨by simp, _, rfl, by simp [hst1_las], by simp,
-            fun _ => ⟨v, by simp, by simp, by simp, by simp⟩, fun h => by simp at h⟩
+          by_cases hcan : (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack) = true
+          · simp only [hcan, Bool.and_true, ↓reduceIte]
+            refine ⟨by simp, _, rfl, by simp, by simp,
+              fun _ => ⟨v, by simp, by simp, by simp, by simp⟩, fun h => by simp at h⟩
+          · have hcan_f : (x.d.action == .process && !x.seg.header.flags.syn && x.seg.header.flags.ack) = false :=
+              Bool.eq_false_iff.mpr hcan
+            simp only [hcan_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+            refine ⟨by simp, _, rfl, hst1_las, by simp, fun h => by simp at h,
+              fun _ => ⟨hst1_recent, rfl, fun hval => ?_⟩⟩
+            dsimp only at hval ⊢; rw [hst1_valid, decide_eq_false_iff_not] at hval; omega
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          refine ⟨by simp, _, rfl, by simp [hst1_las], by simp, fun h => by simp at h,
-            fun _ => ⟨by simp [hst1_recent], by simp, fun hval => ?_⟩⟩
+          simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+          refine ⟨by simp, _, rfl, hst1_las, by simp, fun h => by simp at h,
+            fun _ => ⟨hst1_recent, rfl, fun hval => ?_⟩⟩
           dsimp only at hval ⊢; rw [hst1_valid, decide_eq_false_iff_not] at hval; omega
 
 /-! ## `ActionOk`, `RttmOk`, `RecvOk`, and `ValidTraceUntimed` for open `.process` arrivals -/
@@ -524,16 +537,17 @@ theorem actionOk_process_zeroWnd_open (cfg : LocalConfig) (a : Agreed) (p : List
   by_cases hurg : x.seg.header.flags.urg = true
   · simp only [hurg, ↓reduceIte]; exact hsync
   · simp only [hurg, ↓reduceIte]
-    exact Or.inr hsync
+    exact Or.inr ⟨Or.inl trivial, hsync⟩
 
-theorem rttmOk_open (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+theorem rttmOk_open (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)
     (hsamp : ∀ sample, x.d.rttSampleTicks = some sample →
       x.d.action = .process ∧ x.seg.header.flags.ack = true ∧
       x.seg.header.flags.rst = false ∧ tsOkNow a p = true ∧
       acksNew a p x = true ∧
-      ∃ q ∈ x.seg.tsValues, x.d.tsVal = some q.1 ∧ sample = cfg.clock.value x.t - q.2) :
-    RttmOk cfg a p x := by
+      ∃ q ∈ x.seg.tsValues, x.d.tsVal = some q.1 ∧
+        sample = cfg.tsValue net x.seg.header.dstPort x.seg.header.srcPort x.t - q.2) :
+    RttmOk net cfg a p x := by
   unfold RttmOk
   cases hs : x.d.rttSampleTicks with
   | none => trivial
@@ -556,7 +570,7 @@ theorem recvOk_process_open_nofin (net : Network) (cfg : LocalConfig) (a : Agree
     (hverd_eq : x.d.verdict = (rxEffect a (tsState a p) p x).1)
     (hinv : InvalidateOk a p x)
     (hrq : ReceiveQueueOk a p x)
-    (hrttm : RttmOk cfg a p x)
+    (hrttm : RttmOk net cfg a p x)
     (hact_ok : ActionOk cfg a p x)
     (hce_only : x.d.ceHonored = true → x.ce = true)
     (hce_req : x.ce = true → x.d.verdict = .accept → x.seg.data ≠ [] →
