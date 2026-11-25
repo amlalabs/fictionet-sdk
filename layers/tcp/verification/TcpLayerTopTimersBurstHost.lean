@@ -2251,6 +2251,22 @@ theorem prepare_some_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         rw [hd_len]
         exact ⟨hb1, Or.inr ⟨at_, c, hp, ⟨n, hcnt1, hr_lt, hrow_c⟩, hready⟩⟩
 
+theorem prepare_row_payload_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {i : Usize}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row i) :
+    hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
+  obtain ⟨_, reset | ⟨_, row, _, _, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · cases reset.symm.trans selected
+  · obtain ⟨_, size, limit, _, _⟩ := build_header_and_len _ _ _ _ row s'.built.plan s'.built
+      ready.cold_tx_sound ready.tx_ok ready.built_ok
+    rw [ready.len_eq]
+    exact size.trans limit
+
 theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2325,6 +2341,7 @@ theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
     exact ⟨old, row, endSeq, present, present', cursor, rtt, timer⟩
 
 #print axioms prepare_some_spec
+#print axioms prepare_row_payload_bound
 #print axioms prepare_emit_retransmit_armed
 #print axioms write_ok_of_built
 #print axioms prepare_emit_burst_lt
