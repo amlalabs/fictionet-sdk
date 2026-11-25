@@ -760,6 +760,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               no_abort_call := by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.2.2.trans hmatch0.no_abort_call
               no_owed_rst := by rw [hproto_eq]; exact hmatch0.no_owed_rst
               no_pending_obl := by rw [hent_eq]; exact noPending_snoc_dataUser hent_du hmatch0.no_pending_obl
+              path_room := by rw [hproto_eq]; exact hmatch0.path_room
               sent_le_now := fun t0 ht0 => by
                 rw [hproto_eq]
                 exact (hmatch0.sent_le_now t0 (Nat.le_trans hnow_mono ht0)).trans
@@ -811,7 +812,9 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                 have hlc : listenCarried last.agreed last'.log = listenCarried last.agreed last.log := by
                   rw [hlog_eq]
                   exact listenCarried_snoc_nonSetting hph_snoc (fun _ _ h => by dsimp only [ent] at h; cases h)
-                rw [show last'.agreed = last.agreed from rfl, hlc]
+                rw [show last'.agreed = last.agreed from rfl, hlc, hto_snoc,
+                  awaitsAt_snoc_nonOpen (tcpNameId nm) (tcpNameId nm) (toHostLog l)
+                    ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
               live_sync := fun hft => by
@@ -1017,6 +1020,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               no_abort_call := by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.2.2.trans hmatch0.no_abort_call
               no_owed_rst := by rw [hproto_eq]; exact hmatch0.no_owed_rst
               no_pending_obl := by rw [hent_eq]; exact noPending_snoc_dataUser hent_du hmatch0.no_pending_obl
+              path_room := by rw [hproto_eq]; exact hmatch0.path_room
               sent_le_now := fun t0 ht0 => by
                 rw [hproto_eq]
                 have ht0' : row0.now.val ≤ t0 := by
@@ -1040,6 +1044,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               syn_recv_reopened := fun hsr hre => by
                 rw [show row0'.reopen = row.reopen from by rw [hrow'_eq]]
                 exact hmatch0.syn_recv_reopened (hr_state ▸ hsr) hre
+              syn_recv_not_resumed := fun hsr => hmatch0.syn_recv_not_resumed (hr_state ▸ hsr)
               syn_recv_listen_carried := fun hsr hop hftw => by
                 have hsr0 : row.state = .SynReceived := hr_state ▸ hsr
                 have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
@@ -1049,7 +1054,9 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                 have hlc : listenCarried last.agreed last'.log = listenCarried last.agreed last.log := by
                   rw [hlog_eq]
                   exact listenCarried_snoc_nonSetting hph_snoc (fun _ _ h => by dsimp only [ent] at h; cases h; rfl)
-                rw [show last'.agreed = last.agreed from rfl, hlc, hr_bound]
+                rw [show last'.agreed = last.agreed from rfl, hlc, hr_bound, hr_ends, hto_snoc,
+                  awaitsAt_snoc_nonOpen (tcpNameId nm) (tcpNameId nm) (toHostLog l)
+                    ⟨none, none, .entry ent⟩ rfl]
                 exact hmatch0.syn_recv_listen_carried hsr0
                   (by rw [← show row0'.opened = row.opened from by rw [hrow'_eq]]; exact hop)
                   (by rw [← show row0'.reopen = row.reopen from by rw [hrow'_eq]]; exact hftw)
@@ -1103,7 +1110,12 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               owed_sync := fun _ => by
                 rw [hproto_eq, hr_ack, hr_recv, hr_next, hr_iss]
                 exact hmatch0.owed_sync hft
-              receive_mss_ok := by rw [hr_agreed]; exact hmatch0.receive_mss_ok
+              receive_mss_ok := fun hft' => by
+                rw [hr_agreed]
+                exact hmatch0.receive_mss_ok (hr_state ▸ hft')
+              syn_unacked_no_text := fun _ _ hfw => by
+                have hfw0 : row0.state = .FinWait1 := hr_state ▸ hfw
+                rcases hst_ok with h | h | h | h <;> rw [h] at hfw0 <;> cases hfw0
               syn_ack_peer_sync := fun _ hst huna => by
                 rw [hproto_eq, hr_recv]
                 exact hmatch0.syn_ack_peer_sync hft (hr_state ▸ hst) (by rw [← hr_una, ← hr_iss]; exact huna)
