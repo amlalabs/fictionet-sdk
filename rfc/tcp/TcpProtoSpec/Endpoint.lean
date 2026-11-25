@@ -892,15 +892,13 @@ def Threshold.lt : Threshold → Threshold → Prop
 -/
 
 /-- The zero-window accounting regime of RFC 9293 §3.8.6.1: our SYN is
-acknowledged and the peer's window is zero. A retransmission timer expiry
+acknowledged and the effective send window is zero (`adoptedZero`: the
+last adopted edge is not ahead of SND.UNA). A retransmission timer expiry
 in this regime is a zero-window probe expiry: probing a zero window is not
 loss (RFC 1122 §4.2.2.17), so it is not a congestion event
 (`rtoRecoveryPoint`, `lossEpisode`). -/
 def zeroWindowRegime (a : Agreed) (p : List Event) : Bool :=
-  (sndState a p).synAcked &&
-  match peerAckWindow a p with
-  | some (_, 0) => true
-  | _ => false
+  (sndState a p).synAcked && adoptedZero a p
 
 /- RFC 9293 §3.8.6.2.1, verbatim:
 
@@ -3087,7 +3085,7 @@ def timerResentPosition (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
     let active := state.1
     let resent := state.2
     let p := proj pre
-    let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+    let zeroWindow := adoptedZero a p
     match e with
     | .timerExpired _ =>
       ((earliestOutstanding a p).isSome && (!(sndState a p).synAcked || !zeroWindow), resent)
@@ -6303,9 +6301,7 @@ def ProbeTimingOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
 last adopted edge) last became zero, while it still is. -/
 def zeroSinceEff (a : Agreed) (p : List Event) : Option Nat :=
   (withPrefix p).foldl (fun z pe =>
-    match effectiveWindow a (pe.1 ++ [pe.2]) with
-    | some (_, 0) => z.or (some pe.2.time)
-    | _ => none) none
+    if adoptedZero a (pe.1 ++ [pe.2]) then z.or (some pe.2.time) else none) none
 
 /-- Zero-window probe timing (RFC 9293 §3.8.6.1, SHLD-29, SHLD-30) stated on
 the effective window: the counterpart of `ProbeTimingOk` for the probes
