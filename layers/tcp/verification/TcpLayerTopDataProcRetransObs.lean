@@ -1,4 +1,5 @@
 import TcpLayerTopDataProcBurstObs
+import TcpLayerTopDataUserHelpers
 
 /-! # Pure `TcpProtoSpec` retransmission, timer, and probe observer snoc lemmas (`TcpLayerTopDataProcRetransObs`)
 
@@ -24,6 +25,16 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopDataProcRetransObs
 
 variable {Message : Type}
+
+theorem timerResentPosition_snoc_mark_unchanged (a : Agreed) (tr : List (Entry Message))
+    (e : Entry Message) (y : UInt32)
+    (kind : match e with | .sent _ _ | .received _ _ => False | _ => True) :
+    (timerResentPosition a (tr ++ [e]) y).2 = (timerResentPosition a tr y).2 := by
+  unfold timerResentPosition
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | sent _ _ | received _ _ => cases kind
+  | _ => rfl
 
 theorem timerResentPosition_snoc_timerExpired (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (t : Nat) :
@@ -57,6 +68,82 @@ theorem timerResentPosition_snoc_received (a : Agreed) (tr : List (Entry Message
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-! ## General helpers on `earliestOutstanding` and `firstTransmissionIdx` -/
+
+theorem timerResentPosition_outstanding {net : Network} {cfg : LocalConfig} (a : Agreed) :
+    ∀ (tr : List (Entry Message)), ShapeOk tr →
+      (∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe) →
+      ∀ y, (timerResentPosition a tr y).2 = true →
+        outstanding (sndState a (proj tr)) y = true := by
+  refine TcpProtoSpec.SendStream.snoc_induct (by intro _ _ _ h; cases h) ?_
+  intro tr e induction shape events y marked
+  have shape_before : ShapeOk tr := fun entry member =>
+    shape entry (List.mem_append_left _ member)
+  have events_before : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe := by
+    intro pe member
+    rw [TcpProtoSpec.SendStream.proj_append] at events
+    exact events pe (TcpProtoSpec.SendStream.withPrefix_append_mem member)
+  have prior := induction shape_before events_before y
+  have last_shape := shape e (List.mem_append_right _ (List.mem_singleton_self _))
+  cases e with
+  | sent x m =>
+    rw [timerResentPosition_snoc_sent] at marked
+    dsimp only at marked
+    have old_out : outstanding (sndState a (proj tr)) y = true := by
+      rcases (Bool.or_eq_true _ _ |>.mp marked) with old | new
+      · exact prior old
+      · have retrans := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp new).1).2
+        exact (Bool.and_eq_true _ _ |>.mp retrans).2
+    have selected : (sndState a (proj tr)).iss.isSome = true :=
+      (Bool.and_eq_true _ _ |>.mp old_out).1
+    have flight := TcpLayerTopDataUserHelpers.sndFlight_lt_half_of_eventOk events_before selected
+    have step := TcpLayerTopDataUserHelpers.outstanding_sndStep_sent a _ (proj tr) x y flight old_out
+    simpa only [TcpProtoSpec.SendStream.proj_snoc, Entry.event?, Option.toList_some,
+      sndState, withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] using step
+  | received x m =>
+    rw [timerResentPosition_snoc_received] at marked
+    have out := (Bool.and_eq_true _ _ |>.mp marked).2
+    simpa only [TcpProtoSpec.SendStream.proj_snoc, Entry.event?, Option.toList_some] using out
+  | wire ev =>
+    rw [timerResentPosition_snoc_mark_unchanged a tr (.wire ev) y trivial] at marked
+    have out := prior marked
+    cases ev with
+    | sent _ | received _ => cases last_shape
+    | _ =>
+      simpa only [TcpProtoSpec.SendStream.proj_snoc, Entry.event?, Option.toList_some,
+        sndState, withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil,
+        sndStep] using out
+  | user t call =>
+    rw [timerResentPosition_snoc_mark_unchanged a tr (.user t call) y trivial] at marked
+    have out := prior marked
+    cases call <;>
+      simpa only [TcpProtoSpec.SendStream.proj_snoc, Entry.event?, Option.toList_some,
+        Option.toList_none, List.append_nil, sndState, withPrefix_snoc,
+        List.foldl_append, List.foldl_cons, List.foldl_nil, sndStep] using out
+  | _ =>
+    rw [timerResentPosition_snoc_mark_unchanged a tr _ y trivial] at marked
+    simpa only [TcpProtoSpec.SendStream.proj_snoc, Entry.event?, Option.toList_none,
+      List.append_nil] using prior marked
+
+theorem timerResentPosition_unmarked_of_not_outstanding {net : Network} {cfg : LocalConfig}
+    (a : Agreed) (tr : List (Entry Message)) (shape : ShapeOk tr)
+    (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe) (y : UInt32)
+    (not_outstanding : outstanding (sndState a (proj tr)) y = false) :
+    (timerResentPosition a tr y).2 = false := by
+  cases mark : (timerResentPosition a tr y).2
+  · rfl
+  · have out := timerResentPosition_outstanding a tr shape events y mark
+    rw [not_outstanding] at out
+    cases out
+
+theorem timerResentPosition_snoc_sent_unmarked_of_new_position {net : Network} {cfg : LocalConfig}
+    (a : Agreed) (tr : List (Entry Message)) (shape : ShapeOk tr)
+    (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
+    (x : Tx) (m : SendMore) (y : UInt32)
+    (not_outstanding : outstanding (sndState a (proj tr)) y = false) :
+    (timerResentPosition a (tr ++ [.sent x m]) y).2 = false := by
+  rw [timerResentPosition_snoc_sent]
+  have old := timerResentPosition_unmarked_of_not_outstanding a tr shape events y not_outstanding
+  simp [old, retransmits, not_outstanding]
 
 theorem earliestOutstanding_outstanding (a : Agreed) (p : List Event) (y : UInt32)
     (h : earliestOutstanding a p = some y) :
@@ -360,6 +447,9 @@ theorem probesAnswered_snoc_received_nonzero (a : Agreed) (p : List Event) (x : 
     simp [hbf]
 
 #print axioms earliestOutstanding_outstanding
+#print axioms timerResentPosition_outstanding
+#print axioms timerResentPosition_unmarked_of_not_outstanding
+#print axioms timerResentPosition_snoc_sent_unmarked_of_new_position
 #print axioms firstTransmissionIdx_lt_length
 #print axioms retrans_obs_snoc_quiet
 #print axioms probesAnswered_snoc_cwndReduced
