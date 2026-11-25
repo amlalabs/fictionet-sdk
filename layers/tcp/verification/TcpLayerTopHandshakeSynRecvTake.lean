@@ -260,8 +260,8 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
             | rw [hs3.2 (fun hh => by
                 obtain ⟨h1, h2⟩ := hh
                 first
-                | (rw [hs2] at h1; exact absurd h1 (by decide))
-                | (rw [hs] at h2; exact absurd h2 (by decide)))]
+                | (rw [hs2] at h1; exact absurd h1 (by intro h; cases h))
+                | (rw [hs] at h2; exact absurd h2 (by intro h; cases h)))]
           all_goals
             cases r1 with
             | None =>

@@ -52,29 +52,34 @@ private theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β
     have h' : Std.bind Result.div f = Result.ok b := h
     rw [bind_div] at h'; exact absurd h'.symm (ok_ne_div _)
 
+private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = Result.ok v ∧ P v := by
+  cases m <;> simp_all
+
 private theorem succ_usize (i : Usize) (count : Usize) (h : i.val < count.val) :
     ∃ i1 : Usize, i + 1#usize = ok i1 ∧ i1.val = i.val + 1 := by
-  have e := UScalar.add_equiv i 1#usize
-  cases hr : i + 1#usize with
-  | ok c =>
-    rw [hr] at e
-    simp only [Result.match.ok] at e
-    exact ⟨c, rfl, by simpa using e.2.1⟩
-  | fail err =>
-    rw [hr] at e
-    simp only [Result.match.fail] at e
-    have hc := count.hBounds
-    simp only [UScalar.val] at *
-    have : i.val + 1 ≤ Usize.max := by
-      have := count.hmax; simp only [UScalar.val] at this ⊢; omega
-    simp at e; omega
-  | div =>
-    rw [hr] at e
-    simp at e
+  obtain ⟨i1, hi1, hi1_v⟩ := ok_of_spec
+    (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+  exact ⟨i1, hi1, by simpa using hi1_v⟩
+
+private theorem usize_eq_of_val {i j : Usize} (h : j.val = i.val) : j = i :=
+  (Usize.eq_equiv_bv_eq j i).mpr (BitVec.eq_of_toNat_eq h)
 
 /-- Whether two bounds overlap does not depend on their order. -/
 theorem bounds_overlap_symm (a b : conn.Bound) : bounds_overlap a b = bounds_overlap b a := by
   cases a <;> cases b <;> simp [bounds_overlap, eq_comm]
+
+/-- `bounds_overlap` always answers. -/
+theorem bounds_overlap_ok (a b : conn.Bound) : ∃ v, bounds_overlap a b = ok v := by
+  cases a <;> cases b <;> simp [bounds_overlap]
+
+/-- An answer of `bounds_overlap` that is not `true` is `false`. -/
+theorem bounds_overlap_false (a b : conn.Bound) (h : bounds_overlap a b ≠ ok true) :
+    bounds_overlap a b = ok false := by
+  obtain ⟨v, hv⟩ := bounds_overlap_ok a b
+  cases v with
+  | false => exact hv
+  | true => exact absurd hv h
 
 /-- The rows from `i` on that `has_listen_conflict_loop` finds. -/
 def ConflictFrom {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
@@ -129,9 +134,7 @@ theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
           · exact ⟨j, by omega, hjc, hja, r, hr, hst, hp, hov⟩
         · rintro ⟨j, hij, hjc, hja, r, hr, hst, hp, hov⟩
           by_cases hji : j.val = i.val
-          · have hj : j = i := by
-              cases j; cases i; simp only [UScalar.val] at hji
-              congr 1; exact BitVec.eq_of_toNat_eq hji
+          · have hj : j = i := usize_eq_of_val hji
             subst hj
             exact Or.inl ⟨hja, r, hr, hst, hp, hov⟩
           · exact Or.inr ⟨j, by omega, hjc, hja, r, hr, hst, hp, hov⟩
@@ -144,7 +147,7 @@ theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
           refine ⟨b1, ?_, ?_⟩
           · unfold Tcp.has_listen_conflict_loop
             rw [ite_eq_left hlt, ite_eq_left hne, ho, bind_ok]
-            dsimp only
+            try dsimp only
             rw [hi1, bind_ok]
             exact hb1
           · rw [hiff, ← hstep False (by simp [ho])]
@@ -159,7 +162,7 @@ theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
             refine ⟨true, ?_, ?_⟩
             · unfold Tcp.has_listen_conflict_loop
               rw [ite_eq_left hlt, ite_eq_left hne, ho, bind_ok]
-              dsimp only
+              try dsimp only
               rw [hrl, bind_ok]
               simp
             · simp only [true_iff]
@@ -168,19 +171,13 @@ theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
               by_cases hst : r.state = .Listen
               · by_cases hp : r.ends.local_port = port
                 · rw [hr_f.2.1 hst hp]
-                  cases hb : bounds_overlap r.bound bound with
-                  | ok v =>
-                    cases v with
-                    | false => rfl
-                    | true => exact absurd ⟨hst, hp, hb⟩ hcf
-                  | fail e => simp [bounds_overlap] at hb; split at hb <;> (try split at hb) <;> cases hb
-                  | div => simp [bounds_overlap] at hb; split at hb <;> (try split at hb) <;> cases hb
+                  exact bounds_overlap_false _ _ (fun hb => hcf ⟨hst, hp, hb⟩)
                 · exact hr_f.2.2 hp
               · exact hr_f.1 hst
             refine ⟨b1, ?_, ?_⟩
             · unfold Tcp.has_listen_conflict_loop
               rw [ite_eq_left hlt, ite_eq_left hne, ho, bind_ok]
-              dsimp only
+              try dsimp only
               rw [hrl, bind_ok]
               simp only [Bool.false_eq_true, ↓reduceIte]
               rw [hi1, bind_ok]
@@ -192,7 +189,10 @@ theorem has_listen_conflict_loop_spec {M Bf Rn Rw Ow : Type}
                 cases ok_inj hr'
                 exact hcf ⟨hst, hp, hov⟩)]
               simp
-      · have hat : i = at_ := by simpa using hne
+      · have hat : i = at_ := by
+          by_contra hne'
+          apply hne
+          simpa using hne'
         refine ⟨b1, ?_, ?_⟩
         · unfold Tcp.has_listen_conflict_loop
           rw [ite_eq_left hlt, ite_eq_right hne, hi1, bind_ok]
@@ -255,7 +255,7 @@ theorem settle_listen_keep_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   subst hbf
   unfold Tcp.settle_listen
   rw [hrow, bind_ok]
-  dsimp only
+  try dsimp only
   rw [hb, bind_ok]
   simp
 
@@ -281,11 +281,11 @@ theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   refine ⟨back, hrm, ?_⟩
   unfold Tcp.settle_listen
   rw [hrow, bind_ok]
-  dsimp only
+  try dsimp only
   rw [hb, bind_ok]
   simp only [↓reduceIte]
   rw [hrm, bind_ok]
-  dsimp only
+  try dsimp only
   rw [hcl, bind_ok]
 
 /-- No conflicting listener, in both orders of `bounds_overlap`: the form the
@@ -297,14 +297,8 @@ theorem no_conflict_both {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false := by
   intro j r2 hj hs hst hp
-  have hf : bounds_overlap r2.bound row.bound = ok false := by
-    cases hb : bounds_overlap r2.bound row.bound with
-    | ok v =>
-      cases v with
-      | false => rfl
-      | true => exact absurd ⟨j, r2, hj, hs, hst, hp.symm, hb⟩ hno
-    | fail e => cases r2.bound <;> cases row.bound <;> simp [bounds_overlap] at hb
-    | div => cases r2.bound <;> cases row.bound <;> simp [bounds_overlap] at hb
+  have hf : bounds_overlap r2.bound row.bound = ok false :=
+    bounds_overlap_false _ _ (fun hb => hno ⟨j, r2, hj, hs, hst, hp.symm, hb⟩)
   exact ⟨by rw [bounds_overlap_symm]; exact hf, hf⟩
 
 end TcpLayerTopHandshakeSynRecvSettle
