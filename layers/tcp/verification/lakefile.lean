@@ -274,3 +274,6 @@ package layerTcp where
 
 -- Phase 4: negative advice alone before the R2 close keeps the trace and the close condition.
 @[default_target] lean_lib TcpLayerTopTimersTickCloseR2Rfc
+
+-- Phase 4: row facts of the R2 abort tick (idle kept, R1 cold mask, reached monotone, closed tail).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2Row
