@@ -368,7 +368,6 @@ def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
 
 /-- The congestion avoidance budget over outstanding segments. -/
 def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  row.congestion.recovery ≠ .Fast →
     let tr := entries inc.log
     ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend inc.agreed (proj (tr.take i)) s.seg = true →

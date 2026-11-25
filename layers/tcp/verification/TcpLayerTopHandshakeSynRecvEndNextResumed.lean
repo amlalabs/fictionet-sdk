@@ -488,8 +488,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rcases s59 with ⟨h0, h1⟩ | ⟨w0, h1, h2⟩
       · rw [h1]; exact h0
       · rw [h1]; exact h2
-    · intro _
-      dsimp only
+    · dsimp only
       intro i s n _ _ _ y hy1 hy2
       exact absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)
   · -- ecn_sync
