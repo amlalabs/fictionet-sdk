@@ -65,6 +65,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     (h : f.holds lwB lwE l nm row inc) :
     f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
   cases f
+  case in_names => exact (hk .names (by decide)) nm h
   case not_ended =>
     have k := hk .live (by decide)
     simp only [Obs.Kept, keptOf] at k

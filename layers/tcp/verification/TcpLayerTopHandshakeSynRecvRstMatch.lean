@@ -19,12 +19,12 @@ arrival (`RxAction.replyRst`) and the reset
 after both (`TcpLayerTopHandshakeConnRstStep.rstInc`), on the call log with
 `CallsEv.connRstOwe`. Through the frame (`TcpLayerTopFrame`): the row is
 unchanged, the arrival is of class `RxQuiet` and the reset of class
-`TxQuiet`, so every field is carried but the ten that read what the two
+`TxQuiet`, so every field is carried but the nine that read what the two
 events move: the owed replies (the reset owed by the arrival is the one
 sent, `TcpLayerTopHandshakeSynRecvRstTrace.connRst_after`), the endpoint
 obligations (`hno'`), the timestamp state and the ECE flag (`hts_sync'`,
 `hece_sync'`, as `TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel`
-takes them), the ACK allowance, the congestion and Karn facts, and the
+takes them), the ACK allowance, the congestion facts, and the
 LISTEN facts.
 -/
 
@@ -249,47 +249,6 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     · have hz := (hm.ack_allowance_sync hft hne_ss).2.1 hb
       rw [hz]; exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
     · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
-  case karn_sync =>
-    dsimp only [Fld.holds, appendOwn_agreed]
-    intro _
-    obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
-    rw [he2]
-    refine ⟨fun hact_k => ?_, fun hoff hfa i s n hilt hi hss hso y hy1 hy2 hocc => ?_⟩
-    · obtain ⟨h1, h2, i, s, n, hilt, hi, ht, hss, hso, hocc⟩ := hk1 hact_k
-      refine ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc2_lt hilt]; exact hi, ht,
-        by rw [take_snoc2_of_le (Nat.le_of_lt hilt)]; exact hss, ?_, hocc⟩
-      unfold sentOnce at hso ⊢
-      intro j hjlt hji z mz hj hss' y hy hall
-      have hjlt' : j < (entries inc.log).length :=
-        lt_of_snoc2 hj (fun h => by cases h) (fun h => by
-          injection h with hz _; subst hz
-          rw [TcpLayerTopHandshakeSynRecvRstObs.streamSend_quiet (hq := hqr)] at hss'
-          cases hss')
-      rw [getElem?_snoc2_lt hjlt'] at hj
-      rw [take_snoc2_of_le (Nat.le_of_lt hjlt')] at hss'
-      exact hso j hjlt' hji z mz hj hss' y hy (fun l0 hl1 hl2 => by
-        have := hall l0 hl1 hl2
-        rwa [take_snoc2_of_le (by omega)] at this)
-    · have hlt_i : i < (entries inc.log).length :=
-        lt_of_snoc2 hi (fun h => by cases h) (fun h => by
-          injection h with hz _; subst hz
-          rw [TcpLayerTopHandshakeSynRecvRstObs.streamSend_quiet (hq := hqr)] at hss
-          cases hss)
-      rw [getElem?_snoc2_lt hlt_i] at hi
-      rw [take_snoc2_of_le (Nat.le_of_lt hlt_i)] at hss
-      have hso0 : sentOnce inc.agreed (entries inc.log) i s := by
-        intro j hjlt hji z mz hj hss' y0 hy0 hall
-        exact hso j (by simp; omega) hji z mz (by rw [getElem?_snoc2_lt hjlt]; exact hj)
-          (by rw [take_snoc2_of_le (Nat.le_of_lt hjlt)]; exact hss') y0 hy0 (fun l0 hl1 hl2 => by
-            rw [take_snoc2_of_le (by omega)]; exact hall l0 hl1 hl2)
-      rcases hk2 hoff hfa i s n hlt_i hi hss hso0 y hy1 hy2 hocc with
-        ⟨k, t1, r, hik, hkl, hk⟩ | ⟨k, e0, hik, hkl, hk, hmatch_e⟩
-      · exact Or.inl ⟨k, t1, r, hik, by simp; omega, by rw [getElem?_snoc2_lt hkl]; exact hk⟩
-      · refine Or.inr ⟨k, e0, hik, by simp; omega, by rw [getElem?_snoc2_lt hkl]; exact hk, ?_⟩
-        cases e0 with
-        | sent z mz =>
-          rw [take_snoc2_of_le (Nat.le_of_lt hkl)]; exact hmatch_e
-        | _ => exact hmatch_e
 
 #print axioms rowMatchesInc_connRst_synRecv
 
