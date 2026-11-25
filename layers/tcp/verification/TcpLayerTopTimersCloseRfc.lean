@@ -561,8 +561,15 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
           have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
           obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-          have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], by rwa [List.getElem?_append_left hklt]⟩
+          rcases hk with hk | ⟨hp, hpo, hk⟩
+          · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+            exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt],
+              Or.inl (by rwa [List.getElem?_append_left hklt])⟩
+          · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+            refine ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], Or.inr ⟨?_, ?_, ?_⟩⟩
+            · rw [List.take_append_of_le_length (by omega)]; exact hp
+            · rw [List.take_append_of_le_length (by omega)]; exact hpo
+            · rwa [List.getElem?_append_left hklt]
         · cases kind with
           | timeWaitDone | idleUserTimeout | idleKeepAlive =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -584,14 +591,14 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
                   | succ _ => simp [es, timerCloseEntries] at hi
             have hieq : i = tr.length := by omega
             subst hieq
-            refine ⟨tr.length + 1, t, inResponse_append_next tr _ _ _, ?_⟩
+            refine ⟨tr.length + 1, t, inResponse_append_next tr _ _ _, Or.inl ?_⟩
             rw [List.getElem?_append_right (by omega)]; simp [es, timerCloseEntries]
     -- TimeoutCloseOk
-    · intro i ti hi
+    · intro i ti c hc hi
       by_cases hilt : i < tr.length
       · rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)]
-        rcases hTimClose i ti hi with
+        rcases hTimClose i ti c hc hi with
           ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
         · have hjlt : j < i := lt_of_inResponse hir
           left
@@ -606,10 +613,12 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
           have hm := List.mem_of_getElem? hi
           simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
-          rcases hm with h | h <;> cases h
+          rcases hm with h | h
+          · cases h; rcases hc with h1 | h1 <;> cases h1
+          · cases h
         | idleUserTimeout =>
           exact TcpLayerTopTimersUserTimeout.timeoutCloseOk_append_userTimeout hTimClose hcond
-            (fun e he _ => by simp at he; subst he; intro h; cases h) i ti hi
+            (fun e he _ _ _ => by simp at he; subst he; intro h; cases h) i ti c hc hi
         | idleKeepAlive =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
           have hsub0 : i - tr.length = 0 := by
@@ -624,9 +633,9 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           subst hieq
           simp only [es, timerCloseEntries, List.getElem?_cons_zero, Option.some.injEq,
             Entry.wire.injEq, Event.closed.injEq, Nat.sub_self] at hi
-          obtain ⟨rfl, _⟩ := hi
+          obtain ⟨rfl, rfl⟩ := hi
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-          exact Or.inr (Or.inr hcond)
+          exact Or.inr (Or.inr ⟨rfl, hcond⟩)
         | r2Timeout =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
           have hsub1 : i - tr.length = 1 := by

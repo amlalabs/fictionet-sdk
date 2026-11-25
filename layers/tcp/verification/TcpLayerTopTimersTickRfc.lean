@@ -91,7 +91,7 @@ theorem rmi_now_bump {Bf Rn : Type}
     {now' : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hle : row.now.val ≤ now'.val)
-    (hts_bytes : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
+    (_hts_bytes : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
       (row.send_cold.ts_bytes_at.val = now'.val →
         bytesSent inc.proto now'.val -
           (if now'.val = 0 then 0 else bytesSent inc.proto (now'.val - 1)) ≤
@@ -144,9 +144,8 @@ theorem rmi_now_bump {Bf Rn : Type}
       recv_buf_bytes := hrm.recv_buf_bytes
       recv_early_bytes := hrm.recv_early_bytes }
   intro hft hst
-  obtain ⟨h1, h2, h3, h4, _, _, h7⟩ := hrm.ts_sync hft hst
-  obtain ⟨hb1, hb2⟩ := hts_bytes hft hst
-  refine ⟨h1, h2, by dsimp only; omega, h4, hb1, hb2, fun tc htc => ?_⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hrm.ts_sync hft hst
+  refine ⟨h1, h2, by dsimp only; omega, h4, h5, h6, fun tc htc => ?_⟩
   obtain ⟨ha, hb, hc, hd, he, hf⟩ := h7 tc htc
   exact ⟨ha, hb, hc, fun hinv => by dsimp only; have := hd hinv; omega, he, hf⟩
 
