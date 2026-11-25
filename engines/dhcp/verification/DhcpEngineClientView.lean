@@ -65,8 +65,8 @@ def sendBuffer : Slice U8 :=
 /-- The octets of `send` (`Send.encode` into `sendBuffer`); none when the
 encoder refuses. -/
 def bytesOf (cfg : ClientConfig) (vals : Slice U8) (send : Send) : Dhcp.Bytes :=
-  match Send.encode send cfg vals sendBuffer with
-  | ok (some n, out) => ofBytes (out.val.take n.val)
+  match (Send.encode send cfg vals sendBuffer).match with
+  | .ok (some n, out) => ofBytes (out.val.take n.val)
   | _ => []
 
 /-- The three spec fields the client keeps no copy of. -/
@@ -101,14 +101,14 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 
 /-- The values arena. -/
 def valsOf (c : Client B M V D W S OFFERS OUT) : Slice U8 :=
-  match inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values with
-  | ok v => v
+  match (inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values).match with
+  | .ok v => v
   | _ => Slice.from [] (by scalar_tac)
 
 /-- The RFC message a received payload carries (`Dhcp.decode`). -/
 def msgOf (r : Received B) : Dhcp.Message :=
-  match asRef.as_ref r.payload with
-  | ok sl =>
+  match (asRef.as_ref r.payload).match with
+  | .ok sl =>
     match Dhcp.decode (ofBytes sl.val) with
     | .ok rd => rd.msg
     | .error _ => noMessage
@@ -244,8 +244,8 @@ def eventOf (c : Client B M V D W S OFFERS OUT) (t : Timer) : Option Dhcp.Client
   | .Rebind => some (.timeT2 now)
   | .Renew => some (.timeT1 now)
   | .Choose =>
-    match Client.first_acceptable asRef cl inst c with
-    | ok row =>
+    match (Client.first_acceptable asRef cl inst c).match with
+    | .ok row =>
       match c.offers.val[row.val]? with
       | some (some o) => some (.select (msgOf asRef o.message) now)
       | _ => none
@@ -366,14 +366,14 @@ def traceOf (stages : Nat → List (Stage (Client B M V D W S OFFERS OUT))) :
 
 /-- The bounded draw `Client.schedule_retry` takes at entropy index `i`. -/
 def drawAt (entropy : E) (i : Nat) : UInt32 :=
-  match EInst.bounded entropy (⟨BitVec.ofNat 64 i⟩ : U64) 2000#u64 with
-  | ok x => UInt32.ofNat (min x.val 2000)
+  match (EInst.bounded entropy (⟨BitVec.ofNat 64 i⟩ : U64) 2000#u64).match with
+  | .ok x => UInt32.ofNat (min x.val 2000)
   | _ => 0
 
 /-- The word the entropy source gives at index `i`. -/
 def wordAt (entropy : E) (i : U64) : UInt32 :=
-  match EInst.word entropy i with
-  | ok w => UInt32.ofNat w.val
+  match (EInst.word entropy i).match with
+  | .ok w => UInt32.ofNat w.val
   | _ => 0
 
 /-- The retransmission count and start of the unanswered exchange after the
