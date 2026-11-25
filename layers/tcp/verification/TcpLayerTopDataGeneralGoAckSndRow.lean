@@ -50,8 +50,8 @@ private theorem ofNat32_lifted (base s : Nat) (hge : 4294967296 ≤ base) (hs : 
 
 /-- `RowMatchesInc.snd_sync` of the row `c'` after an ACK that `arrive_ack_with`
 answered `Go` (row `c2`), with `c'`'s send fields those of `c2`, on an
-ESTABLISHED row whose SYN is acknowledged. `hwin` is the decoded window
-(`SegRel` carries no window). -/
+ESTABLISHED row whose SYN is acknowledged. The decoded window is
+`SegRel.window`. -/
 theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
@@ -63,7 +63,6 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
-    (hwin : arv.segment.header.window = UInt16.ofNat sg.window.val)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hxa : x.arrival = arv) (hact : x.d.action = .process)
@@ -158,7 +157,7 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       (by rw [hsa']; exact decide_eq_true hsa)
   have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
   have hxwin : x.seg.header.window.toNat = sg.window.val := by
-    rw [hxseg, hwin]
+    rw [hxseg, hseg.window]
     simp only [UInt16.toNat_ofNat']
     have h2 : (2 : Nat) ^ 16 = 65536 := by decide
     rw [h2]
@@ -175,5 +174,49 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     (fun h => by rw [hsend]; exact hkeep h)
 
 #print axioms go_snd_sync
+
+/-- `earliestOutstanding` against the record's new last log, after the accepted
+ACK `go_snd_sync` reads: with SND.UNA and SND.MAX as they were (SEG.ACK =
+SND.UNA), it is the old log's, and both are SND.UNA when SND.UNA ≠ SND.MAX
+(as 32-bit sequence numbers) and none otherwise. Read from the `sndState`
+fold through `go_snd_sync` (new log) and `RowMatchesInc.snd_sync` (old log). -/
+theorem go_earliestOutstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {x : Rx} {m : RecvMore}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hest : c.state = .Established)
+    (hsa : c.send.iss.val < c.send.una.val)
+    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (hseg : SegRel sg arv.segment)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hsend : c'.send = c2.send)
+    (hft' : HasFourTuple c'.state)
+    (hiss : c'.send.iss = c.send.iss)
+    (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max) :
+    earliestOutstanding (procInc inc [.received x m]).agreed (procInc inc [.received x m]).proto =
+      earliestOutstanding inc.agreed inc.proto ∧
+    earliestOutstanding inc.agreed inc.proto =
+      (if UInt32.ofNat c.send.una.val != UInt32.ofNat c.send.max.val then
+        some (UInt32.ofNat c.send.una.val) else none) := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hiss_max : c.send.iss.val < c.send.max.val := by have := env.una_le_max; omega
+  have hiss' : c'.send.iss.val < c'.send.max.val := by rw [hiss, hmax]; exact hiss_max
+  have hnew := go_snd_sync (m := m) lwB lwE env hm hest hsa hshift hseg hsyn hack hxa hact hgo hsend hft' hiss'
+  dsimp only at hnew
+  obtain ⟨n_iss, n_una, n_nxt, -⟩ := hnew
+  obtain ⟨o_iss, o_una, o_nxt, -⟩ := hm.snd_sync hft hiss_max
+  rw [huna] at n_una
+  rw [hmax] at n_nxt
+  unfold earliestOutstanding
+  constructor <;>
+    simp only [n_iss, n_una, n_nxt, o_iss, o_una, o_nxt, Option.isSome_some, Bool.true_and]
+
+#print axioms go_earliestOutstanding
 
 end TcpLayerTopDataGeneralGoAckSndRow
