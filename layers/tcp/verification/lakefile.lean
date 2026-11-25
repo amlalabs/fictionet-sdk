@@ -213,3 +213,9 @@ package layerTcp where
 
 -- Phase 4: tick that logs nothing, first steps (owes := true, idle_due not closing).
 @[default_target] lean_lib TcpLayerTopTimersTickCalmIdle
+
+-- Phase 4: tick that logs nothing, end (ECN timer-hold release, ACK/persist/wake tail).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmTail
+
+-- Phase 4: a row tick that logs nothing keeps the slot facts (slotInv_tick_calm).
+@[default_target] lean_lib TcpLayerTopTimersTickCalm
