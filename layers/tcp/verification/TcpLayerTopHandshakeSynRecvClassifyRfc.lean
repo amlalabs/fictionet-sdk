@@ -269,7 +269,7 @@ theorem ackAction_sr (U N M w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
         fun x => hl ((hlt hr).mpr x)
       have hl2 : ¬ (TcpProtoSpec.lt32 (UInt32.ofNat U) (UInt32.ofNat w) = true) :=
         fun x => hl' ⟨x, hr'.2⟩
-      simp only [hl, hl2, false_and, ↓reduceIte]
+      simp only [hl, hl2, Bool.false_eq_true, false_and, ↓reduceIte]
   · have hr' : ¬ (TcpProtoSpec.le32 (UInt32.ofNat U - UInt32.ofNat M) (UInt32.ofNat w) = true ∧
         TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) := fun x => hr (hmit.mpr x)
     simp only [hr, hr', not_false_eq_true, and_self, ↓reduceIte]

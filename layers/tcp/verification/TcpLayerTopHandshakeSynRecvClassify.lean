@@ -221,7 +221,8 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       obtain ⟨cm, hrf', hdef, hsound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
         iR iM eR eM { c with ecn := { c.ecn with ece_owed := true } }
       rw [hrf] at hrf'
-      have hcm : c' = cm := TcpLayerArrive.ok_inj hrf'
+      have hcm : c' = { { c with ecn := { c.ecn with ece_owed := true } } with cold_mask := cm } :=
+        TcpLayerArrive.ok_inj hrf'
       rw [hcm]
       refine Outcome.nonProc .dropSilent true hrep (Or.inl rfl) ?_
         ⟨rfl, id, id, env.challenge_le, ⟨rfl, rfl⟩, hdef, hsound⟩ (by simp)
