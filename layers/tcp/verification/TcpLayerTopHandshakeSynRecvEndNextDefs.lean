@@ -195,7 +195,8 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   not_syn_sent : row'.state ≠ .SynSent
   generation : row'.generation = row.generation
   reset : row'.reset = row.reset
-  reports : row'.reports = row.reports
+  reports_kept : row'.reports.close = row.reports.close ∧ row'.reports.pending = row.reports.pending ∧
+    rowPendingReports row' = rowPendingReports row
   negative_advice : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed
   cold : ColdMaskSound row'
   now_le : row'.now.val ≤ s'.clock.val

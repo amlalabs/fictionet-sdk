@@ -306,7 +306,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
     rw [show pendingReportsFrom [] l = some prs from hprs]
     simp [pendingReportsFrom, reportsStep, endEv]
   have hrpr : rowPendingReports row' = rowPendingReports row := by
-    unfold rowPendingReports; rw [H.reports]
+    exact H.reports_kept.2.2
   have hrec' := endNext_recId H
   obtain ⟨ost, host, hlen_ost, hrep_ost, hnodup_ab, hab_fwd, hab_bwd⟩ := hq.owed_match
   obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq.pending_reports_match
@@ -339,7 +339,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
   · intro hro i r0 hsi
     have hro0 : s.reports_owed = false := by rw [← H.reports_owed]; exact hro
     rcases endNext_slot_rel H i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
-    · rw [H.reports]; exact hq.reports_owed_sound hro0 i row H.slot
+    · rw [H.reports_kept.2.1]; exact hq.reports_owed_sound hro0 i row H.slot
     · exact hq.reports_owed_sound hro0 i r0 hsi0
   · intro hadv i r0 hsi
     have hadv0 : s.advice_owed = false := by rw [← H.advice_owed]; exact hadv
@@ -348,7 +348,7 @@ theorem endNext_queue (H : EndNextStep mem laws config key s s' cs l now at_ row
     · exact hq.advice_owed_sound hadv0 i r0 hsi0
   · refine ⟨prs, by rw [hprs_l']; exact hprs, hnodup_prs, fun i r0 hsi => ?_, fun nm0 rp => ?_⟩
     · rcases endNext_slot_rel H i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
-      · rw [hrpr, H.reports]; exact hpend_iff i row H.slot
+      · rw [hrpr, H.reports_kept.2.1]; exact hpend_iff i row H.slot
       · exact hpend_iff i r0 hsi0
     · rw [hprs_iff nm0 rp]
       constructor

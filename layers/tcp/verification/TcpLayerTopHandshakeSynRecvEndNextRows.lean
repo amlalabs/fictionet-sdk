@@ -220,7 +220,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     · exact hRows.live_no_reset i r0 hs hne0
   · intro i r0 hs' hne0
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · rw [H.reports]; exact hRows.live_no_close_report i row H.slot hne_cl
+    · rw [H.reports_kept.1]; exact hRows.live_no_close_report i row H.slot hne_cl
     · exact hRows.live_no_close_report i r0 hs hne0
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
