@@ -679,3 +679,53 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 4: the connection log with an RTO backoff is correct (rto_backoff_ok).
 @[default_target] lean_lib TcpLayerTopTimersTickRtoOk
+
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstRows
+
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstSlots
+
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
+
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
+
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
+
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
+
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
+
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnEnded
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnEvents
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenClose
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenLog
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenRel
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenSlot
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenStep
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnReads
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnRfc
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnRows
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnRun
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwClose
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwLog
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwRel
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwSlot
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwStep
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnOut
