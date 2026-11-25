@@ -331,6 +331,11 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     intro _
     have hnb := TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows hR hRows hslot hst
       hlisten haw_l
-    exact ⟨⟨fun h => by cases h, fun h => absurd h hnb⟩, ⟨fun _ => hnb, fun _ => rfl⟩⟩
+    constructor
+    · constructor
+      · intro h
+        cases h
+      · exact fun h => (hnb h).elim
+    · exact ⟨fun _ => hnb, fun _ => rfl⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot
