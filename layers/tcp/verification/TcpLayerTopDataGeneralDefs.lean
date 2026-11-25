@@ -129,6 +129,10 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         live_no_reset := by xfer hRows.live_no_reset
         live_no_close_report := by xfer hRows.live_no_close_report
         rx_shift_eq := by xfer hRows.rx_shift_eq
+        retrans_limits_wf := by xfer hRows.retrans_limits_wf
+        syn_una_iss_sync := by xfer hRows.syn_una_iss_sync
+        ts_offset_sync := by xfer hRows.ts_offset_sync
+        receive_shift_sync := by xfer hRows.receive_shift_sync
         pre_sync_clean := by xfer hRows.pre_sync_clean
         send_max_le_buf := by xfer hRows.send_max_le_buf
         reopen_no_syn_data := hRows.reopen_no_syn_data
