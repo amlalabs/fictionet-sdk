@@ -13,7 +13,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.when_latest
+public import FictionetLayerLink.Groups.when_ready_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -141,7 +141,7 @@ def discovery.Link.next_due_loop1
                 due := i21,
                 unheld_since := w2,
                 arp_due := i22
-              } n.last_ns
+              } n.ns_spaced_from
           let ready ← discovery.active_at i24
           if ready < due2
           then ok ready

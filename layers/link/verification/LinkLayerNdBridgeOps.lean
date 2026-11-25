@@ -497,7 +497,7 @@ private theorem wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.Confi
               (unfold activeAt; have := u64_max_nat; omega)
           omega
         · have hwn_le := hdb.2 hwn
-          have hlt : activeAt (whenReady (whenMax s.nd.ns_unheld n.last_ns) s.nd.retrans_ms.val) < U64.max := by
+          have hlt : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) < U64.max := by
             unfold activeAt; have := u64_max_nat; omega
           omega
       · have hdb := inv.due_bound.2.1 i hi o ho htent
@@ -1524,15 +1524,15 @@ private theorem finish_apply6_cache_slot {s s' : ArrayLink} {now : U64} {at' : U
   have hat8 : at'.val < 8 := by
     by_contra hge
     have hfail : s.nd.cache.to_slice.update at'
-        { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, want_ns := s1, last_ns := p.last_ns } = fail .arrayOutOfBounds := by
+        { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, want_ns := s1, ns_spaced_from := p.ns_spaced_from } = fail .arrayOutOfBounds := by
       unfold Slice.update; simp [Slice.length, Array.val_to_slice, cache_len_8, hge]
     rw [hfail] at hsl3; simp at hsl3
   obtain ⟨sl3', hsl3', hsl3'v⟩ := LinkStationSend.ok_of_spec
     (Slice.update_spec s.nd.cache.to_slice at'
-      { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, want_ns := s1, last_ns := p.last_ns }
+      { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
       (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hat8))
   rw [hsl3', ok.injEq] at hsl3; subst hsl3
-  let p_new : nd.Neighbour6 := { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, want_ns := s1, last_ns := p.last_ns }
+  let p_new : nd.Neighbour6 := { address := p.address, entry := p.entry, since := i1, deadline := i2, sent := i3, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
   have hc_val : (arrayMutBack s.nd.cache sl3').val = s.nd.cache.val.set at'.val p_new := by
     have hb : sl3'.val = s.nd.cache.val.set at'.val p_new := by rw [hsl3'v, slice_set_val, Array.val_to_slice]
     exact (arrayMutBack_val s.nd.cache sl3' (by rw [hb, List.length_set, cache_len_8]; rfl)).trans hb
@@ -1666,34 +1666,6 @@ private theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {addres
       simp only [he_inc, Std.bind_ok, Bool.true_or, ↓reduceIte, ok.injEq] at hf; subst hf; exact hs2_ol
     exact ⟨hf_now.trans hs4_now, hf_ret.trans hs4_ret, hf_ol.trans hs4_ol,
       Or.inr ⟨at1.val, hat8, p', hp'_get, hp'_addr ▸ hp_a ▸ hnz, hp'_en ▸ hp_e ▸ hinc⟩⟩
-  have hmid_nd : ∀ (s3 s4 : ArrayLink) (i1 i2 : U64) (i3 : U8) (r : nd.Reach) (cond1 cond2 : Bool)
-      (b_sent : U8) (b_since b_dl : U64),
-      (if cond1 = true then do
-        let i4 ← if cond2 = true then ok 0#u8 else ok b_sent
-        let (l, i5) ← match r with
-          | .Incomplete => ok (s3, core.num.U64.MAX)
-          | .Reachable => do let i6 ← lift (core.num.U64.saturating_add now s3.nd.reachable_ms); let i7 ← discovery.active_at i6; ok (s3, i7)
-          | .Stale => ok (s3, core.num.U64.MAX)
-          | .Delay => do let i6 ← lift (core.num.U64.saturating_add now nd.DELAY_FIRST_PROBE_TIME_MS); let i7 ← discovery.active_at i6; ok (s3, i7)
-          | .Probe => ok (s3, core.num.U64.MAX)
-        ok (l, now, i5, i4)
-      else ok (s3, b_since, b_dl, b_sent)) = ok (s4, i1, i2, i3) →
-      s4 = s3 := by
-    intro s3 s4 i1 i2 i3 r cond1 cond2 b_sent b_since b_dl hs4
-    cases cond1 with
-    | true =>
-      simp only [↓reduceIte] at hs4
-      obtain ⟨_, -, hs4⟩ := result_bind_eq_ok hs4
-      obtain ⟨⟨l, _⟩, hl, hs4⟩ := result_bind_eq_ok hs4
-      have hl_eq : l = s3 := by
-        cases r with
-        | Incomplete | Stale | Probe => simp only [ok.injEq, Prod.mk.injEq] at hl; exact hl.1.symm
-        | Reachable | Delay =>
-          obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl; obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-          simp only [ok.injEq, Prod.mk.injEq] at hl; exact hl.1.symm
-      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hs4; rw [← hs4.1, hl_eq]
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hs4; exact hs4.1.symm
   by_cases hpl8 : pl = 8#usize
   · rw [ite_eq_left hpl8] at h
     obtain ⟨v, hv, -, -, -⟩ := victim_spec s.nd
@@ -1716,9 +1688,7 @@ private theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {addres
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨⟨s4, _, _, _⟩, hs4, h⟩ := result_bind_eq_ok h
-      have hs4_eq : s4 = s3 := hmid_nd s3 s4 _ _ _ _ _ _ _ _ _ hs4
-      rw [hs4_eq] at h
+      obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h
       exact finish_inc s3 v _ hs3_p.1 hs3_p.2.1 hs3_p.2.2 rfl rfl h
   · rw [ite_eq_right hpl8] at h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
@@ -1735,9 +1705,7 @@ private theorem apply6_some_inc_makes_inc {s s' : ArrayLink} {now : U64} {addres
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨s4, _, _, _⟩, hs4, h⟩ := result_bind_eq_ok h
-    have hs4_eq : s4 = s3 := hmid_nd s3 s4 _ _ _ _ _ _ _ _ _ hs4
-    rw [hs4_eq] at h
+    obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h
     exact finish_inc s3 pl _ hs3_p.1 hs3_p.2.1 hs3_p.2.2 rfl rfl h
 
 private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {address : U128}
@@ -1783,33 +1751,8 @@ private theorem apply6_existing_not_expired_gen {s s' : ArrayLink} {now : U64} {
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
   obtain ⟨⟨r_en, _⟩, -, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨⟨s4, _, _, _⟩, hs4, h⟩ := result_bind_eq_ok h
-  have hs4_eq : s4 = s3 := by
-    have hbranch : ∀ (i4_r : Result U8) (a b : U64) (c : U8),
-        (do let i4 ← i4_r
-            let (l, i5) ← match r_en with
-              | .Incomplete => ok (s3, core.num.U64.MAX)
-              | .Reachable => do let i6 ← lift (core.num.U64.saturating_add now s3.nd.reachable_ms); let i7 ← discovery.active_at i6; ok (s3, i7)
-              | .Stale => ok (s3, core.num.U64.MAX)
-              | .Delay => do let i6 ← lift (core.num.U64.saturating_add now nd.DELAY_FIRST_PROBE_TIME_MS); let i7 ← discovery.active_at i6; ok (s3, i7)
-              | .Probe => ok (s3, core.num.U64.MAX)
-            ok (l, now, i5, i4)) = ok (s4, a, b, c) → s4 = s3 := by
-      intro i4_r a b c hbr
-      obtain ⟨_, -, hbr⟩ := result_bind_eq_ok hbr
-      obtain ⟨⟨l, _⟩, hl, hbr⟩ := result_bind_eq_ok hbr
-      have hl_eq : l = s3 := by
-        cases r_en with
-        | Incomplete | Stale | Probe => simp only [ok.injEq, Prod.mk.injEq] at hl; exact hl.1.symm
-        | Reachable | Delay =>
-          obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl; obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-          simp only [ok.injEq, Prod.mk.injEq] at hl; exact hl.1.symm
-      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hbr; rw [← hbr.1, hl_eq]
-    split_ifs at hs4
-    · exact hbranch _ _ _ _ hs4
-    · exact hbranch _ _ _ _ hs4
-    · simp only [ok.injEq, Prod.mk.injEq] at hs4; exact hs4.1.symm
+  obtain ⟨⟨_, _, _⟩, -, h⟩ := result_bind_eq_ok h
   simp only [uncurry_apply_pair] at h
-  rw [hs4_eq] at h
   obtain ⟨hf_now, hf_ret, _, hf_oth, p', hp'_get, _, hp'_en, hp'_f⟩ := finish_apply6_cache_slot h
   refine ⟨hf_now.trans (hs3_p.2.1.trans hpre.2.2.1),
     hf_ret.trans (hs3_p.2.2.trans hpre.2.1),
@@ -1968,7 +1911,7 @@ private theorem timers_loop1_no_expired :
             have hwn0 : n.want_ns = .Nothing := hb1_eq.mp (Bool.and_eq_true _ _ |>.mp hrun).1
             have hn_eq : ({
                 address := n.address, entry := n.entry, since := n.since, deadline := n.deadline,
-                sent := n.sent, want_ns := s_w, last_ns := n.last_ns } : nd.Neighbour6) = n := by
+                sent := n.sent, want_ns := s_w, ns_spaced_from := n.ns_spaced_from } : nd.Neighbour6) = n := by
               cases n; simp only [hsw_eq.1]
             rw [hn_eq] at hx1
             unfold discovery.Link.neighbour_timer at hx1
@@ -3005,7 +2948,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have ht_val : t_arr.val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by
                     have hb' : sl2.val = s1.nd.cache.val.set pl.val nd.NO_NEIGHBOUR6 := by rw [hsl2v, slice_set_val, Array.val_to_slice]
                     exact (arrayMutBack_val s1.nd.cache sl2 (by rw [hb', List.length_set, cache_len_8]; rfl)).trans hb'
-                  let nd_ev : ArrayNd := { s1.nd with ns_unheld := whenMax s1.nd.ns_unheld en0.last_ns }
+                  let nd_ev : ArrayNd := { s1.nd with ns_unheld := whenMax s1.nd.ns_unheld en0.ns_spaced_from }
                   let nd_t : ArrayNd := { nd_ev with cache := t_arr }
                   have ht_ac0 : activeCount t_arr.val = 0 := by
                     by_contra hpos
