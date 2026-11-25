@@ -2384,6 +2384,41 @@ theorem fast_span_from_entry (maxNow maxEntry unaEntry recover lossFlight : Nat)
     maxNow + max lossFlight 1 - (recover + 1) = maxNow - unaEntry := by
   omega
 
+section
+
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+/-- The timeout's `episodeSpan` premise from the row match, the slot
+invariant's outstanding span bound and the saved loss flight bound: in Fast
+recovery `cong_sync` has an active loss episode, and inside it SND.UNA is at
+most `recover + 1`. -/
+theorem episode_span_of_saved_flight {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (establishedNow : established inc.agreed inc.proto = true)
+    (span : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (savedFlight : row.send_cold.loss_flight.val ≤ 1073741821) :
+    row.congestion.recovery = .Fast →
+      row.send.max.val + max row.send_cold.loss_flight.val 1 -
+        (row.congestion.recover.val + 1) < 2147483648 := by
+  intro fast
+  obtain ⟨_, _, _, _, _, wasFast, wasRecovering, activeEpisode, _⟩ :=
+    hrm.cong_sync four establishedNow
+  have active : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
+    rcases wasFast.mp fast with recovering | episode
+    · exact wasRecovering recovering
+    · exact episode
+  obtain ⟨ep, hep⟩ := Option.isSome_iff_exists.mp active
+  obtain ⟨_, _, unaRecover, _⟩ := activeEpisode ep hep
+  exact fast_span_of_saved_flight row unaRecover span savedFlight
+
+end
+
+#print axioms episode_span_of_saved_flight
 #print axioms fast_span_of_saved_flight
 #print axioms fast_span_of_max_past_recover
 #print axioms fast_span_from_entry
