@@ -1103,7 +1103,7 @@ theorem r3c9_pos_two_connections_allowed :
     · exact r3c9Pos_recReads_2
     · exact r3c9Pos_recReads_2
   · -- HostRules
-    refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?times⟩
+    refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?listUniq, ?toListen, ?times⟩
     · intro i e hi
       match i with
       | 0 | 1 | 2 | 3 => simp [r3c9PosLog] at hi; subst hi; trivial
@@ -1227,6 +1227,59 @@ theorem r3c9_pos_two_connections_allowed :
           Option.some.injEq, HostEv.conn.injEq] at hi
         rcases hi with ⟨-, rfl⟩; simp [evSyn2] at hev
       | i + 4 => simp [r3c9PosLog] at hi
+    · -- listener uniqueness (neither record ever passively opens)
+      intro i nm₁ _ aw₁ _ _ h1
+      have hnone : ∀ n, (recordAt r3c9PosCs (r3c9PosLog.take i) n).listening = [] := by
+        intro n
+        have htk : r3c9PosLog.take i = [] ∨
+            r3c9PosLog.take i = [.conn 1 (evOpenActive p1 1)] ∨
+            r3c9PosLog.take i = [.conn 1 (evOpenActive p1 1), .conn 1 evSyn1] ∨
+            r3c9PosLog.take i = [.conn 1 (evOpenActive p1 1), .conn 1 evSyn1, .conn 2 (evOpenActive p2 2)] ∨
+            r3c9PosLog.take i = r3c9PosLog := by
+          match i with
+          | 0 => exact Or.inl rfl
+          | 1 => exact Or.inr (Or.inl rfl)
+          | 2 => exact Or.inr (Or.inr (Or.inl rfl))
+          | 3 => exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+          | n + 4 =>
+            exact Or.inr (Or.inr (Or.inr (Or.inr
+              (List.take_of_length_le (show r3c9PosLog.length ≤ n + 4 by simp [r3c9PosLog])))))
+        have haw : awaitsAt n (r3c9PosLog.take i) = none := by
+          rcases htk with h | h | h | h | h <;> rw [h] <;>
+            (cases n with
+             | zero => rfl
+             | succ m =>
+               cases m with
+               | zero => rfl
+               | succ k =>
+                 cases k with
+                 | zero => rfl
+                 | succ _ => simp [awaitsAt, subLog, r3c9PosLog])
+        unfold recordAt stateOf
+        rw [haw]
+        cases current (r3c9PosCs n) (subLog n (r3c9PosLog.take i)).length with
+        | none => rfl
+        | some p =>
+          dsimp only
+          split
+          · rfl
+          · split
+            · split
+              · rfl
+              · split <;> rfl
+            · rfl
+      rw [hnone nm₁] at h1; cases h1
+    · -- ToListenOk (neither incarnation is ended)
+      intro nm hnm idx c hget hend
+      simp only [r3c9PosLog, names, List.mem_cons, List.not_mem_nil, or_false] at hnm
+      rcases hnm with rfl | rfl | rfl | rfl <;>
+      · simp only [r3c9PosCs] at hget
+        cases idx with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
+          rw [← hget] at hend
+          exact absurd hend (by decide +kernel)
+        | succ _ => simp at hget
     · refine List.Pairwise.cons ?_ (List.Pairwise.cons ?_ (List.Pairwise.cons ?_
         (List.Pairwise.cons ?_ List.Pairwise.nil)))
       · intro b hb ta tb hta htb
@@ -1380,7 +1433,7 @@ private theorem r3m5_two_inc_non_time_clauses (t2 : Nat) :
     ∀ c ∈ cs, EndpointTrace exWireCfgOf 0 net12 0 ecfg c.agreed (entries c.log)
       c.start.isReopened := by
   refine ⟨⟨inc1At100, [⟨.fresh, exWireAgreed, [], [evOpenPassive t2]⟩], rfl, rfl, rfl⟩,
-    ⟨⟨rfl, rfl, rfl⟩, trivial⟩,
+    ⟨⟨rfl, Or.inl rfl, rfl⟩, trivial⟩,
     ⟨fun h => Start.noConfusion h, trivial⟩,
     ?_, rfl, ?_, ?_⟩
   · intro c hc hend
@@ -1405,7 +1458,7 @@ theorem r3m5_pos_two_inc_allowed :
     (TcpProtoSpec.form Unit exWireCfgOf 0 net12 0 ecfg).Allowed
       (passiveClosedEvs 100 ++ [evOpenPassive 150]) := by
   obtain ⟨hfirst, hlink, hreop, hlast, hlog, hok, htr⟩ := r3m5_two_inc_non_time_clauses 150
-  refine ⟨[inc1At100, inc2At150], hfirst, hlink, hreop, hlast, hlog, ?_, hok,
+  refine ⟨[inc1At100, inc2At150], hfirst, hlink, hreop, fun c hc hend => Or.inl (hlast c hc hend), hlog, ?_, hok,
     fun c hc => ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg c.agreed
       (entries c.log) c.start.isReopened).mp (htr c hc)).1⟩
   simp only [passiveClosedEvs, List.cons_append, List.nil_append]
@@ -1455,7 +1508,7 @@ private def r3m5NegTimeHostLog : List (HostEv Unit) :=
 theorem r3m5_neg_host_decreasing_timestamps_not_allowed :
     ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3m5NegTimeHostLog := by
   rintro ⟨_, -, hrules⟩
-  have hpw := hrules.2.2.2.2
+  have hpw := hrules.2.2.2.2.2.2
   simp only [r3m5NegTimeHostLog, passiveClosedEvs, List.cons_append, List.nil_append,
     List.map_cons, List.map_nil, List.pairwise_cons] at hpw
   have hmem : HostEv.conn 1 ⟨some p1, none, evOpenPassive 50⟩ ∈
@@ -1535,7 +1588,7 @@ host events together with matching `localAddress = destination` / `dst` satisfy 
 `HostForm.HostRules`. -/
 theorem r3m5_pos_hostRules_monotonic_and_localAddress :
     HostRules r3m5PosHostLog (fun _ => []) := by
-  refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?times⟩
+  refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?listUniq, ?toListen, ?times⟩
   · intro i e hi
     match i with
     | 0 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_closed_localAddress_evOk
@@ -1545,6 +1598,8 @@ theorem r3m5_pos_hostRules_monotonic_and_localAddress :
   · intro i _ _ _ hi; match i with | 0 | 1 | i + 2 => simp [r3m5PosHostLog] at hi
   · intro _ _ _ _ _ h1; simp [recordAt, stateOf, current] at h1
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | 1 | i + 2 => simp [r3m5PosHostLog] at hi
+  · intro _ _ _ _ _ _ h1; simp [recordAt, stateOf, current] at h1
+  · intro _ hnm; simp [r3m5PosHostLog, names] at hnm
   · refine List.Pairwise.cons ?_ (List.Pairwise.cons (fun _ hb => by cases hb) List.Pairwise.nil)
     intro b hb ta tb hta htb
     simp only [List.mem_singleton] at hb; subst hb
@@ -1803,8 +1858,8 @@ theorem v21_resumed_reopened_pos_neg :
     (¬ Follows (some bReop) cAborted dResFalse ∧
      dResFalse.start.isReopened = false ∧
      ¬ SynRequiresOpenOk dResFalse.agreed (entries dResFalse.log) dResFalse.start.isReopened) := by
-  refine ⟨⟨⟨by decide +kernel, rfl, ⟨_, rfl, rfl, rfl, rfl⟩⟩, rfl, ?_, by decide +kernel⟩,
-    ⟨(fun h => by cases h.2.1), rfl, ?_⟩⟩
+  refine ⟨⟨⟨by decide +kernel, Or.inl rfl, ⟨_, rfl, rfl, rfl, rfl⟩⟩, rfl, ?_, by decide +kernel⟩,
+    ⟨(fun h => by rcases h.2.1 with h1 | ⟨_, h2⟩; cases h1; cases h2), rfl, ?_⟩⟩
   · intro pe hp
     simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
       List.mem_singleton] at hp
@@ -1838,6 +1893,302 @@ theorem s2_stateOf_active_open_pos_neg :
   refine ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 #print axioms s2_stateOf_active_open_pos_neg
+
+/-! ## v2.2 `unique_listen` Option (a) Positive & Negative Witnesses -/
+
+private def awPort12345Local : Awaits AddressesRoutes.Address := ⟨some addr1, 12345, none⟩
+private def awPort12345Any : Awaits AddressesRoutes.Address := ⟨none, 12345, none⟩
+
+private def evOpenPassiveTag (addr : Option AddressesRoutes.Address) (t : Nat) : Tagged Unit :=
+  ⟨none, some (.passive ⟨addr, 12345, none⟩), .entry (.user t (.openPassive addr))⟩
+
+private def evSynRecvPeerTag : Tagged Unit := ⟨some p1, none, peerSynEv⟩
+private def evToListenTimeoutTag (t : Nat) : Tagged Unit :=
+  ⟨some p1, none, .entry (.wire (.closed t .toListenTimeout))⟩
+
+private def incPassiveSynRecvTimeout : Inc Unit :=
+  ⟨⟨.fresh, exWireAgreed, [],
+    [ (evOpenPassiveTag (some addr1) 10).ev
+    , peerSynEv
+    , .entry (.wire (.closed 50 .toListenTimeout)) ]⟩, p1⟩
+
+private def incListenReturn : Inc Unit :=
+  ⟨⟨.listen, exWireAgreed,
+    listenCarried exWireAgreed incPassiveSynRecvTimeout.log, []⟩, p1⟩
+
+private def incFreshAfterBlocked : Inc Unit :=
+  ⟨⟨.fresh, exWireAgreed, [], []⟩, p1⟩
+
+private def incOtherListener : Inc Unit :=
+  ⟨⟨.fresh, exWireAgreed, [], [(evOpenPassiveTag none 20).ev]⟩, p2⟩
+
+/-- **v2.2 `unique_listen` Positive (1 — return to LISTEN when unblocked):**
+When passive `SYN-RECEIVED` record `1` ends with `.toListenTimeout` and no other
+record listens on an overlapping bound of port 12345, `Follows` and `ToListenOk`
+require/accept returning to `.listen` (and reject closing to `.fresh` or `none`). -/
+theorem v22_unique_listen_pos_return_to_listen :
+    let log : List (HostEv Unit) :=
+      [ .conn 1 (evOpenPassiveTag (some addr1) 10)
+      , .conn 1 evSynRecvPeerTag
+      , .conn 1 (evToListenTimeoutTag 50) ]
+    let cs : Nat → List (Inc Unit) := fun nm =>
+      if nm = 1 then [incPassiveSynRecvTimeout, incListenReturn] else []
+    Follows none incPassiveSynRecvTimeout.toConn incListenReturn.toConn ∧
+    ToListenOk log cs ∧
+    ¬ ToListenOk log (fun nm => if nm = 1 then [incPassiveSynRecvTimeout] else []) ∧
+    ¬ ToListenOk log (fun nm => if nm = 1 then [incPassiveSynRecvTimeout, incFreshAfterBlocked] else []) := by
+  intro log cs
+  have hend : ended incPassiveSynRecvTimeout.proto = true := by decide +kernel
+  have hns : nextStart incPassiveSynRecvTimeout.toConn = .listen := by decide +kernel
+  have hpre : hostPrefixAt 1 log 3 =
+      [.conn 1 (evOpenPassiveTag (some addr1) 10), .conn 1 evSynRecvPeerTag] := rfl
+  have hno_other : ∀ cs' : Nat → List (Inc Unit),
+      ¬ otherListenerAt cs' (hostPrefixAt 1 log 3) 1 awPort12345Local := by
+    intro cs' ⟨nm', hnm', hne, _⟩
+    rw [hpre] at hnm'
+    simp only [names, List.mem_cons, List.not_mem_nil, or_false] at hnm'
+    rcases hnm' with rfl | rfl <;> exact hne rfl
+  refine ⟨⟨hend, Or.inl hns.symm, rfl⟩, ?_, ?_, ?_⟩
+  · intro nm hnm idx c hget hc_end hc_ns
+    simp only [log, names, List.mem_cons, List.not_mem_nil, or_false] at hnm
+    rcases hnm with rfl | rfl | rfl
+    all_goals
+      simp only [cs, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        have hk : (([incPassiveSynRecvTimeout, incListenReturn] : List (Inc Unit)).take 1).foldl
+            (fun acc x => acc + x.own.length) 0 = 3 := rfl
+        have haw_rfl : awaitsAt 1 (hostPrefixAt 1 log 3) = some awPort12345Local := rfl
+        rw [hk]
+        refine ⟨⟨fun h => (by cases h), fun ⟨aw, haw, hoth⟩ => (by
+          rw [haw_rfl] at haw; cases haw; exact False.elim (hno_other cs hoth))⟩,
+          ⟨fun _ ⟨aw, haw, hoth⟩ => (by
+            rw [haw_rfl] at haw; cases haw; exact hno_other cs hoth),
+           fun _ => rfl⟩⟩
+      | 1 =>
+        simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hget
+        subst hget
+        have : ended incListenReturn.proto = false := by decide +kernel
+        rw [this] at hc_end; cases hc_end
+      | idx + 2 => simp at hget
+  · intro h
+    have h0 := h 1 (by simp [log, names]) 0 incPassiveSynRecvTimeout rfl hend hns
+    simp only [↓reduceIte] at h0
+    have hk : (([incPassiveSynRecvTimeout] : List (Inc Unit)).take 1).foldl
+        (fun acc x => acc + x.own.length) 0 = 3 := rfl
+    rw [hk] at h0
+    obtain ⟨aw, haw, hoth⟩ := h0
+    have haw_rfl : awaitsAt 1 (hostPrefixAt 1 log 3) = some awPort12345Local := rfl
+    rw [haw_rfl] at haw; cases haw
+    exact hno_other _ hoth
+  · intro h
+    have h0 := h 1 (by simp [log, names]) 0 incPassiveSynRecvTimeout rfl hend hns
+    simp only [↓reduceIte] at h0
+    have hk : (([incPassiveSynRecvTimeout, incFreshAfterBlocked] : List (Inc Unit)).take 1).foldl
+        (fun acc x => acc + x.own.length) 0 = 3 := rfl
+    rw [hk] at h0
+    obtain ⟨aw, haw, hoth⟩ := h0.1.mp rfl
+    have haw_rfl : awaitsAt 1 (hostPrefixAt 1 log 3) = some awPort12345Local := rfl
+    rw [haw_rfl] at haw; cases haw
+    exact hno_other _ hoth
+
+/-- **v2.2 `unique_listen` Positive (2 — close to `.fresh` / ended when blocked):**
+When passive `SYN-RECEIVED` record `1` ends with `.toListenTimeout` while record `2`
+already listens on wildcard port `12345` (`awaitsOverlap awPort12345Any awPort12345Local = true`),
+`Follows` and `ToListenOk` accept closing (no `.listen` successor, or `.fresh` successor)
+and reject returning to `.listen`. -/
+theorem v22_unique_listen_pos_close_when_blocked :
+    let log : List (HostEv Unit) :=
+      [ .conn 1 (evOpenPassiveTag (some addr1) 10)
+      , .conn 1 evSynRecvPeerTag
+      , .conn 2 (evOpenPassiveTag none 20)
+      , .conn 1 (evToListenTimeoutTag 50) ]
+    let csClose : Nat → List (Inc Unit) := fun nm =>
+      if nm = 1 then [incPassiveSynRecvTimeout]
+      else if nm = 2 then [incOtherListener]
+      else []
+    let csFresh : Nat → List (Inc Unit) := fun nm =>
+      if nm = 1 then [incPassiveSynRecvTimeout, incFreshAfterBlocked]
+      else if nm = 2 then [incOtherListener]
+      else []
+    let csListen : Nat → List (Inc Unit) := fun nm =>
+      if nm = 1 then [incPassiveSynRecvTimeout, incListenReturn]
+      else if nm = 2 then [incOtherListener]
+      else []
+    awaitsOverlap awPort12345Any awPort12345Local = true ∧
+    Follows none incPassiveSynRecvTimeout.toConn incFreshAfterBlocked.toConn ∧
+    ToListenOk log csClose ∧
+    ToListenOk log csFresh ∧
+    ¬ ToListenOk log csListen := by
+  intro log csClose csFresh csListen
+  have hend : ended incPassiveSynRecvTimeout.proto = true := by decide +kernel
+  have hns : nextStart incPassiveSynRecvTimeout.toConn = .listen := by decide +kernel
+  have hpre : hostPrefixAt 1 log 3 =
+      [ .conn 1 (evOpenPassiveTag (some addr1) 10)
+      , .conn 1 evSynRecvPeerTag
+      , .conn 2 (evOpenPassiveTag none 20) ] := rfl
+  have hblk : ∀ cs' : Nat → List (Inc Unit), cs' 2 = [incOtherListener] →
+      ∃ aw, awaitsAt 1 (hostPrefixAt 1 log 3) = some aw ∧
+        otherListenerAt cs' (hostPrefixAt 1 log 3) 1 aw := by
+    intro cs' h2
+    refine ⟨awPort12345Local, rfl, 2, by simp [hpre, names], by decide, awPort12345Any, ?_, rfl⟩
+    have hrec2 : (recordAt cs' (hostPrefixAt 1 log 3) 2).listening = [awPort12345Any] := by
+      unfold recordAt
+      rw [h2, hpre]
+      rfl
+    rw [hrec2]; exact List.mem_cons_self
+  have hnot_end2 : ended incOtherListener.proto = false := rfl
+  refine ⟨rfl, ⟨hend, Or.inr ⟨hns, rfl⟩, rfl⟩, ?_, ?_, ?_⟩
+  · intro nm hnm idx c hget hc_end hc_ns
+    simp only [log, names, List.mem_cons, List.not_mem_nil, or_false] at hnm
+    rcases hnm with rfl | rfl | rfl | rfl
+    · simp only [csClose, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        exact hblk csClose rfl
+      | idx + 1 => simp at hget
+    · simp only [csClose, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        exact hblk csClose rfl
+      | idx + 1 => simp at hget
+    · simp only [csClose, show ¬ (2 = 1) by decide, ↓reduceIte] at hget
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        rw [hnot_end2] at hc_end; cases hc_end
+      | idx + 1 => simp at hget
+    · simp only [csClose, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        exact hblk csClose rfl
+      | idx + 1 => simp at hget
+  · intro nm hnm idx c hget hc_end hc_ns
+    simp only [log, names, List.mem_cons, List.not_mem_nil, or_false] at hnm
+    rcases hnm with rfl | rfl | rfl | rfl
+    · simp only [csFresh, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        have hbl := hblk csFresh rfl
+        exact ⟨⟨fun _ => hbl, fun _ => rfl⟩, ⟨fun h => (by cases h), fun h => absurd hbl h⟩⟩
+      | 1 =>
+        simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        cases hc_end
+      | idx + 2 => simp at hget
+    · simp only [csFresh, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        have hbl := hblk csFresh rfl
+        exact ⟨⟨fun _ => hbl, fun _ => rfl⟩, ⟨fun h => (by cases h), fun h => absurd hbl h⟩⟩
+      | 1 =>
+        simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        cases hc_end
+      | idx + 2 => simp at hget
+    · simp only [csFresh, show ¬ (2 = 1) by decide, ↓reduceIte] at hget
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        rw [hnot_end2] at hc_end; cases hc_end
+      | idx + 1 => simp at hget
+    · simp only [csFresh, ↓reduceIte] at hget ⊢
+      match idx with
+      | 0 =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        have hbl := hblk csFresh rfl
+        exact ⟨⟨fun _ => hbl, fun _ => rfl⟩, ⟨fun h => (by cases h), fun h => absurd hbl h⟩⟩
+      | 1 =>
+        simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hget; subst hget
+        cases hc_end
+      | idx + 2 => simp at hget
+  · intro h
+    have h0 := h 1 (by simp [log, names]) 0 incPassiveSynRecvTimeout rfl hend hns
+    exact h0.2.mp rfl (hblk csListen rfl)
+
+/-- **v2.2 `unique_listen` Negative (3 — two overlapping LISTEN rows rejected):**
+Two distinct records (`nm = 1 ≠ 2`) simultaneously listening on overlapping bounds
+(`some addr1` and `none` on port `12345`) violate `HostRules` (listener uniqueness)
+and therefore `¬ (HostForm.form ...).Allowed` for EVERY `cs`. -/
+theorem v22_unique_listen_neg_two_overlapping_listeners :
+    let log : List (HostEv Unit) :=
+      [ .conn 1 (evOpenPassiveTag (some addr1) 10)
+      , .conn 2 (evOpenPassiveTag none 20) ]
+    ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed log := by
+  intro log
+  rintro ⟨cs, hrecs, hrules⟩
+  have hlistUniq := hrules.2.2.2.2.1
+  have hmem_listen : ∀ (nm : Nat) (addr : Option AddressesRoutes.Address) (t : Nat),
+      subLog nm log = [evOpenPassiveTag addr t] →
+      RecReads exWireCfgOf 0 0 ecfg [evOpenPassiveTag addr t] (cs nm) →
+      (⟨addr, 12345, none⟩ : Awaits AddressesRoutes.Address) ∈
+        (recordAt cs (log.take 2) nm).listening := by
+    intro nm addr t hsub hrr
+    rcases hrr with ⟨⟨c0, rest, hcs, hst, hcar⟩, hlink, -, -, -, hflat, -, -, -⟩
+    have htk : log.take 2 = log := rfl
+    rw [htk]
+    unfold recordAt
+    rw [hsub]
+    have haw : awaitsAt nm log = some ⟨addr, 12345, none⟩ := by
+      unfold awaitsAt; rw [hsub]; rfl
+    rw [haw, hcs]
+    simp only [List.length_singleton]
+    have hown0 : c0.own = [(evOpenPassiveTag addr t).ev] := by
+      rw [hcs] at hflat
+      simp only [List.map_cons, List.map_nil, List.flatten_cons] at hflat
+      cases hco : c0.own with
+      | nil =>
+        cases rest with
+        | nil => simp [hco] at hflat
+        | cons d r =>
+          rw [hcs] at hlink
+          have hend0 : ended c0.proto = true := hlink.1.1
+          have hp0 : c0.proto = [] := by unfold Conn.proto Conn.log; rw [hcar, hco]; rfl
+          rw [hp0] at hend0; cases hend0
+      | cons e0 tail =>
+        rw [hco] at hflat
+        simp only [List.cons_append, List.cons.injEq] at hflat
+        rcases hflat with ⟨rfl, hrest_eq⟩
+        cases tail with
+        | nil => rfl
+        | cons _ _ => simp at hrest_eq
+    have hrest_nil : rest = [] := by
+      cases rest with
+      | nil => rfl
+      | cons d r =>
+        rw [hcs] at hlink
+        have hend0 : ended c0.proto = true := hlink.1.1
+        have hp0 : c0.proto = [] := by
+          unfold Conn.proto Conn.log
+          rw [hcar, hown0]
+          rfl
+        rw [hp0] at hend0; cases hend0
+    subst hrest_nil
+    have hcur : current [c0] 1 = some (c0, c0.carried ++ [(evOpenPassiveTag addr t).ev]) := by
+      unfold current
+      rw [show c0.toConn.own = [(evOpenPassiveTag addr t).ev] from hown0]
+      rfl
+    unfold stateOf
+    rw [hcur, hcar]
+    dsimp only
+    have hp0 : proj (entries ([] ++ [(evOpenPassiveTag addr t).ev])) = [] := rfl
+    have hl0 : listens ([] ++ [(evOpenPassiveTag addr t).ev]) = true := rfl
+    rw [hp0, hl0]
+    exact List.mem_cons_self
+  have h1 : awPort12345Local ∈ (recordAt cs (log.take 2) 1).listening :=
+    hmem_listen 1 (some addr1) 10 rfl (hrecs 1 (by simp [log, names]))
+  have h2 : awPort12345Any ∈ (recordAt cs (log.take 2) 2).listening :=
+    hmem_listen 2 none 20 rfl (hrecs 2 (by simp [log, names]))
+  have hov := hlistUniq 2 1 2 awPort12345Local awPort12345Any (by decide) h1 h2
+  cases hov
+
+#print axioms v22_unique_listen_pos_return_to_listen
+#print axioms v22_unique_listen_pos_close_when_blocked
+#print axioms v22_unique_listen_neg_two_overlapping_listeners
 #print axioms r3c9_pos_two_connections_allowed
 #print axioms r3c9_neg_duplicate_four_tuple_not_allowed
 #print axioms r3c9_neg_openActive_collision_not_allowed

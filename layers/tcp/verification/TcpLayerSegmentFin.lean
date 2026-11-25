@@ -230,7 +230,7 @@ theorem plan_again_fin (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
 theorem plan_first_fin (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan_first iR iM eR eM c = ok pl) : FinOk c pl := by
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : FinOk c pl := by
   unfold output.Conn.plan_first at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
@@ -266,11 +266,19 @@ theorem plan_first_fin (c : conn.Conn B E) (pl : output.Plan)
       have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
       exact ⟨le_refl _, fun _ => by omega⟩
   simp only [uncurry_apply_pair] at h
+  simp only [lift, bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨t0, ht0, h⟩ := bind_ok_inv h
+  have ht0v := min64_val _ _ _ ht0
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   have htv := min64_val _ _ _ ht
-  exact plan_again_fin iR iM eR eM c start t pl hsab.1
-    (fun hpos => by have := hsab.2 (by omega); omega) finAt h
+  obtain ⟨p, hp, h⟩ := bind_ok_inv h
+  split at h
+  · cases ok_inj h
+  · obtain rfl := Option.some.inj (ok_inj h)
+    exact plan_again_fin iR iM eR eM c start t p hsab.1
+      (fun hpos => by have := hsab.2 (by omega); omega) finAt hp
 
 theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
@@ -294,10 +302,13 @@ theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨rem, hrem, h⟩ := bind_ok_inv h
     obtain ⟨rem', hrem', hremv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send.buffer.len) off)
     rw [hrem] at hrem'; obtain rfl := ok_inj hrem'
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨m1, hm1, h⟩ := bind_ok_inv h
     have hm1v := min64_val _ _ _ hm1
     obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨m2, hm2, h⟩ := bind_ok_inv h
+    have hm2v := min64_val _ _ _ hm2
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
     have htv := min64_val _ _ _ ht
     split at h
@@ -323,9 +334,7 @@ theorem plan_resend_fin (c : conn.Conn B E) (pl : output.Plan)
   simp only [uncurry_apply_pair] at h
   split at h
   · exact plan_lost_fin iR iM eR eM c pl finAt h
-  · obtain ⟨p, hp, h⟩ := bind_ok_inv h
-    obtain rfl := Option.some.inj (ok_inj h)
-    exact plan_first_fin iR iM eR eM c p finAt hp
+  · exact plan_first_fin iR iM eR eM c pl finAt h
 
 theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
     u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by
