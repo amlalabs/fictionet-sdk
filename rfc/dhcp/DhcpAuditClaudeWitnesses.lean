@@ -118,8 +118,13 @@ theorem params_must_any :
 
 private def probCfg : ServerConfig := { cfg with declineProbation := some 600 }
 
+/-- 192.0.2.10 offered to the client of `exDecline` (the address is the
+client's, `ServerDb.holds`). -/
+private def dbHeld : ServerDb :=
+  { db0 with offered := fun a => if a = 0xC000020A then some (cfg.key exDecline iface) else none }
+
 private def dbDeclined100 : ServerDb :=
-  { db0 with
+  { dbHeld with
     unavailable := fun a => a = 0xC000020A
     declinedAt := fun a => if a = 0xC000020A then some 100 else none }
 
@@ -128,13 +133,13 @@ declined address after `declineProbation` elapses (`d5_pos`) and rejects
 clearing it early (`699 < 100 + 600`) or when `declineProbation = none`. -/
 theorem unavailable_monotone :
     ServerRunOk self probCfg
-      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+      [ { now := 100, db := dbHeld, ev := .recv iface exDecline none, db' := dbDeclined100 },
         { now := 700, db := dbDeclined100, ev := .tick, db' := db0 } ] ∧
     ¬ ServerRunOk self probCfg
-      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+      [ { now := 100, db := dbHeld, ev := .recv iface exDecline none, db' := dbDeclined100 },
         { now := 699, db := dbDeclined100, ev := .tick, db' := db0 } ] ∧
     ¬ ServerRunOk self cfg
-      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+      [ { now := 100, db := dbHeld, ev := .recv iface exDecline none, db' := dbDeclined100 },
         { now := 10000, db := dbDeclined100, ev := .tick, db' := db0 } ] := by
   refine ⟨?_, ?_, ?_⟩
   · refine ⟨?_, ?_, ?_⟩
@@ -151,14 +156,15 @@ theorem unavailable_monotone :
             show exDecline.msgType = some .decline by decide +kernel]
         refine ⟨rfl, ?_⟩
         rw [show exDecline.serverId = some 0xC0000201 by decide +kernel]
-        refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
         have hrip : exDecline.requestedIp = some 0xC000020A := by decide +kernel
-        refine ⟨fun a => ?_, fun a => ?_, by simp [db0, dbDeclined100], fun _ _ => rfl⟩
-        · simp [dbDeclined100, db0, hrip, eq_comm]
-        · simp [dbDeclined100, db0, hrip, eq_comm]
-      · refine ⟨fun k b hb => by simp [ServerDb.active, dbDeclined100, db0] at hb,
+        refine ⟨fun _ => ⟨fun _ => ?_, fun hn =>
+          absurd ⟨0xC000020A, hrip, Or.inr (by simp [dbHeld, probCfg]; rfl)⟩ hn⟩, fun h => absurd rfl h⟩
+        refine ⟨fun a => ?_, fun a => ?_, by simp [db0, dbHeld, dbDeclined100], fun _ _ => rfl⟩
+        · simp [dbDeclined100, dbHeld, db0, hrip, eq_comm]
+        · simp [dbDeclined100, dbHeld, db0, hrip, eq_comm]
+      · refine ⟨fun k b hb => by simp [ServerDb.active, dbDeclined100, dbHeld, db0] at hb,
           fun _ _ => Or.inl rfl, fun _ h => False.elim h, ?_, fun _ h => False.elim h,
-          fun _ _ => rfl, fun _ => Or.inl rfl⟩
+          fun _ _ => rfl, fun _ => Or.inr rfl⟩
         intro a ha _
         simp only [dbDeclined100] at ha
         subst ha

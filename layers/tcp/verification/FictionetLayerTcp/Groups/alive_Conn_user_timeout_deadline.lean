@@ -52,7 +52,7 @@ def alive.Conn.user_timeout_deadline
       | conn.State.CloseWait => ok false
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
-      | conn.State.TimeWait => ok false
+      | conn.State.TimeWait => ok true
     if b
     then ok seq.FAR
     else

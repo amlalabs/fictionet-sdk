@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -150,9 +151,9 @@ def Ip.expire_loop
     Std.Usize × Std.Usize × (Std.U32 × Std.U32) × Std.Usize × Std.Usize ×
     Std.U64 × Std.U64 × Std.U64 × Clause0_Routes4 × Clause0_Routes6 ×
     Std.U64 × Std.U32 × Std.U32 × Std.U8 × Bool × Std.U32 × Std.Usize ×
-    Std.Usize × (Array Std.U32 8#usize) × (Array Std.U128 8#usize) ×
-    Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
-    × Std.U64)
+    Std.Usize × (Array Std.U32 8#usize) × (Array Std.U128 8#usize) × (Array
+    Pmtu6 61#usize) × Clause0_Reassembly × Clause0_Slots × Std.Usize ×
+    Std.Usize × Std.Usize × Std.U64)
   := do
   if («at» < self.reasm.count) && (self.host.icmp.len < self.host.icmp.count)
   then
@@ -196,8 +197,9 @@ def Ip.expire_loop
       self.host.redirect4_src, self.host.redirect4_dst,
       self.host.redirect4_tos, self.host.redirect4_set, self.host.redirect4_gw,
       self.host.groups4_len, self.host.groups6_len, self.host.groups4,
-      self.host.groups6, self.reasm.memory, self.reasm.slots, self.reasm.count,
-      self.reasm.data_max, self.reasm.holding, self.reasm.earliest)
+      self.host.groups6, self.host.pmtu6, self.reasm.memory, self.reasm.slots,
+      self.reasm.count, self.reasm.data_max, self.reasm.holding,
+      self.reasm.earliest)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::expire]:
@@ -218,8 +220,8 @@ def Ip.expire
     Clause0_MessageBytes)
   := do
   let (c, t, i, t1, i1, p, t2, i2, l, l1, t3, t4, i3, i4, i5, i6, p1, i7, i8,
-    i9, i10, i11, t5, t6, i12, i13, i14, i15, b, i16, i17, i18, a, a1, t7, t8,
-    i19, i20, i21, i22) ←
+    i9, i10, i11, t5, t6, i12, i13, i14, i15, b, i16, i17, i18, a, a1, a2, t7,
+    t8, i19, i20, i21, i22) ←
     Ip.expire_loop memoryMemoryInst self now 0#usize
   ok
     {
@@ -261,7 +263,8 @@ def Ip.expire
           groups4_len := i17,
           groups6_len := i18,
           groups4 := a,
-          groups6 := a1
+          groups6 := a1,
+          pmtu6 := a2
         },
       reasm :=
         {

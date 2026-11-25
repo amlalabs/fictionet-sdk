@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.responder_RecordRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_store_SOA
 public import FictionetEngineDns.Groups.responder_Refusal
+public import FictionetEngineDns.Groups.responder_store_Server_append
 public import FictionetEngineDns.Groups.responder_store_Server_encodable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

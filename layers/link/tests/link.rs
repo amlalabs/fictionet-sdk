@@ -122,6 +122,33 @@ fn frames_to_us_go_up_and_others_do_not() {
 }
 
 #[test]
+fn a_multicast_ipv4_frame_this_link_sent_does_not_go_up() {
+    let mut l = link();
+    let group = [0x01, 0x00, 0x5e, 0, 0, 1];
+    let own = padded(group, OURS, 0x0800, &[0x45; 30]);
+    assert!(
+        matches!(l.arrive(1, Wire { bytes: &own }), Arrival::Done),
+        "RFC 1112 7.3: never deliver up a multicast packet this module sent"
+    );
+    let peer = padded(group, PEER, 0x0800, &[0x45; 30]);
+    assert!(
+        matches!(
+            l.arrive(1, Wire { bytes: &peer }),
+            Arrival::Up(ToIp::Packet(IpInput::Ipv4 {
+                link: LinkCast::Multicast,
+                ..
+            }))
+        ),
+        "a peer's multicast goes up"
+    );
+    let broadcast = padded(BROADCAST, OURS, 0x0800, &[0x45; 30]);
+    assert!(
+        matches!(l.arrive(1, Wire { bytes: &broadcast }), Arrival::Up(_)),
+        "a broadcast is not a multicast packet"
+    );
+}
+
+#[test]
 fn an_arp_request_for_us_is_answered_and_its_sender_learned() {
     let mut l = link();
     let req = padded(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));

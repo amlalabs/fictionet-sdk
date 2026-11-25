@@ -860,7 +860,7 @@ non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
 * `none`: `Dispatch ... (.closed reply)` for every `ClosedOk` reply. -/
 theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
-    (arr : TcpProtoSpec.Arrival) (count : Usize)
+    (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.discardsSyn arr = false) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
@@ -890,9 +890,9 @@ theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     refine ⟨hidx, r, hr, ?_⟩
     rcases hcases with ⟨h1, h2, he⟩ | ⟨h1, htk, hno⟩
     · left
-      refine ⟨h1, h2, rfl, (mem_tcbs_iff rs (endsPair ends)).mpr ⟨idx.val, hidx, r, hr, h1, h2, he⟩⟩
+      refine ⟨h1, h2, hkept, rfl, (mem_tcbs_iff rs (endsPair ends)).mpr ⟨idx.val, hidx, r, hr, h1, h2, he⟩⟩
     · right
-      refine ⟨h1, ?_, (mem_listening_iff rs (rowAwaits r)).mpr ⟨idx.val, hidx, r, hr, h1, rfl⟩, htk⟩
+      refine ⟨h1, hkept, ?_, (mem_listening_iff rs (rowAwaits r)).mpr ⟨idx.val, hidx, r, hr, h1, rfl⟩, htk⟩
       intro hmem
       obtain ⟨j, hj, r', hr', hc1, hc2, he'⟩ := (mem_tcbs_iff rs (endsPair ends)).mp hmem
       exact hno j hj r' hr' ⟨hc1, hc2, he'⟩

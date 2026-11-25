@@ -6,7 +6,9 @@
 //! `self.lookups.slot(at)`.
 
 use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken};
-use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup};
+use crate::{
+    Address, Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup,
+};
 
 impl<
     const L: usize,
@@ -189,11 +191,12 @@ impl<
             return None;
         }
         let remote = self.lookups.rows[slot].request.servers[server];
+        let wanted = self.lookups.rows[slot].request.sources[server];
         let mut source = 0;
         while source < self.config.source_count {
             if source < P {
                 let from = self.config.sources[source];
-                if from.wide == remote.wide {
+                if fits(&from, &remote, &wanted) {
                     let route = Route::Udp {
                         local: Endpoint {
                             addr: from.addr,
@@ -376,7 +379,9 @@ impl<
             self.touch(route);
             self.draw = None;
             let question = self.question(slot as u16);
+            let handle = self.lookups.rows[slot].request.handle;
             self.enqueue(Queued::Query {
+                handle,
                 route,
                 id,
                 question,
@@ -444,7 +449,35 @@ impl<
     }
 }
 
+/// Whether source `from` may send to `remote`: of its family, and the
+/// address `wanted` when one is named.
+fn fits(from: &Endpoint, remote: &Endpoint, wanted: &Address) -> bool {
+    if from.wide != remote.wide {
+        return false;
+    }
+    if wanted.unspecified() {
+        return true;
+    }
+    wanted.is_of(from)
+}
+
 impl<const P: usize, const X: usize> Config<P, X> {
+    /// The first source that may send to `remote` (`fits`), or the
+    /// source count when there is none.
+    fn source_to(&self, remote: &Endpoint, wanted: &Address) -> usize {
+        let mut found = self.source_count;
+        let mut source = 0;
+        while source < self.source_count {
+            if (source < P) & (found == self.source_count) {
+                if fits(&self.sources[source], remote, wanted) {
+                    found = source;
+                }
+            }
+            source += 1;
+        }
+        found
+    }
+
     /// The first source address of `remote`'s family (`SameFamily`), or
     /// the source count when there is none.
     fn source_for(&self, remote: &Endpoint) -> usize {
@@ -503,7 +536,8 @@ fn open_choice<const S: usize, const A: usize, const C: usize, const P: usize, c
                 if table::any(opening, opening_count, &OpeningTo(remote)) {
                     return OpenChoice::Wait;
                 }
-                let source = config.source_for(&remote);
+                let wanted = pending.request.sources[server];
+                let source = config.source_to(&remote, &wanted);
                 if source < P {
                     if source < config.source_count {
                         let local = config.sources[source];
