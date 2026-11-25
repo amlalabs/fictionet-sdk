@@ -2161,6 +2161,10 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
     hcnt1, by simpa using hrow_upd1 at_, fun j hj => by simpa [hj] using hrow_upd1 j⟩
   unfold Tcp.tick_row_for_take
   rw [hrm, bind_ok]
+  simp only [htw, bind_ok, uncurry_apply_pair]
+  have hrow_tw : ({ row with now := now1 } : conn.Conn Bf Rn) =
+      { row with state := conn.State.TimeWait, now := now1 } := by
+    rw [← htw]
   have hi_res : (if now1 > row.now then ok now1 else ok row.now) = ok now1 := by
     by_cases hgt : now1 > row.now
     · simp [hgt]
@@ -2169,30 +2173,33 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
   simp only [uncurry_apply_pair, hi_res, bind_ok]
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [htp1.reports]
   have hadv_eq : row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by rw [htp1.retrans]
+  rw [hrow_tw] at hrun1
+  have heta : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+    rw [← htp1.state]
   rw [seq_reached_eq, bind_ok] at hrun1 ⊢
   by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte] at hrun1 ⊢
-    rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok]
+    rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok, htw]
     cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
-    · simp [hpend, hadv]
+    · simp [heta, hpend, hadv]
     · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
-      simp [hpend, hadv, hs_adv]
+      simp [heta, hpend, hadv, hs_adv]
     · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
-      simp [hpend, hadv, hs_owed]
+      simp [heta, hpend, hadv, hs_owed]
     · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
       have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
-      simp [hpend, hadv, hs_owed, hs_adv]
+      simp [heta, hpend, hadv, hs_owed, hs_adv]
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at hrun1 ⊢
-    rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok]
+    rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok, htw]
     cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
-    · simp [hpend, hadv]
+    · simp [heta, hpend, hadv]
     · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
-      simp [hpend, hadv, hs_adv]
+      simp [heta, hpend, hadv, hs_adv]
     · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
-      simp [hpend, hadv, hs_owed]
+      simp [heta, hpend, hadv, hs_owed]
     · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
       have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
-      simp [hpend, hadv, hs_owed, hs_adv]
+      simp [heta, hpend, hadv, hs_owed, hs_adv]
 
 #print axioms TcpLayerTopCloseArriveCommon.decode_ok_spec_facts
 #print axioms TcpLayerTopCloseArriveCommon.below_transport_exact

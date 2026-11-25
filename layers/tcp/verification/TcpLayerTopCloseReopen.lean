@@ -638,7 +638,10 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
             obtain ⟨b0, hb0_at, hbf_b0⟩ := hs k rfl
             rw [hbf_b0] at hbf_eq; cases hbf_eq
             have hb_reop : b.start = .reopened := by
-              have hns : nextStart b.toConn before = .resumed r0 := hnext_st.symm.trans hst
+              have hns : nextStart b.toConn before = .resumed r0 := by
+                rcases hnext_st with h | ⟨_, h⟩
+                · exact h.symm.trans hst
+                · rw [hst] at h; cases h
               unfold nextStart at hns
               cases hgl : b.proto.getLast? with
               | none => rw [hgl] at hns; cases hns
