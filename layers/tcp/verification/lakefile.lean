@@ -465,6 +465,10 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentRecv
 -- SYN-SENT: the RFC 9293 3.10.7.3 branch a row with its SYN sent takes.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentClassify
+-- SYN-SENT: the step for a segment the row drops.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentDropStep
+-- SYN-SENT: the step for a reset with an acceptable ACK.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
 @[default_target] lean_lib TcpLayerTopDataGeneralDefs
 -- Phase 2 Data: arrive_open_general_with branch spec (general path).
