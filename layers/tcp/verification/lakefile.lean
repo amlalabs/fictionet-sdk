@@ -552,6 +552,7 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyRfc
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassify
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
 

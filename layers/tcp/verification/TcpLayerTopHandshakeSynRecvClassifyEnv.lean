@@ -177,27 +177,26 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         ok (.Reset (.Reset sg.ack), c))
       (hrow : c' = { c with owes := c.ack_owed || c.owes })
   /-- An acceptable <ACK> past SND.UNA: the row goes to ESTABLISHED (or
-  FIN-WAIT-1) and the segment is processed; `.process` meets `ActionOk`
-  whatever the processing decides. -/
+  FIN-WAIT-1, `synAckedRow`) and `arrive_ack_with` runs on that row;
+  `.process` meets `ActionOk` whatever the processing decides. A `Step` other
+  than `Go` ends the run there, `Go` goes on to the text and FIN. -/
   | process
       (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
       (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.ack = true)
       (hact : ∀ ceHon q samp,
         ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
-      (hnone : reply = .None)
-      (hstep : ∃ (ack w mw wl1 : U64) (c2 : conn.Conn B E),
+      (hstep : ∃ (ack w mw wl1 : U64) (step : arrive.Step) (c2 : conn.Conn B E),
         seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
+        c.send.una.val - c.send.max_window.val ≤ ack.val ∧
         w.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
         mw.val = max c.send.max_window.val w.val ∧
         seq.lift_seq c.recv.next sg.seq = ok wl1 ∧
-        arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
-          arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack) sg sack sack_len ∧
-        arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2) ∧
-        ((synAckedRow c w mw wl1 ack).state = .Established ∨
-          (synAckedRow c w mw wl1 ack).state = .FinWait1) ∧
-        (c2.state = (synAckedRow c w mw wl1 ack).state ∨
-          ((synAckedRow c w mw wl1 ack).state = .FinWait1 ∧ c2.state = .FinWait2)))
+        arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack) sg sack sack_len =
+          ok (step, c2) ∧
+        (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
+          c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
+        (step = .Go → reply = .None))
 
 /-! ## The decision of a segment that is not processed meets `RecvOk` -/
 
