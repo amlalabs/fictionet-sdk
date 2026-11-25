@@ -14,6 +14,15 @@ const PEER_PORT: u16 = 8080;
 const LOCAL_PORT: u16 = 50000;
 const PEER_ISN: u32 = 1_000_000;
 
+/// Whether a diagnostic is a failed assertion or a step the adapter cannot run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// The stack did something other than the script asserts.
+    Failed,
+    /// The script needs an operation the stack interface cannot exercise.
+    Unsupported,
+}
+
 /// A source-located unsupported statement or failed assertion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -21,6 +30,8 @@ pub struct Diagnostic {
     pub line: usize,
     /// Exact unsupported operation or failed assertion.
     pub message: String,
+    /// Failed assertion or unsupported step.
+    pub kind: Kind,
 }
 
 impl std::fmt::Display for Diagnostic {
@@ -35,6 +46,15 @@ fn problem(line: usize, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         line,
         message: message.into(),
+        kind: Kind::Failed,
+    }
+}
+
+fn unsupported(line: usize, message: impl Into<String>) -> Diagnostic {
+    Diagnostic {
+        line,
+        message: message.into(),
+        kind: Kind::Unsupported,
     }
 }
 
@@ -48,16 +68,43 @@ struct Packet {
     options: Option<Vec<u8>>,
 }
 
+/// The result a script expects from a read call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReadResult {
+    /// This many octets; zero is end of stream.
+    Octets(usize),
+    /// `-1 EAGAIN`: nothing to read on a nonblocking descriptor.
+    WouldBlock,
+}
+
 #[derive(Debug, Clone)]
 enum Action {
-    Socket { nonblocking: bool },
+    Socket {
+        nonblocking: bool,
+    },
     ReuseAddress,
-    GetFlags { nonblocking: bool },
-    Nonblocking,
+    GetFlags {
+        nonblocking: bool,
+    },
+    Nonblocking(i32),
+    SocketError,
+    Bind,
+    Listen {
+        backlog: u32,
+    },
+    Accept,
     Connect,
     BlockingConnect(i64),
-    Write,
-    Close,
+    Write {
+        fd: i32,
+        length: usize,
+    },
+    Read {
+        fd: i32,
+        length: usize,
+        result: ReadResult,
+    },
+    Close(i32),
     Incoming(Packet),
     Outgoing(Packet),
 }
@@ -238,23 +285,107 @@ fn action(text: &str, line: usize) -> Result<Action, Diagnostic> {
         return Ok(Action::Outgoing(packet(p, line)?));
     }
     match text {
-        "socket(..., SOCK_STREAM, IPPROTO_TCP) = 3" => Ok(Action::Socket { nonblocking: false }),
+        "socket(..., SOCK_STREAM, IPPROTO_TCP) = 3" => {
+            return Ok(Action::Socket { nonblocking: false });
+        }
         "socket(..., SOCK_STREAM|SOCK_NONBLOCK, IPPROTO_TCP) = 3" => {
-            Ok(Action::Socket { nonblocking: true })
+            return Ok(Action::Socket { nonblocking: true });
         }
-        "setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0" => Ok(Action::ReuseAddress),
-        "fcntl(3, F_GETFL) = 0x2 (flags O_RDWR)" => Ok(Action::GetFlags { nonblocking: false }),
+        "setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0" => return Ok(Action::ReuseAddress),
+        "fcntl(3, F_GETFL) = 0x2 (flags O_RDWR)" => {
+            return Ok(Action::GetFlags { nonblocking: false });
+        }
         "fcntl(3, F_GETFL) = 0x802 (flags O_RDWR|O_NONBLOCK)" => {
-            Ok(Action::GetFlags { nonblocking: true })
+            return Ok(Action::GetFlags { nonblocking: true });
         }
-        "fcntl(3, F_SETFL, O_RDWR|O_NONBLOCK) = 0" => Ok(Action::Nonblocking),
-        "connect(3, ..., ...) = -1 EINPROGRESS (Operation now in progress)" => Ok(Action::Connect),
-        "write(3, ..., 1000) = 1000" => Ok(Action::Write),
-        "close(3) = 0" => Ok(Action::Close),
-        _ => Err(problem(
-            line,
-            format!("unsupported syscall or statement: {text}"),
-        )),
+        "getsockopt(3, SOL_SOCKET, SO_ERROR, [0], [4]) = 0" => return Ok(Action::SocketError),
+        "connect(3, ..., ...) = -1 EINPROGRESS (Operation now in progress)" => {
+            return Ok(Action::Connect);
+        }
+        "bind(3, ..., ...) = 0" => return Ok(Action::Bind),
+        _ => {}
+    }
+    syscall(text, line)
+}
+
+/// Splits `name(arguments) = result` at top-level commas.
+fn call_parts(text: &str) -> Option<(&str, Vec<&str>, &str)> {
+    let open = text.find('(')?;
+    let mut depth = 0_i32;
+    let mut close = None;
+    for (index, byte) in text.bytes().enumerate().skip(open) {
+        match byte {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(index);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    let inner = &text[open + 1..close];
+    let mut arguments = Vec::new();
+    let (mut depth, mut start) = (0_i32, 0);
+    for (index, byte) in inner.bytes().enumerate() {
+        match byte {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 => {
+                arguments.push(inner[start..index].trim());
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    arguments.push(inner[start..].trim());
+    let result = text[close + 1..].trim().strip_prefix('=')?.trim();
+    Some((&text[..open], arguments, result))
+}
+
+fn descriptor(text: &str, line: usize) -> Result<i32, Diagnostic> {
+    match integer::<i32>(text, line)? {
+        fd @ (3 | 4) => Ok(fd),
+        fd => Err(problem(line, format!("unsupported descriptor {fd}"))),
+    }
+}
+
+fn syscall(text: &str, line: usize) -> Result<Action, Diagnostic> {
+    let unknown = || problem(line, format!("unsupported syscall or statement: {text}"));
+    let (name, arguments, result) = call_parts(text).ok_or_else(unknown)?;
+    match (name, arguments.as_slice(), result) {
+        ("listen", ["3", backlog], "0") => Ok(Action::Listen {
+            backlog: integer(backlog, line)?,
+        }),
+        ("accept", ["3", "...", "..."], "4") => Ok(Action::Accept),
+        ("fcntl", [fd, "F_SETFL", "O_RDWR|O_NONBLOCK"], "0") => {
+            Ok(Action::Nonblocking(descriptor(fd, line)?))
+        }
+        ("write", [fd, "...", length], written) | ("send", [fd, "...", length, "0"], written)
+            if written == *length =>
+        {
+            Ok(Action::Write {
+                fd: descriptor(fd, line)?,
+                length: integer(length, line)?,
+            })
+        }
+        ("read", [fd, "...", length], read) | ("recv", [fd, "...", length, "0"], read) => {
+            let result = if read.starts_with("-1 EAGAIN") {
+                ReadResult::WouldBlock
+            } else {
+                ReadResult::Octets(integer(read, line).map_err(|_| unknown())?)
+            };
+            Ok(Action::Read {
+                fd: descriptor(fd, line)?,
+                length: integer(length, line)?,
+                result,
+            })
+        }
+        ("close", [fd], "0") => Ok(Action::Close(descriptor(fd, line)?)),
+        _ => Err(unknown()),
     }
 }
 
@@ -380,7 +511,7 @@ fn audited_close_events(events: &[Event]) -> Result<(), Diagnostic> {
                 ..
             },
             Event {
-                action: Action::Nonblocking,
+                action: Action::Nonblocking(3),
                 ..
             },
             Event {
@@ -392,7 +523,7 @@ fn audited_close_events(events: &[Event]) -> Result<(), Diagnostic> {
                 ..
             },
             Event {
-                action: Action::Close,
+                action: Action::Close(3),
                 ..
             },
             Event {
@@ -463,8 +594,14 @@ pub fn audited_local_close(source: &str) -> Result<Script, Diagnostic> {
         || events[1..].iter().any(|event| event.time_us != 10_000)
         || !matches!(events[0].action, Action::Socket { nonblocking: false })
         || !matches!(events[1].action, Action::BlockingConnect(11_000))
-        || !matches!(events[5].action, Action::Write)
-        || !matches!(events[8].action, Action::Close)
+        || !matches!(
+            events[5].action,
+            Action::Write {
+                fd: 3,
+                length: 1000
+            }
+        )
+        || !matches!(events[8].action, Action::Close(3))
     {
         return Err(problem(1, "not the audited local-close exchange"));
     }
@@ -521,11 +658,33 @@ const fn read_timestamp(options: &[u8], offset: usize) -> u32 {
     ])
 }
 
+/// An open descriptor: the stack socket behind it and its blocking mode.
+#[derive(Debug, Clone, Copy)]
+struct Descriptor {
+    socket: usize,
+    nonblocking: bool,
+}
+
+/// What binding the one local port has been exercised by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Binding {
+    Unbound,
+    /// `bind` returned 0 on this line; the stack has not used the port yet.
+    Pending(usize),
+    /// A stack LISTEN or OPEN took the bound port.
+    Used,
+}
+
 struct Runner<'a> {
     subject: &'a mut dyn Stack,
-    socket: Option<usize>,
+    /// Descriptors 3 and 4.
+    fds: [Option<Descriptor>; 2],
     created: bool,
-    nonblocking: bool,
+    accepted: bool,
+    binding: Binding,
+    listening: bool,
+    /// Why the stack gave no listener for descriptor 3 after `accept`.
+    listener_refused: Option<String>,
     local_isn: Option<u32>,
     timestamp_origin: Option<(u32, u32)>,
     output: VecDeque<(i64, Vec<u8>, Tcp)>,
@@ -577,7 +736,7 @@ impl Runner<'_> {
             }
         }
         if let Some(deadline) = self.connect_deadline {
-            let socket = self.socket(line)?;
+            let socket = self.socket(3, line)?;
             if self.subject.tcp_state(socket) == crate::stack::TcpState::Established {
                 if now_us > deadline {
                     return Err(problem(
@@ -732,60 +891,224 @@ impl Runner<'_> {
                 "socket syscall precedes blocking connect completion",
             ));
         }
+        let line = event.line;
         match &event.action {
             Action::Socket { nonblocking } => {
                 if self.created {
-                    return Err(problem(event.line, "multiple sockets are unsupported"));
+                    return Err(unsupported(line, "multiple sockets are unsupported"));
                 }
                 self.created = true;
-                self.nonblocking = *nonblocking;
-                self.socket = Some(self.subject.tcp_socket(&self.options));
+                self.fds[0] = Some(Descriptor {
+                    socket: self.subject.tcp_socket(&self.options),
+                    nonblocking: *nonblocking,
+                });
             }
             Action::ReuseAddress => {
-                // The one client socket has an exclusive local endpoint.
-                self.socket(event.line)?;
+                // The one socket has an exclusive local endpoint.
+                self.socket(3, line)?;
             }
             Action::GetFlags { nonblocking } => {
-                self.socket(event.line)?;
-                if self.nonblocking != *nonblocking {
-                    return Err(problem(event.line, "F_GETFL flags differ from the socket"));
+                if self.descriptor(3, line)?.nonblocking != *nonblocking {
+                    return Err(problem(line, "F_GETFL flags differ from the socket"));
                 }
             }
-            Action::Nonblocking => {
-                self.socket(event.line)?;
-                self.nonblocking = true;
+            Action::Nonblocking(fd) => {
+                self.descriptor(*fd, line)?;
+                if let Some(open) = &mut self.fds[slot(*fd)] {
+                    open.nonblocking = true;
+                }
             }
+            Action::SocketError => self.socket_error(line)?,
+            Action::Bind => {
+                self.socket(3, line)?;
+                if self.binding != Binding::Unbound || self.listening {
+                    return Err(unsupported(line, "rebinding a socket is unsupported"));
+                }
+                // The stack interface binds at LISTEN or OPEN; the result is
+                // checked when one of them takes the port.
+                self.binding = Binding::Pending(line);
+            }
+            Action::Listen { backlog } => self.listen(*backlog, line)?,
+            Action::Accept => self.accept(line)?,
             Action::Connect | Action::BlockingConnect(_) => self.connect(event)?,
-            Action::Write => {
-                let socket = self.socket(event.line)?;
-                if self.subject.tcp_send(socket, &[0; 1000]) != 1000 {
+            Action::Write { fd, length } => {
+                let socket = self.socket(*fd, line)?;
+                let taken = self.subject.tcp_send(socket, &vec![0; *length]);
+                if taken != *length {
                     return Err(problem(
-                        event.line,
-                        "write did not accept the asserted 1000 octets",
+                        line,
+                        format!("write took {taken} of the asserted {length} octets"),
                     ));
                 }
             }
-            Action::Close => {
-                let socket = self.socket(event.line)?;
+            Action::Read { fd, length, result } => self.read(*fd, *length, *result, line)?,
+            Action::Close(fd) => {
+                let socket = self.socket(*fd, line)?;
                 self.subject.tcp_close(socket);
-                self.socket = None;
+                self.fds[slot(*fd)] = None;
             }
-            Action::Incoming(packet) => self.incoming(packet, event.line)?,
-            Action::Outgoing(packet) => return self.outgoing(packet, event.line),
+            Action::Incoming(packet) => self.incoming(packet, line)?,
+            Action::Outgoing(packet) => return self.outgoing(packet, line),
         }
-        self.poll(self.now_us, event.line)?;
-        self.poll(self.now_us, event.line)
+        self.poll(self.now_us, line)?;
+        self.poll(self.now_us, line)
+    }
+
+    fn take_binding(&mut self) {
+        if let Binding::Pending(_) = self.binding {
+            self.binding = Binding::Used;
+        }
+    }
+
+    fn listen(&mut self, backlog: u32, line: usize) -> Result<(), Diagnostic> {
+        let socket = self.socket(3, line)?;
+        let Binding::Pending(bind_line) = self.binding else {
+            return Err(unsupported(line, "listen without an explicit bind"));
+        };
+        if self.listening {
+            return Err(unsupported(line, "repeated listen is unsupported"));
+        }
+        if backlog == 0 {
+            return Err(unsupported(line, "a zero backlog has no stack equivalent"));
+        }
+        self.subject.tcp_listen(socket, LOCAL_PORT).map_err(|e| {
+            problem(
+                line,
+                format!("bind on line {bind_line} asserted 0, but LISTEN was refused: {e}"),
+            )
+        })?;
+        self.take_binding();
+        self.listening = true;
+        let state = self.subject.tcp_state(socket);
+        if state != crate::stack::TcpState::Listen {
+            return Err(problem(
+                line,
+                format!("listen left the socket in {state:?}"),
+            ));
+        }
+        Ok(())
+    }
+
+    fn accept(&mut self, line: usize) -> Result<(), Diagnostic> {
+        use crate::stack::TcpState;
+        let listener = self.descriptor(3, line)?;
+        if !self.listening {
+            return Err(problem(line, "accept on a socket that is not listening"));
+        }
+        if self.accepted {
+            return Err(unsupported(
+                line,
+                "a second accepted connection is unsupported",
+            ));
+        }
+        let state = self.subject.tcp_state(listener.socket);
+        if matches!(
+            state,
+            TcpState::Listen | TcpState::SynReceived | TcpState::Closed
+        ) {
+            return Err(problem(
+                line,
+                format!("accept found no completed connection: listener is {state:?}"),
+            ));
+        }
+        // The stack's listening socket becomes the connection. Descriptor 3
+        // keeps listening, as the script's listener does, on a new stack socket.
+        self.accepted = true;
+        self.fds[1] = Some(Descriptor {
+            socket: listener.socket,
+            nonblocking: false,
+        });
+        let fresh = self.subject.tcp_socket(&self.options);
+        match self.subject.tcp_listen(fresh, LOCAL_PORT) {
+            Ok(()) => {
+                self.fds[0] = Some(Descriptor {
+                    socket: fresh,
+                    nonblocking: listener.nonblocking,
+                });
+            }
+            Err(e) => {
+                self.fds[0] = None;
+                self.listener_refused = Some(e);
+            }
+        }
+        Ok(())
+    }
+
+    fn read(
+        &mut self,
+        fd: i32,
+        length: usize,
+        expected: ReadResult,
+        line: usize,
+    ) -> Result<(), Diagnostic> {
+        use crate::stack::Received;
+        let open = self.descriptor(fd, line)?;
+        let mut buffer = vec![0xa5; length];
+        let mut total = 0;
+        let mut finished = false;
+        while total < length {
+            match self.subject.tcp_recv(open.socket, &mut buffer[total..]) {
+                Received::Data(0) | Received::Nothing => break,
+                Received::Data(n) => total += n,
+                Received::Finished => {
+                    finished = true;
+                    break;
+                }
+                Received::Invalid => {
+                    return Err(problem(line, "the stack refused RECEIVE in this state"));
+                }
+            }
+        }
+        if buffer[..total].iter().any(|byte| *byte != 0) {
+            return Err(problem(
+                line,
+                "read octets differ from the injected payload",
+            ));
+        }
+        match expected {
+            ReadResult::Octets(count) if count == total && (count > 0 || finished) => Ok(()),
+            ReadResult::WouldBlock if total == 0 && !finished && open.nonblocking => Ok(()),
+            ReadResult::Octets(_) if total == 0 && !finished && !open.nonblocking => Err(problem(
+                line,
+                "blocking read found no data and no FIN: it would block",
+            )),
+            _ => Err(problem(
+                line,
+                format!(
+                    "read returned {total} octets{}, script expects {expected:?}",
+                    if finished { " then end of stream" } else { "" }
+                ),
+            )),
+        }
+    }
+
+    fn socket_error(&mut self, line: usize) -> Result<(), Diagnostic> {
+        // The stack interface has no error query; a pending error shows as a
+        // connection the stack closed.
+        let socket = self.socket(3, line)?;
+        let state = self.subject.tcp_state(socket);
+        if state == crate::stack::TcpState::Closed {
+            return Err(problem(
+                line,
+                "SO_ERROR asserted 0, but the stack closed the connection",
+            ));
+        }
+        Ok(())
     }
 
     fn connect(&mut self, event: &Event) -> Result<(), Diagnostic> {
-        if matches!(event.action, Action::Connect) && !self.nonblocking {
+        let open = self.descriptor(3, event.line)?;
+        if self.listening {
+            return Err(problem(event.line, "connect on a listening socket"));
+        }
+        if matches!(event.action, Action::Connect) && !open.nonblocking {
             return Err(problem(
                 event.line,
                 "EINPROGRESS requires an explicitly nonblocking socket",
             ));
         }
         if let Action::BlockingConnect(deadline) = event.action {
-            if self.nonblocking {
+            if open.nonblocking {
                 return Err(problem(
                     event.line,
                     "blocking connect on nonblocking socket",
@@ -793,24 +1116,46 @@ impl Runner<'_> {
             }
             self.connect_deadline = Some(deadline);
         }
-        let socket = self.socket(event.line)?;
         self.subject
             .tcp_connect(
-                socket,
+                open.socket,
                 SocketAddr::new(IpAddr::V4(Ipv4Addr::from(PEER_IP)), PEER_PORT),
                 LOCAL_PORT,
             )
-            .map_err(|e| problem(event.line, format!("connect refused: {e}")))?;
-        if self.subject.tcp_state(socket) != crate::stack::TcpState::SynSent {
+            .map_err(|e| match self.binding {
+                Binding::Pending(bind_line) => problem(
+                    event.line,
+                    format!("bind on line {bind_line} asserted 0, but OPEN was refused: {e}"),
+                ),
+                _ => problem(event.line, format!("connect refused: {e}")),
+            })?;
+        self.take_binding();
+        if self.subject.tcp_state(open.socket) != crate::stack::TcpState::SynSent {
             return Err(problem(event.line, "connect did not enter SYN-SENT"));
         }
         Ok(())
     }
 
-    fn socket(&self, line: usize) -> Result<usize, Diagnostic> {
-        self.socket
-            .ok_or_else(|| problem(line, "socket fd is not open"))
+    fn descriptor(&self, fd: i32, line: usize) -> Result<Descriptor, Diagnostic> {
+        if let Some(open) = self.fds[slot(fd)] {
+            return Ok(open);
+        }
+        match (&self.listener_refused, fd) {
+            (Some(reason), 3) => Err(unsupported(
+                line,
+                format!("the stack refused a second listener on the port after accept: {reason}"),
+            )),
+            _ => Err(problem(line, format!("socket fd {fd} is not open"))),
+        }
     }
+
+    fn socket(&self, fd: i32, line: usize) -> Result<usize, Diagnostic> {
+        Ok(self.descriptor(fd, line)?.socket)
+    }
+}
+
+const fn slot(fd: i32) -> usize {
+    if fd == 4 { 1 } else { 0 }
 }
 
 /// Run every parsed assertion on an existing stack, with exact simulated times.
@@ -820,9 +1165,12 @@ impl Runner<'_> {
 pub fn run(script: &Script, subject: &mut dyn Stack) -> Result<(), Diagnostic> {
     let mut runner = Runner {
         subject,
-        socket: None,
+        fds: [None; 2],
         created: false,
-        nonblocking: false,
+        accepted: false,
+        binding: Binding::Unbound,
+        listening: false,
+        listener_refused: None,
         local_isn: None,
         timestamp_origin: None,
         output: VecDeque::new(),
@@ -837,6 +1185,12 @@ pub fn run(script: &Script, subject: &mut dyn Stack) -> Result<(), Diagnostic> {
         return Err(problem(
             script.events.last().map_or(1, |e| e.line),
             "script ended before blocking connect completed",
+        ));
+    }
+    if let Binding::Pending(line) = runner.binding {
+        return Err(unsupported(
+            line,
+            "bind result was never exercised by a stack LISTEN or OPEN",
         ));
     }
     if !runner.output.is_empty() {

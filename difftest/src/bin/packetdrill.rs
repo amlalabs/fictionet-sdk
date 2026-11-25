@@ -64,6 +64,10 @@ fn main() -> ExitCode {
         };
         match packetdrill::run(&script, subject.as_mut()) {
             Ok(()) => println!("{mode} PASS {engine} {path}"),
+            Err(error) if error.kind == packetdrill::Kind::Unsupported => {
+                println!("{mode} UNSUPPORTED-AT-RUN {engine} {path}: {error}");
+                result = 2;
+            }
             Err(error) => {
                 println!("{mode} FAIL {engine} {path}: {error}");
                 result = result.max(1);
