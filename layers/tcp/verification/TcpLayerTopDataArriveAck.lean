@@ -110,10 +110,10 @@ theorem conn_owe_challenge_ack_spec {B E : Type}
   obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.challenge.window_ms)
   rw [hdiff, bind_ok]
   have hpair : ∃ p : U64 × U32,
-      (if (c.challenge.count = 0#u32) || (diff >= 1000#u64)
+      (if (c.challenge.count = 0#u32) || (diff >= c.challenge.interval_ms)
        then ok (c.now, 0#u32)
        else ok (c.challenge.window_ms, c.challenge.count)) = ok p := by
-    by_cases hc : (c.challenge.count = 0#u32) || (diff >= 1000#u64)
+    by_cases hc : (c.challenge.count = 0#u32) || (diff >= c.challenge.interval_ms)
     · simp only [hc, ↓reduceIte]; exact ⟨(c.now, 0#u32), rfl⟩
     · simp only [hc, ↓reduceIte]; exact ⟨(c.challenge.window_ms, c.challenge.count), rfl⟩
   obtain ⟨⟨i1, i2⟩, hpair_eq⟩ := hpair
@@ -215,8 +215,8 @@ theorem alive_user_timeout_deadline_spec {B E : Type}
   · simp only [hfar, ↓reduceIte]
     exact ⟨seq.FAR, rfl, fun _ => rfl⟩
   · simp only [hfar, ↓reduceIte]
-    cases hst : c.state <;> simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true]
-    case Closed | Listen => exact ⟨seq.FAR, rfl, False.elim⟩
+    cases hst : c.state <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true]
+    case Closed | Listen | TimeWait => exact ⟨seq.FAR, rfl, False.elim⟩
     all_goals
       cases c.probe_answered <;> simp only [bind_ok]
       all_goals
@@ -226,7 +226,7 @@ theorem alive_user_timeout_deadline_spec {B E : Type}
           · exact ⟨_, rfl, False.elim⟩
           · split
             · simp only [lift, bind_ok]
-              obtain ⟨r, hr, -⟩ := conn_rto_ms_spec bR bM eR eM { c with state := c.state }
+              obtain ⟨r, hr, -⟩ := conn_rto_ms_spec bR bM eR eM c
               rw [hr, bind_ok]
               obtain ⟨m, hm⟩ := max64_ok _ _
               exact ⟨m, hm, False.elim⟩
@@ -329,24 +329,37 @@ theorem alive_arm_idle_spec {B E : Type}
       rw [hut, bind_ok, hi1, bind_ok, ht, bind_ok]
   cases hst : c.state <;> simp only [bind_ok, uncurry_apply_pair] <;> exact hbody _ _ hst
 
-theorem alive_idle_acked_spec {B E : Type}
+theorem alive_zwp_acked_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
-    ∃ t ka ut, alive.Conn.idle_acked bR bM eR eM c =
-        ok { c with probe_answered := .Yes, timers := t, keep_alive_at := ka, user_timeout_at := ut } ∧
-      t.retransmit = c.timers.retransmit ∧
-      t.ack = c.timers.ack ∧
-      t.time_wait = c.timers.time_wait ∧
-      t.persist = c.timers.persist ∧
-      t.idle.val = min ka.val ut.val ∧
-      t.wake.val =
-        min c.timers.retransmit.val
-          (min c.timers.ack.val (min c.timers.time_wait.val (min c.timers.persist.val t.idle.val))) ∧
-      (c.keep_alive_ms = seq.FAR → ka = seq.FAR) ∧
-      (c.user_timeout_ms = seq.FAR → ut = seq.FAR) := by
-  unfold alive.Conn.idle_acked
-  exact alive_arm_idle_spec bR bM eR eM { c with probe_answered := .Yes }
+    ∃ c', alive.Conn.zwp_acked bR bM eR eM c = ok c' ∧
+      c' = { c with
+        cold_mask := c'.cold_mask
+        probe_answered := c'.probe_answered
+        outstanding_since := c'.outstanding_since
+        retrans := c'.retrans } ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
+      ColdMaskSound c' := by
+  unfold alive.Conn.zwp_acked
+  let a : conn.Answered := if c.retrans.probe_seen then .Yes else c.probe_answered
+  have ha : (if c.retrans.probe_seen = true then ok conn.Answered.Yes else ok c.probe_answered) = ok a := by
+    cases h : c.retrans.probe_seen <;> simp [a, h]
+  let p : U64 × Bool := if c.retrans.probe_since != seq.FAR then (seq.FAR, false) else (c.retrans.probe_since, c.retrans.r1_advised)
+  have hp : (if (c.retrans.probe_since != seq.FAR) = true then ok (seq.FAR, false) else ok (c.retrans.probe_since, c.retrans.r1_advised)) = ok p := by
+    by_cases h : (c.retrans.probe_since != seq.FAR) = true <;> simp [p, h]
+  obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
+    { c with
+      probe_answered := a
+      outstanding_since := c.now
+      retrans := { c.retrans with una_since := c.now, probe_since := p.1, r1_advised := p.2 } }
+  have hcm' := refresh_cold_mask_sound bR bM eR eM _ c' hc'
+  rw [ha, bind_ok, hp, bind_ok]
+  simp only [uncurry_apply_pair]
+  refine ⟨c', hc', ?_, hdef, by rw [hc'eq], hcm'⟩
+  rw [hc'eq]
 
 theorem alive_heard_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -377,7 +390,50 @@ theorem alive_heard_spec {B E : Type}
         { c with idle := .On, keep_alive_owed := .No, probes_unanswered := 0#u8, last_heard := now, keep_alive_from := now }
     exact ⟨_, harm, rfl, hret, hack, htw, hper⟩
 
+theorem alive_heard_wake_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (now : U64) :
+    ∃ c', alive.Conn.heard bR bM eR eM c now = ok c' ∧
+      c' = { c with
+        keep_alive_owed := c'.keep_alive_owed
+        probes_unanswered := c'.probes_unanswered
+        last_heard := c'.last_heard
+        keep_alive_from := c'.keep_alive_from
+        timers := c'.timers
+        keep_alive_at := c'.keep_alive_at
+        user_timeout_at := c'.user_timeout_at } ∧
+      c'.timers.retransmit = c.timers.retransmit ∧
+      c'.timers.ack = c.timers.ack ∧
+      c'.timers.time_wait = c.timers.time_wait ∧
+      c'.timers.persist = c.timers.persist ∧
+      (c'.timers.wake.val =
+        min c'.timers.retransmit.val
+          (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+       c'.timers = c.timers) := by
+  unfold alive.Conn.heard
+  rw [alive_idle_on_spec, bind_ok]
+  cases hi : c.idle
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    have hci : { c with idle := .Off } = c := by rw [← hi]
+    exact ⟨c, rfl, hci.symm, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+  · simp only [↓reduceIte]
+    obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, hwake, -, -⟩ :=
+      alive_arm_idle_spec bR bM eR eM
+        { c with idle := .On, keep_alive_owed := .No, probes_unanswered := 0#u8, last_heard := now, keep_alive_from := now }
+    exact ⟨_, harm, rfl, hret, hack, htw, hper,
+      Or.inl (by show t.wake.val = _; rw [hret, hack, htw, hper]; exact hwake)⟩
+
 /-! ## `arrive.Conn.{sample, sample_karn, sample_from_ack}` -/
+
+theorem conn_tx_tsval_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ ts : U32, conn.Conn.tx_tsval bR bM eR eM c = ok ts := by
+  unfold conn.Conn.tx_tsval seq.wire
+  simp only [lift, bind_ok]
+  exact ⟨_, rfl⟩
 
 theorem arrive_sample_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -388,15 +444,17 @@ theorem arrive_sample_spec {B E : Type}
     ∃ rtt', arrive.Conn.sample bR bM eR eM c echo = ok { c with rtt := rtt' } ∧
       (RttProofs.tcp rtt').Bounded := by
   unfold arrive.Conn.sample
+  obtain ⟨ts, hts⟩ := conn_tx_tsval_spec bR bM eR eM c
+  rw [hts, bind_ok]
   simp only [lift, bind_ok]
-  set now32 := c.now &&& 4294967295#u64
-  set sent := core.convert.num.FromU64U32.from echo
-  by_cases hgt : sent > now32
-  · simp only [hgt, ↓reduceIte]
+  set r := core.num.U32.wrapping_sub ts echo
+  by_cases hge : r >= 2147483648#u32
+  · simp only [hge, ↓reduceIte]
     exact ⟨c.rtt, rfl, hbnd⟩
-  · simp only [hgt, ↓reduceIte]
+  · simp only [hge, ↓reduceIte]
     let obs : fictionet_core.rtt.TcpSample :=
-      { sent_at := sent, acknowledged_at := now32, retransmitted := false, timestamp_disambiguated := true }
+      { sent_at := 0#u64, acknowledged_at := core.convert.num.FromU64U32.from r,
+        retransmitted := false, timestamp_disambiguated := true }
     obtain ⟨t, ht, htb⟩ := ok_of_spec ((RttProofs.tcp_bounds c.rtt_config hcfg).2.1 c.rtt obs hbnd)
     rw [ht, bind_ok]
     exact ⟨t, rfl, htb⟩
@@ -562,7 +620,7 @@ theorem arrive_after_ack_spec {B E : Type}
         obtain ⟨t, htw, -⟩ := conn_enter_time_wait_spec bR bM eR eM
           { c with state := .Closing, send := { c.send with fin := .Sent at_ } } c.now
         rw [htw, bind_ok]
-        exact ⟨.Drop, _, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | LastAck =>
         obtain ⟨c1, hc1, hc1eq, -⟩ := arrive_close_row_spec bR bM eR eM
           { c with state := .LastAck, send := { c.send with fin := .Sent at_ },
@@ -602,9 +660,27 @@ theorem arrive_reset_check_sync_spec {B E : Type}
       arrive_reset_sync_spec lwB lwE c hne hwf_tx hwf_rx
     exact ⟨c', hc', htx_wf, hrx_wf, htx_st, hrx_st, he_r, hs_r, hgen, hends, hnow⟩
   · simp only [heq, ↓reduceIte]
-    obtain ⟨c', hc', hceq, -⟩ := conn_owe_challenge_ack_spec bR bM eR eM c
-    exact ⟨c', hc', by rw [hceq]; exact hwf_tx, by rw [hceq]; exact hwf_rx,
-      by rw [hceq], by rw [hceq], by rw [hceq], by rw [hceq], by rw [hceq], by rw [hceq], by rw [hceq]⟩
+    obtain ⟨win, hwin, -⟩ := receive_window_spec bR bM eR eM c
+    rw [hwin, bind_ok]
+    have hin : ∃ b : Bool, seq.in_window c.recv.next win pos = ok b := by
+      unfold seq.in_window; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    obtain ⟨b, hb⟩ := hin
+    rw [hb, bind_ok]
+    cases b with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨c, rfl, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | true =>
+      simp only [↓reduceIte]
+      obtain ⟨c1, hc1, hc1eq, -⟩ := conn_owe_challenge_ack_spec bR bM eR eM c
+      rw [hc1, bind_ok]
+      by_cases hck : c1.ack_owed = true
+      · simp only [hck, ↓reduceIte]
+        exact ⟨_, rfl, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
+          by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩
+      · simp only [hck, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨c1, rfl, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
+          by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩
 
 #print axioms conn_rto_ms_spec
 #print axioms conn_set_retransmit_spec
@@ -613,8 +689,9 @@ theorem arrive_reset_check_sync_spec {B E : Type}
 #print axioms alive_idle_on_spec
 #print axioms alive_user_timeout_deadline_spec
 #print axioms alive_arm_idle_spec
-#print axioms alive_idle_acked_spec
+#print axioms alive_zwp_acked_spec
 #print axioms alive_heard_spec
+#print axioms conn_tx_tsval_spec
 #print axioms arrive_sample_spec
 #print axioms arrive_sample_karn_spec
 #print axioms arrive_sample_from_ack_spec

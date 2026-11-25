@@ -910,6 +910,7 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
       (∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
         tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) ∨ D r) :
     ∃ suf : List (Entry Message), ∃ c : CloseCause,
+      c ≠ .toListenTimeout ∧
       (∀ e ∈ suf, ValidFinishEntry net p t e) ∧
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
       AckDeadlinesOkWith D a (proj (tr ++ suf)) ∧
@@ -928,14 +929,14 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at h1 htw
           rw [htw.1.1] at h1; cases h1.1.1.1)
         h1 (Bool.eq_false_iff.mpr fun ha => (hab_compat ha).1 h1) htime hloc hfresh
-    exact ⟨suf, .finished, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
+    exact ⟨suf, .finished, by decide, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
   · by_cases h2 : timeWait a (proj tr) = true ∧ twAnchor a (proj tr) + 2 * mslMs ≤ t
     · obtain ⟨suf, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩ :=
         finish_closed_normal (c := .timeWaitDone) (Or.inr rfl) htr hnp hdead hend haw hpa
           (fun hla hoa => absurd ⟨hla, hoa⟩ h1)
           (fun _ _ => rfl)
           h2 (Bool.eq_false_iff.mpr fun ha => (hab_compat ha).2 h2) htime hloc hfresh
-      exact ⟨suf, .timeWaitDone, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
+      exact ⟨suf, .timeWaitDone, by decide, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
     · have hproj_rec : proj (tr ++ [Entry.reclaimed t]) = proj tr := by
         rw [proj_append]; simp [proj, Entry.event?]
       have htr_rec : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.reclaimed t]) reopened :=
@@ -1004,7 +1005,7 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
           rw [hproj_cl', ended_append]; simp
         have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened := by
           simpa [tr1, List.append_assoc] using noPending_snoc_closed_abort (t := t) hnp_rec
-        refine ⟨[.reclaimed t, .wire (.closed t .abort)], .abort, ?_, htr_cl',
+        refine ⟨[.reclaimed t, .wire (.closed t .abort)], .abort, by decide, ?_, htr_cl',
           by rw [hproj_cl']; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t .abort) rfl a (proj tr) hdead hfresh,
           by rw [hproj_cl', owedReplies_append]; rfl,
           by rw [hproj_cl']; simp [pendingAbort],
@@ -1062,7 +1063,7 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
           rw [hproj_cl', ended_append]; simp
         have hnp' : NoPendingEndpointObligations cfg a (tr ++ suf) reopened := by
           rw [heq_tr]; exact noPending_snoc_closed_abort hnp_r
-        refine ⟨suf, .abort, ?_, by rw [heq_tr]; exact htr_cl,
+        refine ⟨suf, .abort, by decide, ?_, by rw [heq_tr]; exact htr_cl,
           by rw [hproj_cl']; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t .abort) rfl a (proj tr2) hdead_r hfresh_r,
           by rw [hproj_cl', owedReplies_append]; rfl,
           by rw [hproj_cl']; simp [pendingAbort],

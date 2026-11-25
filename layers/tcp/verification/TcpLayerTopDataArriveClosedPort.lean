@@ -337,11 +337,13 @@ private theorem mod_add_ne_local {cap st k len : Nat} (hst : st < cap)
 
 theorem tcp_owe_none_exact {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) :
-    ∃ s', Tcp.owe mem s ends .None = ok s' ∧
+    (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
+    (tos : U8) (hop_limit : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32) :
+    ∃ s', Tcp.owe_with_ts mem s ends .None tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed } ∧
       (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed := by
-  unfold Tcp.owe Tcp.owe_with
+  unfold Tcp.owe_with_ts
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   by_cases hfull : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
@@ -353,16 +355,20 @@ theorem tcp_owe_none_exact {M Bf Rn Rw Ow : Type}
 theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply)
+    (tos : U8) (hop_limit : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32)
     (hne : rep ≠ .None)
     (_hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hlen_lt : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length) :
-    ∃ (s' : Tcp M Bf Rn Rw Ow) (o : Owed), Tcp.owe mem s ends rep = ok s' ∧
+    ∃ (s' : Tcp M Bf Rn Rw Ow) (o : Owed),
+      Tcp.owe_with_ts mem s ends rep tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       s'.owed_len.val = s.owed_len.val + 1 ∧
       ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length ∧
-      o.ends = ends ∧ o.tos = 0#u8 ∧ o.hop_limit = none ∧
+      o.ends = ends ∧ o.tos = tos ∧ o.hop_limit = hop_limit ∧
+      o.ts_present = ts_present ∧ o.ts_val = ts_val ∧ o.ts_ecr = ts_ecr ∧
       (match rep with
         | .None => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
@@ -373,7 +379,7 @@ theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
           ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % cap]?) ∧
       ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
         ((owedLaw laws).view s.owed).length]? = some o := by
-  unfold Tcp.owe Tcp.owe_with
+  unfold Tcp.owe_with_ts
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed
@@ -435,21 +441,27 @@ theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
   cases rep with
   | None => exact absurd rfl hne
   | Reset sq =>
-    let o : Owed := { ends, seq := sq, ack := 0#u32, flags := arrive.RST, tos := 0#u8, hop_limit := none }
+    let o : Owed :=
+      { ends, seq := sq, ack := 0#u32, flags := arrive.RST,
+        tos, hop_limit, ts_present, ts_val, ts_ecr }
     obtain ⟨pl1, hpl1, -⟩ := ok_of_spec (Slice.update_spec places at1 o hat1_lt)
     have hfin := finish o pl1 hpl1
     dsimp only [o] at hpl1
     simp only [hat0, hat1, hpl1, hlen1, bind_ok]
     exact ⟨{ s with owed := back pl1, owed_len := len1 }, o, rfl, rfl,
-      by dsimp only; rw [hlen1v, h1v], hfin.1, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
+      by dsimp only; rw [hlen1v, h1v], hfin.1,
+      rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
   | ResetAck ak =>
-    let o : Owed := { ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, tos := 0#u8, hop_limit := none }
+    let o : Owed :=
+      { ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK,
+        tos, hop_limit, ts_present, ts_val, ts_ecr }
     obtain ⟨pl1, hpl1, -⟩ := ok_of_spec (Slice.update_spec places at1 o hat1_lt)
     have hfin := finish o pl1 hpl1
     dsimp only [o] at hpl1
     simp only [lift, hat0, hat1, hpl1, hlen1, bind_ok]
     exact ⟨{ s with owed := back pl1, owed_len := len1 }, o, rfl, rfl,
-      by dsimp only; rw [hlen1v, h1v], hfin.1, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
+      by dsimp only; rw [hlen1v, h1v], hfin.1,
+      rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
 
 theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -479,6 +491,8 @@ theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
       deferred_at_far := by rw [hs']; exact hq.deferred_at_far
       reports_owed_sound := fun h0 i row h1 => by
         rw [hs'] at h0; exact hq.reports_owed_sound h0 i row ((hslot_eq i row).mp h1)
+      advice_owed_sound := fun h0 i row h1 => by
+        rw [hs'] at h0; exact hq.advice_owed_sound h0 i row ((hslot_eq i row).mp h1)
       pending_reports_match := ⟨prs, hprs', hpnd,
         fun i row h1 => hpp i row ((hslot_eq i row).mp h1),
         fun nm r => by
@@ -491,10 +505,10 @@ theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
     rw [hview]
     exact hent k hk
   · intro nm entry hm
-    obtain ⟨i, row, e0, sq, tos, hop, h1, h2, h3, h4⟩ := hab1 nm entry hm
-    exact ⟨i, row, e0, sq, tos, hop, (hslot_eq i row).mpr h1, h2, h3, h4⟩
-  · intro i row e0 sq tos hop h1 h2
-    exact hab2 i row e0 sq tos hop ((hslot_eq i row).mp h1) h2
+    obtain ⟨i, row, e0, sq, tos, hop, tsp, tsv, tse, h1, h2, h3, h4⟩ := hab1 nm entry hm
+    exact ⟨i, row, e0, sq, tos, hop, tsp, tsv, tse, (hslot_eq i row).mpr h1, h2, h3, h4⟩
+  · intro i row e0 sq tos hop tsp tsv tse h1 h2
+    exact hab2 i row e0 sq tos hop tsp tsv tse ((hslot_eq i row).mp h1) h2
 
 theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -542,6 +556,8 @@ theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
       deferred_at_far := by rw [hs']; exact hq.deferred_at_far
       reports_owed_sound := fun h0 i row h1 => by
         rw [hs'] at h0; exact hq.reports_owed_sound h0 i row ((hslot_eq i row).mp h1)
+      advice_owed_sound := fun h0 i row h1 => by
+        rw [hs'] at h0; exact hq.advice_owed_sound h0 i row ((hslot_eq i row).mp h1)
       pending_reports_match := ⟨prs, hprs', hpnd,
         fun i row h1 => hpp i row ((hslot_eq i row).mp h1),
         fun nm r => by
@@ -561,10 +577,10 @@ theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
       rw [List.getElem?_append_right (by omega), hlen, Nat.sub_self]
       rfl
   · intro nm entry hm
-    obtain ⟨i, row, e0, sq, tos, hop, h1, h2, h3, h4⟩ := hab1 nm entry hm
-    exact ⟨i, row, e0, sq, tos, hop, (hslot_eq i row).mpr h1, h2, h3, h4⟩
-  · intro i row e0 sq tos hop h1 h2
-    exact hab2 i row e0 sq tos hop ((hslot_eq i row).mp h1) h2
+    obtain ⟨i, row, e0, sq, tos, hop, tsp, tsv, tse, h1, h2, h3, h4⟩ := hab1 nm entry hm
+    exact ⟨i, row, e0, sq, tos, hop, tsp, tsv, tse, (hslot_eq i row).mpr h1, h2, h3, h4⟩
+  · intro i row e0 sq tos hop tsp tsv tse h1 h2
+    exact hab2 i row e0 sq tos hop tsp tsv tse ((hslot_eq i row).mp h1) h2
 
 /-! ## `Tcp.find_for = ok none` -> `pair ∉ tcbs` and no listener takes `pair` -/
 
@@ -794,13 +810,32 @@ theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow : Type}
         rw [show proj (entries c.log) = c.proto from rfl] at hmem_rec
         cases hph : phase c.agreed c.proto with
         | start =>
-          simp [hph] at hmem_rec
-          cases haw_eq : awaitsAt nm (toHostLog l) with
-          | none => simp [haw_eq] at hmem_rec
-          | some w =>
-            rw [haw_eq] at hmem_rec
-            dsimp only at hmem_rec
-            split at hmem_rec <;> simp at hmem_rec
+          simp only [hph, beq_self_eq_true, ↓reduceIte] at hmem_rec
+          cases hli : listens c.log with
+          | true =>
+            simp only [hli, ↓reduceIte] at hmem_rec
+            cases haw_eq : awaitsAt nm (toHostLog l) <;> simp [haw_eq] at hmem_rec
+          | false =>
+            simp only [hli, Bool.false_eq_true, ↓reduceIte] at hmem_rec
+            cases hao : activeOpen c.log with
+            | false => simp [hao] at hmem_rec
+            | true =>
+              simp only [hao, ↓reduceIte, List.mem_singleton] at hmem_rec
+              have hne_li : row.state ≠ .Listen := fun hst => by
+                have := (hrmi.listen_sync hst).1; rw [hli] at this; cases this
+              have hft : HasFourTuple row.state := by
+                cases hst : row.state with
+                | Closed => exact absurd hst hne_cl
+                | Listen => exact absurd hst hne_li
+                | _ => trivial
+              have hpair : endsToPair row.ends = endsToPair ends :=
+                (hrmi.pair_eq hft).trans hmem_rec.symm
+              obtain ⟨m, hm, hm_conn, -⟩ := TcpLayerDispatch.matches_row_spec row ends
+              rw [hall_no i row hslot] at hm
+              obtain rfl := ok_inj hm
+              have hbad := hm_conn.mpr ⟨hne_cl, hne_li, by
+                rw [hends_eq row.ends, hends_eq ends] at hpair; exact hpair⟩
+              cases hbad
         | synSent | synReceived | synchronized =>
           simp [hph] at hmem_rec
           have hft : HasFourTuple row.state := by
@@ -810,17 +845,13 @@ theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow : Type}
               have hp := hrmi.phase_eq
               simp [rowPhase, hst, hph] at hp
             | _ => trivial
-          have hnot_unsent : ¬ (row.state = .SynSent ∧ row.send.max = row.send.iss) := by
-            rintro ⟨hst, heq⟩
-            have hp := hrmi.phase_eq
-            simp [rowPhase, hst, heq, hph] at hp
           have hpair : endsToPair row.ends = endsToPair ends :=
             (hrmi.pair_eq hft).trans hmem_rec.symm
           obtain ⟨m, hm, hm_conn, -⟩ := TcpLayerDispatch.matches_row_spec row ends
           rw [hall_no i row hslot] at hm
           obtain rfl := ok_inj hm
           have hne_li : row.state ≠ .Listen := fun h => by rw [h] at hft; exact hft
-          have hbad := hm_conn.mpr ⟨hne_cl, hne_li, hnot_unsent, by
+          have hbad := hm_conn.mpr ⟨hne_cl, hne_li, by
             rw [hends_eq row.ends, hends_eq ends] at hpair; exact hpair⟩
           cases hbad
   · intro lw hmem htakes
@@ -846,20 +877,23 @@ theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow : Type}
           simp [hph] at hmem_rec
           cases hli : listens c.log with
           | false =>
-            cases haw_eq : awaitsAt nm (toHostLog l) with
-            | none => simp [haw_eq] at hmem_rec
-            | some w => simp [haw_eq, hli] at hmem_rec
+            simp only [hli, Bool.false_eq_true, ↓reduceIte] at hmem_rec
+            split at hmem_rec <;> simp at hmem_rec
           | true =>
             have hst_li : row.state = .Listen := by
               by_contra hne_li
-              have hft : HasFourTuple row.state := by
+              have hst_ss : row.state = .SynSent := by
+                have hp := hrmi.phase_eq
                 cases hst : row.state with
                 | Closed => exact absurd hst hne_cl
                 | Listen => exact absurd hst hne_li
-                | _ => trivial
-              have hlf := (hrmi.live_sync hft).2
+                | SynSent => rfl
+                | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+                  simp [rowPhase, hst, hph] at hp
+              have hft : HasFourTuple row.state := by rw [hst_ss]; trivial
+              have hlf := (hrmi.live_sync hft).2 hst_ss
               rw [hli] at hlf; cases hlf
-            have haw := (hrmi.listen_sync hst_li).2.2
+            have haw := (hrmi.listen_sync hst_li).2.2.2.1
             simp only [hli, ↓reduceIte, hnm_eq, haw, List.mem_singleton] at hmem_rec
             subst hmem_rec
             obtain ⟨m, hm, -, hm_li⟩ := TcpLayerDispatch.matches_row_spec row ends

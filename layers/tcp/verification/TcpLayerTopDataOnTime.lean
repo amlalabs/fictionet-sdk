@@ -337,6 +337,28 @@ theorem hostReads_append_finish {Secret : Type}
       rw [hent_map]; rfl
     dsimp only [extendOwn] at hp ⊢
     rw [hpro_eq] at hp
+    have hlast_call_eq : ∀ {α : Type} (f : UserCall → Option α),
+        lastCall (entries (c.carried ++ (c.own ++ (suf.map Ev.entry).take (xs.take j).length))) f =
+        lastCall (entries (c.carried ++ c.own)) f := by
+      intro α f
+      have hent_map : ∀ es : List (Entry Message), entries (es.map Ev.entry) = es := by
+        intro es; induction es with
+        | nil => rfl
+        | cons a tl ih => simp [entries, ih]
+      rw [← List.append_assoc, entries_append, ← List.map_take, hent_map]
+      unfold lastCall
+      rw [List.reverse_append, List.filterMap_append]
+      rw [List.filterMap_eq_nil_iff.mpr, List.nil_append]
+      intro e he
+      have he' : e ∈ suf := List.mem_of_mem_take (List.mem_reverse.mp he)
+      rcases (hvf e he').2.2.2.2.2 with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+    have hlis_eq : listens (c.carried ++ (c.own ++ (suf.map Ev.entry).take (xs.take j).length)) =
+        listens (c.carried ++ c.own) := by
+      unfold listens; rw [hlast_call_eq]
+    have hact_eq : activeOpen (c.carried ++ (c.own ++ (suf.map Ev.entry).take (xs.take j).length)) =
+        activeOpen (c.carried ++ c.own) := by
+      unfold activeOpen; rw [hlast_call_eq]
+    rw [hlis_eq, hact_eq] at hp
     have hcp : proj (entries (c.carried ++ c.own)) = c.proto := rfl
     rw [hcp]
     have hend_app : ∀ p₁ p₂ : List Event, ended p₁ = true → ended (p₁ ++ p₂) = true := by
@@ -353,6 +375,7 @@ theorem hostReads_append_finish {Secret : Type}
       simp only [hend0, Bool.false_eq_true, ↓reduceIte]
       cases hph0 : (phase c.agreed c.proto == .start) with
       | true =>
+        simp only [↓reduceIte]
         have hph_eq : phase c.agreed c.proto = .start := by simpa using hph0
         have hkeep : ended (c.proto ++ proj (suf.take (xs.take j).length)) = true ∨
             phase c.agreed (c.proto ++ proj (suf.take (xs.take j).length)) = .start := by
@@ -402,9 +425,10 @@ theorem hostReads_append_finish {Secret : Type}
           by_cases he : ended (c.proto ++ proj (suf.take (xs.take j).length)) = true
           · simp only [he, ↓reduceIte] at hp; cases hp
           · simp only [he, Bool.false_eq_true, ↓reduceIte] at hp
-            split at hp
-            · split at hp <;> cases hp
-            · cases hp
+            by_cases hlis : listens (c.carried ++ c.own) = true
+            · simp only [hlis, ↓reduceIte] at hp; split at hp <;> cases hp
+            · simp only [hlis, Bool.false_eq_true, ↓reduceIte] at hp ⊢
+              exact hp
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         by_cases he : ended (c.proto ++ proj (suf.take (xs.take j).length)) = true
@@ -412,9 +436,12 @@ theorem hostReads_append_finish {Secret : Type}
         · simp only [he, Bool.false_eq_true, ↓reduceIte] at hp
           by_cases hph' : (phase c.agreed (c.proto ++ proj (suf.take (xs.take j).length)) == .start) = true
           · simp only [hph', ↓reduceIte] at hp
-            split at hp
-            · split at hp <;> cases hp
-            · cases hp
+            by_cases hlis : listens (c.carried ++ c.own) = true
+            · simp only [hlis, ↓reduceIte] at hp; split at hp <;> cases hp
+            · simp only [hlis, Bool.false_eq_true, ↓reduceIte] at hp
+              by_cases hact : activeOpen (c.carried ++ c.own) = true
+              · simp only [hact, ↓reduceIte] at hp; exact hp
+              · simp only [hact, Bool.false_eq_true, ↓reduceIte] at hp; cases hp
           · simp only [hph', Bool.false_eq_true, ↓reduceIte] at hp
             exact hp
   refine ⟨?_, ?_⟩
@@ -659,6 +686,7 @@ theorem incReopens_append_finish {Secret : Type}
     (hrst_only : ∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false)
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm c.agreed (proj (entries c.log ++ suf)))
     (hlast : (proj (entries c.log ++ suf)).getLast? = some (.closed t cause))
+    (hcause_ne : cause ≠ .toListenTimeout)
     (ht_ge : ∀ b ∈ pre, ∀ ev ∈ b.proto, ev.time ≤ t) :
     IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (suf.map Ev.entry)]) := by
   set c' := extendOwn c (suf.map Ev.entry) with hc'
@@ -697,9 +725,13 @@ theorem incReopens_append_finish {Secret : Type}
         · intro iss hiss
           rw [hc'_proto, sndState_append_finish hvf hrst_only] at hiss
           exact hisn iss hiss
-        · rintro ⟨z, hgl_z, _⟩
-          change c'.proto.getLast? = some (.closed t cause) at hlast
-          rw [hlast] at hgl_z; cases hgl_z
+        · rintro (⟨z, hgl_z, _⟩ | ⟨t0, hgl_c⟩)
+          · change c'.proto.getLast? = some (.closed t cause) at hlast
+            rw [hlast] at hgl_z; cases hgl_z
+          · change c'.proto.getLast? = some (.closed t cause) at hlast
+            rw [hlast] at hgl_c
+            simp only [Option.some.injEq, Event.closed.injEq] at hgl_c
+            exact False.elim (hcause_ne hgl_c.2)
       | cons d rest' =>
         cases rest' with
         | nil =>
@@ -755,7 +787,13 @@ theorem incReopens_append_finish {Secret : Type}
                 · obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp he_suf
                   have ht_ent : ent.time = t := (hvf ent hent).2.2.1
                   have ht_ev : e.time = t := by
-                    cases ent <;> simp [Entry.event?] at hev <;> subst hev <;> simpa [Entry.time, Event.time] using ht_ent
+                    cases ent with
+                    | user t0 uc =>
+                      cases uc <;> simp [Entry.event?] at hev
+                      subst hev; exact ht_ent
+                    | wire _ | sent _ _ | received _ _ =>
+                      simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using ht_ent
+                    | _ => simp [Entry.event?] at hev
                   rw [ht_ev]
                   exact htg d (List.mem_cons_of_mem _ List.mem_cons_self) last (List.mem_of_getLast? hlast_d)
             · have hro_eq : resumedOwn [c'.toConn] = resumedOwn [c.toConn] := by
@@ -794,6 +832,7 @@ def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Sec
     NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) (c.start == .reopened) ∧
     ended (proj (entries c.log ++ suf)) = true ∧
     (proj (entries c.log ++ suf)).getLast? = some (.closed t cause) ∧
+    cause ≠ .toListenTimeout ∧
     (∀ b ∈ pre, ∀ ev ∈ b.proto, ev.time ≤ t)
 
 private theorem incFinishedCalls_of_finish {Secret : Type}
@@ -875,7 +914,7 @@ theorem host_finish_live_records {Secret : Type}
   | cons nm rest ih =>
     obtain ⟨hnm_not_in, hnd_rest⟩ := List.nodup_cons.mp hnodup
     obtain ⟨hnm_mem, pre, c, hcs_nm, hpre_fin,
-      net, suf, cause, hnet, hne, hvf, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', ht_pre⟩ :=
+      net, suf, cause, hnet, hne, hvf, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', hcause_ne, ht_pre⟩ :=
       htodo nm List.mem_cons_self
     let step : List (CallsEv Message) := suf.map (finishEntryToCalls nm c.pair)
     let c' : Inc Message := extendOwn c (suf.map Ev.entry)
@@ -905,13 +944,14 @@ theorem host_finish_live_records {Secret : Type}
         rw [hlog_eq]; exact htr'
     have hre_c' : IncReopens cfgOf secret tolPpm (pre ++ [c']) :=
       incReopens_append_finish hrec_nm.2.1 hrec_nm.2.2.1 hrec_nm.2.2.2.1 hnet hvf hrst_only
-        htr'.2.2.2.2.1 hlast' ht_pre
+        htr'.2.2.2.2.1 hlast' hcause_ne ht_pre
     have hnext_c' : nextStart c'.toConn = .fresh := by
       unfold nextStart
       have hpro_eq : c'.toConn.proto = proj (entries c.log ++ suf) := by
         unfold Conn.proto Conn.log
         simp [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
       rw [hpro_eq, hlast']
+      cases cause <;> first | rfl | exact absurd rfl hcause_ne
     have hR' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ step)) cs' := by
       rw [hto_step]
       exact hostReads_append_finish hR hnm_mem hcs_nm hne hvf hrst_only hhost_le hnext_c' hok_c' hre_c'
@@ -994,7 +1034,7 @@ theorem host_finish_live_records {Secret : Type}
       intro n hn
       have hne_nm : n ≠ nm := fun h => by subst h; exact hnm_not_in hn
       obtain ⟨hn_l, pre0, c0, hcs0, hpre0,
-        net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, htp0⟩ :=
+        net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, hcause_ne0, htp0⟩ :=
         htodo n (List.mem_cons_of_mem _ hn)
       refine ⟨by rw [hto_step, names_append]; exact List.mem_append_left _ hn_l,
         pre0, c0, by simp only [cs', hne_nm, ↓reduceIte]; exact hcs0,
@@ -1002,7 +1042,7 @@ theorem host_finish_live_records {Secret : Type}
           incFinishedCalls_mono hsub_l (hpre0 d hd).2⟩,
         net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0,
         ackDeadlinesOkCalls_mono hsub_l hdead0, how0, hpa0,
-        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, htp0⟩
+        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, hcause_ne0, htp0⟩
     obtain ⟨ext_rest, hown_r, hfrom_r, hfin_r⟩ :=
       ih hnd_rest hR' hst' hprs' hnd' hle' hhost_le' hdone' htodo'
     refine ⟨step ++ ext_rest, ?_, ?_, by simpa [List.append_assoc] using hfin_r⟩

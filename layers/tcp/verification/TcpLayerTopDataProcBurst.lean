@@ -319,7 +319,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         (match tr[k]? with
          | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
              (lossEpisode a (tr.take k)).1.isSome
-         | _ => false)).length) * 2 ≤ ep.segments)
+         | _ => false)).length) ≤ max (ep.segments / 2) 1)
     (hloss_rec5_rx : ∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
       repairs a (tr.take i) rx0 = true →
       ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
@@ -327,7 +327,12 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
-        (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+        (match e' with
+         | .lossDetected _ _ | .timerExpired _ => False
+         | .congestion _ c' =>
+             reactionEnd tr i ≤ k →
+             ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+         | _ => True)) →
       (((List.range tr.length).filter (fun k => decide (i' < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc => if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
