@@ -23,6 +23,7 @@ public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_read_loop
+public import FictionetLayerLink.Groups.ndwire_options_skip_loop
 public import FictionetLayerLink.Groups.ndwire_NO_NEXT
 public import FictionetLayerLink.Groups.ndwire_ROUTING
 public import FictionetLayerLink.Groups.ndwire_HOP_BY_HOP

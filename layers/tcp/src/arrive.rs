@@ -451,6 +451,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.opened = saved.opened;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
+        self.probes_unanswered = 0;
+        self.last_heard = self.now;
+        self.keep_alive_from = self.now;
+        self.recv.unacknowledged = 0;
         self.timers = crate::conn::Timers::NONE;
         self.timers.time_wait = saved.time_wait_at;
         self.timers.settle();
@@ -458,15 +463,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
+        self.sacked.clear();
         self.refresh_cold_mask();
         self.changed = true;
     }
 
     /// Whether a SYN arriving in TIME-WAIT may reopen the connection directly
-    /// (RFC 6191 section 2, RFC 9293 section 3.6.1 MAY-2 / SHLD-4).
+    /// (RFC 6191 section 2, RFC 9293 section 3.6.1 MAY-2 / SHLD-4). Not while
+    /// an acknowledgment is owed or its delayed-ACK timer runs: reopening is
+    /// a MAY (RFC 1122 section 4.2.2.13), and the TIME-WAIT row restored if
+    /// the SYN turns out to be an old duplicate keeps no owed ACK, so the
+    /// SYN gets the usual TIME-WAIT answer instead.
     #[must_use]
     pub const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
         if !matches!(self.state, State::TimeWait) {
+            return false;
+        }
+        if self.ack_owed | (self.timers.ack != FAR) {
             return false;
         }
         if self.recv.buffer.len > 0 {

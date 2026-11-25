@@ -192,7 +192,7 @@ theorem eth_receives_rfc (sl : Slice U8) :
             | .LengthMismatch => .lengthMismatch
             | .ReservedVid => .reservedVid)) := by
   obtain ⟨out, h, hv⟩ := eth_decode_rfc sl
-  exact ⟨out, h, .envelope, true, hv.symm⟩
+  exact ⟨out, h, .envelope, true, Or.inl hv.symm⟩
 
 /-- The pad `canonical` adds is zeros. -/
 theorem canonical_zero_padded (r : ethernet.Request) :
