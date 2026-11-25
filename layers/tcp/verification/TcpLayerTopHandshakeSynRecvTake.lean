@@ -44,7 +44,6 @@ theorem tick_row_for_take_quiet_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
           advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) := by
   unfold Tcp.tick_row_for_take
   rw [hmut, bind_ok]
-  simp only [uncurry_apply_pair]
   have hrch : seq.reached row.timers.wake now = ok false := by
     unfold seq.reached
     simp only [ok.injEq]
@@ -60,12 +59,17 @@ theorem tick_row_for_take_quiet_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
     | true =>
       simp only [Bool.and_true, decide_eq_false_iff_not]
       intro heq; exact htw ⟨heq, hb⟩
-  rw [hif, bind_ok, hrch, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, htw', bind_ok]
+  show _ = ok (false,
+    { s with
+      rows := back (some { row with state := row.state,
+                                    now := if now > row.now then now else row.now })
+      reports_owed := row.reports.pending || s.reports_owed
+      advice_owed := row.retrans.negative_advice_owed || s.advice_owed })
   cases hs : row.state with
   | Closed => exact absurd hs hst
   | _ =>
-    simp only [bind_ok, uncurry_apply_pair]
+    simp only [bind_ok, uncurry_apply_pair, hif, hrch, htw', Bool.false_eq_true, ↓reduceIte,
+      Bool.and_false, Bool.false_and, Bool.true_and]
     cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
       simp
 
@@ -134,15 +138,31 @@ private theorem seg_stamps_some (sg : arrive.Seg) (p : U32 × U32) (h : sg.stamp
     ({ sg with stamps := some p } : arrive.Seg) = sg := by
   cases sg; cases h; rfl
 
-private theorem if_reported (b r : Bool) :
-    (if b = true then (ok true : Result Bool) else ok r) = ok (b || r) := by
+private theorem if_reported {M Bf Rn Rw Ow : Type} (b : Bool) (x : Tcp M Bf Rn Rw Ow) :
+    (if b = true then (ok { x with reports_owed := true } : Result (Tcp M Bf Rn Rw Ow)) else ok x) =
+      ok { x with reports_owed := b || x.reports_owed } := by
   cases b <;> rfl
+
+private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
+    (h : r.state = st) : ({ r with state := st } : conn.Conn B E) = r := by
+  subst h; rfl
+
+/-- The host after the row's write-back, `sb`, and after `settle_listen` when
+the arrival took a SYN-RECEIVED row back to LISTEN (`s3`). -/
+def SettleStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (sb : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row2 row' : conn.Conn Bf Rn)
+    (s3 : Tcp M Bf Rn Rw Ow) : Prop :=
+  (row2.state = .SynReceived ∧ row'.state = .Listen →
+    ∃ c, Tcp.settle_listen mem sb at_ = ok (c, s3)) ∧
+  (¬ (row2.state = .SynReceived ∧ row'.state = .Listen) → s3 = sb)
+
 
 /-- `Tcp.take_general` on a segment `find_for` sends to slot `at_`, when
 `tick_row_for_take` left the slot open (`false`) as `s2` holding `row2`:
 `Untaken` when the reset ring is full and the row would owe a reset, else
-the row takes the segment (`arrive_row_with`), the host notes its report,
-and a reply it gives is owed with `owe_with_ts`. -/
+the row takes the segment (`arrive_row_with`), the host settles a return to
+LISTEN (`SettleStep`), notes the row's report, and a reply the row gives is
+owed with `owe_with_ts`. -/
 theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -166,7 +186,8 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
+        (s3 : Tcp M Bf Rn Rw Ow),
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
@@ -174,13 +195,12 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+        SettleStep mem { s2 with rows := back (some row') } at_ row2 row' s3 →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, { s2 with rows := back (some row'),
-                                    reports_owed := row'.reports.pending || s2.reports_owed })) ∧
+            ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem { s2 with rows := back (some row'),
-                                        reports_owed := row'.reports.pending || s2.reports_owed }
+          Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
             ends r1 tos hop present 0#u32 ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
   unfold Tcp.take_general
@@ -201,7 +221,7 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     rw [htick, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [(owedLaw laws).as_ref, bind_ok]
-    refine ⟨fun ⟨hfull, hwr⟩ => ?_, fun hnot r1 row' tos hop harr hm => ?_⟩
+    refine ⟨fun ⟨hfull, hwr⟩ => ?_, fun hnot r1 row' tos hop s3 harr hm hs3 => ?_⟩
     · simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok, hwr]
       simp only [↓reduceIte]
     · obtain ⟨hm1, hm2⟩ := hm
@@ -217,32 +237,49 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       all_goals
         rw [hmut, bind_ok]
         simp only [uncurry_apply_pair]
-        rw [harr, bind_ok]
-        simp only [uncurry_apply_pair]
-        by_cases hc : row'.state = .Closed ∨ row'.state = .Listen
-        all_goals first
-          | (obtain ⟨rfl, rfl⟩ := hm1 hc
-             rcases hc with hs | hs <;> simp only [hs, bind_ok, ↓reduceIte, uncurry_apply_pair])
-          | (have hc' : row'.state ≠ .Closed ∧ row'.state ≠ .Listen :=
-               ⟨fun h => hc (Or.inl h), fun h => hc (Or.inr h)⟩
-             obtain ⟨htos, rfl⟩ := hm2 hc'
-             cases hs : row'.state <;>
-               first
-               | exact absurd hs hc'.1
-               | exact absurd hs hc'.2
-               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos])
+        cases hs2 : row2.state
         all_goals
-          rw [if_reported, bind_ok]
-          cases r1 with
-          | None =>
-            refine ⟨fun _ => ?_, fun s4 hne _ => absurd rfl hne⟩
-            simp only [bind_ok, ↓reduceIte]
-          | Reset q =>
-            refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
-            simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
-            rw [howe, bind_ok]
-          | ResetAck q =>
-            refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
-            simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
-            rw [howe, bind_ok]
+          simp only [bind_ok, uncurry_apply_pair]
+          rw [with_state_self row2 _ hs2, harr, bind_ok]
+          simp only [uncurry_apply_pair]
+          by_cases hc : row'.state = .Closed ∨ row'.state = .Listen
+          all_goals first
+            | (obtain ⟨rfl, rfl⟩ := hm1 hc
+               rcases hc with hs | hs <;>
+                 simp only [hs, bind_ok, ↓reduceIte, uncurry_apply_pair, Bool.true_and,
+                   Bool.false_and, Bool.and_true, Bool.and_false, Bool.false_eq_true])
+            | (have hc' : row'.state ≠ .Closed ∧ row'.state ≠ .Listen :=
+                 ⟨fun h => hc (Or.inl h), fun h => hc (Or.inr h)⟩
+               obtain ⟨htos, rfl⟩ := hm2 hc'
+               cases hs : row'.state <;>
+                 first
+                 | exact absurd hs hc'.1
+                 | exact absurd hs hc'.2
+                 | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
+                     Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
+          all_goals
+            first
+            | (obtain ⟨c3, hc3⟩ := hs3.1 ⟨hs2, hs⟩
+               rw [hc3, bind_ok]
+               simp only [uncurry_apply_pair])
+            | rw [hs3.2 (fun hh => by
+                obtain ⟨h1, h2⟩ := hh
+                first
+                | (rw [hs2] at h1; cases h1)
+                | (rw [hs] at h2; cases h2))]
+          all_goals
+            rw [if_reported, bind_ok]
+            cases r1 with
+            | None =>
+              refine ⟨fun _ => ?_, fun s4 hne _ => absurd rfl hne⟩
+              simp only [bind_ok, ↓reduceIte]
+            | Reset q =>
+              refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
+              simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
+              rw [howe, bind_ok]
+            | ResetAck q =>
+              refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
+              simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
+              rw [howe, bind_ok]
 
+end TcpLayerTopHandshakeSynRecvTake
