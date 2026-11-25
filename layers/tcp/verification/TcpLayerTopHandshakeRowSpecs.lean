@@ -1,0 +1,648 @@
+import TcpLayerTopHandshakeSpecs
+import TcpLayerHost
+
+/-! # Phase 1 (`Handshake`) datagram, segment, and row-level `*_spec` lemmas
+
+Reusable thin `*_spec` lemmas (named projections only) for:
+* `ends_of_spec`, `arrive.seg_of_spec`,
+* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`, `quoted_ends_spec`,
+* `open_passive_spec`, `listen_spec`,
+* `take_falls_to_general_of_not_estab` (for all Phase 1 arrivals not hitting an
+  `Established` row),
+* Complete `ArriveObl` discharges for `PathMtu` and `ProbeDue`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeRowSpecs
+
+open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+
+/-! ## `ends_of` and `arrive.seg_of` -/
+
+theorem ends_of_spec (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
+    ∃ e, ends_of net sp dp = ok e ∧
+      e.local_port = dp ∧
+      e.remote_port = sp ∧
+      e.network = (match net with
+        | .V4 s d => .V4 d s
+        | .V6 s d => .V6 d s) := by
+  unfold ends_of
+  cases net <;> exact ⟨_, rfl, rfl, rfl, rfl⟩
+
+theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (len : Usize)
+    (hdo : decoded.fields.data_offset.val ≤ 15)
+    (hlen : 4 * decoded.fields.data_offset.val ≤ len.val) :
+    ∃ sg, arrive.seg_of decoded len = ok sg ∧
+      sg.seq = decoded.fields.sequence ∧
+      sg.ack = decoded.fields.acknowledgment ∧
+      sg.flags = decoded.fields.flags ∧
+      sg.window = decoded.fields.window ∧
+      sg.urgent = decoded.fields.urgent ∧
+      sg.«at».val = 4 * decoded.fields.data_offset.val ∧
+      sg.text.val = len.val - 4 * decoded.fields.data_offset.val ∧
+      sg.stamps = decoded.options.timestamps.map (fun t => (t.value, t.echo)) := by
+  unfold arrive.seg_of
+  have hcast : (UScalar.cast .Usize decoded.fields.data_offset).val = decoded.fields.data_offset.val := by
+    rw [UScalar.cast_val_eq]
+    rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h]; omega)
+  have h40 : 60 ≤ Usize.max := by
+    rw [Usize.max_def]
+    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
+  obtain ⟨at_, hat_, hat_v⟩ := ok_of_spec (UScalar.mul_spec (x := 4#usize)
+    (y := UScalar.cast .Usize decoded.fields.data_offset)
+    (by rw [usize_max_eq, hcast]; simp; omega))
+  have hat_eq : at_.val = 4 * decoded.fields.data_offset.val := by simpa [hcast] using hat_v
+  obtain ⟨txt, htxt, htxtv⟩ := ok_of_spec (UScalar.sub_spec (x := len) (y := at_) (by omega))
+  simp only [lift, bind_ok]
+  rw [hat_, bind_ok]
+  cases decoded.options.timestamps with
+  | none =>
+    simp only [bind_ok, htxt]
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_eq, by rw [htxtv.1, hat_eq], rfl⟩
+  | some t =>
+    simp only [bind_ok, htxt]
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_eq, by rw [htxtv.1, hat_eq], rfl⟩
+
+/-! ## Datagram & ICMP slice `*_spec` helpers -/
+
+theorem usize_max_ge_40 : 40 ≤ Usize.max := by
+  rw [Usize.max_def]
+  rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
+
+private theorem list_get0_headD {α : Type} (l : List α) (d : α) (h : 0 < l.length) :
+    l[0] = l.headD d := by
+  cases l with
+  | nil => simp at h
+  | cons _ _ => rfl
+
+theorem octet_zero_spec (p : Slice U8) :
+    fictionet_interface_datagrams.octet p 0#usize = ok (p.val.headD 0#u8) := by
+  unfold fictionet_interface_datagrams.octet
+  by_cases h : 0#usize < Slice.len p
+  · simp only [h, ↓reduceIte]
+    have hlt : 0 < p.val.length := by simpa [Slice.len_val, Slice.length] using h
+    obtain ⟨b, hb, hbv⟩ := ok_of_spec (Slice.index_usize_spec p 0#usize (by simpa [Slice.length] using hlt))
+    rw [hb, hbv]
+    congr 1
+    simpa using list_get0_headD p.val 0#u8 hlt
+  · simp only [h, ↓reduceIte]
+    have h0 : p.val.length = 0 := by
+      have : ¬ 0 < p.val.length := by simpa [Slice.len_val, Slice.length] using h
+      omega
+    cases hv : p.val with
+    | nil => rfl
+    | cons _ _ => simp [hv] at h0
+
+theorem four_spec (p : Slice U8) (at' : Usize) (hbound : at'.val + 4 ≤ Usize.max) :
+    ∃ a, fictionet_interface_datagrams.four p at' = ok a ∧
+      a.val = if at'.val + 4 ≤ p.val.length then (p.val.drop at'.val).take 4 else List.replicate 4 0#u8 := by
+  unfold fictionet_interface_datagrams.four
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 4#usize) (by rw [usize_max_eq]; simp; omega))
+  rw [hi, bind_ok]
+  by_cases hgt : i > Slice.len p
+  · simp only [hgt, ↓reduceIte]
+    have hnot : ¬ at'.val + 4 ≤ p.val.length := by
+      have : p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
+      simp at hiv; omega
+    exact ⟨_, rfl, by simp [hnot, Std.Array.repeat]⟩
+  · simp only [hgt, ↓reduceIte]
+    have hle : at'.val + 4 ≤ p.val.length := by
+      have : ¬ p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
+      simp at hiv; omega
+    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Slice.index_usize_spec p at' (by simp [Slice.length]; omega))
+    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) (by rw [usize_max_eq]; simp; omega))
+    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Slice.index_usize_spec p i3 (by simp [Slice.length] at hi3v ⊢; omega))
+    obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 2#usize) (by rw [usize_max_eq]; simp; omega))
+    obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec (Slice.index_usize_spec p i5 (by simp [Slice.length] at hi5v ⊢; omega))
+    obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 3#usize) (by rw [usize_max_eq]; simp; omega))
+    obtain ⟨i8, hi8, hi8v⟩ := ok_of_spec (Slice.index_usize_spec p i7 (by simp [Slice.length] at hi7v ⊢; omega))
+    simp only [hi2, hi3, hi4, hi5, hi6, hi7, hi8, bind_ok]
+    refine ⟨_, rfl, ?_⟩
+    simp only [hle, ↓reduceIte, Std.Array.make_val]
+    apply List.ext_getElem
+    · simp; omega
+    · intro k hk1 hk2
+      have hk4 : k < 4 := by simpa using hk1
+      have hdrop : ((p.val.drop at'.val).take 4)[k] = p.val[at'.val + k]'(by omega) := by
+        simp [List.getElem_take, List.getElem_drop]
+      rw [hdrop]
+      rcases k with _ | _ | _ | _ | k
+      · simp [hi2v]
+      · simp [hi4v, hi3v]
+      · simp [hi6v, hi5v]
+      · simp [hi8v, hi7v]
+      · omega
+
+private theorem sixteen_loop_spec (p : Slice U8) (at' : Usize) (hle : at'.val + 16 ≤ p.val.length)
+    (hbound : at'.val + 16 ≤ Usize.max) :
+    ∀ (k : Nat) (out : Std.Array U8 16#usize) (i : Usize) (hi_le : i.val ≤ 16), 16 - i.val ≤ k →
+      (∀ j (hj : j < i.val), out.val[j]'(by have hp := out.property; simp only [UScalar.ofNatCore_val_eq] at hp; omega) =
+        p.val[at'.val + j]'(by omega)) →
+      ∃ res, fictionet_interface_datagrams.sixteen_loop p at' out i = ok res ∧
+        ∀ j (hj : j < 16), res.val[j]'(by have hp := res.property; simp only [UScalar.ofNatCore_val_eq] at hp; omega) =
+          p.val[at'.val + j]'(by omega)
+  | 0, out, i, hi_le, hk, hinv => by
+    unfold fictionet_interface_datagrams.sixteen_loop
+    have hge : ¬ i < 16#usize := by intro h; have : i.val < 16 := h; omega
+    simp only [hge, ↓reduceIte]
+    exact ⟨out, rfl, fun j hj => hinv j (by omega)⟩
+  | k + 1, out, i, hi_le, hk, hinv => by
+    unfold fictionet_interface_datagrams.sixteen_loop
+    by_cases hlt : i < 16#usize
+    · simp only [hlt, ↓reduceIte]
+      have hiv : i.val < 16 := hlt
+      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := i) (by rw [usize_max_eq]; omega))
+      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Slice.index_usize_spec p i1 (by simp [Slice.length]; omega))
+      obtain ⟨a, ha, hav⟩ := ok_of_spec (Std.Array.update_spec out i i2 (by simpa using hiv))
+      obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
+        (by rw [usize_max_eq]; have := usize_max_ge_40; simp; omega))
+      simp only [hi1, hi2, ha, hi3, bind_ok]
+      refine sixteen_loop_spec p at' hle hbound k a i3 (by simp at hi3v; omega) (by simp at hi3v; omega) (fun j hj => ?_)
+      simp only [hav]
+      by_cases hji : j = i.val
+      · subst hji; simp [hi2v, hi1v]
+      · simp [List.getElem_set_ne (Ne.symm hji)]
+        exact hinv j (by simp at hi3v; omega)
+    · simp only [hlt, ↓reduceIte]
+      have hge : 16 ≤ i.val := by have : ¬ i.val < 16 := hlt; omega
+      exact ⟨out, rfl, fun j hj => hinv j (by omega)⟩
+
+theorem sixteen_spec (p : Slice U8) (at' : Usize) (hbound : at'.val + 16 ≤ Usize.max) :
+    ∃ a, fictionet_interface_datagrams.sixteen p at' = ok a ∧
+      a.val = if at'.val + 16 ≤ p.val.length then (p.val.drop at'.val).take 16 else List.replicate 16 0#u8 := by
+  unfold fictionet_interface_datagrams.sixteen
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 16#usize) (by rw [usize_max_eq]; simp; omega))
+  rw [hi, bind_ok]
+  by_cases hgt : i > Slice.len p
+  · simp only [hgt, ↓reduceIte]
+    have hnot : ¬ at'.val + 16 ≤ p.val.length := by
+      have : p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
+      simp at hiv; omega
+    exact ⟨_, rfl, by simp [hnot, Std.Array.repeat]⟩
+  · simp only [hgt, ↓reduceIte]
+    have hle : at'.val + 16 ≤ p.val.length := by
+      have : ¬ p.val.length < i.val := by simpa [Slice.len_val, Slice.length] using hgt
+      simp at hiv; omega
+    obtain ⟨res, hres, hget⟩ := sixteen_loop_spec p at' hle hbound 16 _ 0#usize (by simp) (by simp)
+      (fun j hj => by simp at hj)
+    refine ⟨res, hres, ?_⟩
+    simp only [hle, ↓reduceIte]
+    apply List.ext_getElem
+    · have hp := res.property; simp only [UScalar.ofNatCore_val_eq] at hp; simp [hp]; omega
+    · intro j hj1 hj2
+      have hj16 : j < 16 := by have hp := res.property; simp only [UScalar.ofNatCore_val_eq] at hp; omega
+      rw [hget j hj16, List.getElem_take, List.getElem_drop]
+
+theorem within_spec (p : Slice U8) (start «end» : Usize) :
+    ∃ s, fictionet_interface_datagrams.within p start «end» = ok s ∧
+      s.val = if start.val ≤ «end».val ∧ «end».val ≤ p.val.length then
+        p.val.slice start.val «end».val else [] := by
+  unfold fictionet_interface_datagrams.within
+  cases hc : ((start > «end») || («end» > Slice.len p)) with
+  | true =>
+    simp only [hc, ↓reduceIte]
+    obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 0#usize } p (by simp))
+    have hnot : ¬ (start.val ≤ «end».val ∧ «end».val ≤ p.val.length) := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at hc
+      rintro ⟨h1, h2⟩
+      rcases hc with hlt | hlt
+      · have : «end».val < start.val := hlt; omega
+      · have : (Slice.len p).val < «end».val := hlt; rw [Slice.len_val] at this; simp [Slice.length] at this; omega
+    exact ⟨s, hs, by simp [hnot, hsv, List.slice]⟩
+  | false =>
+    simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc
+    have h1 : start.val ≤ «end».val := by
+      have := hc.1; change ¬ «end».val < start.val at this; omega
+    have h2 : «end».val ≤ p.val.length := by
+      have := hc.2; change ¬ (Slice.len p).val < «end».val at this
+      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
+    obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := start, «end» := «end» }
+        p h1 (by simpa [Slice.length] using h2))
+    exact ⟨s, hs, by simp [h1, h2, hsv]⟩
+
+private theorem u32_from_be_bv (a : Std.Array U8 4#usize) :
+    (core.num.U32.from_be_bytes a).bv =
+      BitVec.ofNat 32 (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat := by
+  apply BitVec.eq_of_toNat_eq
+  have h1 : (core.num.U32.from_be_bytes a).bv.toNat = (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat := rfl
+  have hlt : (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat < 2 ^ 32 := by
+    have hlen : 8 * (a.val.map UScalar.bv).length = 32 := by simp [a.property]
+    exact hlen ▸ (BitVec.fromBEBytes (a.val.map UScalar.bv)).isLt
+  rw [h1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
+
+private theorem u128_from_be_bv (a : Std.Array U8 16#usize) :
+    (core.num.U128.from_be_bytes a).bv =
+      BitVec.ofNat 128 (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat := by
+  apply BitVec.eq_of_toNat_eq
+  have h1 : (core.num.U128.from_be_bytes a).bv.toNat = (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat := rfl
+  have hlt : (BitVec.fromBEBytes (a.val.map UScalar.bv)).toNat < 2 ^ 128 := by
+    have hlen : 8 * (a.val.map UScalar.bv).length = 128 := by simp [a.property]
+    exact hlen ▸ (BitVec.fromBEBytes (a.val.map UScalar.bv)).isLt
+  rw [h1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
+
+theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    ∃ src dst net,
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (src, dst) ∧
+      network_of src dst = ok (some net) ∧
+      tcpToAddr src = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
+          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
+            (if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
+             else List.replicate 16 0#8)).toNat)
+        else
+          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
+            (if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
+             else List.replicate 4 0#8)).toNat)) ∧
+      tcpToAddr dst = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
+          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
+            (if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
+             else List.replicate 16 0#8)).toNat)
+        else
+          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
+            (if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
+             else List.replicate 4 0#8)).toNat)) ∧
+      ((∃ a b, src = .V4 a ∧ dst = .V4 b ∧
+          net = .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b)) ∨
+       (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
+          net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
+  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
+  rw [octet_zero_spec d.packet, bind_ok]
+  obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (d.packet.val.headD 0#u8) 4#i32 (by decide) (by decide))
+  rw [hi1, bind_ok]
+  have hi1_div : i1.val = (d.packet.val.headD 0#u8).val / 16 := by
+    rw [hi1v, Nat.shiftRight_eq_div_pow]; rfl
+  have h40 := usize_max_ge_40
+  have hzero_map : ∀ k, (List.replicate k (0#u8 : U8)).map UScalar.bv = List.replicate k 0#8 := by
+    intro k; simp [List.map_replicate]
+  by_cases h6 : i1 = 6#u8
+  · have hdiv6 : (d.packet.val.headD 0#u8).val / 16 = 6 := by rw [← hi1_div, h6]; rfl
+    simp only [h6, ↓reduceIte, hdiv6, decide_true]
+    obtain ⟨a, ha, hav⟩ := sixteen_spec d.packet 8#usize (by simp; omega)
+    obtain ⟨a1, ha1, ha1v⟩ := sixteen_spec d.packet 24#usize (by simp; omega)
+    rw [ha, bind_ok, ha1, bind_ok]
+    refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
+      rfl, by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
+    · have hmap : a.val.map UScalar.bv =
+          if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
+          else List.replicate 16 0#8 := by
+        rw [hav]; by_cases hlen : 24 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+      simp only [tcpToAddr, u128_from_be_bv]
+      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
+    · have hmap : a1.val.map UScalar.bv =
+          if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
+          else List.replicate 16 0#8 := by
+        rw [ha1v]; by_cases hlen : 40 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+      simp only [tcpToAddr, u128_from_be_bv]
+      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
+  · have hndiv6 : (d.packet.val.headD 0#u8).val / 16 ≠ 6 := fun e =>
+      h6 (UScalar.eq_of_val_eq (by rw [hi1_div, e]; rfl))
+    simp only [h6, ↓reduceIte, hndiv6, decide_false, Bool.false_eq_true]
+    obtain ⟨a, ha, hav⟩ := four_spec d.packet 12#usize (by simp; omega)
+    obtain ⟨a1, ha1, ha1v⟩ := four_spec d.packet 16#usize (by simp; omega)
+    rw [ha, bind_ok, ha1, bind_ok]
+    refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
+      rfl, by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
+    · have hmap : a.val.map UScalar.bv =
+          if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
+          else List.replicate 4 0#8 := by
+        rw [hav]; by_cases hlen : 16 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+      simp only [tcpToAddr, u32_from_be_bv]
+      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
+    · have hmap : a1.val.map UScalar.bv =
+          if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
+          else List.replicate 4 0#8 := by
+        rw [ha1v]; by_cases hlen : 20 ≤ d.packet.val.length <;> simp [hlen, hzero_map]
+      simp only [tcpToAddr, u32_from_be_bv]
+      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
+
+theorem dg_datagram_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    ∃ s, fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok s ∧
+      s.val = if d.start.val ≤ d.«end».val ∧ d.«end».val ≤ d.packet.val.length then
+        d.packet.val.slice d.start.val d.«end».val else [] := by
+  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
+  simp only [lift, bind_ok]
+  have hcast : ∀ x : U32, (UScalar.cast .Usize x).val = x.val := fun x => by
+    rw [UScalar.cast_val_eq]
+    have hx := x.hBounds
+    rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
+  obtain ⟨s, hs, hsv⟩ := within_spec d.packet (UScalar.cast .Usize d.start) (UScalar.cast .Usize d.«end»)
+  rw [hcast, hcast] at hsv
+  exact ⟨s, hs, hsv⟩
+
+theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    ∃ b, ce_of network d = ok b := by
+  unfold ce_of
+  by_cases hlt : Slice.len d.packet < 2#usize
+  · exact ⟨false, by simp [hlt]⟩
+  · simp only [hlt, ↓reduceIte]
+    have hge : 2 ≤ d.packet.val.length := by
+      have : ¬ (Slice.len d.packet).val < 2 := hlt
+      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
+    cases network with
+    | V4 _ _ =>
+      obtain ⟨tos, htos, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
+      rw [htos, bind_ok]; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    | V6 _ _ =>
+      obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 0#usize (by simp [Slice.length]; omega))
+      obtain ⟨i3, hi3, -⟩ := ok_of_spec (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
+      obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
+      obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
+      rw [hi1, bind_ok]; simp only [lift, bind_ok]
+      rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]; exact ⟨_, rfl⟩
+
+/-! ## `TcpRowsEquiv` and `TcpTopRel` transport across row-equivalent hosts -/
+
+/-- Two hosts `s0` and `s` are row-observationally identical (all scalar/owed/clock
+fields equal, same `Rows.count`, and same `Rows.row` at every slot). -/
+def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s0 s : Tcp M Bf Rn Rw Ow) : Prop :=
+  s0.owed = s.owed ∧ s0.owed_start = s.owed_start ∧ s0.owed_len = s.owed_len ∧
+  s0.key = s.key ∧ s0.turn = s.turn ∧ s0.prepared = s.prepared ∧ s0.built = s.built ∧
+  s0.reports_owed = s.reports_owed ∧ s0.advice_owed = s.advice_owed ∧
+  s0.deferred_mask = s.deferred_mask ∧
+  s0.deferred_at = s.deferred_at ∧ s0.clock = s.clock ∧
+  mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+  ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+
+theorem tcpRowsEquiv_refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+
+theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (heq : TcpRowsEquiv mem s0 s)
+    (hRel : TcpTopRel mem laws config key s l h) :
+    TcpTopRel mem laws config key s0 l h := by
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩ := heq
+  have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
+    intro i r; simp only [SlotSome, hcnt, hrow]
+  refine
+    { kept := hRel.kept
+      clock_inv :=
+        { key_eq := hk.trans hRel.clock_inv.key_eq
+          non_decreasing := hRel.clock_inv.non_decreasing
+          clock_eq := by rw [hclk]; exact hRel.clock_inv.clock_eq
+          host_time_le := fun e he ta hta => by rw [hclk]; exact hRel.clock_inv.host_time_le e he ta hta
+          owed_cap_pos := by rw [ho]; exact hRel.clock_inv.owed_cap_pos
+          owed_cap_ok := by rw [ho]; exact hRel.clock_inv.owed_cap_ok
+          owed_len_le := by rw [ho, hol]; exact hRel.clock_inv.owed_len_le
+          owed_start_lt := by rw [ho, hos]; exact hRel.clock_inv.owed_start_lt
+          turn_bound := fun n hn hpos => by
+            rw [ht]; exact hRel.clock_inv.turn_bound n (hcnt.symm.trans hn) hpos
+          deferred_clock := fun hne => by
+            rw [hda, hclk]; exact hRel.clock_inv.deferred_clock (by rwa [← hdm])
+          row_now_le := fun i r hs => by
+            rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs) }
+      host_queue :=
+        { owed_match := by
+            obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
+            exact ⟨ost, h1, by rw [hol]; exact h2,
+              fun k hk => by rw [ho, hos]; exact h3 k (by rwa [← hol]),
+              h4,
+              fun nm entry hmem => by
+                obtain ⟨i, row, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hs, rest⟩ := h5 nm entry hmem
+                exact ⟨i, row, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, (hslot_iff i row).mpr hs, rest⟩,
+              fun i row ends seqNo tos hop ts_p ts_v ts_e hs hr =>
+                h6 i row ends seqNo tos hop ts_p ts_v ts_e ((hslot_iff i row).mp hs) hr⟩
+          deferred_rows_sync := fun ⟨i, r, hs, hr⟩ => by
+            rw [hdm]; exact hRel.host_queue.deferred_rows_sync ⟨i, r, (hslot_iff i r).mp hs, hr⟩
+          deferred_row_logged := fun i r hs hne hcm => by
+            rw [hda]; exact hRel.host_queue.deferred_row_logged i r ((hslot_iff i r).mp hs) hne hcm
+          deferred_owed_imp := fun hne => by
+            rw [hol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hdm])
+          deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
+          deferred_at_far := fun hz => by
+            rw [hda]; exact hRel.host_queue.deferred_at_far (by rwa [← hdm])
+          reports_owed_sound := fun hf i r hs =>
+            hRel.host_queue.reports_owed_sound (by rwa [← hrep]) i r ((hslot_iff i r).mp hs)
+          advice_owed_sound := fun hf i r hs =>
+            hRel.host_queue.advice_owed_sound (by rwa [← hadv]) i r ((hslot_iff i r).mp hs)
+          pending_reports_match := by
+            obtain ⟨prs, h1, hnd_p, h2, h3⟩ := hRel.host_queue.pending_reports_match
+            refine ⟨prs, h1, hnd_p, fun i r hs => h2 i r ((hslot_iff i r).mp hs), fun nm r => ?_⟩
+            rw [h3 nm r]
+            exact ⟨fun ⟨i, row, hs, rest⟩ => ⟨i, row, (hslot_iff i row).mpr hs, rest⟩,
+                   fun ⟨i, row, hs, rest⟩ => ⟨i, row, (hslot_iff i row).mp hs, rest⟩⟩ }
+      witness := ?_ }
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
+  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+    intro i r inc; simp only [ActiveRowInc, hslot_iff]
+  have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
+    intro nm inc; simp only [ActiveRowOwns, hslot_iff]
+  refine ⟨cs, hreads, ?_, ?_, ?_⟩
+  · exact
+      { count_ok := by
+          obtain ⟨n, h1, h2⟩ := hrows.count_ok
+          exact ⟨n, hcnt.trans h1, h2⟩
+        gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
+        cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
+        live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
+        live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
+        rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
+        retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
+        syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
+        ts_offset_sync := fun i r hs => hrows.ts_offset_sync i r ((hslot_iff i r).mp hs)
+        receive_shift_sync := fun i r hs => hrows.receive_shift_sync i r ((hslot_iff i r).mp hs)
+        pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
+        send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
+        reopen_no_syn_data := hrows.reopen_no_syn_data
+        listen_start_clean := hrows.listen_start_clean
+        all_syns_ws := hrows.all_syns_ws
+        slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
+        closed_inc_ended := fun nm hnm inc hinc hna =>
+          hrows.closed_inc_ended nm hnm inc hinc (fun h => hna ((hown_iff nm inc).mpr h))
+        unique_tcb := fun i j r1 r2 hne hs1 hs2 =>
+          hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
+        unique_listen := fun i j r1 r2 hne hs1 hs2 =>
+          hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
+  · exact
+      { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
+        persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
+        persist_at_una := fun i r inc ha => hnb.persist_at_una i r inc ((hact_iff i r inc).mp ha)
+        time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hact_iff i r inc).mp ha)
+        time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
+        user_timeout_valid := fun i r hs => hnb.user_timeout_valid i r ((hslot_iff i r).mp hs)
+        idle_positive_and_eligible := fun i r hs => hnb.idle_positive_and_eligible i r ((hslot_iff i r).mp hs)
+        idle_deadlines_exact := fun i r hs => hnb.idle_deadlines_exact i r ((hslot_iff i r).mp hs)
+        rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
+        timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
+  · exact
+      { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
+        active_open_syn_due := fun i r inc ha => hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
+        ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
+        unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
+        zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
+        fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
+        fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
+        unsent_progress := fun i r inc ha => by rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
+        pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
+        pending_report_pullable := fun i r inc ha hnp => by
+          rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
+
+theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (now : U64)
+    (hnot : ∀ (sp dp : U16) (i : Usize),
+      Tcp.find_for mem s net sp dp = ok (some i) →
+      ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+        row.state ≠ .Established)
+    (hcnt : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n) :
+    ∃ eff s0, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      TcpRowsEquiv mem s0 { s with clock := eff } ∧
+      Tcp.take mem s net bytes syns now =
+        Tcp.take_general mem s0 net bytes syns false eff := by
+  obtain ⟨n, hn⟩ := hcnt
+  obtain ⟨eff, hclk, -, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  suffices h : ∃ s0, TcpRowsEquiv mem s0 s1 ∧
+      Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
+    obtain ⟨s0, heq, htk⟩ := h
+    exact ⟨eff, s0, hclk, heq, htk⟩
+  unfold Tcp.take
+  rw [hclk, bind_ok]
+  simp only [uncurry_apply_pair]
+  by_cases h20 : Slice.len bytes >= 20#usize
+  · simp only [h20, ↓reduceIte]
+    have hge : 20 ≤ bytes.length := by
+      have : 20 ≤ (Slice.len bytes).val := h20; rwa [Slice.len_val] at this
+    have hbe : ∀ (at' : Usize), at'.val + 4 ≤ bytes.length → ∃ w, be32 bytes at' = ok w := by
+      intro at' hlt'
+      have eq : be32 bytes at' = fictionet_proto_tcp.segment.be32 bytes at' := rfl
+      rw [eq]
+      obtain ⟨w, hw, -⟩ := ok_of_spec (TcpSegmentRfc.be32_spec bytes at' hlt')
+      exact ⟨w, hw⟩
+    obtain ⟨w0, hw0⟩ := hbe 0#usize (by simp [Slice.length] at hge ⊢; omega)
+    obtain ⟨i2, hi2, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec w0 16#i32 (by decide) (by decide))
+    obtain ⟨w1, hw1⟩ := hbe 4#usize (by simp [Slice.length] at hge ⊢; omega)
+    obtain ⟨w2, hw2⟩ := hbe 8#usize (by simp [Slice.length] at hge ⊢; omega)
+    obtain ⟨w3, hw3⟩ := hbe 12#usize (by simp [Slice.length] at hge ⊢; omega)
+    obtain ⟨i4, hi4, hi4v, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec w3 28#i32 (by decide) (by decide))
+    obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec w3 16#i32 (by decide) (by decide))
+    obtain ⟨w4, hw4⟩ := hbe 16#usize (by simp [Slice.length] at hge ⊢; omega)
+    have hi4_le : (UScalar.cast .Usize i4).val * 4 ≤ UScalar.max .Usize := by
+      rw [usize_max_eq]
+      have hw3b : w3.val < 2 ^ 32 := by have := w3.hBounds; simpa using this
+      have hi4_lt : i4.val < 16 := by
+        rw [hi4v, Nat.shiftRight_eq_div_pow]; simp; omega
+      have hcast : (UScalar.cast .Usize i4).val = i4.val := by
+        rw [UScalar.cast_val_eq]
+        rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h]; try omega)
+      rw [Usize.max_def]
+      rcases System.Platform.numBits_eq with h | h <;> (simp [Usize.numBits, h]; omega)
+    obtain ⟨hlen, hhlen, -⟩ := ok_of_spec (UScalar.mul_spec (x := UScalar.cast .Usize i4) (y := 4#usize)
+      (by simpa using hi4_le))
+    rw [hw0, bind_ok, hi2, bind_ok]
+    simp only [lift, bind_ok]
+    rw [hw1, bind_ok, hw2, bind_ok, hw3, bind_ok, hi4, bind_ok, hi5, bind_ok, hw4, bind_ok, hhlen, bind_ok]
+    by_cases hfast : ((((UScalar.cast .Usize i4 = 5#usize) || (UScalar.cast .Usize i4 = 8#usize)) &&
+        (hlen <= Slice.len bytes)) &&
+        ((UScalar.cast .U8 (i5 &&& 255#u32) &&&
+          ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) ||| arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) =
+          arrive.ACK)) = true
+    · simp only [hfast, ↓reduceIte]
+      obtain ⟨o, hfind, -, -⟩ := find_for_spec hRows s1 n hn net _ _
+      have hfind_s : Tcp.find_for mem s net (UScalar.cast .U16 i2) (UScalar.cast .U16 (w0 &&& 65535#u32)) = ok o := by
+        simpa [Tcp.find_for, s1] using hfind
+      rw [hfind, bind_ok]
+      cases o with
+      | none => exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+      | some at_ =>
+        dsimp only
+        obtain ⟨o1, back, ho1, hmut1⟩ := hRows.1 s1.rows at_
+        rw [hmut1, bind_ok]
+        simp only [uncurry_apply_pair]
+        cases o1 with
+        | none =>
+          have hb := hRows.2.2.2 s1.rows at_ back hmut1
+          rw [hb]
+          exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+        | some row =>
+          dsimp only
+          have hne := hnot _ _ at_ hfind_s row ho1
+          obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
+            unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+          obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
+            unfold seq.reached; exact ⟨_, rfl⟩
+          obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s1.rows at_ row back hmut1 row
+          have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+            rw [hrow' j]
+            by_cases hja : j = at_
+            · subst hja; simp [ho1]
+            · simp [hja]
+          refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
+          cases hst : row.state with
+          | Established => exact absurd hst hne
+          | Closed | Listen | SynSent | SynReceived | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+            simp only [hst, bind_ok, uncurry_apply_pair, hwire]
+            cases hfin : row.send.fin <;> (
+              simp only [hfin, bind_ok, uncurry_apply_pair]
+              cases hidl : row.idle <;> (
+                simp only [hidl, bind_ok, uncurry_apply_pair, hb_rch,
+                  Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+                rw [← hst, ← hfin, ← hidl]))
+    · simp only [hfast, ↓reduceIte]
+      exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+  · simp only [h20, ↓reduceIte]
+    exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+
+/-! ## Complete `ArriveObl` proofs for `PathMtu` and `ProbeDue` -/
+
+theorem arrive_path_mtu {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
+    (hRel : TcpTopRel mem laws config key s l h) :
+    ArriveObl mem laws config key s l h now (.PathMtu p pn) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
+  have harr : (tcpTakes mem).arrive s now (.PathMtu p pn) = ok (.Done, { s with clock := eff }) := by
+    simp only [tcpTakes,
+      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
+      hclk, bind_ok, uncurry_apply_pair]
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.PathMtu p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+    (by simp [ev, CallsEv.below, tookBelow, tcpReading])
+    (by simp [ev, CallsEv.above, tookAbove])
+    (by simp [ev, CallsEv.up, ups])
+    (by simp [ev, CallsEv.down, downs])
+  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
+    (hRel : TcpTopRel mem laws config key s l h) :
+    ArriveObl mem laws config key s l h now (.ProbeDue p pn) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
+  have harr : (tcpTakes mem).arrive s now (.ProbeDue p pn) = ok (.Done, { s with clock := eff }) := by
+    simp only [tcpTakes,
+      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
+      hclk, bind_ok, uncurry_apply_pair]
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+    (by simp [ev, CallsEv.below, tookBelow, tcpReading])
+    (by simp [ev, CallsEv.above, tookAbove])
+    (by simp [ev, CallsEv.up, ups])
+    (by simp [ev, CallsEv.down, downs])
+  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+end TcpLayerTopHandshakeRowSpecs

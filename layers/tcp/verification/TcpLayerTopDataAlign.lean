@@ -1,0 +1,1524 @@
+import RfcFormTcpUniq
+import TcpLayerTopDataAgreedIndep
+import TcpLayerTopDataRfc
+import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.SendStream
+
+/-! # Prefix protocol alignment and `Recoverable` extraction (`TcpLayerTopDataAlign`)
+
+Aligns the last non-ended incarnation `last₁` of any `RecReads` decomposition `cs₁`
+of `slog₁` with a non-superseded incarnation `c₂` in any `RecReads` decomposition `cs₂`
+of `slog₁ ++ slog₂` (where `slog₂` consists of `Own` events at times `≥ t`):
+* `ProtoEquiv`: two protocol traces are either equal or differ only in the `RxDecision`
+  of an initial reopened SYN (same `t`, `bytes`, `arrival`, `d.action = .process`,
+  and `y₁.d.queued = []`, `y₁.seg.header.flags.fin = false`).
+* `recReads_prefix_proto_align`: yields `c₂ :: rest₂` inside `cs₂` with
+  `¬ Superseded (rest₂.map Inc.toConn)`, `ProtoEquiv last₁.proto (c₂.proto.take last₁.proto.length)`,
+  and every suffix event of `c₂.proto` at time `≥ t`.
+* `ackDeadlines_and_fresh_of_recoverable`: extracts `AckDeadlinesOkCalls l nm last₁.agreed last₁.proto`
+  and `hfresh` at time `t` (with `AckDeferredBelow l nm`) directly from
+  `(HostCalls.form ...).Recoverable l t`.
+-/
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopDataAgreedIndep TcpLayerTopDataRfc
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopDataAlign
+
+variable {Message : Type}
+
+/-! ## `ProtoEquiv`: protocol equivalence up to initial reopened SYN decision -/
+
+def ProtoEquiv (p₁ p₂ : List Event) : Prop :=
+  p₁ = p₂ ∨
+  ∃ y₁ y₂ tail, p₁ = .received y₁ :: tail ∧ p₂ = .received y₂ :: tail ∧
+    y₁.t = y₂.t ∧ y₁.bytes = y₂.bytes ∧ y₁.arrival = y₂.arrival ∧
+    y₁.d.action = .process ∧ y₂.d.action = .process ∧
+    y₁.d.queued = [] ∧ y₁.seg.header.flags.fin = false
+
+private theorem protoEquiv_of_protoRel {p₁ p₂ : List Event}
+    (h : Uniq.ProtoRel p₁ p₂) : ProtoEquiv p₁ p₂ := by
+  rcases h with h | ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq, hf, _⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq, hf⟩
+
+theorem ProtoEquiv.refl (p : List Event) : ProtoEquiv p p := Or.inl rfl
+
+theorem ProtoEquiv.append_right {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) (s : List Event) :
+    ProtoEquiv (p₁ ++ s) (p₂ ++ s) := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+  · exact Or.inl rfl
+  · exact Or.inr ⟨y₁, y₂, tail ++ s, by rw [h1, List.cons_append], by rw [h2, List.cons_append],
+      ht, hb, ha, hd1, hd2, hq1, hf1⟩
+
+theorem ProtoEquiv.length_eq {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) : p₁.length = p₂.length := by
+  rcases h with rfl | ⟨_, _, _, h1, h2, -⟩
+  · rfl
+  · rw [h1, h2]; rfl
+
+theorem ProtoEquiv.take {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) (n : Nat) :
+    ProtoEquiv (p₁.take n) (p₂.take n) := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+  · exact Or.inl rfl
+  · cases n with
+    | zero => exact Or.inl rfl
+    | succ k =>
+      exact Or.inr ⟨y₁, y₂, tail.take k, by rw [h1]; rfl, by rw [h2]; rfl, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+
+theorem ProtoEquiv.dropLast {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) :
+    ProtoEquiv p₁.dropLast p₂.dropLast := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+  · exact Or.inl rfl
+  · cases tail with
+    | nil => rw [h1, h2]; exact Or.inl rfl
+    | cons e rest =>
+      exact Or.inr ⟨y₁, y₂, (e :: rest).dropLast, by rw [h1]; rfl, by rw [h2]; rfl,
+        ht, hb, ha, hd1, hd2, hq1, hf1⟩
+
+private theorem withPrefixAux_append (acc xs ys : List Event) :
+    withPrefixAux acc (xs ++ ys) = withPrefixAux acc xs ++ withPrefixAux (acc ++ xs) ys := by
+  induction xs generalizing acc with
+  | nil => simp [withPrefixAux]
+  | cons a t ih =>
+    simp only [List.cons_append, withPrefixAux, ih, List.append_assoc, List.nil_append]
+
+private theorem withPrefix_append (xs ys : List Event) :
+    withPrefix (xs ++ ys) = withPrefix xs ++ withPrefixAux xs ys := by
+  simpa [withPrefix] using withPrefixAux_append [] xs ys
+
+private theorem withPrefixAux_cons_prefix (e : Event) (acc xs : List Event) :
+    withPrefixAux (e :: acc) xs = (withPrefixAux acc xs).map (fun pe => (e :: pe.1, pe.2)) := by
+  induction xs generalizing acc with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [withPrefixAux, List.map_cons, List.cons_append]
+    exact congrArg (List.cons _) (ih (acc ++ [a]))
+
+private theorem awaitingRstClose_cons_process {y₁ y₂ : Rx}
+    (h1 : y₁.d.action = .process) (h2 : y₂.d.action = .process) (pre : List Event) :
+    awaitingRstClose (.received y₁ :: pre) = awaitingRstClose (.received y₂ :: pre) := by
+  unfold awaitingRstClose lastRxTx
+  change (match (Event.received y₁ :: pre.filter (fun e => match e with | .sent _ => true | .received _ => true | _ => false)).getLast? with
+      | some (.received r) => r.d.action == RxAction.rstClose | _ => false) =
+    (match (Event.received y₂ :: pre.filter (fun e => match e with | .sent _ => true | .received _ => true | _ => false)).getLast? with
+      | some (.received r) => r.d.action == RxAction.rstClose | _ => false)
+  cases pre.filter (fun e => match e with | .sent _ => true | .received _ => true | _ => false) with
+  | nil => simp [h1, h2]
+  | cons a rest => rfl
+
+private theorem list_any_eq_of_eq {α : Type} {f g : α → Bool} (xs : List α)
+    (h : ∀ x ∈ xs, f x = g x) : xs.any f = xs.any g := by
+  induction xs with
+  | nil => rfl
+  | cons a tl ih =>
+    simp only [List.any_cons, h a List.mem_cons_self, ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+theorem ProtoEquiv.ended_eq {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) : ended p₁ = ended p₂ := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, _, _, _, hd1, hd2, _, _⟩
+  · rfl
+  · rw [h1, h2]
+    unfold ended withPrefix
+    simp only [withPrefixAux, List.nil_append]
+    rw [withPrefixAux_cons_prefix (.received y₁) [] tail,
+        withPrefixAux_cons_prefix (.received y₂) [] tail]
+    simp only [List.any_cons, hd1, hd2, Bool.false_or, List.any_map]
+    apply list_any_eq_of_eq
+    intro pe _
+    simp only [Function.comp_apply]
+    cases pe.2 with
+    | sent _ => exact awaitingRstClose_cons_process hd1 hd2 pe.1
+    | _ => rfl
+
+theorem ProtoEquiv.peerSyn_isSome_eq {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) :
+    (peerSyn p₁).isSome = (peerSyn p₂).isSome := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, _, _, ha, hd1, hd2, _, _⟩
+  · rfl
+  · rw [h1, h2]
+    unfold peerSyn rxs
+    change ((y₁ :: List.filterMap Event.rx? tail).find? _).isSome =
+      ((y₂ :: List.filterMap Event.rx? tail).find? _).isSome
+    have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [ha]
+    simp only [List.find?_cons, hseg, hd1, hd2]
+    split <;> rfl
+
+theorem ProtoEquiv.sndState_core_eq (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) :
+    (sndState a₁ p₁).iss = (sndState a₂ p₂).iss ∧
+    (sndState a₁ p₁).nxt = (sndState a₂ p₂).nxt ∧
+    (sndState a₁ p₁).una = (sndState a₂ p₂).una ∧
+    (sndState a₁ p₁).synAcked = (sndState a₂ p₂).synAcked := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, -⟩
+  · exact sndState_core_agreed_indep a₁ a₂ p₁
+  · subst h1; subst h2
+    induction tail using List.reverseRecOn with
+    | nil =>
+      simp [sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
+    | append_singleton pre e ih =>
+      obtain ⟨hiss, hnxt, huna, hsyn⟩ := ih
+      have hs1 : Event.received y₁ :: (pre ++ [e]) = (Event.received y₁ :: pre) ++ [e] := rfl
+      have hs2 : Event.received y₂ :: (pre ++ [e]) = (Event.received y₂ :: pre) ++ [e] := rfl
+      rw [hs1, hs2]
+      unfold sndState at hiss hnxt huna hsyn ⊢
+      rw [withPrefix_append, withPrefix_append, List.foldl_append, List.foldl_append]
+      simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, sndStep]
+      generalize (withPrefix (Event.received y₁ :: pre)).foldl (sndStep a₁) SndState.init = s₁ at hiss hnxt huna hsyn ⊢
+      generalize (withPrefix (Event.received y₂ :: pre)).foldl (sndStep a₂) SndState.init = s₂ at hiss hnxt huna hsyn ⊢
+      cases e with
+      | sent t =>
+        have hka : keepAliveForm s₁ t.seg = keepAliveForm s₂ t.seg := by
+          unfold keepAliveForm; rw [hsyn, huna, hnxt]
+        dsimp only; rw [hka]
+        by_cases hkr : (t.seg.header.flags.rst || keepAliveForm s₂ t.seg) = true
+        · simp only [hkr, ↓reduceIte]; exact ⟨hiss, hnxt, huna, hsyn⟩
+        · simp only [hkr, Bool.false_eq_true, ↓reduceIte]
+          cases h2s : s₂.iss with
+          | none =>
+            rw [h2s] at hiss; simp only [hiss, h2s]
+            by_cases hsyn_seg : t.seg.isSyn = true
+            · simp only [hsyn_seg, ↓reduceIte]; exact ⟨by simp, by simp, by simp, hsyn⟩
+            · simp only [hsyn_seg, Bool.false_eq_true, ↓reduceIte]; exact ⟨by simp [hiss, h2s], hnxt, huna, hsyn⟩
+          | some i =>
+            rw [h2s] at hiss; simp only [hiss, h2s]; exact ⟨by simp [hiss, h2s], by simp [hnxt], huna, hsyn⟩
+      | received r =>
+        dsimp only; rw [hiss]
+        by_cases hproc : (r.d.action == .process && r.seg.header.flags.ack && s₂.iss.isSome) = true
+        · simp only [hproc, ↓reduceIte]; exact ⟨by simp [hiss], hnxt, by simp [huna, hnxt], by simp [hsyn, huna, hnxt]⟩
+        · simp only [hproc, Bool.false_eq_true, ↓reduceIte]
+          by_cases hi1 : (r.d.action == .process && r.seg.isInitialSyn && s₂.iss.isSome && s₁.wnd.isNone) = true <;>
+          by_cases hi2 : (r.d.action == .process && r.seg.isInitialSyn && s₂.iss.isSome && s₂.wnd.isNone) = true <;>
+          simp only [hi1, hi2, Bool.false_eq_true, ↓reduceIte] <;>
+          exact ⟨by simp [hiss], hnxt, huna, hsyn⟩
+      | _ => exact ⟨hiss, hnxt, huna, hsyn⟩
+
+theorem ProtoEquiv.established_eq (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) :
+    established a₁ p₁ = established a₂ p₂ := by
+  unfold established
+  rw [h.peerSyn_isSome_eq, (h.sndState_core_eq a₁ a₂).2.2.2]
+
+theorem ProtoEquiv.phase_eq (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) :
+    phase a₁ p₁ = phase a₂ p₂ := by
+  have hest := h.established_eq a₁ a₂
+  have hps := h.peerSyn_isSome_eq
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, -⟩
+  · exact phase_agreed_indep a₁ a₂ p₁
+  · rw [h1, h2] at hest hps ⊢
+    unfold phase
+    have hos : (ourSyns (.received y₁ :: tail)).isEmpty = (ourSyns (.received y₂ :: tail)).isEmpty := rfl
+    have hfin : ourFinSeq (.received y₁ :: tail) = ourFinSeq (.received y₂ :: tail) := rfl
+    rw [hest, hps, hos, hfin]
+
+private theorem sendWindow_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {pre : List Event} {t : Tx}
+    (hev : EventOk net cfg a (pre, .sent t))
+    (hnsyn : t.seg.header.flags.syn = false) :
+    t.seg.header.window.toNat = t.loc.rcvWnd / 2 ^ rcvShiftNow a pre := by
+  have hsr : SendRules net cfg a pre t := hev.2.2.2.2.2.2.2.1
+  have hw := hsr.2.2.2.2.2.2.2.2.2.1
+  simp only [hnsyn, Bool.false_eq_true, ↓reduceIte] at hw
+  exact hw.1
+
+theorem ProtoEquiv.sentAcks_eq {net₁ net₂ : Network} {cfg : LocalConfig} {a₁ a₂ : Agreed}
+    {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂)
+    (he₁ : ∀ pe ∈ withPrefix p₁, EventOk net₁ cfg a₁ pe)
+    (he₂ : ∀ pe ∈ withPrefix p₂, EventOk net₂ cfg a₂ pe) :
+    sentAcks a₁ p₁ = sentAcks a₂ p₂ := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, _, _, ha, hd1, hd2, _, _⟩
+  · induction p₁ using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton pre e ih =>
+      have he₁_pre : ∀ pe ∈ withPrefix pre, EventOk net₁ cfg a₁ pe := fun pe hpe =>
+        he₁ pe (by rw [withPrefix_append]; exact List.mem_append_left _ hpe)
+      have he₂_pre : ∀ pe ∈ withPrefix pre, EventOk net₂ cfg a₂ pe := fun pe hpe =>
+        he₂ pe (by rw [withPrefix_append]; exact List.mem_append_left _ hpe)
+      have hpre := ih he₁_pre he₂_pre
+      unfold sentAcks at hpre ⊢
+      rw [withPrefix_append, List.foldl_append, List.foldl_append]
+      simp only [withPrefixAux, List.foldl_cons, List.foldl_nil]
+      rw [hpre]
+      cases e with
+      | sent t =>
+        dsimp only
+        split
+        · by_cases hsyn : t.seg.isSyn = true
+          · simp [hsyn]
+          · have hsyn_f : t.seg.isSyn = false := Bool.eq_false_iff.mpr hsyn
+            have hf_syn : t.seg.header.flags.syn = false := by
+              unfold Segment.isSyn at hsyn_f; exact hsyn_f
+            have h1w := sendWindow_of_eventOk
+              (he₁ (pre, .sent t) (by rw [withPrefix_append]; simp [withPrefixAux])) hf_syn
+            have h2w := sendWindow_of_eventOk
+              (he₂ (pre, .sent t) (by rw [withPrefix_append]; simp [withPrefixAux])) hf_syn
+            have hmul := div_pow2_eq_imp_mul_eq t.loc.rcvWnd
+              (rcvShiftNow a₁ pre) (rcvShiftNow a₂ pre)
+              t.seg.header.window.toNat h1w.symm h2w.symm
+            simp [hsyn_f, hmul]
+        · rfl
+      | _ => rfl
+  · subst h1; subst h2
+    induction tail using List.reverseRecOn with
+    | nil => simp [sentAcks, withPrefix, withPrefixAux]
+    | append_singleton pre e ih =>
+      have he₁_pre : ∀ pe ∈ withPrefix (.received y₁ :: pre), EventOk net₁ cfg a₁ pe := by
+        intro pe hpe; apply he₁
+        have hs : .received y₁ :: (pre ++ [e]) = (.received y₁ :: pre) ++ [e] := rfl
+        rw [hs, withPrefix_append]; exact List.mem_append_left _ hpe
+      have he₂_pre : ∀ pe ∈ withPrefix (.received y₂ :: pre), EventOk net₂ cfg a₂ pe := by
+        intro pe hpe; apply he₂
+        have hs : .received y₂ :: (pre ++ [e]) = (.received y₂ :: pre) ++ [e] := rfl
+        rw [hs, withPrefix_append]; exact List.mem_append_left _ hpe
+      have hpre := ih he₁_pre he₂_pre
+      have hs1 : .received y₁ :: (pre ++ [e]) = (.received y₁ :: pre) ++ [e] := rfl
+      have hs2 : .received y₂ :: (pre ++ [e]) = (.received y₂ :: pre) ++ [e] := rfl
+      rw [hs1, hs2]
+      unfold sentAcks at hpre ⊢
+      rw [withPrefix_append, withPrefix_append, List.foldl_append, List.foldl_append]
+      simp only [withPrefixAux, List.foldl_cons, List.foldl_nil]
+      rw [hpre]
+      cases e with
+      | sent t =>
+        dsimp only
+        split
+        · by_cases hsyn : t.seg.isSyn = true
+          · simp [hsyn]
+          · have hsyn_f : t.seg.isSyn = false := Bool.eq_false_iff.mpr hsyn
+            have hf_syn : t.seg.header.flags.syn = false := by
+              unfold Segment.isSyn at hsyn_f; exact hsyn_f
+            have h1w := sendWindow_of_eventOk
+              (he₁ (.received y₁ :: pre, .sent t) (by rw [hs1, withPrefix_append]; simp [withPrefixAux])) hf_syn
+            have h2w := sendWindow_of_eventOk
+              (he₂ (.received y₂ :: pre, .sent t) (by rw [hs2, withPrefix_append]; simp [withPrefixAux])) hf_syn
+            have hmul := div_pow2_eq_imp_mul_eq t.loc.rcvWnd
+              (rcvShiftNow a₁ (.received y₁ :: pre)) (rcvShiftNow a₂ (.received y₂ :: pre))
+              t.seg.header.window.toNat h1w.symm h2w.symm
+            simp [hsyn_f, hmul]
+        · rfl
+      | received r =>
+        dsimp only
+        have hps : (peerSyn (.received y₁ :: pre)).isSome = (peerSyn (.received y₂ :: pre)).isSome := by
+          unfold peerSyn rxs
+          change ((y₁ :: List.filterMap Event.rx? pre).find? _).isSome =
+            ((y₂ :: List.filterMap Event.rx? pre).find? _).isSome
+          have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [ha]
+          simp only [List.find?_cons, hseg, hd1, hd2]
+          split <;> rfl
+        rw [hps]
+      | _ => rfl
+
+private theorem receiveState_eq_of_eq {net₁ net₂ : Network} {cfg : LocalConfig} {a₁ a₂ : Agreed}
+    {p : List Event}
+    (he₁ : ∀ pe ∈ withPrefix p, EventOk net₁ cfg a₁ pe)
+    (he₂ : ∀ pe ∈ withPrefix p, EventOk net₂ cfg a₂ pe) :
+    receiveState a₁ p = receiveState a₂ p := by
+  induction p using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton pre e ih =>
+    have he₁_pre : ∀ pe ∈ withPrefix pre, EventOk net₁ cfg a₁ pe := fun pe hpe =>
+      he₁ pe (by rw [withPrefix_append]; exact List.mem_append_left _ hpe)
+    have he₂_pre : ∀ pe ∈ withPrefix pre, EventOk net₂ cfg a₂ pe := fun pe hpe =>
+      he₂ pe (by rw [withPrefix_append]; exact List.mem_append_left _ hpe)
+    have hpre := ih he₁_pre he₂_pre
+    unfold receiveState at hpre ⊢
+    rw [withPrefix_append, List.foldl_append, List.foldl_append]
+    simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, receiveStep]
+    rw [hpre]
+    cases e with
+    | received r =>
+      dsimp only
+      unfold receiveArrival receivePositions
+      rw [(ProtoEquiv.refl pre).sentAcks_eq he₁_pre he₂_pre, established_agreed_indep a₁ a₂]
+    | _ => rfl
+
+private theorem withPrefix_take_subset (p : List Event) (i : Nat) :
+    ∀ pe ∈ withPrefix (p.take i), pe ∈ withPrefix p := by
+  intro pe hpe
+  have hsplit : p = p.take i ++ p.drop i := (List.take_append_drop i p).symm
+  rw [hsplit, withPrefix_append]
+  exact List.mem_append_left _ hpe
+
+private theorem lt32_self_false (x : UInt32) : lt32 x x = false := by
+  have h := TcpProtoSpec.SendStream.lt32_pos x (a := 0) (b := 0) (Nat.le_refl _) (by omega)
+  simpa using h
+
+private theorem withPrefix_getElem?_mem {p : List Event} {i : Nat} {e : Event}
+    (hi : p[i]? = some e) : (p.take i, e) ∈ withPrefix p := by
+  have hlt : i < p.length := (List.getElem?_eq_some_iff.mp hi).1
+  have hsp : p = p.take i ++ e :: p.drop (i + 1) := by
+    have h1 := (List.take_append_drop i p).symm
+    have h2 : p.drop i = e :: p.drop (i + 1) := List.drop_eq_getElem_cons hlt ▸ by
+      have hg := List.getElem?_eq_getElem hlt
+      rw [hi] at hg; cases hg; rfl
+    rw [h2] at h1; exact h1
+  have h0 : (p.take i, e) ∈ withPrefix (p.take i ++ e :: p.drop (i + 1)) := by
+    rw [withPrefix_append]; exact List.mem_append_right _ (by simp [withPrefixAux])
+  rwa [← hsp] at h0
+
+private theorem synAcked_mono (a : Agreed) (p₁ p₂ : List Event)
+    (h : (sndState a p₁).synAcked = true) : (sndState a (p₁ ++ p₂)).synAcked = true := by
+  induction p₂ using List.reverseRecOn with
+  | nil => simpa using h
+  | append_singleton pre e ih =>
+    rw [← List.append_assoc]
+    unfold sndState at ih ⊢
+    rw [withPrefix_append, List.foldl_append]
+    simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, sndStep]
+    generalize (withPrefix (p₁ ++ pre)).foldl (sndStep a) SndState.init = s at ih ⊢
+    cases e with
+    | sent t =>
+      dsimp only
+      split
+      · exact ih
+      · cases s.iss with
+        | none => by_cases hsyn : t.seg.isSyn = true <;> simp [hsyn, ih]
+        | some _ => dsimp only; exact ih
+    | received r =>
+      dsimp only
+      split
+      · simp [ih]
+      · split <;> exact ih
+    | _ => exact ih
+
+private theorem consumePositions_steps (fuel : Nat) (n : UInt32) (qs : List UInt32) :
+    ∃ d ≤ fuel, consumePositions fuel n qs = n + UInt32.ofNat d ∧
+      ∀ k < d, n + UInt32.ofNat k ∈ qs := by
+  induction fuel generalizing n with
+  | zero => exact ⟨0, Nat.le_refl _, by simp [consumePositions], fun _ hk => by omega⟩
+  | succ f ih =>
+    simp only [consumePositions]
+    by_cases hc : qs.contains n = true
+    · simp only [hc, ↓reduceIte]
+      obtain ⟨d, hdf, heq, hmem⟩ := ih (n + 1)
+      refine ⟨d + 1, by omega, ?_, ?_⟩
+      · rw [heq, TcpProtoSpec.SendStream.pos_one, Nat.add_comm]
+      · intro k hk
+        cases k with
+        | zero => simpa using List.contains_iff_mem.mp hc
+        | succ k' =>
+          have h1 := hmem k' (by omega)
+          rwa [TcpProtoSpec.SendStream.pos_one, Nat.add_comm] at h1
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨0, Nat.zero_le _, by simp, fun _ hk => by omega⟩
+
+private theorem nodup_length_le_of_subset {α : Type} [DecidableEq α] {xs ys : List α}
+    (hnd : xs.Nodup) (hsub : ∀ x ∈ xs, x ∈ ys) : xs.length ≤ ys.length := by
+  induction xs generalizing ys with
+  | nil => exact Nat.zero_le _
+  | cons a tl ih =>
+    obtain ⟨hna, hnd'⟩ := List.nodup_cons.mp hnd
+    have ha : a ∈ ys := hsub a List.mem_cons_self
+    have hsub' : ∀ x ∈ tl, x ∈ ys.erase a := by
+      intro x hx
+      have hne : x ≠ a := fun h => hna (h ▸ hx)
+      exact List.mem_erase_of_ne hne |>.mpr (hsub x (List.mem_cons_of_mem _ hx))
+    have hle := ih hnd' hsub'
+    rw [List.length_erase_of_mem ha] at hle
+    have hpos : 0 < ys.length := List.length_pos_of_mem ha
+    simp only [List.length_cons]
+    omega
+
+private theorem consumePositions_lt32_of_mem {n : UInt32} {qs bound : List UInt32}
+    (hn : n ∈ qs) (hsub : ∀ x ∈ qs, x ∈ bound) (hlen : bound.length < 2147483648) :
+    lt32 n (consumePositions qs.length n qs) = true := by
+  obtain ⟨d, _, heq, hmem⟩ := consumePositions_steps qs.length n qs
+  have hd_pos : 1 ≤ d := by
+    by_contra h0
+    have hd0 : d = 0 := by omega
+    rw [hd0] at heq
+    have hlen_pos : 0 < qs.length := List.length_pos_of_mem hn
+    cases hql : qs.length with
+    | zero => omega
+    | succ f =>
+      have hc : qs.contains n = true := List.contains_iff_mem.mpr hn
+      rw [hql] at heq
+      simp only [consumePositions, hc, ↓reduceIte] at heq
+      obtain ⟨d', _, heq', hmem'⟩ := consumePositions_steps f (n + 1) qs
+      rw [heq', TcpProtoSpec.SendStream.pos_one, Nat.add_comm] at heq
+      have hle_b : d' + 1 ≤ bound.length := by
+        by_contra hgt
+        have hbl : bound.length + 1 ≤ d' + 1 := by omega
+        let pts := (List.range (bound.length + 1)).map (fun k => n + UInt32.ofNat k)
+        have hnd : pts.Nodup := by
+          rw [List.nodup_map_iff_inj_on List.nodup_range]
+          intro a ha b hb hab
+          rw [List.mem_range] at ha hb
+          by_cases hle : a ≤ b
+          · exact TcpProtoSpec.SendStream.pos_inj n hab hle (by omega)
+          · exact (TcpProtoSpec.SendStream.pos_inj n hab.symm (by omega) (by omega)).symm
+        have hsub_pts : ∀ x ∈ pts, x ∈ bound := by
+          intro x hx
+          obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
+          rw [List.mem_range] at hk
+          cases k with
+          | zero => simpa using hsub n hn
+          | succ k' =>
+            have h1 := hmem' k' (by omega)
+            rw [TcpProtoSpec.SendStream.pos_one, Nat.add_comm] at h1
+            exact hsub _ h1
+        have hle2 := nodup_length_le_of_subset hnd hsub_pts
+        simp [pts] at hle2
+      have h0eq : n + UInt32.ofNat 0 = n + UInt32.ofNat (d' + 1) := by simpa using heq.symm
+      have := TcpProtoSpec.SendStream.pos_inj n h0eq (Nat.zero_le _) (by omega)
+      omega
+  have hd_le : d ≤ bound.length := by
+    by_contra hgt
+    let pts := (List.range (bound.length + 1)).map (fun k => n + UInt32.ofNat k)
+    have hnd : pts.Nodup := by
+      rw [List.nodup_map_iff_inj_on List.nodup_range]
+      intro a ha b hb hab
+      rw [List.mem_range] at ha hb
+      by_cases hle : a ≤ b
+      · exact TcpProtoSpec.SendStream.pos_inj n hab hle (by omega)
+      · exact (TcpProtoSpec.SendStream.pos_inj n hab.symm (by omega) (by omega)).symm
+    have hsub_pts : ∀ x ∈ pts, x ∈ bound := by
+      intro x hx
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
+      rw [List.mem_range] at hk
+      exact hsub _ (hmem k (by omega))
+    have hle2 := nodup_length_le_of_subset hnd hsub_pts
+    simp [pts] at hle2
+  rw [heq]
+  have hlt := TcpProtoSpec.SendStream.lt32_pos n (a := 0) (b := d) (Nat.zero_le _) (by omega)
+  simpa [show 0 < d by omega] using hlt
+
+private theorem receivePositions_len_le {net : Network} {a : Agreed} {p : List Event} {r : Rx}
+    (hrec : Received net r.bytes (.accept r.seg)) :
+    (receivePositions a p r).length ≤ 65537 := by
+  have hlen_rp : (receivePositions a p r).length ≤ r.seg.segLen := by
+    unfold receivePositions
+    calc (((List.range r.seg.segLen).map _).filter _).length
+        ≤ ((List.range r.seg.segLen).map _).length := List.length_filter_le _ _
+      _ = r.seg.segLen := by simp
+  have hmax : maxSegmentLen net ≤ 65535 := by cases net <;> simp [maxSegmentLen]
+  have hdata : r.seg.data.length ≤ r.bytes.length := by
+    rw [hrec.2.2.2.2.2.2.1]; unfold payload; rw [List.length_drop]; omega
+  have hseglen : r.seg.segLen ≤ r.seg.data.length + 2 := by
+    unfold Segment.segLen; cases r.seg.header.flags.syn <;> cases r.seg.header.flags.fin <;> simp
+  have hbs : r.bytes.length ≤ maxSegmentLen net := hrec.2.1
+  omega
+
+private theorem reopen_syn_isSyn_and_verdict {net : Network} {cfg : LocalConfig} {a : Agreed} {y : Rx}
+    (hev : EventOk net cfg a ([], .received y)) (hact : y.d.action = .process) :
+    y.seg.isSyn = true ∧ y.d.verdict = .accept := by
+  have hro : RecvOk net cfg a [] y := hev.2.2.2.2.2.2
+  have hsyn : y.seg.isSyn = true := by
+    have hact_ok := hro.2.2.2.2.2.2.2.1
+    by_cases hdisc : (discardsSyn y.arrival || (y.seg.header.flags.syn && net.localGroup)) = true
+    · simp only [hdisc, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok
+    · simp only [hdisc, Bool.false_eq_true, ↓reduceIte] at hact_ok
+      unfold ActionOk at hact_ok
+      have hph : phase a [] = .start := rfl
+      simp only [hph, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hact_ok
+      unfold Segment.isSyn
+      by_cases hack : y.seg.header.flags.ack = true
+      · simp only [hack, ↓reduceIte] at hact_ok
+        cases hrf : y.seg.header.flags.rst <;> (simp only [hrf, Bool.false_eq_true, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok)
+      · simp only [hack, ↓reduceIte] at hact_ok
+        by_cases hrst : y.seg.header.flags.rst = true
+        · simp only [hrst, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok
+        · simp only [hrst, ↓reduceIte] at hact_ok
+          by_cases hsyn_f : y.seg.header.flags.syn = true
+          · exact hsyn_f
+          · simp only [hsyn_f, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok
+  have hver : y.d.verdict = .accept := by
+    have hv := hro.2.2.2.1
+    rcases hv with hv1 | ⟨_, hmts⟩
+    · simp only [rxEffect, tsState, withPrefix, withPrefixAux, List.foldl_nil, peerSyn, rxs,
+        List.filterMap_nil, List.find?_nil, Option.isNone_none, ↓reduceIte, hsyn, hact,
+        beq_self_eq_true, Bool.and_self] at hv1
+      exact hv1
+    · exfalso
+      have hsy_f : synced a [] = false := rfl
+      have hsy_t : synced a [] = true := by
+        unfold missingTs at hmts
+        exact (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hmts).1).1).1
+      rw [hsy_f] at hsy_t; cases hsy_t
+  exact ⟨hsyn, hver⟩
+
+private theorem synced_cons_syn (a : Agreed) {y : Rx} (hsyn : y.seg.isSyn = true)
+    (hact : y.d.action = .process) (pre : List Event) :
+    synced a (.received y :: pre) = true := by
+  have hps : (peerSyn (.received y :: pre)).isSome = true := by
+    unfold peerSyn rxs
+    change ((y :: List.filterMap Event.rx? pre).find? _).isSome = true
+    simp [List.find?_cons, hsyn, hact]
+  unfold synced phase
+  rw [hps]
+  cases established a (.received y :: pre) <;> cases (ourFinSeq (.received y :: pre)).isSome <;> simp
+
+private def ReopenRxRel (a₂ : Agreed) (y₂ : Rx) (q₁ q₂ : Option ReceiveState) : Prop :=
+  q₁ = q₂ ∨
+  (∃ s₁ s₂, q₁ = some s₁ ∧ q₂ = some s₂ ∧
+    s₁.next = s₂.next ∧ s₁.queued = [] ∧
+    s₁.fin = none ∧ s₂.fin = none ∧
+    s₁.finDone = false ∧ s₂.finDone = false ∧
+    ∀ z ∈ s₂.queued, z ∈ receivePositions a₂ [] y₂) ∨
+  (∃ s₁ s₂, q₁ = some s₁ ∧ q₂ = some s₂ ∧ s₁.next ≠ s₂.next)
+
+private theorem receiveState_reopen_rel {net₁ net₂ : Network} {cfg : LocalConfig} {a₁ a₂ : Agreed}
+    {y₁ y₂ : Rx} {tail : List Event}
+    (ht : y₁.t = y₂.t) (hb : y₁.bytes = y₂.bytes) (ha : y₁.arrival = y₂.arrival)
+    (hd1 : y₁.d.action = .process) (hd2 : y₂.d.action = .process)
+    (hq1 : y₁.d.queued = []) (hf1 : y₁.seg.header.flags.fin = false)
+    (he₁ : ∀ pe ∈ withPrefix (.received y₁ :: tail), EventOk net₁ cfg a₁ pe)
+    (he₂ : ∀ pe ∈ withPrefix (.received y₂ :: tail), EventOk net₂ cfg a₂ pe) :
+    ReopenRxRel a₂ y₂ (receiveState a₁ (.received y₁ :: tail)) (receiveState a₂ (.received y₂ :: tail)) := by
+  have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [ha]
+  have hf2 : y₂.seg.header.flags.fin = false := by rw [← hseg]; exact hf1
+  obtain ⟨hsyn1, hv1⟩ := reopen_syn_isSyn_and_verdict
+    (he₁ ([], .received y₁) (by simp [withPrefix, withPrefixAux])) hd1
+  obtain ⟨hsyn2, hv2⟩ := reopen_syn_isSyn_and_verdict
+    (he₂ ([], .received y₂) (by simp [withPrefix, withPrefixAux])) hd2
+  induction tail using List.reverseRecOn with
+  | nil =>
+    have hrq₂ : ReceiveQueueOk a₂ [] y₂ :=
+      (he₂ ([], .received y₂) (by simp [withPrefix, withPrefixAux])).2.2.2.2.2.2.2.2.2.2.2.1
+    have hq2_sub : ∀ z ∈ y₂.d.queued, z ∈ receivePositions a₂ [] y₂ := by
+      intro z hz
+      unfold ReceiveQueueOk receiveState receiveArrival at hrq₂
+      simp only [withPrefix, withPrefixAux, List.foldl_nil, Rx.taken, hd2, hv2, beq_self_eq_true,
+        Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none, hf2,
+        Bool.false_and, List.nil_append] at hrq₂
+      have hm := hrq₂ z hz
+      exact (List.mem_filter.mp (List.mem_filter.mp hm).1).1
+    right; left
+    refine ⟨{ next := y₁.seg.header.seq + 1, queued := [], fin := none, finDone := false },
+      { next := y₂.seg.header.seq + 1, queued := y₂.d.queued, fin := none, finDone := false },
+      ?_, ?_, by rw [hseg], rfl, rfl, rfl, rfl, rfl, hq2_sub⟩
+    · simp [receiveState, withPrefix, withPrefixAux, receiveStep, receiveArrival, Rx.taken,
+        hd1, hv1, hf1, hq1, established, sndState, sndStep, SndState.init]
+    · simp [receiveState, withPrefix, withPrefixAux, receiveStep, receiveArrival, Rx.taken,
+        hd2, hv2, hf2, established, sndState, sndStep, SndState.init]
+  | append_singleton pre e ih =>
+    have hs1 : Event.received y₁ :: (pre ++ [e]) = (Event.received y₁ :: pre) ++ [e] := rfl
+    have hs2 : Event.received y₂ :: (pre ++ [e]) = (Event.received y₂ :: pre) ++ [e] := rfl
+    have he₁_pre : ∀ pe ∈ withPrefix (.received y₁ :: pre), EventOk net₁ cfg a₁ pe := fun pe hpe =>
+      he₁ pe (by rw [hs1, withPrefix_append]; exact List.mem_append_left _ hpe)
+    have he₂_pre : ∀ pe ∈ withPrefix (.received y₂ :: pre), EventOk net₂ cfg a₂ pe := fun pe hpe =>
+      he₂ pe (by rw [hs2, withPrefix_append]; exact List.mem_append_left _ hpe)
+    have hrel := ih he₁_pre he₂_pre
+    have hpeq_pre : ProtoEquiv (.received y₁ :: pre) (.received y₂ :: pre) :=
+      Or.inr ⟨y₁, y₂, pre, rfl, rfl, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+    rw [hs1, hs2]
+    unfold receiveState at hrel ⊢
+    rw [withPrefix_append, withPrefix_append, List.foldl_append, List.foldl_append]
+    simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, receiveStep]
+    cases e with
+    | sent tx =>
+      rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
+      · left; rw [h_eq]
+      · right; left
+        rw [hq₁, hq₂]
+        exact ⟨_, _, rfl, rfl, hnx, by simp [hqu1], hfn1, hfn2, hfd1, hfd2,
+          fun z hz => hsub2 z (List.mem_filter.mp hz).1⟩
+      · right; right; rw [hq₁, hq₂]; exact ⟨_, _, rfl, rfl, hne⟩
+    | received r =>
+      have hro₁ : RecvOk net₁ cfg a₁ (.received y₁ :: pre) r :=
+        (he₁ (.received y₁ :: pre, .received r) (by rw [hs1, withPrefix_append]; simp [withPrefixAux])).2.2.2.2.2.2
+      have hro₂ : RecvOk net₂ cfg a₂ (.received y₂ :: pre) r :=
+        (he₂ (.received y₂ :: pre, .received r) (by rw [hs2, withPrefix_append]; simp [withPrefixAux])).2.2.2.2.2.2
+      have hsa := hpeq_pre.sentAcks_eq he₁_pre he₂_pre
+      have hest := (hpeq_pre.append_right [.received r]).established_eq a₁ a₂
+      have hps : (peerSyn (.received y₁ :: pre)).isNone = (peerSyn (.received y₂ :: pre)).isNone := by
+        have h1 : (peerSyn (.received y₁ :: pre)).isSome = true := by
+          unfold peerSyn rxs; change ((y₁ :: List.filterMap Event.rx? pre).find? _).isSome = true
+          simp [List.find?_cons, hsyn1, hd1]
+        have h2 : (peerSyn (.received y₂ :: pre)).isSome = true := by
+          unfold peerSyn rxs; change ((y₂ :: List.filterMap Event.rx? pre).find? _).isSome = true
+          simp [List.find?_cons, hsyn2, hd2]
+        cases hp1 : peerSyn (.received y₁ :: pre) <;> cases hp2 : peerSyn (.received y₂ :: pre)
+        · rfl
+        · rw [hp1] at h1; cases h1
+        · rw [hp2] at h2; cases h2
+        · rfl
+      have hadd : receivePositions a₁ (.received y₁ :: pre) r = receivePositions a₂ (.received y₂ :: pre) r := by
+        have hos : ourSyns (.received y₁ :: pre) = ourSyns (.received y₂ :: pre) := rfl
+        unfold receivePositions; rw [hps, hos, hsa]
+      rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
+      · left; rw [h_eq]; simp only [receiveArrival, hadd, hest]
+      · rw [hq₁, hq₂]
+        by_cases htk : r.taken = true
+        · simp only [receiveArrival, htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+            Option.getD_some, hfd1, hfd2, hfn1, hfn2, hadd, hest, hnx, Option.map_some]
+          have hstep_rel : ∀ (n₁ n₂ : UInt32) (qd : List UInt32) (finOpt : Option UInt32),
+              ReopenRxRel a₂ y₂
+                (some { next := n₁, queued := qd,
+                        fin := finOpt.filter (fun f => finOpt.any (fun f => lt32 f n₁) || qd.contains f),
+                        finDone := finOpt.any (fun f => lt32 f n₁) })
+                (some { next := n₂, queued := qd,
+                        fin := finOpt.filter (fun f => finOpt.any (fun f => lt32 f n₂) || qd.contains f),
+                        finDone := finOpt.any (fun f => lt32 f n₂) }) := by
+            intro n₁ n₂ qd finOpt
+            by_cases heqn : n₁ = n₂
+            · subst heqn; exact Or.inl rfl
+            · exact Or.inr (Or.inr ⟨_, _, rfl, rfl, heqn⟩)
+          exact hstep_rel _ _ _ _
+        · have htk_f : r.taken = false := Bool.eq_false_iff.mpr htk
+          left
+          unfold receiveArrival
+          simp only [htk_f, Bool.not_false, ↓reduceIte, Option.map_some]
+          congr 1; cases s₁; cases s₂
+          simp only at hnx hfn1 hfn2 hfd1 hfd2
+          subst hnx; subst hfn1; subst hfn2; subst hfd1; subst hfd2; rfl
+      · exfalso
+        have hsy1 := synced_cons_syn a₁ hsyn1 hd1 pre
+        have hsy2 := synced_cons_syn a₂ hsyn2 hd2 pre
+        have hrn1 := (hro₁.2.2.2.2.2.2.2.2.2.2 hsy1).2.1
+        have hrn2 := (hro₂.2.2.2.2.2.2.2.2.2.2 hsy2).2.1
+        unfold RcvNxtOk receiveState at hrn1 hrn2
+        rw [hq₁] at hrn1; rw [hq₂] at hrn2
+        exact hne (hrn1.symm.trans hrn2)
+    | _ => exact hrel
+
+theorem ProtoEquiv.needsAck_imp {net₁ net₂ : Network} {cfg : LocalConfig} {a₁ a₂ : Agreed}
+    {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) (i : Nat) (r₁ r₂ : Rx)
+    (hi₁ : p₁[i]? = some (.received r₁)) (hi₂ : p₂[i]? = some (.received r₂))
+    (he₁ : ∀ pe ∈ withPrefix p₁, EventOk net₁ cfg a₁ pe)
+    (he₂ : ∀ pe ∈ withPrefix p₂, EventOk net₂ cfg a₂ pe)
+    (hneeds : needsAck a₁ (p₁.take i) r₁ = true) :
+    needsAck a₂ (p₂.take i) r₂ = true := by
+  have h1 : ∀ pe ∈ withPrefix (p₁.take i), EventOk net₁ cfg a₁ pe :=
+    fun pe hpe => he₁ pe (withPrefix_take_subset p₁ i pe hpe)
+  have h2 : ∀ pe ∈ withPrefix (p₂.take i), EventOk net₂ cfg a₂ pe :=
+    fun pe hpe => he₂ pe (withPrefix_take_subset p₂ i pe hpe)
+  rcases h with rfl | ⟨y₁, y₂, tail, hp1, hp2, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+  · rw [hi₁] at hi₂; cases hi₂
+    have hrs := receiveState_eq_of_eq h1 h2
+    have hsa := (ProtoEquiv.refl (p₁.take i)).sentAcks_eq h1 h2
+    have hest := established_agreed_indep a₁ a₂ (p₁.take i ++ [.received r₁])
+    unfold needsAck receiveArrival receivePositions at hneeds ⊢
+    rwa [hrs, hsa, hest] at hneeds
+  · subst hp1; subst hp2
+    cases i with
+    | zero =>
+      simp at hi₁; subst hi₁
+      have hest0 : established a₁ [.received y₁] = false := by
+        simp [established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
+      simp only [List.take_zero, List.nil_append, needsAck, receiveState, receiveArrival, withPrefix,
+        withPrefixAux, List.foldl_nil, Option.map_none, Option.getD_none, hest0,
+        Bool.false_eq_true, ↓reduceIte] at hneeds
+      cases htk : y₁.taken <;> simp [htk, lt32_self_false] at hneeds
+    | succ k =>
+      simp at hi₁ hi₂; rw [hi₁] at hi₂; cases hi₂
+      have htk1 : (Event.received y₁ :: tail).take (k + 1) = .received y₁ :: tail.take k := rfl
+      have htk2 : (Event.received y₂ :: tail).take (k + 1) = .received y₂ :: tail.take k := rfl
+      rw [htk1] at h1 hneeds; rw [htk2] at h2 ⊢
+      have hpeq_tk : ProtoEquiv (.received y₁ :: tail.take k) (.received y₂ :: tail.take k) :=
+        Or.inr ⟨y₁, y₂, tail.take k, rfl, rfl, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+      have hrel := receiveState_reopen_rel ht hb ha hd1 hd2 hq1 hf1 h1 h2
+      have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [ha]
+      obtain ⟨hsyn1, _⟩ := reopen_syn_isSyn_and_verdict
+        (he₁ ([], .received y₁) (by simp [withPrefix, withPrefixAux])) hd1
+      have hsyn2 : y₂.seg.isSyn = true := by rw [← hseg]; exact hsyn1
+      have hsa := hpeq_tk.sentAcks_eq h1 h2
+      have hest := (hpeq_tk.append_right [.received r₁]).established_eq a₁ a₂
+      have hps : (peerSyn (.received y₁ :: tail.take k)).isNone =
+          (peerSyn (.received y₂ :: tail.take k)).isNone := by
+        have hp1s : (peerSyn (.received y₁ :: tail.take k)).isSome = true := by
+          unfold peerSyn rxs; change ((y₁ :: List.filterMap Event.rx? (tail.take k)).find? _).isSome = true
+          simp [List.find?_cons, hsyn1, hd1]
+        have hp2s : (peerSyn (.received y₂ :: tail.take k)).isSome = true := by
+          unfold peerSyn rxs; change ((y₂ :: List.filterMap Event.rx? (tail.take k)).find? _).isSome = true
+          simp [List.find?_cons, hsyn2, hd2]
+        cases h1' : peerSyn (.received y₁ :: tail.take k) <;>
+        cases h2' : peerSyn (.received y₂ :: tail.take k)
+        · rfl
+        · rw [h1'] at hp1s; cases hp1s
+        · rw [h2'] at hp2s; cases hp2s
+        · rfl
+      have hadd : receivePositions a₁ (.received y₁ :: tail.take k) r₁ =
+          receivePositions a₂ (.received y₂ :: tail.take k) r₁ := by
+        have hos : ourSyns (.received y₁ :: tail.take k) = ourSyns (.received y₂ :: tail.take k) := rfl
+        unfold receivePositions; rw [hps, hos, hsa]
+      rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
+      · unfold needsAck receiveArrival at hneeds ⊢
+        rwa [h_eq, hadd, hest] at hneeds
+      · unfold needsAck at hneeds ⊢
+        have htk_r : r₁.taken = true := (Bool.and_eq_true _ _ |>.mp hneeds).1
+        rw [hq₁] at hneeds; rw [hq₂]
+        simp only [htk_r, Bool.true_and, receiveArrival, Bool.not_true, Bool.false_eq_true,
+          ↓reduceIte, Option.getD_some, Option.map_some, hfd1, hfd2, hfn1, hfn2, hadd, hest,
+          hnx, hqu1, List.nil_append] at hneeds ⊢
+        by_cases hest_t : established a₂ ((.received y₂ :: tail.take k) ++ [.received r₁]) = true
+        · simp only [hest_t, ↓reduceIte] at hneeds ⊢
+          generalize hadd_def : receivePositions a₂ (.received y₂ :: tail.take k) r₁ = add at hneeds ⊢
+          let finOpt := if r₁.seg.header.flags.fin && add.contains
+              (r₁.seg.header.seq + UInt32.ofNat (r₁.seg.segLen - 1)) then
+              some (r₁.seg.header.seq + UInt32.ofNat (r₁.seg.segLen - 1)) else none
+          let P : UInt32 → Bool := fun y => le32 s₂.next y && match finOpt with | none => true | some f => le32 y f
+          change lt32 s₂.next (consumePositions (add.filter P).length s₂.next (add.filter P)) = true at hneeds
+          change lt32 s₂.next (consumePositions ((s₂.queued ++ add).filter P).length s₂.next ((s₂.queued ++ add).filter P)) = true
+          have hn_in_qs₁ : s₂.next ∈ add.filter P := by
+            by_contra hnin
+            have hcf : (add.filter P).contains s₂.next = false := by
+              cases hc : (add.filter P).contains s₂.next with
+              | false => rfl
+              | true => exact absurd (List.contains_iff_mem.mp hc) hnin
+            have hcp : consumePositions (add.filter P).length s₂.next (add.filter P) = s₂.next := by
+              cases hql : (add.filter P).length with
+              | zero => rfl
+              | succ f => simp only [consumePositions, hcf, Bool.false_eq_true, ↓reduceIte]
+            rw [hcp, lt32_self_false] at hneeds; cases hneeds
+          have hn_in_qs₂ : s₂.next ∈ (s₂.queued ++ add).filter P := by
+            obtain ⟨hm1, hp1⟩ := List.mem_filter.mp hn_in_qs₁
+            exact List.mem_filter.mpr ⟨List.mem_append_right _ hm1, hp1⟩
+          have hrec_y₂ : Received net₂ y₂.bytes (.accept y₂.seg) :=
+            (he₂ ([], .received y₂) (by simp [withPrefix, withPrefixAux])).2.2.2.2.2.2.1
+          have hrec_r : Received net₂ r₁.bytes (.accept r₁.seg) := by
+            have hmem := withPrefix_getElem?_mem (p := .received y₂ :: tail) (i := k + 1) (e := .received r₁)
+              (by simpa using hi₁)
+            exact (he₂ _ hmem).2.2.2.2.2.2.1
+          have hsub_qs₂ : ∀ x ∈ (s₂.queued ++ add).filter P, x ∈ receivePositions a₂ [] y₂ ++ add := by
+            intro x hx
+            rcases List.mem_append.mp (List.mem_filter.mp hx).1 with hs2 | hadd_m
+            · exact List.mem_append_left _ (hsub2 x hs2)
+            · exact List.mem_append_right _ hadd_m
+          have hlen_b : (receivePositions a₂ [] y₂ ++ add).length < 2147483648 := by
+            rw [List.length_append, ← hadd_def]
+            have hlen1 := receivePositions_len_le (a := a₂) (p := []) hrec_y₂
+            have hlen2 := receivePositions_len_le (a := a₂) (p := .received y₂ :: tail.take k) hrec_r
+            omega
+          exact consumePositions_lt32_of_mem hn_in_qs₂ hsub_qs₂ hlen_b
+        · simp only [hest_t, Bool.false_eq_true, ↓reduceIte, lt32_self_false] at hneeds
+      · exfalso
+        have hmem1 := withPrefix_getElem?_mem (p := .received y₁ :: tail) (i := k + 1) (e := .received r₁)
+          (by simpa using hi₁)
+        have hmem2 := withPrefix_getElem?_mem (p := .received y₂ :: tail) (i := k + 1) (e := .received r₁)
+          (by simpa using hi₁)
+        have hro1 := (he₁ _ hmem1).2.2.2.2.2.2
+        have hro2 := (he₂ _ hmem2).2.2.2.2.2.2
+        have hrn1 := (hro1.2.2.2.2.2.2.2.2.2.2 (synced_cons_syn a₁ hsyn1 hd1 (tail.take k))).2.1
+        have hrn2 := (hro2.2.2.2.2.2.2.2.2.2.2 (synced_cons_syn a₂ hsyn2 hd2 (tail.take k))).2.1
+        unfold RcvNxtOk at hrn1 hrn2
+        rw [htk1, hq₁] at hrn1; rw [htk2, hq₂] at hrn2
+        exact hne (hrn1.symm.trans hrn2)
+
+theorem ProtoEquiv.acksRx_of_tx {net₁ net₂ : Network} {cfg : LocalConfig} {a₁ a₂ : Agreed}
+    {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂) {i k : Nat} {r₁ r₂ : Rx} {tx : Tx}
+    (hik : i < k)
+    (hi₁ : p₁[i]? = some (.received r₁)) (hi₂ : p₂[i]? = some (.received r₂))
+    (hk₁ : p₁[k]? = some (.sent tx)) (hk₂ : p₂[k]? = some (.sent tx))
+    (he₁ : ∀ pe ∈ withPrefix p₁, EventOk net₁ cfg a₁ pe)
+    (he₂ : ∀ pe ∈ withPrefix p₂, EventOk net₂ cfg a₂ pe)
+    (hneeds₁ : needsAck a₁ (p₁.take i) r₁ = true)
+    (hacks₂ : acksRx a₂ (p₂.take i) r₂ tx = true) :
+    acksRx a₁ (p₁.take i) r₁ tx = true := by
+  have h1 : ∀ pe ∈ withPrefix (p₁.take i), EventOk net₁ cfg a₁ pe :=
+    fun pe hpe => he₁ pe (withPrefix_take_subset p₁ i pe hpe)
+  have h2 : ∀ pe ∈ withPrefix (p₂.take i), EventOk net₂ cfg a₂ pe :=
+    fun pe hpe => he₂ pe (withPrefix_take_subset p₂ i pe hpe)
+  rcases h with rfl | ⟨y₁, y₂, tail, hp1, hp2, ht, hb, ha, hd1, hd2, hq1, hf1⟩
+  · rw [hi₁] at hi₂; cases hi₂
+    have hrs := receiveState_eq_of_eq h1 h2
+    have hsa := (ProtoEquiv.refl (p₁.take i)).sentAcks_eq h1 h2
+    have hest := established_agreed_indep a₁ a₂ (p₁.take i ++ [.received r₁])
+    unfold acksRx receiveArrival receivePositions at hacks₂ ⊢
+    rwa [← hrs, ← hsa, ← hest] at hacks₂
+  · subst hp1; subst hp2
+    cases i with
+    | zero =>
+      simp at hi₁; subst hi₁
+      have hest0 : established a₁ [.received y₁] = false := by
+        simp [established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
+      simp only [List.take_zero, List.nil_append, needsAck, receiveState, receiveArrival, withPrefix,
+        withPrefixAux, List.foldl_nil, Option.map_none, Option.getD_none, hest0,
+        Bool.false_eq_true, ↓reduceIte] at hneeds₁
+      cases htk : y₁.taken <;> simp [htk, lt32_self_false] at hneeds₁
+    | succ m =>
+      have hi1_orig := hi₁
+      simp at hi₁ hi₂; rw [hi₁] at hi₂; cases hi₂
+      have htk_i1 : (Event.received y₁ :: tail).take (m + 2) =
+          (Event.received y₁ :: tail).take (m + 1) ++ [.received r₁] := by
+        rw [List.take_add_one, hi1_orig]; simp
+      have hest_i1 : established a₁ ((Event.received y₁ :: tail).take (m + 2)) = true := by
+        rw [htk_i1]
+        by_contra hne_e
+        have hef : established a₁ ((Event.received y₁ :: tail).take (m + 1) ++ [.received r₁]) = false :=
+          Bool.eq_false_iff.mpr hne_e
+        unfold needsAck at hneeds₁
+        have htk_r : r₁.taken = true := (Bool.and_eq_true _ _ |>.mp hneeds₁).1
+        have h2' := (Bool.and_eq_true _ _ |>.mp hneeds₁).2
+        unfold receiveArrival at h2'
+        simp only [htk_r, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hef] at h2'
+        cases hrs : receiveState a₁ ((Event.received y₁ :: tail).take (m + 1)) with
+        | none =>
+          simp only [hrs, Option.map_none, Option.getD_none, Bool.false_eq_true, ↓reduceIte,
+            lt32_self_false] at h2'
+        | some s =>
+          simp only [hrs, Option.map_some, Option.getD_some] at h2'
+          cases hfd : s.finDone <;> simp only [hfd, Bool.false_eq_true, ↓reduceIte, lt32_self_false] at h2'
+      have htk_split : (Event.received y₁ :: tail).take k =
+          (Event.received y₁ :: tail).take (m + 2) ++
+          ((Event.received y₁ :: tail).drop (m + 2)).take (k - (m + 2)) := by
+        have h1' : ((Event.received y₁ :: tail).take k).take (m + 2) =
+            (Event.received y₁ :: tail).take (m + 2) := by
+          rw [List.take_take, Nat.min_eq_left (by omega)]
+        have h2' := (List.take_append_drop (m + 2) ((Event.received y₁ :: tail).take k)).symm
+        rw [h1', List.drop_take] at h2'; exact h2'
+      have hsyn_k1 : (sndState a₁ ((Event.received y₁ :: tail).take k)).synAcked = true := by
+        rw [htk_split]
+        exact synAcked_mono a₁ _ _ (Bool.and_eq_true _ _ |>.mp hest_i1).2
+      have hsr1 : SendRules net₁ cfg a₁ ((Event.received y₁ :: tail).take k) tx :=
+        (he₁ _ (withPrefix_getElem?_mem hk₁)).2.2.2.2.2.2.2.1
+      have hsr2 : SendRules net₂ cfg a₂ ((Event.received y₂ :: tail).take k) tx :=
+        (he₂ _ (withPrefix_getElem?_mem hk₂)).2.2.2.2.2.2.2.1
+      have htx_ack : tx.seg.header.flags.ack = true := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hacks₂).1).1
+      have htx_nrst : tx.seg.header.flags.rst = false := by
+        have := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hacks₂).1).2
+        simpa using this
+      have htx_nsyn : tx.seg.header.flags.syn = false := by
+        by_contra hsyn_t
+        have hsyn_eq : tx.seg.header.flags.syn = true := Bool.eq_true_of_not_eq_false hsyn_t
+        have hsa_f := (hsr1.2.2.2.2.2.1 hsyn_eq htx_ack).2.1
+        rw [hsyn_k1] at hsa_f; cases hsa_f
+      have hrn_k1 : RcvNxtOk a₁ ((Event.received y₁ :: tail).take k) tx.seg.header.ack :=
+        (hsr1.2.2.2.2.2.2.1 htx_nsyn htx_nrst).2.2.2.2
+      have hrn_k2 : RcvNxtOk a₂ ((Event.received y₂ :: tail).take k) tx.seg.header.ack :=
+        (hsr2.2.2.2.2.2.2.1 htx_nsyn htx_nrst).2.2.2.2
+      have hrel_i1 : ReopenRxRel a₂ y₂
+          (receiveState a₁ ((Event.received y₁ :: tail).take (m + 2)))
+          (receiveState a₂ ((Event.received y₂ :: tail).take (m + 2))) :=
+        receiveState_reopen_rel (tail := tail.take (m + 1)) ht hb ha hd1 hd2 hq1 hf1
+          (fun pe hpe => he₁ pe (withPrefix_take_subset _ (m + 2) pe hpe))
+          (fun pe hpe => he₂ pe (withPrefix_take_subset _ (m + 2) pe hpe))
+      have hnext_eq_i1 : (receiveState a₁ ((Event.received y₁ :: tail).take (m + 2))).map (·.next) =
+          (receiveState a₂ ((Event.received y₂ :: tail).take (m + 2))).map (·.next) := by
+        rcases hrel_i1 with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, -⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
+        · rw [h_eq]
+        · rw [hq₁, hq₂]; simp [hnx]
+        · exfalso
+          have hpersist : ∀ n, m + 2 ≤ n → n ≤ k →
+              ∃ u₁ u₂, receiveState a₁ ((Event.received y₁ :: tail).take n) = some u₁ ∧
+                receiveState a₂ ((Event.received y₂ :: tail).take n) = some u₂ ∧
+                u₁.next ≠ u₂.next := by
+            intro n hge hle
+            induction n with
+            | zero => omega
+            | succ n' ih =>
+              by_cases hbase : n' + 1 = m + 2
+              · rw [hbase]; exact ⟨s₁, s₂, hq₁, hq₂, hne⟩
+              · obtain ⟨u₁, u₂, hu1, hu2, hune⟩ := ih (by omega) (by omega)
+                have hlt_n' : n' < (Event.received y₁ :: tail).length := by
+                  have hlt_k := (List.getElem?_eq_some_iff.mp hk₁).1; omega
+                have hget1 : (Event.received y₁ :: tail)[n']? = some ((Event.received y₁ :: tail)[n']'hlt_n') :=
+                  List.getElem?_eq_getElem hlt_n'
+                have hget2 : (Event.received y₂ :: tail)[n']? = some ((Event.received y₁ :: tail)[n']'hlt_n') := by
+                  cases n' with
+                  | zero => omega
+                  | succ n'' => simp [hget1]
+                set ev := (Event.received y₁ :: tail)[n']'hlt_n'
+                have htk1' : (Event.received y₁ :: tail).take (n' + 1) =
+                    (Event.received y₁ :: tail).take n' ++ [ev] := by rw [List.take_add_one, hget1]; simp
+                have htk2' : (Event.received y₂ :: tail).take (n' + 1) =
+                    (Event.received y₂ :: tail).take n' ++ [ev] := by rw [List.take_add_one, hget2]; simp
+                rw [htk1', htk2']
+                unfold receiveState at hu1 hu2 ⊢
+                rw [withPrefix_append, withPrefix_append, List.foldl_append, List.foldl_append]
+                simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, receiveStep]
+                rw [hu1, hu2]
+                cases hev : ev with
+                | sent t0 => exact ⟨_, _, rfl, rfl, hune⟩
+                | received r0 =>
+                  exfalso
+                  obtain ⟨hsyn1, _⟩ := reopen_syn_isSyn_and_verdict
+                    (he₁ ([], .received y₁) (by simp [withPrefix, withPrefixAux])) hd1
+                  have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [ha]
+                  have hsyn2 : y₂.seg.isSyn = true := by rw [← hseg]; exact hsyn1
+                  cases n' with
+                  | zero => omega
+                  | succ n'' =>
+                    have hg1 : (Event.received y₁ :: tail)[n'' + 1]? = some (.received r0) := by
+                      rw [← hev]; exact hget1
+                    have hg2 : (Event.received y₂ :: tail)[n'' + 1]? = some (.received r0) := by
+                      rw [← hev]; exact hget2
+                    have hro1' : RecvOk net₁ cfg a₁ ((Event.received y₁ :: tail).take (n'' + 1)) r0 :=
+                      (he₁ _ (withPrefix_getElem?_mem hg1)).2.2.2.2.2.2
+                    have hro2' : RecvOk net₂ cfg a₂ ((Event.received y₂ :: tail).take (n'' + 1)) r0 :=
+                      (he₂ _ (withPrefix_getElem?_mem hg2)).2.2.2.2.2.2
+                    have hrn1' := (hro1'.2.2.2.2.2.2.2.2.2.2 (synced_cons_syn a₁ hsyn1 hd1 (tail.take n''))).2.1
+                    have hrn2' := (hro2'.2.2.2.2.2.2.2.2.2.2 (synced_cons_syn a₂ hsyn2 hd2 (tail.take n''))).2.1
+                    unfold RcvNxtOk receiveState at hrn1' hrn2'
+                    change (withPrefix ((Event.received y₁ :: tail).take (n'' + 1))).foldl (receiveStep a₁) none = some u₁ at hu1
+                    change (withPrefix ((Event.received y₂ :: tail).take (n'' + 1))).foldl (receiveStep a₂) none = some u₂ at hu2
+                    rw [hu1] at hrn1'; rw [hu2] at hrn2'
+                    exact hune (hrn1'.symm.trans hrn2')
+                | _ => exact ⟨u₁, u₂, rfl, rfl, hune⟩
+          obtain ⟨u₁, u₂, hu1, hu2, hune⟩ := hpersist k (by omega) (Nat.le_refl _)
+          unfold RcvNxtOk at hrn_k1 hrn_k2
+          rw [hu1] at hrn_k1; rw [hu2] at hrn_k2
+          exact hune (hrn_k1.symm.trans hrn_k2)
+      have htk_i2 : (Event.received y₂ :: tail).take (m + 2) =
+          (Event.received y₂ :: tail).take (m + 1) ++ [.received r₁] := by
+        rw [List.take_add_one]; simp [hi₁]
+      have hnext_arr1 : (receiveState a₁ ((Event.received y₁ :: tail).take (m + 2))).map (·.next) =
+          (receiveArrival a₁ ((Event.received y₁ :: tail).take (m + 1))
+            (receiveState a₁ ((Event.received y₁ :: tail).take (m + 1))) r₁).map (·.next) := by
+        rw [htk_i1]
+        unfold receiveState
+        rw [withPrefix_append, List.foldl_append]
+        simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, receiveStep]
+        cases receiveArrival a₁ ((Event.received y₁ :: tail).take (m + 1))
+            ((withPrefix ((Event.received y₁ :: tail).take (m + 1))).foldl (receiveStep a₁) none) r₁ <;> rfl
+      have hnext_arr2 : (receiveState a₂ ((Event.received y₂ :: tail).take (m + 2))).map (·.next) =
+          (receiveArrival a₂ ((Event.received y₂ :: tail).take (m + 1))
+            (receiveState a₂ ((Event.received y₂ :: tail).take (m + 1))) r₁).map (·.next) := by
+        rw [htk_i2]
+        unfold receiveState
+        rw [withPrefix_append, List.foldl_append]
+        simp only [withPrefixAux, List.foldl_cons, List.foldl_nil, receiveStep]
+        cases receiveArrival a₂ ((Event.received y₂ :: tail).take (m + 1))
+            ((withPrefix ((Event.received y₂ :: tail).take (m + 1))).foldl (receiveStep a₂) none) r₁ <;> rfl
+      rw [hnext_arr1, hnext_arr2] at hnext_eq_i1
+      unfold acksRx at hacks₂ ⊢
+      cases h1a : receiveArrival a₁ ((Event.received y₁ :: tail).take (m + 1))
+          (receiveState a₁ ((Event.received y₁ :: tail).take (m + 1))) r₁ with
+      | none =>
+        cases h2a : receiveArrival a₂ ((Event.received y₂ :: tail).take (m + 1))
+            (receiveState a₂ ((Event.received y₂ :: tail).take (m + 1))) r₁ with
+        | none =>
+          rw [h2a] at hacks₂; simp at hacks₂
+        | some q₂ => rw [h1a, h2a] at hnext_eq_i1; cases hnext_eq_i1
+      | some q₁ =>
+        cases h2a : receiveArrival a₂ ((Event.received y₂ :: tail).take (m + 1))
+            (receiveState a₂ ((Event.received y₂ :: tail).take (m + 1))) r₁ with
+        | none => rw [h1a, h2a] at hnext_eq_i1; cases hnext_eq_i1
+        | some q₂ =>
+          rw [h1a, h2a] at hnext_eq_i1
+          simp only [Option.map_some, Option.some.injEq] at hnext_eq_i1
+          rw [h2a] at hacks₂
+          simpa [hnext_eq_i1] using hacks₂
+
+theorem ProtoEquiv.rx_fields_at {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂)
+    {i : Nat} {r₁ : Rx} (hi₁ : p₁[i]? = some (.received r₁)) :
+    ∃ r₂, p₂[i]? = some (.received r₂) ∧ r₁.t = r₂.t ∧ r₁.seg = r₂.seg ∧ r₁.d.action = r₂.d.action := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, ht, _, ha, hd1, hd2, _, _⟩
+  · exact ⟨r₁, hi₁, rfl, rfl, rfl⟩
+  · subst h1; subst h2
+    cases i with
+    | zero =>
+      simp at hi₁; subst hi₁
+      exact ⟨y₂, rfl, ht, by unfold Rx.seg; rw [ha], hd1.trans hd2.symm⟩
+    | succ k =>
+      simp at hi₁
+      exact ⟨r₁, by simpa using hi₁, rfl, rfl, rfl⟩
+
+theorem ProtoEquiv.tx_at {p₁ p₂ : List Event} (h : ProtoEquiv p₁ p₂)
+    {i : Nat} {tx : Tx} (hi₂ : p₂[i]? = some (.sent tx)) :
+    p₁[i]? = some (.sent tx) := by
+  rcases h with rfl | ⟨y₁, y₂, tail, h1, h2, -⟩
+  · exact hi₂
+  · subst h1; subst h2
+    cases i with
+    | zero => simp at hi₂
+    | succ k => simpa using hi₂
+
+/-! ## `RecReads` prefix protocol alignment -/
+
+private theorem proj_entries_append (xs ys : List (Ev Message)) :
+    proj (entries (xs ++ ys)) = proj (entries xs) ++ proj (entries ys) := by
+  rw [entries_append, proj_append]
+
+private theorem flatten_proj_entries (cs : List (Inc Message)) :
+    (cs.map fun c => proj (entries c.own)).flatten =
+      proj (entries ((cs.map fun c => c.own).flatten)) := by
+  induction cs with
+  | nil => rfl
+  | cons c rest ih =>
+    simp only [List.map_cons, List.flatten_cons, proj_entries_append, ih]
+
+/-! ## Top-level `RecReads` alignment and `Recoverable` ACK-deadline extraction -/
+
+theorem recReads_prefix_proto_align {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {slog₁ slog₂ : List (Tagged Message)} {cs₁ cs₂ : List (Inc Message)}
+    {init : List (Inc Message)} {last₁ : Inc Message} {t : Nat}
+    (h1 : RecReads cfgOf secret tolPpm cfg slog₁ cs₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (slog₁ ++ slog₂) cs₂)
+    (hcs₁ : cs₁ = init ++ [last₁])
+    (hend₁ : ended last₁.proto = false)
+    (hreop_clean : ∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : Uniq.AllListenStartClean cs₁)
+    (hown₂ : ∀ x ∈ slog₂, x.ev.below = [])
+    (hfrom₂ : ∀ x ∈ slog₂, ∀ te, x.ev.time = some te → t ≤ te) :
+    last₁.proto = [] ∨
+    ∃ c₂ rest₂ suf,
+      (∃ pfx₂, cs₂ = pfx₂ ++ c₂ :: rest₂) ∧
+      ¬ Superseded (rest₂.map Inc.toConn) ∧
+      ProtoEquiv last₁.proto (c₂.proto.take last₁.proto.length) ∧
+      c₂.proto = c₂.proto.take last₁.proto.length ++ suf ∧
+      ∀ e ∈ suf, t ≤ e.time := by
+  have hmem_last : last₁ ∈ cs₁ := by rw [hcs₁]; simp
+  have halign := Uniq.recReads_proto_align h1 h2 hreop_clean hlisten_clean last₁ hmem_last
+  obtain ⟨⟨c₁₀, r₁₀, hne₁, hst₁, hcar₁⟩, hlink₁, _, hreop₁, _, hmap₁, _, _, hok₁⟩ := h1
+  obtain ⟨⟨c₂₀, r₂₀, hne₂, hst₂, hcar₂⟩, hlink₂, _, hreop₂, hlast₂, hmap₂, _, _, hok₂⟩ := h2
+  have hflat : (cs₂.map fun c => proj (entries c.own)).flatten =
+      (cs₁.map fun c => proj (entries c.own)).flatten ++ proj (entries (slog₂.map Tagged.ev)) := by
+    rw [flatten_proj_entries, flatten_proj_entries, ← hmap₁, ← hmap₂,
+      List.map_append, proj_entries_append]
+  have hextra : ∀ e ∈ proj (entries (slog₂.map Tagged.ev)), (∀ r, e ≠ .received r) ∧ t ≤ e.time := by
+    intro e he
+    obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp he
+    have hmem_ev : ∀ xs : List (Tagged Message), ent ∈ entries (xs.map Tagged.ev) →
+        ∃ x ∈ xs, (x.ev = .entry ent ∨ ∃ t0 s err, x.ev = .reset t0 s err ∧ ent = .optionReset t0 s.bytes err) := by
+      intro xs
+      induction xs with
+      | nil => intro h; cases h
+      | cons x rest ih =>
+        intro h
+        cases hx : x.ev with
+        | entry en =>
+          simp only [List.map_cons, hx, entries, List.mem_cons] at h
+          rcases h with rfl | hr
+          · exact ⟨x, List.mem_cons_self, Or.inl hx⟩
+          · obtain ⟨y, hy, hyev⟩ := ih hr
+            exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
+        | dropped _ _ _ =>
+          simp only [List.map_cons, hx, entries] at h
+          obtain ⟨y, hy, hyev⟩ := ih h
+          exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
+        | reset t0 s err =>
+          simp only [List.map_cons, hx, entries, List.mem_cons] at h
+          rcases h with rfl | hr
+          · exact ⟨x, List.mem_cons_self, Or.inr ⟨t0, s, err, hx, rfl⟩⟩
+          · obtain ⟨y, hy, hyev⟩ := ih hr
+            exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
+    obtain ⟨x, hx, hxe⟩ := hmem_ev slog₂ hent
+    rcases hxe with hxe | ⟨t0, s, err, hxe, rfl⟩
+    · have hbl := hown₂ x hx
+      rw [hxe] at hbl
+      have hxt : x.ev.time = some ent.time := by rw [hxe]; rfl
+      have htle : t ≤ ent.time := hfrom₂ x hx ent.time hxt
+      cases ent with
+      | received r m => simp [Ev.below] at hbl
+      | sent tx m =>
+        simp [Entry.event?] at hev; subst hev
+        exact ⟨(fun _ h => by cases h), htle⟩
+      | wire w =>
+        simp [Entry.event?] at hev; subst hev
+        refine ⟨fun r hw => ?_, htle⟩
+        subst hw
+        have hx_in : x.ev ∈ (cs₂.map (·.own)).flatten := by
+          rw [← hmap₂]
+          exact List.mem_map.mpr ⟨x, List.mem_append_right _ hx, rfl⟩
+        obtain ⟨ow, how_m, hx_ow⟩ := List.mem_flatten.mp hx_in
+        obtain ⟨c, hc, rfl⟩ := List.mem_map.mp how_m
+        have hent_in : Entry.wire (.received r) ∈ entries c.log := by
+          unfold Conn.log; rw [entries_append]
+          apply List.mem_append_right
+          have hmem_e : ∀ ys : List (Ev Message), Ev.entry (Entry.wire (.received r)) ∈ ys →
+              Entry.wire (.received r) ∈ entries ys := by
+            intro ys
+            induction ys with
+            | nil => intro h; cases h
+            | cons a tl ihy =>
+              intro h
+              rcases List.mem_cons.mp h with rfl | htl
+              · exact List.mem_cons_self
+              · cases a <;> simp only [entries]
+                · exact List.mem_cons_of_mem _ (ihy htl)
+                · exact ihy htl
+                · exact List.mem_cons_of_mem _ (ihy htl)
+          exact hmem_e c.own (hxe ▸ hx_ow)
+        obtain ⟨_, _, _, htr_c⟩ := hok₂ c hc
+        exact htr_c.1 _ hent_in
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact ⟨(fun _ h => by cases h), htle⟩
+        | _ => simp [Entry.event?] at hev
+      | _ => simp [Entry.event?] at hev
+    · simp [Entry.event?] at hev
+  rcases halign with
+    hemp | ⟨c₂, rest₂, hsuffix, _, hlive⟩
+  · exact Or.inl hemp
+  · obtain ⟨p₂, suffix, hrel, hsplit, hlast⟩ := hlive hend₁
+    have hlast₁ : cs₁.getLast? = some last₁ := by rw [hcs₁]; simp
+    obtain ⟨hmem_suffix, hnot_superseded⟩ := hlast hlast₁
+    have htake : c₂.proto.take last₁.proto.length = p₂ := by
+      rw [hsplit, hrel.length, List.take_left]
+    have hsplit_list : ∃ pfx₂, cs₂ = pfx₂ ++ c₂ :: rest₂ := by
+      obtain ⟨pfx₂, hpfx₂⟩ := hsuffix
+      exact ⟨pfx₂, hpfx₂.symm⟩
+    exact Or.inr ⟨c₂, rest₂, suffix, hsplit_list,
+      hnot_superseded (fun e he => by
+        cases e with
+        | received r => exact (hextra _ he).1 r rfl
+        | _ => trivial),
+      by rw [htake]; exact protoEquiv_of_protoRel hrel,
+      by rw [htake]; exact hsplit,
+      fun e he => (hextra e (hmem_suffix e he)).2⟩
+
+private theorem incLive_of_split {P : Inc Message → Prop} :
+    ∀ {pfx : List (Inc Message)} {c : Inc Message} {rest : List (Inc Message)},
+      IncLive P (pfx ++ c :: rest) → ¬ Superseded (rest.map Inc.toConn) → P c
+  | [], _, _, ⟨hc, _⟩, hns => hc hns
+  | _ :: _, _, _, ⟨_, htl⟩, hns => incLive_of_split htl hns
+
+private theorem ended_of_prefix_ended {p₁ p₂ : List Event} (h : ended p₁ = true) :
+    ended (p₁ ++ p₂) = true := by
+  induction p₂ using List.reverseRecOn with
+  | nil => simpa using h
+  | append_singleton pre e ih =>
+    rw [← List.append_assoc, ResetProgress.ended_append, ih]; rfl
+
+/-- Master extraction from `(HostCalls.form ...).Recoverable l t`:
+for any record `nm ∈ names (toHostLog l)` whose last incarnation `last_l` in `cs_l` is live
+(`ended last_l.proto = false`) with all protocol event times `≤ t`, extracts BOTH:
+1. `AckDeadlinesOkCalls l nm last_l.agreed last_l.proto`, AND
+2. `hfresh` at time `t` (with `D := AckDeferredBelow l nm`). -/
+theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
+    {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
+    (hnm : nm ∈ names (toHostLog l))
+    (hcs : cs_l nm = init ++ [last_l])
+    (hend : ended last_l.proto = false)
+    (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
+    (hproto_le : ∀ e ∈ last_l.proto, e.time ≤ t) :
+    AckDeadlinesOkCalls l nm last_l.agreed last_l.proto ∧
+    ∀ i r, last_l.proto[i]? = some (.received r) →
+      needsAck last_l.agreed (last_l.proto.take i) r = true →
+      r.t + ackDelayMs ≤ t →
+      (∃ k tx, i < k ∧ k < last_l.proto.length ∧ last_l.proto[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx last_l.agreed (last_l.proto.take i) r tx = true) ∨
+      AckDeferredBelow l nm r := by
+  obtain ⟨ext, hown, hfrom, ⟨⟨cs_fin, hreads_fin, hack_fin, hlive_fin⟩, -, -, -⟩⟩ := hrec
+  have hnm_fin : nm ∈ names (toHostLog (l ++ ext)) := by
+    rw [toHostLog_append, names_append]; exact List.mem_append_left _ hnm
+  have hrec_l := hreads.1 nm hnm
+  have hrec_fin := hreads_fin.1 nm hnm_fin
+  rw [toHostLog_append, subLog_append] at hrec_fin
+  have htag_ext : ∀ x ∈ subLog nm (toHostLog ext), x.ev.below = [] ∧ ∀ te, x.ev.time = some te → t ≤ te := by
+    have htags : ∀ x ∈ subLog nm (toHostLog ext), ∃ p, TagOk p x := by
+      intro x hx
+      obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hx
+      have hk := hrec_fin.2.2.2.2.2.2.2.1 ((subLog nm (toHostLog l)).length + j) x (by
+        rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]; exact hj)
+      obtain ⟨c, _, htag⟩ := hk
+      exact ⟨c.pair, htag⟩
+    intro x hx
+    obtain ⟨p, htag⟩ := htags x hx
+    have hmem_ext : ∀ xs : List (CallsEv Message), x ∈ subLog nm (toHostLog xs) →
+        (∀ e ∈ xs, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e) →
+        (∀ e ∈ xs, ∀ te, e.time = some te → t ≤ te) →
+        x.ev.below = [] ∧ ∀ te, x.ev.time = some te → t ≤ te := by
+      intro xs
+      induction xs with
+      | nil => intro h _ _; cases h
+      | cons e rest ih =>
+        intro h hown_s hfrom_s
+        have hown_r := fun a ha => hown_s a (List.mem_cons_of_mem _ ha)
+        have hfrom_r := fun a ha => hfrom_s a (List.mem_cons_of_mem _ ha)
+        have he_own := hown_s e List.mem_cons_self
+        have he_from := hfrom_s e List.mem_cons_self
+        cases e with
+        | host hev =>
+          cases hev with
+          | conn n y =>
+            simp only [toHostLog, subLog] at h
+            by_cases hn : n = nm
+            · subst hn; simp only [↓reduceIte, List.mem_cons] at h
+              rcases h with rfl | hr
+              · refine ⟨?_, fun te hte => he_from te hte⟩
+                have h1 : CallsEv.below (CallsEv.host (HostEv.conn n x)) = [] := he_own.1
+                simp only [CallsEv.below, HostEv.below, Tagged.below, List.map_eq_nil_iff] at h1
+                cases hbl : x.ev.below with
+                | nil => rfl
+                | cons b bs =>
+                  rw [hbl] at h1; simp only [List.flatMap_cons, List.append_eq_nil_iff] at h1
+                  cases b with
+                  | segment s =>
+                    have haddr : x.ev.addressed = true := by
+                      cases hxe : x.ev with
+                      | entry en =>
+                        cases en with
+                        | received _ _ => rfl
+                        | wire w => cases w <;> simp [hxe, Ev.below] at hbl
+                        | _ => simp [hxe, Ev.below] at hbl
+                      | dropped _ _ _ => rfl
+                      | reset _ _ _ => rfl
+                    have hp_some : x.pair = some p := htag.2.1 haddr
+                    rw [hp_some] at h1; simp at h1
+                  | _ => simp at h1
+              · exact ih hr hown_r hfrom_r
+            · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
+          | closed _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | listen _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | ignored _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | discarded _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
+        | queueReport n t0 rep =>
+          simp only [toHostLog, subLog] at h
+          by_cases hn : n = nm
+          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
+            rcases h with rfl | hr
+            · refine ⟨rfl, fun te hte => ?_⟩
+              simp only [Ev.time, Entry.time, Option.some.injEq] at hte; subst hte
+              exact he_from t0 rfl
+            · exact ih hr hown_r hfrom_r
+          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
+        | negativeAdvice n _ t0 =>
+          simp only [toHostLog, subLog] at h
+          by_cases hn : n = nm
+          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
+            rcases h with rfl | hr
+            · refine ⟨rfl, fun te hte => ?_⟩
+              simp only [Ev.time, Entry.time, Option.some.injEq] at hte; subst hte
+              exact he_from t0 rfl
+            · exact ih hr hown_r hfrom_r
+          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
+        | closedOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | listenOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | abortOwe _ _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
+        | unsentReply _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | unsentConnReply _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | unsentSeg _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | unmatchedIcmp _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | unmatchedPath _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | hostRefused _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
+        | localSetting _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
+        | upperRefusal _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
+        | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
+        | deferred _ _ | pullReport _ _ _ | clockTick _ =>
+          simp only [toHostLog] at h; exact ih h hown_r hfrom_r
+    exact hmem_ext ext hx hown hfrom
+  rcases recReads_prefix_proto_align hrec_l hrec_fin hcs hend hreop_clean hlisten_clean
+      (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2) with
+    hnil | ⟨c₂, rest₂, suf, ⟨pfx₂, hpfx₂⟩, hns, hpeq, hc₂_sp, hsuf⟩
+  · rw [hnil]
+    exact ⟨fun i _ _ _ hi => by simp at hi, fun i _ hi => by simp at hi⟩
+  · have hc₂_mem : c₂ ∈ cs_fin nm := by rw [hpfx₂]; exact List.mem_append_right _ List.mem_cons_self
+    have hdead₂ : AckDeadlinesOkCalls (l ++ ext) nm c₂.agreed c₂.proto := hack_fin nm hnm_fin c₂ hc₂_mem
+    have hfin₂ : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂ := by
+      have hl := hlive_fin nm hnm_fin; rw [hpfx₂] at hl
+      exact incLive_of_split hl hns
+    obtain ⟨_, _, _, _, _, _, hfinAck₂, -⟩ := hfin₂
+    obtain ⟨net₁, _, _, htr₁⟩ := hrec_l.2.2.2.2.2.2.2.2 last_l (by rw [hcs]; simp)
+    obtain ⟨net₂, _, _, htr₂⟩ := hrec_fin.2.2.2.2.2.2.2.2 c₂ hc₂_mem
+    have he₁ : ∀ pe ∈ withPrefix last_l.proto, EventOk net₁ (cfgOf secret) last_l.agreed pe :=
+      htr₁.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    have he₂ : ∀ pe ∈ withPrefix (c₂.proto.take last_l.proto.length), EventOk net₂ (cfgOf secret) c₂.agreed pe :=
+      fun pe hpe => htr₂.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 pe (withPrefix_take_subset c₂.proto last_l.proto.length pe hpe)
+    have hlen_pre : (c₂.proto.take last_l.proto.length).length = last_l.proto.length := hpeq.length_eq.symm
+    have hdef_down : ∀ r₁ r₂ : Rx, r₁.t = r₂.t → r₁.t + ackDelayMs ≤ t →
+        AckDeferredBelow (l ++ ext) nm r₂ → AckDeferredBelow l nm r₁ := by
+      intro r₁ r₂ ht_eq hle ⟨t_def, hmem, hrle, hlt⟩
+      rw [← ht_eq] at hrle hlt
+      rcases List.mem_append.mp hmem with hl | hext
+      · exact ⟨t_def, hl, hrle, hlt⟩
+      · have hge := hfrom (.deferred t_def nm) hext t_def rfl
+        omega
+    have hget_pre : ∀ k, k < last_l.proto.length →
+        c₂.proto[k]? = (c₂.proto.take last_l.proto.length)[k]? := by
+      intro k hk
+      conv_lhs => rw [hc₂_sp]
+      rw [List.getElem?_append_left (by omega)]
+    have htake_pre : ∀ k, k ≤ last_l.proto.length →
+        c₂.proto.take k = (c₂.proto.take last_l.proto.length).take k := by
+      intro k hk
+      rw [List.take_take, Nat.min_eq_left hk]
+    refine ⟨?_, ?_⟩
+    · -- 1. `AckDeadlinesOkCalls l nm last_l.agreed last_l.proto`
+      intro i j r₁ hij hi₁ hneeds₁ ⟨e₁, hj₁, hge₁⟩
+      have hj_lt : j < last_l.proto.length := (List.getElem?_eq_some_iff.mp hj₁).1
+      have hi_lt : i < last_l.proto.length := by omega
+      obtain ⟨r₂, hi₂_pre, hrt, _, _⟩ := hpeq.rx_fields_at hi₁
+      have hi₂ : c₂.proto[i]? = some (.received r₂) := by rw [hget_pre i hi_lt]; exact hi₂_pre
+      have hneeds₂ : needsAck c₂.agreed (c₂.proto.take i) r₂ = true := by
+        rw [htake_pre i (Nat.le_of_lt hi_lt)]
+        exact hpeq.needsAck_imp i r₁ r₂ hi₁ hi₂_pre he₁ he₂ hneeds₁
+      have hj₂ : c₂.proto[j]? = some e₁ := by
+        rw [hget_pre j hj_lt]
+        rcases hpeq with h | ⟨y₁, y₂, tail, h1, h2, -⟩
+        · rw [← h]; exact hj₁
+        · rw [h1] at hj₁; rw [h2]
+          cases j with
+          | zero => omega
+          | succ j' => simpa using hj₁
+      have he₁_le_t : e₁.time ≤ t := hproto_le e₁ (List.mem_of_getElem? hj₁)
+      have hge₂ : ∃ e, c₂.proto[j]? = some e ∧ r₂.t + ackDelayMs ≤ e.time :=
+        ⟨e₁, hj₂, by omega⟩
+      rcases hdead₂ i j r₂ hij hi₂ hneeds₂ hge₂ with ⟨k, tx, hik, hkj, hk₂, htk, hacks₂⟩ | hdef₂
+      · have hk_lt : k < last_l.proto.length := by omega
+        have hk₂_pre : (c₂.proto.take last_l.proto.length)[k]? = some (.sent tx) := by
+          rw [← hget_pre k hk_lt]; exact hk₂
+        have hk₁ : last_l.proto[k]? = some (.sent tx) := hpeq.tx_at hk₂_pre
+        have hacks₁ : acksRx last_l.agreed (last_l.proto.take i) r₁ tx = true := by
+          rw [htake_pre i (Nat.le_of_lt hi_lt)] at hacks₂
+          exact hpeq.acksRx_of_tx hik hi₁ hi₂_pre hk₁ hk₂_pre he₁ he₂ hneeds₁ hacks₂
+        exact Or.inl ⟨k, tx, hik, hkj, hk₁, by omega, hacks₁⟩
+      · exact Or.inr (hdef_down r₁ r₂ hrt (by omega) hdef₂)
+    · -- 2. `hfresh` at time `t`
+      intro i r₁ hi₁ hneeds₁ hle₁
+      have hi_lt : i < last_l.proto.length := (List.getElem?_eq_some_iff.mp hi₁).1
+      obtain ⟨r₂, hi₂_pre, hrt, _, _⟩ := hpeq.rx_fields_at hi₁
+      have hi₂ : c₂.proto[i]? = some (.received r₂) := by rw [hget_pre i hi_lt]; exact hi₂_pre
+      have hneeds₂ : needsAck c₂.agreed (c₂.proto.take i) r₂ = true := by
+        rw [htake_pre i (Nat.le_of_lt hi_lt)]
+        exact hpeq.needsAck_imp i r₁ r₂ hi₁ hi₂_pre he₁ he₂ hneeds₁
+      rcases hfinAck₂ i r₂ hi₂ hneeds₂ with ⟨k, tx, hik, hk₂, htime_or_def, hacks₂⟩ | ⟨k, e, hik, hk₂, htime_or_def, hend_tk⟩
+      · rcases htime_or_def with htk | hdef₂
+        · have hk_lt : k < last_l.proto.length := by
+            by_contra hge
+            have hk_ge : (c₂.proto.take last_l.proto.length).length ≤ k := by omega
+            rw [hc₂_sp, List.getElem?_append_right hk_ge] at hk₂
+            have hge_t := hsuf (.sent tx) (List.mem_of_getElem? hk₂)
+            change t ≤ tx.t at hge_t
+            omega
+          have hk₂_pre : (c₂.proto.take last_l.proto.length)[k]? = some (.sent tx) := by
+            rw [← hget_pre k hk_lt]; exact hk₂
+          have hk₁ : last_l.proto[k]? = some (.sent tx) := hpeq.tx_at hk₂_pre
+          have hacks₁ : acksRx last_l.agreed (last_l.proto.take i) r₁ tx = true := by
+            rw [htake_pre i (Nat.le_of_lt hi_lt)] at hacks₂
+            exact hpeq.acksRx_of_tx hik hi₁ hi₂_pre hk₁ hk₂_pre he₁ he₂ hneeds₁ hacks₂
+          exact Or.inl ⟨k, tx, hik, hk_lt, hk₁, by omega, hacks₁⟩
+        · exact Or.inr (hdef_down r₁ r₂ hrt hle₁ hdef₂)
+      · rcases htime_or_def with het | hdef₂
+        · have hk_lt : k < last_l.proto.length := by
+            by_contra hge
+            have hk_ge : (c₂.proto.take last_l.proto.length).length ≤ k := by omega
+            rw [hc₂_sp, List.getElem?_append_right hk_ge] at hk₂
+            have hge_t := hsuf e (List.mem_of_getElem? hk₂)
+            omega
+          have htk_eq : c₂.proto.take (k + 1) = (c₂.proto.take last_l.proto.length).take (k + 1) :=
+            htake_pre (k + 1) (by omega)
+          rw [htk_eq] at hend_tk
+          have hend_pre : ended (last_l.proto.take (k + 1)) = true := by
+            rw [(hpeq.take (k + 1)).ended_eq]; exact hend_tk
+          have hend_all : ended last_l.proto = true := by
+            conv_lhs => rw [← List.take_append_drop (k + 1) last_l.proto]
+            exact ended_of_prefix_ended hend_pre
+          rw [hend_all] at hend; cases hend
+        · exact Or.inr (hdef_down r₁ r₂ hrt hle₁ hdef₂)
+
+#print axioms recReads_prefix_proto_align
+#print axioms ackDeadlines_and_fresh_of_recoverable
+
+/-! ## Closed-incarnation alignment & timed `FinishedAckOkCalls` extraction -/
+
+theorem finishedAckOkCalls_of_ended_ackDeadlines {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {l : List (CallsEv Message)} {nm : Nat} {a : Agreed} {p : List Event}
+    (hv : ValidTraceUntimed cfgOf secret net tolPpm a p)
+    (hend : ended p = true)
+    (hdead : AckDeadlinesOkCalls l nm a p) :
+    FinishedAckOkCalls l nm a p := by
+  intro i r hi hneeds
+  have hilt : i < p.length := (List.getElem?_eq_some_iff.mp hi).1
+  have hne : p ≠ [] := fun h => by subst h; simp at hilt
+  let j := p.length - 1
+  have hjlt : j < p.length := by omega
+  have hj : p[j]? = some (p[j]'hjlt) := List.getElem?_eq_getElem hjlt
+  set e_last := p[j]'hjlt
+  have hij : i < j := by
+    by_contra hge
+    have heq : i = j := by omega
+    subst heq
+    have hsp : p = p.take j ++ [.received r] := by
+      have h1 := List.take_append_drop j p
+      have h2 : p.drop j = [e_last] := by
+        have hlen_d : (p.drop j).length = 1 := by simp [j]; omega
+        cases hd : p.drop j with
+        | nil => rw [hd] at hlen_d; simp at hlen_d
+        | cons x xs =>
+          rw [hd] at hlen_d
+          simp only [List.length_cons] at hlen_d
+          have hxs : xs = [] := List.eq_nil_of_length_eq_zero (by omega)
+          subst hxs
+          have hx : (p.drop j)[0]? = some x := by rw [hd]; rfl
+          rw [List.getElem?_drop, Nat.add_zero, hj] at hx
+          cases hx; rfl
+      have her : e_last = .received r := by rw [hj] at hi; exact Option.some.inj hi
+      conv_lhs => rw [← h1]
+      rw [h2, her]
+    have hev_j : EventOk net (cfgOf secret) a (p.take j, .received r) :=
+      hv.2.2.2.2.2.2.2.2.2.2 _ (withPrefix_getElem?_mem hi)
+    have hend_pre : ended (p.take j) = false := hev_j.2.1
+    have hend' : ended (p.take j ++ [.received r]) = true := hsp ▸ hend
+    rw [ResetProgress.ended_append, hend_pre, Bool.false_or] at hend'
+    have htk_f : r.taken = false := by
+      unfold Rx.taken
+      cases hact : r.d.action <;> simp [hact] at hend' ⊢
+    unfold needsAck at hneeds
+    rw [htk_f, Bool.false_and] at hneeds
+    cases hneeds
+  have hend_j : ended (p.take (j + 1)) = true := by
+    have hjl : j + 1 = p.length := by omega
+    rw [hjl, List.take_length]; exact hend
+  by_cases hlt : e_last.time < r.t + ackDelayMs
+  · exact Or.inr ⟨j, e_last, hij, hj, Or.inl hlt, hend_j⟩
+  · rcases hdead i j r hij hi hneeds ⟨e_last, hj, by omega⟩ with
+      ⟨k, tx, hik, _, hk, htk, hacks⟩ | hdef
+    · exact Or.inl ⟨k, tx, hik, hk, Or.inl htk, hacks⟩
+    · exact Or.inr ⟨j, e_last, hij, hj, Or.inr hdef, hend_j⟩
+
+theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
+    {nm : Nat} {inc : Inc Message} {t : Nat}
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
+    (hnm : nm ∈ names (toHostLog l))
+    (hinc : inc ∈ cs_l nm)
+    (hend : ended inc.proto = true)
+    (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
+    (hproto_le : ∀ e ∈ inc.proto, e.time ≤ t) :
+    AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
+    FinishedAckOkCalls l nm inc.agreed inc.proto := by
+  obtain ⟨ext, hown, hfrom, ⟨⟨cs_fin, hreads_fin, hack_fin, -⟩, -, -, -⟩⟩ := hrec
+  have hnm_fin : nm ∈ names (toHostLog (l ++ ext)) := by
+    rw [toHostLog_append, names_append]; exact List.mem_append_left _ hnm
+  have hrec_l := hreads.1 nm hnm
+  have hrec_fin := hreads_fin.1 nm hnm_fin
+  rw [toHostLog_append, subLog_append] at hrec_fin
+  have halign := Uniq.recReads_proto_align hrec_l hrec_fin hreop_clean hlisten_clean inc hinc
+  have hok₁ := hrec_l.2.2.2.2.2.2.2.2
+  have hok₂ := hrec_fin.2.2.2.2.2.2.2.2
+  rcases halign with hemp | ⟨c₂, rest₂, hsuffix, hended, _⟩
+  · rw [hemp] at hend; cases hend
+  have hc₂_mem : c₂ ∈ cs_fin nm := hsuffix.subset List.mem_cons_self
+  have hpeq : ProtoEquiv inc.proto c₂.proto := protoEquiv_of_protoRel (hended hend)
+  have hdead₂ : AckDeadlinesOkCalls (l ++ ext) nm c₂.agreed c₂.proto := hack_fin nm hnm_fin c₂ hc₂_mem
+  obtain ⟨net₁, _, _, htr₁⟩ := hok₁ inc hinc
+  obtain ⟨net₂, _, _, htr₂⟩ := hok₂ c₂ hc₂_mem
+  have he₁ : ∀ pe ∈ withPrefix inc.proto, EventOk net₁ (cfgOf secret) inc.agreed pe :=
+    htr₁.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have he₂ : ∀ pe ∈ withPrefix c₂.proto, EventOk net₂ (cfgOf secret) c₂.agreed pe :=
+    htr₂.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have hdead₁ : AckDeadlinesOkCalls l nm inc.agreed inc.proto := by
+    intro i j r₁ hij hi₁ hneeds₁ ⟨e₁, hj₁, hge₁⟩
+    obtain ⟨r₂, hi₂, hrt, _, _⟩ := hpeq.rx_fields_at hi₁
+    have hneeds₂ : needsAck c₂.agreed (c₂.proto.take i) r₂ = true :=
+      hpeq.needsAck_imp i r₁ r₂ hi₁ hi₂ he₁ he₂ hneeds₁
+    have hj₂ : c₂.proto[j]? = some e₁ := by
+      rcases hpeq with h | ⟨y₁, y₂, tail, h1, h2, -⟩
+      · rw [← h]; exact hj₁
+      · rw [h1] at hj₁; rw [h2]
+        cases j with
+        | zero => omega
+        | succ j' => simpa using hj₁
+    have he₁_le_t : e₁.time ≤ t := hproto_le e₁ (List.mem_of_getElem? hj₁)
+    rcases hdead₂ i j r₂ hij hi₂ hneeds₂ ⟨e₁, hj₂, by omega⟩ with ⟨k, tx, hik, hkj, hk₂, htk, hacks₂⟩ | hdef₂
+    · have hk₁ : inc.proto[k]? = some (.sent tx) := hpeq.tx_at hk₂
+      have hacks₁ : acksRx inc.agreed (inc.proto.take i) r₁ tx = true :=
+        hpeq.acksRx_of_tx hik hi₁ hi₂ hk₁ hk₂ he₁ he₂ hneeds₁ hacks₂
+      exact Or.inl ⟨k, tx, hik, hkj, hk₁, by omega, hacks₁⟩
+    · obtain ⟨t_def, hmem, hrle, hlt⟩ := hdef₂
+      rw [← hrt] at hrle hlt
+      rcases List.mem_append.mp hmem with hl | hext
+      · exact Or.inr ⟨t_def, hl, hrle, hlt⟩
+      · have hge := hfrom (.deferred t_def nm) hext t_def rfl
+        omega
+  exact ⟨hdead₁, finishedAckOkCalls_of_ended_ackDeadlines htr₁.2.2.2.2.1 hend hdead₁⟩
+
+#print axioms finishedAckOkCalls_of_ended_ackDeadlines
+#print axioms closed_inc_ackDeadlines_and_finished_of_recoverable
+
+end TcpLayerTopDataAlign

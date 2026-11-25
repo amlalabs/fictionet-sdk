@@ -1,0 +1,447 @@
+import TcpLayerArrive
+
+/-! # `arrive_open_general_with`: its branches (`TcpLayerTopDataGeneralOpenBranch`)
+
+This module is `arrive.Conn.arrive_open_general_with`'s own spec: the only
+place its body is unfolded. From a completed run each theorem reads one branch
+(RFC 9293 section 3.10.7.4's checks in the Rust's order) and what it left,
+stated through the callees' own results:
+
+* `aogw_rst`: an `<RST>`, `arrive_reset`;
+* `aogw_missing`: Timestamps negotiated and no TSopt (RFC 7323 section 3.2),
+  the row as it was;
+* `aogw_checks`: PAWS rejects (`ack_owed` and `owes` set), or not acceptable
+  and no zero-window allowance (`time_wait_again` on that);
+* `aogw_syn_handled`: the SYN check (`arrive_open_syn`) handled the segment;
+* `aogw_no_ack`: past the SYN check (`PostSyn`), no `<ACK>`: the optional CE
+  mark (`ece_owed`);
+* `aogw_ack`: past the SYN check, `arrive_ack_with`; a `Step` other than `Go`
+  ends the run with `owes` raised by `ack_owed`, and `Go` answers `None`.
+
+The Rust values the checks use (`receive_window`, `segment_length`,
+`acceptable`, `lift_seq`, the PAWS verdict) are named by their own results;
+`TcpLayerArrive` gives each one's meaning. The `Go` tail is stated by its
+answer only.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+namespace TcpLayerTopDataGeneralOpenBranch
+
+open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg paws_rejects_eq)
+
+/-- The PAWS verdict of `paws_rejects` on row `c` for segment `sg`. -/
+def pawsRejects {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
+  if (TcpProtoSpec.Flags.ofNat sg.flags.val).rst then false
+  else match c.agreed.stamps with
+    | .Off => false
+    | .On => match sg.stamps with
+      | none => false
+      | some p => TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.ts_recent.val) &&
+        decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+
+/-- Timestamps are negotiated and the segment carries no TSopt. -/
+def missingStamp {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
+  (match c.agreed.stamps with | .On => true | .Off => false) && core.option.Option.is_none sg.stamps
+
+/-- The zero-window allowance of RFC 9293 section 3.10.7.4 as the Rust tests
+it, from `receive_window` `W` and the lifted sequence number `ls`. -/
+def zeroWindowAllow {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) (W ls : U64) : Bool :=
+  let f := TcpProtoSpec.Flags.ofNat sg.flags.val
+  (decide (W = 0#u64) && !f.syn) &&
+    ((decide (ls = c.recv.next) && (f.ack || f.urg)) ||
+     (decide (ls = core.num.U64.saturating_add c.recv.next 1#u64) && f.ack))
+
+/-- What a `Step` other than `Go` answers. -/
+def stepReply : arrive.Step → arrive.Reply
+  | .Reset r => r
+  | _ => .None
+
+private theorem stamps_match_eq {B E : Type} (c : conn.Conn B E) (s : conn.Stamps) (b : Bool)
+    (h : (match c.agreed.stamps with
+          | conn.Stamps.Off => (ok (conn.Stamps.Off, false) : Result (conn.Stamps × Bool))
+          | conn.Stamps.On => ok (conn.Stamps.On, true)) = ok (s, b)) :
+    s = c.agreed.stamps ∧ b = (match c.agreed.stamps with | .On => true | .Off => false) := by
+  cases hst : c.agreed.stamps <;> simp only [hst] at h <;>
+    (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by simp [e.2]⟩)
+
+private theorem ecn_match_eq {B E : Type} (c : conn.Conn B E) (e : conn.Ecn) (b : Bool)
+    (h : (match c.agreed.ecn with
+          | conn.Ecn.Off => (ok (conn.Ecn.Off, false) : Result (conn.Ecn × Bool))
+          | conn.Ecn.On => ok (conn.Ecn.On, true)) = ok (e, b)) :
+    e = c.agreed.ecn ∧ (b = true ↔ c.agreed.ecn = .On) := by
+  cases hst : c.agreed.ecn <;> simp only [hst] at h <;>
+    (have e' := Prod.mk.inj (ok_inj h); refine ⟨e'.1.symm, ?_⟩; rw [← e'.2]; simp)
+
+private theorem step_match_eq (step : arrive.Step) (b : Bool)
+    (h : (match step with
+          | arrive.Step.Go => (ok true : Result Bool)
+          | arrive.Step.Drop => ok false
+          | arrive.Step.Reset _ => ok false) = ok b) :
+    (b = true ↔ step = .Go) := by
+  cases step <;> simp only at h <;> rw [← ok_inj h] <;> simp
+
+private theorem ite_t {α : Type} {p : Bool} {a b : α} (h : p = true) :
+    (if p = true then a else b) = a := by rw [h]; rfl
+
+private theorem ite_f {α : Type} {p : Bool} {a b : α} (h : p = false) :
+    (if p = true then a else b) = b := by rw [h]; rfl
+
+/-- `arrive_ack_with`'s answer read back from the `b6` match. -/
+private theorem owes_of_ack_owed (c2 : Bool) (o : Bool) (b7 : Bool)
+    (h : (if c2 = true then (ok true : Result Bool) else ok o) = ok b7) : b7 = (c2 || o) := by
+  cases c2 <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;> rw [← ok_inj h] <;> simp
+
+/-- The state the SYN check hands to the ACK stage: the row itself when the
+segment has no SYN, or what `arrive_open_syn` left when it did not handle it. -/
+def PostSyn {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (c1 : conn.Conn B E) : Prop :=
+  ((TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∧ c1 = c) ∨
+  ((TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true ∧
+    arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (false, c1))
+
+/-- The checks before the SYN check passed: PAWS kept the segment and it is
+acceptable or has the zero-window allowance. -/
+def ChecksPass {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
+  pawsRejects c sg = false ∧
+  ∀ L W isAcc ls, arrive.segment_length sg = ok L →
+    conn.Conn.receive_window iR iM eR eM c = ok W →
+    arrive.acceptable c.recv.next W sg.seq L = ok isAcc →
+    seq.lift_seq c.recv.next sg.seq = ok ls →
+    (isAcc = true ∨ zeroWindowAllow c sg W ls = true)
+
+private theorem cond_true_of (P acc syn ack urg w0 e1 e2 : Bool)
+    (hp : P = false) (hna : acc = false)
+    (hnz : ((w0 && !syn) && ((e1 && (ack || urg)) || (e2 && ack))) = false) :
+    (P || (decide (¬ acc = true) && decide (¬
+      ((w0 && decide (¬ syn = true)) && ((e1 && (ack || urg)) || (e2 && ack))) = true))) = true := by
+  subst hp hna
+  revert hnz
+  cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;> decide
+
+private theorem cond_false_of (P acc syn ack urg w0 e1 e2 : Bool)
+    (hp : P = false)
+    (hgo : acc = true ∨ ((w0 && !syn) && ((e1 && (ack || urg)) || (e2 && ack))) = true) :
+    (P || (decide (¬ acc = true) && decide (¬
+      ((w0 && decide (¬ syn = true)) && ((e1 && (ack || urg)) || (e2 && ack))) = true))) = false := by
+  subst hp
+  revert hgo
+  cases acc <;> cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;>
+    decide
+
+private theorem and_false_of (ce b6 : Bool) (P : Prop) (hb6 : b6 = true ↔ P)
+    (h : ¬ (ce = true ∧ P)) : (ce && b6) = false := by
+  cases ce <;> cases hb : b6 <;> simp_all
+
+private theorem and_true_of (ce b6 : Bool) (P : Prop) (hb6 : b6 = true ↔ P)
+    (h : ce = true ∧ P) : (ce && b6) = true := by
+  rw [h.1, hb6.mpr h.2]; rfl
+
+/- The common start of every branch below: the run past the `<RST>` and
+missing-TSopt tests, with the four checked values named. -/
+set_option hygiene false in
+local macro "aogw_prefix" : tactic => `(tactic| (
+  unfold arrive.Conn.arrive_open_general_with at h
+  rw [has_rst, bind_ok, ite_f hr] at h
+  obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
+  obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
+  simp only [uncurry_apply_pair] at h
+  rw [ite_f (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
+      core.option.Option.is_none sg.stamps) = false from hm)] at h
+  obtain ⟨L, hL, h⟩ := bind_ok_inv h
+  obtain ⟨P, hP, h⟩ := bind_ok_inv h
+  have hPv : P = pawsRejects c sg := by
+    rw [paws_rejects_eq] at hP; exact (ok_inj hP).symm
+  obtain ⟨W, hW, h⟩ := bind_ok_inv h
+  obtain ⟨isAcc, hacc, h⟩ := bind_ok_inv h
+  obtain ⟨ls, hls, h⟩ := bind_ok_inv h
+  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
+  obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
+  obtain ⟨b5, hb5, h⟩ := bind_ok_inv h
+  obtain ⟨sat, hsat, h⟩ := bind_ok_inv h
+  rw [has_syn] at hb3
+  rw [has_ack] at hb4
+  rw [has_urg] at hb5
+  obtain rfl := ok_inj hb3
+  obtain rfl := ok_inj hb4
+  obtain rfl := ok_inj hb5
+  have hsat' : sat = core.num.U64.saturating_add c.recv.next 1#u64 := by
+    simp only [lift] at hsat; exact (ok_inj hsat).symm
+  subst hsat' hPv
+  have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW))
+
+/-- The `<RST>` branch. -/
+theorem aogw_rst {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = true) :
+    reply = .None ∧ arrive.Conn.arrive_reset iR iM eR eM c sg.seq = ok c' := by
+  unfold arrive.Conn.arrive_open_general_with at h
+  rw [has_rst, bind_ok, ite_t hr] at h
+  obtain ⟨d, hd, h⟩ := bind_ok_inv h
+  have e := Prod.mk.inj (ok_inj h)
+  exact ⟨e.1.symm, by rw [← e.2]; exact hd⟩
+
+/-- Timestamps negotiated and no TSopt: dropped, the row as it was. -/
+theorem aogw_missing {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = true) :
+    reply = .None ∧ c' = c := by
+  unfold arrive.Conn.arrive_open_general_with at h
+  rw [has_rst, bind_ok, ite_f hr] at h
+  obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
+  obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
+  simp only [uncurry_apply_pair] at h
+  rw [ite_t (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
+      core.option.Option.is_none sg.stamps) = true from hm)] at h
+  have e := Prod.mk.inj (ok_inj h)
+  exact ⟨e.1.symm, by rw [← e.2]⟩
+
+/-- PAWS rejects, or the segment is not acceptable and has no zero-window
+allowance: an ACK is owed. -/
+theorem aogw_checks {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false) :
+    ∃ L W isAcc ls,
+      arrive.segment_length sg = ok L ∧
+      conn.Conn.receive_window iR iM eR eM c = ok W ∧
+      arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
+      seq.lift_seq c.recv.next sg.seq = ok ls ∧
+      (pawsRejects c sg = true →
+        reply = .None ∧ c' = { c with owes := true, ack_owed := true }) ∧
+      (pawsRejects c sg = false → isAcc = false → zeroWindowAllow c sg W ls = false →
+        reply = .None ∧
+        arrive.Conn.time_wait_again iR iM eR eM { c with owes := true, ack_owed := true }
+          sg.flags sg.seq sg.text = ok c') := by
+  aogw_prefix
+  refine ⟨L, W, isAcc, ls, hL, hW', hacc, hls, fun hp => ?_, fun hp hna hnz => ?_⟩
+  · split at h
+    next hc =>
+      first
+      | (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by rw [← e.2]⟩)
+      | (split at h
+         next => (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by rw [← e.2]⟩)
+         next hc2 => exact absurd hp hc2)
+    next hc => exact absurd (by rw [hp]; rfl) hc
+  · have hcond := cond_true_of _ _ _ _ _ _ _ _ hp hna hnz
+    split at h
+    next =>
+      split at h
+      next hc2 => exact absurd hc2 (Bool.eq_false_iff.mp hp)
+      next =>
+        obtain ⟨d, hd, h⟩ := bind_ok_inv h
+        have e := Prod.mk.inj (ok_inj h)
+        exact ⟨e.1.symm, by rw [← e.2]; exact hd⟩
+    next hc => exact absurd hcond hc
+
+/-- The SYN check handled the segment: dropped, `arrive_open_syn`'s row. -/
+theorem aogw_syn_handled {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true) :
+    ∃ handled c1, arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (handled, c1) ∧
+      (handled = true → reply = .None ∧ c' = c1) := by
+  aogw_prefix
+  have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
+  split at h
+  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
+  obtain ⟨⟨c1, sh⟩, hsy, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  try rw [ite_t hsyn] at hsy
+  obtain ⟨⟨sh', c2⟩, hsy2, hsy⟩ := bind_ok_inv hsy
+  have hsy3 : arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (sh', c2) := hsy2
+  simp only [uncurry_apply_pair] at hsy
+  have e0 := Prod.mk.inj (ok_inj hsy)
+  refine ⟨sh', c2, hsy3, fun hh => ?_⟩
+  rw [← e0.2, ← e0.1, ite_t hh] at h
+  have e := Prod.mk.inj (ok_inj h)
+  exact ⟨e.1.symm, e.2.symm⟩
+
+/- From the checks to the ACK stage on the `PostSyn` row `c1`. -/
+set_option hygiene false in
+local macro "aogw_to_ack" : tactic => `(tactic| (
+  aogw_prefix
+  have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
+  split at h
+  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
+  obtain ⟨⟨c1', sh⟩, hsy, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  have hpair : c1' = c1 ∧ sh = false := by
+    rcases hpost with ⟨hsyn, rfl⟩ | ⟨hsyn, hsyn2⟩
+    · try rw [ite_f hsyn] at hsy
+      have e := Prod.mk.inj (ok_inj hsy)
+      exact ⟨e.1.symm, e.2.symm⟩
+    · try rw [ite_t hsyn] at hsy
+      obtain ⟨⟨sh', c2⟩, hsy2, hsy⟩ := bind_ok_inv hsy
+      have hsy3 : arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (sh', c2) := hsy2
+      rw [hsyn2] at hsy3
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsy3)
+      simp only [uncurry_apply_pair] at hsy
+      have e := Prod.mk.inj (ok_inj hsy)
+      exact ⟨e.1.symm, e.2.symm⟩
+  obtain ⟨hc1, hsh⟩ := hpair
+  subst hsh
+  rw [hc1] at h
+  try rw [ite_f (rfl : false = false)] at h))
+
+/-- No `<ACK>`: dropped; the CE mark is taken when ECN is on. -/
+theorem aogw_no_ack {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' c1 : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hpost : PostSyn iR iM eR eM c sg c1)
+    (hna : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = false) :
+    reply = .None ∧
+    ((ce = true ∧ c1.agreed.ecn = .On) →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c1 with ecn := { c1.ecn with ece_owed := true } } = ok c') ∧
+    (¬ (ce = true ∧ c1.agreed.ecn = .On) → c' = c1) := by
+  aogw_to_ack
+  rw [ite_f hna] at h
+  obtain ⟨⟨e0, b6⟩, heb, h⟩ := bind_ok_inv h
+  obtain ⟨rfl, hb6⟩ := ecn_match_eq c1 e0 b6 heb
+  simp only [uncurry_apply_pair] at h
+  by_cases hce : ce = true ∧ c1.agreed.ecn = .On
+  · rw [ite_t (and_true_of ce b6 _ hb6 hce)] at h
+    obtain ⟨d, hd, h⟩ := bind_ok_inv h
+    have e' := Prod.mk.inj (ok_inj h)
+    exact ⟨e'.1.symm, fun _ => by rw [← e'.2]; exact hd, fun hn => absurd hce hn⟩
+  · rw [ite_f (and_false_of ce b6 _ hb6 hce)] at h
+    have e' := Prod.mk.inj (ok_inj h)
+    exact ⟨e'.1.symm, fun hc => absurd hc hce, fun _ => by rw [← e'.2]⟩
+
+/-- With `<ACK>`: `arrive_ack_with`; a `Step` other than `Go` ends the run. -/
+theorem aogw_ack {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' c1 : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hpost : PostSyn iR iM eR eM c sg c1)
+    (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
+    ∃ step c2,
+      arrive.Conn.arrive_ack_with iR iM eR eM c1 sg sack sack_len = ok (step, c2) ∧
+      (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
+      (step = .Go → reply = .None ∧
+        (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true)) := by
+  aogw_to_ack
+  try rw [ite_t hya] at h
+  obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b6, hb6, h⟩ := bind_ok_inv h
+  have hgo := step_match_eq step b6 hb6
+  refine ⟨step, c2, hstep, fun hng => ?_, fun hg => ?_⟩
+  · have hb6f : b6 = false := by
+      cases hb : b6
+      · rfl
+      · exact absurd (hgo.mp hb) hng
+    rw [ite_f hb6f] at h
+    obtain ⟨b7, hb7, h⟩ := bind_ok_inv h
+    obtain rfl := owes_of_ack_owed c2.ack_owed c2.owes b7 hb7
+    cases step with
+    | Go => exact absurd rfl hng
+    | Drop =>
+      have e' := Prod.mk.inj (ok_inj h)
+      exact ⟨e'.1.symm, e'.2.symm⟩
+    | Reset r =>
+      have e' := Prod.mk.inj (ok_inj h)
+      exact ⟨e'.1.symm, e'.2.symm⟩
+  · rw [ite_t (hgo.mpr hg)] at h
+    obtain ⟨c3, -, h⟩ := bind_ok_inv h
+    obtain ⟨c4, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨e0, b7⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨b8, -, h⟩ := bind_ok_inv h
+    obtain ⟨es, -, h⟩ := bind_ok_inv h
+    obtain ⟨b9, -, h⟩ := bind_ok_inv h
+    obtain ⟨c5, -, h⟩ := bind_ok_inv h
+    obtain ⟨c6, -, h⟩ := bind_ok_inv h
+    obtain ⟨c7, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    have hclosed : b10 = true → s1 = .Closed := by
+      cases hs : c7.state <;> simp only [hs] at hs1 <;>
+        (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hs1); simp [← he, ← hb])
+    split at h
+    · rename_i hb
+      obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
+      refine ⟨hr.symm, fun hn _ => ?_⟩
+      exact (hn (by rw [← hc]; exact hclosed hb)).elim
+    · obtain ⟨i1, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      have hqueued : fn = .Queued → b11 = false := by
+        cases hf : c7.send.fin <;> simp only [hf] at hfin <;>
+          (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hfin); simp [← he, ← hb, hf])
+      obtain ⟨⟨rs, b12⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨ka, b13⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      split at h
+      · obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
+        exact ⟨hr.symm, fun _ _ => by rw [← hc]⟩
+      · rename_i hnot
+        obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨hr.symm, fun _ hq => ?_⟩
+        have hb := hqueued (by rw [← hc] at hq; exact hq)
+        simp [hb] at hnot
+
+#print axioms aogw_rst
+#print axioms aogw_missing
+#print axioms aogw_checks
+#print axioms aogw_syn_handled
+#print axioms aogw_no_ack
+#print axioms aogw_ack
+
+end TcpLayerTopDataGeneralOpenBranch
