@@ -91,7 +91,7 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hat' : r.At t [ev] := by
     intro e0 he0 te hte
     simp only [List.mem_singleton] at he0; subst he0
-    rw [hev_time] at hte; exact (Option.some.inj hte).symm
+    rw [show r.time ev = some t from hev_time] at hte; exact (Option.some.inj hte).symm
   -- `OnTime`:
   have hot' : OnTime r l [ev] t t := by
     intro hrec
