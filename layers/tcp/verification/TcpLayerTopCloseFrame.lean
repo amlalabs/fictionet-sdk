@@ -110,7 +110,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
   syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_listen_carried := h.syn_recv_listen_carried
+  syn_recv_not_resumed := h.syn_recv_not_resumed
+  syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
@@ -136,6 +137,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   receive_mss_ok := h.receive_mss_ok
   syn_ack_peer_sync := h.syn_ack_peer_sync
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
+  path_room := h.path_room
+  syn_unacked_no_text := h.syn_unacked_no_text
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
@@ -378,6 +381,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         send_max_le_buf := ?_
         reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hl.host]; exact hrows.all_syns_ws
+        listen_start_clean := by rw [hl.host]; exact hrows.listen_start_clean
         slot_wf := ?_
         closed_inc_ended := ?_
         unique_tcb := ?_
@@ -464,13 +468,20 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
         f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
         f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
-        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, frest⟩ :=
+        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41,
+        f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
+        f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77,
+        f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88, f89, f90, frest⟩ :=
         hrows.reopen_saved_sync i r inc ha0 hftw
       refine ⟨hs1, hs2, hs3, pre, prev, hcs,
         f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
         f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
         f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
-        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, ?_, frest⟩
+        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, ?_,
+        f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
+        f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77,
+        f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88, f89,
+        fun t ht => by rw [f90 t (Nat.le_trans hx ht), f90 x.val hx], frest⟩
       intro hst_on
       obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := f41 hst_on
       exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
@@ -480,6 +491,9 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     refine
       { rto_floor := ?_
         persist_floor := ?_
+        persist_at_una := fun i r' inc ha hp => by
+          obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
+          exact hnb.persist_at_una i r inc ha0 hp
         time_wait_exact := ?_
         time_wait_only := ?_
         user_timeout_valid := ?_
@@ -531,6 +545,9 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         ack_deadline_armed := ?_
         unacked_rto_armed := ?_
         zwp_armed := ?_
+        fin_queued_ready := fun i r' inc ha h1 h2 h3 => by
+          obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
+          exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3
         fin_queued_progress := ?_
         unsent_progress := ?_
         pending_reset_tracked := ?_
