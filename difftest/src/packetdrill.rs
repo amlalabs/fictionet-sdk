@@ -789,6 +789,27 @@ struct Runner<'a> {
     layout: OptionLayout,
 }
 
+fn tcp_option_bytes(frame: &[u8]) -> &[u8] {
+    let start = 14 + usize::from(frame[14] & 15) * 4;
+    let end = start + usize::from(frame[start + 12] >> 4) * 4;
+    &frame[start + 20..end]
+}
+
+fn offload_continuation(first: &Tcp, first_frame: &[u8], next: &Tcp, next_frame: &[u8]) -> bool {
+    let control = !(flag::PSH | flag::FIN);
+    !first.payload.is_empty()
+        && !next.payload.is_empty()
+        && first.flags & (flag::SYN | flag::RST | flag::FIN) == 0
+        && first.flags & control == next.flags & control
+        && (first.flags & flag::PSH == 0 || next.flags & flag::PSH != 0)
+        && next.seq == first.seq.wrapping_add(first.payload.len() as u32)
+        && next.sport == first.sport
+        && next.dport == first.dport
+        && next.ack == first.ack
+        && next.window == first.window
+        && tcp_option_bytes(first_frame) == tcp_option_bytes(next_frame)
+}
+
 impl Runner<'_> {
     fn poll(&mut self, now_us: i64, line: usize) -> Result<(), Diagnostic> {
         crate::stack::set_clock(now_us);
@@ -930,26 +951,18 @@ impl Runner<'_> {
         self.remote_isn.unwrap_or(PEER_ISN)
     }
 
-    fn join_offload(&mut self, actual: &mut Tcp, sent_us: i64, length: usize) {
-        // Linux scripts run over a segmentation-offload device and assert one
-        // packet longer than the MSS. The segments a stack emits at the same
-        // instant, contiguous and with the same ACK, stand for that packet.
+    fn join_offload(&mut self, actual: &mut Tcp, frame: &[u8], sent_us: i64, length: usize) {
+        // One offload assertion represents contiguous payload sent together
+        // with a common header. The final segment supplies PSH and FIN.
         while actual.payload.len() < length {
-            let Some((next_us, _, next)) = self.output.front() else {
+            let Some((next_us, next_frame, next)) = self.output.front() else {
                 break;
             };
-            let control = !(flag::PSH | flag::FIN);
-            if *next_us != sent_us
-                || actual.flags & flag::FIN != 0
-                || next.seq != actual.seq.wrapping_add(actual.payload.len() as u32)
-                || next.ack != actual.ack
-                || next.flags & control != actual.flags & control
-                || next.payload.is_empty()
-            {
+            if *next_us != sent_us || !offload_continuation(actual, frame, next, next_frame) {
                 break;
             }
             let (_, _, next) = self.output.pop_front().expect("peeked segment");
-            actual.flags |= next.flags;
+            actual.flags = next.flags;
             actual.payload.extend(next.payload);
         }
     }
@@ -959,7 +972,7 @@ impl Runner<'_> {
             .output
             .pop_front()
             .ok_or_else(|| problem(line, "expected TCP packet was not emitted"))?;
-        self.join_offload(&mut actual, sent_us, expected.length);
+        self.join_offload(&mut actual, &frame, sent_us, expected.length);
         if sent_us != self.now_us {
             return Err(problem(
                 line,
@@ -1022,9 +1035,7 @@ impl Runner<'_> {
         frame: &[u8],
         line: usize,
     ) -> Result<(), Diagnostic> {
-        let start = 14 + usize::from(frame[14] & 15) * 4;
-        let end = start + usize::from(frame[start + 12] >> 4) * 4;
-        let mut actual = frame[start + 20..end].to_vec();
+        let mut actual = tcp_option_bytes(frame).to_vec();
         shift_sack(&mut actual, self.remote_origin().wrapping_neg());
         if let (Some(script_offset), Some(actual_offset)) =
             (timestamp_offset(options), timestamp_offset(&actual))
@@ -1385,4 +1396,56 @@ pub fn run(script: &Script, subject: &mut dyn Stack) -> Result<(), Diagnostic> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn captured(segment: &Segment) -> (Vec<u8>, Tcp) {
+        let IpAddr::V4(local) = SUBJECT_V4 else {
+            panic!("packetdrill uses IPv4")
+        };
+        let frame = wire::build_tcp4((SUBJECT_MAC, PEER_MAC), local.octets(), PEER_IP, segment);
+        let wire::Packet::Ip(ip) = wire::parse(&frame).expect("TCP frame").packet else {
+            panic!("expected IP")
+        };
+        let Transport::Tcp(tcp) = ip.transport else {
+            panic!("expected TCP")
+        };
+        (frame, tcp)
+    }
+
+    #[test]
+    fn offload_requires_compatible_headers_for_every_segment() {
+        let mut segment = Segment {
+            sport: LOCAL_PORT,
+            dport: PEER_PORT,
+            seq: u32::MAX,
+            ack: 20,
+            flags: flag::ACK | flag::PSH,
+            window: 32,
+            options: vec![1, 1, 0, 0],
+            payload: vec![0, 0],
+            bad_checksum: false,
+        };
+        let (first_frame, first) = captured(&segment);
+        segment.seq = 1;
+        let (frame, next) = captured(&segment);
+        assert!(offload_continuation(&first, &first_frame, &next, &frame));
+
+        let mut wrong = next.clone();
+        wrong.window += 1;
+        assert!(!offload_continuation(&first, &first_frame, &wrong, &frame));
+        wrong = next.clone();
+        wrong.dport += 1;
+        assert!(!offload_continuation(&first, &first_frame, &wrong, &frame));
+        wrong = next;
+        wrong.flags = flag::ACK;
+        assert!(!offload_continuation(&first, &first_frame, &wrong, &frame));
+
+        segment.options = vec![1, 0, 0, 0];
+        let (frame, next) = captured(&segment);
+        assert!(!offload_continuation(&first, &first_frame, &next, &frame));
+    }
 }
