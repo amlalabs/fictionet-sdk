@@ -257,7 +257,8 @@ theorem rto_r1_cond {now : U64}
     (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
     (hsyn_no_pa : SynNoProbeAnswered r inc)
     (hhit : rtoR1Hit r now = true) :
-    ∃ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
+    let y := UInt32.ofNat r.send.una.val
+    outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
       reached inc.agreed (entries inc.log) y now.val
         (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = true ∧
       probesAnswered inc.agreed (proj (entries inc.log)) = false := by
@@ -265,8 +266,7 @@ theorem rto_r1_cond {now : U64}
   obtain ⟨hs1, hs2, hs3⟩ := (rtoR1Hit_iff r now).mp hhit
   have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss (by omega) hdiff
   simp only [hlt, ↓reduceIte] at heo
-  refine ⟨UInt32.ofNat r.send.una.val,
-    TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo, ?_, ?_⟩
+  refine ⟨TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo, ?_, ?_⟩
   · have hth' := thresholds_of_row hrm hft hiss hlt hr1 hr2s hr2_gt hsa
     dsimp only at hth'
     rw [hth']

@@ -428,6 +428,84 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
       rfl
     exact False.elim (noExpiry _ old expiryInLog _ expiry)
 
+/-- A timeout keeps the current stall and either carries its earlier delivery
+report or appends the report when the threshold has been reached. -/
+theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (bounds : HasFourTuple r.state → RowBounds r)
+    (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
+    (notTimeWait : r.state ≠ .TimeWait)
+    (unaBefore : r.retrans.una_since.val ≤ now.val)
+    (probeBefore : r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ now.val)
+    (r1 : r.retrans.r1_ms = 3000#u64) (r2Syn : r.retrans.r2_syn_ms = 180000#u64)
+    (r2 : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
+    (synProbe : SynNoProbeAnswered r inc)
+    (unaSince : row.retrans.una_since = r.retrans.una_since)
+    (probeSince : row.retrans.probe_since = r.retrans.probe_since)
+    (advice : row.retrans.r1_advised = true ↔
+      r.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due r now)
+    (c' : congestion.Congestion) :
+    Fld.retrans_sync.holds lwB lwE l nm row
+      (Inc.appendOwn inc ((rtoEntries inc r c' now).map Ev.entry)) := by
+  let t := now.val
+  let cong := rtoCong inc r c'
+  let cr := !rtoZwp r && ectEver inc.proto
+  let na := rtoR1Hit r now
+  let rep := rtoR1Report r now
+  change Fld.retrans_sync.holds lwB lwE l nm row
+    (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry))
+  have sameState : row.state = r.state := unchanged .state (by decide)
+  have sameUna : row.send.una = r.send.una := unchanged .sendUna (by decide)
+  have sameMax : row.send.max = r.send.max := unchanged .sendMax (by decide)
+  have sameIdle : row.idle = r.idle := unchanged .idle (by decide)
+  have sameWhen : row.outstanding_since = r.outstanding_since := unchanged .outstandingSince (by decide)
+  have sameWindow : row.send.window = r.send.window := unchanged .sendWindow (by decide)
+  set es : List (Entry Msg) := rtoBackoffEntries t cong cr na rep
+  have hentries : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
+    rw [appendOwn_entries, entries_map_entry]
+  simp only [Fld.holds, appendOwn_agreed, hentries, sameState, sameUna, sameMax, sameIdle,
+    sameWhen, sameWindow, unaSince, probeSince]
+  intro four outstanding
+  obtain ⟨issUna, _, flight⟩ := bounds four
+  obtain ⟨iss, una, sentMax, _⟩ := hrm.snd_sync four (by omega)
+  set y := UInt32.ofNat r.send.una.val
+  have out : TcpProtoSpec.outstanding (sndState inc.agreed (proj (entries inc.log))) y = true := by
+    change TcpProtoSpec.outstanding (sndState inc.agreed inc.proto) y = true
+    exact outstanding_una_of _ _ _ (by rw [iss]; rfl) una sentMax outstanding flight
+  obtain ⟨oldStall, oldWhen, oldProbe, oldReport⟩ := hrm.retrans_sync four outstanding
+  obtain ⟨_, stall, probes, _⟩ := stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
+    (fun _ mem => stallQuiet_of_backoff mem) out
+  refine ⟨stall.trans oldStall, oldWhen,
+    fun zero => (congrArg Prod.snd probes).trans (oldProbe zero), ?_⟩
+  intro advised enabled
+  have reportsKept : reportsOn tcpEndpointConfig (entries inc.log ++ es) =
+      reportsOn tcpEndpointConfig (entries inc.log) := by
+    unfold reportsOn
+    rw [lastCall_backoff]
+  rw [reportsKept] at enabled
+  by_cases earlier : r.retrans.r1_advised = true
+  · obtain ⟨k, time, same, reached, atReport⟩ := oldReport earlier enabled
+    exact ⟨k, time, sameStall_append inc.agreed _ _ y k
+      (fun _ mem => backoff_nonTxRx mem) same,
+      by rwa [List.take_append_of_le_length (Nat.le_of_lt same.1)],
+      by rwa [List.getElem?_append_left same.1]⟩
+  · have due := (advice.mp advised).resolve_left earlier
+    have r1Hit : rtoR1Hit r now = true := (rtoR1Hit_iff r now).mpr due
+    have switch := hrm.settings_sync.2.2.2.2.2.2.2.1
+    rw [enabled] at switch
+    have on : r.reports.enabled = .On := by
+      cases h : r.reports.enabled <;> simp [h] at switch ⊢
+    have appended : rep = true := by
+      simp [rep, rtoR1Report, r1Hit, earlier, on]
+    have esDef : es = rtoBackoffEntries t cong cr na true := by
+      simp [es, appended]
+    rw [esDef]
+    have hit := (rto_r1_cond hrm four notTimeWait issUna outstanding flight unaBefore probeBefore
+      r1 r2Syn r2 synProbe r1Hit).2.1
+    obtain ⟨k, same, reached, atReport⟩ := report_stall_backoff tcpEndpointConfig
+      inc.agreed (entries inc.log) y t cong cr na out hit
+    exact ⟨k, t, same, reached, atReport⟩
+
 /-- FlightSize (RFC 5681 §2) of the protocol log is SND.MAX - SND.UNA of the row. -/
 theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
@@ -565,8 +643,8 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
         unfold rtoR1Report at hrep
         simp only [Bool.and_eq_true] at hrep
         exact hrep.1.1
-      exact rto_r1_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le hr1 hr2s hr2_gt
-        hsyn_no_pa hhit)
+      exact ⟨UInt32.ofNat r.send.una.val, rto_r1_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le
+        hr1 hr2s hr2_gt hsyn_no_pa hhit⟩)
   refine ⟨⟨net, hnet, ?_, ?_⟩, h2⟩
   · intro e he
     change e ∈ inc.own ++ (rtoEntries inc r c' now).map Ev.entry at he
@@ -598,5 +676,6 @@ end
 #print axioms retrans_timer_ge_lastSend_backoff
 #print axioms rto_sync_backoff
 #print axioms ecn_sync_backoff
+#print axioms retrans_sync_backoff
 
 end TcpLayerTopTimersTickRtoOk

@@ -47,6 +47,15 @@ def RtoR2Hit {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = conn.Answered.Yes)
 
+/-- The delivery advice threshold for the actual retransmit timeout. -/
+def RtoR1Due {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
+  let syn : Bool := decide (row.send.una = row.send.iss)
+  let zwp : Bool := !syn && (row.send.window == 0#u64)
+  let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ now.val - since.val ∧
+    ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
+      row.probe_answered = conn.Answered.Yes)
+
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
 def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
@@ -129,6 +138,9 @@ theorem tick_rto_shape
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
       row1.rtt.short_syn_timeout =
         (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
+      row1.retrans.una_since = row.retrans.una_since ∧
+      row1.retrans.probe_since = row.retrans.probe_since ∧
+      (row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧
       (row.ack_owed = true → row1.ack_owed = true) ∧
       (row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
@@ -181,8 +193,11 @@ theorem tick_rto_shape
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, f13, _, f15, f16, _, _, f19, f20, f21⟩ :=
+  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, f13, _, f15, f16, _, _, f19, f20, f21⟩ :=
     idleKept_fields hk
+  have sameAdvice : RtoR1Due rowI now ↔ RtoR1Due row now := by
+    unfold RtoR1Due
+    rw [f10, f7, (idleKept_more hk).1]
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [f15]; exact hrt
   have hltI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hlt
@@ -231,6 +246,9 @@ theorem tick_rto_shape
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
       row1.rtt.short_syn_timeout =
         (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
+      row1.retrans.una_since = row.retrans.una_since ∧
+      row1.retrans.probe_since = row.retrans.probe_since ∧
+      (row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧
       (row.ack_owed = true → row1.ack_owed = true) ∧
       (row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
@@ -238,20 +256,19 @@ theorem tick_rto_shape
       rowI.keep_alive_from = row1.keep_alive_from ∧
       ∀ part, part ∉ backoffChangedParts → part.Same rowI row1 := by
     dsimp only at afterRto
-    by_cases r1Due :
-        let syn : Bool := decide (rowI.send.una = rowI.send.iss)
-        let zwp : Bool := !syn && (rowI.send.window == 0#u64)
-        let since : U64 := if zwp then rowI.retrans.probe_since else rowI.retrans.una_since
-        since.val < seq.FAR.val ∧ rowI.retrans.r1_ms.val ≤ now.val - since.val ∧
-          ¬ (rowI.send.una ≠ rowI.send.iss ∧ rowI.send.window = 0#u64 ∧
-            rowI.probe_answered = conn.Answered.Yes)
-    · dsimp only at r1Due
-      simp only [r1Due] at afterRto
+    by_cases advice : RtoR1Due rowI now
+    · have oldAdvice : RtoR1Due row now := sameAdvice.mp advice
+      unfold RtoR1Due at advice
+      dsimp only at advice
+      simp only [advice] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
+      · exact congrArg (·.una_since) f7
+      · exact congrArg (·.probe_since) f7
+      · exact ⟨fun _ => Or.inr oldAdvice, fun _ => rfl⟩
       · exact ackSettled.1.imp id (fun timer => timer.trans f16)
       · exact fun owed => ackSettled.2.1 (f13.trans owed)
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
@@ -263,13 +280,18 @@ theorem tick_rto_shape
         | exact False.elim (outside (by decide))
         | cases rowI.retrans.r1_advised <;>
             cases enabled : rowI.reports.enabled <;> simp [enabled]
-    · dsimp only at r1Due
-      simp only [r1Due, ↓reduceIte] at afterRto
+    · have oldAdvice : ¬ RtoR1Due row now := fun old => advice (sameAdvice.mpr old)
+      unfold RtoR1Due at advice
+      dsimp only at advice
+      simp only [advice, ↓reduceIte] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
+      · exact congrArg (·.una_since) f7
+      · exact congrArg (·.probe_since) f7
+      · simp [f7, oldAdvice]
       · exact ackSettled.1.imp id (fun timer => timer.trans f16)
       · exact fun owed => ackSettled.2.1 (f13.trans owed)
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
@@ -277,8 +299,9 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
-  obtain ⟨karn, deadline, rtoValue, shortSyn, ackTimer, ackOwed, ackCause, next, aliveAfter, frame⟩ := after
-  exact ⟨karn, deadline, rtoValue, shortSyn, ackTimer, ackOwed, ackCause, next,
+  obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
+    ackCause, next, aliveAfter, frame⟩ := after
+  exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,
     aliveAfter ▸ aliveBefore, fun part outside =>
     part.same_trans (before part outside) (frame part outside)⟩
 
