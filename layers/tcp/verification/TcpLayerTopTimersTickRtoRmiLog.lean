@@ -338,6 +338,59 @@ theorem lastSend_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (y 
   intro e he q acc
   rcases mem_backoff he with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
 
+/-- The active recovery episode retains the flight size from its own
+loss-detection prefix. Later records can retain or end the episode. -/
+theorem lossEpisode_flight_source (a : Agreed) (tr : List (Entry M)) {ep : LossEpisode}
+    (active : (lossEpisode a tr).1 = some ep) :
+    ∃ before t y, (before, .lossDetected t y) ∈ prefixes tr ∧ ep.flight = flightSize a (proj before) := by
+  let source := fun (state : Option LossEpisode × Option PrevLossWindow) (_ : Unit) =>
+    ∀ current, state.1 = some current →
+      ∃ before t y, (before, .lossDetected t y) ∈ prefixes tr ∧
+        current.flight = flightSize a (proj before)
+  have every : source (lossEpisode a tr) () := by
+    unfold lossEpisode
+    apply List.foldl_rel (g := fun (_ : Unit) _ => ()) (b := ()) (r := source)
+    · intro _ absent
+      cases absent
+    · rintro ⟨before, entry⟩ member ⟨held, previous⟩ _ prior current same
+      cases entry with
+      | lossDetected t y =>
+        cases held with
+        | none =>
+          have eq := Option.some.inj same
+          subst current
+          exact ⟨before, t, y, member, rfl⟩
+        | some old => exact prior current same
+      | sent x more =>
+        cases held with
+        | some old => exact prior current same
+        | none =>
+          cases previous with
+          | none => cases same
+          | some window =>
+            dsimp only at same
+            split at same
+            · split at same <;> cases same
+            · cases same
+      | received x more =>
+        cases held with
+        | none =>
+          cases previous with
+          | none => cases same
+          | some window =>
+            dsimp only at same
+            split at same <;> cases same
+        | some old =>
+          dsimp only at same
+          split at same
+          · cases same
+          · exact prior current same
+      | timerExpired _ => cases same
+      | _ => exact prior current same
+  exact every ep active
+
+#print axioms lossEpisode_flight_source
+
 /-- The actual expiry starts timer recovery from the pre-timeout log. Its
 congestion, reduction, advice and report entries keep that active bit. -/
 theorem timerResentActive_backoff (a : Agreed) (tr : List (Entry M)) (y : UInt32)
@@ -769,20 +822,18 @@ theorem maxSmssInRange_append_ge (tr suffix : List (Entry M)) (i : Nat) :
   have before := List.mem_range.mp (List.mem_filter.mp member).1
   rw [List.getElem?_append_left before]
 
-/-- The actual timeout suffix preserves the existing avoidance budget when
-that budget was present before the timeout. The Fast branch is separate. -/
-theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
+/-- The actual timeout suffix preserves the existing avoidance budget through
+all recovery states. -/
+theorem rowAvoidanceHistory_backoff {B E : Type}
     (row after : fictionet_layer_tcp.conn.Conn B E) (inc : Inc TcpLayerTopInv.Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
     (history : TcpLayerTopInv.rowAvoidanceHistory row inc)
-    (notFast : row.congestion.recovery ≠ .Fast)
     (una : after.send.una = row.send.una)
     (maximum : after.send.max = row.send.max)
     (round : after.congestion.round_end = row.congestion.round_end) :
     TcpLayerTopInv.rowAvoidanceHistory after
       (TcpLayerTopFrame.Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   unfold TcpLayerTopInv.rowAvoidanceHistory at history ⊢
-  intro _
   simp only [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
   intro i tx more within sent stream y lower upper occupied
   have oldIndex : i < (entries inc.log).length := by
@@ -797,7 +848,7 @@ theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
     simpa only [List.take_append_of_le_length (Nat.le_of_lt oldIndex)] using stream
   rw [una] at lower
   rw [maximum] at upper
-  have bound := history notFast i tx more oldIndex oldSent oldStream y lower upper occupied
+  have bound := history i tx more oldIndex oldSent oldStream y lower upper occupied
   have sums := avoidance_sum_backoff inc.agreed (entries inc.log) t cong cr na rep i
   dsimp only at sums bound ⊢
   constructor
@@ -823,7 +874,7 @@ theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
        clear bound sums history stream occupied oldSent oldStream within sent
        split <;> split <;> simp_all)
 
-#print axioms rowAvoidanceHistory_backoff_nonFast
+#print axioms rowAvoidanceHistory_backoff
 
 #print axioms maxSmssInRange_append_ge
 

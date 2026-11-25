@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickRelOut
 import TcpLayerTopTimersTickCalmRel
 import TcpLayerTopTimersTickCloseRow
+import TcpLayerTopHandshakeSynRecvSettle
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelCalm`): a due tick that logs nothing gives `TickRowOut`
 
@@ -70,24 +71,29 @@ theorem output_tick_exists
     iss una flight mss configEq valid bounded rtoMin rtoMax idle
   exact ⟨row1, htick⟩
 
-/-- **A due tick that logs nothing.** -/
-theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+/-- The due tick with no host events keeps the same incarnation histories. -/
+theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' := by
+    TickRowOut mem laws config key s l h at_ row now closed s' ∧
+      TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ =
       ok (some row, back) := by
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr
     rw [hmut, ok_inj hr]
-  obtain ⟨cs0, _, hRows0, hnb0, hdue0⟩ := hRel.witness
-  have hsi := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows0 hnb0 hdue0 hslot
+  have hsi := slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot
   have hft := hasFourTuple_of_due hsi hdue
   set row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     with hrow0
@@ -125,10 +131,109 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   -- the row facts of the calm tick
   obtain ⟨_, hst, _, _, _⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
-  apply tick_row_out_of_due hslot hmut' (Or.inl hwake) hrunT (Or.inl hst) _ htick
-  refine ⟨[], ?_, fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
-  rw [List.append_nil]
-  exact tick_row_calm_rel hRel hnow hslot hmut' hft hcalm hrun0
+  have kept := tick_row_calm_rel hRel reads rows notBefore due hnow hslot hmut' hft hcalm hrun0
+  have result : TickRowOut mem laws config key s l h at_ row now closed s' := by
+    apply tick_row_out_of_due hslot hmut' (Or.inl hwake) hrunT (Or.inl hst) _ htick
+    exact ⟨[], by simpa only [List.append_nil] using kept.1,
+      fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
+  have direct : backToListen row.state row1.state = false := by
+    rw [hst, backToListen_same]
+  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT, direct] at htick
+  simp only [Bool.false_eq_true, ↓reduceIte] at htick
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj htick)
+  exact ⟨result, kept⟩
+
+#print axioms tick_row_out_calm_with_records
+
+/-- A due tick that logs nothing gives the row outcome. -/
+theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hdue : TickDue row now)
+    (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TickRowOut mem laws config key s l h at_ row now closed s' := by
+  obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
+  exact (tick_row_out_calm_with_records hRel reads rows notBefore due hnow hslot hdue hcalm htick).1
+
+include laws in
+/-- Listener settlement always answers for a valid occupied slot, whether
+it retains the returned listener or closes a conflicting one. -/
+private theorem settle_listen_exists_for_tick
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
+    (slot : SlotSome mem s at_ row) :
+    ∃ closed after, Tcp.settle_listen mem s at_ = ok (closed, after) := by
+  classical
+  by_cases conflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_
+      row.ends.local_port row.bound
+  · obtain ⟨rs, row2, _, closedRow, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+    obtain ⟨back, _, settled⟩ := TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec
+      laws s at_ row row2 slot conflict closedRow
+    exact ⟨true, _, settled⟩
+  · exact ⟨false, s, TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec
+      laws s at_ row slot conflict⟩
+
+/-- An actually due occupied slot has a successful native tick and arrival
+entry. Ordinary rows retain the exact writeback; listener returns settle
+before the captured report and advice flags are raised. -/
+theorem tick_row_for_take_due_exists
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
+    (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (inv : SlotInv laws config key cs l clk ro ao at_ row)
+    (slot : SlotSome mem s at_ row) (due : TickDue row now) :
+    ∃ row1 back closed after,
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1 ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+      Tcp.tick_row_for_take mem s at_ now = ok (closed, after) ∧
+      (backToListen row.state row1.state = false →
+        closed = stateClosed row1.state ∧
+        after = raiseFlags row1 { s with rows := back (some row1) }) := by
+  obtain ⟨row1, native⟩ := output_tick_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst now inv (hasFourTuple_of_due inv due)
+  obtain ⟨count, counted, inBounds, observed⟩ := slot
+  obtain ⟨o, back, read, readMut⟩ := laws.rows.1 s.rows at_
+  rw [observed] at read
+  cases ok_inj read
+  have trigger : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+    rcases due with wake | ⟨_, finite | far⟩
+    · exact Or.inl wake
+    · have order : row.timers.wake.val ≤ row.timers.time_wait.val := by
+        rw [inv.timers_wake_eq]
+        exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
+      exact Or.inl ⟨order.trans finite.1, lt_of_le_of_lt order finite.2⟩
+    · exact Or.inr far
+  have run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
+    simp only [TickRun, trigger, ↓reduceIte]
+    exact (output_tick_bumped _ _ _ _ row now).trans native
+  have entry := tick_row_for_take_spec mem s at_ now row row1 back readMut run
+  by_cases relisten : backToListen row.state row1.state = true
+  · have updatedSlot : SlotSome mem { s with rows := back (some row1) } at_ row1 := by
+      obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back readMut row1
+      refine ⟨count, sameCount.trans counted, inBounds, ?_⟩
+      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) at_ = _
+      rw [reads]; simp
+    obtain ⟨closed, settled, settlement⟩ := settle_listen_exists_for_tick
+      (laws := laws) { s with rows := back (some row1) } at_ row1 updatedSlot
+    refine ⟨row1, back, closed, raiseFlags row1 settled, native, readMut, ?_, ?_⟩
+    · simpa only [relisten, ↓reduceIte, settlement, bind_ok, uncurry_apply_pair] using entry
+    · intro no; rw [relisten] at no; cases no
+  · have no : backToListen row.state row1.state = false := Bool.eq_false_iff.mpr relisten
+    refine ⟨row1, back, stateClosed row1.state, raiseFlags row1 { s with rows := back (some row1) },
+      native, readMut, ?_, fun _ => ⟨rfl, rfl⟩⟩
+    simpa only [no, Bool.false_eq_true, ↓reduceIte] using entry
+
+#print axioms tick_row_for_take_due_exists
 
 end
 

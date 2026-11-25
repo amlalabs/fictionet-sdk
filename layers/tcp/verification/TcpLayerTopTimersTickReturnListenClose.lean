@@ -139,10 +139,10 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hpend := TcpLayerTopTimersTickReturnEvents.pending_r1 (A := rI) (B := row2) rfl
     (hp2 at_ row hslot)
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := hRel.witness
-  refine ⟨TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log hRel hslot hup raiseFlags_ro
+  refine ⟨(TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log hRel hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl (by rw [hst]; exact fun h0 => by cases h0) (Or.inr rfl)
     (fun h0 => absurd rfl h0) hhost hxopen (by rw [hnow]; exact hxtime) hsilent
-    (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows oldNotBefore oldDue ?_,
+    (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows oldNotBefore oldDue ?_).1,
     TcpLayerTopTimersTickShared.at_of_time_list _ htime,
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩⟩
   intro hold

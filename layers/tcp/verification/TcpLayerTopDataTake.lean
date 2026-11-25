@@ -776,7 +776,6 @@ private theorem arrive_hold_early_min_sync_spec {B E : Type}
     (c : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (position : U64) (lo hi : Nat)
     (hwf_buf : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early lo hi)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hsync : SackColdSync c)
     (hpos_ge : c.recv.next.val ≤ position.val)
     (hlo : lo ≤ position.val)
@@ -798,7 +797,7 @@ private theorem arrive_hold_early_min_sync_spec {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       SackColdSync c' := by
   obtain ⟨c', hc', hc'eq, hwf', hcap', -, hlen', -, hinv', hcapE', hdef', hsync'⟩ :=
-    arrive_hold_early_min_spec lwB lwE c at_ text bytes position lo hi hwf_buf hinv_early hcap_early
+    arrive_hold_early_min_spec lwB lwE c at_ text bytes position lo hi hwf_buf hinv_early
       hpos_ge hlo hseg hhi_fit hhi_u64
   exact ⟨c', hc', hc'eq, hwf', hcap', hlen', hinv', hcapE', hdef', hsync' hsync⟩
 
@@ -856,7 +855,6 @@ private theorem arrive_join_early_held_tight_spec {B E : Type}
     (c : conn.Conn B E) (lo hi : Nat)
     (hwf_buf : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early lo hi)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hnext_le : c.recv.next.val ≤ hi)
     (hhi_room : hi - c.recv.next.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) :
     ∃ c', arrive.Conn.join_early_held bR bM eR eM c = ok c' ∧
@@ -874,7 +872,7 @@ private theorem arrive_join_early_held_tight_spec {B E : Type}
       (SackColdSync c → SackColdSync c') := by
   unfold arrive.Conn.join_early_held
   obtain ⟨end_, r, hreach, hcap_r, hle_next, hle_hi, -, hinv_tight⟩ :=
-    assemble_runs_reached_spec lwE c.recv.early c.recv.next lo hi hinv_early hcap_early hnext_le
+    assemble_runs_reached_spec lwE c.recv.early c.recv.next lo hi hinv_early hnext_le
   simp only [hreach, bind_ok, uncurry_apply_pair]
   by_cases hgt : end_ > c.recv.next
   · have hgtv : c.recv.next.val < end_.val := hgt
@@ -984,7 +982,7 @@ private theorem take_text_in_order_min_spec {B E : Type}
   · simp only [he0, ↓reduceIte, hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hsl, bind_ok]
     obtain ⟨s2, hs2, hs2eq, hwf_s2, hcap_s2, -, hlen_s2, -⟩ :=
       arrive_write_uncovered_spec lwB lwE c1 c1.recv.next sl c1.recv.next.val hi1
-        hwf1.wf_rx hwf1.early_inv hwf1.early_cap (Nat.le_refl _) (by omega)
+        hwf1.wf_rx hwf1.early_inv (Nat.le_refl _) (by omega)
         (by have := open_hi_u64 hwf1; omega)
     have hs2_nxt : s2.recv.next = c1.recv.next := by rw [hs2eq]
     have hs2_edge : s2.recv.edge = c1.recv.edge := by rw [hs2eq]
@@ -1010,7 +1008,6 @@ private theorem take_text_in_order_min_spec {B E : Type}
     obtain ⟨s3, hs3, hs3eq, hwf_s3, hst_s3, hinv_s3, hcapE_s3, hge_s3, hle_s3, hlen_s3, hdef_s3, hsync_s3⟩ :=
       arrive_join_early_held_tight_spec lwB lwE s2' c1.recv.next.val hi1
         hr_wf (by show RunsInv lwE s2.recv.early _ _; rw [hs2_early]; exact hwf1.early_inv)
-        (by show (lwE.view s2.recv.early.rows).length < _; rw [hs2_early]; exact hwf1.early_cap)
         hs2'_le_hi hhi_rm'
     rw [hs2, bind_ok, hr, bind_ok, lift, bind_ok, hi7, bind_ok, arrive_has_spec, bind_ok]
     simp only [hno_fin, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
@@ -1207,7 +1204,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
             simp only [hgt, ↓reduceIte]
             obtain ⟨c2, hc2, hc2eq, hwf2, hcap2, hlen2, hinv2, hcapE2, hdef2, hsync2⟩ :=
               arrive_hold_early_min_sync_spec lwB lwE c1 seg.at seg.text bytes text_pos c1.recv.next.val hi1
-                hwf1.wf_rx hwf1.early_inv hwf1.early_cap hsync1 (Nat.le_of_lt hgtv) (Nat.le_of_lt hgtv)
+                hwf1.wf_rx hwf1.early_inv hsync1 (Nat.le_of_lt hgtv) (Nat.le_of_lt hgtv)
                 hseg (Nat.le_refl _) hhi_u64'
             simp only [hc2, bind_ok]
             have hhi2 : min c2.recv.edge.val (c2.recv.next.val + ((lwB.view c2.recv.buffer.storage).length - c2.recv.buffer.len.val)) = hi1 := by

@@ -118,7 +118,14 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) inc') ∧
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' inc')) :
-    TcpTopRel mem laws config key s' (l ++ es) h := by
+    TcpTopRel mem laws config key s' (l ++ es) h ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        RowsInv mem laws config key s' cs' (l ++ es) ∧
+        NotBeforeInv mem laws s' cs' (l ++ es) ∧
+        DueInv mem laws s' cs' (l ++ es) ∧
+        ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid0 : slotRecordId at_ row' = slotRecordId at_ row := by unfold slotRecordId; rw [hgen]
@@ -417,7 +424,10 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h :=
     TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
       ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd'⟩
-  exact ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩
+  exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩,
+    cs', hR', hRows', hnb', hdue', hcs_ne⟩
+
+#print axioms rel_of_slot_update_log
 
 end
 

@@ -194,9 +194,9 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   have hpend' : row1.reports.pending = true ↔ rowPendingReports row1 ≠ [] :=
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := hRel.witness
-  refine ⟨rel_of_slot_update_log hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
+  refine ⟨(rel_of_slot_update_log hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
     hreset hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost hxopen
-    (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_,
+    (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_).1,
     TcpLayerTopTimersTickShared.at_of_time_list _ htime,
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩⟩
   intro hold

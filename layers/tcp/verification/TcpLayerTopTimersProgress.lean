@@ -1,5 +1,8 @@
 import TcpLayerTopTimersWakeStep
 import TcpLayerTopTimersDeferred
+import TcpLayerTopTimersTickHost
+import TcpLayerTopTimersTickRto
+import TcpLayerTopHandshakeSynRecvSettle
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -482,6 +485,90 @@ private theorem offer_after_tick_self1
     refine ⟨rfl, rfl, rfl, rfl, rfl, hc1, fun j hj => ?_, row1, hat⟩
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
     rw [hread1 j]; simp [hj]
+
+/-- A due nondeferred row reaches the existing planner from the state
+returned by the checked arrival tick, including the relisten writeback. -/
+theorem offer_after_tick_of_row_tick
+    {s ticked : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64}
+    {row row1 planned : conn.Conn Bf Rn} {closed : Bool}
+    {back planBack : Option (conn.Conn Bf Rn) → Rw}
+    (rowsLawful : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val)
+    (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok row1)
+    (tickedRun : Tcp.tick_row_for_take mem { s with clock := eff } at_ eff = ok (closed, ticked))
+    (next : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows at_ =
+      ok (some planned, planBack)) :
+    Tcp.offer_after_tick mem s at_ now eff = offerTail mem ticked at_ now planned planBack := by
+  let initial : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := back (some row1) }
+  let relisten := TcpLayerTopTimersTickTake.backToListen row.state row1.state
+  have bumped : TcpLayerTopTimersTickTake.TickRun
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row eff row1 := by
+    unfold TcpLayerTopTimersTickTake.TickRun
+    rw [ite_eq_left (Or.inl wake)]
+    exact (TcpLayerTopTimersTickHost.output_tick_bumped
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row eff).trans run
+  have taken := TcpLayerTopTimersTickTake.tick_row_for_take_spec
+    mem { s with clock := eff } at_ eff row row1 back read bumped
+  rw [tickedRun] at taken
+  change ok (closed, ticked) = (if relisten then do
+      let (answer, settled) ← Tcp.settle_listen mem initial at_
+      ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled)
+    else ok (TcpLayerTopTimersTickTake.stateClosed row1.state,
+      TcpLayerTopTimersTickTake.raiseFlags row1 initial)) at taken
+  have stateBeforePlan :
+      (if relisten then do
+        let (_, settled) ← Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_
+        ok settled
+      else ok (TcpLayerTopTimersTickTake.raiseFlags row1 initial)) = ok ticked := by
+    cases h : relisten
+    · simp only [h, Bool.false_eq_true, ↓reduceIte] at taken ⊢
+      rw [(Prod.mk.inj (ok_inj taken)).2]
+    · simp only [h, ↓reduceIte] at taken ⊢
+      obtain ⟨⟨answer, settled⟩, called, same⟩ := bind_ok_inv taken.symm
+      have raised := TcpLayerTopHandshakeSynRecvSettle.settle_listen_report_advice
+        (reports := row1.reports.pending || initial.reports_owed)
+        (advice := row1.retrans.negative_advice_owed || initial.advice_owed) called
+      obtain ⟨frame, _, _, _⟩ := settle_listen_facts mem rowsLawful initial settled at_ answer called
+      have keptReports := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.reports_owed) frame
+      have keptAdvice := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.advice_owed) frame
+      dsimp only at keptReports keptAdvice
+      have raisedRun : Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_ =
+          ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled) := by
+        simpa only [TcpLayerTopTimersTickTake.raiseFlags, keptReports, keptAdvice] using raised
+      rw [raisedRun, bind_ok]
+      exact congrArg ok (Prod.mk.inj (ok_inj same)).2
+  have spec := TcpLayerTopTimersTickRto.tick_if_not_deferred_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row eff (fun _ => ⟨row1, run⟩)
+  obtain ⟨after, afterRun, deferredRun⟩ := spec.2 ready
+  rw [run] at afterRun
+  obtain rfl := ok_inj afterRun
+  have deferredEq : tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff =
+        ok ((row1.reports.pending, row1.retrans.negative_advice_owed, relisten), row1) := by
+    by_cases syn : row.state = .SynReceived
+    · by_cases listen : row1.state = .Listen <;>
+        simpa [relisten, TcpLayerTopTimersTickTake.backToListen, syn, listen] using deferredRun
+    · simpa [relisten, TcpLayerTopTimersTickTake.backToListen, syn] using deferredRun
+  unfold Tcp.offer_after_tick
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair, deferredEq, bind_ok]
+  cases hr : row1.reports.pending <;> cases ha : row1.retrans.negative_advice_owed <;>
+    simp only [initial, TcpLayerTopTimersTickTake.raiseFlags, hr, ha, Bool.false_or, Bool.true_or,
+      Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at stateBeforePlan ⊢ <;>
+    rw [stateBeforePlan, bind_ok, next, bind_ok] <;> rfl
+
+#print axioms offer_after_tick_of_row_tick
 
 /-- `Tcp.offer_after_tick` on a present row, returning `none`: the clock ends between
 `eff` and `max eff now`, host metadata is untouched, and only the row at `at_` may change. -/
