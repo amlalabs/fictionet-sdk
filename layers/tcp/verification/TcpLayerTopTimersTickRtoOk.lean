@@ -11,6 +11,11 @@ import TcpLayerTopDataProcPos
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopTimersEmitSent
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
+import TcpLayerTopTimersTickRelCalm
+import TcpLayerTopTimersTickCloseIdle
+import TcpLayerTopTimersTickEcnRel
+import TcpLayerTopTimersTickCloseR2
+import TcpLayerTopTimersTickReturnOut
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -2150,6 +2155,111 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
   rcases handled with timer | newlyOwed
   · exact Or.inr (Or.inr ⟨timer ▸ finite, timer ▸ deadline⟩)
   · exact Or.inl ⟨newlyOwed, owes⟩
+
+
+/-- The actual tick alternatives in source order. The backoff inputs are
+limited to that branch; saved TIME-WAIT MTU history remains a separate
+producer obligation. No output relation is assumed for any branch. -/
+theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r)
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
+    (range : TickRtoBackoff r s.clock → ∀ init inc,
+      cs (slotRecordId i r) = init ++ [inc] → TimerResentRange r inc)
+    (savedPath : ∀ records,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) records →
+      RowsInv mem laws config key s records l →
+      ∀ pre prev inc, records (slotRecordId i r) = pre ++ [prev, inc] →
+      ∀ e ∈ prev.proto.dropLast, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' := by
+  by_cases due : TcpLayerTopTimersTickEarly.TickDue r s.clock
+  · have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
+    have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due
+    by_cases tw : TcpLayerTopTimersTickReturnRun.TwDue r s.clock
+    · exact TcpLayerTopTimersTickCloseIdle.tick_row_out_close rel rfl present (Or.inl tw) tick
+    · have wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val :=
+        due.resolve_right tw
+      by_cases idle : (r.user_timeout_at.val ≤ s.clock.val ∧ r.user_timeout_at.val < seq.FAR.val) ∨
+          TcpLayerTopTimersTickRow.idleUtAtFar r s.clock
+      · exact TcpLayerTopTimersTickCloseIdle.tick_row_out_close rel rfl present
+          (Or.inr ⟨wake, tw, idle⟩) tick
+      · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r s.clock :=
+          ⟨fun x => idle (Or.inl x), fun x => idle (Or.inr x)⟩
+        by_cases retransmit : r.timers.retransmit.val ≤ s.clock.val ∧
+            r.timers.retransmit.val < seq.FAR.val
+        · by_cases outstanding : r.send.una.val < r.send.max.val
+          · by_cases hit : RtoR2Hit r s.clock
+            · by_cases synReceived : r.state = .SynReceived
+              · have returnDue : TcpLayerTopTimersTickReturnRun.ReturnDue r s.clock :=
+                  ⟨synReceived, wake, noIdle, retransmit, outstanding, hit⟩
+                by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.active = true
+                · exact TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw rel rfl present
+                    ⟨returnDue, saved⟩ tick savedPath
+                · by_cases passive : r.opened = conn.Opened.Passive
+                  · exact TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen rel rfl present
+                      ⟨returnDue, saved, passive⟩ tick
+                  · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2 rel rfl present wake
+                      noIdle retransmit outstanding hit
+                      (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive) tick
+              · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2 rel rfl present wake
+                  noIdle retransmit outstanding hit
+                  (by rintro ⟨same, _⟩; exact synReceived same) tick
+            · have branch : TickRtoBackoff r s.clock :=
+                ⟨tw, wake, noIdle, retransmit, outstanding, hit⟩
+              obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
+              have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i =
+                  ok (some r, back) := by
+                obtain ⟨_, _, _, slotRead⟩ := present
+                rw [read] at slotRead
+                rw [readMut, TcpLayerScoreboard.ok_inj slotRead]
+              obtain ⟨row, run⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists
+                mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                s.clock inv four
+              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := inv.slot_wf
+              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+                inc, latest, _, _⟩ := wf four
+              obtain ⟨init, last⟩ := List.getLast?_eq_some_iff.mp latest
+              exact (tick_row_out_backoff rel reads rows notBefore dueBefore present mutable last
+                branch run tick (range branch init inc last)).1
+          · by_cases held : r.ecn.timer_hold = true
+            · obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
+              have mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i =
+                  ok (some r, back) := by
+                obtain ⟨_, _, _, slotRead⟩ := present
+                rw [read] at slotRead
+                rw [readMut, TcpLayerScoreboard.ok_inj slotRead]
+              obtain ⟨row, run⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists
+                mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                s.clock inv four
+              have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
+                mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                r s.clock).trans run
+              exact TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release rel rfl present mutable
+                ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩ bumped tick
+            · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
+              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := inv.slot_wf
+              have bounds := wf four
+              have same : r.send.una = r.send.max := UScalar.eq_of_val_eq
+                (Nat.le_antisymm (bounds.2.2.1.trans bounds.2.2.2.1) (Nat.le_of_not_lt outstanding))
+              apply TcpLayerTopTimersTickRelCalm.tick_row_out_calm rel rfl present due ?_ tick
+              change TcpLayerTopTimersTickCalm.TickCalm r s.clock
+              exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, fun _ => ⟨same, noHold⟩⟩⟩
+        · apply TcpLayerTopTimersTickRelCalm.tick_row_out_calm rel rfl present due ?_ tick
+          change TcpLayerTopTimersTickCalm.TickCalm r s.clock
+          exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, fun x => (retransmit x).elim⟩⟩
+  · exact TcpLayerTopTimersTickRelOut.tick_row_out_not_due rel rfl present due tick
+
+#print axioms tick_row_out_dispatch
 
 end
 
