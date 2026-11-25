@@ -6,6 +6,7 @@ import TcpLayerTopHandshakeSynRecvSettle
 import TcpLayerTopFrameHost
 import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopTimersEmitRow
+import TcpLayerTopCloseArriveCommon
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -364,13 +365,13 @@ private theorem plan_nothing_no_ack (row : conn.Conn Bf Rn)
 
 private theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
     (nothing : planOf mem row = ok .Nothing)
-    (state : row.state = .SynSent) (initial : row.send.next = row.send.iss) : False := by
+    (state : row.state = .SynSent ∨ row.state = .SynReceived)
+    (initial : row.send.next = row.send.iss) : False := by
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-  unfold output.Conn.plan at nothing
-  simp only [state] at nothing
-  unfold output.Conn.plan_syn at nothing
-  simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
-  cases ok_inj nothing
+  rcases state with sent | received
+  · simp [output.Conn.plan, sent, output.Conn.plan_syn, output.segment_or_nothing, initial] at nothing
+  · simp [output.Conn.plan, received, output.Conn.plan_syn_received, output.Conn.plan_syn,
+      output.segment_or_nothing, initial, lift, bind_ok] at nothing
 
 
 /-- The actual quiet offer after a Nothing plan preserves the row's incarnation match. -/
@@ -393,7 +394,7 @@ theorem offer_tail_planned_nothing_spec
     TcpLayerTopFrameHost.rowMatchesInc_owes false matched, ?_, ?_⟩
   · exact plan_nothing_no_ack mem row nothing
   · intro state initial
-    exact plan_nothing_not_initial_syn mem row nothing state initial
+    exact plan_nothing_not_initial_syn mem row nothing (Or.inl state) initial
 
 #print axioms plan_row_nothing_spec
 #print axioms offer_tail_planned_nothing_spec
@@ -434,6 +435,7 @@ theorem plan_nothing_no_reply
         | exact notListen state
         | exact notSynSent state
         | exact tw state
+        | exact plan_nothing_not_initial_syn mem row nothing (Or.inr state) initial
         | simp [output.Conn.plan, state, output.Conn.plan_syn_received, output.Conn.plan_open,
             output.Conn.plan_syn, output.segment_or_nothing, initial, lift, bind_ok] at nothing
   cases replies : owedReplies inc.agreed inc.proto with
@@ -683,6 +685,34 @@ theorem plan_nothing_excludes_queued_fin
 
 #print axioms plan_nothing_excludes_queued_fin
 
+private theorem plan_nothing_no_buffered
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (invariant : SlotInv laws config key cs l clk ro ao i row)
+    (four : HasFourTuple row.state) (notTimeWait : row.state ≠ .TimeWait)
+    (nothing : planOf mem row = ok .Nothing)
+    (same : row.send.next = row.send.una) (buffered : 0 < row.send.buffer.len.val) : False := by
+  by_cases syn : row.state = .SynSent ∨ row.state = .SynReceived
+  · exact plan_nothing_not_initial_syn mem row nothing syn
+      (same.trans ((invariant.syn_una_iss_sync four).1 syn))
+  have openState : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+    cases state : row.state
+    all_goals
+      first
+      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four state)
+      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four state)
+      | exact False.elim (syn (Or.inl state))
+      | exact False.elim (syn (Or.inr state))
+      | exact False.elim (notTimeWait state)
+      | simp [state]
+  obtain ⟨unsent, read, value⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  have positive : 0 < unsent.val := by simpa [value, same] using buffered
+  exact TcpLayerTopTimersPlan.plan_ne_nothing_of_unsent_pos _ _ _ _ row unsent openState read positive nothing
+
 /-- Clearing owes after the planner finds no output keeps the slot facts when
 the outstanding reply and timer obligations have their own retained evidence. -/
 theorem slotInv_planned_nothing
@@ -696,13 +726,11 @@ theorem slotInv_planned_nothing
     (replies : ∀ inc, ActiveAt laws cs l i row inc → row.state = .SynSent →
       owedReplies inc.agreed inc.proto ≠ [] →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
-    (rto : (row.send.una.val < row.send.max.val ∨ row.send.una.val < row.send.next.val) →
+    (rto : row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
-    (persist : ∀ inc, ActiveAt laws cs l i row inc →
-      row.send.next = row.send.una → 0 < row.send.buffer.len.val →
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val) :
+    (emptyTimeWait : ∀ inc, ActiveAt laws cs l i row inc → row.state = .TimeWait →
+      row.send.buffer.len = 0#usize) :
     SlotInv laws config key cs l clk ro ao i { row with owes := false } := by
   have hback : ∀ inc, ActiveAt laws cs l i { row with owes := false } inc →
       ActiveAt laws cs l i row inc := fun inc ha =>
@@ -723,6 +751,15 @@ theorem slotInv_planned_nothing
     exact UScalar.eq_of_val_eq (Nat.le_antisymm upper lower)
   have deferredReady : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) := Or.inr
+  have persistProgress (inc : Inc Msg) (live : ActiveAt laws cs l i row inc)
+      (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
+      (buffered : 0 < row.send.buffer.len.val) :
+      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
+        row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+    by_cases tw : row.state = .TimeWait
+    · rw [emptyTimeWait inc live tw] at buffered
+      exact (Nat.lt_irrefl 0 buffered).elim
+    · exact (plan_nothing_no_buffered mem h four tw nothing same buffered).elim
   refine
     { row_now_le := h.row_now_le
       reports_owed_sound := h.reports_owed_sound
@@ -753,7 +790,7 @@ theorem slotInv_planned_nothing
         by_cases syn : row.state = .SynSent
         · exact deferredReady (replies inc (hback inc ha) syn owed)
         · exact (owed (plan_nothing_no_reply mem h (hback inc ha) syn nothing)).elim
-      active_open_syn_due := fun _ _ hs hn => (synQuiet hs hn).elim
+      active_open_syn_due := fun _ _ hs hn => (synQuiet (Or.inl hs) hn).elim
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨closed, listen, syn, armed⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
         refine ⟨closed, listen, syn, ?_⟩
@@ -765,10 +802,17 @@ theorem slotInv_planned_nothing
         · exact Or.inr (Or.inr timer)
       unacked_rto_armed := fun inc t0 ha ht0 => by
         have outstanding := (h.unacked_rto_armed inc t0 (hback inc ha) ht0).1
-        exact ⟨outstanding, (rto (Or.inl outstanding)).imp_left deferredReady⟩
-      zwp_armed := fun inc _ ha _ buffered =>
-        ⟨fun same => (persist inc (hback inc ha) same.symm buffered).imp_left deferredReady,
-          fun outstanding => (rto (Or.inr outstanding)).imp_left deferredReady⟩
+        exact ⟨outstanding, (rto outstanding).imp_left deferredReady⟩
+      zwp_armed := fun inc _ ha peer buffered => by
+        have live := hback inc ha
+        rcases Classical.em (row.state = .Listen) with listening | notListen
+        · rw [(live.2.2.listen_sync listening).2.2.1] at peer
+          cases peer
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;>
+            first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
+        exact ⟨fun same => persistProgress inc live four same.symm buffered,
+          fun outstanding => (rto (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)).imp_left deferredReady⟩
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
         by_cases listen : row.state = .Listen
@@ -785,11 +829,11 @@ theorem slotInv_planned_nothing
           have empty : row.send.buffer.len = 0#usize :=
             UScalar.eq_of_val_eq (show row.send.buffer.len.val = 0 by omega)
           exact plan_nothing_excludes_queued_fin mem reads h live queued empty same nothing
-        exact (persist inc live (nextUna four same) buffered).imp deferredReady Or.inr
+        exact (persistProgress inc live four (nextUna four same) buffered).imp id Or.inr
       fin_queued_ready := fun inc ha queued same empty =>
         (plan_nothing_excludes_queued_fin mem reads h (hback inc ha) queued empty same nothing).elim
       unsent_progress := fun inc ha four _ buffered same =>
-        (persist inc (hback inc ha) (nextUna four same) buffered).imp_left deferredReady
+        persistProgress inc (hback inc ha) four (nextUna four same) buffered
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, closed, listen, bounds⟩ := h.slot_wf
@@ -830,13 +874,9 @@ theorem offer_tail_planned_nothing_records
     (replies : ∀ inc, ActiveAt laws cs l i row inc → row.state = .SynSent →
       owedReplies inc.agreed inc.proto ≠ [] →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
-    (rto : (row.send.una.val < row.send.max.val ∨ row.send.una.val < row.send.next.val) →
+    (rto : row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
-    (persist : ∀ inc, ActiveAt laws cs l i row inc →
-      row.send.next = row.send.una → 0 < row.send.buffer.len.val →
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     let after := { s with rows := back (some { row with owes := false }) }
     offerTail mem s i now row back = ok (none, after) ∧
     TcpTopRel mem laws config key after l h ∧
@@ -852,7 +892,9 @@ theorem offer_tail_planned_nothing_records
     TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records relation reads rows notBefore due slot update
       (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ matched => TcpLayerTopFrameHost.rowMatchesInc_owes false matched)
-      (fun invariant => slotInv_planned_nothing mem reads invariant noReset nothing replies rto persist)
+      (fun invariant => slotInv_planned_nothing mem reads invariant noReset nothing replies rto
+        (fun _ active tw => (TcpLayerTopCloseArriveCommon.timeWait_send_clean
+          reads rows notBefore ⟨slot, active⟩ tw).2.2.1))
   refine ⟨?_, relation', rows', notBefore', due', ?_, ?_⟩
   · have run := offer_tail_planned_nothing mem now (s := s) (at_ := i) (back := back)
       owes noReset seated nothing
