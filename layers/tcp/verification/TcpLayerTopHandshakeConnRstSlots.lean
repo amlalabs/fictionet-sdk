@@ -207,7 +207,8 @@ theorem active_before (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' o
 
 theorem active_at (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2) :
     ActiveRowInc mem laws s' cs' (l ++ [ev]) at_ { row with now := n', owes := ow } inc2 :=
-  ⟨slot_at H, fun hc => not_closed H hc, by exact getLast_at H, match_new H⟩
+  ⟨slot_at H, fun hc => not_closed H hc, by exact getLast_at H,
+    by have hm := match_new H; exact hm⟩
 
 theorem ready_mono (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2)
     (h : RowReadyOrDeferred row) : RowReadyOrDeferred { row with now := n', owes := ow } := by

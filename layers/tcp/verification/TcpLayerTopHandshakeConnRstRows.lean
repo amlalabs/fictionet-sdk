@@ -170,7 +170,7 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f19, f20, le_trans f21 H.now_ge, le_trans f22 H.now_ge, le_trans f23 H.now_ge,
         le_trans f24 H.now_ge, f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp H.now_ge),
         inc2, getLast_at H,
-        match_new H, hg⟩
+        (by have hm := match_new H; exact hm), hg⟩
     · have hwf := hRows.slot_wf i r0 hs
       have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
         H.cs'_other _ (other_id_ne i r0 hne_i)
@@ -193,7 +193,7 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         rcases hinc0 with hp | rfl
         · rw [H.cs_nm]; exact List.mem_append_left _ hp
         · exact absurd ⟨at_, { row with now := n', owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
-            match_new H⟩ hno
+            (by have hm := match_new H; exact hm)⟩ hno
       · rw [H.cs'_other nm0 heq] at hinc0; exact hinc0
     have hno_l : ¬ ActiveRowOwns mem laws s l nm0 inc0 := by
       rintro ⟨i, r0, hs, hne0, hnm_i, hm0⟩
@@ -209,7 +209,7 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           have hend_t := linked_init_ended hlk inc0 hp
           rw [hm0.not_ended] at hend_t; cases hend_t
         · exact hno ⟨at_, { row with now := n', owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
-            match_new H⟩
+            (by have hm := match_new H; exact hm)⟩
       · exact hno ⟨i, r0, ((slot_before H i r0 hs).resolve_left (fun h0 => hi h0.1)).2,
           hne0, hnm_i, by rw [← hnm_i]; exact match_other H i r0 inc0 hi (hnm_i ▸ hm0)⟩
     obtain ⟨hend, hunt, _⟩ := hRows.closed_inc_ended nm0 hnm_l inc0 hinc_l hno_l
