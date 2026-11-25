@@ -285,7 +285,7 @@ theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   rw [hb, bind_ok]
   simp only [↓reduceIte]
   rw [hrm, bind_ok]
-  simp only [hcl, bind_ok]
+  simp only [uncurry_apply_pair, hcl, bind_ok]
 
 /-- No conflicting listener, in both orders of `bounds_overlap`: the form the
 LISTEN step takes. -/
