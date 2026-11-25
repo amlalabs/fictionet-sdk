@@ -207,3 +207,9 @@ package layerTcp where
 
 -- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
 @[default_target] lean_lib TcpLayerTopTimersTickTake
+
+-- Phase 4: refresh_cold_mask returns a row whose cold mask is sound (ColdMaskSound).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmMask
+
+-- Phase 4: tick that logs nothing, first steps (owes := true, idle_due not closing).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmIdle
