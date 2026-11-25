@@ -439,7 +439,8 @@ theorem endNextStep_restore_diag {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hlastsend : (∀ t0, ((txs prev.proto.dropLast).filter (!·.seg.data.isEmpty)).getLast?.map (·.t) =
         some t0 → (restoredRow row tws mask w).last_send.val = t0) ∧
       isRecoveryDeflation prev.agreed (entries prev.log.dropLast) = false) :
-    True := by
+    EndNextStep mem laws config key s s' cs l now at_ row (restoredRow row tws mask w) (pre ++ [prev])
+      inc x m (resumedNext prev inc) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hcs' : cs nm = (pre ++ [prev]) ++ [inc] := by rw [hcs_nm]; simp
@@ -496,7 +497,75 @@ theorem endNextStep_restore_diag {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rwa [hJ] at h
   obtain ⟨rNC, rNS, rNL, rTW, rDef, rSyn, rPre, rSmb, rLen⟩ :=
     restoredRow_rows (s' := s') tws mask w hsv hmask
-  trivial
+  refine
+    { slot := ?_,
+      syn_recv := ?_,
+      cs_nm := ?_,
+      match0 := ?_,
+      act := ?_,
+      xt := ?_,
+      fits := ?_,
+      dispatch := ?_,
+      inc1_ok := ?_,
+      inc1_closed := ?_,
+      inc1_syns_ws := ?_,
+      d_own := ?_,
+      d_pair := ?_,
+      d_not_ended := ?_,
+      follows := ?_,
+      d_ok := ?_,
+      reopens := ?_,
+      d_clean := ?_,
+      d_syns_ws := ?_,
+      clk := ?_,
+      owed := ?_,
+      owed_start := ?_,
+      owed_len := ?_,
+      key_eq := ?_,
+      turn := ?_,
+      reports_owed := ?_,
+      advice_owed := ?_,
+      deferred_mask := ?_,
+      deferred_at := ?_,
+      count := ?_,
+      other := ?_,
+      at_row := ?_,
+      not_closed := ?_,
+      not_syn_sent := ?_,
+      generation := ?_,
+      reset := ?_,
+      reports_kept := ?_,
+      negative_advice := ?_,
+      cold := ?_,
+      now_le := ?_,
+      deferred_bit := ?_,
+      rx_storage := ?_,
+      rtt_config := ?_,
+      from_tw := ?_,
+      ends_eq := ?_,
+      retrans_wf := ?_,
+      syn_una_iss := ?_,
+      ts_offset := ?_,
+      receive_shift := ?_,
+      pre_sync := ?_,
+      send_max_le_buf := ?_,
+      slot_wf := ?_,
+      unique_listen := ?_,
+      rto_floor := ?_,
+      persist_floor := ?_,
+      time_wait_exact := ?_,
+      time_wait_only := ?_,
+      user_timeout_valid := ?_,
+      idle_positive := ?_,
+      idle_exact := ?_,
+      wake_eq := ?_,
+      owed_ready := ?_,
+      ack_armed := ?_,
+      rto_armed := ?_,
+      zwp_armed := ?_,
+      fin_progress := ?_,
+      unsent_progress := ?_ }
+  all_goals exact test_hole
 
 theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
