@@ -628,9 +628,9 @@ theorem hostReads_snoc_end_next {Secret M : Type}
         simp only [List.length_append, List.length_cons, List.length_nil] at hlt
         by_cases hidx' : idx = init.length
         · subst hidx'
-          rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hget
-          simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
-          subst hget
+          have hci : (init ++ [inc', d])[init.length]? = some inc' := by simp
+          rw [hci] at hget
+          cases hget
           have htake : (init ++ [inc', d]).take (init.length + 1) = init ++ [inc'] := by
             simp
           have hk : ((init ++ [inc', d]).take (init.length + 1)).foldl
