@@ -72,20 +72,13 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           close := conn.CloseReport.Normal, pending := true } } = ok row1)
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hpath : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      ∀ pre prev inc, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) := by
   obtain ⟨hrel1, hat1, hown1⟩ := return_tw_keep_step hRel hnow hslot hmut hst hftw hmax hr2 hno
-    hk hw hmask hcold hrt hsyn_pa hpath
+    hk hw hmask hcold hrt hsyn_pa
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
   set rI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
@@ -196,3 +189,5 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 end
 
 end TcpLayerTopTimersTickReturnTwClose
+
+#print axioms TcpLayerTopTimersTickReturnTwClose.return_tw_close_step

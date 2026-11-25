@@ -20,10 +20,9 @@ flags raised keeps `TcpTopRel` with the log grown by the return's events (Frame 
 `TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate`), all at the host clock and all the
 host's own.
 
-Named premises: `hsyn_pa`, as in `TcpLayerTopTimersTickReturnListenStep`, and
-`hpath`, the path MTU events of the TIME-WAIT log (`RowMatchesInc.path_room` of the row before
-the reopening SYN, which `reopen_saved_sync` does not carry; the same premise
-`TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.endNextStep_restore` takes).
+The named premise `hsyn_pa` is shared with `TcpLayerTopTimersTickReturnListenStep`.
+The TIME-WAIT log's path MTU bounds come from the same saved predecessor in
+`reopen_saved_sync`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -164,14 +163,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hcold : ColdMaskSound (twOf rowI cm tws mask w))
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hpath : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      ∀ pre prev inc, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key
         (raiseFlags (twOf rowI cm tws mask w)
           { s with rows := back (some (twOf rowI cm tws mask w)) })
@@ -237,7 +229,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨s1, _, s3, _, _, _, _, _, _, s10, _, _, _, s14, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hphase, _,
-    _, _, _, _, _, _, _, hsyns, _⟩ := hsv'
+    _, _, _, _, _, _, _, hsyns, savedPath⟩ := hsv'
   obtain ⟨netP, hnetP, hetu⟩ := s10
   have hnet_inc : network inc.pair = some netP := by rw [← s1]; exact hnetP
   have hJ : proj (entries prev.log.dropLast) = prev.proto.dropLast :=
@@ -357,7 +349,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rw [hold.retrans_limits_wf.1]; rfl
   have hm' := TcpLayerTopTimersTickReturnTwSlot.restored_match
     (l' := l ++ retEvs at_ row now fresh) cm tws mask w hsvI hmI hst hr1 y my hlastp hnames'
-    (hpath cs hR hRows pre prev inc hcs) hrx_t hka_t
+    savedPath hrx_t hka_t
   have hlastN : (csEnd cs nm (pre ++ [prev]) (endInc inc (retEntries t fresh) t)
       [resumedNext prev inc] nm).getLast? = some (resumedNext prev inc) := by
     simp [csEnd]
@@ -383,3 +375,5 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 end
 
 end TcpLayerTopTimersTickReturnTwStep
+
+#print axioms TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step
