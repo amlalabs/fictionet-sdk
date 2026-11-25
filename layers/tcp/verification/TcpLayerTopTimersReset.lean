@@ -494,21 +494,34 @@ section StepClock
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hRel : TcpTopRel mem laws config key s l h) :
+theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)}
+    (now : U64) (hRel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
+    (stepped s now).rows = s.rows ∧
+    (stepped s now).clock = effNow s now ∧
+    (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now ∧
     TcpTopRel mem laws config key (stepped s now) (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
+    RowsInv mem laws config key (stepped s now) cs (l ++ es) ∧
+    NotBeforeInv mem laws (stepped s now) cs (l ++ es) ∧
+    DueInv mem laws (stepped s now) cs (l ++ es) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
     OnTime (tcpHostForm config.receive_bytes key) l es
       ((tcpHostForm config.receive_bytes key).clock l now)
       ((tcpHostForm config.receive_bytes key).clock l now) := by
   dsimp only
+  refine ⟨step_clock_eq mem s now, (by unfold stepped; split <;> rfl),
+    stepped_clock s now, effNow_eq_clock now hRel.clock_inv, ?_⟩
   by_cases hgt : now > s.clock
   · have hgtv : s.clock.val < now.val := hgt
     have hstep : stepped s now = { s with clock := now } := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte]
     rw [hstep]
-    obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
     have hci := hRel.clock_inv
     have hq := hRel.host_queue
     have hsame : toHostLog (l ++ [.clockTick now.val]) = toHostLog l := by
@@ -575,11 +588,25 @@ theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       rw [hclk_eq]
       exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
         (Nat.le_of_lt hgtv) (le_refl now.val)
-    exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime⟩
+    exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte, List.append_nil]
     rw [hstep]
-    exact ⟨hRel, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
+    exact ⟨hRel, hR, hRows, hnb, hdue, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
+
+theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hRel : TcpTopRel mem laws config key s l h) :
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    TcpTopRel mem laws config key (stepped s now) (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
+  obtain ⟨_, _, _, _, hRel', _, _, _, _, hAt, hOnTime⟩ :=
+    step_clock_rel_with_reads now hRel hR hRows hnb hdue
+  exact ⟨hRel', hAt, hOnTime⟩
 
 end StepClock
 
@@ -2711,6 +2738,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (fun _ => rfl) (fun _ _ => ⟨(by intro h; dsimp [ev] at h; cases h), (by intro h; cases h)⟩))
     exact ⟨s'', [ev], hunsent, hRel'', hAt, hOn⟩
 
+#print axioms step_clock_rel_with_reads
 #print axioms step_clock_rel
 #print axioms deferred_reset_rel
 #print axioms deferred_row_rel
