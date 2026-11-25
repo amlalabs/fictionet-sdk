@@ -1342,7 +1342,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                   have hrep_ok : Tcp.report mem s1 e = ok s' := by
                     dsimp only [s', row1]; cases hp : row.reports.pending <;> simpa [hp] using hrep_prefix
                   by_cases hunch : cmss = row.congestion.mss ∨ row.state = .SynSent ∨ row.state = .SynReceived ∨
-                      (row.state = .FinWait1 ∧ row.send.una = row.send.iss)
+                      row.send.una = row.send.iss
                   · refine arrive_icmp_row_unchanged_log now eff p e at_ row row1 hRel heff (harr_of s' hrep_ok) hslot hft
                       ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
                        by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
@@ -1354,13 +1354,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                       (fun j => by dsimp [s']; split <;> exact (hback_of row1).2 j)
                       (Or.inr (Or.inl ⟨pmss, smss, cmss, ow, hsm_le, hcm_le, how_m, hunch, rfl⟩))
                   · push Not at hunch
-                    obtain ⟨hcm_ne, hnot_ss, hnot_sr, hnot_fw1⟩ := hunch
-                    have huna_ne_iss : row.send.una ≠ row.send.iss := by
-                      intro heq
-                      rcases (hrows.syn_una_iss_sync at_ row hslot hft).2 heq with h1 | h2 | h3
-                      · exact hnot_ss h1
-                      · exact hnot_sr h2
-                      · exact hnot_fw1 h3 heq
+                    obtain ⟨hcm_ne, hnot_ss, hnot_sr, huna_ne_iss⟩ := hunch
                     have hrec_dup : row.congestion.recovery = .Fast ∨ row.congestion.duplicate_acks.val < 3 :=
                       hcm_cases.resolve_left hcm_ne
                     refine arrive_icmp_path_mtu_cong now eff p e at_ row pmss smss cmss ow v6 msg hRel heff

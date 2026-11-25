@@ -645,7 +645,7 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         cmss.val ≤ row.congestion.mss.val ∧
         (row.owes = true → ow = true) ∧
         (cmss = row.congestion.mss ∨ row.state = .SynSent ∨ row.state = .SynReceived ∨
-          (row.state = .FinWait1 ∧ row.send.una = row.send.iss)) ∧
+          row.send.una = row.send.iss) ∧
         row' = { row with
           owes := ow,
           agreed := { row.agreed with send_mss := smss },
@@ -747,7 +747,7 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             let ⟨h1, h2, h3, h4, h5, h6⟩ := hm.agreed_sync hft hns
             ⟨Nat.le_trans hsm h1, h2, h3, h4, h5, h6⟩,
           cong_sync := fun hft hest => by
-            rcases hcm_ok with hcm_eq | hss | hsr | ⟨_, huna_iss⟩
+            rcases hcm_ok with hcm_eq | hss | hsr | huna_iss
             · subst hcm_eq
               obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := hm.cong_sync hft hest
               exact ⟨c1, Nat.le_trans hsm c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩

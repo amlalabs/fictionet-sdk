@@ -689,7 +689,7 @@ structure NoIss (a : Agreed) (p : List Event) : Prop where
   synAck : (peerSyn p).isSome = true → ended p = true ∨ awaitingRstClose p = true ∨
     pendingAbort a p = true ∨ Reply.synAck ∈ owedReplies a p
 
-private theorem iss_none_of_ourSyns_nil {a : Agreed} :
+theorem iss_none_of_ourSyns_nil {a : Agreed} :
     ∀ p : List Event, ourSyns p = [] → (sndState a p).iss = none := by
   refine snoc_induct (fun _ => rfl) ?_
   intro p e ih h

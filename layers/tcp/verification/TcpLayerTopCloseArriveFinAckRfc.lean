@@ -89,9 +89,7 @@ theorem fin_unacked_position {Bf Rn : Type}
       (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
       (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
     (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
-      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
-    (huna_iss : c.send.una = c.send.iss →
-      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1) :
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
       ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
   have h4t : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
@@ -99,24 +97,24 @@ theorem fin_unacked_position {Bf Rn : Type}
     have hss := (hm.state_sync h4t).2.2.2
     rcases hst with h | h <;> rw [h] at hss <;> exact hss
   have hof : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff h4t).1 at' hsent
-  -- SND.UNA is past the ISS (CLOSING and LAST-ACK are not states where SND.UNA = ISS)
-  have hiss_lt_una : c.send.iss.val < c.send.una.val := by
-    rcases Nat.lt_or_eq_of_le hiss_le_una with h | h
-    · exact h
-    · exfalso
-      rcases huna_iss (UScalar.eq_of_val_eq h.symm) with h1 | h1 | h1 <;>
-        rcases hst with h2 | h2 <;> rw [h2] at h1 <;> cases h1
-  have hsnd := hm.snd_sync h4t (by omega)
-  obtain ⟨hst_iss, hst_una, hst_nxt, -⟩ := hsnd
   -- the log's send positions from its ISS
   have hev : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net (cfgOf secret) inc.agreed pe :=
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
   rcases TcpProtoSpec.SendStream.seqState (fun _ _ => True) (entries inc.log) htr.1 hev
       (fun pe _ => by split <;> intros <;> trivial) with
-    ⟨hnone, -, -⟩ | ⟨s, U, hs, hI⟩
-  · exfalso
-    have h0 : (sndState inc.agreed inc.proto).iss = none := hnone
-    rw [h0] at hst_iss; cases hst_iss
+    ⟨_, noSyn, _⟩ | ⟨s, U, hs, hI⟩
+  · have noFin : ourFinSeq inc.proto = none := noSyn.fin
+    rw [noFin] at hof
+    cases hof
+  have hiss_lt_max : c.send.iss.val < c.send.max.val := by
+    by_contra hnot
+    have heq : c.send.max.val = c.send.iss.val := by omega
+    have noIss := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) inc.proto
+      (hm.unsent_syn_no_syns h4t heq)
+    change (sndState inc.agreed inc.proto).iss = some s at hs
+    rw [noIss] at hs
+    cases hs
+  obtain ⟨hst_iss, hst_una, hst_nxt, hst_syn, -⟩ := hm.snd_sync h4t hiss_lt_max
   have hs_eq : s = UInt32.ofNat c.send.iss.val := by
     have h0 : (sndState inc.agreed inc.proto).iss = some s := hs
     rw [h0] at hst_iss; exact Option.some.inj hst_iss
@@ -164,20 +162,30 @@ theorem fin_unacked_position {Bf Rn : Type}
   have hwr_le : written (entries inc.log) ≤ N :=
     TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint htr hof
   rw [hwr] at hwr_le
-  have hts : textStart c = c.send.una.val := by unfold textStart; omega
+  have htext_le_max : textStart c ≤ c.send.max.val := by
+    unfold textStart
+    omega
+  rw [Nat.max_eq_left htext_le_max] at hwr_le
   rw [hsent] at hmax_buf
   obtain ⟨hfw1, hfw2⟩ := hfin_wf at' hsent
   by_cases hle : c.send.una.val ≤ at'.val
   · have hA := hfw1 hle
     simp only [hle, ↓reduceIte] at hmax_buf
-    rw [hts] at hA hmax_buf hwr_le
     refine ⟨hle, ?_, hof⟩
     omega
   · exfalso
     have hlen := hfw2 (by omega)
     simp only [hle, ↓reduceIte] at hmax_buf
-    rw [hts] at hmax_buf
-    omega
+    have hmax_start : c.send.max.val = textStart c := by omega
+    by_cases unaAtIss : c.send.una.val = c.send.iss.val
+    · have unacked : (sndState inc.agreed inc.proto).synAcked = false := by
+        rw [hst_syn, unaAtIss]
+        simp
+      have noAdvance : U = 0 := hI.uZero unacked
+      unfold textStart at hmax_start
+      omega
+    · unfold textStart at hmax_start
+      omega
 
 /-- **Our FIN on a LAST-ACK row** (RFC 9293 §3.10.7.4): it went out at `at'`,
 SND.UNA is at or below it, and SND.MAX is right after it. -/
@@ -197,9 +205,7 @@ theorem lastAck_fin_position {Bf Rn : Type}
       (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
       (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
     (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
-      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
-    (huna_iss : c.send.una = c.send.iss →
-      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1) :
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ c.send.una.val ≤ at'.val ∧
       c.send.max.val = at'.val + 1 ∧ ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
   have h4t : HasFourTuple c.state := by rw [hst]; trivial
@@ -219,7 +225,7 @@ theorem lastAck_fin_position {Bf Rn : Type}
       rw [h0] at hfs_some; cases hfs_some
     | Sent at' => exact ⟨at', rfl⟩
   exact ⟨at', hsent, fin_unacked_position hm (Or.inr hst) at' hsent htr hiss_le_una huna_le_max
-    hfin_wf hmax_buf huna_iss⟩
+    hfin_wf hmax_buf⟩
 
 /-- **The ACK that may acknowledge our FIN** (RFC 9293 §3.10.7.4): an in-range ACK,
 lifted by the Rust to `ack`, leaves SND.UNA of the log at the row's new
@@ -341,7 +347,7 @@ theorem lastAck_rfc_after {Bf Rn : Type}
     (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (huna_iss : c.send.una = c.send.iss →
-      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1)
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (x : Rx) (w ack mw : Nat)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hx_ack : x.seg.header.ack = UInt32.ofNat w) (hw : w < 4294967296)
@@ -358,7 +364,7 @@ theorem lastAck_rfc_after {Bf Rn : Type}
     ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true ∧
     timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
   obtain ⟨at', hsent, hle, hmax, hof⟩ := lastAck_fin_position hm hst htr hiss_le_una huna_le_max
-    hfin_wf hmax_buf huna_iss
+    hfin_wf hmax_buf
   obtain ⟨at2, hsent2, hlt⟩ := hacked
   rw [hsent] at hsent2
   obtain rfl : at' = at2 := by cases hsent2; rfl
@@ -367,7 +373,7 @@ theorem lastAck_rfc_after {Bf Rn : Type}
     rcases Nat.lt_or_eq_of_le hiss_le_una with h | h
     · omega
     · exfalso
-      rcases huna_iss (UScalar.eq_of_val_eq h.symm) with h1 | h1 | h1 <;> rw [hst] at h1 <;> cases h1
+      rcases huna_iss (UScalar.eq_of_val_eq h.symm) with h1 | h1 | h1 | h1 <;> rw [hst] at h1 <;> cases h1
   obtain ⟨hst_iss, hst_una, hst_nxt, -⟩ := hm.snd_sync h4t hiss_lt_max
   have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hst_iss]; rfl
   have hss := hm.state_sync h4t
