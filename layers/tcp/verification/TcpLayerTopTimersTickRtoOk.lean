@@ -2005,6 +2005,7 @@ def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
   (tcpHostForm config.receive_bytes key).At s.clock.val suffix ∧
   (∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e) ∧
   TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
+  Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l suffix s.clock.val s.clock.val ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ suffix)) cs' ∧
@@ -2029,7 +2030,7 @@ theorem TickBackoffOut.other_timer_resent_range
       NotBeforeInv mem laws s' cs' (l ++ suffix) ∧ DueInv mem laws s' cs' (l ++ suffix) ∧
       ∀ j later, i < j → SlotSome mem s' j later → ∀ init next,
         cs' (slotRecordId j later) = init ++ [next] → TimerResentRange later next := by
-  obtain ⟨_, _, _, _, _, _, frame, cs', reads, rows, notBefore, due, records⟩ := tick
+  obtain ⟨_, _, _, _, _, _, frame, _, cs', reads, rows, notBefore, due, records⟩ := tick
   refine ⟨cs', reads, rows, notBefore, due, ?_⟩
   intro j later laterIndex present init next latest
   have other : j ≠ i := fun same => (lt_irrefl i) (same ▸ laterIndex)
@@ -2164,8 +2165,9 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         RowsInv mem laws config key installed cs' (l ++ evs) ∧
         NotBeforeInv mem laws installed cs' (l ++ evs) ∧
         DueInv mem laws installed cs' (l ++ evs) ∧
-        ∀ n, n ≠ slotRecordId i r → cs' n = cs n := by
-    refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags) rel present update
+        (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
+    refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+      (recordsFit := fun cs' => cs' = records) rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
@@ -2177,7 +2179,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       reportsAfter pendingAfter reads rows notBefore dueBefore ?_
     · intro _
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
-        fun impossible => (live (state.symm.trans impossible)).elim, fun _ => matchAfter⟩
+        (fun impossible => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
       · intro c found
         have installedLast : records (slotRecordId i r) = init ++ [after] := step.cs'_nm
         rw [installedLast] at found
@@ -2201,14 +2203,20 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
   have rowOut := TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
     ⟨evs, framed.1, atClock, own⟩ tick
+  obtain ⟨chosen, postReads, postRows, postNotBefore, postDue, otherRecords, same⟩ := framed.2
+  subst chosen
+  have timed : Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l evs s.clock.val s.clock.val :=
+    (TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step rel reads rows framed.1
+      postReads postRows step update.clock live state logEq atClock own).2.2
   refine ⟨rowOut, afterRange, timer_resend_cursor_backoff slot branch run, ?_,
-    ?_, atClock, own, ?_, ?_⟩
+    ?_, atClock, own, ?_, timed, ?_⟩
   · rw [installedEq]
     exact TcpLayerTopFrameHost.slot_at step
   · simpa only [installedEq] using framed.1
   · rw [installedEq]
     exact TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl
-  · simpa only [installedEq] using framed.2
+  · rw [installedEq]
+    exact ⟨records, postReads, postRows, postNotBefore, postDue, otherRecords⟩
 
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
 for each old delayed ACK and adds no received segment to the log. -/
@@ -2392,7 +2400,7 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
             obtain ⟨init, last⟩ := List.getLast?_eq_some_iff.mp latest
-            obtain ⟨out, _, _, _, kept, atNow, own, _, records⟩ :=
+            obtain ⟨out, _, _, _, kept, atNow, own, _, _, records⟩ :=
               tick_row_out_backoff rel reads rows notBefore dueBefore present mutable last
                 branch run tick (range branch init inc last)
             exact ⟨out, _, kept, atNow, own, records⟩
