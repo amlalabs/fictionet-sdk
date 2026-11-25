@@ -1127,9 +1127,90 @@ fn spans_inside(
     all
 }
 
+/// Whether a parameter request list is one every message may carry: at
+/// least one code, none of them pad (0) or end (255) (RFC 2132 section
+/// 9.8: "Its minimum length is 1", "each octet is a valid DHCP option
+/// code"), and one that a DHCPINFORM sent before any DHCPDISCOVER keeps
+/// when it leaves out 51, 58 and 59 (RFC 2131 section 4.4.3).
+fn request_list_sound(codes: &[u8]) -> bool {
+    let mut framing = false;
+    let mut kept = false;
+    let mut i = 0;
+    while i < codes.len() {
+        let c = codes[i];
+        framing |= (c == 0) | (c == 255);
+        kept |= (c != 51) & (c != 58) & (c != 59);
+        i += 1;
+    }
+    kept & !framing
+}
+
+/// Whether the option values the configuration sends are valid: its
+/// parameter request list ([`request_list_sound`]) and a vendor class
+/// identifier of at least one octet (RFC 2132 section 9.13: "its minimum
+/// length is 1").
+fn values_sound(config: &ClientConfig, values: &[u8]) -> bool {
+    let prl = match config.prl {
+        Some(span) => request_list_sound(span_octets(values, span)),
+        None => true,
+    };
+    let vendor = match config.vendor_class {
+        Some(span) => span.length != 0,
+        None => true,
+    };
+    prl & vendor
+}
+
+/// The octets an option value of `length` octets takes: two more per
+/// instance of at most 255 octets (RFC 3396 section 5). A value longer
+/// than [`dhcp::MAX_MESSAGE`] counts as one octet past it, which no
+/// message holds.
+const fn option_octets(length: usize) -> usize {
+    if length > dhcp::MAX_MESSAGE {
+        return dhcp::MAX_MESSAGE + 1;
+    }
+    if length == 0 {
+        2
+    } else {
+        length + 2 * ((length - 1) / 255 + 1)
+    }
+}
+
+/// The octets of the option a configured span becomes, none when absent.
+const fn span_option_octets(span: Option<Span>) -> usize {
+    match span {
+        Some(s) => option_octets(s.length),
+        None => 0,
+    }
+}
+
+/// Whether every message the client sends fits one UDP datagram:
+/// [`dhcp::MAX_MESSAGE`] octets (RFC 768, RFC 791 section 3.1). Each takes
+/// the 240 octets before the options, option 53 and the client identifier
+/// (61), and 'end'. The longest of the rest is a DHCPREQUEST selecting an
+/// offer (50, 54, 51 when a lease is requested, 55, 57 and 60) or a
+/// DHCPDECLINE (50, 54 and 56 holding "Address in use").
+fn sends_fit(config: &ClientConfig) -> bool {
+    let id = match config.client_id {
+        ClientId::Octets(span) => option_octets(span.length),
+        ClientId::Hardware => option_octets(1 + hardware(config).len()),
+        ClientId::Absent => 0,
+    };
+    let lease = match config.requested_lease {
+        Some(_) => 6,
+        None => 0,
+    };
+    let select =
+        16 + lease + span_option_octets(config.prl) + span_option_octets(config.vendor_class);
+    let decline = 28;
+    let rest = if select > decline { select } else { decline };
+    dhcp::MIN_MESSAGE + 4 + id + rest <= dhcp::MAX_MESSAGE
+}
+
 /// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
-/// on its own and the fallback part; room for six outputs; and a
-/// collection time within [`LIMIT`].
+/// on its own and the fallback part; room for six outputs; a collection
+/// time within [`LIMIT`]; and every message the client sends fitting a
+/// datagram ([`sends_fit`]).
 fn sound(config: &ClientConfig, out: usize) -> bool {
     // RFC 2131 section 4.4.4: a known server is "the address of a DHCP
     // server" the client may unicast to, a host address.
@@ -1139,6 +1220,7 @@ fn sound(config: &ClientConfig, out: usize) -> bool {
     };
     identity_sound(config)
         & known
+        & sends_fit(config)
         & (config.maximum_size >= 576)
         & (config.request_attempts != 0)
         & fresh_identifiers(config.transaction_identifiers)
@@ -1170,6 +1252,9 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             defaults,
             arenas.vendors.as_ref(),
         ) {
+            return None;
+        }
+        if !values_sound(&config, arenas.values.as_ref()) {
             return None;
         }
         let need = layout(&config);
@@ -3088,7 +3173,17 @@ const fn u16_bytes(v: u16) -> [u8; 2] {
     [(v >> 8) as u8, v as u8]
 }
 
-/// Writes the filtered parameter request list (without codes 51, 58, 59) to `w`.
+/// Appends option `code` holding `value` ([`dhcp::Writer::option`]):
+/// false when it does not fit.
+fn put(w: &mut dhcp::Writer, code: u8, value: &[u8], out: &mut [u8]) -> bool {
+    match w.option(code, value, out) {
+        Ok(()) => true,
+        Err(_) => false,
+    }
+}
+
+/// Writes the filtered parameter request list (without codes 51, 58, 59) to
+/// `w`, in instances of 255 codes and a last shorter one.
 fn write_filtered_prl(w: &mut dhcp::Writer, prl: &[u8], out: &mut [u8]) -> bool {
     let mut chunk = [0u8; 255];
     let mut n = 0usize;
@@ -3099,19 +3194,16 @@ fn write_filtered_prl(w: &mut dhcp::Writer, prl: &[u8], out: &mut [u8]) -> bool 
             chunk[n] = c;
             n += 1;
             if n == 255 {
-                match w.option(55, &chunk, out) {
-                    Ok(()) => n = 0,
-                    Err(_) => return false,
+                if !put(w, 55, &chunk, out) {
+                    return false;
                 }
+                n = 0;
             }
         }
         i += 1;
     }
     if n > 0 {
-        match w.option(55, &chunk[..n], out) {
-            Ok(()) => true,
-            Err(_) => false,
-        }
+        put(w, 55, &chunk[..n], out)
     } else {
         true
     }
@@ -3126,20 +3218,84 @@ fn write_client_id(
 ) -> bool {
     match cfg.client_id {
         ClientId::Absent => true,
-        ClientId::Octets(id) => match w.option(61, span_octets(values, id), out) {
-            Ok(()) => true,
-            Err(_) => false,
-        },
+        ClientId::Octets(id) => put(w, 61, span_octets(values, id), out),
         ClientId::Hardware => {
             let hw = hardware(cfg);
             let mut id = [0u8; 17];
             id[0] = cfg.htype;
             id[1..1 + hw.len()].copy_from_slice(hw);
-            match w.option(61, &id[..1 + hw.len()], out) {
-                Ok(()) => true,
-                Err(_) => false,
-            }
+            put(w, 61, &id[..1 + hw.len()], out)
         }
+    }
+}
+
+/// Writes an address option (50 or 54) when there is an address.
+fn write_address(w: &mut dhcp::Writer, code: u8, address: Option<u32>, out: &mut [u8]) -> bool {
+    match address {
+        Some(a) => put(w, code, &u32_bytes(a), out),
+        None => true,
+    }
+}
+
+/// Writes the lease time option (51) when there is a lease time.
+fn write_lease(w: &mut dhcp::Writer, lease: Option<Duration>, out: &mut [u8]) -> bool {
+    match lease {
+        Some(d) => {
+            let word = match d {
+                Duration::Seconds(s) => s,
+                Duration::Infinity => u32::MAX,
+            };
+            put(w, 51, &u32_bytes(word), out)
+        }
+        None => true,
+    }
+}
+
+/// Writes the parameter request list (55) a send carries.
+fn write_request_list(
+    send: &Send,
+    cfg: &ClientConfig,
+    values: &[u8],
+    w: &mut dhcp::Writer,
+    out: &mut [u8],
+) -> bool {
+    match cfg.prl {
+        Some(span) => match send.prl {
+            Prl::Omitted => true,
+            Prl::Configured => put(w, 55, span_octets(values, span), out),
+            Prl::Filtered => write_filtered_prl(w, span_octets(values, span), out),
+        },
+        None => true,
+    }
+}
+
+/// Writes the maximum message size (57) and the vendor class (60) when the
+/// send carries them.
+fn write_extras(
+    send: &Send,
+    cfg: &ClientConfig,
+    values: &[u8],
+    w: &mut dhcp::Writer,
+    out: &mut [u8],
+) -> bool {
+    if !send.extras {
+        return true;
+    }
+    if !put(w, 57, &u16_bytes(cfg.maximum_size), out) {
+        return false;
+    }
+    match cfg.vendor_class {
+        Some(v) => put(w, 60, span_octets(values, v), out),
+        None => true,
+    }
+}
+
+/// Writes the message option (56) a send carries.
+fn write_diagnostic(send: &Send, w: &mut dhcp::Writer, out: &mut [u8]) -> bool {
+    match send.diagnostic {
+        Diagnostic::None => true,
+        Diagnostic::InUse => put(w, 56, b"Address in use", out),
+        Diagnostic::Released => put(w, 56, b"Released", out),
     }
 }
 
@@ -3151,65 +3307,34 @@ fn write_send_tail(
     w: &mut dhcp::Writer,
     out: &mut [u8],
 ) -> bool {
-    match cfg.prl {
-        Some(span) => match send.prl {
-            Prl::Omitted => {}
-            Prl::Configured => match w.option(55, span_octets(values, span), out) {
-                Ok(()) => {}
-                Err(_) => return false,
-            },
-            Prl::Filtered => {
-                if !write_filtered_prl(w, span_octets(values, span), out) {
-                    return false;
-                }
-            }
-        },
-        None => {}
+    if !write_request_list(send, cfg, values, w, out) {
+        return false;
     }
-    if send.extras {
-        let max_bytes = u16_bytes(cfg.maximum_size);
-        match w.option(57, &max_bytes, out) {
-            Ok(()) => {}
-            Err(_) => return false,
-        }
-        match cfg.vendor_class {
-            Some(v) => match w.option(60, span_octets(values, v), out) {
-                Ok(()) => {}
-                Err(_) => return false,
-            },
-            None => {}
-        }
+    if !write_extras(send, cfg, values, w, out) {
+        return false;
     }
-    match send.diagnostic {
-        Diagnostic::None => true,
-        Diagnostic::InUse => match w.option(56, b"Address in use", out) {
-            Ok(()) => true,
-            Err(_) => false,
-        },
-        Diagnostic::Released => match w.option(56, b"Released", out) {
-            Ok(()) => true,
-            Err(_) => false,
-        },
+    write_diagnostic(send, w, out)
+}
+
+/// The DHCP message type option's value for a send (RFC 2132 section 9.6).
+const fn message_type(kind: SendType) -> u8 {
+    match kind {
+        SendType::Discover => 1,
+        SendType::Request => 3,
+        SendType::Decline => 4,
+        SendType::Release => 7,
+        SendType::Inform => 8,
     }
 }
 
 impl Send {
-    /// Starts encoding this client send into `out` via `protocols/dhcp`'s
-    /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
-    /// standard RFC 2131 Table 5 options, from the configuration `cfg` and
-    /// its values arena `values` ([`Client::values`]). Callers may append
-    /// extra options before calling [`dhcp::Writer::finish`].
-    pub fn start_encode(
-        &self,
-        cfg: &ClientConfig,
-        values: &[u8],
-        out: &mut [u8],
-    ) -> Option<dhcp::Writer> {
+    /// The fixed fields of this send (RFC 2131 section 2).
+    fn fixed(&self, cfg: &ClientConfig) -> dhcp::Fixed {
         let hw = hardware(cfg);
         let hlen = hw.len();
         let mut chaddr = [0u8; 16];
         chaddr[..hlen].copy_from_slice(hw);
-        let fixed = dhcp::Fixed {
+        dhcp::Fixed {
             header: dhcp::Header {
                 op: 1,
                 htype: cfg.htype,
@@ -3225,59 +3350,39 @@ impl Send {
             },
             chaddr,
             overload: dhcp::Overload::None,
-        };
+        }
+    }
+
+    /// Starts encoding this client send into `out` via `protocols/dhcp`'s
+    /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
+    /// standard RFC 2131 Table 5 options, from the configuration `cfg` and
+    /// its values arena `values` ([`Client::values`]). Callers may append
+    /// extra options before calling [`dhcp::Writer::finish`].
+    pub fn start_encode(
+        &self,
+        cfg: &ClientConfig,
+        values: &[u8],
+        out: &mut [u8],
+    ) -> Option<dhcp::Writer> {
+        let fixed = self.fixed(cfg);
         let mut w = match dhcp::Writer::start(&fixed, &[], &[], out) {
             Ok(w) => w,
             Err(_) => return None,
         };
-        let msg_type = match self.kind {
-            SendType::Discover => 1u8,
-            SendType::Request => 3,
-            SendType::Decline => 4,
-            SendType::Release => 7,
-            SendType::Inform => 8,
-        };
-        let kind_bytes = [msg_type];
-        match w.option(53, &kind_bytes, out) {
-            Ok(()) => {}
-            Err(_) => return None,
+        if !put(&mut w, 53, &[message_type(self.kind)], out) {
+            return None;
         }
         if !write_client_id(cfg, values, &mut w, out) {
             return None;
         }
-        match self.requested_ip {
-            Some(a) => {
-                let bytes = u32_bytes(a);
-                match w.option(50, &bytes, out) {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-            }
-            None => {}
+        if !write_address(&mut w, 50, self.requested_ip, out) {
+            return None;
         }
-        match self.server_id {
-            Some(s) => {
-                let bytes = u32_bytes(s);
-                match w.option(54, &bytes, out) {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-            }
-            None => {}
+        if !write_address(&mut w, 54, self.server_id, out) {
+            return None;
         }
-        match self.lease_time {
-            Some(d) => {
-                let word = match d {
-                    Duration::Seconds(s) => s,
-                    Duration::Infinity => u32::MAX,
-                };
-                let bytes = u32_bytes(word);
-                match w.option(51, &bytes, out) {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-            }
-            None => {}
+        if !write_lease(&mut w, self.lease_time, out) {
+            return None;
         }
         if !write_send_tail(self, cfg, values, &mut w, out) {
             return None;
