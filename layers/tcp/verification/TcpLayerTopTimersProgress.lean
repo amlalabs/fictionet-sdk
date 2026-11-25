@@ -1,5 +1,7 @@
 import TcpLayerTopTimersWakeStep
 import TcpLayerTopTimersDeferred
+import TcpLayerTopTimersTickHost
+import TcpLayerTopTimersTickRto
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -482,6 +484,64 @@ private theorem offer_after_tick_self1
     refine ⟨rfl, rfl, rfl, rfl, rfl, hc1, fun j hj => ?_, row1, hat⟩
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
     rw [hread1 j]; simp [hj]
+
+/-- A due nondeferred row that stays out of the relisten path reaches the
+existing planner from exactly the state returned by the checked arrival tick. -/
+theorem offer_after_tick_of_row_tick
+    {s ticked : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64}
+    {row row1 planned : conn.Conn Bf Rn} {closed : Bool}
+    {back planBack : Option (conn.Conn Bf Rn) → Rw}
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (wake : row.timers.wake.val ≤ s.clock.val ∧ row.timers.wake.val < seq.FAR.val)
+    (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.clock = ok row1)
+    (stays : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false)
+    (tickedRun : Tcp.tick_row_for_take mem s at_ s.clock = ok (closed, ticked))
+    (next : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows at_ =
+      ok (some planned, planBack)) :
+    Tcp.offer_after_tick mem s at_ now s.clock = offerTail mem ticked at_ now planned planBack := by
+  open TcpLayerTopTimersTickTake in
+  have bumped : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.clock row1 := by
+    unfold TickRun
+    rw [ite_eq_left (Or.inl wake)]
+    exact (TcpLayerTopTimersTickHost.output_tick_bumped
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row s.clock).trans run
+  have taken := TcpLayerTopTimersTickTake.tick_row_for_take_spec
+    mem s at_ s.clock row row1 back read bumped
+  simp only [tickedRun, stays, Bool.false_eq_true, ↓reduceIte] at taken
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj taken)
+  have spec := TcpLayerTopTimersTickRto.tick_if_not_deferred_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row s.clock (fun _ => ⟨row1, run⟩)
+  obtain ⟨after, afterRun, deferredRun⟩ := spec.2 ready
+  rw [run] at afterRun
+  obtain rfl := ok_inj afterRun
+  have noRelisten : tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.clock =
+        ok ((row1.reports.pending, row1.retrans.negative_advice_owed, false), row1) := by
+    by_cases syn : row.state = .SynReceived
+    · have notListen : row1.state ≠ .Listen := by
+        intro listen
+        simp [TcpLayerTopTimersTickTake.backToListen, syn, listen] at stays
+      simpa [notListen] using deferredRun
+    · simpa [syn] using deferredRun
+  unfold Tcp.offer_after_tick
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair, noRelisten, bind_ok]
+  cases hr : row1.reports.pending <;> cases ha : row1.retrans.negative_advice_owed <;>
+    simp only [TcpLayerTopTimersTickTake.raiseFlags, hr, ha, Bool.false_or, Bool.true_or,
+      Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at next ⊢ <;>
+    rw [next, bind_ok] <;> rfl
+
+#print axioms offer_after_tick_of_row_tick
 
 /-- `Tcp.offer_after_tick` on a present row, returning `none`: the clock ends between
 `eff` and `max eff now`, host metadata is untouched, and only the row at `at_` may change. -/
