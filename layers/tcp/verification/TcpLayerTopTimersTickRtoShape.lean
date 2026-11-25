@@ -72,7 +72,8 @@ def CongestionBackoff {B E : Type} (row : conn.Conn B E) (after : congestion.Con
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   let cubic : Bool := match row.cc.algorithm with | .Cubic => true | .Reno => false
   after.mss = row.congestion.mss ∧ after.duplicate_acks = 0#u64 ∧
-  after.recover.val = row.send.max.val - 1 ∧ after.recovery ≠ .Fast ∧
+  after.recover.val = row.send.max.val - 1 ∧
+  after.recovery = (if zwp then .None else .Timeout) ∧
   after.round_end = row.congestion.round_end ∧
   (zwp = true → after.cwnd = row.congestion.cwnd ∧ after.ssthresh = row.congestion.ssthresh) ∧
   (zwp = false → after.cwnd = row.congestion.mss ∧
@@ -108,7 +109,8 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     refine ⟨?_, ?_, recover, ?_, ?_, ?_, fun impossible => by cases impossible⟩
     · rw [fields]
     · rw [fields]
-    · rw [fields]; intro impossible; cases impossible
+    · change after.recovery = .None
+      rw [fields]
     · rw [fields]
     · intro _
       rw [fields]
@@ -124,9 +126,8 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
       have eq : after = next := ok_inj (run.symm.trans actual)
       subst after
       refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
-      · rw [state]
-        intro impossible
-        cases impossible
+      · change next.recovery = .Timeout
+        exact state
       · intro impossible
         cases impossible
       · simpa [size, lossThresholdFor, lossThreshold] using threshold
@@ -138,9 +139,8 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
       have eq : after = next := (Prod.mk.inj (ok_inj (run.symm.trans actual))).1
       subst after
       refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
-      · rw [state]
-        intro impossible
-        cases impossible
+      · change next.recovery = .Timeout
+        exact state
       · intro impossible
         cases impossible
       · simpa [size, lossThresholdFor, Nat.mul_comm 7] using threshold
