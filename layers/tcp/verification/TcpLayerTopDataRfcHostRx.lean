@@ -212,12 +212,6 @@ theorem recReads_snoc_last_received {Secret : Type}
         proj (entries (last.carried ++ last.own)) ++ [.received x]
       rw [← List.append_assoc, entries_snoc_entry, proj_snoc_received]
     unfold nextStart
-    change (match ({ last with own := last.own ++ [ev] } : Inc Message).proto.getLast? with
-      | some (.received y) =>
-        if y.d.action = .toListen then (if last.start = .reopened then Start.resumed else Start.listen)
-        else if y.d.action = .reopen then Start.reopened
-        else Start.fresh
-      | _ => Start.fresh) = Start.fresh
     rw [hproto, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
     simp only [List.getLast?_singleton, hno_reopen_act.1, hno_reopen_act.2, ↓reduceIte]
   -- 6. log.map Tagged.ev = flatten own

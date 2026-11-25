@@ -46,7 +46,7 @@ theorem reopenOkUntimed_snoc_cwndReduced_opened {Secret : Type}
   refine ⟨hOld, hvu',
     ⟨x, y, tail ++ [.cwndReduced t], hlast, hact, by rw [hopen]; simp, ht, hb, ha⟩,
     fun iss h => hisn iss (by rw [sndState_snoc_cwndReduced] at h; exact h),
-    fun ⟨z, hz, _⟩ => by simp at hz⟩
+    fun h => by rcases h with ⟨z, hz, _⟩ | ⟨t0, hz⟩ <;> simp at hz⟩
 
 theorem inc_ok_snoc_entry {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
