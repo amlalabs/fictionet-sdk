@@ -461,6 +461,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
         send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
         reopen_no_syn_data := hrows.reopen_no_syn_data
+        listen_start_clean := hrows.listen_start_clean
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
         closed_inc_ended := fun nm hnm inc hinc hna =>
@@ -473,6 +474,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
+        persist_at_una := fun i r inc ha => hnb.persist_at_una i r inc ((hact_iff i r inc).mp ha)
         time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hact_iff i r inc).mp ha)
         time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
         user_timeout_valid := fun i r hs => hnb.user_timeout_valid i r ((hslot_iff i r).mp hs)
@@ -487,6 +489,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
         zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
         fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
+        fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
         unsent_progress := fun i r inc ha => by rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
         pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
         pending_report_pullable := fun i r inc ha hnp => by
