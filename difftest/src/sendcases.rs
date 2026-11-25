@@ -848,6 +848,10 @@ pub struct Policy {
     pub loss_ppm: u32,
     /// The harness's ACKs lost at random, per million.
     pub ack_loss_ppm: u32,
+    /// Of every this many data segments (first transmissions), only the
+    /// first 700 octets are taken, as a receiver trims what it has no
+    /// room for (0: never).
+    pub trim_every: u32,
 }
 
 /// The default receiver: a 64 KiB window, nothing lost, an ACK a segment.
@@ -863,6 +867,7 @@ pub const RECEIVE: Policy = Policy {
     delay_us: 0,
     loss_ppm: 0,
     ack_loss_ppm: 0,
+    trim_every: 0,
 };
 
 /// An ACK [`bulk`] owes.
@@ -961,7 +966,18 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
             if policy.loss_ppm > 0 && r.draw(policy.loss_ppm) {
                 continue;
             }
-            r.take(t);
+            if first
+                && policy.trim_every > 0
+                && index.is_multiple_of(policy.trim_every)
+                && t.payload.len() > 700
+            {
+                let mut part = t.clone();
+                part.payload.truncate(700);
+                part.flags &= !flag::FIN;
+                r.take(&part);
+            } else {
+                r.take(t);
+            }
             unacked += 1;
             since.get_or_insert_with(|| r.now());
             // An ACK a segment, as it arrives (RFC 5681 4.2: "A TCP
@@ -1216,10 +1232,11 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
             if r.now() - start > 60_000_000 {
                 return Err("no probe in 60 s after the window update was lost".into());
             }
+            let rcv_nxt = r.rcv_nxt();
             let segments = r.wait(STEP_US);
             if segments
                 .iter()
-                .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
+                .any(|t| !t.payload.is_empty() || t.has(flag::FIN) || t.seq != rcv_nxt)
             {
                 r.ack(window);
                 break;
@@ -1275,18 +1292,25 @@ fn shut_at_edge(r: &mut Remote<'_>, window: u32) {
 /// 5.4 on the timer), and every octet must arrive.
 fn zero_window_in_flight(r: &mut Remote<'_>) -> Result<(), String> {
     let window = r.open.window;
+    let half = u64::from(window / 2);
     let start = r.now();
-    let mut got_any = false;
-    while r.highest < u64::from(window) && r.now() - start < 5_000_000 {
+    let mut moved = r.now();
+    // Take the first half and acknowledge it as it comes, the right edge
+    // held where the SYN,ACK put it; lose the rest.
+    while r.highest < u64::from(window) && r.now() - start < 5_000_000 && r.now() - moved < 500_000
+    {
+        let before = (r.got, r.highest);
         let segments = r.wait_raw(STEP_US);
         for t in &segments {
-            if !t.payload.is_empty() && r.off(t.seq) < u64::from(window / 2) {
+            if !t.payload.is_empty() && r.off(t.seq) < half {
                 r.take(t);
-                got_any = true;
             }
         }
-        if got_any && r.highest < u64::from(window / 2) {
-            r.ack(window);
+        if (r.got, r.highest) != before {
+            moved = r.now();
+        }
+        if r.got > before.0 && r.got < half {
+            r.ack(window - r.got as u32);
         }
     }
     r.ack(0);
@@ -1827,6 +1851,143 @@ fn sack_renege(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 60_000)
 }
 
+/// The SYN,ACK offers a window of zero; it opens 3 s later. The stack
+/// has text queued and no window ever: it must probe (RFC 9293 3.8.6.1
+/// MUST-35).
+fn syn_window_zero(r: &mut Remote<'_>) -> Result<(), String> {
+    let start = r.now();
+    let mut probes = 0;
+    while r.now() - start < 3_000_000 {
+        let segments = r.wait_raw(STEP_US);
+        let rcv_nxt = r.rcv_nxt();
+        if segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
+        {
+            probes += 1;
+        }
+        if segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN) || t.seq != rcv_nxt)
+        {
+            r.ack(0);
+        }
+    }
+    r.ack(65535);
+    bulk(r, &RECEIVE, 30_000)?;
+    if probes == 0 {
+        return Err(
+            "no zero-window probe with an octet in 3 s of a window that was zero from the SYN,ACK (RFC 9293 3.8.6.1 MUST-35)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// The application sends 64 KiB, sends nothing for 3 s, then 64 KiB
+/// more. RFC 5681 4.1: "TCP SHOULD set cwnd to no more than RW before
+/// beginning transmission if the TCP has not sent data in an interval
+/// exceeding the retransmission timeout", RW = min(IW, cwnd): the burst
+/// after the pause, before an ACK can come back, is at most IW.
+fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(r, &RECEIVE, 30_000)?;
+    let mss = u64::from(r.open.mss.unwrap_or(536));
+    let iw = (4 * mss).min((2 * mss).max(4380));
+    let data: Vec<(i64, u64, u64)> = r
+        .log
+        .iter()
+        .filter(|(_, t)| !t.payload.is_empty())
+        .map(|(at, t)| (*at, r.off(t.seq), t.payload.len() as u64))
+        .collect();
+    let Some(after) = data.windows(2).find(|w| w[1].0 - w[0].0 >= 2_000_000) else {
+        return Err("no pause of 2 s in what the stack sent".into());
+    };
+    let (resumed, from, _) = after[1];
+    let answered = r
+        .acks
+        .iter()
+        .find(|(at, ack, _)| *at >= resumed && r.off(*ack) > from)
+        .map_or(i64::MAX, |a| a.0);
+    let burst: u64 = data
+        .iter()
+        .filter(|(at, start, _)| *at >= resumed && *at <= answered && *start >= from)
+        .map(|(_, _, len)| *len)
+        .sum();
+    if burst > iw {
+        return Err(format!(
+            "{burst} octets sent after 3 s idle before an ACK could come: over the restart window RW = min(IW, cwnd) <= {iw} (RFC 5681 4.1 SHOULD)"
+        ));
+    }
+    Ok(())
+}
+
+/// A zero window in the middle of timeout recovery, with SND.NXT below
+/// SND.MAX. The stack has a flight out that is lost whole; its
+/// retransmission timer goes off and it resends from SND.UNA (RFC 6298
+/// 5.4, RFC 5681 3.1: cwnd one segment). The harness takes that one
+/// segment and acknowledges it with a zero window, so SND.UNA = SND.NXT
+/// with SND.MAX far ahead and nothing usable. It answers the probes with
+/// the window still shut for 5 s, then opens it. Every octet must still
+/// arrive, each sent before it is resent (the monitor's "seq-skipped"),
+/// and the probe goes at SND.NXT (RFC 9293 3.8.6.1).
+fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
+    // Acknowledge up to 16 KiB with a wide window; what goes after the
+    // last ACK is the flight that is lost.
+    let start = r.now();
+    while r.got < 16 * 1024 && r.now() - start < 3_000_000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            r.ack(65535);
+        }
+    }
+    let flight_from = r.got;
+    // Lose everything until the timer resends SND.UNA.
+    let dark = r.now();
+    let mut seen = 0;
+    let resent = loop {
+        if r.now() - dark > 10_000_000 {
+            return Err("no retransmission in 10 s with a flight lost whole".into());
+        }
+        let segments = r.wait_raw(STEP_US);
+        let at = segments
+            .iter()
+            .find(|t| !t.payload.is_empty() && r.off(t.seq) == flight_from);
+        if let Some(t) = at {
+            // The first is the flight's own; the next is the resend.
+            seen += 1;
+            if seen == 2 {
+                break t.clone();
+            }
+        }
+    };
+    if r.highest <= flight_from + resent.payload.len() as u64 {
+        return Err(format!(
+            "the flight lost was only {} octets: SND.NXT cannot fall below SND.MAX",
+            r.highest - flight_from
+        ));
+    }
+    // Take the resent segment alone and shut the window at its end.
+    r.take(&resent);
+    r.ack(0);
+    let closed = r.now();
+    while r.now() - closed < 5_000_000 {
+        let segments = r.wait_raw(STEP_US);
+        if segments.iter().any(|t| t.has(flag::RST)) {
+            return Err("the stack reset the connection while the window was shut".into());
+        }
+        let rcv_nxt = r.rcv_nxt();
+        if segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN) || t.seq != rcv_nxt)
+        {
+            r.ack(0);
+        }
+    }
+    r.ack(65535);
+    bulk(r, &RECEIVE, 60_000)
+}
+
 /// Every case.
 #[allow(clippy::too_many_lines, reason = "a table, one entry a case")]
 #[must_use]
@@ -2230,6 +2391,92 @@ pub fn all() -> Vec<Case> {
         },
         ..case("snd-sack-renege", sack_renege)
     });
+    all.push(Case {
+        send: Send {
+            total: 128 * 1024,
+            ..SEND
+        },
+        ..case("snd-trimmed-segments", |r| {
+            bulk(
+                r,
+                &Policy {
+                    trim_every: 4,
+                    ..RECEIVE
+                },
+                60_000,
+            )
+        })
+    });
+    all.push(Case {
+        open: Open { sack: true, ..OPEN },
+        send: Send {
+            total: 128 * 1024,
+            ..SEND
+        },
+        ..case("snd-trimmed-segments-sack", |r| {
+            bulk(
+                r,
+                &Policy {
+                    trim_every: 4,
+                    ..RECEIVE
+                },
+                60_000,
+            )
+        })
+    });
+    all.push(Case {
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-rto-then-zero-window", rto_then_zero_window)
+    });
+    all.push(Case {
+        open: Open {
+            sack: true,
+            ts: true,
+            ..OPEN
+        },
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-rto-then-zero-window-sack-ts", rto_then_zero_window)
+    });
+    all.push(Case {
+        open: Open { window: 0, ..OPEN },
+        ..case("snd-syn-window-zero", syn_window_zero)
+    });
+    all.push(Case {
+        open: Open {
+            mss: Some(9000),
+            ..OPEN
+        },
+        ..case("snd-mss-9000", plain)
+    });
+    all.push(Case {
+        open: Open {
+            mss: Some(20),
+            ts: true,
+            ..OPEN
+        },
+        send: Send {
+            total: 2048,
+            ..SEND
+        },
+        ..case("snd-mss-20-ts", plain)
+    });
+    all.push(Case {
+        send: Send {
+            total: 128 * 1024,
+            chunk: 64 * 1024,
+            every_us: 3_000_000,
+            tx_bytes: 128 * 1024,
+            ..SEND
+        },
+        linux: false,
+        ..case("snd-idle-restart", idle_restart)
+    });
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
             open,
@@ -2276,6 +2523,21 @@ fn judge(case: &Case, r: &mut Remote<'_>, result: Result<(), String>) -> Vec<Str
     }
     if let Some(b) = r.bad {
         problems.push(format!("a wrong octet at offset {b}"));
+    }
+    // The hosts' links carry 1500 octets: MMS_S is 1480, and a segment's
+    // header and text fit it whatever MSS the peer offered (RFC 9293
+    // 3.7.1: "Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize -
+    // IPoptionsize").
+    if let Some((_, t)) = r
+        .log
+        .iter()
+        .find(|(_, t)| 20 + t.options_len + t.payload.len() > 1480)
+    {
+        problems.push(format!(
+            "a segment of {} header and {} text octets: over MMS_S 1480 for a 1500-octet link (RFC 9293 3.7.1)",
+            20 + t.options_len,
+            t.payload.len()
+        ));
     }
     // A moment for the stack to take the last segment and the application
     // to see the end.

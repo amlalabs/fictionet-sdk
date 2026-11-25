@@ -738,6 +738,9 @@ impl Monitor {
             side.wl = Some((t.seq, t.ack, edge));
             side.latest_edge = Some(edge);
             side.heard_una = Some(t.ack);
+            if side.heard_right_edge.is_none_or(|e| seq_lt(e, edge)) {
+                side.heard_right_edge = Some(edge);
+            }
         }
         if t.has(flag::ACK) && !t.has(flag::SYN) && !unsent {
             let both = side.syn.as_ref().is_some_and(|o| o.wscale.is_some())
