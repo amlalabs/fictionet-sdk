@@ -146,12 +146,13 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2))
+    (n' : U64) (hn' : n'.val ≤ s'.clock.val)
     -- `settle_listen`'s close branch: another row listens on an overlapping bound of the
     -- port, and the LISTEN row `listen_again` made is closed in place.
     (hconflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ row.ends.local_port row.bound)
     (hclose : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (listenRow row rs) = ok row2) :
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (listenRow { row with now := n' } rs) = ok row2) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -163,10 +164,10 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       (Or.inl hop) hcs_nm hm hact hxt hfits hretRoute hrecv
   have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
   have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
-  have hrow2 : row2 = closedRow row rs := by
+  have hrow2 : row2 = closedRow { row with now := n' } rs := by
     have h2 := TcpLayerTopCloseSpec.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (listenRow row rs)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (listenRow { row with now := n' } rs)
     rw [hclose] at h2
     exact TcpLayerArrive.ok_inj h2
   subst hrow2
@@ -174,7 +175,7 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   dsimp only at hf
   obtain ⟨_, _, _, _, haw, _, _⟩ := hf
   have hwf := hRows.slot_wf at_ row hslot
-  have H : CloseStep mem laws config key s s' cs l now at_ row (closedRow row rs) init inc x m :=
+  have H : CloseStep mem laws config key s s' cs l now at_ row (closedRow { row with now := n' } rs) init inc x m :=
     { slot := hslot, syn_recv := hst, passive := hop, not_tw := htw, cs_nm := hcs_nm, match0 := hm,
       act := hact, xt := hxt, fits := hfits, dispatch := hdispatch,
       blocked := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict hR hRows hconflict haw,
@@ -196,8 +197,8 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       rx_storage := rfl, tx_storage := rfl, early_rows := rfl, early_len := rfl, sacked_rows := rfl,
       sack := hwf.2.2.2.2.2.2.1,
       deferred_zero := (cold_mask_clear_deferred_bits _).1,
-      cold := closedRow_cold row rs (hRows.cold_mask_sound at_ row hslot),
-      now_eq := rfl }
+      cold := closedRow_cold _ rs (by exact hRows.cold_mask_sound at_ row hslot),
+      now_le := hn' }
   exact TcpLayerTopHandshakeSynRecvCloseStep.close_step_rel H hrel hR hRows hNB hDue hb
 
 #print axioms arrive_toListen_close_step_rel
