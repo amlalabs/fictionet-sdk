@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickHost
 import TcpLayerTopTimersTickFrameLog
 import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopTimersTickRelOut
+import TcpLayerTopTimersTickRtoRmiLog
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRel`): an ECN timer-hold release keeps `TcpTopRel`
 
@@ -70,6 +71,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     let after := raiseFlags row1 { s with rows := back (some row1) }
     (∃ es, (tcpHostForm config.receive_bytes key).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
       TcpTopRel mem laws config key after (l ++ es) h ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -139,6 +141,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ rowI ∧
       ∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) rowI inc ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc ∧
         rowI.send.iss.val ≤ rowI.send.una.val ∧ rowI.send.una = rowI.send.max ∧
         rowI.send.max_window.val ≤ 1073725440 := by
     intro cs hold
@@ -155,7 +158,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         (Nat.le_refl _) (fun _ => Nat.le_trans a21 (Nat.le_trans hle hle0)) hk
     have huv : row.send.una.val = row.send.max.val := by
       have := hbr.2.2.2.2.1; omega
-    refine ⟨hB, pre, inc, hcs, hmI, by rw [f10]; exact a2, ?_, by rw [f10]; exact a8⟩
+    refine ⟨hB, pre, inc, hcs, hmI, hm, by rw [f10]; exact a2, ?_, by rw [f10]; exact a8⟩
     rw [f10]; exact UScalar.eq_of_val_eq huv
   by_cases htw : row.state = .TimeWait
   · -- TIME-WAIT: nothing is logged (Frame A)
@@ -182,7 +185,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         rw [hrow1]
         exact rmi_tick_tail_of (hrmi_tw inc hmI) (tick_ack_cases hack_s)
       · intro hold
-        obtain ⟨hB, pre, inc, hcs, hmI, hissI, hunaI, _⟩ := hrow_of cs hold
+        obtain ⟨hB, pre, inc, hcs, hmI, _, hissI, hunaI, _⟩ := hrow_of cs hold
         obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := []) (cs' := cs)
           (inc' := inc) bR bM eR eM hB hftI
@@ -198,7 +201,9 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         have hT1 : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row1 := by
           rw [hrow1]; exact hT
         exact slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao
-    refine ⟨[], (fun e he => by cases he), (fun e he => by cases he), ?_, ?_⟩
+    refine ⟨[], (fun e he => by cases he), (fun e he => by cases he), ?_, ?_, ?_⟩
+    · intro recoverable
+      simpa only [List.append_nil] using recoverable
     · simpa only [List.append_nil] using kept.1
     · rw [List.append_nil]
       exact ⟨cs, hR, kept.2.1, kept.2.2.1, kept.2.2.2, fun _ _ => rfl⟩
@@ -213,11 +218,26 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       subst he
       rw [hnow]
       rfl
-    refine ⟨[e0], TcpLayerTopTimersTickShared.at_of_time_list _ (by rw [← hnow]; exact he0_time),
-      (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩), ?_⟩
+    have atClock : (tcpHostForm config.receive_bytes key).At s.clock.val [e0] :=
+      TcpLayerTopTimersTickShared.at_of_time_list _ he0_time
+    have own : ∀ e ∈ [e0], (tcpHostForm config.receive_bytes key).Own e := by
+      intro e found
+      obtain rfl := List.mem_singleton.1 found
+      exact ⟨rfl, rfl⟩
+    refine ⟨[e0], by simpa only [hnow] using atClock, own, ?_⟩
     have hntwI : rowI.state ≠ .TimeWait := by rw [f1]; exact htw
-    refine (fun framed => ⟨framed.1, by simpa only [and_true] using framed.2⟩)
-      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := fun _ => True)
+    let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
+    let timing (records : Nat → List (Inc Msg)) : Prop :=
+      TcpTopRel mem laws config key installed (l ++ [e0]) h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ [e0])) records →
+      RowsInv mem laws config key installed records (l ++ [e0]) →
+      OnTime (tcpHostForm config.receive_bytes key) l [e0] now.val now.val
+    refine (fun framed => by
+        obtain ⟨chosen, postReads, postRows, postNotBefore, postDue, otherRecords, timed⟩ := framed.2
+        exact ⟨timed framed.1 postReads postRows, framed.1,
+          chosen, postReads, postRows, postNotBefore, postDue, otherRecords⟩)
+      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := timing)
       hRel hslot hup
       raiseFlags_ro raiseFlags_ao g2 g3 g4 g5 (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
@@ -254,7 +274,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       exact hp2 at_ row hslot
     · -- the new reading of the record
       intro hold
-      obtain ⟨hB, pre, inc, hcs, hmI, hissI, hunaI, hmwI⟩ := hrow_of cs hold
+      obtain ⟨hB, pre, inc, hcs, hmI, hm, hissI, hunaI, hmwI⟩ := hrow_of cs hold
       have hci := hRel.clock_inv
       have hnm : nm ∈ names (toHostLog l) := hmI.in_names
       have hrec := hR.1 nm hnm
@@ -316,7 +336,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
         (tick_ack_cases hack_s) hpers hwt
       refine ⟨csSnoc cs nm pre inc (.entry (.timerExpired now.val)), inc', hR',
-        fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_, trivial⟩
+        fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · intro c hc
         unfold csSnoc at hc; rw [ite_eq_left rfl] at hc
         rw [hcs, List.dropLast_concat]
@@ -341,6 +361,30 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         rw [hrow1]
         exact rmi_tick_tail_of (row := { r2 with timers := { r2.timers with wake := w } })
           (hrm2 r2.cold_mask (by rw [hr2eq]) w) (tick_ack_cases hack_s)
+      · intro post postReads postRows
+        let postCs := csSnoc cs nm pre inc (.entry (.timerExpired now.val))
+        have changed :
+            TcpLayerTopFrameHost.SlotStep mem laws s installed cs postCs l [e0]
+              s.clock.val at_ row row1 pre inc inc' := by
+          refine
+            { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
+              generation_eq := g2, cs_nm := hcs, cs'_nm := ?_, cs'_other := ?_,
+              start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl, match0 := hm,
+              quiet := ?_, clk_le := by rw [hup.clock], reports_owed := raiseFlags_ro }
+          · change postCs nm = pre ++ [inc']
+            unfold postCs csSnoc
+            rw [ite_eq_left rfl, hinc']
+          · intro n other
+            unfold postCs csSnoc
+            exact ite_eq_right other
+          · intro tagged found
+            change tagged ∈ [HostEv.conn nm x0] at found
+            obtain rfl := List.mem_singleton.1 found
+            exact ⟨x0, rfl, rfl, by rw [hnow]; rfl⟩
+        have timed := TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step
+          (reduced := false) hRel hR hRows post postReads postRows changed hup.clock
+          (ne_closed_of_ft hft) g1 hpr atClock own
+        simpa only [hnow] using timed.2.2
 
 /-- The ECN release case of the arrival tick, with the exact slot write-back. -/
 theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -361,14 +405,15 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧ TickFrame mem s s' at_ ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
         RowsInv mem laws config key s' cs' (l ++ es) ∧
         NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  obtain ⟨⟨es, atNow, own, kept, records⟩, _, _, state⟩ :=
+  obtain ⟨⟨es, atNow, own, timed, kept, records⟩, _, _, state⟩ :=
     tick_row_ecn_release_rel rel hR hRows oldNotBefore oldDue clock slot read release run
   have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -380,7 +425,7 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
   rw [tick_row_for_take_spec mem s at_ now row row1 back read step, direct] at tick
   simp only [Bool.false_eq_true, ↓reduceIte] at tick
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
-  exact ⟨result, es, kept, atNow, own,
+  exact ⟨result, es, kept, atNow, own, timed,
     tickFrame_of_slotUpdate (slotUpdate_raise (laws := laws) read) rfl rfl, records⟩
 
 /-- The ECN release case at the original row-out interface. -/

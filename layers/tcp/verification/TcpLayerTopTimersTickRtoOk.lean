@@ -2409,7 +2409,7 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               r s.clock).trans run
-            obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
+            obtain ⟨out, es, kept, atNow, own, _, _, records⟩ :=
               TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
                 rel reads rows notBefore dueBefore rfl present mutable
                 ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩ bumped tick
