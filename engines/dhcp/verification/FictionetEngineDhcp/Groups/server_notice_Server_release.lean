@@ -6,6 +6,7 @@ public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
+public import FictionetEngineDhcp.Groups.server_table_drop_key_offers_loop
 public import FictionetEngineDhcp.Groups.server_notice_Server_named
 public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
 @[expose] public section
@@ -44,19 +45,22 @@ def server.notice.Server.release
     match o with
     | none => ok (server.Outcome.Silent, self)
     | some j =>
-      let b1 ← server.receive.Server.row MemoryInst self j
-      if b1.address != request.header.ciaddr
+      let lease ← server.receive.Server.row MemoryInst self j
+      if lease.address != request.header.ciaddr
       then ok (server.Outcome.Silent, self)
       else
         let (s, as_mut_back) ←
           MemoryInst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut
             self.arenas.bindings
-        let (b2, index_mut_back) ← Slice.index_mut_usize s j
+        let (b1, index_mut_back) ← Slice.index_mut_usize s j
         let s1 :=
-          index_mut_back { b2 with state := server.LeaseState.Released }
+          index_mut_back { b1 with state := server.LeaseState.Released }
         let t := as_mut_back s1
-        ok (server.Outcome.Released request.header.ciaddr,
-          { self with arenas := { self.arenas with bindings := t } })
+        let self1 ←
+          server.acknowledge.Server.forget_offer MemoryInst
+            { self with arenas := { self.arenas with bindings := t } }
+            lease.key
+        ok (server.Outcome.Released request.header.ciaddr, self1)
   else ok (server.Outcome.Silent, self)
 
 end fictionet_engine_dhcp

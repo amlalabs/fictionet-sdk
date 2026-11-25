@@ -3,7 +3,9 @@
 //! sends both whole reply frames and then closes its end. Every octet the
 //! client's TCP socket received before the server's FIN is read and every
 //! whole frame in it settles its lookup, however the octets lie in the
-//! receive ring and however many reads the framing buffer needs.
+//! receive ring and however many reads the framing buffer needs. Each
+//! query frame goes out whole and once, however little room the client's
+//! send buffer has.
 #![allow(
     missing_docs,
     clippy::pedantic,
@@ -17,7 +19,9 @@ use std::rc::Rc;
 
 use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
-use fictionet_net::socket::dns::{DnsQuery, GetQueryResultError, QueryHandle, Socket as DnsSocket};
+use fictionet_net::socket::dns::{
+    DnsQuery, GetQueryResultError, QueryHandle, Socket as DnsSocket, TCP_SENDS_MIN,
+};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{DnsQueryType, HardwareAddress, IpAddress, IpCidr};
@@ -99,6 +103,12 @@ struct Net {
 
 impl Net {
     fn new(ring: usize, frames: usize) -> Self {
+        Self::with_send(ring, frames, 1024)
+    }
+
+    /// As `new`, with a send buffer of `send` octets on the client's TCP
+    /// socket.
+    fn with_send(ring: usize, frames: usize, send: usize) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut dc = Pipe {
@@ -126,7 +136,7 @@ impl Net {
         let mut sc = SocketSet::new(vec![]);
         let mut link = tcp::Socket::new(
             tcp::SocketBuffer::new(vec![0; ring]),
-            tcp::SocketBuffer::new(vec![0; 1024]),
+            tcp::SocketBuffer::new(vec![0; send]),
         );
         link.set_ack_delay(None);
         let link = sc.add(link);
@@ -134,7 +144,8 @@ impl Net {
             &[SERVER],
             (0..4).map(|_| None::<DnsQuery>).collect::<Vec<_>>(),
         );
-        dns.set_tcp(link, vec![0; frames]);
+        dns.set_tcp(link, vec![0; frames], vec![0; TCP_SENDS_MIN])
+            .unwrap();
         let dns = sc.add(dns);
         Net {
             client,
@@ -320,4 +331,182 @@ fn a_reply_longer_than_the_framing_buffer_closes_the_connection() {
         tcp::State::Established
     );
     assert!(net.result(q).is_err());
+}
+
+impl Net {
+    /// Starts lookups of `names` together and answers each UDP query
+    /// truncated, all in one poll of the server, so the client turns to
+    /// TCP for all of them in one poll.
+    fn start_together_over_tcp(&mut self, names: &[&str]) -> Vec<QueryHandle> {
+        let handles: Vec<QueryHandle> = names
+            .iter()
+            .map(|name| {
+                self.sc
+                    .get_mut::<DnsSocket>(self.dns)
+                    .start_query(self.client.context(), name, DnsQueryType::A)
+                    .unwrap()
+            })
+            .collect();
+        self.settle();
+        let mut buf = vec![0; 4096];
+        for _ in names {
+            let (n, meta) = self
+                .sh
+                .get_mut::<udp::Socket>(self.udp53)
+                .recv_slice(&mut buf)
+                .expect("a UDP query");
+            let truncated = reply(&buf[..n], 0, true);
+            self.sh
+                .get_mut::<udp::Socket>(self.udp53)
+                .send_slice(&truncated, meta.endpoint)
+                .unwrap();
+        }
+        handles
+    }
+
+    /// Settles `rounds` times and answers the whole frames the server's
+    /// TCP socket received, in order, the octets of an unfinished frame
+    /// kept in `stream`.
+    fn frames_received(&mut self, stream: &mut Vec<u8>, rounds: usize) -> Vec<Vec<u8>> {
+        let mut frames = Vec::new();
+        let mut buf = vec![0; 4096];
+        for _ in 0..rounds {
+            self.settle();
+            let n = self
+                .sh
+                .get_mut::<tcp::Socket>(self.tcp53)
+                .recv_slice(&mut buf)
+                .unwrap();
+            stream.extend_from_slice(&buf[..n]);
+            while stream.len() >= 2 && stream.len() >= 2 + be16(stream, 0) {
+                let size = be16(stream, 0);
+                frames.push(stream[2..2 + size].to_vec());
+                stream.drain(..2 + size);
+            }
+        }
+        frames
+    }
+}
+
+/// The name asked in the DNS message `m`, in presentation form.
+fn name_of(m: &[u8]) -> String {
+    let mut at = 12;
+    let mut labels = Vec::new();
+    while m[at] != 0 {
+        let len = usize::from(m[at]);
+        labels.push(String::from_utf8(m[at + 1..at + 1 + len].to_vec()).unwrap());
+        at += 1 + len;
+    }
+    labels.join(".")
+}
+
+/// A question longer than the whole send buffer of the client's TCP socket
+/// still goes out: an ordinary byte stream carries it in successive writes
+/// as the server acknowledges each part (RFC 9293 section 3.10.2: SEND
+/// takes what the buffer has room for). Its frame is 230 octets; the send
+/// buffer holds 64.
+#[test]
+fn a_question_longer_than_the_send_buffer_goes_out_in_parts() {
+    let mut net = Net::with_send(4096, 4096, 64);
+    let long = format!(
+        "{}.{}.{}.example",
+        "a".repeat(63),
+        "b".repeat(63),
+        "c".repeat(63)
+    );
+    let (q, query) = net.start_over_tcp(&long);
+    assert_eq!(query.len() + 2, 230);
+    assert_eq!(name_of(&query), long);
+    net.send_and_close(&framed(&reply(&query, 1, false)));
+    for _ in 0..10 {
+        net.settle();
+    }
+    assert_eq!(net.result(q), Ok(addresses(1, 1)));
+}
+
+/// Two lookups turn to TCP in the same poll on a connection whose send
+/// buffer holds one 40-octet query frame and part of a second. The second
+/// frame waits for room, goes out whole after the first is acknowledged,
+/// and is sent once: the server sees each question exactly once, long
+/// before any retransmission is due, and both lookups settle.
+#[test]
+fn queries_that_meet_a_full_send_buffer_wait_for_room_and_go_once() {
+    let mut net = Net::with_send(4096, 4096, 64);
+    let (qa, query_a) = net.start_over_tcp("a.example");
+    assert_eq!(query_a.len() + 2, 40);
+    let handles = net.start_together_over_tcp(&["b.example", "c.example"]);
+    let mut stream = Vec::new();
+    let frames = net.frames_received(&mut stream, 20);
+    let names: Vec<String> = frames.iter().map(|f| name_of(f)).collect();
+    assert_eq!(names, vec!["b.example", "c.example"]);
+    assert!(stream.is_empty());
+    let mut octets = framed(&reply(&query_a, 1, false));
+    for (i, f) in frames.iter().enumerate() {
+        octets.extend_from_slice(&framed(&reply(f, 2 + i as u8, false)));
+    }
+    net.send_and_close(&octets);
+    for _ in 0..10 {
+        net.settle();
+    }
+    assert_eq!(net.result(qa), Ok(addresses(1, 1)));
+    assert_eq!(net.result(handles[0]), Ok(addresses(2, 2)));
+    assert_eq!(net.result(handles[1]), Ok(addresses(3, 3)));
+}
+
+/// A query cancelled while its frame waits, not yet written, for room in
+/// the send buffer is taken back: the server never sees it. The send
+/// buffer holds exactly one 40-octet frame.
+#[test]
+fn a_cancelled_query_waiting_for_room_is_never_sent() {
+    let mut net = Net::with_send(4096, 4096, 40);
+    let (qa, query_a) = net.start_over_tcp("a.example");
+    let handles = net.start_together_over_tcp(&["b.example", "c.example"]);
+    // The server sends both truncated replies; the client takes them and
+    // writes the first frame, which fills its send buffer, and keeps the
+    // second. Nothing is acknowledged yet: the server does not poll again.
+    net.now += 1;
+    let now = Instant::from_millis(net.now);
+    net.host.poll(now, &mut net.dh, &mut net.sh);
+    for _ in 0..2 {
+        net.now += 1;
+        let now = Instant::from_millis(net.now);
+        net.client.poll(now, &mut net.dc, &mut net.sc);
+    }
+    net.sc
+        .get_mut::<DnsSocket>(net.dns)
+        .cancel_query(handles[1]);
+    let mut stream = Vec::new();
+    let frames = net.frames_received(&mut stream, 20);
+    let names: Vec<String> = frames.iter().map(|f| name_of(f)).collect();
+    assert_eq!(names, vec!["b.example"]);
+    assert!(stream.is_empty());
+    let mut octets = framed(&reply(&query_a, 1, false));
+    octets.extend_from_slice(&framed(&reply(&frames[0], 2, false)));
+    net.send_and_close(&octets);
+    for _ in 0..10 {
+        net.settle();
+    }
+    assert_eq!(net.result(qa), Ok(addresses(1, 1)));
+    assert_eq!(net.result(handles[0]), Ok(addresses(2, 2)));
+}
+
+/// The queue for query frames waiting for room must hold every frame the
+/// resolver can have waiting on one connection: a shorter one is refused,
+/// and the socket has no TCP connection.
+#[test]
+fn a_queue_shorter_than_the_minimum_is_refused() {
+    let mut sc = SocketSet::new(vec![]);
+    let link = sc.add(tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 64]),
+        tcp::SocketBuffer::new(vec![0; 64]),
+    ));
+    let mut dns = DnsSocket::new(&[SERVER], vec![None::<DnsQuery>]);
+    assert!(
+        dns.set_tcp(link, vec![0; 64], vec![0; TCP_SENDS_MIN - 1])
+            .is_err()
+    );
+    assert!(
+        dns.set_tcp(link, vec![0; 64], vec![0; TCP_SENDS_MIN])
+            .is_ok()
+    );
 }
