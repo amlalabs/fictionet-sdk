@@ -17,6 +17,7 @@ import TcpLayerTopTimersTickCloseIdle
 import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopTimersTickCloseR2
 import TcpLayerTopTimersTickReturnOut
+import TcpLayerTopTimersReset
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -2670,6 +2671,64 @@ theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
   · exact tick_loop_records rel reads rows notBefore due counted
       (fun j row _ present branch => ranges j row present branch)
 
+/-- The actual public tick advances the clock and produces the event suffix
+of its entire row loop under the original record histories. -/
+theorem tick_records {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64)
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (ranges : ∀ i row, SlotSome mem s i row →
+      TickRtoBackoff row (TcpLayerTopTimersChosen.effNow s now) →
+        ∀ init inc, cs (slotRecordId i row) = init ++ [inc] → TimerResentRange row inc) :
+    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    ∃ after events cs',
+      Tcp.tick mem s now = ok after ∧ after.clock.val = t ∧
+      TcpTopRel mem laws config key after (l ++ clockEvents ++ events) h ∧
+      (tcpHostForm config.receive_bytes key).At t (clockEvents ++ events) ∧
+      (∀ e ∈ clockEvents ++ events, (tcpHostForm config.receive_bytes key).Own e) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ clockEvents ++ events)) cs' ∧
+      RowsInv mem laws config key after cs' (l ++ clockEvents ++ events) ∧
+      NotBeforeInv mem laws after cs' (l ++ clockEvents ++ events) ∧
+      DueInv mem laws after cs' (l ++ clockEvents ++ events) := by
+  dsimp only
+  obtain ⟨step, sameRows, clock, effective, kept, nextReads, nextRows,
+    nextNotBefore, nextDue, clockAt, _⟩ :=
+      TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows notBefore due
+  obtain ⟨count, counted, _⟩ := rows.count_ok
+  have countClocked : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+      (TcpLayerTopTimersChosen.stepped s now).rows = ok count := by
+    rw [sameRows]
+    exact counted
+  obtain ⟨eq, after, events, cs', run, afterClock, _, related, eventsAt, own, finalReads,
+    finalRows, finalNotBefore, finalDue⟩ :=
+      tick_records_at_clocked step clock kept nextReads nextRows nextNotBefore nextDue countClocked
+        (by
+          intro i row slot backoff
+          rw [clock] at backoff
+          unfold SlotSome at slot
+          rw [sameRows] at slot
+          exact ranges i row slot backoff)
+  have clockValue := congrArg (fun c : U64 => c.val) clock
+  rw [clockValue, effective] at eventsAt
+  refine ⟨after, events, cs', eq.trans run, ?_, related, ?_, ?_,
+    finalReads, finalRows, finalNotBefore, finalDue⟩
+  · rw [afterClock, clockValue, effective]
+  · intro e found
+    exact (List.mem_append.1 found).elim (clockAt e) (eventsAt e)
+  · intro e found
+    rcases List.mem_append.1 found with clockEvent | event
+    · split at clockEvent
+      · obtain rfl := List.mem_singleton.1 clockEvent
+        exact ⟨rfl, rfl⟩
+      · cases clockEvent
+    · exact own e event
+
+#print axioms tick_records
 #print axioms tick_records_at_clocked
 #print axioms tick_loop_records
 
