@@ -9,8 +9,6 @@ import DnsEngineTakeReplyRetry
 import DnsEngineTakeReplyFault
 import DnsEngineTakeReplyRtt
 import DnsEngineTakeReplyServer
-import DnsEngineTakeReplyStep
-import DnsEngineTakeReplyPrune
 
 /-! # The client's reply step, `reply::Dns::take_reply`, against `rfc/dns`
 
@@ -48,7 +46,9 @@ local macro "epOf(" e:term ")" : term =>
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
     (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
--- The lookup's server count (`lookup::server_count`).
+-- The lookup's server count (`lookup::server_count`); `S` is the server
+-- table's size where the macro is used.
+set_option hygiene false in
 local macro "cntOf(" q:term ")" : term =>
   `((if ($q).request.server_count < S then ($q).request.server_count else S).val)
 
@@ -67,8 +67,8 @@ local macro "refusedOf(" q:term "," r:term ")" : term =>
 
 theorem live_all_removed {S : Std.Usize} (sv : Array Endpoint S) (cnt m : Nat)
     (h : ∀ j, j < cnt → j < 64 ∧ m / 2 ^ j % 2 = 1) :
-    DnsEngineTakeReplyPrune.live sv cnt m = [] := by
-  unfold DnsEngineTakeReplyPrune.live
+    DnsEngineTakeReplyFault.live sv cnt m = [] := by
+  unfold DnsEngineTakeReplyFault.live
   rw [List.filterMap_eq_nil_iff]
   intro j hj
   rw [List.mem_range] at hj
@@ -103,14 +103,14 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
     (hat : at_.val < self.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
     (hrow : self.lookups.rows.val[slot.val]? = some p)
-    (hpeer : match route with
+    (hpeer : match (motive := Route → Prop) route with
       | .Udp _ rem => rem = peer
-      | .Tcp key => (∃ i (hi : i < C.val), i < self.connection_count.val ∧
+      | .Tcp key => (∃ i, ∃ (hi : i < C.val), i < self.connection_count.val ∧
             (self.connections.val[i]'(by rw [self.connections.property]; exact hi)).key = key) ∧
           ∀ i (hi : i < C.val), i < self.connection_count.val →
             (self.connections.val[i]'(by rw [self.connections.property]; exact hi)).key = key →
             (self.connections.val[i]'(by rw [self.connections.property]; exact hi)).remote = peer)
-    (hknown : ∃ j (hj : j < S.val), j < cntOf(p) ∧
+    (hknown : ∃ j, ∃ (hj : j < S.val), j < cntOf(p) ∧
       epOf(p.request.servers.val[j]'(by rw [p.request.servers.property]; exact hj)) = epOf(peer))
     (hdist : ∀ i j (hi : i < S.val) (hj : j < S.val), i < cntOf(p) → j < cntOf(p) →
       epOf(p.request.servers.val[i]'(by rw [p.request.servers.property]; exact hi)) =
@@ -182,7 +182,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
   -- the header's decision, and the dispatch
   obtain ⟨act, hcls, hA1, hA2, hA3, hA4, hA5⟩ := DnsEngineTakeReplyHeader.classify_header_spec
     octInst p route msg bytes r hoct hlen hdec hfit hadds hrows
-  have hunf := DnsEngineTakeReplyStep.take_reply_unfold octInst self at_ slot k' route msg p act
+  have hunf := DnsEngineTakeReplyServer.take_reply_unfold octInst self at_ slot k' route msg p act
     hat hslot hrow hrs hcls
   by_cases htc : r.header.tc = true
   · -- RFC 2181 9: a truncated reply
@@ -196,21 +196,20 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
         self at_ slot .Truncated p xs hslot hrow hat hcnt hac hout hcred
       refine ⟨.Ended, s, by rw [hunf]; simp only [hfin, bind_ok, bind_tc_ok], fun _ => ?_,
         fun h => absurd h hnF, fun h => absurd h hnF, fun h => absurd h hnF, trivial⟩
-      refine ⟨⟨hlim, fun n hn => by cases hn, fun _ => ⟨rfl, fun hlt => ?_⟩⟩, hcnt'⟩
+      refine ⟨⟨hlim, ⟨fun n hn => by simp at hn, fun _ => ⟨rfl, fun hlt => ?_⟩⟩⟩, hcnt'⟩
       have := htcp key rfl
       unfold Dns.tcpMessageLimit at this
       omega
     | Udp loc rem =>
       have hactT : act = .Tcp := hact
       subst hactT
-      have hagain := DnsEngineTakeReplyStep.again_over_tcp_spec self at_ slot k' p xs hrow hac hout
-        hcred2 hkc
+      have hagain := DnsEngineTakeReplyServer.again_over_tcp_spec self at_ slot k' p hrow hkc
       obtain ⟨q, ys, rem', cred, hrt, -, -, -⟩ := DnsEngineTakeReplyRetry.retry_tcp_spec self slot k'
         p xs hrow hac hout hcred2
-      refine ⟨.Again, _, by rw [hunf]; simp only [hagain, hrt, bind_ok, bind_tc_ok], fun _ => ?_,
+      refine ⟨.Again, _, by rw [hunf]; simp only [hagain, hrt, bind_ok, bind_tc_ok]; rfl, fun _ => ?_,
         fun h => absurd h hnF, fun h => absurd h hnF, fun h => absurd h hnF, trivial⟩
-      refine ⟨⟨hlim, fun n hn => by cases hn; exact le_refl _, fun _ => ⟨rfl, fun hlt => ⟨_, rfl,
-        by unfold Dns.tcpMessageLimit; omega⟩⟩⟩, ?_⟩
+      refine ⟨⟨hlim, ⟨fun n hn => by injection hn with h; omega, fun _ => ⟨rfl, fun hlt => ⟨_, rfl,
+        by unfold Dns.tcpMessageLimit; omega⟩⟩⟩⟩, ?_⟩
       exact ⟨_, DnsEngineTakeReplyRetry.set_get _ slot p _ hrow, rfl, rfl, rfl⟩
   · have htcF : r.header.tc = false := by
       cases h : r.header.tc
@@ -225,7 +224,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
           · exact absurd h h16
           · exact hA3 htcF h16 h.1 h.2.1 h.2.2
       subst hact
-      have hcl := DnsEngineTakeReplyStep.again_classic_spec self at_ slot p hrow
+      have hcl := DnsEngineTakeReplyServer.again_classic_spec self at_ slot p hrow
       have hnotfault : ¬ (r.rcode ≠ 16 ∧ ¬ refusedOf(p, r)) := fun ⟨h1, h2⟩ => by
         rcases hedns with h | h
         · exact h1 h
@@ -233,11 +232,10 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
       by_cases hopt : p.edns = true ∧ p.request.edns = .Optional
       · obtain ⟨q, ys, rem', cred, hrc', -, -, -⟩ := DnsEngineTakeReplyRetry.retry_classic_spec self
           slot p xs hrow hac hout hcred2
-        refine ⟨.Again, _, ?_, fun h => absurd htcF (by rw [h]; decide), fun _ _ => ⟨?_, ?_⟩,
+        refine ⟨.Again, _, by rw [hunf]; simp only [hcl.1 hopt.1 hopt.2, hrc', bind_ok, bind_tc_ok]; rfl,
+          fun h => absurd htcF (by rw [h]; decide), fun _ _ => ⟨?_, ?_⟩,
           fun _ h1 h2 => absurd ⟨h1, h2⟩ hnotfault, fun _ h1 h2 => absurd ⟨h1, h2⟩ hnotfault,
           trivial⟩
-        · rw [hunf]
-          simp only [hcl, ite_cond_eq_true _ _ (eq_true hopt), hrc', bind_ok, bind_tc_ok]
         · intro h
           rw [hopt.2] at h
           cases h
@@ -248,7 +246,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
           fun _ _ => ⟨fun _ => rfl, hcnt'⟩, fun _ h1 h2 => absurd ⟨h1, h2⟩ hnotfault,
           fun _ h1 h2 => absurd ⟨h1, h2⟩ hnotfault, trivial⟩
         rw [hunf]
-        simp only [hcl, ite_cond_eq_false _ _ (eq_false hopt), hfin, bind_ok, bind_tc_ok]
+        simp only [hcl.2 hopt, hfin, bind_ok, bind_tc_ok]
     · have h16 : r.rcode ≠ 16 := fun h => hedns (Or.inl h)
       have hnref : ¬ refusedOf(p, r) := fun h => hedns (Or.inr h)
       by_cases hans : r.rcode = 0 ∨ r.rcode = 3
@@ -271,21 +269,20 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
         have hact : act = .ServerFault := hA4 htcF h16 hnref hn0 hn3
         subst hact
         obtain ⟨v, hid, -⟩ := DnsEngineReplyLookup.id_spec octInst msg bytes r hoct hlen hdec
-        obtain ⟨hlive, hnone⟩ := DnsEngineTakeReplyStep.server_fault_spec self at_ slot k' route v
+        obtain ⟨hlive, hnone⟩ := DnsEngineTakeReplyServer.server_fault_spec self at_ slot k' route v
           p xs hslot hrow hat hcnt hac hk64 hrc hout hcred
         by_cases hex : ∃ j, j < cntOf(p) ∧ j ≠ k'.val ∧ ¬ (j < 64 ∧ p.removed.val / 2 ^ j % 2 = 1)
         · obtain ⟨mask, round, rc, rem', cred, arr, cnt, hsf, hmask⟩ := hlive hex
-          refine ⟨.Again, _, ?_, fun h => absurd htcF (by rw [h]; decide),
+          refine ⟨.Again, _, by rw [hunf]; simp only [hid, hsf, bind_ok, bind_tc_ok, ↓reduceIte]; rfl,
+            fun h => absurd htcF (by rw [h]; decide),
             fun _ h => absurd h hedns, fun _ _ _ _ _ => ?_,
             fun _ _ _ h => absurd h hans, trivial⟩
-          · rw [hunf]
-            simp only [hid, hsf, bind_ok, bind_tc_ok, ↓reduceIte]
           · refine ⟨_, DnsEngineTakeReplyRetry.set_get _ slot p _ hrow, rfl, ?_, rfl⟩
             intro _
-            have hlr := DnsEngineTakeReplyPrune.live_remove p.request.servers (cntOf(p))
+            have hlr := DnsEngineTakeReplyFault.live_remove p.request.servers (cntOf(p))
               p.removed.val k'.val hk64 hkS hdist hkc
-            show DnsEngineTakeReplyPrune.live p.request.servers (cntOf(p)) mask.val =
-              (DnsEngineTakeReplyPrune.live p.request.servers (cntOf(p)) p.removed.val).filter
+            show DnsEngineTakeReplyFault.live p.request.servers (cntOf(p)) mask.val =
+              (DnsEngineTakeReplyFault.live p.request.servers (cntOf(p)) p.removed.val).filter
                 (· ≠ epOf(peer))
             rw [hmask, hlr, hkpeer]
         · obtain ⟨s, hsf, hcnt'⟩ := hnone hex
@@ -296,17 +293,17 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
             fun _ _ _ h => absurd h hans, trivial⟩
           · rw [hunf]
             simp only [hid, hsf, bind_ok, bind_tc_ok, hne, ↓reduceIte]
-          · have hlr := DnsEngineTakeReplyPrune.live_remove p.request.servers (cntOf(p))
+          · have hlr := DnsEngineTakeReplyFault.live_remove p.request.servers (cntOf(p))
               p.removed.val k'.val hk64 hkS hdist hkc
             have hall := live_all_removed p.request.servers (cntOf(p))
               (p.removed.val ||| 2 ^ k'.val) (fun j hj => by
-                rw [DnsEngineTakeReplyPrune.bit_or p.removed.val k'.val j hk64]
+                rw [DnsEngineTakeReplyFault.bit_or p.removed.val k'.val j hk64]
                 by_cases hjk : j = k'.val
                 · exact Or.inr hjk
                 · left
                   by_contra hnr
                   exact hex ⟨j, hj, hjk, hnr⟩)
-            show (DnsEngineTakeReplyPrune.live p.request.servers (cntOf(p)) p.removed.val).filter
+            show (DnsEngineTakeReplyFault.live p.request.servers (cntOf(p)) p.removed.val).filter
                 (· ≠ epOf(peer)) = []
             rw [← hkpeer, ← hlr, hall]
 
