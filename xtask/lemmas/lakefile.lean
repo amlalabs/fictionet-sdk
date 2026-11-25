@@ -85,7 +85,9 @@ def readGroup (exe : Job FilePath) (outs : Array (Module × FilePath)) (inTree :
       proc {
         cmd := exeFile.toString
         args := #[list.toString]
-        env := ← getAugmentedEnv
+        -- The list gives the extractor its source paths. The workspace source
+        -- search path can exceed the operating system's environment limit.
+        env := (← getAugmentedEnv).filter (fun (name, _) => name != "LEAN_SRC_PATH")
       } (quiet := true)
       logInfo s!"read {count} of {outs.size} modules"
 
