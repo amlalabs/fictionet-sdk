@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Address
 public import FictionetEngineDns.Groups.EdnsMode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -64,6 +65,7 @@ structure Lookup (S : Std.Usize) where
   question : Question
   servers : Array Endpoint S
   server_count : Std.Usize
+  sources : Array Address S
   deadline : Std.U64
   tcp_first : Bool
   edns : EdnsMode

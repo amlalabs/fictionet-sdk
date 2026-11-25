@@ -138,6 +138,47 @@ def legacyMtu (current total headerOctets : Nat) : Nat :=
 /-! ## The host's parameters (RFC 1122, RFC 8200, RFC 4291, RFC 4443, RFC 1191, RFC 8201) -/
 
 /- RFC text (verbatim):
+RFC 1122 3.3.1.3:
+  Each route cache entry needs to include the following
+  fields:
+
+  (1)  Local IP address (for a multihomed host)
+
+  (2)  Destination IP address
+
+  (3)  Type(s)-of-Service
+
+  (4)  Next-hop gateway IP address
+
+  Field (2) MAY be the full IP address of the destination
+  host, or only the destination network number.  Field (3),
+  the TOS, SHOULD be included.
+
+RFC 1191 6.2:
+  In general, the IP layer should associate each PMTU value that it has
+  learned with a specific path.  A path is identified by a source
+  address, a destination address and an IP type-of-service.
+
+RFC 8201 5.2:
+  Rather, a node must associate a PMTU value with some local
+  representation of a path.  It is left to the implementation to select
+  the local representation of a path.
+-/
+/-- A path as RFC 1191 6.2 identifies one (source address, destination address
+and type of service), which is also the key of a route cache entry (RFC 1122
+3.3.1.3 fields (1) to (3)). Field (2) is the full destination address: RFC 1122
+3.3.1.3 allows it, and RFC 1122 3.3.1.2 has Redirects update "the cache entry
+for the destination host (only)". For IPv6, RFC 8201 5.2 leaves "the local
+representation of a path" to the implementation; `tos` is then the Traffic
+Class. -/
+structure PathKey where
+  ipv6 : Bool
+  source : List UInt8
+  destination : List UInt8
+  tos : Nat
+  deriving DecidableEq
+
+/- RFC text (verbatim):
 RFC 1122 3.2.1.3:
   For most purposes, a datagram addressed to a broadcast or
   multicast destination is processed as if it had been
@@ -179,6 +220,17 @@ RFC 1122 3.3.1.1:
   gateways.  For example, if the IP layer of a host insists on
   finding at least one gateway to initialize, the host will be
   unable to operate on a single isolated broadcast net.
+
+RFC 8201 5.2:
+  Rather, a node must associate a PMTU value with some local
+  representation of a path.  It is left to the implementation to select
+  the local representation of a path.
+
+RFC 8201 5.2:
+  Minimally, an implementation could maintain a single PMTU value to be
+  used for all packets originated from the node.  This PMTU value would
+  be the minimum PMTU learned across the set of all paths in use by the
+  node.
 -/
 /-- The host's addresses, protocols and the parameters the RFCs name. Address
 sets are `Bool` functions so that rules can branch on them. -/
@@ -244,6 +296,16 @@ structure HostConfig where
   conservative RFC 1122 and RFC 8200 limits then apply. -/
   discover4 : Bool
   discover6 : Bool
+  /-- RFC 8201 5.2: "a node must associate a PMTU value with some local
+  representation of a path. It is left to the implementation to select the
+  local representation of a path." An IPv6 path keeps its PMTU estimate under
+  `pmtuPath6` of it (`pmtuKey`): paths with the same representation share one
+  estimate, the least learned for any of them (RFC 8201 5.2: "This PMTU value
+  would be the minimum PMTU learned across the set of all paths in use by the
+  node"; "The PMTU value associated with a destination would be the minimum
+  PMTU learned across the set of all paths in use to that destination"). The
+  default represents each path by itself. -/
+  pmtuPath6 : PathKey → PathKey := id
   /-- RFC 1191 3 requires support for routers reporting zero MTU. Section 5
   leaves the convergent search strategy open; its recommended plateau search
   is the default. Validity requires every alternative to lower an estimate
@@ -378,6 +440,11 @@ structure HostConfig.Valid (cfg : HostConfig) : Prop where
   /-- RFC 8200 5: "IPv6 requires that every link in the Internet have an MTU
   of 1280 octets or greater." -/
   mtu6 : 1280 ≤ cfg.mtu6
+  /-- RFC 8201 5.2 leaves the local representation of an IPv6 path to the
+  implementation (`HostConfig.pmtuPath6`); RFC 1191 6.2 keeps each IPv4 PMTU
+  with its own path. An IPv6 path is represented by an IPv6 path, so it never
+  shares an estimate with an IPv4 one. -/
+  pmtuPath6 : ∀ k : PathKey, k.ipv6 = true → (cfg.pmtuPath6 k).ipv6 = true
   /-- RFC 1122 3.3.2: "EMTU_R MUST be greater than or equal to 576" and
   "SHOULD be greater than or equal to the MTU of the connected network". -/
   emtu4 : 576 ≤ cfg.emtu4 ∧ cfg.mtu4 ≤ cfg.emtu4

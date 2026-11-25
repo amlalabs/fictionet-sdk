@@ -351,6 +351,14 @@ theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact silent out rfl rfl rfl
     simp only [hlong, ↓reduceIte] at h
+    -- a request that names no client: silent
+    obtain ⟨idn, -, h⟩ := bind_eq_ok h
+    cases idn
+    case false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact silent out rfl rfl rfl
+    simp only [↓reduceIte] at h
     have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
       have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
       omega
@@ -368,7 +376,16 @@ theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server
       rw [dbOf_binding inst s.config s inv p key hp, hrowv]
     obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
       cases r.requested <;> simp [server.request.Address.valid]
-    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok, ho1, bind_ok] at h
+    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok] at h
+    -- no binding row for an offer to commit: silent
+    obtain ⟨sl, -, h⟩ := bind_eq_ok h
+    cases sl
+    case none =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact silent out rfl rfl rfl
+    simp only at h
+    rw [ho1, bind_ok] at h
     obtain ⟨o2, _, h⟩ := bind_eq_ok h
     cases o2 with
     | none =>

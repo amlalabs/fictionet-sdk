@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_table_span_is_key

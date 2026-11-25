@@ -268,8 +268,10 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
 
 /-- Convert a per-row `Reset.Owed` payload into its corresponding `Owed` wire
 reset record (`ack = 0`, `flags = RST`). -/
-def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8) : Owed :=
-  { ends := ends, seq := seqNo, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop }
+def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32) : Owed :=
+  { ends := ends, seq := seqNo, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop,
+    ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
 
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
@@ -308,15 +310,15 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
         OwedItemMatches item entry) ∧
     (ost.aborts.map Prod.fst).Nodup ∧
     (∀ nm entry, (nm, entry) ∈ ost.aborts →
-      ∃ i row ends seqNo tos hop,
+      ∃ i row ends seqNo tos hop ts_p ts_v ts_e,
         SlotSome mem s i row ∧ slotRecordId i row = nm ∧
-        row.reset = conn.Reset.Owed ends seqNo tos hop ∧
-        OwedItemMatches (abortResetOwed ends seqNo tos hop) entry) ∧
-    (∀ i row ends seqNo tos hop,
+        row.reset = conn.Reset.Owed ends seqNo tos hop ts_p ts_v ts_e ∧
+        OwedItemMatches (abortResetOwed ends seqNo tos hop ts_p ts_v ts_e) entry) ∧
+    (∀ i row ends seqNo tos hop ts_p ts_v ts_e,
       SlotSome mem s i row →
-      row.reset = conn.Reset.Owed ends seqNo tos hop →
+      row.reset = conn.Reset.Owed ends seqNo tos hop ts_p ts_v ts_e →
       ∃ entry, (slotRecordId i row, entry) ∈ ost.aborts ∧
-        OwedItemMatches (abortResetOwed ends seqNo tos hop) entry)
+        OwedItemMatches (abortResetOwed ends seqNo tos hop ts_p ts_v ts_e) entry)
   deferred_rows_sync :
     (∃ i row, SlotSome mem s i row ∧
       row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) →
@@ -445,7 +447,8 @@ structure RowMatchesInc {Bf Rn : Type}
           ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
   rx_ack_window_sync : HasFourTuple row.state →
     (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
-      ((rxs inc.proto).filter (·.seg.header.flags.ack)).getLast?.map (·.seg.header.window)
+      ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
+        (·.seg.header.window)
   rx_urgent_sync    : HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
     let delivered := (receivedStream (entries inc.log)).length
     (rcvUpOffset inc.agreed inc.proto = none →
@@ -469,6 +472,14 @@ structure RowMatchesInc {Bf Rn : Type}
       s1.wsValues.isEmpty = s2.wsValues.isEmpty
   ts_sync           : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
     (row.state ≠ .SynSent → (tsState inc.agreed inc.proto).isSome = true) ∧
+    row.send_cold.ts_bytes.val < 2147483648 ∧
+    row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
+    (∀ t, bytesSent inc.proto t - (if t = 0 then 0 else bytesSent inc.proto (t - 1)) < 2147483648) ∧
+    (bytesSent inc.proto row.send_cold.ts_bytes_at.val -
+      (if row.send_cold.ts_bytes_at.val = 0 then 0 else bytesSent inc.proto (row.send_cold.ts_bytes_at.val - 1)) ≤
+      row.send_cold.ts_bytes.val) ∧
+    (∀ t, row.send_cold.ts_bytes_at.val < t →
+      bytesSent inc.proto t = (if t = 0 then 0 else bytesSent inc.proto (t - 1))) ∧
     ∀ tc, tsState inc.agreed inc.proto = some tc →
       tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
       tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
@@ -540,8 +551,8 @@ structure RowMatchesInc {Bf Rn : Type}
     (rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
       row.send.una.val ≤ row.congestion.recover.val + 1) ∧
     (row.has_rx_ack_window = true ↔
-      ((rxs inc.proto).filter (·.seg.header.flags.ack)).isEmpty = false) ∧
-    (∀ r, ((rxs inc.proto).filter (·.seg.header.flags.ack)).getLast? = some r →
+      ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
+    (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
     (match (lossEpisode inc.agreed (entries inc.log)).2 with
      | none => row.send_cold.prev_loss_end = 0#u64
@@ -576,9 +587,10 @@ structure RowMatchesInc {Bf Rn : Type}
     (cwrPending inc.agreed inc.proto = true → row.ecn.cwr_owed = true) ∧
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →
       cwrPending inc.agreed inc.proto = true) ∧
-    (row.send.una.val < row.ecn.reduced_until.val →
+    ((row.send.una.val < row.ecn.reduced_until.val ∨
+        row.send.max.val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
-    (row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR)
+    (row.state ≠ .TimeWait → row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR)
   urgent_sync       : HasFourTuple row.state →
     match urgentEndOffset (entries inc.log) with
     | none => row.send_cold.urgent_active = false
@@ -587,9 +599,9 @@ structure RowMatchesInc {Bf Rn : Type}
         (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off)
   alive_sync        : HasFourTuple row.state →
     row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧
-    (∀ r ∈ rxs inc.proto, r.t ≤ row.last_heard.val) ∧
     (row.idle = conn.Idle.On →
-      (∀ r ∈ rxs inc.proto, r.t ≤ row.keep_alive_from.val) ∧
+      (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.last_heard.val) ∧
+      (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.keep_alive_from.val) ∧
       (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 →
         t0 ≤ row.keep_alive_from.val)) ∧
     ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
@@ -606,12 +618,12 @@ structure RowMatchesInc {Bf Rn : Type}
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
+    (row.idle = conn.Idle.On → row.outstanding_since = row.retrans.una_since) ∧
     (row.send.window = 0#u64 →
       (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
         (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)) ∧
     (row.retrans.r1_advised = true →
       reportsOn tcpEndpointConfig (entries inc.log) = true →
-      row.reports.r1 = true ∨
       ∃ k t, sameStall inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) k
         (entries inc.log).length ∧
         reached inc.agreed ((entries inc.log).take k) (UInt32.ofNat row.send.una.val) t
@@ -645,7 +657,12 @@ structure RowMatchesInc {Bf Rn : Type}
         sentOnce inc.agreed tr i s →
         ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
           occupies s.seg (UInt32.ofNat y) = true →
-          ∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r))
+          (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨
+          (∃ k e, i < k ∧ k < tr.length ∧ tr[k]? = some e ∧
+            match e with
+            | .lossDetected _ _ | .timerExpired _ => True
+            | .sent z _ => ∃ y', retransmits inc.agreed (proj (tr.take k)) z.seg y' = true
+            | _ => False))
   sent_before       : HasFourTuple row.state →
     ∀ y : Nat, textStart row ≤ y →
       y < min (textStart row + row.send.buffer.len.val) (row.send.una.val + 2147483648) →
@@ -709,6 +726,7 @@ def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   row.hop_limit.isSome ||
   (match row.ecn.enabled with | .On => true | .Off => false) ||
   (match row.agreed.ecn with | .On => true | .Off => false) ||
+  (match row.agreed.stamps with | .On => true | .Off => false) ||
   row.ecn.timer_hold ||
   row.ecn.ece_owed ||
   row.ecn.cwr_owed ||
@@ -886,51 +904,181 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.reopen.saved.active = true ∧
     inc.start = .reopened ∧
     ∃ pre prev, cs (slotRecordId i row) = pre ++ [prev, inc] ∧
+      let pProto := prev.proto.dropLast
+      let pTr := entries prev.log.dropLast
+      let sv := row.reopen.saved
       prev.pair = inc.pair ∧
-      TcpProtoSpec.timeWait prev.agreed prev.proto.dropLast = true ∧
-      TcpProtoSpec.ended prev.proto.dropLast = false ∧
-      row.reopen.prev_max = row.reopen.saved.send_max ∧
-      seq.CYCLE.val ≤ row.reopen.saved.send_max.val ∧
-      row.reopen.saved.send_max.val < seq.LIMIT.val ∧
-      seq.CYCLE.val ≤ row.reopen.saved.recv_next.val ∧
-      row.reopen.saved.recv_next.val < seq.LIMIT.val ∧
-      (TcpProtoSpec.sndState prev.agreed prev.proto.dropLast).nxt = UInt32.ofNat row.reopen.prev_max.val ∧
-      (∃ rs, TcpProtoSpec.receiveState prev.agreed prev.proto.dropLast = some rs ∧
-        rs.next = UInt32.ofNat row.reopen.saved.recv_next.val ∧
-        rs.finDone = true) ∧
-      row.reopen.saved.time_wait_at.val =
-        min (TcpProtoSpec.twAnchor prev.agreed prev.proto.dropLast + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-      row.reopen.saved.tw_at_far =
-        decide (TcpProtoSpec.twAnchor prev.agreed prev.proto.dropLast + 2 * TcpProtoSpec.mslMs = seq.FAR.val) ∧
-      (row.reopen.saved.agreed.stamps = conn.Stamps.On →
-        ∀ tc, TcpProtoSpec.tsState prev.agreed prev.proto.dropLast = some tc →
-          tc.st.tsRecent = UInt32.ofNat row.reopen.saved.ts_recent.val ∧
-          tc.lastRecordMs = row.reopen.saved.ts_recent_at.val) ∧
-      row.reopen.saved.agreed.send_mss.val ≤
+      TcpProtoSpec.timeWait prev.agreed pProto = true ∧
+      TcpProtoSpec.ended pProto = false ∧
+      TcpProtoSpec.awaitingRstClose pProto = false ∧
+      TcpProtoSpec.pendingAbort prev.agreed pProto = false ∧
+      pTr.any TcpProtoSpec.Entry.abortCall = false ∧
+      (∀ o rest, TcpProtoSpec.owedReplies prev.agreed pProto ≠ .rst o :: rest) ∧
+      TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig prev.agreed
+        pTr (prev.start == .reopened) ∧
+      TcpProtoSpec.connectionLive prev.agreed pTr (prev.start == .reopened) = true ∧
+      TcpProtoSpec.closing prev.agreed pProto = false ∧
+      TcpProtoSpec.lastAck prev.agreed pProto = false ∧
+      TcpProtoSpec.ourFinAcked prev.agreed pProto = true ∧
+      pTr.any TcpProtoSpec.Entry.closeCall = true ∧
+      (∃ at' : U64, sv.send_fin = conn.Fin.Sent at' ∧
+        ourFinSeq pProto = some (UInt32.ofNat at'.val) ∧
+        at'.val < sv.send_max.val) ∧
+      row.reopen.prev_max = sv.send_max ∧
+      seq.CYCLE.val ≤ sv.send_iss.val ∧
+      sv.send_iss.val < sv.send_max.val ∧
+      sv.send_max.val < seq.LIMIT.val ∧
+      sv.send_max_window.val ≤ 1073725440 ∧
+      sv.send_window.val ≤ 1073741824 ∧
+      (TcpProtoSpec.sndState prev.agreed pProto).iss = some (UInt32.ofNat sv.send_iss.val) ∧
+      (TcpProtoSpec.sndState prev.agreed pProto).una = UInt32.ofNat sv.send_max.val ∧
+      (TcpProtoSpec.sndState prev.agreed pProto).nxt = UInt32.ofNat sv.send_max.val ∧
+      (TcpProtoSpec.sndState prev.agreed pProto).maxWnd = sv.send_max_window.val ∧
+      seq.CYCLE.val ≤ sv.recv_irs.val ∧
+      sv.recv_irs.val < sv.recv_next.val ∧
+      sv.recv_next.val ≤ sv.recv_edge.val ∧
+      sv.recv_edge.val - sv.recv_next.val ≤ 1073741824 ∧
+      sv.recv_edge.val - sv.recv_next.val ≤ 65535 * 2 ^ sv.agreed.receive_shift.val ∧
+      sv.recv_edge.val - sv.recv_next.val ≤ ((bufLaw laws).view row.recv.buffer.storage).length ∧
+      sv.recv_edge.val < seq.LIMIT.val - 1 ∧
+      sv.recv_next.val - 1 = sv.recv_irs.val + 1 + rcvdData prev.agreed pProto ∧
+      (receivedStream pTr).length = rcvdData prev.agreed pProto ∧
+      (sendStream pTr).length = sv.send_max.val - (sv.send_iss.val + 1) - 1 ∧
+      TcpProtoSpec.written pTr = TcpProtoSpec.sentNew prev.agreed pTr ∧
+      (∃ rs, TcpProtoSpec.receiveState prev.agreed pProto = some rs ∧
+        rs.next = UInt32.ofNat sv.recv_next.val ∧
+        rs.finDone = true ∧
+        rs.queued = [] ∧
+        (peerFinSeq prev.agreed pProto).isSome = true ∧
+        (∀ w ∈ sentAcks prev.agreed pProto, ∀ y,
+          le32 (UInt32.ofNat sv.recv_next.val) y = true →
+          inRange32 w.1 w.2 y = true →
+          inRange32 (UInt32.ofNat sv.recv_next.val) (sv.recv_edge.val - sv.recv_next.val) y = true) ∧
+        (∀ sa ∈ TcpProtoSpec.sentAcks prev.agreed pProto, ∀ w,
+          TcpProtoSpec.remainingWindow (UInt32.ofNat sv.recv_next.val) sa = some w →
+          w.1 = UInt32.ofNat sv.recv_next.val ∧ w.2 ≤ sv.recv_edge.val - sv.recv_next.val)) ∧
+      (if sv.has_rx_ack_window then some (UInt16.ofNat sv.last_rx_ack_window.val) else none) =
+        ((rxs pProto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
+          (·.seg.header.window) ∧
+      sv.time_wait_at.val =
+        min (TcpProtoSpec.twAnchor prev.agreed pProto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+      sv.tw_at_far =
+        decide (TcpProtoSpec.twAnchor prev.agreed pProto + 2 * TcpProtoSpec.mslMs = seq.FAR.val) ∧
+      (sv.agreed.stamps = conn.Stamps.On →
+        (TcpProtoSpec.tsState prev.agreed pProto).isSome = true ∧
+        sv.send_cold.ts_bytes.val < 2147483648 ∧
+        sv.send_cold.ts_bytes_at.val ≤ row.now.val ∧
+        (∀ t, bytesSent pProto t - (if t = 0 then 0 else bytesSent pProto (t - 1)) < 2147483648) ∧
+        (bytesSent pProto sv.send_cold.ts_bytes_at.val -
+          (if sv.send_cold.ts_bytes_at.val = 0 then 0
+            else bytesSent pProto (sv.send_cold.ts_bytes_at.val - 1)) ≤
+          sv.send_cold.ts_bytes.val) ∧
+        (∀ t, sv.send_cold.ts_bytes_at.val < t →
+          bytesSent pProto t = (if t = 0 then 0 else bytesSent pProto (t - 1))) ∧
+        (∀ tc, TcpProtoSpec.tsState prev.agreed pProto = some tc →
+          tc.st.tsRecent = UInt32.ofNat sv.ts_recent.val ∧
+          tc.st.lastAckSent = UInt32.ofNat sv.last_ack_sent.val ∧
+          tc.lastRecordMs = sv.ts_recent_at.val ∧
+          (tc.st.tsRecentValid = false →
+            TcpProtoSpec.tsIdleLimitMs < row.now.val - sv.ts_recent_at.val) ∧
+          sv.last_ack_sent.val ≤ sv.recv_next.val ∧
+          sv.recv_edge.val - sv.last_ack_sent.val ≤ 1073741824)) ∧
+      sv.agreed.send_mss.val ≤
         min prev.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
-          (match row.reopen.saved.agreed.stamps with | .On => 12 | .Off => 0) ∧
-      prev.agreed.rcvShift = row.reopen.saved.agreed.receive_shift.val ∧
-      prev.agreed.sndShift = row.reopen.saved.agreed.send_shift.val ∧
-      prev.agreed.tsOk = (match row.reopen.saved.agreed.stamps with | .On => true | .Off => false) ∧
-      TcpProtoSpec.nagleOn tcpEndpointConfig (entries prev.log.dropLast) =
-        (match row.reopen.saved.nagle with | .On => true | .Off => false) ∧
-      TcpProtoSpec.cubicOn (entries prev.log.dropLast) =
-        (match row.reopen.saved.algorithm with | .Cubic => true | .Reno => false) ∧
-      TcpProtoSpec.r2Now tcpEndpointConfig (entries prev.log.dropLast) =
-        (if row.reopen.saved.r2_ms = seq.FAR then none else some (.elapsed row.reopen.saved.r2_ms.val)) ∧
-      TcpProtoSpec.userTimeoutNow (entries prev.log.dropLast) =
-        (if row.reopen.saved.user_timeout_ms = seq.FAR then none else some row.reopen.saved.user_timeout_ms.val) ∧
-      (TcpProtoSpec.keepAliveNow tcpEndpointConfig (entries prev.log.dropLast)).1 =
-        (row.reopen.saved.keep_alive_ms != seq.FAR) ∧
-      (row.reopen.saved.keep_alive_ms ≠ seq.FAR →
-        (TcpProtoSpec.keepAliveNow tcpEndpointConfig (entries prev.log.dropLast)).2 = row.reopen.saved.keep_alive_ms.val) ∧
-      TcpProtoSpec.reportsOn tcpEndpointConfig (entries prev.log.dropLast) =
-        (match row.reopen.saved.reports_enabled with | .On => true | .Off => false) ∧
-      TcpProtoSpec.diffservNow tcpEndpointConfig (entries prev.log.dropLast) = row.reopen.saved.tos.val / 4 ∧
-      TcpProtoSpec.ttlNow tcpEndpointConfig (entries prev.log.dropLast) =
-        (match row.reopen.saved.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
-      TcpProtoSpec.openedPassively (entries prev.log.dropLast) =
-        (match row.reopen.saved.opened with | .Passive => true | .Active => false)
+          (match sv.agreed.stamps with | .On => 12 | .Off => 0) ∧
+      prev.agreed.rcvShift = sv.agreed.receive_shift.val ∧
+      prev.agreed.sndShift = sv.agreed.send_shift.val ∧
+      prev.agreed.tsOk = (match sv.agreed.stamps with | .On => true | .Off => false) ∧
+      prev.agreed.pawsEnabled = true ∧
+      (sv.agreed.scaling = conn.Scaling.On ↔
+        (TcpProtoSpec.peerSyns pProto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+      (TcpProtoSpec.established prev.agreed pProto = true →
+        TcpProtoSpec.crossingSyns pProto = true →
+        TcpProtoSpec.crossingOptionsSettled pProto = true) ∧
+      (∃ c, congestionNow pTr = some c ∧
+        c.cwnd = sv.cc_state.cwnd.val ∧
+        c.ssthresh = sv.cc_state.ssthresh.val ∧
+        c.smss = sv.cc_state.mss.val) ∧
+      CongestionWf sv.cc_state (congestion.Cubic.INITIAL) ∧
+      sv.agreed.send_mss.val ≤ sv.cc_state.mss.val ∧
+      sv.cc_state.mss.val ≤
+        min prev.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+          (match sv.agreed.stamps with | .On => 12 | .Off => 0) ∧
+      (sv.cc_state.duplicate_acks.val ≥ 3 ↔ dupAcks prev.agreed pTr ≥ 3) ∧
+      (sv.cc_state.duplicate_acks.val < 3 → sv.cc_state.duplicate_acks.val = dupAcks prev.agreed pTr) ∧
+      (sv.cc_state.recovery = .Fast ↔
+        (inRecovery prev.agreed pTr = true ∨ (lossEpisode prev.agreed pTr).1.isSome = true)) ∧
+      (inRecovery prev.agreed pTr = true → (lossEpisode prev.agreed pTr).1.isSome = true) ∧
+      (∀ ep, (lossEpisode prev.agreed pTr).1 = some ep →
+        ep.recover = UInt32.ofNat (sv.cc_state.recover.val + 1) ∧
+        ep.flight = sv.send_cold.loss_flight.val ∧
+        sv.send_max.val ≤ sv.cc_state.recover.val + 1 ∧
+        sv.cc_state.recover.val + 1 ≤ sv.send_max.val ∧
+        sv.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
+        sv.send_cold.ep_seg_sent.val ≤ sv.send_cold.ep_seg_budget.val ∧
+        sv.send_max.val ≤ sv.send_cold.ep_round_end.val ∧
+        sv.send_cold.ep_round_end.val ≤ sv.send_max.val ∧
+        ∀ i s n, i < pTr.length →
+          pTr[i]? = some (.sent s n) →
+          streamSend prev.agreed (proj (pTr.take i)) s.seg = true →
+          (lossEpisode prev.agreed (pTr.take i)).1 = some ep →
+          (∃ y : Nat, sv.send_max.val ≤ y ∧ y < sv.send_max.val ∧
+            occupies s.seg (UInt32.ofNat y) = true) →
+          (((List.range pTr.length).filter fun k =>
+            decide (i ≤ k) &&
+            (match pTr[k]? with
+             | some (.sent z _) =>
+                 streamSend prev.agreed (proj (pTr.take k)) z.seg &&
+                 decide (0 < z.seg.segLen) &&
+                 (lossEpisode prev.agreed (pTr.take k)).1.isSome
+             | _ => false)).length) ≤ sv.send_cold.ep_seg_sent.val) ∧
+      (rtoRecoveryPoint prev.agreed pTr ≠ none →
+        sv.send_max.val ≤ sv.cc_state.recover.val + 1) ∧
+      (sv.send_cold.prev_loss_end = 0#u64 ∧ (lossEpisode prev.agreed pTr).2 = none ∨
+        ∃ w, (lossEpisode prev.agreed pTr).2 = some w ∧ sv.send_cold.prev_loss_end ≠ 0#u64 ∧
+          UInt32.ofNat sv.send_cold.prev_loss_start.val = w.start ∧
+          UInt32.ofNat sv.send_cold.prev_loss_end.val = w.windowEnd ∧
+          sv.send_cold.prev_loss_start.val < sv.send_cold.prev_loss_end.val ∧
+          sv.send_max.val < sv.send_cold.prev_loss_end.val ∧
+          sv.send_cold.prev_loss_end.val - sv.send_cold.prev_loss_start.val < 2147483648 ∧
+          sv.send_cold.prev_loss_start.val - sv.send_max.val < 2147483648) ∧
+      (ectEver pProto = true → sv.agreed.ecn = .On) ∧
+      (ecnMayMark pProto = true → sv.agreed.ecn = .On) ∧
+      (ecnRequired pProto = true → sv.agreed.ecn = .On) ∧
+      (eceOn pProto = true ↔ sv.ecn.ece_owed = true) ∧
+      (cwrPending prev.agreed pProto = true → sv.ecn.cwr_owed = true) ∧
+      (sv.ecn.cwr_owed = true → ectEver pProto = true → cwrPending prev.agreed pProto = true) ∧
+      (sv.send_max.val ≤ sv.ecn.reduced_until.val → reducedThisWindow prev.agreed pTr = true) ∧
+      (match urgentEndOffset pTr with
+       | none => sv.send_cold.urgent_active = false
+       | some off =>
+           sv.send_cold.urgent.val = sv.send_iss.val + 1 + off ∧
+           (sv.send_cold.urgent_active = true ↔ ackedStreamOffset prev.agreed pProto < off)) ∧
+      ((sv.send_window = 0#u64 ∧ sv.probe_answered = conn.Answered.Yes) ↔
+        probesAnswered prev.agreed pProto = true) ∧
+      (RttProofs.tcp sv.rtt).Bounded ∧
+      1000 ≤ sv.rtt.rto.val ∧ sv.rtt.rto.val ≤ 60000 ∧
+      (rtoAfter tcpEndpointConfig.rto prev.agreed pTr).rto ≤ (sv.rtt.rto.val : Rat) ∧
+      sv.rtt.short_syn_timeout = (rtoAfter tcpEndpointConfig.rto prev.agreed pTr).shortSyn ∧
+      TcpProtoSpec.nagleOn tcpEndpointConfig pTr =
+        (match sv.nagle with | .On => true | .Off => false) ∧
+      TcpProtoSpec.cubicOn pTr =
+        (match sv.algorithm with | .Cubic => true | .Reno => false) ∧
+      TcpProtoSpec.r2Now tcpEndpointConfig pTr =
+        (if sv.r2_ms = seq.FAR then none else some (.elapsed sv.r2_ms.val)) ∧
+      TcpProtoSpec.userTimeoutNow pTr =
+        (if sv.user_timeout_ms = seq.FAR then none else some sv.user_timeout_ms.val) ∧
+      (TcpProtoSpec.keepAliveNow tcpEndpointConfig pTr).1 =
+        (sv.keep_alive_ms != seq.FAR) ∧
+      (sv.keep_alive_ms ≠ seq.FAR →
+        (TcpProtoSpec.keepAliveNow tcpEndpointConfig pTr).2 = sv.keep_alive_ms.val) ∧
+      TcpProtoSpec.reportsOn tcpEndpointConfig pTr =
+        (match sv.reports_enabled with | .On => true | .Off => false) ∧
+      TcpProtoSpec.diffservNow tcpEndpointConfig pTr = sv.tos.val / 4 ∧
+      TcpProtoSpec.ttlNow tcpEndpointConfig pTr =
+        (match sv.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
+      TcpProtoSpec.openedPassively pTr =
+        (match sv.opened with | .Passive => true | .Active => false)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -954,7 +1102,7 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 /-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   let inactive : Bool := match row.state with
-    | .Closed | .Listen => true
+    | .Closed | .Listen | .TimeWait => true
     | _ => false
   let synState : Bool := row.send.una == row.send.iss
   let answered : Bool := match row.probe_answered with

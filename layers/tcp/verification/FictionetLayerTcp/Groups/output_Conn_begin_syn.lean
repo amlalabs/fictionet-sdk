@@ -6,11 +6,12 @@ public import FictionetProtoTcp.Groups.segment_begin_established
 public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import FictionetLayerTcp.Groups.output_Conn_needs_full_header
@@ -126,9 +127,14 @@ def output.Conn.write
         | conn.Stamps.On => ok (conn.Stamps.On, true)
       let timestamps ←
         if b1
-        then do
-             let i3 ← seq.wire self1.now
-             ok (some (i3, self1.ts_recent))
+        then
+          do
+          let i3 ←
+            conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self1 with agreed := { self1.agreed with stamps := s } }
+          ok (some (i3, self1.ts_recent))
         else ok none
       let i3 ← seq.wire built.plan.seq
       let (s1, index_mut_back) ←

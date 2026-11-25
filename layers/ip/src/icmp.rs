@@ -7,7 +7,10 @@ use fictionet_core::layer::Header;
 use fictionet_interface_datagrams::length;
 use fictionet_interface_packets::Frame;
 
+use fictionet_proto_ip::ipv6;
+
 use crate::memory::{Layout, Memory};
+use crate::{PMTU6_SLOTS, Pmtu6, path_payload6};
 
 /// The longest message kept by default (`Limits::message_bytes`): one
 /// full datagram of a 1500-octet link.
@@ -124,6 +127,42 @@ impl<M: Memory> Icmp<M> {
         }
     }
 
+    /// The octets of the first message, one being owed.
+    #[must_use]
+    pub fn first_bytes(&self) -> &[u8] {
+        let n = self.queue.as_ref()[self.start].len;
+        let from = self.start * self.size;
+        &self.bytes.as_ref()[from..from + n]
+    }
+
+    /// The first message owed that fits its path, on a link whose longest
+    /// payload is `link` with the IPv6 Path MTU entries `pmtu6`: an `ICMPv6`
+    /// message longer than the PMTU a Packet Too Big set for its path since
+    /// it was owed is dropped (RFC 8201 section 4: "After receiving a Packet
+    /// Too Big message, a node must attempt to avoid eliciting more such
+    /// messages in the near future. The node must reduce the size of the
+    /// packets it is sending along the path").
+    #[cold]
+    #[inline(never)]
+    pub fn front_fitting(
+        &mut self,
+        pmtu6: &[Pmtu6; PMTU6_SLOTS],
+        link: u32,
+    ) -> Option<Header<Frame<u32>>> {
+        while self.len > 0 {
+            let first = self.first_bytes();
+            let fits = match ipv6::fixed(first) {
+                Some(f) => first.len() <= path_payload6(pmtu6, link, f.destination) as usize + 40,
+                None => true,
+            };
+            if fits {
+                return self.front();
+            }
+            self.pop();
+        }
+        None
+    }
+
     /// Copies the first message into `out`, as long, and drops it.
     pub fn pop_into(&mut self, out: &mut [u8]) {
         if self.len == 0 {
@@ -181,6 +220,38 @@ impl<M: Memory> Icmp<M> {
             self.bytes.as_mut()[target + j] = b;
             j += 1;
         }
+    }
+
+    /// Sends every owed IPv4 message from `source` to `destination` with
+    /// TOS `tos` by `gateway` instead: a Redirect changed the first hop of
+    /// that path (RFC 1122 section 3.2.2.2).
+    pub fn reroute4(&mut self, source: u32, destination: u32, tos: u8, gateway: u32) {
+        let mut index = 0;
+        while index < self.len {
+            let at = self.place(index);
+            if self.on_path4(at, source, destination, tos) {
+                let len = self.queue.as_ref()[at].len;
+                self.queue.as_mut()[at] = Message {
+                    len,
+                    hop: Address::V4(gateway.to_be_bytes()),
+                };
+            }
+            index += 1;
+        }
+    }
+
+    /// Whether the message in place `at` is an IPv4 datagram from `source`
+    /// to `destination` with TOS `tos`.
+    fn on_path4(&self, at: usize, source: u32, destination: u32, tos: u8) -> bool {
+        let len = self.queue.as_ref()[at].len;
+        let base = at * self.size;
+        let octets = &self.bytes.as_ref()[base..base + len];
+        if (len < 20) || (octets[0] >> 4 != 4) {
+            return false;
+        }
+        let from = u32::from_be_bytes([octets[12], octets[13], octets[14], octets[15]]);
+        let to = u32::from_be_bytes([octets[16], octets[17], octets[18], octets[19]]);
+        (from == source) & (to == destination) & (octets[1] == tos)
     }
 
     /// Drops the first message.

@@ -386,9 +386,6 @@ fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
 /// 3.2.2.2): updates the host's Redirect cache when valid and sent by the
 /// current first hop for the quoted datagram.
 fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
-    if host.icmp.len > 0 {
-        return;
-    }
     if message.len() < 28 {
         return;
     }
@@ -420,6 +417,17 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if hop != sender {
         return;
     }
+    // The cache holds one redirect: messages owed on the path it held go
+    // by that path's own first hop again once it is replaced.
+    let replaced = host.redirect4_set
+        & ((host.redirect4_src != q_src)
+            | (host.redirect4_dst != q_dst)
+            | (host.redirect4_tos != q_tos));
+    let (old_src, old_dst, old_tos) = (host.redirect4_src, host.redirect4_dst, host.redirect4_tos);
+    host.redirect4_set = false;
+    if replaced && let Some(back) = host.next_hop4_for_at(old_src, old_dst, old_tos, host.now) {
+        host.icmp.reroute4(old_src, old_dst, old_tos, back);
+    }
     host.redirect4_src = q_src;
     host.redirect4_dst = q_dst;
     host.redirect4_tos = q_tos;
@@ -427,6 +435,10 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     host.redirect4_gw = gateway;
     host.last4 = (0, None);
     host.last4_until = u64::MAX;
+    // RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST update its
+    // routing information accordingly": the messages already owed on that
+    // path leave by the new gateway too.
+    host.icmp.reroute4(q_src, q_dst, q_tos, gateway);
 }
 
 /// An ICMP message to this host, checked (RFC 792: its checksum; RFC
@@ -464,7 +476,10 @@ fn icmp<'a, M: Memory>(
     if kind == 8 {
         if (code == 0) & matches!(arrived.cast, Cast4::Ours) {
             if host.icmp.len > 0 {
-                return Arrival::Done;
+                host.settle_owed(now);
+                if host.icmp.len > 0 {
+                    return Arrival::Done;
+                }
             }
             let now = host.tick(now);
             if host.routes4_len != 0 {
@@ -485,7 +500,10 @@ fn icmp<'a, M: Memory>(
     }
     if kind == 5 {
         if host.icmp.len > 0 {
-            return Arrival::Done;
+            host.settle_owed(now);
+            if host.icmp.len > 0 {
+                return Arrival::Done;
+            }
         }
         let now = host.tick(now);
         if host.routes4_len != 0 {
@@ -813,7 +831,7 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
         }
         return found;
     }
-    gathered.open(*key, now.saturating_add(timeout_ms))
+    gathered.open(*key, now, timeout_ms)
 }
 
 /// The datagram slot `at` completed: its header made the whole

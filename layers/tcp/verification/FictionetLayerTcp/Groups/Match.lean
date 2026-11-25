@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.same_ends
@@ -75,33 +74,10 @@ def matches_row
     if b1
     then ok Match.No
     else
-      let b2 ←
-        match state with
-        | conn.State.Closed => ok false
-        | conn.State.Listen => ok false
-        | conn.State.SynSent => ok true
-        | conn.State.SynReceived => ok false
-        | conn.State.Established => ok false
-        | conn.State.FinWait1 => ok false
-        | conn.State.FinWait2 => ok false
-        | conn.State.CloseWait => ok false
-        | conn.State.Closing => ok false
-        | conn.State.LastAck => ok false
-        | conn.State.TimeWait => ok false
+      let b2 ← same_ends row.ends ends
       if b2
-      then
-        if row.send.max = row.send.iss
-        then ok Match.No
-        else
-          let b3 ← same_ends row.ends ends
-          if b3
-          then ok Match.Connection
-          else ok Match.No
-      else
-        let b3 ← same_ends row.ends ends
-        if b3
-        then ok Match.Connection
-        else ok Match.No
+      then ok Match.Connection
+      else ok Match.No
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find]: loop 0:
     Source: 'layers/tcp/src/lib.rs'

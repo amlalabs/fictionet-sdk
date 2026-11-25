@@ -33,6 +33,14 @@ structure conn.Ends where
 @[discriminant isize]
 inductive conn.Reset where
 | None : conn.Reset
-| Owed : conn.Ends → Std.U32 → Std.U8 → Option Std.U8 → conn.Reset
+| Owed :
+  conn.Ends →
+  Std.U32 →
+  Std.U8 →
+  Option Std.U8 →
+  Bool →
+  Std.U32 →
+  Std.U32 →
+  conn.Reset
 
 end fictionet_layer_tcp

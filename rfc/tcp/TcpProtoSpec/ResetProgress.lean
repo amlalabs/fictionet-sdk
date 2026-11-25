@@ -33,7 +33,7 @@ theorem ended_append (tr : List Event) (e : Event) :
       | .closed _ _ => true
       | .received r => r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen
       | .sent _ => awaitingRstClose tr
-      | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ =>
+      | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ | .closeRequested _ =>
         false) := by
   unfold ended
   rw [withPrefix_append, List.any_append]
@@ -89,6 +89,9 @@ theorem owed_of_awaiting (a : Agreed) :
     | sent x => simp at haw
     | closed t c => simp at hend
     | cwndReduced t =>
+      obtain ⟨r, hr, hact, ho⟩ := ih haw hend.1
+      exact ⟨r, by simp [rxs, Event.rx?] at hr ⊢; exact hr, hact, by rw [owedReplies_append, ho]; rfl⟩
+    | closeRequested t =>
       obtain ⟨r, hr, hact, ho⟩ := ih haw hend.1
       exact ⟨r, by simp [rxs, Event.rx?] at hr ⊢; exact hr, hact, by rw [owedReplies_append, ho]; rfl⟩
     | pathMtuReduced t n =>
@@ -344,7 +347,7 @@ theorem pendingAbort_of_awaiting (a : Agreed) (tr : List Event) (h : awaitingRst
 /-! ## The reset meets the sending rules -/
 
 theorem reset_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (net : Network) (o : Segment)
-    (t : Nat) (hown : owedReplies a p = [.rst o]) : SendRules cfg a p (resetTx net o t) := by
+    (t : Nat) (hown : owedReplies a p = [.rst o]) : SendRules net cfg a p (resetTx net o t) := by
   obtain ⟨hf, hopt, hdata, hwin, -, -, -, -⟩ := resetTx_seg net o t
   have hform := resetTx_form net o t
   unfold SendRules
@@ -481,6 +484,9 @@ theorem awaiting_not_closing {Secret : Type} {cfgOf : Secret → LocalConfig} {s
       simp only at hrst
       exact absurd (hev.2.2.1 (by unfold awaitingRstClose; rw [hrst])) (by simp)
     | closed t c =>
+      simp only at hrst
+      exact absurd (hev.2.2.1 (by unfold awaitingRstClose; rw [hrst])) (by simp)
+    | closeRequested t =>
       simp only at hrst
       exact absurd (hev.2.2.1 (by unfold awaitingRstClose; rw [hrst])) (by simp)
 

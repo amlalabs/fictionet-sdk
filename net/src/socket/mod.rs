@@ -2,6 +2,8 @@
 
 #[cfg(feature = "socket-dhcpv4")]
 pub mod dhcpv4;
+#[cfg(feature = "socket-dhcpv4")]
+pub mod dhcpv4_server;
 pub mod dns;
 pub mod dns_server;
 pub mod tcp;

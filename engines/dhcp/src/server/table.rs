@@ -187,6 +187,18 @@ pub(super) fn offered_elsewhere(
     false
 }
 
+/// `ServerDb.offered`: the row of the first offer of `address`.
+pub(super) fn offer_of(rows: &[Offer], len: usize, address: u32) -> Option<usize> {
+    let mut i = 0;
+    while i < len {
+        if rows[i].address == address {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
 /// Whether offer row `o` is for `key` on `pool`, or of `address`.
 fn replaced(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
     if o.address == address {
@@ -501,8 +513,27 @@ fn first_of_client(rows: &[Binding], i: usize) -> bool {
     }
 }
 
-/// Whether the first `len` rows are bindings this server writes, at most
-/// one per client.
+/// Whether no row before `i` is a live lease of row `i`'s address when
+/// row `i` is one (RFC 2131 section 1.6: "Guarantee that any specific
+/// network address will not be in use by more than one DHCP client at a
+/// time").
+fn sole_holder(rows: &[Binding], i: usize, now_s: u64) -> bool {
+    let b = &rows[i];
+    if !active(b, now_s) {
+        return true;
+    }
+    let mut j = 0;
+    while j < i {
+        if active(&rows[j], now_s) & (rows[j].address == b.address) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+/// Whether the first `len` rows are bindings this server writes: at most
+/// one per client, and at most one live lease per address.
 pub(super) fn bindings_sound(config: Config<'_>, rows: &[Binding], len: usize, now_s: u64) -> bool {
     if len > rows.len() {
         return false;
@@ -513,6 +544,9 @@ pub(super) fn bindings_sound(config: Config<'_>, rows: &[Binding], len: usize, n
             return false;
         }
         if !first_of_client(rows, i) {
+            return false;
+        }
+        if !sole_holder(rows, i, now_s) {
             return false;
         }
         i += 1;

@@ -123,9 +123,6 @@ impl<
     /// `recordRtt`: a reply on `route` to the lookup in slot `slot`
     /// updates the RTT cache when the route is UDP and the lookup has
     /// exactly one transmission on it.
-    // The reply step (`Input::Message`, brief step 4) is its caller; until
-    // it lands only the tests call it.
-    #[allow(dead_code)]
     pub(crate) fn record_rtt(&mut self, slot: usize, route: &Route) {
         let here = *route;
         match here {

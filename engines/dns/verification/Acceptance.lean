@@ -3,9 +3,13 @@ import Queue
 import DnsEngineConfig
 import DnsEngineNames
 import DnsEngineReply
+import DnsEngineReplyLookup
 import DnsEngineRetry
 import DnsEngineIdle
 import DnsResponderNames
+import DnsResponderUdp
+import DnsQueryWire
+import DnsResponderOverflow
 
 /-! # DNS engine: the RFC acceptance test
 
@@ -50,6 +54,17 @@ def ep1 : Endpoint := ⟨addr192Bytes, false, 1#u16⟩
 def epSrv : Endpoint := ⟨addr198Bytes, false, 53#u16⟩
 def epSrv2 : Endpoint := ⟨addr203Bytes, false, 53#u16⟩
 def addr192 : Address := ⟨addr192Bytes, false⟩
+
+def addrBcastBytes : Array U8 16#usize :=
+  Array.make 16#usize
+    [192#u8, 0#u8, 2#u8, 255#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+     0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
+
+/-- A query to the broadcast address of 192.0.2.0/24, port 53. -/
+def epBcast : Endpoint := ⟨addrBcastBytes, false, 53#u16⟩
+
+/-- A server holding only 192.0.2.1. -/
+def ownSl : Slice Address := sl [addr192] (by simp; scalar_tac)
 
 def sampleCfg : Config 1#usize 1#usize where
   work_limit := 1#u32
@@ -163,6 +178,7 @@ def sampleLookup : Lookup 1#usize where
   question := ⟨rootNm, 1#u16, 1#u16⟩
   servers := Array.make 1#usize [epSrv] (by decide)
   server_count := 1#usize
+  sources := Array.make 1#usize [Address.ZERO] (by decide)
   deadline := 10000#u64
   tcp_first := false
   edns := .Required
@@ -192,6 +208,7 @@ def sampleLookup2 : Lookup 2#usize where
   question := ⟨rootNm, 1#u16, 1#u16⟩
   servers := Array.make 2#usize [epSrv, epSrv2] (by decide)
   server_count := 2#usize
+  sources := Array.make 2#usize [Address.ZERO, Address.ZERO] (by decide)
   deadline := 10000#u64
   tcp_first := false
   edns := .Optional
@@ -281,7 +298,7 @@ def sampleEngIdleConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#us
     (emptyQueue Queued 1#usize) 5000#u64 0#u64
 
 /-- A query queued to go out on connection 7. -/
-def sampleQueuedOn7 : Queued := .Query (.Tcp 7#u64) 1#u16 ⟨rootNm, 1#u16, 1#u16⟩ none
+def sampleQueuedOn7 : Queued := .Query 1#u64 (.Tcp 7#u64) 1#u16 ⟨rootNm, 1#u16, 1#u16⟩ none
 
 def sampleEngBusyConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
@@ -326,6 +343,18 @@ def exLowerDnsQ : Dns.Message := { sampleDnsQ with question := [exLowerQ] }
 def exUpperDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperQ] }
 def exUpperTxtDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperTxtQ] }
 
+/-- The 20 octets of `oneQdUpperBytes` with QR clear: a query for "EX." with ID 1. -/
+def oneQdQueryBytes : List U8 :=
+  [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+   2#u8, 69#u8, 88#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+def oneQdQuerySl : Slice U8 := sl oneQdQueryBytes (by simp [oneQdQueryBytes]; scalar_tac)
+
+def oneQdQueryMsg : message.Message (Slice U8) 1#usize :=
+  { emptyQdMsg with octets := oneQdQuerySl, question_at := 12#u16, question_end := 20#u16 }
+
+def exUpperQueryDns : Dns.Message := { exLowerDnsQ with question := [exUpperQ] }
+
 def samplePending0RemWait : Pending 1#usize 1#usize :=
   { samplePending1 with remaining := 0#u32, next := 5000#u64 }
 
@@ -337,6 +366,78 @@ def sampleEngWaitInFlight : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 
     (emptyQueue Queued 1#usize) 1000#u64 5#u64
 
 /-! ## Helper lemmas for witnesses and refutations -/
+
+
+
+/-- A scratch table with no chains. -/
+def emptyScratch : fictionet_proto_dns.dns_message.Scratch :=
+  ⟨⟨Array.repeat 16384#usize 0#u16, 0#usize⟩⟩
+
+def rootNameBytes : Array U8 255#usize := Array.repeat 255#usize 0#u8
+
+/-- The question for the root, A, IN. -/
+def rootQuestion : Question := ⟨⟨1#u8, rootNameBytes⟩, 1#u16, 1#u16⟩
+
+/-- 600 zero octets. -/
+def zeros600 : Slice U8 := sl (List.replicate 600 0#u8) (by rw [List.length_replicate]; scalar_tac)
+
+theorem zeros600_val : zeros600.val = List.replicate 600 0#u8 := sl_val _ _
+
+theorem zeros600_len : zeros600.length = 600 := by
+  show zeros600.val.length = 600
+  rw [zeros600_val, List.length_replicate]
+
+theorem zeros600_max : zeros600.length + 65600 ≤ Usize.max := by
+  rw [zeros600_len]; scalar_tac
+
+/-- 600 octets are more than a UDP request without a learned payload size may carry. -/
+theorem zeros600_not_fits :
+    ¬ Dns.UdpRequestFits none
+      ((zeros600.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)).take (600#usize).val) := by
+  have hl : ((List.replicate 600 0#u8).map (fun b : Std.U8 => UInt8.ofBitVec b.bv)).take
+      (600#usize).val = ((List.replicate 600 0#u8).map (fun b : Std.U8 => UInt8.ofBitVec b.bv)).take
+      600 := rfl
+  rw [zeros600_val, hl]
+  unfold Dns.UdpRequestFits
+  rintro (h | ⟨n, hn, -⟩)
+  · rw [List.length_take, List.length_map, List.length_replicate] at h
+    omega
+  · cases hn
+
+
+/-- A standard query (OPCODE 0, RD) with two questions for the root, A, IN. -/
+def multiQdBytes : List U8 :=
+  [0x12#u8, 0x34#u8, 0x01#u8, 0x00#u8, 0x00#u8, 0x02#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+   0#u8, 0#u8, 1#u8, 0#u8, 1#u8,
+   0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+def multiQdSl : Slice U8 := sl multiQdBytes (by simp [multiQdBytes]; scalar_tac)
+
+def rootA : Dns.Question := ⟨[], ⟨1, by decide⟩, ⟨1, by decide⟩⟩
+
+def multiQdMsg : Dns.Message where
+  header := Dns.decodeHeader (multiQdBytes.map (fun b : U8 => UInt8.ofBitVec b.bv))
+  question := [rootA, rootA]
+  answer := []
+  authority := []
+  additional := []
+
+/-- `d` is `.ok t`, as a test the kernel can run. -/
+def okIs {ε α : Type} [DecidableEq α] (d : Except ε α) (t : α) : Bool :=
+  match d with
+  | .ok m => decide (m = t)
+  | .error _ => false
+
+theorem of_okIs {ε α : Type} [DecidableEq α] {d : Except ε α} {t : α} (h : okIs d t = true) :
+    d = .ok t := by
+  unfold okIs at h
+  split at h <;> simp_all
+
+theorem multiQd_decode :
+    Dns.decode (multiQdSl.val.map (fun b : U8 => UInt8.ofBitVec b.bv)) = .ok multiQdMsg := by
+  rw [show multiQdSl.val = multiQdBytes from sl_val _ _]
+  exact of_okIs (by decide +kernel)
+
 
 private theorem ok_of_wp {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -811,11 +912,17 @@ private theorem sampleEng_udp_route :
     apply ite_step_f (by decide)
     apply bind_step hrow0
     apply bind_step (array_make1_idx0 epSrv (by decide))
+    apply bind_step (array_make1_idx0 Address.ZERO (by decide))
     unfold tick.Dns.udp_source_loop
     apply ite_step_t (by decide)
     apply ite_step_t (by decide)
     apply bind_step (array_make1_idx0 ep53 (by decide))
-    apply ite_step_t (rfl : ep53.wide = epSrv.wide)
+    apply bind_step (x := true) (by
+      unfold tick.fits Address.unspecified
+      first
+        | decide +kernel
+        | simp [Address.ZERO, ep53, epSrv, Array.index_usize, Slice.index_usize, lift])
+    apply ite_step_t rfl
     apply bind_step hfr
     exact ite_step_t rfl rfl
   unfold tick.Dns.udp_route
@@ -975,6 +1082,48 @@ private theorem sampleEngWithLookup_clear0 :
     show (samplePending1.attempt_count != 0#usize) = false by decide,
     Bool.false_eq_true, ↓reduceIte]
 
+/-- A responder with every arena a slice: no zones, a stage of 512 octets and
+two section rows, offering 512 octets over UDP. -/
+def sliceServer : responder.Server Unit (Slice responder.ZoneRow) (Slice responder.RecordRow)
+    (Slice responder.BlockedRow) (Slice U8) (Slice U8) (Slice fictionet_proto_dns.dns_message.Record) :=
+  { zones_len := 0#usize, records_len := 0#usize, blocked_len := 0#usize, octets_len := 0#usize,
+    config := ⟨512#u16⟩
+    arenas := { zones := sl [], records := sl [], blocked := sl [], octets := sl []
+                stage := sl (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac)
+                sections := sl [responder.write.EMPTY, responder.write.EMPTY] (by simp; scalar_tac) }
+    scratch := emptyScratch }
+
+theorem sliceServer_stage_len : sliceServer.arenas.stage.val.length = 512 := by
+  show (sl (List.replicate 512 0#u8) _).val.length = 512
+  rw [sl_val, List.length_replicate]
+
+theorem sliceServer_sections_len : sliceServer.arenas.sections.val.length = 2 := by
+  show (sl [responder.write.EMPTY, responder.write.EMPTY] _).val.length = 2
+  rw [sl_val]; rfl
+
+theorem sliceServer_stage : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.stage = ok s ∧
+    1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max := by
+  refine ⟨sliceServer.arenas.stage, rfl, ?_, ?_⟩
+  · show 1 ≤ sliceServer.arenas.stage.val.length
+    rw [sliceServer_stage_len]; omega
+  · show sliceServer.arenas.stage.val.length + 65600 ≤ Usize.max
+    rw [sliceServer_stage_len]; scalar_tac
+
+theorem sliceServer_sections : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.sections =
+    ok s ∧ 1 ≤ s.length := by
+  refine ⟨sliceServer.arenas.sections, rfl, ?_⟩
+  show 1 ≤ sliceServer.arenas.sections.val.length
+  rw [sliceServer_sections_len]; omega
+
+theorem multiQdSl_max : multiQdSl.val.length + 65600 ≤ Usize.max := by
+  rw [show multiQdSl.val = multiQdBytes from sl_val _ _]; simp [multiQdBytes]; scalar_tac
+
+theorem multiQdMsg_qr : multiQdMsg.header.qr = false := by decide +kernel
+
+theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
+  unfold Dns.StandardQuestionOverflow
+  decide +kernel
+
 /-! ## Section 1: Configuration, endpoints, ports and retry timing (`DnsEngineConfig`) -/
 
 #rfc_acceptance DnsEngineConfig.endpoint_valid_rfc
@@ -1038,7 +1187,8 @@ private theorem sampleEngWithLookup_clear0 :
         client_credits := 0#u64, draw := none, server_idle := none,
         output := emptyQueue Queued Q, config := cfg,
         lookups := ⟨Array.repeat L {
-          request := ⟨0#u64, ⟨rootNm, 0#u16, 0#u16⟩, Array.repeat S Endpoint.ZERO, 0#usize, 0#u64, false, .Off⟩,
+          request := ⟨0#u64, ⟨rootNm, 0#u16, 0#u16⟩, Array.repeat S Endpoint.ZERO, 0#usize,
+            Array.repeat S Address.ZERO, 0#u64, false, .Off⟩,
           current := rootNm, attempts := Array.repeat A Attempt.ZERO, attempt_count := 0#usize,
           removed := 0#u64, round := Array.repeat S 0#u8, round_count := 0#usize,
           sent := Array.repeat A Sent.ZERO, sent_count := 0#usize,
@@ -1157,17 +1307,19 @@ private theorem sampleEngWithLookup_clear0 :
   (pin := 1919995595546142673)
 
 #rfc_acceptance DnsEngineReply.classify_header_tc_rfc
-  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, tcMsg,
-    tcBytesSl, tcDnsMsg, 512, rfl, by decide, rfl, by decide, by decide,
-    (fun h => by cases h), trivial⟩)
-  (mutant reply.classify_header := fun _ p _ => ok (if p.tcp then .Truncated else .Answer))
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, .Udp ep53 epSrv,
+    tcMsg, tcBytesSl, tcDnsMsg, 512, rfl, by decide, rfl, by decide, by decide,
+    (fun _ h => by cases h), trivial⟩)
+  (mutant reply.classify_header := fun _ _ route _ => ok (match route with
+    | .Tcp _ => .Truncated
+    | .Udp _ _ => .Answer))
   (refutes := by
     intro h
-    obtain ⟨act, hact, htc⟩ := h sliceOctets samplePending1 tcMsg tcBytesSl tcDnsMsg 512
-      rfl (by decide) rfl (by decide) (by decide) (fun hf => by cases hf)
+    obtain ⟨act, hact, htc⟩ := h sliceOctets samplePending1 (.Udp ep53 epSrv) tcMsg tcBytesSl
+      tcDnsMsg 512 rfl (by decide) rfl (by decide) (by decide) (fun _ hf => by cases hf)
     rw [ok.injEq] at hact; subst hact
     exact absurd (htc.2.2 (by decide)).1 (by decide))
-  (pin := 866199258777502842)
+  (pin := 4457433133352487816)
 
 #rfc_acceptance DnsEngineReply.edns_fallback_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, emptyQdMsg,
@@ -1209,29 +1361,39 @@ private theorem sampleEngWithLookup_clear0 :
     exact absurd (hqm.mpr hm) (by decide))
   (pin := 13023459540879993259)
 
-#rfc_acceptance DnsEngineReply.reply_matches_udp_rfc
-  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, samplePendingEx,
-    ep53, epSrv, ep53, epSrv, 1#u16, 1#u16, none, 0#u64, 20#usize, oneQdUpperSl,
-    exLowerDnsQ, exUpperDnsR, exLowerQ, exUpperQ, rfl, by decide, by decide, by decide, by decide,
-    exLowerN_valid, exUpperN_valid, by decide, exLowerNm_take, by decide, by decide, by decide,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial⟩)
-  (mutant reply.question_fits := fun _ _ _ _ => ok true)
+/-! ## Section 3a: Which lookup a reply answers (`DnsEngineReplyLookup`) -/
+
+-- The mutant takes every message as the first lookup's reply, the query with
+-- QR clear included.
+#rfc_acceptance DnsEngineReplyLookup.reply_lookup_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sliceOctets, sampleEngWithLookup, .Udp ep53 epSrv, emptyQdMsg, emptyQdSl, emptyQdDnsR,
+    rfl, by decide, by decide, trivial⟩)
+  (mutant reply.Dns.reply_lookup := fun _ _ _ _ => ok 0#usize)
   (refutes := by
     intro h
-    obtain ⟨b1, b2, hb1, hb2, hfwd, -⟩ := h sliceOctets oneQdTxtMsg samplePendingEx
-      ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 20#usize oneQdTxtSl
-      exLowerDnsQ exUpperTxtDnsR exLowerQ exUpperTxtQ rfl (by decide) (by decide) (by decide) (by decide)
-      exLowerN_valid exUpperN_valid (by decide) exLowerNm_take (by decide) (by decide) (by decide)
-      rfl rfl rfl rfl rfl rfl rfl rfl
-    rw [ok.injEq] at hb2; subst hb2
-    obtain ⟨b1', hb1', hb1_iff⟩ := DnsEngineReply.answers_udp_rfc ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 20#usize
-    rw [hb1', ok.injEq] at hb1; subst hb1
-    have hb1t : b1' = true := hb1_iff.mpr ⟨rfl, rfl, rfl, by decide⟩
-    subst hb1t
-    obtain ⟨hrm, -⟩ := hfwd rfl
-    have hqt := hrm.2.2.2.2.2.2.1.2.1
-    exact absurd hqt (by decide))
-  (pin := 4920223843619720494)
+    obtain ⟨hq0, -, -⟩ := h sliceOctets sampleEngWithLookup (.Udp ep53 epSrv) oneQdQueryMsg
+      oneQdQuerySl exUpperQueryDns rfl (by decide) (by decide)
+    have h1 := hq0 (by decide)
+    rw [ok.injEq] at h1
+    exact absurd h1 (by decide))
+  (pin := 13324339887637720971)
+
+#rfc_acceptance DnsEngineReplyLookup.reply_lookup_udp_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sliceOctets, sampleEngWithLookup, ep53, epSrv, oneQdUpperMsg, oneQdUpperSl, exUpperDnsR,
+    exUpperQ, rfl, by decide, by decide, by decide, by decide, by decide, exUpperN_valid,
+    by decide, by decide, by decide, rfl, trivial⟩)
+  (mutant reply.Dns.reply_lookup := fun _ _ _ _ => ok 0#usize)
+  (refutes := by
+    intro h
+    obtain ⟨hq0, -⟩ := h sliceOctets sampleEngWithLookup ep53 epSrv oneQdQueryMsg oneQdQuerySl
+      exUpperQueryDns exUpperQ rfl (by decide) (by decide) (by decide) (by decide) (by decide)
+      exUpperN_valid (by decide) (by decide) (by decide) rfl
+    have h1 := hq0 (by decide)
+    rw [ok.injEq] at h1
+    exact absurd h1 (by decide))
+  (pin := 10373722987293475067)
 
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
@@ -1408,7 +1570,7 @@ private theorem sampleEngWithLookup_clear0 :
       simp [sampleEngBusyConn, mkDns, sampleConn, Array.make_val]
     rw [hkey] at hOutNil
     exact absurd hOutNil (by decide))
-  (pin := 10661424422512775751)
+  (pin := 15867017339030091086)
 
 /-! ## Section 6: The responder's names, QTYPE selection and reply limit (`DnsResponderNames`) -/
 
@@ -1435,14 +1597,70 @@ private theorem sampleEngWithLookup_clear0 :
   (pin := 9725743938885012502)
 
 #rfc_acceptance DnsResponderNames.limit_rfc
-  (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, trivial⟩)
-  (mutant responder.write.limit := fun _ _ => ok 512#usize)
+  (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, 1232#u16,
+    trivial⟩)
+  (mutant responder.write.limit := fun _ _ _ => ok 512#usize)
   (refutes := by
     intro h
     obtain ⟨l, hl, hv⟩ := h .Tcp ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩
+      1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
-  (pin := 2830493093424415584)
+  (pin := 1017390600143765887)
+
+/-! ## Section 7: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
+
+-- The mutant is the reply the server sent before: from whatever address the
+-- query came to, a broadcast address included.
+#rfc_acceptance DnsResponderUdp.udp_reply_rfc
+  (witness := ⟨epBcast, ep1, ownSl, trivial⟩)
+  (mutant responder.udp.udp_reply := fun l r _ => ok (some ⟨l, r⟩))
+  (refutes := by
+    intro h
+    obtain ⟨res, hres, hok, -⟩ := h epBcast ep1 ownSl
+    rw [ok.injEq] at hres; subst hres
+    obtain ⟨-, hperm, -⟩ := hok _ rfl
+    revert hperm
+    decide)
+  (pin := 3500709066833715650)
+
+/-! ## Section 8: The client's query octets (`DnsQueryWire`) -/
+
+-- The mutant claims 600 octets of a 600-octet buffer: more than a UDP request
+-- without a learned payload size may carry.
+#rfc_acceptance DnsQueryWire.query_wire_fits_rfc
+  (witness := ⟨0#u16, rootQuestion, none, emptyScratch, zeros600, by rw [zeros600_len]; omega,
+    zeros600_max, trivial⟩)
+  (mutant query.query_wire := fun _ _ _ sc out => ok (some 600#usize, sc, out))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', out', hq, hsome, -⟩ := h 0#u16 rootQuestion none emptyScratch zeros600
+      (by rw [zeros600_len]; omega) zeros600_max
+    simp only [ok.injEq, Prod.mk.injEq] at hq
+    obtain ⟨rfl, -, rfl⟩ := hq
+    exact zeros600_not_fits (hsome 600#usize rfl).1)
+  (pin := 16361227463785961260)
+
+/-! ## Section 9: A standard query with several questions (`DnsResponderOverflow`) -/
+
+-- The mutant drops such a query instead of answering FORMERR.
+#rfc_acceptance DnsResponderOverflow.answer_overflow_rfc
+  (witness := ⟨Unit, Slice responder.ZoneRow, Slice responder.RecordRow, Slice responder.BlockedRow,
+    Slice U8, Slice U8, Slice fictionet_proto_dns.dns_message.Record,
+    DnsResponderArena.sliceMemory, sliceServer, .Udp, multiQdSl, zeros600, .Never, multiQdMsg,
+    DnsResponderArena.sliceMemory_lawful, sliceServer_stage, sliceServer_sections,
+    by rw [zeros600_len]; omega, zeros600_max, multiQdSl_max, multiQd_decode, multiQdMsg_qr,
+    multiQdMsg_overflow, trivial⟩)
+  (mutant responder.resolve.Server.answer := fun _ self _ _ out _ => ok (.Dropped, self, out))
+  (refutes := by
+    intro h
+    obtain ⟨length, self', out', hans, -⟩ := h DnsResponderArena.sliceMemory sliceServer .Udp
+      multiQdSl zeros600 .Never multiQdMsg DnsResponderArena.sliceMemory_lawful sliceServer_stage
+      sliceServer_sections (by rw [zeros600_len]; omega) zeros600_max multiQdSl_max multiQd_decode
+      multiQdMsg_qr multiQdMsg_overflow
+    simp only [ok.injEq, Prod.mk.injEq] at hans
+    cases hans.1)
+  (pin := 3516245383672301239)
 
 /-! ## Coverage (`DnsProtoSpec` and `DnsResolver`) -/
 
@@ -1458,8 +1676,8 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.Name.AtOrBelow => DnsEngineNames.zones_below_rfc
   Dns.TcReplyHandling => DnsEngineReply.classify_header_tc_rfc
   Dns.EdnsFallbackRecommended => DnsEngineReply.edns_fallback_rfc
-  Dns.ResponseMatches => DnsEngineReply.reply_matches_udp_rfc
-  Dns.ResolverResponseMatches => DnsEngineReply.reply_matches_udp_rfc
+  Dns.ResponseMatches => DnsEngineReplyLookup.reply_lookup_udp_rfc
+  Dns.ResolverResponseMatches => DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.Pairwise₂ => DnsEngineReply.question_fits_one_rfc
   Dns.QuestionMatches => DnsEngineReply.question_fits_one_rfc
   Dns.AxfrQueryTransportOk => DnsEngineRetry.lookup_valid_rfc
@@ -1473,6 +1691,8 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.Resolver.TemporaryFailureNotAbsence => DnsEngineRetry.expire_exhausted_rfc
   -- Remaining `DnsResolver` rules:
   Dns.Resolver.AncestorRestartRecommended => not covered
+  Dns.Resolver.ResolverCnameLoopSignalledRecommended => not covered
+  Dns.Resolver.QuerySourceSelected => not covered
   Dns.Resolver.AnyTransmissionUsableRecommended => not covered
   Dns.Resolver.BackoffOk => not covered
   Dns.Resolver.DefaultIntervalOk => not covered
@@ -1527,6 +1747,7 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.ForwarderTransactions => not covered
   Dns.FullEncoding => not covered
   Dns.IdleTimerResetRecommended => not covered
+  Dns.ServerIdleTimeoutRecommended => not covered
   Dns.InDomainGlue => not covered
   Dns.LowestTtlFrom => not covered
   Dns.MatchOnConnection => not covered
@@ -1582,11 +1803,8 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.SoaMnameRule => not covered
   Dns.SourceAddressUnpredictableRecommended => not covered
   Dns.SrvTargetsValid => not covered
-  Dns.StandardQuestionError => not covered
-    -- Implemented by engines/dns/src/responder/resolve.rs:answer (QDCOUNT other than 1 gets
-    -- FORMERR); the theorem that stood here belonged to the deleted held-question server path.
-  Dns.StandardQuestionOverflow => not covered
-    -- The same: responder/resolve.rs:answer, no theorem yet.
+  Dns.StandardQuestionError => DnsResponderOverflow.answer_overflow_rfc
+  Dns.StandardQuestionOverflow => DnsResponderOverflow.answer_overflow_rfc
   Dns.SupportsBothTransports => not covered
   Dns.TargetRules => not covered
   Dns.TargetsNotAliases => not covered
@@ -1600,13 +1818,8 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.TerminalAnswer => not covered
   Dns.Truncates => not covered
   Dns.Truncation => not covered
-  Dns.UdpReplyAddressing => not covered
-    -- Implemented by net/src/socket/dns_server.rs (each datagram's reply goes to the endpoint it
-    -- came from, from the address it came to); the theorem that stood here belonged to the
-    -- deleted held-question server path.
-  Dns.UdpRequestFits => not covered
-    -- A requestor rule (a query the stack sends fits what it learned of the peer's payload); the
-    -- theorem that stood here was about the deleted server path's size test, so no theorem covers it.
+  Dns.UdpReplyAddressing => DnsResponderUdp.udp_reply_rfc
+  Dns.UdpRequestFits => DnsQueryWire.query_wire_fits_rfc
   Dns.UdpResponseFits => not covered
   Dns.UdpTruncation => not covered
   Dns.UnpredictableQueryIdentity => not covered

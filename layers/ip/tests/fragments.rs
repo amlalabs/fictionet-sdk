@@ -795,6 +795,58 @@ fn frag4_from(source: u32, id: u16, offset: u16, more: bool, data: &[u8]) -> Vec
 }
 
 #[test]
+fn a_reassembled_redirect_moves_the_replies_already_owed_on_its_path() {
+    // RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST update its
+    // routing information accordingly", replies queued on that path included.
+    const GATEWAY: u32 = 0x0a00_00fe;
+    const BETTER: u32 = 0x0a00_0005;
+    const FAR: u32 = 0xc000_0207;
+    let limits = Limits::new(1500, 1504);
+    let mut config = Config::new(1500);
+    config.gateway4 = GATEWAY;
+    let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(&counting(8));
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(
+        l.arrive(0, v4in(&frag4_from(FAR, 300, 0, true, &echo[..8])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4_from(FAR, 300, 1, false, &echo[8..])))
+    ));
+    assert_eq!(l.host.icmp.len, 1, "the reply to the far host is owed");
+    // A Redirect (host, code 1) from the gateway naming BETTER for FAR, in
+    // two fragments, quoting a datagram from this host to FAR.
+    let mut quoted = vec![0u8; 28];
+    quoted[0] = 0x45;
+    quoted[2..4].copy_from_slice(&28u16.to_be_bytes());
+    quoted[8] = 64;
+    quoted[9] = 17;
+    quoted[12..16].copy_from_slice(&ME.to_be_bytes());
+    quoted[16..20].copy_from_slice(&FAR.to_be_bytes());
+    let mut redirect = vec![5, 1, 0, 0];
+    redirect.extend_from_slice(&BETTER.to_be_bytes());
+    redirect.extend_from_slice(&quoted);
+    let sum = internet(&redirect);
+    redirect[2..4].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(l.arrive(
+        0,
+        v4in(&frag4_from(GATEWAY, 301, 0, true, &redirect[..16]))
+    )));
+    assert!(done(l.arrive(
+        0,
+        v4in(&frag4_from(GATEWAY, 301, 2, false, &redirect[16..]))
+    )));
+    let h = l.prepare(0).expect("the reply is still owed");
+    assert_eq!(h.requested.next_hop, Address::V4(BETTER.to_be_bytes()));
+}
+
+#[test]
 fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
     // RFC 4861 7.2.2: resolution of the hop failed, so what waits for it
     // never leaves; the reply to another hop still does.
