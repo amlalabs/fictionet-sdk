@@ -5,6 +5,11 @@ import TcpLayerTopTimersTickRtoCond
 import TcpLayerTopTimersTickReadsEntries
 import TcpLayerTopTimersTickReturnEvents
 import TcpLayerTopTimersTickRelOut
+import TcpLayerTopTimersTickFrameLog
+import TcpLayerTopTimersTickEcnShape
+import TcpLayerTopDataProcPos
+import TcpLayerTopDataProcRetransObs
+import TcpLayerTopTimersEmitSent
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
@@ -45,6 +50,29 @@ def ResentByTimerSync {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
   established inc.agreed inc.proto = true →
     resentByTimer inc.agreed (entries inc.log) =
       decide (r.send.una < r.send_cold.timer_resent_end)
+
+/-- The lifted outstanding interval agrees with the retransmission log at
+every position that can become SND.UNA on a later acknowledgment. -/
+def TimerResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
+    (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
+      decide (pos < row.send_cold.timer_resent_end.val)
+
+/-- A timeout changes neither the range nor the evidence for any emitted resend. -/
+theorem timer_resent_range_backoff {Bf Rn : Type} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (range : TimerResentRange r inc)
+    (una : row.send.una = r.send.una) (maxSent : row.send.max = r.send.max)
+    (endResent : row.send_cold.timer_resent_end = r.send_cold.timer_resent_end)
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    TimerResentRange row (TcpLayerTopFrame.Inc.appendOwn inc
+      ((rtoBackoffEntries t cong cr na rep : List (Entry Msg)).map Ev.entry)) := by
+  intro pos start finish
+  rw [una] at start
+  rw [maxSent] at finish
+  simp only [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries,
+    TcpLayerTopTimersTickRtoRmiLog.entries_map_entry,
+    TcpLayerTopTimersTickRtoRmiLog.timerResentPosition_backoff, endResent]
+  exact range pos start finish
 
 /-- A backoff retains the earlier resend evidence when it keeps SND.UNA and
 the emitted frontier. The expiry itself records no transmission. -/
@@ -521,6 +549,106 @@ theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFou
   rw [h1, h2, h3]
   simp only [Option.isSome_some, ↓reduceIte, UInt32.toNat_sub, UInt32.toNat_ofNat', Nat.reducePow]
   omega
+
+/-- The per-position relation supplies the repeated-timeout test whenever
+there is outstanding sequence space. -/
+theorem resent_by_timer_of_range (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
+    (outstanding : r.send.una.val < r.send.max.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (range : TimerResentRange r inc) : ResentByTimerSync r inc := by
+  intro _
+  obtain ⟨iss, una, maxSent, _⟩ := hrm.snd_sync four (by omega)
+  have different : UInt32.ofNat r.send.una.val ≠ UInt32.ofNat r.send.max.val := by
+    intro same
+    have width := TcpLayerTopDataProcPos.ofNat32_sub_toNat
+      (Nat.le_of_lt outstanding) (by omega : r.send.max.val - r.send.una.val < 4294967296)
+    rw [← same] at width
+    simp at width
+    omega
+  have first : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
+    unfold earliestOutstanding
+    dsimp only
+    rw [iss, una, maxSent]
+    simp [different]
+  unfold resentByTimer
+  rw [show proj (entries inc.log) = inc.proto from rfl, first]
+  exact range r.send.una.val le_rfl outstanding
+
+/-- A current lifted position remains outstanding in the canonical send
+state, including when the outstanding interval crosses wire zero. -/
+theorem outstanding_pos_of_row (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    {pos : Nat} (start : r.send.una.val ≤ pos) (finish : pos < r.send.max.val) :
+    TcpProtoSpec.outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos) = true := by
+  obtain ⟨iss, una, maxSent, _⟩ := hrm.snd_sync four (by omega)
+  unfold TcpProtoSpec.outstanding
+  rw [iss, una, maxSent]
+  simp only [Option.isSome_some, Bool.true_and]
+  rw [TcpLayerTopDataProcPos.inRange32_iff_nat, TcpLayerTopDataProcPos.ofNat32_sub_toNat start (by omega),
+    TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega)]
+  omega
+
+/-- An ACK can only narrow the tracked interval. The retained positions
+keep the same recorded timer resends on the actual receive extension. -/
+theorem timer_resent_range_received {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)}
+    {after : Inc Msg} (rx : Rx) (more : RecvMore)
+    (prior : TimerResentRange r inc)
+    (una : r.send.una.val ≤ row.send.una.val) (maxSent : row.send.max = r.send.max)
+    (frontier : row.send_cold.timer_resent_end = r.send_cold.timer_resent_end)
+    (log : entries after.log = entries inc.log ++ [.received rx more])
+    (settings : after.agreed = inc.agreed)
+    (four : HasFourTuple row.state) (issUna : row.send.iss.val ≤ row.send.una.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (matched : RowMatchesInc lwB lwE l' nm row after) : TimerResentRange row after := by
+  have afterProto : after.proto = inc.proto ++ [.received rx] := by
+    change proj (entries after.log) = _
+    rw [log, TcpLayerTopDataRfcRx.proj_snoc_received]
+    rfl
+  intro pos start finish
+  have remaining := outstanding_pos_of_row matched four issUna flight start finish
+  rw [settings, afterProto] at remaining
+  change (timerResentPosition after.agreed (entries after.log) (UInt32.ofNat pos)).2 = _
+  rw [settings, log, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+  simp only [show proj (entries inc.log) = inc.proto from rfl, remaining, Bool.and_true, frontier]
+  exact prior pos (una.trans start) (by rw [maxSent] at finish; exact finish)
+
+/-- At an old outstanding position, the actual emission frontier and the
+protocol append agree when a timer resend starts at the tracked interval. -/
+theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
+    (x : Tx) (more : SendMore) (cold : conn.SendCold) (una seqNo prevMax endSeq window : U64)
+    (synFlags : U8) (inTimeout : Bool) (pos : Nat)
+    (afterEnd : Nat)
+    (emitted : afterEnd = TcpLayerTopTimersEmitSent.timerResentEndAfter cold
+      una seqNo prevMax endSeq window synFlags inTimeout)
+    (start : una.val ≤ pos) (finish : pos < prevMax.val)
+    (old : (timerResentPosition a tr (UInt32.ofNat pos)).2 =
+      decide (pos < cold.timer_resent_end.val))
+    (active : (timerResentPosition a tr (UInt32.ofNat pos)).1 = inTimeout)
+    (cover : retransmits a (proj tr) x.seg (UInt32.ofNat pos) =
+      decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
+    (permitted : (!((peerAckWindow a (proj tr)).any fun (_, w) => w == 0) || x.seg.header.flags.syn) =
+      decide (0 < window.val ∨ synFlags ≠ 0#u8))
+    (adjacent : inTimeout = true → 0 < window.val ∨ synFlags ≠ 0#u8 →
+      seqNo.val ≤ pos → pos < endSeq.val → seqNo.val ≤ max una.val cold.timer_resent_end.val) :
+    (timerResentPosition a (tr ++ [.sent x more]) (UInt32.ofNat pos)).2 =
+      decide (pos < afterEnd) := by
+  have next := TcpLayerTopTimersEmitSent.timerResentEndAfter_covers cold una seqNo prevMax endSeq
+    window synFlags inTimeout pos start finish
+  rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
+  dsimp only
+  rw [active, old, cover, permitted, emitted]
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  rw [next]
+  constructor
+  · rintro (kept | ⟨⟨on, leftEdge, rightEdge⟩, allow⟩)
+    · exact Or.inl kept
+    · exact Or.inr ⟨on, by omega, by omega, allow, adjacent on allow leftEdge rightEdge, leftEdge, rightEdge⟩
+  · rintro (kept | ⟨on, _, _, allow, _, leftEdge, rightEdge⟩)
+    · exact Or.inl kept
+    · exact Or.inr ⟨⟨on, leftEdge, rightEdge⟩, allow⟩
 
 /-- **The congestion entry of an RTO backoff** meets the congestion rules: cwnd is one
 SMSS, ssthresh is held on a repeated timeout and is the loss threshold otherwise. -/
@@ -1388,6 +1516,279 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     rcases mem_backoff inBackoff with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
       exact ⟨_, rfl, rfl, rfl⟩
 
+/-- The actual live timeout installs a well-formed, ready slot whose
+incarnation is the one extended by the host write. -/
+theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
+    {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
+    {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (slot : SlotInv laws config key cs l clk s.reports_owed s.advice_owed i r)
+    (branch : TickRtoBackoff r clk)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
+    (reports : s'.reports_owed = (row.reports.pending || s.reports_owed))
+    (advice : s'.advice_owed = (row.retrans.negative_advice_owed || s.advice_owed))
+    (step : let es := rtoEntries inc r row.congestion clk
+      TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
+        (es.map (closeEv (slotRecordId i r) inc.pair)) clk.val i r row init inc
+        (Inc.appendOwn inc (es.map Ev.entry)))
+    (matched : let es := rtoEntries inc r row.congestion clk
+      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
+        (slotRecordId i r) row (Inc.appendOwn inc (es.map Ev.entry))) :
+    SlotInv laws config key cs' (l ++ (rtoEntries inc r row.congestion clk).map
+      (closeEv (slotRecordId i r) inc.pair)) clk s'.reports_owed s'.advice_owed i row := by
+  dsimp only at step matched
+  let es := rtoEntries inc r row.congestion clk
+  let after := Inc.appendOwn inc (es.map Ev.entry)
+  have logged : after.proto = cwOpt (!rtoZwp r && ectEver inc.proto) clk.val inc.proto := by
+    change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)).log) = _
+    rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
+    rfl
+  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, _, _, _, _, keepAck, _,
+    next, _, _, _, _, fields, ready, handled, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have state : row.state = r.state := kept .state (by decide)
+  have una : row.send.una = r.send.una := kept .sendUna (by decide)
+  have iss : row.send.iss = r.send.iss := kept .sendIss (by decide)
+  have maxSent : row.send.max = r.send.max := kept .sendMax (by decide)
+  have fin : row.send.fin = r.send.fin := kept .sendFin (by decide)
+  have recvBuf : row.recv.buffer = r.recv.buffer := kept .recvBuffer (by decide)
+  have sendBuf : row.send.buffer = r.send.buffer := kept .sendBuffer (by decide)
+  have recvEdge : row.recv.edge = r.recv.edge := kept .recvEdge (by decide)
+  have recvNext : row.recv.next = r.recv.next := kept .recvNext (by decide)
+  have recvFin : row.recv.fin = r.recv.fin := kept .recvFin (by decide)
+  have recvEarly : row.recv.early = r.recv.early := kept .recvEarly (by decide)
+  have ends : row.ends = r.ends := kept .ends (by decide)
+  have agreed : row.agreed = r.agreed := kept .agreed (by decide)
+  have stableLimits : row.retrans.r1_ms = r.retrans.r1_ms ∧ row.retrans.r2_ms = r.retrans.r2_ms :=
+    kept .retransLimits (by decide)
+  have priorLast : (cs (slotRecordId i r)).getLast? = some inc := by rw [step.cs_nm]; simp
+  have active : ActiveAt laws cs l i r inc :=
+    ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, priorLast, step.match0⟩
+  have recordId := TcpLayerTopFrameHost.recordId_eq step
+  have last : (cs' (slotRecordId i row)).getLast? = some after := by
+    rw [recordId, step.cs'_nm]
+    simp [after, es]
+  have current (c : Inc Msg) (a : ActiveAt laws cs' (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
+      i row c) : c = after := by
+    have read := a.2.1
+    rw [last] at read
+    exact (Option.some.inj read).symm
+  have currentMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) (slotRecordId i row) row after := by
+    rw [recordId]
+    exact matched
+  have clockForward : r.now.val ≤ row.now.val := by rw [fields.clock_eq]; exact slot.row_now_le
+  have owed : RowReadyOrDeferred row := Or.inl ready
+  obtain ⟨rtoFloor, persistFloor, persistNext⟩ :=
+    backoff_timer_bounds slot active branch fields deadline next una
+  obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
+  refine {
+    row_now_le := by rw [fields.clock_eq]
+    reports_owed_sound := ?_
+    advice_owed_sound := ?_
+    cold_mask_sound := fields.cold_sound
+    live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
+    live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
+    rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
+    retrans_limits_wf := by
+      simpa only [stableLimits.1, stableLimits.2, fields.syn_limit_eq] using slot.retrans_limits_wf
+    syn_una_iss_sync := by simpa only [state, una, iss] using slot.syn_una_iss_sync
+    ts_offset_sync := ?_
+    receive_shift_sync := by simpa only [state, agreed] using slot.receive_shift_sync
+    pre_sync_clean := by
+      simpa only [state, recvEdge, recvNext, fin, recvFin, recvBuf, maxSent, iss, agreed, recvEarly] using
+        slot.pre_sync_clean
+    send_max_le_buf := by simpa only [state, maxSent, fin, una, iss, textStart, sendBuf] using slot.send_max_le_buf
+    slot_wf := slot_wf_backoff slot branch run last currentMatch
+    reopen_saved_sync := ?_
+    rto_floor := fun _ _ => rtoFloor
+    persist_floor := fun _ _ => persistFloor
+    persist_at_una := fun _ _ _ => persistNext
+    time_wait_exact := ?_
+    time_wait_only := ?_
+    user_timeout_valid := timeout
+    idle_positive_and_eligible := eligible
+    idle_deadlines_exact := idleDeadlines
+    rtt_min_floor := by simpa only [fields.rtt_config_eq] using slot.rtt_min_floor
+    timers_wake_eq := fields.wake_eq
+    owed_conn_replies := fun _ _ _ => owed
+    active_open_syn_due := fun _ _ _ _ => owed
+    ack_deadline_armed := ?_
+    unacked_rto_armed := fun _ _ _ _ => ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inl owed⟩
+    zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
+    fin_queued_progress := fun _ _ _ => Or.inl owed
+    fin_queued_ready := fun _ _ _ _ _ => owed
+    unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
+    pending_reset_tracked := fun _ => ready
+    pending_report_pullable := fun c activeAfter pending => by
+      obtain rfl := current c activeAfter
+      exact (pending currentMatch.no_pending_obl).elim }
+  · intro quiet
+    rw [reports] at quiet
+    exact (Bool.or_eq_false_iff.mp quiet).1
+  · intro quiet
+    rw [advice] at quiet
+    exact (Bool.or_eq_false_iff.mp quiet).1
+  · simpa only [state, ends, fields.ts_offset_eq] using slot.ts_offset_sync
+  · intro c activeAfter reopened
+    obtain rfl := current c activeAfter
+    rw [fields.reopen_eq] at reopened
+    obtain ⟨syn, saved, started, pre, prev, before, body⟩ := slot.reopen_saved_sync inc active reopened
+    have records : init = pre ++ [prev] := by
+      have same : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
+        rw [← step.cs_nm, before]
+        simp
+      exact List.append_inj_left' same rfl
+    refine ⟨state.trans syn, by rw [fields.reopen_eq]; exact saved, step.start_eq.trans started,
+      pre, prev, by rw [recordId, step.cs'_nm, records]; simp [after, es], ?_⟩
+    have retimed := reopenBody_now_mono body clockForward
+    unfold ReopenBody at retimed ⊢
+    rw [step.pair_eq, fields.reopen_eq, ends, recvBuf]
+    exact retimed
+  · intro c activeAfter waiting
+    obtain rfl := current c activeAfter
+    rw [fields.time_wait_eq, fields.reopen_eq, step.agreed_eq, logged, twAnchor_cw]
+    exact slot.time_wait_exact inc active (state.symm.trans waiting)
+  · simpa only [state, fields.time_wait_eq, fields.reopen_eq] using slot.time_wait_only
+  · intro c idx rx activeAfter
+    obtain rfl := current c activeAfter
+    exact ack_deadline_backoff slot active _ logged step.agreed_eq state ready keepAck handled idx rx
+
+/-- The actual arrival tick preserves the host relation on a live timeout.
+Its remaining premises concern the previously recorded congestion history. -/
+theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {init : List (Inc Msg)} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back))
+    (last : cs (slotRecordId i r) = init ++ [inc])
+    (branch : TickRtoBackoff r s.clock)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
+    (resent : ResentByTimerSync r inc)
+    (episodeSpan : r.congestion.recovery = .Fast →
+      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
+    (history : rowAvoidanceHistory row
+      (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry))) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' := by
+  let nm := slotRecordId i r
+  let es := rtoEntries inc r row.congestion s.clock
+  let evs := es.map (closeEv nm inc.pair)
+  let tags := es.map (TcpLayerTopTimersTickReads.tickTag inc.pair)
+  let after := Inc.appendOwn inc (es.map Ev.entry)
+  let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
+  let installed : Tcp M Bf Rn Rw Ow :=
+    TcpLayerTopTimersTickTake.raiseFlags row { s with rows := back (some row) }
+  have slot := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
+  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    fields, _, _, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have state : row.state = r.state := kept .state (by decide)
+  have live := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
+  have latest : (cs nm).getLast? = some inc := by rw [last]; simp
+  have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot live latest
+  have named : nm ∈ names (toHostLog l) := matched.in_names
+  have member : inc ∈ cs nm := by rw [last]; simp
+  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+    (reads.1 nm named).2.2.2.2.2.2.2.2 inc member
+  have samples : RttSamplesOk inc.agreed (entries inc.log) := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := valid
+    exact sampleRule
+  have oldTimes := rel.clock_inv.host_time_le
+  have timed := TcpLayerTopTimersTickShared.ev_time_le_of_recReads (reads.1 nm named)
+    (fun ev found ta eq => oldTimes _ (TcpLayerTopRecoverable.mem_subLog found) ta eq)
+    inc member
+  obtain ⟨validAfter, _, matchAfter⟩ :=
+    row_matches_backoff slot matched branch run samples valid timed resent episodeSpan history
+  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended validAfter
+  have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
+      (s.clock = seq.FAR ∧ r.reopen.tw_at_far = true) := Or.inl branch.2.1
+  have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
+    simp only [TcpLayerTopTimersTickTake.TickRun, due, ↓reduceIte]
+    rw [TcpLayerTopTimersTickHost.output_tick_bumped]
+    exact run
+  have liveResult : TcpLayerTopTimersTickTake.stateClosed r.state = false := by
+    cases answer : TcpLayerTopTimersTickTake.stateClosed r.state
+    · rfl
+    · exact (live ((TcpLayerTopTimersTickRelOut.stateClosed_iff _).mp answer)).elim
+  have selectedTick : Tcp.tick_row_for_take mem s i s.clock = ok (false, installed) := by
+    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back read actual,
+      state, TcpLayerTopTimersTickRelOut.backToListen_same]
+    simp only [Bool.false_eq_true, ↓reduceIte, liveResult, installed]
+  obtain ⟨_, _, _, reportFlags, adviceFlags, step⟩ :=
+    slot_step_backoff slot present read last branch run selectedTick
+  have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) read
+  have goodSlot := slot_inv_backoff slot branch run reportFlags adviceFlags step matchAfter
+  have logEq : after.proto = cwOpt (!rtoZwp r && ectEver inc.proto) s.clock.val inc.proto := by
+    change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)).log) = _
+    rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
+    rfl
+  obtain ⟨_, _, _, pending, _⟩ := rel.host_queue.pending_reports_match
+  obtain ⟨pendingAfter, reportsAfter⟩ := backoff_reports fields (pending i r present)
+  have facts : ∀ e ∈ es,
+      let x := closeEv nm inc.pair e
+      let tag := TcpLayerTopTimersTickReads.tickTag inc.pair e
+      x.below = [] ∧ x.above = [] ∧ x.up = [] ∧ x.down = [] ∧ x.time = some s.clock.val ∧
+      tag.ev.isOpen = false ∧ tag.ev.time = some s.clock.val ∧ ∀ owed, owedStep owed x = some owed := by
+    intro e found
+    change e ∈ rtoEntries inc r row.congestion s.clock at found
+    rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  have quiet : ∀ x ∈ evs,
+      x.below = [] ∧ x.above = [] ∧ x.up = [] ∧ x.down = [] ∧ x.time = some s.clock.val ∧
+      ∀ owed, owedStep owed x = some owed := by
+    intro x found
+    obtain ⟨entry, member, rfl⟩ := (List.mem_map (f := closeEv nm inc.pair)).1 found
+    obtain ⟨a, b, c, d, time, _, _, owed⟩ := facts entry member
+    exact ⟨a, b, c, d, time, owed⟩
+  have tagQuiet : ∀ x ∈ tags, x.ev.isOpen = false ∧ x.ev.time = some s.clock.val := by
+    intro x found
+    obtain ⟨entry, member, rfl⟩ :=
+      (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
+    obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
+    exact ⟨openCall, time⟩
+  have events : TcpTopRel mem laws config key installed (l ++ evs) h := by
+    refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags) rel present update
+      TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
+      fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
+      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
+      (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
+      (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
+      (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
+      (fun x found => (quiet x found).2.2.2.2.1)
+      (fun owed x found => (quiet x found).2.2.2.2.2 owed)
+      reportsAfter pendingAfter reads rows notBefore dueBefore ?_
+    · intro _
+      refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
+        fun impossible => (live (state.symm.trans impossible)).elim, fun _ => matchAfter⟩
+      · intro c found
+        have installedLast : records (slotRecordId i r) = init ++ [after] := step.cs'_nm
+        rw [installedLast] at found
+        rw [last, List.dropLast_concat]
+        rcases List.mem_append.1 found with present | final
+        · exact Or.inl present
+        · exact Or.inr (List.mem_singleton.1 final)
+      · exact rows.reopen_no_syn_data nm named inc member
+      · intro listening
+        have ended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen after.toConn listening
+        change TcpProtoSpec.ended after.proto = true at ended
+        rw [logEq, ended_cw, matched.not_ended] at ended
+        cases ended
+      · rw [logEq, crossingSyns_cw, ourSyns_cw, peerSyns_cw]
+        exact rows.all_syns_ws nm named inc member
+  exact TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
+    ⟨evs, events, TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1),
+      fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩⟩ tick
+
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
 for each old delayed ACK and adds no received segment to the log. -/
 theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
@@ -1470,7 +1871,12 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 end
 
+#print axioms timer_resent_range_backoff
 #print axioms flightSize_of_row
+#print axioms resent_by_timer_of_range
+#print axioms outstanding_pos_of_row
+#print axioms timer_resent_range_received
+#print axioms timer_resent_position_sent
 #print axioms rto_cong_cond
 #print axioms rto_cwnd_valid
 #print axioms rto_backoff_ok
@@ -1495,6 +1901,8 @@ end
 #print axioms slot_wf_backoff
 #print axioms backoff_timer_bounds
 #print axioms slot_step_backoff
+#print axioms slot_inv_backoff
+#print axioms tick_row_out_backoff
 #print axioms changed_due_backoff
 
 end TcpLayerTopTimersTickRtoOk
