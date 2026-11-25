@@ -288,7 +288,7 @@ theorem syn_pos_iff (c : conn.Conn B E) {sg : arrive.Seg} {s : Segment} (h : Seg
   have hacc' : TcpLayerAcceptable.layerOk c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen = true := by
     rw [hlay]; exact hacc
   rw [hposv, syn_at_or_past_iff _ _ _ _ hB hsq hW hL1 hacc', TcpLayerAcceptable.inRange32_eq]
-  simp only [rxRcvNxt, h.seq_toNat, TcpLayerArrive.ofNat32, decide_eq_true_eq,
+  simp only [rxRcvNxt, rxRcvWnd, h.seq_toNat, TcpLayerArrive.ofNat32, decide_eq_true_eq,
     TcpLayerAcceptable.dist]
 
 end TcpLayerTopHandshakeSynRecvClassifyEnv
