@@ -1388,6 +1388,144 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     rcases mem_backoff inBackoff with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
       exact ⟨_, rfl, rfl, rfl⟩
 
+/-- The actual live timeout installs a well-formed, ready slot whose
+incarnation is the one extended by the host write. -/
+theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
+    {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
+    {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (slot : SlotInv laws config key cs l clk s.reports_owed s.advice_owed i r)
+    (branch : TickRtoBackoff r clk)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
+    (reports : s'.reports_owed = (row.reports.pending || s.reports_owed))
+    (advice : s'.advice_owed = (row.retrans.negative_advice_owed || s.advice_owed))
+    (step : let es := rtoEntries inc r row.congestion clk
+      TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
+        (es.map (closeEv (slotRecordId i r) inc.pair)) clk.val i r row init inc
+        (Inc.appendOwn inc (es.map Ev.entry)))
+    (matched : let es := rtoEntries inc r row.congestion clk
+      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
+        (slotRecordId i r) row (Inc.appendOwn inc (es.map Ev.entry))) :
+    SlotInv laws config key cs' (l ++ (rtoEntries inc r row.congestion clk).map
+      (closeEv (slotRecordId i r) inc.pair)) clk s'.reports_owed s'.advice_owed i row := by
+  dsimp only at step matched
+  let es := rtoEntries inc r row.congestion clk
+  let after := Inc.appendOwn inc (es.map Ev.entry)
+  have logged : after.proto = cwOpt (!rtoZwp r && ectEver inc.proto) clk.val inc.proto := by
+    change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)).log) = _
+    rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
+    rfl
+  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, _, _, _, _, keepAck, _,
+    next, _, _, _, _, fields, ready, handled, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have state : row.state = r.state := kept .state (by decide)
+  have una : row.send.una = r.send.una := kept .sendUna (by decide)
+  have iss : row.send.iss = r.send.iss := kept .sendIss (by decide)
+  have maxSent : row.send.max = r.send.max := kept .sendMax (by decide)
+  have fin : row.send.fin = r.send.fin := kept .sendFin (by decide)
+  have recvBuf : row.recv.buffer = r.recv.buffer := kept .recvBuffer (by decide)
+  have sendBuf : row.send.buffer = r.send.buffer := kept .sendBuffer (by decide)
+  have recvEdge : row.recv.edge = r.recv.edge := kept .recvEdge (by decide)
+  have recvNext : row.recv.next = r.recv.next := kept .recvNext (by decide)
+  have recvFin : row.recv.fin = r.recv.fin := kept .recvFin (by decide)
+  have recvEarly : row.recv.early = r.recv.early := kept .recvEarly (by decide)
+  have ends : row.ends = r.ends := kept .ends (by decide)
+  have agreed : row.agreed = r.agreed := kept .agreed (by decide)
+  have stableLimits : row.retrans.r1_ms = r.retrans.r1_ms ∧ row.retrans.r2_ms = r.retrans.r2_ms :=
+    kept .retransLimits (by decide)
+  have priorLast : (cs (slotRecordId i r)).getLast? = some inc := by rw [step.cs_nm]; simp
+  have active : ActiveAt laws cs l i r inc :=
+    ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, priorLast, step.match0⟩
+  have recordId := TcpLayerTopFrameHost.recordId_eq step
+  have last : (cs' (slotRecordId i row)).getLast? = some after := by
+    rw [recordId, step.cs'_nm]
+    simp [after, es]
+  have current (c : Inc Msg) (a : ActiveAt laws cs' (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
+      i row c) : c = after := by
+    have read := a.2.1
+    rw [last] at read
+    exact (Option.some.inj read).symm
+  have currentMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) (slotRecordId i row) row after := by
+    rw [recordId]
+    exact matched
+  have clockForward : r.now.val ≤ row.now.val := by rw [fields.clock_eq]; exact slot.row_now_le
+  have owed : RowReadyOrDeferred row := Or.inl ready
+  obtain ⟨rtoFloor, persistFloor, persistNext⟩ :=
+    backoff_timer_bounds slot active branch fields deadline next una
+  obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
+  refine {
+    row_now_le := by rw [fields.clock_eq]
+    reports_owed_sound := ?_
+    advice_owed_sound := ?_
+    cold_mask_sound := fields.cold_sound
+    live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
+    live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
+    rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
+    retrans_limits_wf := by
+      simpa only [stableLimits.1, stableLimits.2, fields.syn_limit_eq] using slot.retrans_limits_wf
+    syn_una_iss_sync := by simpa only [state, una, iss] using slot.syn_una_iss_sync
+    ts_offset_sync := ?_
+    receive_shift_sync := by simpa only [state, agreed] using slot.receive_shift_sync
+    pre_sync_clean := by
+      simpa only [state, recvEdge, recvNext, fin, recvFin, recvBuf, maxSent, iss, agreed, recvEarly] using
+        slot.pre_sync_clean
+    send_max_le_buf := by simpa only [state, maxSent, fin, una, iss, textStart, sendBuf] using slot.send_max_le_buf
+    slot_wf := slot_wf_backoff slot branch run last currentMatch
+    reopen_saved_sync := ?_
+    rto_floor := fun _ _ => rtoFloor
+    persist_floor := fun _ _ => persistFloor
+    persist_at_una := fun _ _ _ => persistNext
+    time_wait_exact := ?_
+    time_wait_only := ?_
+    user_timeout_valid := timeout
+    idle_positive_and_eligible := eligible
+    idle_deadlines_exact := idleDeadlines
+    rtt_min_floor := by simpa only [fields.rtt_config_eq] using slot.rtt_min_floor
+    timers_wake_eq := fields.wake_eq
+    owed_conn_replies := fun _ _ _ => owed
+    active_open_syn_due := fun _ _ _ _ => owed
+    ack_deadline_armed := ?_
+    unacked_rto_armed := fun _ _ _ _ => ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inl owed⟩
+    zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
+    fin_queued_progress := fun _ _ _ => Or.inl owed
+    fin_queued_ready := fun _ _ _ _ _ => owed
+    unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
+    pending_reset_tracked := fun _ => ready
+    pending_report_pullable := fun c activeAfter pending => by
+      obtain rfl := current c activeAfter
+      exact (pending currentMatch.no_pending_obl).elim }
+  · intro quiet
+    rw [reports] at quiet
+    exact (Bool.or_eq_false_iff.mp quiet).1
+  · intro quiet
+    rw [advice] at quiet
+    exact (Bool.or_eq_false_iff.mp quiet).1
+  · simpa only [state, ends, fields.ts_offset_eq] using slot.ts_offset_sync
+  · intro c activeAfter reopened
+    obtain rfl := current c activeAfter
+    rw [fields.reopen_eq] at reopened
+    obtain ⟨syn, saved, started, pre, prev, before, body⟩ := slot.reopen_saved_sync inc active reopened
+    have records : init = pre ++ [prev] := by
+      have same : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
+        rw [← step.cs_nm, before]
+        simp
+      exact List.append_inj_left' same rfl
+    refine ⟨state.trans syn, by rw [fields.reopen_eq]; exact saved, step.start_eq.trans started,
+      pre, prev, by rw [recordId, step.cs'_nm, records]; simp [after, es], ?_⟩
+    have retimed := reopenBody_now_mono body clockForward
+    unfold ReopenBody at retimed ⊢
+    rw [step.pair_eq, fields.reopen_eq, ends, recvBuf]
+    exact retimed
+  · intro c activeAfter waiting
+    obtain rfl := current c activeAfter
+    rw [fields.time_wait_eq, fields.reopen_eq, step.agreed_eq, logged, twAnchor_cw]
+    exact slot.time_wait_exact inc active (state.symm.trans waiting)
+  · simpa only [state, fields.time_wait_eq, fields.reopen_eq] using slot.time_wait_only
+  · intro c idx rx activeAfter
+    obtain rfl := current c activeAfter
+    exact ack_deadline_backoff slot active _ logged step.agreed_eq state ready keepAck handled idx rx
+
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
 for each old delayed ACK and adds no received segment to the log. -/
 theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
@@ -1495,6 +1633,7 @@ end
 #print axioms slot_wf_backoff
 #print axioms backoff_timer_bounds
 #print axioms slot_step_backoff
+#print axioms slot_inv_backoff
 #print axioms changed_due_backoff
 
 end TcpLayerTopTimersTickRtoOk
