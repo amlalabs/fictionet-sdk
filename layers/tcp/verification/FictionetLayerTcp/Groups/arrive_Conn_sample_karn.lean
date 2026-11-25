@@ -25,7 +25,7 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.congestion_Congestion_opened
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval

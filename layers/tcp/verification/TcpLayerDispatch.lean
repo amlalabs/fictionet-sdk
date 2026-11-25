@@ -485,7 +485,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
     have hst : row1.state = .SynReceived := by
       unfold user.Conn.accept_syn at hacc
-      iterate 16 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+      iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
       obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
       obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
       rw [← ok_inj hacc]

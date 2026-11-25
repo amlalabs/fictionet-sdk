@@ -1283,6 +1283,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.reopen.saved.active
             {
                 self.restore_time_wait();
+                if self.time_wait_due(now) {
+                    self.reports.close = CloseReport::Normal;
+                    self.reports.pending = true;
+                    self.close_row();
+                }
                 return;
             }
             if matches!(self.state, State::SynReceived)

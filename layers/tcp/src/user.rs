@@ -397,7 +397,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
-        let shift = self.agreed.receive_shift;
+        let shift = shift_for(self.recv.buffer.capacity());
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
         self.recv.urgent = self.recv.next;

@@ -2584,7 +2584,7 @@ theorem retransmit_timeout_abort_wit :
       { zwpRow with state := .Closed, reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 1163489953361551061)
+  (pin := 14078161398018820640)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

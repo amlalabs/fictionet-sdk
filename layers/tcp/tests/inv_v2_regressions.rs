@@ -5555,3 +5555,112 @@ fn reg_v21_441_path_mtu_skips_congestion_mss_when_not_fast_and_3_dupacks() {
         "congestion.mss must not be lowered when recovery==None and duplicate_acks>=3"
     );
 }
+
+/// v2.1c (`#449`): `accept_syn` must recompute `shift_for(recv.buffer.capacity())`
+/// instead of reading `agreed.receive_shift`, so a listener that previously saw
+/// a no-Window-Scale peer still offers the full receive shift on the next SYN.
+#[test]
+fn reg_v21c_449_accept_syn_recomputes_receive_shift_after_no_ws() {
+    use fictionet_layer_tcp::{RST, Scaling};
+    let mut srv = make_large_host(1, 131_072, 256);
+    srv.listen(0, 80, Bound::Any).expect("listen");
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // 1. Peer SYN WITHOUT Window Scale -> agreed.receive_shift becomes 0.
+    let syn_no_ws = build_seg(&net_ba, 19079, 80, 1000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &syn_no_ws, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::SynReceived);
+    assert_eq!(srv.rows[0].agreed.scaling, Scaling::Off);
+    assert_eq!(srv.rows[0].agreed.receive_shift, 0);
+
+    // 2. Return slot to LISTEN (via RST / listen_again).
+    let rst = build_seg(&net_ba, 19079, 80, 1001, 0, RST, 0, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &rst, Syns::Taken, 20),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::Listen);
+
+    // 3. Next peer SYN WITH Window Scale -> must offer shift_for(131_072) > 0!
+    let mut opts = Summary::absent();
+    opts.window_scale = Some(3);
+    let out = Outgoing {
+        source_port: 19080,
+        destination_port: 80,
+        sequence: 2000,
+        acknowledgment: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        options: opts,
+    };
+    let hlen = segment::header_len(&net_ba, &out, 0, 0).expect("hdr");
+    let mut syn_ws = vec![0u8; hlen];
+    assert!(segment::write(&net_ba, &out, &[], hlen, &mut syn_ws));
+    assert_eq!(
+        srv.take(&net_ba, &syn_ws, Syns::Taken, 30),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::SynReceived);
+    assert_eq!(srv.rows[0].agreed.scaling, Scaling::On);
+    assert!(
+        srv.rows[0].agreed.receive_shift > 0,
+        "accept_syn must recompute receive_shift from buffer capacity, got 0"
+    );
+}
+
+/// v2.1c (`#444` + Worker 2 `karn = OFF`): when R2 fires on a TIME-WAIT-reopened
+/// `SynReceived` row and `saved.time_wait_at <= now`, `retransmit_timeout` must
+/// immediately close the expired TIME-WAIT row so `wake > now` (`FAR`); when
+/// `saved.time_wait_at > now`, `restore_time_wait` clears `karn` and keeps `wake > now`.
+#[test]
+fn reg_v21c_444_retransmit_timeout_restore_time_wait_closes_if_expired() {
+    use fictionet_layer_tcp::CloseReport;
+    let mut a = make_host(1, RESETS, 257);
+    let mut b = make_host(1, RESETS, 258);
+    establish_pair(&mut a, &mut b, 0, 19081, 80, 10);
+
+    // Move `a` into TIME-WAIT at t = 1_000 (2MSL expiry = 241_000).
+    a.rows[0].close().unwrap();
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 1_000);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let tw_at = a.rows[0].timers.time_wait;
+    assert_eq!(tw_at, 1_000 + 240_000);
+
+    // Reopen TIME-WAIT via incoming SYN at t = 200_000.
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let reopen_seq = wire(a.rows[0].recv.next).wrapping_add(10);
+    let syn = build_seg(&net_ba, 80, 19081, reopen_seq, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&net_ba, &syn, Syns::Taken, 200_000),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    let mut buf = [0u8; 1600];
+    assert!(a.pull(&mut buf, 200_000).is_some(), "send SYN,ACK");
+    assert!(a.rows[0].karn.active, "SYN,ACK arms karn");
+
+    // Advance past BOTH R2 (180_000ms -> 380_000) and saved time_wait_at (241_000).
+    assert!(a.prepare(400_000).is_none());
+    assert_eq!(
+        a.rows[0].state,
+        State::Closed,
+        "expired restored TIME-WAIT must close immediately"
+    );
+    assert_eq!(a.rows[0].reports.close, CloseReport::Normal);
+    assert!(
+        a.rows[0].timers.wake > 400_000,
+        "wake must be > now after closing expired restored TIME-WAIT"
+    );
+    assert!(!a.rows[0].karn.active, "restore_time_wait must clear karn");
+}
