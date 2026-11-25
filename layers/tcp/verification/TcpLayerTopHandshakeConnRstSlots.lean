@@ -38,7 +38,7 @@ theorem rowMatchesInc_owes {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (ow : Bool)
     (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with now := n', owes := ow } inc := by
+    RowMatchesInc lwB lwE l nm { row with owes := ow } inc := by
   cases h
   constructor <;> assumption
 
@@ -199,7 +199,7 @@ theorem active_after {config : memory.Config} {key : Std.Array U8 32#usize}
 theorem match_new (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId at_ row)
       { row with now := n', owes := ow } inc2 :=
-  rowMatchesInc_owes ow H.match'
+  by exact rowMatchesInc_owes ow H.match'
 
 theorem active_before (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2) :
     ActiveRowInc mem laws s cs l at_ row inc :=
