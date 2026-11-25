@@ -249,9 +249,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-lean_lib TcpLayerTopHandshakeIcmpSpecs
-lean_lib TcpLayerTopHandshakeArriveIcmp
-lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
 lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
 lean_lib TcpLayerTopHandshakeArriveListenSyn
