@@ -373,3 +373,6 @@ package layerTcp where
 
 -- Phase 2 Data: classify_general_with, the outcome of an open-row arrive_open_general_with run.
 @[default_target] lean_lib TcpLayerTopDataGeneralClassifyRun
+
+-- Phase 2 Data: OpenEnv of an open row from RowsInv / RowMatchesInc and its log trace facts.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnv
