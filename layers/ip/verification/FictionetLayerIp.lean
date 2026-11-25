@@ -19,6 +19,8 @@ public import FictionetLayerIp.Groups.pmtu6_slot
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
 public import FictionetLayerIp.Groups.icmp_Icmp_place
+public import FictionetLayerIp.Groups.icmp_same_hop
+public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.icmp_BURST
 public import FictionetLayerIp.Groups.icmp_PER_SECOND
@@ -140,6 +142,7 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.Ip_unreachable
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v6_refused
 public import FictionetLayerIp.Groups.v6_too_big

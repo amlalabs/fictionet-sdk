@@ -154,7 +154,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     revert hv
     simp only [sl_val]
     decide)
-  (pin := 18161872659600886949)
+  (pin := 1618735401280927284)
 
 #rfc_acceptance LinkRfc.eth_receives_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -167,7 +167,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     revert hv
     simp only [sl_val]
     cases limit <;> cases enforce <;> decide)
-  (pin := 7734638637389132314)
+  (pin := 1689994847409780712)
 
 #rfc_acceptance LinkRfc.eth_encode_rfc
   (witness := ⟨ethEmpty, trivial⟩)
@@ -207,7 +207,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
           ((List.map Link.ofWire (List.replicate 64 0#u8)).take 60) ≠ .error .tooShort := by
         decide
       exact hdec hv.symm)
-  (pin := 9890306095206045051)
+  (pin := 11103150003969723334)
 
 #rfc_acceptance LinkRfc.eth_receives_with_fcs_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -229,7 +229,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
           ((List.map Link.ofWire (List.replicate 64 0#u8)).take 60) ≠ .error .tooShort := by
         cases limit <;> cases enforce <;> decide
       exact hdec hv)
-  (pin := 6234015290921949122)
+  (pin := 7058334456789447963)
 
 #rfc_acceptance LinkRfc.eth_encode_with_fcs_rfc
   (witness := ⟨ethEmpty, trivial⟩)

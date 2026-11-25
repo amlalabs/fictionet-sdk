@@ -159,12 +159,12 @@ theorem decode_refines (sl : Slice U8) :
   by_cases hs : sl.val.length < 60
   · refine ⟨.Err .TooShort, ?_, ?_⟩
     · simp [ethernet.decode, show Slice.len sl < 60#usize from hs]
-    · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.minFrameNoFcs, hs]
+    · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs, hs]
   · by_cases hl : 1996 < sl.val.length
     · refine ⟨.Err .TooLong, ?_, ?_⟩
       · simp [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
           show Slice.len sl > 1996#usize from hl]
-      · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.minFrameNoFcs,
+      · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs,
           Link.Eth.FrameLimit.withoutFcs, hs, hl]
     · have hh := LinkEthRead.header_spec sl (by omega)
       obtain ⟨hd, hsrc, hlt⟩ := header_meaning sl.val
@@ -229,7 +229,7 @@ theorem decode_refines (sl : Slice U8) :
 theorem ethDecode (sl : Slice U8) :
     ∃ out, ethernet.decode sl = ok out ∧ Link.Eth.Receives (sl.val.map Link.ofWire) (resultOf sl.val out) := by
   obtain ⟨out, he, hv⟩ := decode_refines sl
-  exact ⟨out, he, .intro .envelope ⟨true, hv.symm⟩⟩
+  exact ⟨out, he, .envelope, true, Or.inl hv.symm⟩
 
 #print axioms decode_refines
 #print axioms ethDecode

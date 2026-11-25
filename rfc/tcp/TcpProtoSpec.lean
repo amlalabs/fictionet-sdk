@@ -6421,15 +6421,34 @@ def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
    no urgent data outstanding.
 -/
 
+/- RFC 1122 §4.2.3.2, verbatim:
+
+   A host that is receiving a stream of TCP data segments can
+   increase efficiency in both the Internet and the hosts by
+   sending fewer than one ACK (acknowledgment) segment per data
+   segment received; this is known as a "delayed ACK" [TCP:5].
+-/
+
+/- RFC 9293 §3.8.6.3, verbatim:
+
+   A TCP endpoint SHOULD implement a delayed ACK (SHLD-18), but an ACK
+   should not be excessively delayed; in particular, the delay MUST be
+   less than 0.5 seconds (MUST-40).  An ACK SHOULD be generated for at
+   least every second full-sized segment or 2*RMSS bytes of new data
+   (where RMSS is the MSS specified by the TCP endpoint receiving the
+   segments to be acknowledged, or the default value if not specified)
+   (SHLD-19).
+-/
+
 /-- A sent segment is the reply `r` after the log `p`, with every field the
-RFC fixes. For `.ack`, piggybacked data/PSH/FIN is permitted (RFC 1122 §4.2.3.2,
-RFC 9293 §3.8.6.3), and `URG` is governed by `SendRules` and `SendUrgentOk`
-so reply ACKs carry the urgent pointer when urgent data is outstanding
-(RFC 9293 §3.8.5) and clear `URG` otherwise. -/
+RFC fixes. For `.ack`, any segment carrying `ACK` with `ack >= rcvNxt`
+(`RcvNxtOk`), `SYN` and `RST` clear delivers the owed acknowledgment
+(RFC 1122 §4.2.3.2, RFC 9293 §3.8.6.3) — including a piggybacked data/PSH/FIN
+segment, a retransmission, or a keep-alive probe, each governed by its own
+`SendRules` (`SendSequenceOk`, `DataWindowOk`, `KeepAliveOk`, `SendUrgentOk`). -/
 def ReplyOk (a : Agreed) (p : List Event) (s : Segment) : Reply → Prop
   | .ack rcvNxt =>
     s.header.flags.ack = true ∧ s.header.flags.syn = false ∧ s.header.flags.rst = false ∧
-    s.header.seq = (sndState a p).nxt ∧
     le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack ∧
     ((sndState a p).iss = none → s.header.flags.fin = false ∧ s.data = [])
   | .ackData =>

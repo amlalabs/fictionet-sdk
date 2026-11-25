@@ -493,15 +493,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let offered = self.receive_window();
         let cap = self.recv.buffer.capacity() as u64;
-        if 2 * offered <= cap {
-            let synchronized = matches!(
-                self.state,
-                State::Established | State::FinWait1 | State::FinWait2
-            );
+        let synchronized = matches!(
+            self.state,
+            State::Established | State::FinWait1 | State::FinWait2
+        );
+        if synchronized && (2 * offered <= cap) {
             let room = self.room();
             let shift = self.agreed.receive_shift;
             let scaled = crate::seq::min64(room >> shift, 65_535) << shift;
-            if synchronized && (scaled > offered) && (room >= offered + self.update_step()) {
+            if (scaled > offered) && (room >= offered + self.update_step()) {
                 self.ack_owed = true;
                 self.owes = true;
             }
