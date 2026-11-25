@@ -15,35 +15,49 @@ publish = false
 workspace = true
 
 [features]
-default = ["std", "async", "socket-dhcpv4"]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-engine-dhcp?/small", "fictionet-engine-dns?/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-dhcp?/small", "fictionet-proto-dns?/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
+default = ["std", "async", "socket-dhcpv4", "socket-dns", "socket-tcp-cubic"]
 std = ["alloc"]
 alloc = []
 async = []
 socket-dhcpv4 = ["alloc", "dep:fictionet-engine-dhcp", "dep:fictionet-proto-dhcp"]
+# TCP sockets can run CUBIC beside Reno. Off, the CUBIC code and its state in
+# every connection are gone.
+socket-tcp-cubic = ["fictionet-layer-tcp/cubic", "fictionet-stack/cubic"]
+# The DNS client socket and the DNS server socket, with the resolver the
+# interface keeps for them.
+socket-dns = ["dep:fictionet-engine-dns", "dep:fictionet-proto-dns"]
 # For the goodput bench only: builds smoltcp with its Reno and CUBIC
 # controllers, so the bench can run them beside ours. It also changes
 # smoltcp's default controller (to CUBIC) in every bench of the same build,
 # so never turn it on for `against`, `phases`, `frames` or `workloads`.
 bench-smoltcp-cc = ["smoltcp/socket-tcp-reno", "smoltcp/socket-tcp-cubic"]
+# For the against bench only: adds lwIP 2.1.3 rows (`LWIP_SRC` names its
+# release directory). Off by default.
+bench-lwip = ["dep:cc"]
 
 [dependencies]
 fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
 fictionet-engine-dhcp = { path = "../engines/dhcp", optional = true }
-fictionet-engine-dns = { path = "../engines/dns" }
+fictionet-engine-dns = { path = "../engines/dns", optional = true }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
-fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-tcp = { path = "../layers/tcp", default-features = false }
 fictionet-layer-udp = { path = "../layers/udp" }
 fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp", optional = true }
-fictionet-proto-dns = { path = "../protocols/dns" }
+fictionet-proto-dns = { path = "../protocols/dns", optional = true }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 fictionet-proto-udp = { path = "../protocols/udp" }
-fictionet-stack = { path = "../stack" }
+fictionet-stack = { path = "../stack", default-features = false }
+
+[build-dependencies]
+cc = { version = "1.2", optional = true }
 
 [dev-dependencies]
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
@@ -70,3 +84,4 @@ harness = false
 [[bench]]
 name = "goodput"
 harness = false
+required-features = ["socket-tcp-cubic"]

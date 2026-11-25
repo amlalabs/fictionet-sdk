@@ -744,10 +744,13 @@ fn reg_congestion_u64_max_no_overflow() {
     assert_eq!(a.rows[0].congestion.duplicate_acks, u64::MAX);
 
     // 2. CUBIC duplicate_acks == u64::MAX receiving another duplicate ACK.
-    a.rows[0].set_congestion_control(Algorithm::Cubic);
-    a.rows[0].congestion.duplicate_acks = u64::MAX;
-    let _ = a.take(&peer_net, &dup, Syns::Taken, 112);
-    assert_eq!(a.rows[0].congestion.duplicate_acks, u64::MAX);
+    #[cfg(feature = "cubic")]
+    {
+        a.rows[0].set_congestion_control(Algorithm::Cubic);
+        a.rows[0].congestion.duplicate_acks = u64::MAX;
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 112);
+        assert_eq!(a.rows[0].congestion.duplicate_acks, u64::MAX);
+    }
 
     // 3. Reno Fast recovery cwnd near u64::MAX receiving a duplicate ACK.
     a.rows[0].set_congestion_control(Algorithm::Reno);
@@ -913,6 +916,7 @@ fn reg_slot_reuse_resets_settings_and_accept_syn_inherits() {
         r.challenge.count = 3;
         r.set_timestamps(true);
         r.set_ecn(true);
+        #[cfg(feature = "cubic")]
         r.set_congestion_control(Algorithm::Cubic);
     }
 
@@ -996,6 +1000,7 @@ fn reg_slot_reuse_resets_settings_and_accept_syn_inherits() {
     a.rows[0].set_keep_alive(4_000);
     a.rows[0].set_timestamps(true);
     a.rows[0].set_ecn(true);
+    #[cfg(feature = "cubic")]
     a.rows[0].set_congestion_control(Algorithm::Cubic);
     a.rows[0].abort().expect("abort 2");
     let _ = a.pull(&mut out, 130);
@@ -1027,6 +1032,7 @@ fn reg_slot_reuse_resets_settings_and_accept_syn_inherits() {
     a.rows[0].set_keep_alive(7_000);
     a.rows[0].set_timestamps(true);
     a.rows[0].set_ecn(true);
+    #[cfg(feature = "cubic")]
     a.rows[0].set_congestion_control(Algorithm::Cubic);
     let peer_net = Network::V4 {
         source: B_IP,
@@ -1057,6 +1063,7 @@ fn reg_slot_reuse_resets_settings_and_accept_syn_inherits() {
         Ecn::On,
         "accept_syn lost listener ecn"
     );
+    #[cfg(feature = "cubic")]
     assert_eq!(
         a.rows[0].cc.algorithm,
         Algorithm::Cubic,

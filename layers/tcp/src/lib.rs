@@ -28,10 +28,12 @@ mod user;
 
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Run, Runs};
+pub use congestion::{Algorithm, Congestion, Recovery, Repair};
+#[cfg(feature = "cubic")]
 pub use congestion::{
-    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, Repair, cubic_duplicate_ack,
-    cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
-    cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
+    CUBIC_DELTA_MAX_MS, Cubic, cubic_duplicate_ack, cubic_hystart_exit, cubic_idle_restart,
+    cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss, cubic_ssthresh, cubic_target,
+    cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
@@ -581,7 +583,7 @@ impl<M: Memory> Tcp<M> {
         clippy::inline_always,
         reason = "inlining into Tcp::take keeps Ends in registers and avoids stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn find(&self, ends: &Ends) -> Option<usize> {
         let count = self.rows.count();
@@ -615,7 +617,7 @@ impl<M: Memory> Tcp<M> {
         clippy::inline_always,
         reason = "inlining into Tcp::take avoids materializing 56-byte Ends on established segments"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn find_for(
         &self,
         network: &Network,
@@ -1168,7 +1170,7 @@ impl<M: Memory> Tcp<M> {
         clippy::inline_always,
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         let Some(len) = self.choose_len(now) else {
             return None;
@@ -1190,7 +1192,7 @@ impl<M: Memory> Tcp<M> {
         clippy::inline_always,
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
         if (self.owed_len > 0) | (self.deferred_mask != 0) {
             let eff = self.step_clock(now);
@@ -1273,7 +1275,7 @@ impl<M: Memory> Tcp<M> {
         clippy::inline_always,
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn offer(&mut self, at: usize, now: u64) -> Option<usize> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
@@ -2791,7 +2793,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         clippy::inline_always,
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(
         &mut self,
         now: u64,
@@ -2837,7 +2839,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         clippy::inline_always,
         reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<ToUser> {
         if !self.reports_owed {
             return Pulled::Nothing;
@@ -2864,7 +2866,7 @@ impl<M: Memory> Layer for Tcp<M> {
         clippy::inline_always,
         reason = "the check that every row is clear is a few instructions, made in every pull"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         let Some(len) = self.choose_len(now) else {
             return None;

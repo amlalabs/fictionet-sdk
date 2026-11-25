@@ -17,3 +17,8 @@ fictionet-bench-support = { path = "../../bench-support" }
 [[bench]]
 name = "domain_names"
 harness = false
+
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = []
+

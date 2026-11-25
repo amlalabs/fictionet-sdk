@@ -38,3 +38,8 @@ needless_bitwise_bool = "allow"
 all = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = []
+

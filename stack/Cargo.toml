@@ -12,6 +12,13 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# TCP connections can run CUBIC beside Reno.
+cubic = ["fictionet-layer-tcp/cubic"]
+default = ["cubic"]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-udp/small"]
+
 [dependencies]
 fictionet-core = { path = "../core" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
@@ -19,6 +26,6 @@ fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
-fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-tcp = { path = "../layers/tcp", default-features = false }
 fictionet-layer-udp = { path = "../layers/udp" }
 fictionet-proto-udp = { path = "../protocols/udp" }

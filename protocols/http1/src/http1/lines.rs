@@ -681,7 +681,7 @@ impl Scanner {
     /// Reads on in `bytes`, which starts at the section's first octet and
     /// holds everything scanned before. Lines found go to `rows`. A result
     /// other than `More` is final.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(super) fn scan<const LINES: usize>(
         &mut self,
         bytes: &[u8],

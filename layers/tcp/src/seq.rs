@@ -49,7 +49,7 @@ pub const fn wire(position: u64) -> u32 {
     clippy::inline_always,
     reason = "a few instructions, on every segment's checks"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 pub const fn lift_seq(base: u64, s: u32) -> u64 {
     let d = s.wrapping_sub(base as u32) as u64;

@@ -106,7 +106,7 @@ impl Congestion {
     clippy::inline_always,
     reason = "small arithmetic called on every ACK; out of line returns the Congestion via stack STLF"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub const fn new_ack(c: Congestion, bytes: u64, una: u64, ack: u64, next: u64) -> Congestion {
     if matches!(c.recovery, Recovery::Fast) {
         return recovery_ack(c, bytes, ack);
@@ -123,7 +123,7 @@ pub const fn new_ack(c: Congestion, bytes: u64, una: u64, ack: u64, next: u64) -
     clippy::inline_always,
     reason = "small arithmetic called on every ACK; out of line returns the Congestion via stack STLF"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congestion {
     let mut out = c;
     out.duplicate_acks = 0;
@@ -285,15 +285,18 @@ pub enum Algorithm {
     /// RFC 5681 Reno with RFC 6582 `NewReno` fast recovery (default).
     Reno,
     /// RFC 9438 CUBIC, fixed-point integer arithmetic.
+    #[cfg(feature = "cubic")]
     Cubic,
 }
 
 /// Maximum elapsed time difference `|t - K|` in milliseconds before clamping
 /// the cubic delta (2,000 seconds; prevents intermediate overflow in `u128`).
+#[cfg(feature = "cubic")]
 pub const CUBIC_DELTA_MAX_MS: u64 = 2_000_000;
 
 /// Exact integer floor cube root: returns `r` such that
 /// `r^3 <= n < (r + 1)^3`, using pure `u64` binary search with zero overflow.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn icbrt(n: u64) -> u64 {
     let mut lo: u64 = 0;
@@ -312,6 +315,7 @@ pub const fn icbrt(n: u64) -> u64 {
 
 /// RFC 9438 CUBIC per-connection state, all window sizes in octets and times
 /// in milliseconds.
+#[cfg(feature = "cubic")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cubic {
     /// `W_max` in octets (RFC 9438 section 4.1.2).
@@ -336,6 +340,7 @@ pub struct Cubic {
     pub est_rem: u64,
 }
 
+#[cfg(feature = "cubic")]
 impl Cubic {
     /// Initial CUBIC state at connection start (fast convergence enabled).
     pub const INITIAL: Self = Self {
@@ -355,6 +360,7 @@ impl Cubic {
 /// RFC 9438 section 4.2 Figure 2: `K = cbrt((W_max - cwnd_epoch) / C)` in
 /// milliseconds, with `C = 0.4` segments/s^3 (`1 / C = 2.5`, so in ms
 /// `K_ms = floor(cbrt(2_500_000_000 * (w_max - cwnd_epoch) / mss))`).
+#[cfg(feature = "cubic")]
 #[must_use]
 #[allow(
     clippy::manual_checked_ops,
@@ -376,6 +382,7 @@ pub const fn cubic_k_ms(w_max: u64, cwnd_epoch: u64, mss: u64) -> u64 {
 
 /// RFC 9438 section 4.2 Figure 1: `W_cubic(t) = C * (t - K)^3 + W_max` in
 /// octets, with `C = 0.4` segments/s^3 and `t_ms`, `k_ms` in milliseconds.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_w(w_max: u64, k_ms: u64, mss: u64, t_ms: u64) -> u64 {
     let delta = if t_ms >= k_ms {
@@ -400,6 +407,7 @@ pub const fn cubic_w(w_max: u64, k_ms: u64, mss: u64, t_ms: u64) -> u64 {
 
 /// RFC 9438 section 4.2: target window after one RTT, clamped to
 /// `[cwnd, 1.5 * cwnd]` so CUBIC is non-decreasing and slower than slow start.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_target(
     cwnd: u64,
@@ -422,6 +430,7 @@ pub const fn cubic_target(
 
 /// RFC 9438 section 4.6 Figure 5: `ssthresh = max(flight * beta_cubic, 2 * SMSS)`
 /// with `beta_cubic = 0.7` (`7 / 10`).
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_ssthresh(flight: u64, mss: u64) -> u64 {
     let scaled = ((flight as u128) * 7u128 / 10u128) as u64;
@@ -431,6 +440,7 @@ pub const fn cubic_ssthresh(flight: u64, mss: u64) -> u64 {
 /// RFC 9438 section 4.7 fast convergence: before window reduction, if fast
 /// convergence is enabled and `cwnd < W_max`, reduce `W_max = cwnd * (1 + beta) / 2`
 /// (`17 / 20`), else `W_max = cwnd`.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_w_max_update(cwnd: u64, w_max: u64, fast_convergence: bool) -> u64 {
     if fast_convergence & (cwnd < w_max) {
@@ -441,6 +451,7 @@ pub const fn cubic_w_max_update(cwnd: u64, w_max: u64, fast_convergence: bool) -
 }
 
 /// RFC 9438 sections 4.6 and 4.7: multiplicative decrease on packet loss.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_on_loss(c: Congestion, cb: Cubic, flight: u64) -> (Congestion, Cubic) {
     let mut out = c;
@@ -458,6 +469,7 @@ pub const fn cubic_on_loss(c: Congestion, cb: Cubic, flight: u64) -> (Congestion
 
 /// RFC 9438 section 4.6 Figure 5: multiplicative decrease on ECN-Echo
 /// (`cwnd >= 1 * SMSS`, `ssthresh >= 2 * SMSS`).
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_on_ece(c: Congestion, cb: Cubic, flight: u64) -> (Congestion, Cubic) {
     let mut out = c;
@@ -480,6 +492,7 @@ pub const fn cubic_on_ece(c: Congestion, cb: Cubic, flight: u64) -> (Congestion,
 /// next congestion avoidance stage starts from `W_max = cwnd_epoch`, `K = 0`.
 /// `recover` becomes the highest sequence number transmitted (RFC 6582
 /// section 3.2 step 4).
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_timeout(
     c: Congestion,
@@ -509,6 +522,7 @@ pub const fn cubic_timeout(
 ///
 /// Used by `HyStart`++, setting `cwnd_prior = cwnd`, `W_max = cwnd`, `K = 0`,
 /// and starting congestion avoidance at `now`.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_hystart_exit(c: Congestion, cb: Cubic, now: u64) -> (Congestion, Cubic) {
     let mut out = c;
@@ -528,6 +542,7 @@ pub const fn cubic_hystart_exit(c: Congestion, cb: Cubic, now: u64) -> (Congesti
 
 /// RFC 9438 sections 4.2 and 5.8: idle restart clamps `cwnd` to
 /// `min(IW, cwnd)` and excludes the idle period from `t`.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_idle_restart(
     c: Congestion,
@@ -549,6 +564,7 @@ pub const fn cubic_idle_restart(
 /// RFC 9438 section 4.3 Figure 4: updates `W_est` for `acked` acknowledged
 /// octets using `alpha_cubic = 3*(1 - beta)/(1 + beta) = 9/17` while
 /// `W_est < cwnd_prior`, and `alpha_cubic = 1` once `W_est >= cwnd_prior`.
+#[cfg(feature = "cubic")]
 #[must_use]
 #[allow(
     clippy::manual_checked_ops,
@@ -573,6 +589,7 @@ const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cub
 /// `rtt_ms`. In fast recovery the ACK is full or partial ([`recovery_ack`],
 /// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not increased and `epoch_active`
 /// resets so application-limited periods are excluded from `t` (section 4.2).
+#[cfg(feature = "cubic")]
 #[must_use]
 #[allow(
     clippy::manual_checked_ops,
@@ -648,6 +665,7 @@ pub const fn cubic_new_ack(
 /// (`cwnd = ssthresh + 3 * SMSS`), sets `recover` to `next - 1`, and
 /// triggers fast retransmit. A third that does not cover `recover` changes
 /// neither cwnd nor ssthresh.
+#[cfg(feature = "cubic")]
 #[must_use]
 pub const fn cubic_duplicate_ack(
     c: Congestion,

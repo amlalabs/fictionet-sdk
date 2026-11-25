@@ -44,7 +44,7 @@ pub struct SizeError;
 
 /// The first `N` octets of `source` as an array, and the rest; `None` when
 /// `source` is shorter than `N`. The one length check on the read side.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 pub fn split<const N: usize>(source: &[u8]) -> Option<(&[u8; N], &[u8])> {
     if source.len() < N {
@@ -60,7 +60,7 @@ pub fn split<const N: usize>(source: &[u8]) -> Option<(&[u8; N], &[u8])> {
 /// The first `count` octets of `source` and the rest; `None` when `source`
 /// is shorter. The length check of a variable-size part: a field counted by
 /// a length read before it, or the data after a header.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 pub const fn take(source: &[u8], count: usize) -> Option<(&[u8], &[u8])> {
     if source.len() < count {
@@ -95,7 +95,7 @@ pub trait Length<const N: usize>: FromWire<N> {
 /// The value after a length field of type `L` (`N` octets), as the octets
 /// it counts, and the rest; `None` when `source` is shorter than the field
 /// or than the count. The value borrows `source`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 pub fn take_prefixed<const N: usize, L: Length<N>>(source: &[u8]) -> Option<(&[u8], &[u8])> {
     let Some((head, rest)) = split::<N>(source) else {
@@ -113,7 +113,7 @@ pub fn take_prefixed<const N: usize, L: Length<N>>(source: &[u8]) -> Option<(&[u
 /// # Errors
 ///
 /// `short`, `extra`, or `T`'s error.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn cover<'a, T: Read<'a>>(
     source: &'a [u8],
     count: usize,
@@ -146,7 +146,7 @@ pub struct All<'a, E> {
 
 impl<'a, E> Read<'a> for All<'a, E> {
     type Error = E;
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), E> {
         let (octets, rest) = source.split_at(source.len());
         Ok((
@@ -173,7 +173,7 @@ pub struct Items<'a, T> {
 
 impl<'a, T> Items<'a, T> {
     /// The items of the list held in `octets`.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub const fn new(octets: &'a [u8]) -> Self {
         Self {
@@ -182,7 +182,7 @@ impl<'a, T> Items<'a, T> {
         }
     }
     /// The octets not read yet.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub const fn rest(&self) -> &'a [u8] {
         self.rest
@@ -191,7 +191,7 @@ impl<'a, T> Items<'a, T> {
 
 impl<'a, T: Read<'a>> Iterator for Items<'a, T> {
     type Item = Result<T, T::Error>;
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn next(&mut self) -> Option<Result<T, T::Error>> {
         let rest = self.rest;
         if rest.is_empty() {
@@ -217,7 +217,7 @@ impl<'a, T: Read<'a>> Iterator for Items<'a, T> {
 /// # Errors
 ///
 /// The error of the first item that is not a `T`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[allow(
     clippy::while_let_on_iterator,
     reason = "a for loop goes through IntoIterator, which Aeneas leaves as an axiom"
@@ -258,7 +258,7 @@ pub trait Choice<'a, const N: usize>: Sized {
 /// # Errors
 ///
 /// [`Choice::short`] when `source` is shorter than the tag, else the arm's.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn choose<'a, const N: usize, C: Choice<'a, N>>(
     source: &'a [u8],
 ) -> Result<(C, &'a [u8]), C::Error> {
@@ -269,35 +269,35 @@ pub fn choose<'a, const N: usize, C: Choice<'a, N>>(
 }
 
 impl FromWire<1> for u8 {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn from_wire(octets: [u8; 1]) -> Self {
         octets[0]
     }
 }
 
 impl Length<1> for u8 {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn count(&self) -> usize {
         usize::from(*self)
     }
 }
 
 impl Length<2> for byteorder::U16 {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn count(&self) -> usize {
         usize::from(self.get())
     }
 }
 
 impl Length<3> for byteorder::U24 {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn count(&self) -> usize {
         self.get() as usize
     }
 }
 
 impl Length<4> for byteorder::U32 {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn count(&self) -> usize {
         self.get() as usize
     }
@@ -369,12 +369,12 @@ pub struct Ref<B, T> {
 
 impl<'a, T> Ref<&'a [u8], T> {
     /// Used by the derive. `bytes` is the checked prefix `value` was read from.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn from_parts(value: T, bytes: &'a [u8]) -> Self {
         Ref { value, bytes }
     }
     /// The octets behind this view.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub const fn bytes(r: &Self) -> &'a [u8] {
         r.bytes
@@ -387,7 +387,7 @@ impl<'a, T: FromBytes> Ref<&'a [u8], T> {
     /// # Errors
     ///
     /// [`SizeError`] when `source` is shorter than `T::SIZE`.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn from_prefix(source: &'a [u8]) -> Result<(Self, &'a [u8]), SizeError> {
         T::ref_from_prefix(source)
     }
@@ -395,7 +395,7 @@ impl<'a, T: FromBytes> Ref<&'a [u8], T> {
 
 impl<B, T> core::ops::Deref for Ref<B, T> {
     type Target = T;
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn deref(&self) -> &T {
         &self.value
     }
@@ -425,27 +425,27 @@ pub mod byteorder {
 
     impl U24 {
         /// The low 24 bits of `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn new(n: u32) -> Self {
             let b = n.to_be_bytes();
             Self([b[1], b[2], b[3]])
         }
         /// The number the three octets give.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn get(self) -> u32 {
             u32::from_be_bytes([0, self.0[0], self.0[1], self.0[2]])
         }
     }
     impl FromWire<3> for U24 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn from_wire(octets: [u8; 3]) -> Self {
             Self(octets)
         }
     }
     impl IntoWire<3> for U24 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn to_wire(&self) -> [u8; 3] {
             self.0
         }
@@ -453,57 +453,57 @@ pub mod byteorder {
 
     impl U16 {
         /// `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn new(n: u16) -> Self {
             Self(n.to_be_bytes())
         }
         /// The number the two octets give.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn get(self) -> u16 {
             u16::from_be_bytes(self.0)
         }
         /// Stores `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         pub const fn set(&mut self, n: u16) {
             self.0 = n.to_be_bytes();
         }
     }
     impl U32 {
         /// `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn new(n: u32) -> Self {
             Self(n.to_be_bytes())
         }
         /// The number the four octets give.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn get(self) -> u32 {
             u32::from_be_bytes(self.0)
         }
         /// Stores `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         pub const fn set(&mut self, n: u32) {
             self.0 = n.to_be_bytes();
         }
     }
     impl U64 {
         /// `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn new(n: u64) -> Self {
             Self(n.to_be_bytes())
         }
         /// The number the eight octets give.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn get(self) -> u64 {
             u64::from_be_bytes(self.0)
         }
         /// Stores `n` in network order.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         pub const fn set(&mut self, n: u64) {
             self.0 = n.to_be_bytes();
         }
@@ -514,21 +514,21 @@ pub mod byteorder {
         /// `2^w - 1` and `shift + w <= 8`; octet 0 is the first on the wire,
         /// the most significant. A bit field inside one octet is read from
         /// that octet: no byte swap of the whole number.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn octet_bits(self, index: usize, shift: u32, mask: u8) -> u8 {
             (self.0[index] >> shift) & mask
         }
         /// Bits `shift..shift + w` of the number, counted from the least
         /// significant bit, where `mask` is `2^w - 1`.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn bits(self, shift: u32, mask: u16) -> u16 {
             (self.get() >> shift) & mask
         }
         /// Sets bits `shift..shift + w` from the low `w` bits of `v`, where
         /// `mask` is `2^w - 1`; every other bit stays.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         pub const fn set_bits(&mut self, shift: u32, mask: u16, v: u16) {
             self.set((self.get() & !(mask << shift)) | ((v & mask) << shift));
         }
@@ -538,21 +538,21 @@ pub mod byteorder {
         /// `2^w - 1` and `shift + w <= 8`; octet 0 is the first on the wire,
         /// the most significant. A bit field inside one octet is read from
         /// that octet: no byte swap of the whole number.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn octet_bits(self, index: usize, shift: u32, mask: u8) -> u8 {
             (self.0[index] >> shift) & mask
         }
         /// Bits `shift..shift + w` of the number, counted from the least
         /// significant bit, where `mask` is `2^w - 1`.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn bits(self, shift: u32, mask: u32) -> u32 {
             (self.get() >> shift) & mask
         }
         /// Sets bits `shift..shift + w` from the low `w` bits of `v`, where
         /// `mask` is `2^w - 1`; every other bit stays.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         pub const fn set_bits(&mut self, shift: u32, mask: u32, v: u32) {
             self.set((self.get() & !(mask << shift)) | ((v & mask) << shift));
         }
@@ -562,57 +562,57 @@ pub mod byteorder {
         /// `2^w - 1` and `shift + w <= 8`; octet 0 is the first on the wire,
         /// the most significant. A bit field inside one octet is read from
         /// that octet: no byte swap of the whole number.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn octet_bits(self, index: usize, shift: u32, mask: u8) -> u8 {
             (self.0[index] >> shift) & mask
         }
         /// Bits `shift..shift + w` of the number, counted from the least
         /// significant bit, where `mask` is `2^w - 1`.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         #[must_use]
         pub const fn bits(self, shift: u32, mask: u64) -> u64 {
             (self.get() >> shift) & mask
         }
         /// Sets bits `shift..shift + w` from the low `w` bits of `v`, where
         /// `mask` is `2^w - 1`; every other bit stays.
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         pub const fn set_bits(&mut self, shift: u32, mask: u64, v: u64) {
             self.set((self.get() & !(mask << shift)) | ((v & mask) << shift));
         }
     }
     impl FromWire<2> for U16 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn from_wire(octets: [u8; 2]) -> Self {
             Self(octets)
         }
     }
     impl IntoWire<2> for U16 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn to_wire(&self) -> [u8; 2] {
             self.0
         }
     }
     impl FromWire<4> for U32 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn from_wire(octets: [u8; 4]) -> Self {
             Self(octets)
         }
     }
     impl IntoWire<4> for U32 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn to_wire(&self) -> [u8; 4] {
             self.0
         }
     }
     impl FromWire<8> for U64 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn from_wire(octets: [u8; 8]) -> Self {
             Self(octets)
         }
     }
     impl IntoWire<8> for U64 {
-        #[inline(always)]
+        #[cfg_attr(not(feature = "small"), inline(always))]
         fn to_wire(&self) -> [u8; 8] {
             self.0
         }

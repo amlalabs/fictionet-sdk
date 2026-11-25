@@ -22,7 +22,7 @@ const ICMP: u8 = 1;
 /// takes: one the IPv4 codec reads on delivery (RFC 1122 sections 3.2.1.1
 /// and 3.2.1.2: "MUST silently discard"; RFC 791 3.1, its options; RFC
 /// 1122 3.2.1.8 (c), no source route that is not complete).
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn taken(p: &[u8]) -> Option<V4> {
     match ipv4::decode(p, Direction::Deliver) {
         Ok(h) => Some(h),
@@ -32,7 +32,7 @@ fn taken(p: &[u8]) -> Option<V4> {
 
 /// Whether the datagram `h` describes is a fragment: More Fragments, or a
 /// nonzero Fragment Offset.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 const fn is_fragment(h: &V4) -> bool {
     h.more_fragments | (h.fragment_offset != 0)
 }
@@ -52,7 +52,7 @@ pub enum Cast4 {
 
 /// The directed broadcast address of `cidr`, when its prefix has one
 /// (prefixes shorter than 31 bits; RFC 3021 /31 has none).
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
     if cidr.prefix >= 31 {
         return None;
@@ -64,7 +64,7 @@ const fn broadcast_of(cidr: Cidr4) -> Option<u32> {
 /// How `destination` stands to this host after the interface address
 /// `cidr`, given how it stood before it (`cast`): one of the host's
 /// addresses, or the broadcast address of its prefix.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 const fn classify4(cast: Cast4, cidr: Cidr4, destination: u32) -> Cast4 {
     if !matches!(cast, Cast4::Not) {
         return cast;
@@ -120,7 +120,7 @@ impl<M: Memory> Host<M> {
     /// directed broadcast of one of the host's prefixes, a multicast group,
     /// a loopback address or class E; {0, 0} stays valid, the source of a
     /// host learning its address.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn addressed4(&self, source: u32, destination: u32, link: LinkCast) -> Cast4 {
         if (source >> 28 >= 14) | (source >> 24 == 127) | (destination >> 24 == 127) {
@@ -172,7 +172,7 @@ impl<M: Memory> Host<M> {
 /// destination, sent as a link-layer broadcast, or from a source that does
 /// not define a single host; `addressed4` has refused the other such
 /// sources).
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
     matches!(cast, Cast4::Ours) & !matches!(link, LinkCast::Broadcast) & (source >> 24 != 0)
@@ -187,7 +187,7 @@ const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
     clippy::inline_always,
     reason = "fusing IPv4 arrival with Chain::arrive lets LLVM thread Transport straight to TCP/UDP"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn arrive<'a, M: Memory>(
     ip: &mut Ip<M>,
     now: u64,
@@ -222,7 +222,7 @@ pub struct Arrived {
 /// handed to the transport it quotes, anything else handed up.
 // Called by the datagram path and by reassembly: inlined into both, so
 // the datagram path is one body.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn deliver<'a, M: Memory>(
     host: &mut Host<M>,
     now: u64,
@@ -242,7 +242,7 @@ fn deliver<'a, M: Memory>(
 
 /// IP's facts about a datagram for this host (RFC 1122 3.4: `SpecDest`;
 /// 3.2.2: whether an ICMP error may answer it; 3.2.1.3: broadcasts).
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn datagram<'a, M: Memory>(
     host: &Host<M>,
     h: &V4,
@@ -270,7 +270,7 @@ fn datagram<'a, M: Memory>(
 /// The specific destination of a datagram to this host (RFC 1122
 /// 3.2.1.3): its destination when that is one of the host's addresses,
 /// else the host's first address.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn specific<M: Memory>(host: &Host<M>, ours: bool) -> Specific {
     if ours {
         Specific::Destination

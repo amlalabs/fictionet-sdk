@@ -414,7 +414,7 @@ pub fn shr32_16<const K: u32>(value: Bytes<16>) -> Bytes<16> {
         )
     )
 ))]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[allow(
     clippy::inline_always,
     reason = "keeps byte lanes in a single vector register across the instruction boundary"

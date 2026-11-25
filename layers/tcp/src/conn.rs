@@ -6,7 +6,9 @@ use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::assemble::{Run, Runs};
-use crate::congestion::{Algorithm, Congestion, Cubic};
+#[cfg(feature = "cubic")]
+use crate::congestion::Cubic;
+use crate::congestion::{Algorithm, Congestion};
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -1011,6 +1013,7 @@ pub struct Cc {
     /// Selected congestion control algorithm.
     pub algorithm: Algorithm,
     /// RFC 9438 CUBIC state (used when `algorithm == Algorithm::Cubic`).
+    #[cfg(feature = "cubic")]
     pub cubic: Cubic,
 }
 
@@ -1018,6 +1021,7 @@ impl Cc {
     /// Default congestion control state (RFC 5681 Reno).
     pub const DEFAULT: Self = Self {
         algorithm: Algorithm::Reno,
+        #[cfg(feature = "cubic")]
         cubic: Cubic::INITIAL,
     };
 }
@@ -1285,6 +1289,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             TcpSetting::AckDelayMs(ms) => {
                 self.ack_delay_ms = if ms > 200 { 200 } else { ms };
             }
+            #[cfg(feature = "cubic")]
             TcpSetting::Cubic(on) => {
                 self.set_congestion_control(if on {
                     Algorithm::Cubic
@@ -1292,6 +1297,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     Algorithm::Reno
                 });
             }
+            #[cfg(not(feature = "cubic"))]
+            TcpSetting::Cubic(_) => {}
             TcpSetting::ChallengeAckLimit(limit) => self.set_challenge_ack_limit(limit),
             TcpSetting::ChallengeAckIntervalMs(ms) => self.set_challenge_ack_interval(ms),
         }

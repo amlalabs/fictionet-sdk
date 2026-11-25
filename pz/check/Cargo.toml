@@ -15,6 +15,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-pz/small"]
+
 [dependencies]
 fictionet-pz = { path = ".." }
 
