@@ -1,5 +1,6 @@
 import TcpLayerTier1
 import TcpLayerTopInv
+import TcpLayerDispatch
 
 /-! # `Tcp.settle_listen` and `Tcp.has_listen_conflict`: `*_spec` lemmas
 
@@ -299,5 +300,22 @@ theorem no_conflict_both {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hf : bounds_overlap r2.bound row.bound = ok false :=
     bounds_overlap_false _ _ (fun hb => hno ⟨j, r2, hj, hs, hst, hp.symm, hb⟩)
   exact ⟨by rw [bounds_overlap_symm]; exact hf, hf⟩
+
+/-- Two LISTEN rows' passive OPEN bindings overlap (`awaitsOverlap`, the host
+rule) only on the same port with overlapping bounds (`bounds_overlap`, the
+row rule). -/
+theorem awaitsOverlap_rows (b1 b2 : conn.Bound) (p1 p2 : U16)
+    (h : TcpProtoSpec.HostForm.awaitsOverlap
+      (⟨boundToAddr b1, UInt16.ofNat p1.val, none⟩ : TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address)
+      ⟨boundToAddr b2, UInt16.ofNat p2.val, none⟩ = true) :
+    p1 = p2 ∧ bounds_overlap b1 b2 = ok true := by
+  unfold TcpProtoSpec.HostForm.awaitsOverlap at h
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨hp, ha⟩ := h
+  refine ⟨(TcpLayerDispatch.u16_ofNat_inj p1 p2).mp hp, ?_⟩
+  cases b1 <;> cases b2 <;> simp_all [boundToAddr, bounds_overlap]
+  all_goals exact UScalar.eq_of_val_eq (by
+    have := congrArg BitVec.toNat ha
+    simpa [UScalar.val] using this)
 
 end TcpLayerTopHandshakeSynRecvSettle
