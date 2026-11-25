@@ -87,32 +87,6 @@ theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf 
   rw [hrd] at hr
   exact (Option.some.inj (ok_inj hr)).symm
 
-/-- Writing the identical occupied row back preserves the relation with
-nothing logged, even if its storage representation changes. This is the
-writeback used by a quiet present aggregate slot. -/
-theorem slot_writeback_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {back : Option (conn.Conn Bf Rn) → Rw}
-    (relation : TcpTopRel mem laws config key s l h)
-    (slot : SlotSome mem s at_ row)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
-    TcpTopRel mem laws config key { s with rows := back (some row) } l h := by
-  have update : SlotUpdate mem s { s with rows := back (some row) } at_ row := by
-    obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back read row
-    refine
-      { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
-        key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
-        count := sameCount, other := ?_, at_row := ?_ }
-    · intro j different
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
-      rw [reads]; simp only [different, ↓reduceIte]
-    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
-      rw [reads]; simp
-  exact rel_of_slot_update relation slot update (fun yes => yes) (fun yes => yes)
-    rfl rfl rfl rfl rfl rfl rfl rfl (fun _ matched => matched) (fun _ _ _ invariant => invariant)
-
-#print axioms slot_writeback_rel
-
 /-- **The quiet arrival tick.** No timer is due: only the row clock moves to `now`
 (the host clock); nothing is logged. -/
 theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -322,6 +296,46 @@ theorem tick_loop_step_empty {M Bf Rn Rw Ow : Type}
   have step := (tick_loop_step_spec mem s now count at_ next none back inside read advance
     (by intro row impossible; cases impossible)).1 rfl
   simpa only [same] using step
+
+/-- A quiet occupied slot advances the public tick loop while keeping the same
+record histories, row invariants, and timer obligations. -/
+theorem tick_loop_step_quiet {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ next count : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
+    (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s at_ row)
+    (inside : at_ < count) (advance : at_ + 1#usize = ok next)
+    (quiet : ¬ TcpLayerTopTimersTickEarly.TickDue row s.clock)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    let after := { s with rows := back (some row) }
+    Tcp.tick_loop mem s s.clock count at_ = Tcp.tick_loop mem after s.clock count next ∧
+      SlotUpdate mem s after at_ row ∧
+      TcpTopRel mem laws config key after l h ∧ RowsInv mem laws config key after cs l ∧
+        NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
+  have update : SlotUpdate mem s { s with rows := back (some row) } at_ row := by
+    obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back read row
+    refine
+      { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
+        key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
+        count := sameCount, other := ?_, at_row := ?_ }
+    · intro j different
+      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+      rw [reads]; simp only [different, ↓reduceIte]
+    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
+      rw [reads]; simp
+  refine ⟨tick_loop_skip_spec mem s s.clock count at_ next (some row) back inside read advance
+    (by intro other same; obtain rfl := Option.some.inj same; exact quiet), update, ?_⟩
+  exact rel_of_slot_update_with_records relation reads rows notBefore due slot update
+    (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl
+    (fun _ matched => matched) (fun invariant => invariant)
+
+#print axioms tick_loop_step_quiet
 
 /-- The loop has no work once the captured row count is reached. -/
 theorem tick_loop_done {M Bf Rn Rw Ow : Type}
