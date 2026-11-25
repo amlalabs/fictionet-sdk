@@ -261,7 +261,7 @@ theorem plan_again_fields (c : conn.Conn B E) (start text : U64) (pl : output.Pl
 5681 section 3.2 step 3, RFC 6582 section 3.2 step 3): from SND.UNA or
 past it, no more than is outstanding and one segment. -/
 theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_first iR iM eR eM c = ok pl) :
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) :
     c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
       pl.text.val ≤ c.agreed.send_mss.val ∧
       (pl.seq = c.send.una ∨ pl.seq.val + pl.text.val ≤ c.send.max.val) := by
@@ -301,13 +301,21 @@ theorem plan_first_ok (c : conn.Conn B E) (pl : output.Plan)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       exact ⟨le_refl _, by omega, Or.inl rfl⟩
   simp only [uncurry_apply_pair] at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨room, -, h⟩ := bind_ok_inv h
   obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
   have hdm_le := data_mss_le iR iM eR eM c dm hdm
+  obtain ⟨t0, ht0, h⟩ := bind_ok_inv h
+  have ht0v := min64_val _ _ _ ht0
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   have htv := min64_val _ _ _ ht
-  obtain ⟨e1, e2⟩ := plan_again_fields iR iM eR eM _ _ _ _ h
-  rw [e1, e2]
-  exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
+  obtain ⟨p, hp, h⟩ := bind_ok_inv h
+  split at h
+  · cases ok_inj h
+  · have hpeq := Option.some.inj (ok_inj h); subst hpeq
+    obtain ⟨e1, e2⟩ := plan_again_fields iR iM eR eM _ _ _ _ hp
+    rw [e1, e2]
+    exact ⟨hsab.1, by omega, by omega, hsab.2.2.imp id (fun hle => by omega)⟩
 
 theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanOk c pl := by
@@ -828,13 +836,10 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM c] at ho
             have key : (c.resend = conn.Resend.Lost ∧
                   output.Conn.plan_lost iR iM eR eM c = ok (some p)) ∨
-                ∃ p', output.Conn.plan_first iR iM eR eM c = ok p' ∧ p' = p := by
+                output.Conn.plan_first iR iM eR eM c = ok (some p) := by
               cases hr : c.resend <;> rw [hr] at ho <;> dsimp only at ho <;>
-                first
-                  | exact Or.inl ⟨rfl, ho⟩
-                  | (obtain ⟨p', hp, ho⟩ := bind_ok_inv ho
-                     exact Or.inr ⟨p', hp, Option.some.inj (ok_inj ho)⟩)
-            rcases key with ⟨hr, hpl⟩ | ⟨p', hp, rfl⟩
+                first | exact Or.inl ⟨rfl, ho⟩ | exact Or.inr ho
+            rcases key with ⟨hr, hpl⟩ | hp
             · obtain ⟨lw, hap, hin⟩ := hlost hr
               obtain ⟨a1, a2, a3⟩ :=
                 TcpLayerSackRecovery.plan_lost_within iR iM eR eM lw c _ hpl hap hin

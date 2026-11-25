@@ -186,6 +186,42 @@ impl<M: Memory> Icmp<M> {
         }
     }
 
+    /// Drops every message owed to `hop`, keeping the others in order: the
+    /// link could not resolve `hop` (RFC 4861 section 7.2.2), so they can
+    /// never leave. They are this host's own replies and errors, which no
+    /// message reports (RFC 1122 section 3.2.2).
+    pub fn drop_to(&mut self, hop: Address) {
+        let mut kept = 0;
+        let mut i = 0;
+        while i < self.len {
+            let from = self.place(i);
+            let m = self.queue.as_ref()[from];
+            if !same_hop(m.hop, hop) {
+                if kept != i {
+                    let to = self.place(kept);
+                    self.move_message(from, to);
+                }
+                kept += 1;
+            }
+            i += 1;
+        }
+        self.len = kept;
+    }
+
+    /// Moves the message in place `from` to place `to`, its octets with it.
+    fn move_message(&mut self, from: usize, to: usize) {
+        let m = self.queue.as_ref()[from];
+        self.queue.as_mut()[to] = m;
+        let source = from * self.size;
+        let target = to * self.size;
+        let mut j = 0;
+        while j < m.len {
+            let b = self.bytes.as_ref()[source + j];
+            self.bytes.as_mut()[target + j] = b;
+            j += 1;
+        }
+    }
+
     /// Sends every owed IPv4 message from `source` to `destination` with
     /// TOS `tos` by `gateway` instead: a Redirect changed the first hop of
     /// that path (RFC 1122 section 3.2.2.2).
@@ -229,6 +265,15 @@ impl<M: Memory> Icmp<M> {
             0
         };
         self.len -= 1;
+    }
+}
+
+/// Whether two next hops are the same address.
+const fn same_hop(a: Address, b: Address) -> bool {
+    match (a, b) {
+        (Address::V4(x), Address::V4(y)) => u32::from_be_bytes(x) == u32::from_be_bytes(y),
+        (Address::V6(x), Address::V6(y)) => u128::from_be_bytes(x) == u128::from_be_bytes(y),
+        _ => false,
     }
 }
 
