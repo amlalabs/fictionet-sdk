@@ -438,12 +438,16 @@ theorem rst_no_syn {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
     exact (h3 hrst).2.2.2
   | cons q rest =>
     rw [ho] at h3
-    rcases h3 with hq | ⟨_, _, _, _, hs⟩
+    rcases h3 with hq | ⟨_, hany⟩ | ⟨_, _, _, _, hs⟩
     · cases q with
       | ack _ => simp [ReplyOk, hrst] at hq
       | ackData => simp [ReplyOk, hrst] at hq
       | synAck => simp [ReplyOk, hrst] at hq
       | rst o => exact hq.2.2.2.2.1
+    · obtain ⟨q', -, hq'⟩ := List.any_eq_true.mp hany
+      cases q' with
+      | rst o => exact (of_decide_eq_true hq').2.2.2.2.1
+      | ack _ | ackData | synAck => cases hq'
     · exact hs
 
 /-- SYN-SENT is left only by processing a SYN: an ACK that acknowledges this
@@ -481,8 +485,8 @@ theorem synAcked_peerSyn : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk
           split at hact
           · rw [hproc] at hact; cases hact
           · rcases hph with hph | hph <;> rw [hph] at hact <;> simp only at hact
-            · obtain ⟨hsyn, -, -⟩ := hact
-              simp [Segment.isInitialSyn, hack] at hsyn
+            · simp only [hproc] at hact
+              split at hact <;> cases hact
             · by_cases hs : r.seg.header.flags.syn = true
               · simp [Segment.isSyn, hs, hproc]
               · exfalso
@@ -685,6 +689,33 @@ structure NoIss (a : Agreed) (p : List Event) : Prop where
   synAck : (peerSyn p).isSome = true → ended p = true ∨ awaitingRstClose p = true ∨
     pendingAbort a p = true ∨ Reply.synAck ∈ owedReplies a p
 
+private theorem iss_none_of_ourSyns_nil {a : Agreed} :
+    ∀ p : List Event, ourSyns p = [] → (sndState a p).iss = none := by
+  refine snoc_induct (fun _ => rfl) ?_
+  intro p e ih h
+  rw [ZeroWindow.sndState_append]
+  cases e with
+  | sent x =>
+    rw [Handshake.ourSyns_sent] at h
+    have ⟨hp, hx⟩ : ourSyns p = [] ∧ x.seg.isSyn = false := by
+      cases hs : x.seg.isSyn with
+      | true => simp [hs] at h
+      | false => simp [hs] at h; exact ⟨h, rfl⟩
+    have h0 := ih hp
+    unfold sndStep
+    dsimp only
+    split
+    · exact h0
+    · simp [h0, hx]
+  | received r =>
+    rw [Handshake.ourSyns_notSent _ _ rfl] at h
+    have h0 := ih h
+    unfold sndStep; simp [h0]
+  | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+  | pathProbeRequested _ _ _ | closeRequested _ =>
+    rw [Handshake.ourSyns_notSent _ _ rfl] at h
+    exact ih h
+
 /-- Before this side picks its ISS, a segment it sends is an <RST>, its first
 SYN, or an empty ACK owed as a reply: §3.10.7.2 owes the <SYN,ACK> first, and
 the other replies owed then (`Reply.ack`) carry no data and no FIN. -/
@@ -714,12 +745,16 @@ theorem noIss_send {p : List Event} {x : Tx} (hn : NoIss a p) (hev : EventOk net
       | cons q rest =>
         rw [ho] at howed
         simp only at howed
-        rcases howed with hq | ⟨h, -⟩
+        rcases howed with hq | ⟨h, -⟩ | ⟨h, -⟩
         · cases q with
-          | ack rc => exact ⟨hq.2.2.2.1, hq.2.2.2.2.2.1, rc, rest, rfl⟩
+          | ack rc =>
+            have hiss0 : (sndState a p).iss = none := iss_none_of_ourSyns_nil p hn.syns
+            have ⟨hfin, hdata⟩ := hq.2.2.2.2.2.2 hiss0
+            exact ⟨hfin, hdata, rc, rest, rfl⟩
           | ackData => exact absurd (by rw [ho]; simp) hn.noAckData
           | synAck => rw [hq.1] at hsyn; cases hsyn
           | rst o => rw [hq.2.2.2.1] at hrst; cases hrst
+        · rw [h] at hrst; cases hrst
         · rw [h] at hrst; cases hrst
     · right; left; exact ⟨rfl, rfl⟩
   · left; rfl
@@ -737,20 +772,21 @@ theorem pendingAbort_sent_reply (p : List Event) (x : Tx) {o : Segment} {rest : 
   simp [hf]
 
 theorem pendingAbort_sent_own (p : List Event) (x : Tx) (h : x.seg.header.flags.rst = true)
-    (hn : ∀ o rest, owedReplies a p = .rst o :: rest → ¬RstFormOk o x.seg) :
+    (hn : ∀ o, Reply.rst o ∈ owedReplies a p → ¬RstFormOk o x.seg) :
     pendingAbort a (p ++ [.sent x]) = true := by
   unfold pendingAbort
-  simp only [List.getLast?_concat, List.dropLast_concat, h, Bool.true_and, Bool.not_eq_true']
-  split
-  · rename_i o rest ho
-    simp [hn o rest ho]
-  · rfl
+  simp only [List.getLast?_concat, List.dropLast_concat, h, Bool.true_and,
+    Bool.not_eq_eq_eq_not, Bool.not_true, List.any_eq_false]
+  intro q hq
+  cases q with
+  | rst o => simp [hn o hq]
+  | ack _ | ackData | synAck => simp
 
 theorem owed_sent (p : List Event) (x : Tx) {q : Reply} {rest : List Reply}
-    (ho : owedReplies a p = q :: rest) :
+    (ho : owedReplies a p = q :: rest) (hrst : x.seg.header.flags.rst = false) :
     owedReplies a (p ++ [.sent x]) = if q.isAck then rest.filter (fun r => !r.isAck) else rest := by
   rw [ResetProgress.owedReplies_append, ho]
-  rfl
+  simp [owedStep, hrst]
 
 theorem pendingAbort_notSent (p : List Event) (e : Event) (he : e.tx? = none) :
     pendingAbort a (p ++ [e]) = false := by
@@ -859,15 +895,48 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       intro hm
       apply hn.noAckData
       unfold owedStep at hm
-      cases ho : owedReplies a p with
-      | nil => rw [ho] at hm; simp at hm
-      | cons r rest =>
-        rw [ho] at hm
-        simp only at hm
-        apply List.mem_cons_of_mem
-        split at hm
-        · exact (List.mem_filter.1 hm).1
-        · exact hm
+      have hsub : ∀ (l l' : List Reply), removeAnsweredRst x.seg l = some l' →
+          ∀ r', r' ∈ l' → r' ∈ l := by
+        intro l
+        induction l with
+        | nil => intro _ h; cases h
+        | cons u v ihv =>
+          intro l' h r' hr'
+          cases u with
+          | rst orig =>
+            simp only [removeAnsweredRst] at h
+            split at h
+            · cases h; exact List.mem_cons_of_mem _ hr'
+            · simp only [Option.map_eq_some_iff] at h
+              obtain ⟨w, hw, rfl⟩ := h
+              rcases List.mem_cons.mp hr' with rfl | h2
+              · exact List.mem_cons_self
+              · exact List.mem_cons_of_mem _ (ihv w hw r' h2)
+          | ack _ | ackData | synAck =>
+            simp only [removeAnsweredRst, Option.map_eq_some_iff] at h
+            obtain ⟨w, hw, rfl⟩ := h
+            rcases List.mem_cons.mp hr' with rfl | h2
+            · exact List.mem_cons_self
+            · exact List.mem_cons_of_mem _ (ihv w hw r' h2)
+      have hpop : ∀ (l : List Reply) (r' : Reply),
+          r' ∈ (match l with
+            | [] => []
+            | r :: rest => if r.isAck then rest.filter (fun (q : Reply) => !q.isAck) else rest) →
+          r' ∈ l := by
+        intro l r' hr'
+        cases l with
+        | nil => cases hr'
+        | cons u v =>
+          dsimp only at hr'
+          split at hr'
+          · exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hr')
+          · exact List.mem_cons_of_mem _ hr'
+      dsimp only at hm
+      split at hm
+      · cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
+        | some o' => rw [hrm] at hm; exact hsub _ _ hrm _ hm
+        | none => rw [hrm] at hm; exact hpop _ _ hm
+      · exact hpop _ _ hm
     · intro hps
       rw [peerSyn_notReceived _ _ rfl] at hps
       have hj := hn.synAck hps
@@ -884,15 +953,83 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
             · exact absurd h.symm hq
             · exact h
           by_cases hrst : x.seg.header.flags.rst = true
-          · by_cases hform : ∃ o rest', owedReplies a p = .rst o :: rest' ∧ RstFormOk o x.seg
-            · obtain ⟨o, rest', ho', hf⟩ := hform
+          · by_cases hform : ∃ o, Reply.rst o ∈ owedReplies a p ∧ RstFormOk o x.seg
+            · obtain ⟨o, hom, hf⟩ := hform
               right; right; right
-              rw [owed_sent p x ho]
-              rw [ho] at ho'
-              obtain ⟨rfl, rfl⟩ := List.cons.inj ho'
-              exact hin (by simp)
+              have hrm_syn : ∀ (l : List Reply),
+                  Reply.synAck ∈ l →
+                  (∃ o, Reply.rst o ∈ l ∧ RstFormOk o x.seg) →
+                  ∃ o', removeAnsweredRst x.seg l = some o' ∧ Reply.synAck ∈ o' := by
+                intro l
+                induction l with
+                | nil => intro hs _; cases hs
+                | cons u v ihv =>
+                  intro hs ⟨o0, ho0, hrf0⟩
+                  cases u with
+                  | rst orig =>
+                    by_cases h1 : RstFormOk orig x.seg
+                    · refine ⟨v, by simp [removeAnsweredRst, h1], ?_⟩
+                      rcases List.mem_cons.mp hs with h2 | h2
+                      · cases h2
+                      · exact h2
+                    · rcases List.mem_cons.mp ho0 with h2 | h2
+                      · cases h2; exact absurd hrf0 h1
+                      · rcases List.mem_cons.mp hs with h3 | h3
+                        · cases h3
+                        · obtain ⟨v', hv', hsyn'⟩ := ihv h3 ⟨o0, h2, hrf0⟩
+                          exact ⟨.rst orig :: v', by simp [removeAnsweredRst, h1, hv'],
+                            List.mem_cons_of_mem _ hsyn'⟩
+                  | synAck =>
+                    rcases List.mem_cons.mp ho0 with h2 | h2
+                    · cases h2
+                    · have hex_v : ∃ o', removeAnsweredRst x.seg v = some o' := by
+                        clear ihv hs ho0
+                        revert h2
+                        induction v with
+                        | nil => intro h2; cases h2
+                        | cons u1 v1 ih1 =>
+                          intro h2
+                          cases u1 with
+                          | rst o1 =>
+                            by_cases h1 : RstFormOk o1 x.seg
+                            · exact ⟨v1, by simp [removeAnsweredRst, h1]⟩
+                            · rcases List.mem_cons.mp h2 with h3 | h3
+                              · cases h3; exact absurd hrf0 h1
+                              · obtain ⟨w, hw⟩ := ih1 h3; exact ⟨.rst o1 :: w, by simp [removeAnsweredRst, h1, hw]⟩
+                          | ack n1 =>
+                            rcases List.mem_cons.mp h2 with h3 | h3
+                            · cases h3
+                            · obtain ⟨w, hw⟩ := ih1 h3; exact ⟨.ack n1 :: w, by simp [removeAnsweredRst, hw]⟩
+                          | ackData =>
+                            rcases List.mem_cons.mp h2 with h3 | h3
+                            · cases h3
+                            · obtain ⟨w, hw⟩ := ih1 h3; exact ⟨.ackData :: w, by simp [removeAnsweredRst, hw]⟩
+                          | synAck =>
+                            rcases List.mem_cons.mp h2 with h3 | h3
+                            · cases h3
+                            · obtain ⟨w, hw⟩ := ih1 h3; exact ⟨.synAck :: w, by simp [removeAnsweredRst, hw]⟩
+                      obtain ⟨v', hv'⟩ := hex_v
+                      exact ⟨.synAck :: v', by simp [removeAnsweredRst, hv'], List.mem_cons_self⟩
+                  | ack n0 =>
+                    rcases List.mem_cons.mp ho0 with h2 | h2
+                    · cases h2
+                    · rcases List.mem_cons.mp hs with h3 | h3
+                      · cases h3
+                      · obtain ⟨v', hv', hsyn'⟩ := ihv h3 ⟨o0, h2, hrf0⟩
+                        exact ⟨.ack n0 :: v', by simp [removeAnsweredRst, hv'], List.mem_cons_of_mem _ hsyn'⟩
+                  | ackData =>
+                    rcases List.mem_cons.mp ho0 with h2 | h2
+                    · cases h2
+                    · rcases List.mem_cons.mp hs with h3 | h3
+                      · cases h3
+                      · obtain ⟨v', hv', hsyn'⟩ := ihv h3 ⟨o0, h2, hrf0⟩
+                        exact ⟨.ackData :: v', by simp [removeAnsweredRst, hv'], List.mem_cons_of_mem _ hsyn'⟩
+              obtain ⟨o', ho'_eq, hsyn'⟩ := hrm_syn (owedReplies a p) (by rw [ho]; exact h) ⟨o, hom, hf⟩
+              rw [ResetProgress.owedReplies_append]
+              simp only [owedStep, hrst, ↓reduceIte, ho'_eq]
+              exact hsyn'
             · right; right; left
-              exact pendingAbort_sent_own p x hrst (fun o r' ho' hf => hform ⟨o, r', ho', hf⟩)
+              exact pendingAbort_sent_own p x hrst (fun o hom hf => hform ⟨o, hom, hf⟩)
           · rcases hcases with h3 | ⟨h3, h4⟩ | ⟨_, _, _, _, rc, rest', ho'⟩
             · exact absurd h3 hrst
             · rcases hnotsyn with h5 | h5
@@ -901,7 +1038,7 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
             · have e := ho.symm.trans ho'
               have hq : q = Reply.ack rc := (List.cons.inj e).1
               right; right; right
-              have h2 := owed_sent (a := a) p x ho
+              have h2 := owed_sent (a := a) p x ho (Bool.eq_false_iff.mpr hrst)
               have h3 : Reply.synAck ∈ rest.filter (fun r => !r.isAck) :=
                 List.mem_filter.2 ⟨hin (by rw [hq]; exact Reply.noConfusion), rfl⟩
               rw [h2, hq]
@@ -2017,7 +2154,8 @@ theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk 
       split at hact
       · rw [hp] at hact; cases hact
       · split at hact
-        · exact absurd hact.2.1 (by simp)
+        · simp only [↓reduceIte, hp] at hact
+          split at hact <;> cases hact
         · split at hact
           · split at hact <;> rw [hp] at hact <;> cases hact
           · simp only [↓reduceIte] at hact

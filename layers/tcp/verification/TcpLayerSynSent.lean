@@ -719,6 +719,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
+        obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
         obtain ⟨i4, _, h⟩ := bind_ok_inv h
         obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
         subst e1 e2
@@ -726,13 +727,15 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         have hsend1 := (agree_preserves_send iR iM eR eM _ s1 d.options.mss d.options.window_scale
           sg.stamps d.options.sack_permitted shift hs1).1
         have hsend2 := (refresh_cold_mask_preserves iR iM eR eM _ s2 hs2).1
-        have hwv : (core.convert.num.FromU64U16.from sg.window).val = sg.window.val := by
+        have ⟨hsend3, hst3, _, _⟩ := refresh_cold_mask_preserves iR iM eR eM _ s3 hs3
+        have hwv : s3.send.window.val = sg.window.val := by
+          rw [hsend3]
           simp only [core.convert.num.FromU64U16.from, UScalar.val, BitVec.toNat_setWidth,
             UScalarTy.numBits]
           exact Nat.mod_eq_of_lt (by have := sg.window.hBounds; simp at this; omega)
         refine ⟨.process, ?_, by simp, by simp, by simp, fun _ =>
           ⟨rfl, rfl, hwv, fun hf' => absurd hf' (by simp [hackf]), fun _ =>
-            ⟨rfl, by show s2.send.iss = c.send.iss; rw [hsend2, hsend1, hsend0],
+            ⟨hst3, by show s3.send.iss = c.send.iss; rw [hsend3]; show s2.send.iss = c.send.iss; rw [hsend2, hsend1, hsend0],
              by simp [TcpProtoSpec.demandedReply, TcpProtoSpec.Rx.seg, hphase, hackf]⟩⟩⟩
         unfold TcpProtoSpec.ActionOk
         rw [hecho_eq, hecho]

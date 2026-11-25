@@ -5,7 +5,7 @@ import IpLayerExpire
 `Ip.prepare` first settles the owed ICMP queue when anything is owed
 (`Host.settle_owed`: the outgrown head messages are dropped, each an
 `outTooBig`, which makes room), then expires the reassembly slots that are due
-(when the queue has room), and answers the header of the message at the head
+(whatever the queue holds), and answers the header of the message at the head
 of the queue. That head fits its path: either it was left by the settle, or
 the queue was empty and it is a Time Exceeded message of at most 1280 octets.
 
@@ -154,16 +154,15 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (now : U64)
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
-    (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm) :
+    (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm)
+    (hunfq : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z) :
     ∃ s2 q2, ∃ es : List Whole.Ev,
-      (if s1.reasm.earliest != core.num.U64.MAX then
-        if s1.host.icmp.len < s1.host.icmp.count then do
+      (if s1.reasm.earliest != core.num.U64.MAX then do
           let eff ← if now > s1.host.now then ok now else ok s1.host.now
           let i2 ← reasm.Reassembly.wake mem s1.reasm
           if i2 <= eff then Ip.expire mem s1 eff
           else ok s1
-        else ok s1
-      else ok s1) = ok s2 ∧
+        else ok s1) = ok s2 ∧
       IpInv mem c e4 e6 g4 g6 s2 q2 ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
       s2.host.want_wake = s1.host.want_wake ∧
@@ -173,11 +172,10 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       activeSlots mem s2 + es.length = activeSlots mem s1 ∧
       s2.host.icmp.len.val ≤ s1.host.icmp.len.val + es.length ∧
       (∀ kr ∈ q2.reasm, kr ∈ q1.reasm) ∧
-      (s2.host.icmp.len.val < s2.host.icmp.count.val → max now.val s1.host.now.val < U64.max - 1 →
+      (max now.val s1.host.now.val < U64.max - 1 →
         max now.val s1.host.now.val < s2.reasm.earliest.val) ∧
       (s1.reasm.earliest.val ≤ max now.val s1.host.now.val →
         max now.val s1.host.now.val < U64.max →
-        s1.host.icmp.len.val < s1.host.icmp.count.val →
         (∀ kr ∈ q1.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
         activeSlots mem s2 < activeSlots mem s1) ∧
       Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q2 ∧
@@ -187,41 +185,42 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max now.val s1.host.now.val)) ∧
+      (∀ kr ∈ q2.reasm, max now.val s1.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) ∧
       Grows q1 q2 := by
   by_cases hne : (s1.reasm.earliest != core.num.U64.MAX) = true
   · simp only [hne, ↓reduceIte]
-    by_cases hroom : s1.host.icmp.len < s1.host.icmp.count
-    · simp only [hroom, ↓reduceIte]
-      let eff : U64 := if now > s1.host.now then now else s1.host.now
-      have heff_ok : (if now > s1.host.now then ok now else ok s1.host.now) = ok eff := by
-        dsimp only [eff]; split_ifs <;> rfl
-      have heff_val : eff.val = max now.val s1.host.now.val := by
-        dsimp only [eff]; split_ifs <;> scalar_tac
-      have hrw : reasm.Reassembly.wake mem s1.reasm = ok s1.reasm.earliest := rfl
-      rw [heff_ok, bind_ok, hrw, bind_ok]
-      by_cases hdue : s1.reasm.earliest <= eff
-      · simp only [hdue, ↓reduceIte]
-        obtain ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2, hnil2, hcons2, hact2, hlen2,
-          hsub2, hearl2, hprog2, hruns2, hio2, hgrow2⟩ :=
-          ip_expire_spec mem c e4 e6 g4 g6 s1 q1 eff hinv1 hinv6_1 (by omega)
-        exact ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2,
-          fun h => by rw [hnil2 h], fun h => by rw [hcons2 h, heff_val],
-          hact2, hlen2, hsub2,
-          fun hrm hlt => by rw [← heff_val] at hlt ⊢; exact hearl2 hrm hlt,
-          fun hle hlt hrm hdl => hprog2 hrm (by rw [heff_val]; exact hle) (by rw [heff_val]; exact hlt) hdl,
-          hruns2, fun e he => by
-            obtain ⟨h1, h2, h3, h4, h5⟩ := hio2 e he
-            exact ⟨h1, h2, h3, h4, by rw [← heff_val]; exact h5⟩, hgrow2⟩
-      · exact ⟨s1, q1, [], by simp [hdue], hinv1, hinv6_1, rfl, rfl,
-          fun _ => rfl, fun h => absurd rfl h, by simp, by omega, fun _ hm => hm,
-          fun _ _ => by rw [← heff_val]; scalar_tac,
-          fun hle _ _ _ => absurd (by rw [← heff_val] at hle; scalar_tac : s1.reasm.earliest <= eff) hdue,
-          .nil rfl, (fun _ h => nomatch h), grows_refl q1⟩
-    · exact ⟨s1, q1, [], by simp [hroom], hinv1, hinv6_1, rfl, rfl,
+    let eff : U64 := if now > s1.host.now then now else s1.host.now
+    have heff_ok : (if now > s1.host.now then ok now else ok s1.host.now) = ok eff := by
+      dsimp only [eff]; split_ifs <;> rfl
+    have heff_val : eff.val = max now.val s1.host.now.val := by
+      dsimp only [eff]; split_ifs <;> scalar_tac
+    have hrw : reasm.Reassembly.wake mem s1.reasm = ok s1.reasm.earliest := rfl
+    rw [heff_ok, bind_ok, hrw, bind_ok]
+    by_cases hdue : s1.reasm.earliest <= eff
+    · simp only [hdue, ↓reduceIte]
+      obtain ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2, hnil2, hcons2, hact2, hlen2,
+        hsub2, hearl2, hprog2, hruns2, hio2, hndue2, hgrow2⟩ :=
+        ip_expire_spec mem c e4 e6 g4 g6 s1 q1 eff hinv1 hinv6_1 hunfq (by omega)
+      exact ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2,
+        fun h => by rw [hnil2 h], fun h => by rw [hcons2 h, heff_val],
+        hact2, hlen2, hsub2,
+        fun hlt => by rw [← heff_val] at hlt ⊢; exact hearl2 hlt,
+        fun hle hlt hdl => hprog2 (by rw [heff_val]; exact hle) (by rw [heff_val]; exact hlt) hdl,
+        hruns2, (fun e he => by
+          obtain ⟨h1, h2, h3, h4, h5⟩ := hio2 e he
+          exact ⟨h1, h2, h3, h4, by rw [← heff_val]; exact h5⟩),
+        (fun kr hkr => by rw [← heff_val]; exact hndue2 kr hkr), hgrow2⟩
+    · have hlt_e : eff.val < s1.reasm.earliest.val := by
+        have : ¬ s1.reasm.earliest.val ≤ eff.val := fun h => hdue (by scalar_tac)
+        omega
+      exact ⟨s1, q1, [], by simp [hdue], hinv1, hinv6_1, rfl, rfl,
         fun _ => rfl, fun h => absurd rfl h, by simp, by omega, fun _ hm => hm,
-        fun hlt _ => absurd hlt (by scalar_tac),
-        fun _ _ hrm _ => absurd (by scalar_tac : s1.host.icmp.len < s1.host.icmp.count) hroom,
-        .nil rfl, (fun _ h => nomatch h), grows_refl q1⟩
+        fun _ => by rw [← heff_val]; exact hlt_e,
+        fun hle _ _ => absurd (by rw [← heff_val] at hle; scalar_tac : s1.reasm.earliest <= eff) hdue,
+        .nil rfl, (fun _ h => nomatch h),
+        (fun kr hkr => by
+          obtain ⟨hle, _⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s1 q1 hinv1 kr hkr
+          rw [← heff_val]; omega), grows_refl q1⟩
   · have hemax : s1.reasm.earliest = core.num.U64.MAX := by
       have h1 : (s1.reasm.earliest != core.num.U64.MAX) = false := Bool.eq_false_iff.mpr hne
       exact of_decide_eq_true (by simpa [bne] using h1)
@@ -229,9 +228,12 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [hemax]; simp [U64.max, U64.numBits]; rfl
     exact ⟨s1, q1, [], by simp [hne], hinv1, hinv6_1, rfl, rfl,
       fun _ => rfl, fun h => absurd rfl h, by simp, by omega, fun _ hm => hm,
-      fun _ hlt => by rw [hemax_v]; omega,
-      fun hle hlt _ _ => by omega,
-      .nil rfl, (fun _ h => nomatch h), grows_refl q1⟩
+      fun hlt => by rw [hemax_v]; omega,
+      fun hle hlt _ => by omega,
+      .nil rfl, (fun _ h => nomatch h),
+      (fun kr hkr => by
+        obtain ⟨_, hlt⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s1 q1 hinv1 kr hkr
+        omega), grows_refl q1⟩
 
 /-- `Ip.prepare` from `s` and the records `q` at `now`, leaving `s'` and the
 records `q'`. Its events are the drops `ds` (`outTooBig`, the longest outgrown
@@ -247,7 +249,8 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm) :
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) :
     ∃ o s' q', ∃ ds : List StackBoundary.Frame, ∃ es : List Whole.Ev,
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s') ∧
       IpInv mem c e4 e6 g4 g6 s' q' ∧
@@ -267,11 +270,10 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       activeSlots mem s' + es.length = activeSlots mem s ∧
       s'.host.icmp.len.val + ds.length ≤ s.host.icmp.len.val + es.length ∧
       (∀ kr ∈ q'.reasm, kr ∈ q.reasm) ∧
-      (o = none → 0 < s.host.icmp.count.val → max now.val s.host.now.val < U64.max - 1 →
+      (max now.val s.host.now.val < U64.max - 1 →
         max now.val s.host.now.val < s'.reasm.earliest.val) ∧
       (s.reasm.earliest.val ≤ max now.val s.host.now.val →
         max now.val s.host.now.val < U64.max →
-        s.host.icmp.len.val < s.host.icmp.count.val →
         (∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
         activeSlots mem s' < activeSlots mem s) ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -291,7 +293,8 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hd.requested.bytes.val = f.bytes.length ∧
           hd.requested.tos.val = f.tos ∧ hd.least.val = 0 ∧
           (decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-            f.bytes.length ≤ q'.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes))) := by
+            f.bytes.length ≤ q'.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes))) ∧
+      (∀ kr ∈ q'.reasm, max now.val s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) := by
   obtain ⟨ww1, hww_step, hww1_ne0, hww1_arm, hww1_wt, hww1_gt, hww1_clr⟩ :=
     prepare_want_wake_spec s.host.want_wake now s.host.now
   let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
@@ -302,8 +305,9 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
       icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone,
-      defaults := hinv.defaults, pmtu := hinv.pmtu }
+      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
+      defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound,
+      v4Live := hinv.v4Live, pmtu := hinv.pmtu }
   have hr46z : (s.host.routes4_len ||| s.host.routes6_len) = 0#usize := by
     rw [hinv.defaults.2.1, hinv.defaults.2.2]; decide
   have hprep_body :
@@ -311,12 +315,10 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (do
         let h1 ← if h0.icmp.len != 0#usize then Host.settle_owed mem h0 now else ok h0
         let self1 ←
-          if s.reasm.earliest != core.num.U64.MAX then
-            if h1.icmp.len < h1.icmp.count then do
-              let eff ← if now > h1.now then ok now else ok h1.now
-              let i2 ← reasm.Reassembly.wake mem s.reasm
-              if i2 <= eff then Ip.expire mem { s with host := h1 } eff
-              else ok { s with host := h1 }
+          if s.reasm.earliest != core.num.U64.MAX then do
+            let eff ← if now > h1.now then ok now else ok h1.now
+            let i2 ← reasm.Reassembly.wake mem s.reasm
+            if i2 <= eff then Ip.expire mem { s with host := h1 } eff
             else ok { s with host := h1 }
           else ok { s with host := h1 }
         let o ← icmp.Icmp.front mem self1.host.icmp
@@ -335,17 +337,16 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · rw [hnow_cons1 hd]; exact Nat.max_eq_right (Nat.le_max_left _ _)
   -- The expiry part.
   obtain ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2, hnow_nil2, hnow_cons2, hact2, hlen2,
-    hsub2, hearl2, hprog2, hruns2, hio2, hgrow2⟩ :=
+    hsub2, hearl2, hprog2, hruns2, hio2, hndue2, hgrow2⟩ :=
     prepare_expire_part mem c e4 e6 g4 g6 { s with host := h1 } q1 now hinv1 hinv6_1
+      (by rw [hq1reasm]; exact hunfq)
   have hexp' :
-      (if s.reasm.earliest != core.num.U64.MAX then
-        if h1.icmp.len < h1.icmp.count then do
+      (if s.reasm.earliest != core.num.U64.MAX then do
           let eff ← if now > h1.now then ok now else ok h1.now
           let i2 ← reasm.Reassembly.wake mem s.reasm
           if i2 <= eff then Ip.expire mem { s with host := h1 } eff
           else ok { s with host := h1 }
-        else ok { s with host := h1 }
-      else ok { s with host := h1 }) = ok s2 := hexp
+        else ok { s with host := h1 }) = ok s2 := hexp
   -- The answer.
   obtain ⟨o, hfront, hnil_o, hcons_o⟩ := front_spec mem s2.host.icmp q2.owed hinv2.owed
   have hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
@@ -361,7 +362,7 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [ho] at hsome; cases hsome
   have hcnt_s2 : s2.host.icmp.count = s.host.icmp.count := hcnt2.trans hcnt_h1
   refine ⟨o, s2, q2, ds, es, hprep, hinv2, hinv6_2, ?_, ?_, ?_, ?_, ?_, hcnt_s2, ?_, ?_, hact2, ?_, ?_,
-    ?_, ?_, runs_append hruns1 hruns2, ?_, ?_, hnil_o, hnone_nil, ?_⟩
+    ?_, ?_, runs_append hruns1 hruns2, ?_, ?_, hnil_o, hnone_nil, ?_, ?_⟩
   · rw [hww2, hww_h1]; exact hww1_ne0
   · rw [hww2, hww_h1]; exact hww1_arm
   · rw [hww2, hww_h1]; exact hww1_wt
@@ -377,18 +378,11 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have h2 : s2.host.icmp.len.val ≤ h1.icmp.len.val + es.length := hlen2
     omega
   · intro kr hkr; rw [← hq1reasm]; exact hsub2 kr hkr
-  · intro ho hc hlt
-    have hq2 := hnone_nil ho
-    have hl2 : s2.host.icmp.len.val = 0 := by
-      have := hinv2.owed.2.2.2.2.2.1; rw [hq2] at this; simpa using this.symm
+  · intro hlt
     rw [← ht1] at hlt ⊢
-    exact hearl2 (by rw [hl2, hcnt_s2]; exact hc) hlt
-  · intro hle hlt hroom hdl
-    have hlt1 : h1.icmp.len.val < h1.icmp.count.val := by
-      have : h1.icmp.len.val + ds.length = s.host.icmp.len.val := hlen_h1
-      have hc : h1.icmp.count = s.host.icmp.count := hcnt_h1
-      rw [hc]; omega
-    exact hprog2 (by rw [ht1]; exact hle) (by rw [ht1]; exact hlt) hlt1
+    exact hearl2 hlt
+  · intro hle hlt hdl
+    exact hprog2 (by rw [ht1]; exact hle) (by rw [ht1]; exact hlt)
       (fun kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr))
   · intro e he
     rcases List.mem_append.mp he with h | h
@@ -418,5 +412,8 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       injection hx with hf1 _
       subst hf1
       exact hfits1 f r1 hq1o h6
+  · intro kr hkr
+    rw [← ht1]
+    exact hndue2 kr hkr
 
 end IpLayerExpire

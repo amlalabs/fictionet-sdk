@@ -314,7 +314,11 @@ theorem passiveRun_repliesSent : RepliesSent peerAgreed passiveRun := by
   · rw [show (List.range n).map passiveRun = pre (extend passiveLog) n from rfl,
       extend_pre_le passiveLog n (by simp [passiveLog]; omega)] at hne
     have hall : ∀ n < 3, owedReplies peerAgreed (passiveLog.take n) ≠ [] → n ≤ 1 := by decide +kernel
-    exact .inl ⟨1, synAckSent, hall n h hne, rfl⟩
+    have ho1 : owedReplies peerAgreed ((List.range 1).map passiveRun) = [.synAck] := by decide +kernel
+    refine .inl ⟨1, synAckSent, hall n h hne, rfl, ?_⟩
+    dsimp only
+    rw [ho1]
+    decide +kernel
   · obtain ⟨d, rfl⟩ : ∃ d, n = 3 + d := ⟨n - 3, by omega⟩
     rw [show (List.range (3 + d)).map passiveRun = pre (extend passiveLog) (passiveLog.length + d) from rfl,
       extend_pre_ge, (extend_invariants (a := peerAgreed) (by decide +kernel) (by decide +kernel)
@@ -327,16 +331,16 @@ theorem carries_ab : Carries activeRun passiveRun where
   taken := by
     intro j y hj
     match j with
-    | 0 => cases hj; exact ⟨0, openSyn, rfl, rfl, rfl, rfl, rfl⟩
+    | 0 => cases hj; exact ⟨0, openSyn, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | 1 => cases hj
-    | 2 => cases hj; exact ⟨2, ZeroWindow.openAck, rfl, rfl, rfl, rfl, rfl⟩
+    | 2 => cases hj; exact ⟨2, ZeroWindow.openAck, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | n + 3 => simp [passiveRun, extend, passiveLog] at hj
   fair := by
     intro i x hi
     match i with
-    | 0 => cases hi; exact ⟨0, synTaken, rfl, rfl, rfl⟩
+    | 0 => cases hi; exact ⟨0, synTaken, rfl, rfl, rfl, by decide⟩
     | 1 => cases hi
-    | 2 => cases hi; exact ⟨2, ackTaken, rfl, rfl, rfl⟩
+    | 2 => cases hi; exact ⟨2, ackTaken, rfl, rfl, rfl, by decide⟩
     | n + 3 => simp [activeRun, extend, activeLog] at hi
 
 theorem carries_ba : Carries passiveRun activeRun where
@@ -344,14 +348,14 @@ theorem carries_ba : Carries passiveRun activeRun where
     intro j y hj
     match j with
     | 0 => cases hj
-    | 1 => cases hj; exact ⟨1, synAckSent, rfl, rfl, rfl, rfl, rfl⟩
+    | 1 => cases hj; exact ⟨1, synAckSent, rfl, rfl, rfl, rfl, rfl, by decide⟩
     | 2 => cases hj
     | n + 3 => simp [activeRun, extend, activeLog] at hj
   fair := by
     intro i x hi
     match i with
     | 0 => cases hi
-    | 1 => cases hi; exact ⟨1, peerSynAck, rfl, rfl, rfl⟩
+    | 1 => cases hi; exact ⟨1, peerSynAck, rfl, rfl, rfl, by decide⟩
     | 2 => cases hi
     | n + 3 => simp [passiveRun, extend, passiveLog] at hi
 
