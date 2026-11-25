@@ -21,9 +21,8 @@ R1 negative advice (and the R1 report the first time with reports on) and the ex
 * `return_entries_rfc`: the record's log grown by `retAll t fresh` meets the endpoint rules
   (`r2_r1_prefix_rfc` when the report is fresh, `r2_negAdv_rfc` when it is not).
 
-Open inputs, named as `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel` names them: `hsyn_pa`
-(no answered zero-window probe while SND.UNA = ISS) and `R2Open` (`hsyn_zwp_agree`,
-`hsyn_tx_ge`, premises of `r2_timeout_close_rfc` with no invariant source yet).
+The unanswered-probe premise is `hsyn_pa` (no answered probe while SND.UNA = ISS).
+The SYN stall clock and first transmission agree by the actual send-state fold.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -40,17 +39,6 @@ open TcpLayerTopTimersTickReturnEnded (retEntries retAll)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnRfc
-
-/-- Two premises `TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc` takes that the invariant does
-not give yet, as it states them, for the row `row` and its record's last log `inc`. -/
-structure R2Open {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  syn_zwp_agree : row.send.una = row.send.iss →
-    peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) →
-    (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-      some row.retrans.una_since.val
-  syn_tx_ge : row.send.una = row.send.iss →
-    ∀ f, (transmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some f →
-      f ≤ row.retrans.una_since.val
 
 section
 
@@ -152,13 +140,6 @@ theorem r2ToListen_cond (now : U64)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hr2_gt : row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
-    (hsyn_zwp_agree : row.send.una = row.send.iss →
-      peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-        some row.retrans.una_since.val)
-    (hsyn_tx_ge : row.send.una = row.send.iss →
-      ∀ f, (transmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some f →
-        f ≤ row.retrans.una_since.val)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
       x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
@@ -174,7 +155,7 @@ theorem r2ToListen_cond (now : U64)
   have hiss : row.send.iss.val ≤ row.send.una.val := by rw [huna_iss]
   have h := TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc now hrm hft hntw hiss hmax hdiff
     huna_since_le hprobe_since_le hr1 hr2s hr2_gt (synAcked_iff hrm hst huna_iss hmax)
-    hsyn_no_pa hsyn_zwp_agree hsyn_tx_ge hut_false hece_ok hr2_hit
+    hsyn_no_pa hut_false hece_ok hr2_hit
   have h2 := h.2
   simp only [TimerCloseCond] at h2 ⊢
   exact ⟨h2, phase_syn_recv hrm hst, hpass⟩
@@ -194,13 +175,6 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hr2_gt : row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
-    (hsyn_zwp_agree : row.send.una = row.send.iss →
-      peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-        some row.retrans.una_since.val)
-    (hsyn_tx_ge : row.send.una = row.send.iss →
-      ∀ f, (transmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some f →
-        f ≤ row.retrans.una_since.val)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
       x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
@@ -224,7 +198,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   have hiss : row.send.iss.val ≤ row.send.una.val := by rw [huna_iss]
   have hsa := synAcked_iff hrm hst huna_iss hmax
   have hcond := r2ToListen_cond now hrm hst hpass huna_iss hmax hdiff huna_since_le
-    hprobe_since_le hr1 hr2s hr2_gt hsyn_no_pa hsyn_zwp_agree hsyn_tx_ge hut_false hece_ok hr2_hit
+    hprobe_since_le hr1 hr2s hr2_gt hsyn_no_pa hut_false hece_ok hr2_hit
   have hph := phase_syn_recv hrm hst
   have htw : timeWait inc.agreed inc.proto = false := by
     have h := (hrm.state_sync hft).1; rw [hst] at h; exact h
@@ -255,7 +229,6 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       have hth := TcpLayerTopTimersRtoRfc.thresholds_of_row hrm hft hiss hmax hr1 hr2s hr2_gt hsa
       have hreach := TcpLayerTopTimersRtoRfc.reached_of_row now row.retrans.r1_ms.val
         (by rw [hr1]; decide) hrm hft hntw hiss hmax huna_since_le hprobe_since_le hsa
-        hsyn_zwp_agree
       dsimp only at hth hreach
       have hr1c : ∃ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
           reached inc.agreed (entries inc.log) y now.val

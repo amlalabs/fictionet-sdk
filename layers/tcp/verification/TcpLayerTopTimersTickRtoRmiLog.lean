@@ -426,10 +426,12 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     | sent x m => exact absurd rfl (hnt.1 x m)
     | received r m => exact absurd rfl (hnt.2.1 r m)
     | _ => simp
+  have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
+    simp only [zeroWindowRegime, hsnd, hpaw_s]
   refine ⟨hth_s, hst_s, hpt_s, htx_s, fun th => ?_⟩
   cases th with
-  | count n => unfold reached effectiveTransmissions; rw [hpaw_s, hpt_s, htx_s]
-  | elapsed ms => unfold reached; rw [hpaw_s, hpt_s, hst_s]
+  | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
+  | elapsed ms => unfold reached; rw [hregime_s, hpt_s, hst_s]
 
 /-- Entries that neither send nor receive nor set R2. -/
 def StallQuiet (e : Entry M) : Prop := IsNonWireTxRx e ∧ ∀ t' r, e ≠ Entry.user t' (.setR2 r)

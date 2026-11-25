@@ -24,9 +24,8 @@ those events, at the host clock, all the host's own. The row is not in TIME-WAIT
 (`RowMatchesInc.tw_una_max` against SND.UNA < SND.MAX), and while our SYN is unacknowledged
 no zero-window probe was answered (`RowMatchesInc.syn_probe_unanswered`).
 
-Named premises still open (see `tcp-p4-tick-close-logs/spec-review-fields.txt`):
-`hsyn_zwp_agree`, `hsyn_tx_ge`: premises of
-`TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc` with no invariant source yet.
+The SYN stall clock and first transmission agree by the actual send-state fold.
+A handshake retransmission is outside zero-window probe accounting.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -128,17 +127,6 @@ theorem tick_row_r2_rel
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (hsyn_zwp_agree : ∀ inc,
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      row.send.una = row.send.iss →
-      peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-        some row.retrans.una_since.val)
-    (hsyn_tx_ge : ∀ inc,
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      row.send.una = row.send.iss →
-      ∀ f, (transmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some f →
-        f ≤ row.retrans.una_since.val)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -362,7 +350,7 @@ theorem tick_row_r2_rel
         exact le_trans hle hrn
       have hcond := TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc now hrmi hft hnot_tw hiss hmax
         p3 (Nat.le_trans hus hrnow) (hps.imp_right (fun h0 => Nat.le_trans h0 hrnow))
-        hr1v hr2sv hr2gt hsyn_acked hsyn_no_pa (hsyn_zwp_agree inc hrmi) (hsyn_tx_ge inc hrmi)
+        hr1v hr2sv hr2gt hsyn_acked hsyn_no_pa
         hut_false hece_ok hr2
       have hr1_cond : ∃ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
           reached inc.agreed (entries inc.log) y now.val

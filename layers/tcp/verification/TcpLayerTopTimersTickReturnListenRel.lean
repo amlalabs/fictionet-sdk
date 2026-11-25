@@ -16,8 +16,8 @@ grown by the return's events (the R1 negative advice, the R1 report when fresh, 
 deletion `toListenTimeout`), all at the host clock and all the host's own; the slot holds the
 LISTEN row (`closed = false`) or the CLOSED row (`closed = true`).
 
-Named premises (as `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel` names them): `hsyn_pa`, and
-`R2Open` (`hsyn_zwp_agree`, `hsyn_tx_ge`).
+The unanswered-probe premise is `hsyn_pa`; the public row-output wrapper derives it from
+the row invariant. SYN transmission chronology is derived by the RFC threshold proof.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -32,7 +32,6 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle (IdleKept idleKept_fields)
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
-open TcpLayerTopTimersTickReturnRfc (R2Open)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs return_listen_keep_step)
 open TcpLayerTopTimersTickReturnListenClose (closedOf return_listen_close_step)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
@@ -80,9 +79,7 @@ theorem tick_return_listen_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hdue : ReturnListen row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
@@ -169,7 +166,7 @@ theorem tick_return_listen_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       · exact absurd hj' hj
       · exact hs0
     obtain ⟨hrel, hat, hown⟩ := return_listen_close_step (rs2 := rs2) hRel hnow hslot hmut hst hop
-      hnotw hmax hr2 hno hk' ⟨hftw2, htw2⟩ hcold hconf0 hmut2 hrt.1 hsyn_pa hr2open
+      hnotw hmax hr2 hno hk' ⟨hftw2, htw2⟩ hcold hconf0 hmut2 hrt.1 hsyn_pa
     refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, hfacts.2.2, closedOf (listenOf rowI rs cm) rs2,
       ?_, ⟨fun _ => rfl, fun _ => rfl⟩, fun h0 => (by cases h0)⟩
     obtain ⟨hcnt2, hread2⟩ := laws.rows.2.1 _ at_ _ back2 hmut2 (closedOf (listenOf rowI rs cm) rs2)
@@ -193,7 +190,7 @@ theorem tick_return_listen_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         TcpLayerTopHandshakeSynRecvSettle.no_conflict_both _ at_ (listenOf rowI rs cm) hconf j r2 hj
           ((slot_cases hup0 hslot j r2).2 (Or.inr ⟨hj, hs2⟩))
     obtain ⟨hrel, hat, hown⟩ := return_listen_keep_step hRel hnow hslot hmut hst hop hnotw hmax
-      hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hlisten hrt.1 hsyn_pa hr2open
+      hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hlisten hrt.1 hsyn_pa
     exact ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, hfacts.2.2, listenOf rowI rs cm,
       (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),
         fun h0 => (by cases h0)⟩, fun _ => rfl⟩
