@@ -6,4 +6,8 @@ open Lake DSL
 package rfcAcceptance where
   leanOptions := #[⟨`warningAsError, true⟩]
 
+-- The tags the shape report reads (`RfcTags.lean`): a spec can import them
+-- without importing the checker.
+@[default_target] lean_lib RfcTags
+
 @[default_target] lean_lib RfcAcceptance

@@ -55,6 +55,7 @@ fn lookup(handle: u64, name: Name) -> Lookup<2> {
         },
         servers: [endpoint(53, 53), endpoint(54, 53)],
         server_count: 2,
+        sources: [fictionet_engine_dns::Address::ZERO; 2],
         deadline: 60000,
         tcp_first: false,
         edns: EdnsMode::Optional,
@@ -81,6 +82,7 @@ fn query(engine: &mut Engine) -> (Route, u16, Question, Option<u16>) {
             id,
             question,
             opt,
+            ..
         }) => (route, id, question, opt),
         _ => panic!("expected a query"),
     }

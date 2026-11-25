@@ -1781,6 +1781,7 @@ theorem can_reopen_time_wait_rfc {B E : Type}
     (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
+          decide (c.recv.buffer.len = 0#usize) &&
           decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
@@ -1801,68 +1802,78 @@ theorem can_reopen_time_wait_rfc {B E : Type}
   unfold arrive.Conn.can_reopen_time_wait
   cases c.state with
   | TimeWait =>
-    have hsh : (1#u64 <<< 33#i32 : Result U64) = ok 8589934592#u64 := by
-      have e64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
-        rw [UScalar.size_def]; decide
-      obtain ⟨z, hz, hzv, -⟩ :=
-        ok_of_spec (UScalar.ShiftLeft_IScalar_spec 1#u64 33#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-      have hzval : z.val = 8589934592 := by
-        rw [hzv, e64]; decide
-      rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
-    have hlim : (seq.LIMIT - 8589934592#u64 : Result U64) = ok 4611686009837453312#u64 := by
-      obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 8589934592#u64) (by unfold seq.LIMIT; decide))
-      have hzval : z.val = 4611686009837453312 := by
-        rw [hzv.1]; unfold seq.LIMIT; decide
-      rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
-    simp only [bind_ok, ↓reduceIte, Bool.true_and, hsh, hlim]
-    by_cases hge : c.send.max ≥ 4611686009837453312#u64
-    · have hltf : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = false := by
-        have hgev : 4611686009837453312 ≤ c.send.max.val := hge
-        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-        simp; omega
-      simp [hge, hltf]
-    · have hltt : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = true := by
-        have hltv : ¬ (4611686009837453312 ≤ c.send.max.val) := hge
-        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-        simp; omega
-      simp only [hge, hltt, Bool.true_and, ↓reduceIte]
-      rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
-      cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
-        cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
-        cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst <;>
-        cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
-      all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
-        Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-        not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
-      -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
-      obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
-      have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
-          UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
-        have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
-          rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
-        have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
-          rw [core.num.U32.wrapping_sub_val_eq, h32]
-          have h1 : (1#u32).val = 1 := rfl
-          rw [h1]
-        have hwlt : w.val < 4294967296 := by scalar_tac
-        have hsub : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
-            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
-          have hsz : UInt32.size = 4294967296 := rfl
-          rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
-            UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
-          change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
-          omega
-        exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
-      rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
-      cases c.agreed.stamps
-      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      · simp only [bind_ok, ↓reduceIte]
-        cases seg.stamps with
-        | none => rfl
-        | some p =>
-          rcases p with ⟨tsval, _⟩
-          simp only [uncurry_apply_pair]
-          rw [lt32_eq, bind_ok]
+    by_cases hbuf : c.recv.buffer.len > 0#usize
+    · have hbf : decide (c.recv.buffer.len = 0#usize) = false := by
+        simp only [decide_eq_false_iff_not]
+        intro h0; rw [h0] at hbuf; exact Nat.lt_irrefl 0 hbuf
+      simp [hbuf, hbf]
+    · have hbt : decide (c.recv.buffer.len = 0#usize) = true := by
+        simp only [decide_eq_true_eq]
+        apply UScalar.eq_of_val_eq
+        have : ¬ (0 < c.recv.buffer.len.val) := hbuf
+        change c.recv.buffer.len.val = 0; omega
+      have hsh : (1#u64 <<< 33#i32 : Result U64) = ok 8589934592#u64 := by
+        have e64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+          rw [UScalar.size_def]; decide
+        obtain ⟨z, hz, hzv, -⟩ :=
+          ok_of_spec (UScalar.ShiftLeft_IScalar_spec 1#u64 33#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+        have hzval : z.val = 8589934592 := by
+          rw [hzv, e64]; decide
+        rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
+      have hlim : (seq.LIMIT - 8589934592#u64 : Result U64) = ok 4611686009837453312#u64 := by
+        obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 8589934592#u64) (by unfold seq.LIMIT; decide))
+        have hzval : z.val = 4611686009837453312 := by
+          rw [hzv.1]; unfold seq.LIMIT; decide
+        rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
+      simp only [bind_ok, hbuf, hbt, ↓reduceIte, Bool.true_and, hsh, hlim]
+      by_cases hge : c.send.max ≥ 4611686009837453312#u64
+      · have hltf : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = false := by
+          have hgev : 4611686009837453312 ≤ c.send.max.val := hge
+          have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          simp; omega
+        simp [hge, hltf]
+      · have hltt : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = true := by
+          have hltv : ¬ (4611686009837453312 ≤ c.send.max.val) := hge
+          have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+          simp; omega
+        simp only [hge, hltt, Bool.true_and, ↓reduceIte]
+        rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
+        cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
+          cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
+          cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst <;>
+          cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
+        all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
+          Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
+          not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
+        -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
+        obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
+        have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
+            UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
+          have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+            rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+          have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
+            rw [core.num.U32.wrapping_sub_val_eq, h32]
+            have h1 : (1#u32).val = 1 := rfl
+            rw [h1]
+          have hwlt : w.val < 4294967296 := by scalar_tac
+          have hsub : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
+              (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
+            have hsz : UInt32.size = 4294967296 := rfl
+            rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
+              UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
+            change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
+            omega
+          exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
+        rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
+        cases c.agreed.stamps
+        · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+        · simp only [bind_ok, ↓reduceIte]
+          cases seg.stamps with
+          | none => rfl
+          | some p =>
+            rcases p with ⟨tsval, _⟩
+            simp only [uncurry_apply_pair]
+            rw [lt32_eq, bind_ok]
   | _ => simp
 
 /-- RFC 9293 §3.6.1 MAY-2 condition (2) (`TcpProtoSpec.ReopenOk`): a `RST` in
@@ -2180,6 +2191,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         c_chal.ack_owed = c.ack_owed ∧ c_chal.challenge.count.val = effCount)) ∧
     (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
+          decide (c.recv.buffer.len = 0#usize) &&
           decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&

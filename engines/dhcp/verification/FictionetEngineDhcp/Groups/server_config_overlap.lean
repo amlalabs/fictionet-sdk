@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_config_leased_loop
 public import FictionetEngineDhcp.Groups.server_config_timer_sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -70,8 +71,12 @@ def server.config.pools_sound_loop
       let b1 ← server.config.overlaps_later pools i
       if b1
       then ok false
-      else let i2 ← i + 1#usize
-           server.config.pools_sound_loop pools i2
+      else
+        let b2 ← server.config.leased pools p.server_address
+        if b2
+        then ok false
+        else let i2 ← i + 1#usize
+             server.config.pools_sound_loop pools i2
     else ok false
   else ok true
 partial_fixpoint

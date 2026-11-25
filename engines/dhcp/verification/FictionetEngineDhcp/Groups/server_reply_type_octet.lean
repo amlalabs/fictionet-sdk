@@ -55,14 +55,16 @@ def server.reply.controls
     server.select.Draft.push draft1 54#u8 s1
   else ok (false, draft1)
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::nak]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::nak]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.nak
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (pool : Std.Usize) (out : Slice Std.U8) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request) (pool : Std.Usize)
+  (out : Slice Std.U8) :
   Result (server.Outcome × (Slice Std.U8))
   := do
   let p ← Slice.index_usize self.config.pools pool
@@ -71,15 +73,18 @@ def server.acknowledge.Server.nak
     server.reply.controls draft server.reply.Answer.Nak p.server_address
   if b
   then
+    let joined ←
+      MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
+        self.arenas.joined
     let (b1, draft2) ←
-      server.reply.closing draft1 request server.reply.Answer.Nak
+      server.reply.closing draft1 request joined server.reply.Answer.Nak
     if b1
     then
       let fixed ←
         server.reply.fixed self.config request server.reply.Answer.Nak 0#u32
       let (o, _, out1) ←
-        server.reply.encode self.config request server.reply.Answer.Nak fixed
-          draft2 out
+        server.reply.encode self.config request joined server.reply.Answer.Nak
+          fixed draft2 out
       match o with
       | none => ok (server.Outcome.Silent, out1)
       | some length =>

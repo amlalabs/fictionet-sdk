@@ -30,10 +30,10 @@ theorem ethernet_request_refines (sender : Array U8 6#usize) (toHw : Option (Arr
           (requestOf r) := by
   cases toHw with
   | none =>
-    refine ⟨_, rfl, rfl, fun p hp => ⟨mac_list sender, ?_, broadcast_mac⟩⟩
+    refine ⟨_, rfl, rfl, fun p hp => ⟨mac_list sender, ?_, broadcast_mac, rfl⟩⟩
     simp only [requestOf, ether_type, hp]
   | some hw =>
-    refine ⟨_, rfl, rfl, fun p hp => ⟨mac_list sender, ?_, mac_list hw⟩⟩
+    refine ⟨_, rfl, rfl, fun p hp => ⟨mac_list sender, ?_, mac_list hw, rfl⟩⟩
     simp only [requestOf, ether_type, hp]
 
 end LinkArpFrame

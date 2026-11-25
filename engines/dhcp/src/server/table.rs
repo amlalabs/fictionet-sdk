@@ -4,9 +4,12 @@
 //! (a pool and a key) has at most one binding and at most one held offer,
 //! and an address at most one held offer and one declined row.
 
-use super::config::{Config, KeyKind, KeySpan, VendorItems, octets, on_pool, vendor_value_sound};
+use super::config::{
+    Config, KeyKind, KeySpan, Pool, VendorItems, leased, octets, on_pool, vendor_value_sound,
+};
 use super::{
     Binding, Declined, KEY_BYTES_MAX, Key, LeaseState, Offer, PARAM_BYTES_MAX, PARAMS_MAX, Params,
+    Stored,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -184,6 +187,18 @@ pub(super) fn offered_elsewhere(
     false
 }
 
+/// `ServerDb.offered`: the row of the first offer of `address`.
+pub(super) fn offer_of(rows: &[Offer], len: usize, address: u32) -> Option<usize> {
+    let mut i = 0;
+    while i < len {
+        if rows[i].address == address {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
 /// Whether offer row `o` is for `key` on `pool`, or of `address`.
 fn replaced(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
     if o.address == address {
@@ -234,15 +249,78 @@ pub(super) fn drop_key_offers(rows: &mut [Offer], len: usize, key: &Key) -> usiz
 }
 
 /// Holds `offer`: the client's earlier offer and any other offer of the
-/// address go, and the new one is kept when there is room. The new count.
-pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> usize {
+/// address go, and the new one is kept. The new count; `None` when there
+/// is no room, which happens only when no row went, so nothing changed.
+pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> Option<usize> {
     let kept = drop_client_offers(rows, len, offer.pool, &offer.key, offer.address);
     if kept < rows.len() {
         rows[kept] = offer;
-        kept + 1
+        Some(kept + 1)
     } else {
-        kept
+        None
     }
+}
+
+/// Whether row `o` is the offer of `address` to `key` on `pool` answering
+/// 'xid' `xid`.
+fn is_offer(o: &Offer, pool: usize, key: &Key, address: u32, xid: u32) -> bool {
+    if o.pool != pool {
+        return false;
+    }
+    if o.address != address {
+        return false;
+    }
+    if o.xid != xid {
+        return false;
+    }
+    same_key(&o.key, key)
+}
+
+/// The row of the offer of `address` to `key` on `pool` answering 'xid'
+/// `xid`.
+pub(super) fn offer_row(
+    rows: &[Offer],
+    len: usize,
+    pool: usize,
+    key: &Key,
+    address: u32,
+    xid: u32,
+) -> Option<usize> {
+    let mut i = 0;
+    while i < len {
+        if is_offer(&rows[i], pool, key, address, xid) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether the entry `e` of `a` gives its code a value other than the one
+/// `b` gives it.
+fn entry_conflicts(a: &Params, e: Stored, b: &Params) -> bool {
+    match param_of(b, e.code) {
+        Some((start, length)) => {
+            let from = e.start as usize;
+            let mine = &a.octets[from..from + e.length as usize];
+            !same_octets(mine, &b.octets[start..start + length])
+        }
+        None => false,
+    }
+}
+
+/// Whether `a` and `b` give some code two values (RFC 2131 section 3.1
+/// step 4: the parameters of a DHCPACK "SHOULD NOT conflict with those in
+/// the earlier DHCPOFFER").
+pub(super) fn conflicts(a: &Params, b: &Params) -> bool {
+    let mut i = 0;
+    while i < a.count {
+        if entry_conflicts(a, a.entries[i], b) {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Lets go of the offers whose hold has ended at `now_ms`; the new count.
@@ -314,6 +392,20 @@ pub(super) fn mark_declined(
             }
         }
     }
+}
+
+/// How many of the first `len` declined rows hold an address no pool
+/// leases.
+pub(super) fn outside_rows(rows: &[Declined], len: usize, pools: &[Pool]) -> usize {
+    let mut count = 0;
+    let mut i = 0;
+    while i < len {
+        if !leased(pools, rows[i].address) {
+            count += 1;
+        }
+        i += 1;
+    }
+    count
 }
 
 /// The stored value of `code` in `params`: its start and length.
@@ -421,8 +513,27 @@ fn first_of_client(rows: &[Binding], i: usize) -> bool {
     }
 }
 
-/// Whether the first `len` rows are bindings this server writes, at most
-/// one per client.
+/// Whether no row before `i` is a live lease of row `i`'s address when
+/// row `i` is one (RFC 2131 section 1.6: "Guarantee that any specific
+/// network address will not be in use by more than one DHCP client at a
+/// time").
+fn sole_holder(rows: &[Binding], i: usize, now_s: u64) -> bool {
+    let b = &rows[i];
+    if !active(b, now_s) {
+        return true;
+    }
+    let mut j = 0;
+    while j < i {
+        if active(&rows[j], now_s) & (rows[j].address == b.address) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+/// Whether the first `len` rows are bindings this server writes: at most
+/// one per client, and at most one live lease per address.
 pub(super) fn bindings_sound(config: Config<'_>, rows: &[Binding], len: usize, now_s: u64) -> bool {
     if len > rows.len() {
         return false;
@@ -433,6 +544,9 @@ pub(super) fn bindings_sound(config: Config<'_>, rows: &[Binding], len: usize, n
             return false;
         }
         if !first_of_client(rows, i) {
+            return false;
+        }
+        if !sole_holder(rows, i, now_s) {
             return false;
         }
         i += 1;
