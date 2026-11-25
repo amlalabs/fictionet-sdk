@@ -557,3 +557,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
 @[default_target] lean_lib TcpLayerTopTimersTickFrameLog
+
+-- Phase 2 Data: TcpLayerTopDataGeneralEnvTrace.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnvTrace
