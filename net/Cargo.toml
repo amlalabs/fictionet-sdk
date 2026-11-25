@@ -33,6 +33,9 @@ socket-dns = ["dep:fictionet-engine-dns", "dep:fictionet-proto-dns"]
 # smoltcp's default controller (to CUBIC) in every bench of the same build,
 # so never turn it on for `against`, `phases`, `frames` or `workloads`.
 bench-smoltcp-cc = ["smoltcp/socket-tcp-reno", "smoltcp/socket-tcp-cubic"]
+# For the against bench only: adds lwIP 2.1.3 rows (`LWIP_SRC` names its
+# release directory). Off by default.
+bench-lwip = ["dep:cc"]
 
 [dependencies]
 fictionet-codec = { path = "../codec" }
@@ -52,6 +55,9 @@ fictionet-proto-dns = { path = "../protocols/dns", optional = true }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 fictionet-proto-udp = { path = "../protocols/udp" }
 fictionet-stack = { path = "../stack", default-features = false }
+
+[build-dependencies]
+cc = { version = "1.2", optional = true }
 
 [dev-dependencies]
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
