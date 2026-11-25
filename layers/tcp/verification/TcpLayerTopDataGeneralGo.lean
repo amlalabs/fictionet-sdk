@@ -17,6 +17,7 @@ import TcpLayerTopHandshakeSynRecvSpecs
 import TcpLayerTopDataGeneralGoAckSndRow
 import TcpLayerTopDataGeneralEnvTrace
 import TcpLayerTopHandshakeStatusSet
+import TcpLayerCalls
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -3841,7 +3842,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hwin : arv.segment.header.window = UInt16.ofNat sg.window.val)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -4086,7 +4086,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         · subst hf3
           dsimp only [Fld.holds]
           exact TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (bufLaw laws) (runsLaw laws) env
-            hmatch0 hest hsa hshift hseg hwin hsyn hack rfl rfl hgo hsend
+            hmatch0 hest hsa hshift hseg hsyn hack rfl rfl hgo hsend
         · exact hfields f hf1 hf2 hf3
   exact {
     gen_mono := h_gen_mono
@@ -4159,5 +4159,29 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         rw [hest] at this; cases this }
 
 end SliceRow
+
+/-! ## `SegRel.window` from `Tcp.take`'s decode -/
+
+/-- The decoded SEG.WND that `SegRel.window` carries, from the decode `Tcp.take_general`
+runs (`segment.decode_received`, then `arrive.seg_of`): the header of any segment the
+octets are accepted as is `parseHeader` of the octets (`Received`), so it is the header
+`decode_received_rfc_with_options` names, whose window is the decoded field, which
+`arrive_seg_of_spec` copies into the Rust segment. -/
+theorem segRel_window_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {net' : Network} {s : Segment}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hrecv : Received net' (tcpOcts bytes.val) (.accept s)) :
+    s.header.window = UInt16.ofNat sg.window.val := by
+  obtain ⟨-, h65, -, h4do, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded hdec
+  obtain ⟨sg0, hsg0, -, -, -, hw0, -⟩ := TcpLayerTopDataTake.arrive_seg_of_spec decoded bytes h4do h65
+  rw [hsg] at hsg0
+  obtain rfl := Result.ok_injective hsg0
+  obtain ⟨s0, hr0, hh0, -⟩ := TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec
+  have hhdr : s.header = s0.header := hrecv.2.2.2.2.2.1.trans hr0.2.2.2.2.2.1.symm
+  rw [hhdr, hh0, hw0]
+
+#print axioms segRel_window_of_take
 
 end TcpLayerTopDataGeneralGo
