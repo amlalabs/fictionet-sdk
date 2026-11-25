@@ -428,6 +428,49 @@ fn other_ipv6_packets_go_up() {
     assert!(matches!(l.arrive(3000, Wire { bytes: &f }), Arrival::Up(_)));
 }
 
+/// `f`, an `icmp6` frame, with a Hop-by-Hop Options header holding the one
+/// option `kind` with four octets of data put in front of its message.
+fn behind_hop_by_hop(f: &[u8], kind: u8) -> Vec<u8> {
+    let p = HEADER;
+    let mut g = f[..p + 40].to_vec();
+    let size = u16::from_be_bytes([g[p + 4], g[p + 5]]) + 8;
+    g[p + 4..p + 6].copy_from_slice(&size.to_be_bytes());
+    g[p + 6] = 0;
+    g.extend_from_slice(&[58, 0, kind, 4, 0, 0, 0, 0]);
+    g.extend_from_slice(&f[p + 40..]);
+    g
+}
+
+#[test]
+fn a_solicitation_behind_an_option_to_skip_is_answered() {
+    let mut l = assigned();
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    let f = behind_hop_by_hop(&f, 0x1e);
+    assert!(matches!(l.arrive(3000, Wire { bytes: &f }), Arrival::Done));
+    assert_eq!(
+        not_rs(drain(&mut l, 3000)).len(),
+        1,
+        "RFC 8200 4.2: 00 - skip over this option and continue processing the header"
+    );
+}
+
+#[test]
+fn a_solicitation_behind_an_option_to_discard_goes_to_ip() {
+    for kind in [0x41, 0x81, 0xc1] {
+        let mut l = assigned();
+        let g = solicited_node(ME);
+        let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+        let f = behind_hop_by_hop(&f, kind);
+        assert!(
+            matches!(l.arrive(3000, Wire { bytes: &f }), Arrival::Up(_)),
+            "IP discards it and sends the Parameter Problem RFC 8200 4.2 asks for"
+        );
+        assert_eq!(l.nd.entry(YOU), None, "RFC 8200 4.2: discard the packet");
+        assert!(not_rs(drain(&mut l, 3000)).is_empty(), "and no answer");
+    }
+}
+
 #[test]
 fn an_unresolved_neighbour_is_solicited_then_reached() {
     let mut l = assigned();
