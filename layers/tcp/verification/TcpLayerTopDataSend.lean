@@ -357,7 +357,7 @@ private theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {last : Inc Msg} {net : Network}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      last.agreed (entries last.log) (last.start == .reopened))
+      last.agreed (entries last.log) last.start.isReopened)
     (hm : RowMatchesInc lwB lwE l nm row last)
     (hft : HasFourTuple row.state)
     (hfin : row.send.fin = .None)
@@ -622,7 +622,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
         rw [hlast_eq] at hsplit_c
         have hlast_tr : ∀ net, network last.pair = some net →
             EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-              last.agreed (entries (last.carried ++ last.own)) (last.start == .reopened) := by
+              last.agreed (entries (last.carried ++ last.own)) last.start.isReopened := by
           intro net hnet
           have hok := (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hsplit_c]; simp)
           obtain ⟨net0, hnet0, _, htr0⟩ := hok
@@ -679,10 +679,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
           let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)
           let last' : Inc Msg := { last with own := last.own ++ [.entry ent] }
           have hmeta := dataUser_preserves_meta tcpEndpointConfig last.agreed (last.carried ++ last.own)
-            (last.start == .reopened) hent_du
+            last.start.isReopened hent_du
           have htr_ok : ∀ net, network last.pair = some net →
               EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-                last.agreed (entries (last.carried ++ last.own) ++ [ent]) (last.start == .reopened) := by
+                last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
             intro net hnet
             refine endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
               hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_
@@ -760,6 +760,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               no_abort_call := by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.2.2.trans hmatch0.no_abort_call
               no_owed_rst := by rw [hproto_eq]; exact hmatch0.no_owed_rst
               no_pending_obl := by rw [hent_eq]; exact noPending_snoc_dataUser hent_du hmatch0.no_pending_obl
+              sent_le_now := fun t0 ht0 => by
+                rw [hproto_eq]
+                exact (hmatch0.sent_le_now t0 (Nat.le_trans hnow_mono ht0)).trans
+                  (hmatch0.sent_le_now row0.now.val hnow_mono).symm
               phase_eq := by rw [hproto_eq]; exact hmatch0.phase_eq
               listening_eq := by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.1.trans hmatch0.listening_eq
               listen_sync := fun hst => by
@@ -799,6 +803,16 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                   · rfl
               syn_sent_syns := fun hss => by rw [hproto_eq]; exact hmatch0.syn_sent_syns hss
               syn_recv_passive := fun hsr => by rw [hproto_eq]; exact hmatch0.syn_recv_passive hsr
+              syn_recv_listen_carried := fun hsr hop hftw => by
+                have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
+                  rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
+                  show phase last.agreed last.proto ≠ .start
+                  rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr]; dsimp only; decide
+                have hlc : listenCarried last.agreed last'.log = listenCarried last.agreed last.log := by
+                  rw [hlog_eq]
+                  exact listenCarried_snoc_nonSetting hph_snoc (fun _ _ h => by dsimp only [ent] at h; cases h)
+                rw [show last'.agreed = last.agreed from rfl, hlc]
+                exact hmatch0.syn_recv_listen_carried hsr hop hftw
               agreed_scaling_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_scaling_sync hft hne
               live_sync := fun hft => by
                 obtain ⟨a1, a2⟩ := hmatch0.live_sync hft
@@ -826,6 +840,9 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               settings_sync := hsync_set
               cong_sync := hsync_cong
               ecn_sync := hsync_ecn
+              owed_sync := fun hft => by rw [hproto_eq]; exact hmatch0.owed_sync hft
+              syn_ack_peer_sync := fun hft hst huna => by rw [hproto_eq]; exact hmatch0.syn_ack_peer_sync hft hst huna
+              ecn_setup_syn_ack := fun hft hecn huna => by rw [hproto_eq]; exact hmatch0.ecn_setup_syn_ack hft hecn huna
               urgent_sync := fun hft => by
                 rw [hent_eq, hproto_eq, urgentEndOffset_snoc_refused]; exact hmatch0.urgent_sync hft
               alive_sync := fun hft => by rw [hproto_eq]; exact hmatch0.alive_sync hft
@@ -867,7 +884,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+              (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun x => by rw [hrow'_eq]; exact x) (fun x => by rw [hrow'_eq]; exact x)
@@ -934,10 +951,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
           let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry ent⟩)
           let last' : Inc Msg := { last with own := last.own ++ [.entry ent] }
           have hmeta := dataUser_preserves_meta tcpEndpointConfig last.agreed (last.carried ++ last.own)
-            (last.start == .reopened) hent_du
+            last.start.isReopened hent_du
           have htr_ok : ∀ net, network last.pair = some net →
               EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-                last.agreed (entries (last.carried ++ last.own) ++ [ent]) (last.start == .reopened) := by
+                last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
             intro net hnet
             exact endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
               hmatch0.no_pending_obl hlast_time
@@ -1000,6 +1017,12 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               no_abort_call := by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.2.2.2.trans hmatch0.no_abort_call
               no_owed_rst := by rw [hproto_eq]; exact hmatch0.no_owed_rst
               no_pending_obl := by rw [hent_eq]; exact noPending_snoc_dataUser hent_du hmatch0.no_pending_obl
+              sent_le_now := fun t0 ht0 => by
+                rw [hproto_eq]
+                have ht0' : row0.now.val ≤ t0 := by
+                  show now'.val ≤ t0; rw [← hr_now]; exact ht0
+                exact (hmatch0.sent_le_now t0 (Nat.le_trans hnow_mono ht0')).trans
+                  (hmatch0.sent_le_now row0'.now.val (by rw [hr_now]; exact hnow_mono)).symm
               pair_eq := fun _ => by rw [hr_ends]; exact hmatch0.pair_eq hft
               phase_eq := by
                 rw [hproto_eq, hmatch0.phase_eq]
@@ -1014,6 +1037,22 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                 rw [hproto_eq, show row0'.opened = row.opened from by rw [hrow'_eq],
                     show row0'.reopen = row.reopen from by rw [hrow'_eq]]
                 exact hmatch0.syn_recv_passive (hr_state ▸ hsr)
+              syn_recv_reopened := fun hsr hre => by
+                rw [show row0'.reopen = row.reopen from by rw [hrow'_eq]]
+                exact hmatch0.syn_recv_reopened (hr_state ▸ hsr) hre
+              syn_recv_listen_carried := fun hsr hop hftw => by
+                have hsr0 : row.state = .SynReceived := hr_state ▸ hsr
+                have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
+                  rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
+                  show phase last.agreed last.proto ≠ .start
+                  rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr0]; dsimp only; decide
+                have hlc : listenCarried last.agreed last'.log = listenCarried last.agreed last.log := by
+                  rw [hlog_eq]
+                  exact listenCarried_snoc_nonSetting hph_snoc (fun _ _ h => by dsimp only [ent] at h; cases h; rfl)
+                rw [show last'.agreed = last.agreed from rfl, hlc, hr_bound]
+                exact hmatch0.syn_recv_listen_carried hsr0
+                  (by rw [← show row0'.opened = row.opened from by rw [hrow'_eq]]; exact hop)
+                  (by rw [← show row0'.reopen = row.reopen from by rw [hrow'_eq]]; exact hftw)
               agreed_scaling_sync := fun _ hne => by
                 rw [hproto_eq, hr_agreed]; exact hmatch0.agreed_scaling_sync hft (hr_state ▸ hne)
               live_sync := fun _ => by
@@ -1061,6 +1100,16 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               settings_sync := hsync_set
               cong_sync := hsync_cong
               ecn_sync := hsync_ecn
+              owed_sync := fun _ => by
+                rw [hproto_eq, hr_ack, hr_recv, hr_next, hr_iss]
+                exact hmatch0.owed_sync hft
+              receive_mss_ok := by rw [hr_agreed]; exact hmatch0.receive_mss_ok
+              syn_ack_peer_sync := fun _ hst huna => by
+                rw [hproto_eq, hr_recv]
+                exact hmatch0.syn_ack_peer_sync hft (hr_state ▸ hst) (by rw [← hr_una, ← hr_iss]; exact huna)
+              ecn_setup_syn_ack := fun _ hecn huna => by
+                rw [hproto_eq]
+                exact hmatch0.ecn_setup_syn_ack hft (hr_agreed ▸ hecn) (by rw [← hr_una, ← hr_iss]; exact huna)
               urgent_sync := fun _ => by
                 rw [hent_eq, hproto_eq, urgentEndOffset_snoc_send, hr_iss]
                 cases urgent with
@@ -1262,7 +1311,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports
+              hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers hr_reset hr_reports
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
               (fun _ => hr_owes) (fun x => by rw [hr_ack]; exact x)
               (fun hel => by

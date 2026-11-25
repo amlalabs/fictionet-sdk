@@ -739,23 +739,25 @@ theorem incReopens_append_finish {Secret : Type}
           rcases hlk with ⟨hfol_ad, hlk_tail⟩
           refine ⟨fun hst net0 hnet0 => ?_, ?_⟩
           · have hro0 := hro.1 hst net0 hnet0
-            by_cases hres : c.start = .resumed
-            · have hd_pair : d.pair = a.pair := by
+            by_cases hres : c.start.isResumed = true
+            · obtain ⟨r_flag, hr_eq⟩ : ∃ r, c.start = .resumed r := by
+                cases hs0 : c.start <;> simp [Start.isResumed, hs0] at hres ⊢
+              have hd_pair : d.pair = a.pair := by
                 rcases hpr.1 with h | ⟨h, _⟩
                 · exact h
                 · rcases h with h | h <;> rw [hst] at h <;> cases h
               have hc_pair : c.pair = d.pair := by
                 rcases hpr.2.1 with h | ⟨h, _⟩
                 · exact h
-                · rcases h with h | h <;> rw [hres] at h <;> cases h
+                · rcases h with h | h <;> rw [hr_eq] at h <;> cases h
               have hnet_eq : net0 = net := by
                 rw [← hd_pair, ← hc_pair, hnet] at hnet0; exact (Option.some.inj hnet0).symm
               subst hnet_eq
               obtain ⟨hv_a, hv_d, hxy, hisn, hres_old⟩ := hro0
               refine ⟨hv_a, hv_d, hxy, hisn, fun htl => ?_⟩
               have hfol_dc := hlk_tail.1.2.2
-              rw [hres] at hfol_dc
-              obtain ⟨bc, hbc, hcar_c, hag_c⟩ := hfol_dc
+              rw [show c.toConn.start = .resumed r_flag from hr_eq] at hfol_dc
+              obtain ⟨bc, hbc, hcar_c, hag_c, -⟩ := hfol_dc
               simp only [Option.some.injEq] at hbc; subst hbc
               have hfol_ad' := hfol_ad.2.2
               rw [hst] at hfol_ad'
@@ -824,12 +826,12 @@ def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Sec
     suf ≠ [] ∧
     (∀ e ∈ suf, ValidFinishEntry net c.pair t e) ∧
     (∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false) ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) (c.start == .reopened) ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened ∧
     AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)) ∧
     owedReplies c.agreed (proj (entries c.log ++ suf)) = [] ∧
     pendingAbort c.agreed (proj (entries c.log ++ suf)) = false ∧
     FinishedAckOkCalls l nm c.agreed (proj (entries c.log ++ suf)) ∧
-    NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) (c.start == .reopened) ∧
+    NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened ∧
     ended (proj (entries c.log ++ suf)) = true ∧
     (proj (entries c.log ++ suf)).getLast? = some (.closed t cause) ∧
     cause ≠ .toListenTimeout ∧
@@ -840,12 +842,12 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     {l : List (CallsEv Message)} {nm : Nat} {c : Inc Message}
     {net : Network} {suf : List (Entry Message)}
     (hnet : network c.pair = some net)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) (c.start == .reopened))
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened)
     (hdead : AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)))
     (how : owedReplies c.agreed (proj (entries c.log ++ suf)) = [])
     (hpa : pendingAbort c.agreed (proj (entries c.log ++ suf)) = false)
     (hfinAck : FinishedAckOkCalls l nm c.agreed (proj (entries c.log ++ suf)))
-    (hnp : NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) (c.start == .reopened))
+    (hnp : NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened)
     (hend : ended (proj (entries c.log ++ suf)) = true) :
     let c' := extendOwn c (suf.map Ev.entry)
     AckDeadlinesOkCalls l nm c'.agreed c'.proto ∧
