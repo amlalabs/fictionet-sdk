@@ -10,6 +10,7 @@
 use super::names::{self, octet};
 use super::{BlockedRow, Memory, RecordRow, Refusal, Server, ZoneRow};
 use crate::zones;
+use fictionet_codec::Emit;
 use fictionet_codec::parse::Span;
 use fictionet_proto_dns::dns_message::{Message as ProtoMessage, Name as ProtoName, Record};
 
@@ -29,19 +30,40 @@ pub(crate) const AAAA: u16 = 28;
 pub(crate) const SRV: u16 = 33;
 /// TYPE DNAME (RFC 6672 section 2.1).
 pub(crate) const DNAME: u16 = 39;
+/// TYPE DS (RFC 4034 section 5).
+pub(crate) const DS: u16 = 43;
 /// TYPE NXT (RFC 2535 section 5.2).
 const NXT: u16 = 30;
 
-/// Whether a record of TYPE `kind` may be held in a zone. OPT is only for
-/// messages (RFC 6891 section 6.1.1), TSIG only for transactions (RFC 8945
-/// section 4.1), and 251 to 255 are QTYPEs, not TYPEs (RFC 1035 section
-/// 3.2.3). TYPE 0 is reserved (RFC 6895 section 3.1). An SOA comes only
-/// with its zone.
+/// Whether a record of TYPE `kind` may be held in a zone. The three
+/// Meta-TYPEs are for messages, not zones (RFC 6895 section 3.1: "There
+/// are currently three Meta-TYPEs assigned: OPT [RFC6891], TSIG [RFC2845],
+/// and TKEY [RFC2930]"), and 251 to 255 are QTYPEs, not TYPEs (RFC 1035
+/// section 3.2.3). TYPE 0 is reserved (RFC 6895 section 3.1). Every other
+/// TYPE, 256 and up too, is data held as it is given (RFC 3597 section 3:
+/// "name servers and resolvers MUST handle RRs of unknown type
+/// transparently"). An SOA comes only with its zone.
 fn storable(kind: u16) -> bool {
-    if (kind == 0) | (kind == 41) | (kind == 250) | (kind == SOA) {
+    if (kind == 0) | (kind == 41) | (kind == 249) | (kind == 250) | (kind == SOA) {
         return false;
     }
-    kind < 251
+    (kind < 251) | (kind > 255)
+}
+
+/// A record of TYPE `kind` at the origin of zone `inner`, which the zone
+/// it is added to delegates: its NS records go in both zones (the cut's
+/// RRSet), its DS records in the delegating zone only, which they are
+/// authoritative for (RFC 4035 section 3.1.4.1: "the DS RRset for the
+/// delegation of "foo.example" is stored in the "example" zone rather than
+/// in the "foo.example" zone"). Nothing else is the outer zone's there.
+const fn delegation_data(kind: u16, inner: usize) -> Result<Option<usize>, Refusal> {
+    if kind == NS {
+        return Ok(Some(inner));
+    }
+    if kind == DS {
+        return Ok(None);
+    }
+    Err(Refusal::Outside)
 }
 
 /// Whether TYPE `kind` may be at a CNAME's owner beside it (RFC 2181
@@ -356,7 +378,14 @@ impl<M: Memory> Server<M> {
     /// Whether the record at `owner`, `data` in the octets arena with TYPE
     /// `kind` and CLASS `class` is one the encoder writes: its owner and
     /// RDATA meet the reader's rules (RFC 1035 sections 3.1 and 3.3, RFC
-    /// 3597, and the RDATA rules of each TYPE the codec knows).
+    /// 3597, and the RDATA rules of each TYPE the codec knows), and every
+    /// name in it is in line. The encoder writes names in line, so it
+    /// writes the record back octet for octet exactly when the RDATA holds
+    /// no compression pointer; a pointer would name whatever sits at its
+    /// offset in the reply the RDATA is later copied into (RFC 3597 section
+    /// 4: "Transparently copying the RDATA into a new DNS message would
+    /// cause the compression pointers to point at the corresponding
+    /// location in the new message").
     fn encodable(
         &mut self,
         owner: usize,
@@ -390,10 +419,17 @@ impl<M: Memory> Server<M> {
             additionals: &[],
         };
         let bytes = self.arenas.octets.as_ref();
-        match msg.emitter(bytes, &mut self.scratch) {
-            Ok(_) => true,
-            Err(_) => false,
+        let out = self.arenas.stage.as_mut();
+        let written = match msg.emitter(bytes, &mut self.scratch) {
+            Ok(mut writer) => writer.emit(out),
+            Err(_) => return false,
+        };
+        let (length, done) = written;
+        let at = 12 + owner_len + 10;
+        if !done | (length != at + data_len) {
+            return false;
         }
+        same_octets(out, at, data_len, bytes, data, data_len)
     }
 }
 
@@ -781,10 +817,10 @@ impl<M: Memory> Server<M> {
         let o = self.octets();
         if best != zone {
             let inner_apex = zones::same_name(o, self.zone(best).origin, owner, 0);
-            if (kind == NS) & inner_apex {
+            if inner_apex {
                 if let Some(outer) = self.delegating(best) {
                     if outer == zone {
-                        return Ok(Some(best));
+                        return delegation_data(kind, best);
                     }
                 }
             }
@@ -799,7 +835,7 @@ impl<M: Memory> Server<M> {
 
     /// The outer zone held here that delegates zone `zone`'s origin: it
     /// holds NS records owned by that origin.
-    fn delegating(&self, zone: usize) -> Option<usize> {
+    pub(crate) fn delegating(&self, zone: usize) -> Option<usize> {
         let z = self.zone(zone);
         let mut i = 0;
         while i < self.records_len {

@@ -24,12 +24,12 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 S
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
-/-- `Host.hop6_for` never answers `Err (Sending.Now _)`. -/
-private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+/-- `Host.route6_for` never answers `Err (Sending.Now _)`. -/
+private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (h : Host.hop6_for mem self rq d = ok (.Err (.Now hd))) : False := by
-  unfold Host.hop6_for at h
+    (h : Host.route6_for mem self rq d = ok (.Err (.Now hd))) : False := by
+  unfold Host.route6_for at h
   cases hsrc : rq.source with
   | V4 _ => simp [hsrc] at h
   | V6 s =>
@@ -94,6 +94,33 @@ private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
       | div => rw [hs2] at h; simp at h
     | vis _ _ => rw [hs1] at h; simp at h
     | div => rw [hs1] at h; simp at h
+
+/-- `Host.hop6_for` never answers `Err (Sending.Now _)`: it passes on what
+`Host.route6_for` answers, or refuses a payload longer than the path allows. -/
+private theorem hop6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (d : U128)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : Host.hop6_for mem self rq d = ok (.Err (.Now hd))) : False := by
+  unfold Host.hop6_for at h
+  cases hr : Host.route6_for mem self rq d with
+  | ret r =>
+    rw [hr] at h; simp only [bind_ok] at h
+    cases r with
+    | Err e =>
+      simp only [ok.injEq] at h
+      exact route6_for_not_now mem self rq d hd (by rw [hr, h])
+    | Ok hop =>
+      dsimp only at h
+      split at h
+      · cases hp : Host.payload_max6 mem self d with
+        | ret i =>
+          rw [hp] at h; simp only [bind_ok] at h
+          split at h <;> simp at h
+        | vis _ _ => rw [hp] at h; simp at h
+        | div => rw [hp] at h; simp at h
+      · simp at h
+  | vis _ _ => rw [hr] at h; simp at h
+  | div => rw [hr] at h; simp at h
 
 private theorem now_branch_least (hdr : Usize) (most : U32)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)

@@ -23,9 +23,13 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerInv
 
+@[default_target] lean_lib DhcpEngineServerCount
+
 @[default_target] lean_lib DhcpEngineServerRun
 
 @[default_target] lean_lib DhcpEngineServerStep
+
+@[default_target] lean_lib DhcpEngineServerShouldR
 
 @[default_target] lean_lib DhcpEngineRfc
 
@@ -58,6 +62,10 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerPools
 
 @[default_target] lean_lib DhcpEngineServerTable
+
+@[default_target] lean_lib DhcpEngineServerClientRow
+
+@[default_target] lean_lib DhcpEngineServerOwns
 
 @[default_target] lean_lib DhcpEngineServerNotice
 
@@ -119,7 +127,15 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerShould
 
+@[default_target] lean_lib DhcpEngineServerSendRun
+
 @[default_target] lean_lib DhcpEngineServerShouldRfc
+
+@[default_target] lean_lib DhcpEngineServerSendRfc
+
+@[default_target] lean_lib DhcpEngineServerSendCheck
+
+@[default_target] lean_lib DhcpEngineServerBothCheck
 
 @[default_target] lean_lib DhcpEngineServerShouldCheck
 
@@ -128,6 +144,10 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerTimerPick
 
 @[default_target] lean_lib DhcpEngineServerGrantMax
+
+@[default_target] lean_lib DhcpEngineServerTimersR
+
+@[default_target] lean_lib DhcpEngineServerAnswered
 
 @[default_target] lean_lib DhcpEngineServerGrantDest
 
@@ -144,6 +164,8 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerTotalTick
 
 @[default_target] lean_lib DhcpEngineServerTotalGrant
+
+@[default_target] lean_lib DhcpEngineServerOutLen
 
 @[default_target] lean_lib DhcpEngineServerTotalDiscover
 

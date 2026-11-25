@@ -5,7 +5,7 @@ import Library
 
 `PutMessage::new` checks a message's fields against the rules RFC 4861
 puts on a sender before it writes a byte (`Nd.optionSenderOk` and the RA
-bounds of `Nd.Encodes` in `LinkProtoSpec.lean`), as far as the message
+bounds of `Nd.Encodes` in `LinkWireSpec.lean`), as far as the message
 alone shows them:
 
 - Prefix Information (section 4.6.2): Reserved1 and Reserved2 zero, a

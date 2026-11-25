@@ -138,46 +138,51 @@ def dhcp.encode_message_padded
             ok (core.result.Result.Ok min_len, out3)
           else ok (core.result.Result.Ok len, out2)
         else
-          let b ← dhcp.Overload.file fixed.overload
-          let f_cap ← if b
-                        then ok 127#usize
-                        else ok 0#usize
-          let b1 ← dhcp.Overload.sname fixed.overload
-          let s_cap ← if b1
-                        then ok 63#usize
-                        else ok 0#usize
-          let need ← val - opt_cap
-          let i2 ← f_cap + s_cap
-          if need > i2
+          if opt_cap < 3#usize
           then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
           else
-            let alloc_f := Array.repeat 256#usize 0#u8
-            let alloc_s := Array.repeat 256#usize 0#u8
-            let (b2, alloc_f1, alloc_s1) ←
-              dhcp.pack_overload options f_cap s_cap need alloc_f alloc_s
-            if b2
-            then
-              let (r2, out2) ←
-                dhcp.emit_allocated fixed options values alloc_f1 alloc_s1 out1
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                if min_len > val1
-                then
-                  let (s, index_mut_back) ←
-                    core.slice.index.Slice.index_mut
-                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
-                      { start := val1, «end» := min_len }
-                  let s1 ← core.slice.Slice.fill core.clone.CloneU8 s 0#u8
-                  let out3 := index_mut_back s1
-                  ok (core.result.Result.Ok min_len, out3)
-                else ok (core.result.Result.Ok val1, out2)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r3 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Std.Usize (core.convert.FromSame dhcp.EncodeError) residual
-                ok (r3, out2)
-            else ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
+            let b ← dhcp.Overload.file fixed.overload
+            let f_cap ← if b
+                          then ok 127#usize
+                          else ok 0#usize
+            let b1 ← dhcp.Overload.sname fixed.overload
+            let s_cap ← if b1
+                          then ok 63#usize
+                          else ok 0#usize
+            let need ← val - opt_cap
+            let i2 ← f_cap + s_cap
+            if need > i2
+            then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
+            else
+              let alloc_f := Array.repeat 256#usize 0#u8
+              let alloc_s := Array.repeat 256#usize 0#u8
+              let (b2, alloc_f1, alloc_s1) ←
+                dhcp.pack_overload options f_cap s_cap need alloc_f alloc_s
+              if b2
+              then
+                let (r2, out2) ←
+                  dhcp.emit_allocated fixed options values alloc_f1 alloc_s1
+                    out1
+                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                match cf2 with
+                | core.ops.control_flow.ControlFlow.Continue val1 =>
+                  if min_len > val1
+                  then
+                    let (s, index_mut_back) ←
+                      core.slice.index.Slice.index_mut
+                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                        out2 { start := val1, «end» := min_len }
+                    let s1 ← core.slice.Slice.fill core.clone.CloneU8 s 0#u8
+                    let out3 := index_mut_back s1
+                    ok (core.result.Result.Ok min_len, out3)
+                  else ok (core.result.Result.Ok val1, out2)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r3 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      Std.Usize (core.convert.FromSame dhcp.EncodeError)
+                      residual
+                  ok (r3, out2)
+              else ok (core.result.Result.Err dhcp.EncodeError.NoRoom, out1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

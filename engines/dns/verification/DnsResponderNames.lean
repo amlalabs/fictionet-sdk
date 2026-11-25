@@ -67,57 +67,86 @@ theorem selects_rfc (qtype kind : Std.U16) :
     Dns.RRType.mb Dns.RRType.mg Dns.RRType.mr Dns.RRType.md Dns.RRType.mf
   split_ifs with h1 h2 h3 <;> refine ⟨_, rfl, ?_⟩ <;> simp at * <;> omega
 
-/-- The channel a reply goes on bounds its size (`channelLimit`, RFC 1035 4.2.1 and 4.2.2, RFC 6891 6.2.3 and 6.2.5): over TCP a frame's 65,535 octets; over UDP 512 without OPT, and with OPT the offered payload size, at least 512 and at most a datagram's. -/
-theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) :
-    ∃ l, responder.write.limit on q = ok l ∧
-      l.val = match on, q.opt with
-        | .Tcp, _ => Dns.tcpMessageLimit
-        | .Udp, none => 512
-        | .Udp, some o => min (max 512 o.payload.val) Dns.udpMaxPayload := by
+/-- The size the requestor can take over UDP (`udpResponseLimit`, RFC 1035 4.2.1, RFC 6891 6.2.3): 512 without OPT, and with OPT the offered payload size, at least 512 and at most a datagram's. -/
+theorem asked_rfc (q : responder.read.Query) :
+    ∃ l, responder.write.asked q = ok l ∧
+      l.val = match q.opt with
+        | none => 512
+        | some o => min (max 512 o.payload.val) Dns.udpMaxPayload := by
   have hudpMax : responder.write.UDP_MAX.val = 65527 := by
     unfold responder.write.UDP_MAX; rfl
   have hudp : Dns.udpMaxPayload = 65527 := by
     unfold Dns.udpMaxPayload; norm_num
+  have h512 : (512#usize).val = 512 := rfl
+  cases hopt : q.opt with
+  | none =>
+    refine ⟨512#usize, ?_, h512⟩
+    simp [responder.write.asked, hopt]
+  | some o =>
+    have hcast : (UScalar.cast .Usize o.payload).val = o.payload.val := by scalar_tac
+    have hlim : responder.write.asked q =
+        (if UScalar.cast .Usize o.payload < 512#usize then ok 512#usize
+         else if UScalar.cast .Usize o.payload > responder.write.UDP_MAX
+           then ok responder.write.UDP_MAX
+           else ok (UScalar.cast .Usize o.payload)) := by
+      simp [responder.write.asked, hopt, lift, bind_ok]
+    by_cases h1 : UScalar.cast .Usize o.payload < 512#usize
+    · have hv : o.payload.val < 512 := by scalar_tac
+      refine ⟨512#usize, ?_, ?_⟩
+      · simp only [hlim, h1, ↓reduceIte]
+      · show (512#usize).val = min (max 512 o.payload.val) Dns.udpMaxPayload
+        omega
+    · have hx2 : 512 ≤ o.payload.val := by scalar_tac
+      by_cases h2 : UScalar.cast .Usize o.payload > responder.write.UDP_MAX
+      · have hx : 65527 < o.payload.val := by scalar_tac
+        refine ⟨responder.write.UDP_MAX, ?_, ?_⟩
+        · simp only [hlim, h1, h2, ↓reduceIte]
+        · show responder.write.UDP_MAX.val = min (max 512 o.payload.val) Dns.udpMaxPayload
+          omega
+      · have hx : o.payload.val ≤ 65527 := by scalar_tac
+        refine ⟨UScalar.cast .Usize o.payload, ?_, ?_⟩
+        · simp only [hlim, h1, h2, ↓reduceIte]
+        · show (UScalar.cast .Usize o.payload).val = min (max 512 o.payload.val) Dns.udpMaxPayload
+          omega
+
+/-- The channel a reply goes on bounds its size (`responderLimit`, RFC 1035 4.1.1, 4.2.1 and 4.2.2, RFC 6891 6.2.3 to 6.2.5): over TCP a frame's 65,535 octets; over UDP the size the requestor can take (`asked_rfc`), and no more than the server's own largest payload `own`, at least 512. -/
+theorem limit_rfc (on : responder.Transport) (q : responder.read.Query) (own : Std.U16) :
+    ∃ l, responder.write.limit on q own = ok l ∧
+      l.val = match on, q.opt with
+        | .Tcp, _ => Dns.tcpMessageLimit
+        | .Udp, none => min 512 (max 512 own.val)
+        | .Udp, some o => min (min (max 512 o.payload.val) Dns.udpMaxPayload) (max 512 own.val) := by
   have htcpMax : responder.write.TCP_LIMIT.val = 65535 := by
     unfold responder.write.TCP_LIMIT; rfl
   have htcp : Dns.tcpMessageLimit = 65535 := by
     unfold Dns.tcpMessageLimit; norm_num
-  have h512 : (512#usize).val = 512 := rfl
   cases on with
   | Tcp =>
     refine ⟨responder.write.TCP_LIMIT, rfl, ?_⟩
     show responder.write.TCP_LIMIT.val = Dns.tcpMessageLimit
     omega
   | Udp =>
-    cases hopt : q.opt with
-    | none =>
-      refine ⟨512#usize, ?_, h512⟩
-      simp [responder.write.limit, hopt]
-    | some o =>
-      have hcast : (UScalar.cast .Usize o.payload).val = o.payload.val := by scalar_tac
-      have hlim : responder.write.limit .Udp q =
-          (if UScalar.cast .Usize o.payload < 512#usize then ok 512#usize
-           else if UScalar.cast .Usize o.payload > responder.write.UDP_MAX
-             then ok responder.write.UDP_MAX
-             else ok (UScalar.cast .Usize o.payload)) := by
-        simp [responder.write.limit, hopt, lift, bind_ok]
-      by_cases h1 : UScalar.cast .Usize o.payload < 512#usize
-      · have hv : o.payload.val < 512 := by scalar_tac
-        refine ⟨512#usize, ?_, ?_⟩
-        · simp only [hlim, h1, ↓reduceIte]
-        · show (512#usize).val = min (max 512 o.payload.val) Dns.udpMaxPayload
-          omega
-      · have hx2 : 512 ≤ o.payload.val := by scalar_tac
-        by_cases h2 : UScalar.cast .Usize o.payload > responder.write.UDP_MAX
-        · have hx : 65527 < o.payload.val := by scalar_tac
-          refine ⟨responder.write.UDP_MAX, ?_, ?_⟩
-          · simp only [hlim, h1, h2, ↓reduceIte]
-          · show responder.write.UDP_MAX.val = min (max 512 o.payload.val) Dns.udpMaxPayload
-            omega
-        · have hx : o.payload.val ≤ 65527 := by scalar_tac
-          refine ⟨UScalar.cast .Usize o.payload, ?_, ?_⟩
-          · simp only [hlim, h1, h2, ↓reduceIte]
-          · show (UScalar.cast .Usize o.payload).val = min (max 512 o.payload.val) Dns.udpMaxPayload
-            omega
+    obtain ⟨a, ha, hav⟩ := asked_rfc q
+    have hserver : ∃ sv : Std.Usize,
+        (if own < 512#u16 then ok 512#usize else ok (UScalar.cast .Usize own)) = ok sv ∧
+          sv.val = max 512 own.val := by
+      by_cases h : own < 512#u16
+      · have : own.val < 512 := by scalar_tac
+        exact ⟨512#usize, by simp only [h, ↓reduceIte], by simp; omega⟩
+      · have : 512 ≤ own.val := by scalar_tac
+        refine ⟨UScalar.cast .Usize own, by simp only [h, ↓reduceIte], ?_⟩
+        have : (UScalar.cast .Usize own).val = own.val := by scalar_tac
+        omega
+    obtain ⟨sv, hsv, hsvv⟩ := hserver
+    have hlim : responder.write.limit .Udp q own =
+        (if sv < a then ok sv else ok a) := by
+      simp only [responder.write.limit, ha, hsv, bind_ok]
+    by_cases hlt : sv < a
+    · have : sv.val < a.val := by scalar_tac
+      refine ⟨sv, by rw [hlim]; simp only [hlt, ↓reduceIte], ?_⟩
+      cases hopt : q.opt <;> simp only [hopt] at hav ⊢ <;> omega
+    · have : a.val ≤ sv.val := by scalar_tac
+      refine ⟨a, by rw [hlim]; simp only [hlt, ↓reduceIte], ?_⟩
+      cases hopt : q.opt <;> simp only [hopt] at hav ⊢ <;> omega
 
 end DnsResponderNames

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer
 public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX
@@ -65,12 +66,12 @@ def server.select.Draft.push
     Source: 'engines/dhcp/src/server/reply.rs' -/
 def server.reply.closing
   (draft : server.select.Draft) (request : server.request.Request)
-  (answer : server.reply.Answer) :
+  (joined : Slice Std.U8) (answer : server.reply.Answer) :
   Result (Bool × server.select.Draft)
   := do
   if request.client_id.present
   then
-    let s ← server.request.Octets.value request.client_id
+    let s ← server.request.Octets.value request.client_id joined
     let (b, draft1) ← server.select.Draft.push draft 61#u8 s
     if b
     then
