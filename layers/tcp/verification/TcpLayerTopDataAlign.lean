@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import TcpLayerTopDataAgreedIndep
 import TcpLayerTopDataRfc
 import TcpProtoSpec.ResetProgress
@@ -37,6 +38,12 @@ def ProtoEquiv (p₁ p₂ : List Event) : Prop :=
     y₁.t = y₂.t ∧ y₁.bytes = y₂.bytes ∧ y₁.arrival = y₂.arrival ∧
     y₁.d.action = .process ∧ y₂.d.action = .process ∧
     y₁.d.queued = [] ∧ y₁.seg.header.flags.fin = false
+
+private theorem protoEquiv_of_protoRel {p₁ p₂ : List Event}
+    (h : Uniq.ProtoRel p₁ p₂) : ProtoEquiv p₁ p₂ := by
+  rcases h with h | ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq, hf, _⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨y₁, y₂, tail, h1, h2, ht, hb, ha, hd1, hd2, hq, hf⟩
 
 theorem ProtoEquiv.refl (p : List Event) : ProtoEquiv p p := Or.inl rfl
 
@@ -1327,427 +1334,6 @@ private theorem proto_eq_car_append_own (c : Inc Message) :
   unfold Conn.proto Conn.log
   exact proj_entries_append c.carried c.own
 
-private theorem align_incarnations {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {t : Nat} :
-    ∀ (cs₁ cs₂ : List (Inc Message))
-      (b₁ b₂ : Option (Inc Message)) (extra : List Event),
-      Linked (b₁.map Inc.toConn) (cs₁.map Inc.toConn) →
-      Linked (b₂.map Inc.toConn) (cs₂.map Inc.toConn) →
-      IncReopens cfgOf secret tolPpm cs₁ →
-      IncReopens cfgOf secret tolPpm cs₂ →
-      (∀ c, cs₂.getLast? = some c → ended c.proto = true → nextStart c.toConn = .fresh) →
-      (∀ c ∈ cs₁, c.Ok cfgOf secret tolPpm cfg) →
-      (∀ c ∈ cs₂, c.Ok cfgOf secret tolPpm cfg) →
-      (∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
-        y.d.queued = [] ∧ y.seg.header.flags.fin = false) →
-      (b₁.map (fun b => b.start.isReopened) = b₂.map (fun b => b.start.isReopened) ∧
-       ∀ p₁ p₂, b₁ = some p₁ → b₂ = some p₂ →
-        ProtoEquiv p₁.proto p₂.proto ∧
-        (∀ c₁ r₁ c₂ r₂, cs₁ = c₁ :: r₁ → cs₂ = c₂ :: r₂ → c₁.start = .reopened →
-          (∃ x₁ m₁, p₁.log.getLast? = some (.entry (.received x₁ m₁))) ∧
-          (∃ x₂ m₂, p₂.log.getLast? = some (.entry (.received x₂ m₂))))) →
-      (cs₂ ≠ []) →
-      (∀ c₁ r₁ c₂ r₂, cs₁ = c₁ :: r₁ → cs₂ = c₂ :: r₂ →
-        c₁.start = c₂.start ∧ ProtoEquiv (proj (entries c₁.carried)) (proj (entries c₂.carried))) →
-      (cs₂.map fun c => proj (entries c.own)).flatten =
-        (cs₁.map fun c => proj (entries c.own)).flatten ++ extra →
-      (∀ e ∈ extra, (∀ r, e ≠ .received r) ∧ t ≤ e.time) →
-      ∀ init last₁, cs₁ = init ++ [last₁] → ended last₁.proto = false →
-      last₁.proto = [] ∨
-      ∃ c₂ rest₂ suf,
-        (∃ pfx₂, cs₂ = pfx₂ ++ c₂ :: rest₂) ∧
-        ¬ Superseded (rest₂.map Inc.toConn) ∧
-        ProtoEquiv last₁.proto (c₂.proto.take last₁.proto.length) ∧
-        c₂.proto = c₂.proto.take last₁.proto.length ++ suf ∧
-        ∀ e ∈ suf, t ≤ e.time := by
-  intro cs₁
-  induction cs₁ with
-  | nil =>
-    intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ init last₁ hnil
-    cases init <;> simp at hnil
-  | cons c₁ r₁ ih =>
-    intro cs₂ b₁ b₂ extra hlink₁ hlink₂ hreop₁ hreop₂ hlast₂ hok₁ hok₂ hreop_clean hb hne₂ hhead hflat hextra init last₁ hcs₁ hend₁
-    cases cs₂ with
-    | nil => exact absurd rfl hne₂
-    | cons c₂ r₂ =>
-      obtain ⟨hstart, hcar⟩ := hhead c₁ r₁ c₂ r₂ rfl rfl
-      simp only [List.map_cons, List.flatten_cons, List.append_assoc] at hflat
-      obtain ⟨net₁, hnet₁, -, htr₁⟩ := hok₁ c₁ List.mem_cons_self
-      obtain ⟨net₂, hnet₂, -, htr₂⟩ := hok₂ c₂ List.mem_cons_self
-      have hv₁ := htr₁.2.2.2.2.1
-      have hv₂ := htr₂.2.2.2.2.1
-      cases r₁ with
-      | nil =>
-        -- `c₁ = last₁` (since `cs₁ = [c₁] = init ++ [last₁]`)
-        have hlast_eq : c₁ = last₁ := by
-          cases init with
-          | nil => simp at hcs₁; exact hcs₁
-          | cons a tl =>
-            simp only [List.cons_append, List.cons.injEq] at hcs₁
-            cases tl <;> simp at hcs₁
-        subst hlast_eq
-        simp only [List.map_nil, List.flatten_nil, List.nil_append] at hflat
-        -- Show `proj (entries c₁.own)` is a prefix of `proj (entries c₂.own)`
-        rcases flatten_prefix_split hflat with ⟨suf, hown₂, hr₂_sub⟩ | ⟨s, hown₁, hrem⟩
-        · -- `proj (entries c₂.own) = proj (entries c₁.own) ++ suf`
-          have hsuf_extra : ∀ e ∈ suf, (∀ r, e ≠ .received r) ∧ t ≤ e.time := by
-            intro e he
-            exact hextra e (by rw [hr₂_sub]; exact List.mem_append_left _ he)
-          have hpeq_pre : ProtoEquiv c₁.proto (proj (entries c₂.carried) ++ proj (entries c₁.own)) := by
-            rw [proto_eq_car_append_own c₁]
-            exact hcar.append_right (proj (entries c₁.own))
-          have hc₂_split : c₂.proto = (proj (entries c₂.carried) ++ proj (entries c₁.own)) ++ suf := by
-            rw [proto_eq_car_append_own c₂, hown₂, List.append_assoc]
-          have hlen_pre : (proj (entries c₂.carried) ++ proj (entries c₁.own)).length = c₁.proto.length :=
-            hpeq_pre.length_eq.symm
-          have htake₂ : c₂.proto.take c₁.proto.length = proj (entries c₂.carried) ++ proj (entries c₁.own) := by
-            rw [hc₂_split, ← hlen_pre, List.take_left]
-          -- `c₂` cannot be superseded in `c₂ :: r₂` (would require `.reopen` in `c₂.proto`, impossible!)
-          have hns : ¬ Superseded (r₂.map Inc.toConn) := by
-            intro hsup
-            cases r₂ with
-            | nil => simp [Superseded] at hsup
-            | cons d₂ r₂' =>
-              cases r₂' with
-              | nil => simp [Superseded] at hsup
-              | cons e₂ r₂'' =>
-                simp only [List.map_cons, Superseded] at hsup
-                have hfol : Follows (b₂.map Inc.toConn) c₂.toConn d₂.toConn := hlink₂.1
-                have hns_reop : nextStart c₂.toConn (b₂.map Inc.toConn) = .reopened := by
-                  rw [← hfol.2.1]; exact hsup.1
-                unfold nextStart at hns_reop
-                cases hgl : c₂.toConn.proto.getLast? with
-                | none => rw [hgl] at hns_reop; cases hns_reop
-                | some ev =>
-                  rw [hgl] at hns_reop
-                  cases ev with
-                  | received rx =>
-                    have hmem : Event.received rx ∈ c₂.proto := List.mem_of_getLast? hgl
-                    rw [hc₂_split] at hmem
-                    rcases List.mem_append.mp hmem with hmem_pre | hmem_suf
-                    · -- Cannot be `.reopen` inside `proj (entries c₂.carried) ++ proj (entries c₁.own)` since `ended = false`!
-                      have hact_reop : rx.d.action = .reopen := by
-                        by_cases htl : rx.d.action = .toListen
-                        · simp [htl] at hns_reop
-                          split at hns_reop <;> cases hns_reop
-                        · simp only [htl, ↓reduceIte] at hns_reop
-                          by_cases hrp : rx.d.action = .reopen
-                          · exact hrp
-                          · simp [hrp] at hns_reop
-                      have hend_pre : ended (proj (entries c₂.carried) ++ proj (entries c₁.own)) = false := by
-                        rw [← hpeq_pre.ended_eq]; exact hend₁
-                      have hwith : ∃ pre, (pre, Event.received rx) ∈
-                          withPrefix (proj (entries c₂.carried) ++ proj (entries c₁.own)) := by
-                        obtain ⟨a, b, hab⟩ := List.append_of_mem hmem_pre
-                        refine ⟨a, ?_⟩
-                        rw [hab, withPrefix_append]
-                        exact List.mem_append_right _ (by simp [withPrefixAux])
-                      obtain ⟨pre, hpre⟩ := hwith
-                      have : ended (proj (entries c₂.carried) ++ proj (entries c₁.own)) = true := by
-                        unfold ended
-                        exact List.any_eq_true.mpr ⟨(pre, .received rx), hpre, by simp [hact_reop]⟩
-                      rw [this] at hend_pre; cases hend_pre
-                    · exact (hsuf_extra (.received rx) hmem_suf).1 rx rfl
-                  | closed t cause =>
-                    cases cause with
-                    | toListenTimeout => by_cases hcr : c₂.start = .reopened <;> simp [hcr] at hns_reop
-                    | _ => cases hns_reop
-                  | _ => cases hns_reop
-          refine Or.inr ⟨c₂, r₂, suf, ⟨[], rfl⟩, hns, ?_, ?_, fun e he => (hsuf_extra e he).2⟩
-          · rw [htake₂]; exact hpeq_pre
-          · rw [htake₂]; exact hc₂_split
-        · -- `proj (entries c₁.own) = proj (entries c₂.own) ++ s`
-          by_cases hs : s = []
-          · subst hs
-            simp only [List.append_nil] at hown₁
-            have hpeq_pre : ProtoEquiv c₁.proto c₂.proto := by
-              rw [proto_eq_car_append_own c₁, proto_eq_car_append_own c₂, hown₁]
-              exact hcar.append_right (proj (entries c₂.own))
-            have htake₂ : c₂.proto.take c₁.proto.length = c₂.proto := by
-              rw [hpeq_pre.length_eq, List.take_length]
-            have hns : ¬ Superseded (r₂.map Inc.toConn) := by
-              intro hsup
-              cases r₂ with
-              | nil => simp [Superseded] at hsup
-              | cons d₂ r₂' =>
-                have hend₂ : ended c₂.proto = true := hlink₂.1.1
-                rw [← hpeq_pre.ended_eq, hend₁] at hend₂; cases hend₂
-            exact Or.inr ⟨c₂, r₂, [], ⟨[], rfl⟩, hns, by rw [htake₂]; exact hpeq_pre,
-              by rw [htake₂, List.append_nil], fun _ h => by cases h⟩
-          · -- `s ≠ []`: impossible because `c₂` must be followed by `d₂`, so `ended c₂.proto = true`
-            -- contradicts `ValidTraceUntimed` on `c₁.proto`!
-            cases r₂ with
-            | nil =>
-              simp only [List.map_nil, List.flatten_nil] at hrem
-              have : s = [] := by
-                have hlen := congrArg List.length hrem
-                simp only [List.length_nil, List.length_append] at hlen
-                exact List.eq_nil_of_length_eq_zero (by omega)
-              exact absurd this hs
-            | cons d₂ r₂' =>
-              have hend₂ : ended c₂.proto = true := hlink₂.1.1
-              have hpeq_sub : ProtoEquiv (proj (entries c₁.carried) ++ proj (entries c₂.own)) c₂.proto := by
-                rw [proto_eq_car_append_own c₂]
-                exact hcar.append_right (proj (entries c₂.own))
-              have hend₁_pre : ended (proj (entries c₁.carried) ++ proj (entries c₂.own)) = true := by
-                rw [hpeq_sub.ended_eq]; exact hend₂
-              have hne_end : ended (proj (entries c₁.carried) ++ proj (entries c₂.own)) = false := by
-                have hc₁_sp : c₁.proto = (proj (entries c₁.carried) ++ proj (entries c₂.own)) ++ s := by
-                  rw [proto_eq_car_append_own c₁, hown₁, List.append_assoc]
-                have hv₁' : ValidTraceUntimed cfgOf secret net₁ tolPpm c₁.agreed c₁.proto := hv₁
-                rw [hc₁_sp] at hv₁'
-                exact not_ended_strict_prefix hv₁' hs
-              rw [hend₁_pre] at hne_end; cases hne_end
-      | cons d₁ r₁' =>
-        -- `c₁` is followed by `d₁`, so `ended c₁.proto = true`!
-        have hend_c₁ : ended c₁.proto = true := hlink₁.1.1
-        -- Show `proj (entries c₂.own) = proj (entries c₁.own)`!
-        have hown_eq : proj (entries c₂.own) = proj (entries c₁.own) := by
-          rcases flatten_prefix_split hflat with ⟨s, hown₂, _⟩ | ⟨s, hown₁, hrem⟩
-          · by_cases hs : s = []
-            · subst hs; simpa using hown₂
-            · have hpeq_sub : ProtoEquiv c₁.proto (proj (entries c₂.carried) ++ proj (entries c₁.own)) := by
-                rw [proto_eq_car_append_own c₁]
-                exact hcar.append_right (proj (entries c₁.own))
-              have hend₂_pre : ended (proj (entries c₂.carried) ++ proj (entries c₁.own)) = true := by
-                rw [← hpeq_sub.ended_eq]; exact hend_c₁
-              have hne_end : ended (proj (entries c₂.carried) ++ proj (entries c₁.own)) = false := by
-                have hc₂_sp : c₂.proto = (proj (entries c₂.carried) ++ proj (entries c₁.own)) ++ s := by
-                  rw [proto_eq_car_append_own c₂, hown₂, List.append_assoc]
-                have hv₂' : ValidTraceUntimed cfgOf secret net₂ tolPpm c₂.agreed c₂.proto := hv₂
-                rw [hc₂_sp] at hv₂'
-                exact not_ended_strict_prefix hv₂' hs
-              rw [hend₂_pre] at hne_end; cases hne_end
-          · by_cases hs : s = []
-            · subst hs; simpa using hown₁.symm
-            · cases r₂ with
-              | nil =>
-                simp only [List.map_nil, List.flatten_nil] at hrem
-                have : s = [] := by
-                  have hlen := congrArg List.length hrem
-                  simp only [List.length_nil, List.length_append] at hlen
-                  exact List.eq_nil_of_length_eq_zero (by omega)
-                exact absurd this hs
-              | cons d₂ r₂' =>
-                have hend₂ : ended c₂.proto = true := hlink₂.1.1
-                have hpeq_sub : ProtoEquiv (proj (entries c₁.carried) ++ proj (entries c₂.own)) c₂.proto := by
-                  rw [proto_eq_car_append_own c₂]
-                  exact hcar.append_right (proj (entries c₂.own))
-                have hend₁_pre : ended (proj (entries c₁.carried) ++ proj (entries c₂.own)) = true := by
-                  rw [hpeq_sub.ended_eq]; exact hend₂
-                have hne_end : ended (proj (entries c₁.carried) ++ proj (entries c₂.own)) = false := by
-                  have hc₁_sp : c₁.proto = (proj (entries c₁.carried) ++ proj (entries c₂.own)) ++ s := by
-                    rw [proto_eq_car_append_own c₁, hown₁, List.append_assoc]
-                  have hv₁' : ValidTraceUntimed cfgOf secret net₁ tolPpm c₁.agreed c₁.proto := hv₁
-                  rw [hc₁_sp] at hv₁'
-                  exact not_ended_strict_prefix hv₁' hs
-                rw [hend₁_pre] at hne_end; cases hne_end
-        have hpeq_c : ProtoEquiv c₁.proto c₂.proto := by
-          rw [proto_eq_car_append_own c₁, proto_eq_car_append_own c₂, hown_eq]
-          exact hcar.append_right (proj (entries c₁.own))
-        have hend_c₂ : ended c₂.proto = true := by rw [← hpeq_c.ended_eq]; exact hend_c₁
-        have hns_eq : nextStart c₁.toConn (b₁.map Inc.toConn) = nextStart c₂.toConn (b₂.map Inc.toConn) :=
-          nextStart_eq_of_protoEquiv hstart hb.1 hpeq_c
-        rw [hown_eq] at hflat
-        have hflat' : (r₂.map fun c => proj (entries c.own)).flatten =
-            ((d₁ :: r₁').map fun c => proj (entries c.own)).flatten ++ extra :=
-          List.append_cancel_left hflat
-        -- Peel `init` for the recursive call (`init = c₁ :: init'`)
-        have ⟨init', hinit'⟩ : ∃ init', d₁ :: r₁' = init' ++ [last₁] := by
-          cases init with
-          | nil => simp at hcs₁
-          | cons a tl =>
-            simp only [List.cons_append, List.cons.injEq] at hcs₁
-            exact ⟨tl, hcs₁.2⟩
-        cases r₂ with
-        | nil =>
-          -- `c₂` is the last element of `cs₂`, so `nextStart c₂ = .fresh`, hence `d₁.start = .fresh`,
-          -- `d₁.carried = []`, and `proj (entries d₁.own) = []`, so `d₁.proto = []`, `r₁' = []`, `last₁ = d₁`!
-          have hfresh₂ : nextStart c₂.toConn = .fresh := hlast₂ c₂ rfl hend_c₂
-          have hd₁_start : d₁.start = .fresh := by
-            rw [hlink₁.1.2.1, hns_eq, nextStart_fresh_iff]; exact hfresh₂
-          have hd₁_car : d₁.carried = [] := by
-            have hf := hlink₁.1.2.2; rw [hd₁_start] at hf; exact hf
-          simp only [List.map_nil, List.flatten_nil, List.map_cons, List.flatten_cons] at hflat'
-          have hd₁_own : proj (entries d₁.own) = [] := by
-            have hlen := congrArg List.length hflat'
-            simp only [List.length_nil, List.length_append] at hlen
-            exact List.eq_nil_of_length_eq_zero (by omega)
-          have hd₁_proto : d₁.proto = [] := by
-            rw [proto_eq_car_append_own d₁, hd₁_car, hd₁_own]; rfl
-          cases r₁' with
-          | nil =>
-            have : d₁ = last₁ := by
-              cases init' with
-              | nil => simp at hinit'; exact hinit'
-              | cons _ tl =>
-                simp only [List.cons_append, List.cons.injEq] at hinit'
-                cases tl <;> simp at hinit'
-            subst this
-            exact Or.inl hd₁_proto
-          | cons e₁ r₁'' =>
-            have hend_d₁ : ended d₁.proto = true := hlink₁.2.1.1
-            rw [hd₁_proto] at hend_d₁; cases hend_d₁
-        | cons d₂ r₂' =>
-          -- Step both lists forward! Prove `d₁.start = d₂.start` and `ProtoEquiv` of their `carried`!
-          have hd_start : d₁.start = d₂.start := by
-            rw [hlink₁.1.2.1, hlink₂.1.2.1, hns_eq]
-          have hd_car : ProtoEquiv (proj (entries d₁.carried)) (proj (entries d₂.carried)) := by
-            have hf₁ := hlink₁.1.2.2
-            have hf₂ := hlink₂.1.2.2
-            cases hds : d₁.start with
-            | fresh =>
-              rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-              rw [hf₁, hf₂]; exact ProtoEquiv.refl _
-            | listen =>
-              rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-              rw [hf₁, hf₂]
-              exact listenCarried_protoEquiv c₁.agreed c₂.agreed hpeq_c
-            | resumed _ =>
-              rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-              obtain ⟨b1c, hb1c, hcar1, _, _⟩ := hf₁
-              obtain ⟨b2c, hb2c, hcar2, _, _⟩ := hf₂
-              cases b₁ with
-              | none => simp at hb1c
-              | some p₁ =>
-                cases b₂ with
-                | none => simp at hb2c
-                | some p₂ =>
-                  simp only [Option.map_some, Option.some.injEq] at hb1c hb2c
-                  subst hb1c; subst hb2c
-                  obtain ⟨hp_eq, hreop_last⟩ := hb.2 p₁ p₂ rfl rfl
-                  have hc₁_reop : c₁.start = .reopened := by
-                    have hns₁ := hlink₁.1.2.1; rw [hds] at hns₁
-                    unfold nextStart at hns₁
-                    cases hgl : c₁.toConn.proto.getLast? with
-                    | none => rw [hgl] at hns₁; cases hns₁
-                    | some ev =>
-                      rw [hgl] at hns₁
-                      cases ev with
-                      | received rx =>
-                        by_cases htl : rx.d.action = .toListen
-                        · simp only [htl, ↓reduceIte] at hns₁
-                          by_cases hcr : c₁.toConn.start = .reopened
-                          · exact hcr
-                          · simp [hcr] at hns₁
-                        · simp only [htl, ↓reduceIte] at hns₁
-                          split at hns₁ <;> cases hns₁
-                      | closed t cause =>
-                        cases cause <;> (try cases hns₁)
-                        by_cases hcr : c₁.toConn.start = .reopened
-                        · exact hcr
-                        · simp [hcr] at hns₁
-                      | _ => cases hns₁
-                  have hdrop_proj : ∀ (l : List (Ev Message)) (x : Rx) (m : RecvMore),
-                      l.getLast? = some (.entry (.received x m)) →
-                      proj (entries l.dropLast) = (proj (entries l)).dropLast := by
-                    intro l x m hgl
-                    have hne : l ≠ [] := fun h => by subst h; cases hgl
-                    have hsp : l = l.dropLast ++ [.entry (.received x m)] := by
-                      have h1 := List.dropLast_append_getLast hne
-                      have h2 : l.getLast hne = .entry (.received x m) := by
-                        rw [List.getLast?_eq_some_getLast hne] at hgl; exact Option.some.inj hgl
-                      rw [h2] at h1; exact h1.symm
-                    conv_rhs => rw [hsp, proj_entries_append]
-                    simp [entries, proj, Entry.event?]
-                  obtain ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩ :=
-                    hreop_last c₁ (d₁ :: r₁') c₂ (d₂ :: r₂') rfl rfl hc₁_reop
-                  rw [hcar1, hcar2, hdrop_proj _ x₁ m₁ hgl₁, hdrop_proj _ x₂ m₂ hgl₂]
-                  exact hp_eq.dropLast
-            | reopened =>
-              rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-              obtain ⟨x₁, y₁, m₁, hgl₁, hcar₁⟩ := hf₁
-              obtain ⟨x₂, y₂, m₂, hgl₂, hcar₂⟩ := hf₂
-              rw [hcar₁, hcar₂]
-              simp only [entries, proj, Entry.event?]
-              -- From `IncReopens`, `y₁` and `y₂` match `c₁.proto.getLast?` and `c₂.proto.getLast?`!
-              have hr₁_ok := hreop₁.1 hds net₁ hnet₁
-              have hr₂_ok := hreop₂.1 hd_start.symm net₂ hnet₂
-              obtain ⟨x₁', y₁', tail₁, hglp₁, hact₁, hop₁, ht₁, hby₁, har₁⟩ := hr₁_ok.2.2.1
-              obtain ⟨x₂', y₂', tail₂, hglp₂, hact₂, hop₂, ht₂, hby₂, har₂⟩ := hr₂_ok.2.2.1
-              have hy₁_eq : y₁ = y₁' := by
-                have hp₁ : d₁.proto = .received y₁ :: proj (entries d₁.own) := by
-                  rw [proto_eq_car_append_own d₁, hcar₁]; rfl
-                rw [hp₁] at hop₁; cases hop₁; rfl
-              have hy₂_eq : y₂ = y₂' := by
-                have hp₂ : d₂.proto = .received y₂ :: proj (entries d₂.own) := by
-                  rw [proto_eq_car_append_own d₂, hcar₂]; rfl
-                rw [hp₂] at hop₂; cases hop₂; rfl
-              subst hy₁_eq; subst hy₂_eq
-              have hx_eq : x₁' = x₂' := by
-                rcases hpeq_c with heq | ⟨u₁, u₂, tl, h1, h2, _, _, _, hu1, hu2, _, _⟩
-                · rw [heq] at hglp₁; rw [hglp₁] at hglp₂; cases hglp₂; rfl
-                · rw [h1] at hglp₁; rw [h2] at hglp₂
-                  cases tl with
-                  | nil =>
-                    simp at hglp₁; subst hglp₁; rw [hact₁] at hu1; cases hu1
-                  | cons e rest =>
-                    simp at hglp₁ hglp₂; rw [hglp₁] at hglp₂; cases hglp₂; rfl
-              subst hx_eq
-              -- Get `y₁.d.action = .process` and `y₂.d.action = .process` via `reopen_action_process`!
-              have hrec_old₁ : RecvOk net₁ (cfgOf secret) c₁.agreed c₁.proto.dropLast x₁' := by
-                have hne : c₁.proto ≠ [] := fun h => by rw [h] at hglp₁; cases hglp₁
-                have hsp : c₁.proto = c₁.proto.dropLast ++ [.received x₁'] := by
-                  have h1 := List.dropLast_append_getLast hne
-                  have h2 : c₁.proto.getLast hne = .received x₁' := by
-                    rw [List.getLast?_eq_some_getLast hne] at hglp₁; exact Option.some.inj hglp₁
-                  rw [h2] at h1; exact h1.symm
-                have hmem : (c₁.proto.dropLast, Event.received x₁') ∈ withPrefix c₁.proto := by
-                  have h0 : (c₁.proto.dropLast, Event.received x₁') ∈
-                      withPrefix (c₁.proto.dropLast ++ [.received x₁']) := by
-                    rw [withPrefix_append]; exact List.mem_append_right _ (by simp [withPrefixAux])
-                  rwa [← hsp] at h0
-                exact (hv₁.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-              have hrec_old₂ : RecvOk net₂ (cfgOf secret) c₂.agreed c₂.proto.dropLast x₁' := by
-                have hne : c₂.proto ≠ [] := fun h => by rw [h] at hglp₂; cases hglp₂
-                have hsp : c₂.proto = c₂.proto.dropLast ++ [.received x₁'] := by
-                  have h1 := List.dropLast_append_getLast hne
-                  have h2 : c₂.proto.getLast hne = .received x₁' := by
-                    rw [List.getLast?_eq_some_getLast hne] at hglp₂; exact Option.some.inj hglp₂
-                  rw [h2] at h1; exact h1.symm
-                have hmem : (c₂.proto.dropLast, Event.received x₁') ∈ withPrefix c₂.proto := by
-                  have h0 : (c₂.proto.dropLast, Event.received x₁') ∈
-                      withPrefix (c₂.proto.dropLast ++ [.received x₁']) := by
-                    rw [withPrefix_append]; exact List.mem_append_right _ (by simp [withPrefixAux])
-                  rwa [← hsp] at h0
-                exact (hv₂.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-              have hrec_new₁ : RecvOk net₁ (cfgOf secret) d₁.agreed [] y₁ := by
-                have hmem : ([], Event.received y₁) ∈ withPrefix d₁.proto := by
-                  rw [hop₁]; simp [withPrefix, withPrefixAux]
-                exact (hr₁_ok.2.1.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-              have hrec_new₂ : RecvOk net₂ (cfgOf secret) d₂.agreed [] y₂ := by
-                have hmem : ([], Event.received y₂) ∈ withPrefix d₂.proto := by
-                  rw [hop₂]; simp [withPrefix, withPrefixAux]
-                exact (hr₂_ok.2.1.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-              have hd1p : y₁.d.action = .process := reopen_action_process hrec_old₁ hact₁ har₁ hrec_new₁
-              have hd2p : y₂.d.action = .process := reopen_action_process hrec_old₂ hact₂ har₂ hrec_new₂
-              have ⟨hy1q, hy1f⟩ := hreop_clean d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar₁
-              exact Or.inr ⟨y₁, y₂, [], rfl, rfl, ht₁.trans ht₂.symm, hby₁.trans hby₂.symm,
-                har₁.trans har₂.symm, hd1p, hd2p, hy1q, hy1f⟩
-          obtain hres := ih (d₂ :: r₂') (some c₁) (some c₂) extra
-            hlink₁.2 hlink₂.2 hreop₁.2 hreop₂.2
-            (fun c hc => hlast₂ c (by simpa using hc))
-            (fun c hc => hok₁ c (List.mem_cons_of_mem _ hc))
-            (fun c hc => hok₂ c (List.mem_cons_of_mem _ hc))
-            (fun c hc => hreop_clean c (List.mem_cons_of_mem _ hc))
-            ⟨by simp [hstart], fun p₁ p₂ h1 h2 => by
-              cases h1; cases h2
-              refine ⟨hpeq_c, fun a₁ b₁' a₂ b₂' ha₁ ha₂ hreop => ?_⟩
-              cases ha₁; cases ha₂
-              have hf₁ := hlink₁.1.2.2; rw [hreop] at hf₁
-              have hf₂ := hlink₂.1.2.2; rw [← hd_start, hreop] at hf₂
-              obtain ⟨x₁, _, m₁, hgl₁, _⟩ := hf₁
-              obtain ⟨x₂, _, m₂, hgl₂, _⟩ := hf₂
-              exact ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩⟩
-            (List.cons_ne_nil _ _)
-            (fun a₁ b₁' a₂ b₂' h1 h2 => by cases h1; cases h2; exact ⟨hd_start, hd_car⟩)
-            hflat' hextra init' last₁ hinit' hend₁
-          rcases hres with hnil | ⟨c_fin, rest_fin, suf, ⟨pfx₂, hpfx₂⟩, hns, hpeq_fin, hcfin_sp, hsuf⟩
-          · exact Or.inl hnil
-          · exact Or.inr ⟨c_fin, rest_fin, suf, ⟨c₂ :: pfx₂, by rw [hpfx₂]; rfl⟩,
-              hns, hpeq_fin, hcfin_sp, hsuf⟩
-
 /-! ## Top-level `RecReads` alignment and `Recoverable` ACK-deadline extraction -/
 
 theorem recReads_prefix_proto_align {Secret : Type}
@@ -1760,6 +1346,7 @@ theorem recReads_prefix_proto_align {Secret : Type}
     (hend₁ : ended last₁.proto = false)
     (hreop_clean : ∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : Uniq.AllListenStartClean cs₁)
     (hown₂ : ∀ x ∈ slog₂, x.ev.below = [])
     (hfrom₂ : ∀ x ∈ slog₂, ∀ te, x.ev.time = some te → t ≤ te) :
     last₁.proto = [] ∨
@@ -1769,6 +1356,8 @@ theorem recReads_prefix_proto_align {Secret : Type}
       ProtoEquiv last₁.proto (c₂.proto.take last₁.proto.length) ∧
       c₂.proto = c₂.proto.take last₁.proto.length ++ suf ∧
       ∀ e ∈ suf, t ≤ e.time := by
+  have hmem_last : last₁ ∈ cs₁ := by rw [hcs₁]; simp
+  have halign := Uniq.recReads_proto_align h1 h2 hreop_clean hlisten_clean last₁ hmem_last
   obtain ⟨⟨c₁₀, r₁₀, hne₁, hst₁, hcar₁⟩, hlink₁, _, hreop₁, _, hmap₁, _, _, hok₁⟩ := h1
   obtain ⟨⟨c₂₀, r₂₀, hne₂, hst₂, hcar₂⟩, hlink₂, _, hreop₂, hlast₂, hmap₂, _, _, hok₂⟩ := h2
   have hflat : (cs₂.map fun c => proj (entries c.own)).flatten =
@@ -1847,14 +1436,25 @@ theorem recReads_prefix_proto_align {Secret : Type}
         | _ => simp [Entry.event?] at hev
       | _ => simp [Entry.event?] at hev
     · simp [Entry.event?] at hev
-  exact align_incarnations cs₁ cs₂ none none (proj (entries (slog₂.map Tagged.ev)))
-    hlink₁ hlink₂ hreop₁ hreop₂ hlast₂ hok₁ hok₂ hreop_clean
-    ⟨rfl, fun _ _ h => by cases h⟩
-    (by rw [hne₂]; exact List.cons_ne_nil _ _)
-    (fun a₁ b₁' a₂ b₂' ha₁ ha₂ => by
-      rw [hne₁] at ha₁; rw [hne₂] at ha₂; cases ha₁; cases ha₂
-      rw [hst₁, hst₂, hcar₁, hcar₂]; exact ⟨rfl, ProtoEquiv.refl _⟩)
-    hflat hextra init last₁ hcs₁ hend₁
+  rcases halign with
+    hemp | ⟨c₂, rest₂, hsuffix, _, hlive⟩
+  · exact Or.inl hemp
+  · obtain ⟨p₂, suffix, hrel, hsplit, hlast⟩ := hlive hend₁
+    have hlast₁ : cs₁.getLast? = some last₁ := by rw [hcs₁]; simp
+    obtain ⟨hmem_suffix, hnot_superseded⟩ := hlast hlast₁
+    have htake : c₂.proto.take last₁.proto.length = p₂ := by
+      rw [hsplit, hrel.length, List.take_left]
+    have hsplit_list : ∃ pfx₂, cs₂ = pfx₂ ++ c₂ :: rest₂ := by
+      obtain ⟨pfx₂, hpfx₂⟩ := hsuffix
+      exact ⟨pfx₂, hpfx₂.symm⟩
+    exact Or.inr ⟨c₂, rest₂, suffix, hsplit_list,
+      hnot_superseded (fun e he => by
+        cases e with
+        | received r => exact (hextra _ he).1 r rfl
+        | _ => trivial),
+      by rw [htake]; exact protoEquiv_of_protoRel hrel,
+      by rw [htake]; exact hsplit,
+      fun e he => (hextra e (hmem_suffix e he)).2⟩
 
 private theorem incLive_of_split {P : Inc Message → Prop} :
     ∀ {pfx : List (Inc Message)} {c : Inc Message} {rest : List (Inc Message)},
@@ -1885,6 +1485,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     (hend : ended last_l.proto = false)
     (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
     (hproto_le : ∀ e ∈ last_l.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm last_l.agreed last_l.proto ∧
     ∀ i r, last_l.proto[i]? = some (.received r) →
@@ -1994,7 +1595,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
         | deferred _ _ | pullReport _ _ _ | clockTick _ =>
           simp only [toHostLog] at h; exact ih h hown_r hfrom_r
     exact hmem_ext ext hx hown hfrom
-  rcases recReads_prefix_proto_align hrec_l hrec_fin hcs hend hreop_clean
+  rcases recReads_prefix_proto_align hrec_l hrec_fin hcs hend hreop_clean hlisten_clean
       (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2) with
     hnil | ⟨c₂, rest₂, suf, ⟨pfx₂, hpfx₂⟩, hns, hpeq, hc₂_sp, hsuf⟩
   · rw [hnil]
@@ -2164,286 +1765,6 @@ theorem finishedAckOkCalls_of_ended_ackDeadlines {Secret : Type}
     · exact Or.inl ⟨k, tx, hik, hk, Or.inl htk, hacks⟩
     · exact Or.inr ⟨j, e_last, hij, hj, Or.inr hdef, hend_j⟩
 
-private theorem align_ended_incarnations {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {t : Nat} :
-    ∀ (cs₁ cs₂ : List (Inc Message))
-      (b₁ b₂ : Option (Inc Message))
-      (extra : List Event),
-      Linked (b₁.map Inc.toConn) (cs₁.map Inc.toConn) →
-      Linked (b₂.map Inc.toConn) (cs₂.map Inc.toConn) →
-      IncReopens cfgOf secret tolPpm cs₁ →
-      IncReopens cfgOf secret tolPpm cs₂ →
-      (∀ c, cs₂.getLast? = some c → ended c.proto = true → nextStart c.toConn = .fresh) →
-      (∀ c ∈ cs₁, c.Ok cfgOf secret tolPpm cfg) →
-      (∀ c ∈ cs₂, c.Ok cfgOf secret tolPpm cfg) →
-      (∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
-        y.d.queued = [] ∧ y.seg.header.flags.fin = false) →
-      (b₁.map (fun b => b.start.isReopened) = b₂.map (fun b => b.start.isReopened) ∧
-       ∀ p₁ p₂, b₁ = some p₁ → b₂ = some p₂ →
-        ProtoEquiv p₁.proto p₂.proto ∧
-        ∀ a₁ r₁ a₂ r₂, cs₁ = a₁ :: r₁ → cs₂ = a₂ :: r₂ → a₁.start = .reopened →
-          (∃ x₁ m₁, p₁.log.getLast? = some (.entry (.received x₁ m₁))) ∧
-          (∃ x₂ m₂, p₂.log.getLast? = some (.entry (.received x₂ m₂)))) →
-      cs₂ ≠ [] →
-      (∀ a₁ r₁ a₂ r₂, cs₁ = a₁ :: r₁ → cs₂ = a₂ :: r₂ →
-        a₁.start = a₂.start ∧ ProtoEquiv (proj (entries a₁.carried)) (proj (entries a₂.carried))) →
-      (cs₂.map fun c => proj (entries c.own)).flatten =
-        (cs₁.map fun c => proj (entries c.own)).flatten ++ extra →
-      (∀ e ∈ extra, (∀ r, e ≠ .received r) ∧ t ≤ e.time) →
-      ∀ c₁ ∈ cs₁, ended c₁.proto = true → ∃ c₂ ∈ cs₂, ProtoEquiv c₁.proto c₂.proto := by
-  intro cs₁
-  induction cs₁ with
-  | nil => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hc; cases hc
-  | cons c₁ r₁ ih =>
-    intro cs₂ b₁ b₂ extra hlink₁ hlink₂ hreop₁ hreop₂ hlast₂ hok₁ hok₂ hreop_clean hb hne₂ hhead hflat hextra targ htarg hend_t
-    cases cs₂ with
-    | nil => exact absurd rfl hne₂
-    | cons c₂ r₂ =>
-      obtain ⟨hstart, hcar⟩ := hhead c₁ r₁ c₂ r₂ rfl rfl
-      simp only [List.map_cons, List.flatten_cons, List.append_assoc] at hflat
-      obtain ⟨net₁, hnet₁, -, htr₁⟩ := hok₁ c₁ List.mem_cons_self
-      obtain ⟨net₂, hnet₂, -, htr₂⟩ := hok₂ c₂ List.mem_cons_self
-      have hv₁ := htr₁.2.2.2.2.1
-      have hv₂ := htr₂.2.2.2.2.1
-      have hown_eq_of_ended : ended c₁.proto = true → proj (entries c₂.own) = proj (entries c₁.own) := by
-        intro hend_c₁
-        rcases flatten_prefix_split hflat with ⟨s, hown₂, _⟩ | ⟨s, hown₁, hrem⟩
-        · by_cases hs : s = []
-          · subst hs; simpa using hown₂
-          · have hpeq_sub : ProtoEquiv c₁.proto (proj (entries c₂.carried) ++ proj (entries c₁.own)) := by
-              rw [proto_eq_car_append_own c₁]
-              exact hcar.append_right (proj (entries c₁.own))
-            have hend₂_pre : ended (proj (entries c₂.carried) ++ proj (entries c₁.own)) = true := by
-              rw [← hpeq_sub.ended_eq]; exact hend_c₁
-            have hne_end : ended (proj (entries c₂.carried) ++ proj (entries c₁.own)) = false := by
-              have hc₂_sp : c₂.proto = (proj (entries c₂.carried) ++ proj (entries c₁.own)) ++ s := by
-                rw [proto_eq_car_append_own c₂, hown₂, List.append_assoc]
-              have hv₂' : ValidTraceUntimed cfgOf secret net₂ tolPpm c₂.agreed c₂.proto := hv₂
-              rw [hc₂_sp] at hv₂'
-              exact not_ended_strict_prefix hv₂' hs
-            rw [hend₂_pre] at hne_end; cases hne_end
-        · by_cases hs : s = []
-          · subst hs; simpa using hown₁.symm
-          · cases r₂ with
-            | nil =>
-              simp only [List.map_nil, List.flatten_nil] at hrem
-              have : s = [] := by
-                have hlen := congrArg List.length hrem
-                simp only [List.length_nil, List.length_append] at hlen
-                exact List.eq_nil_of_length_eq_zero (by omega)
-              exact absurd this hs
-            | cons d₂ r₂' =>
-              have hend₂ : ended c₂.proto = true := hlink₂.1.1
-              have hpeq_sub : ProtoEquiv (proj (entries c₁.carried) ++ proj (entries c₂.own)) c₂.proto := by
-                rw [proto_eq_car_append_own c₂]
-                exact hcar.append_right (proj (entries c₂.own))
-              have hend₁_pre : ended (proj (entries c₁.carried) ++ proj (entries c₂.own)) = true := by
-                rw [hpeq_sub.ended_eq]; exact hend₂
-              have hne_end : ended (proj (entries c₁.carried) ++ proj (entries c₂.own)) = false := by
-                have hc₁_sp : c₁.proto = (proj (entries c₁.carried) ++ proj (entries c₂.own)) ++ s := by
-                  rw [proto_eq_car_append_own c₁, hown₁, List.append_assoc]
-                have hv₁' : ValidTraceUntimed cfgOf secret net₁ tolPpm c₁.agreed c₁.proto := hv₁
-                rw [hc₁_sp] at hv₁'
-                exact not_ended_strict_prefix hv₁' hs
-              rw [hend₁_pre] at hne_end; cases hne_end
-      rcases List.mem_cons.mp htarg with rfl | htarg_r
-      · have hown_eq := hown_eq_of_ended hend_t
-        have hpeq_c : ProtoEquiv targ.proto c₂.proto := by
-          rw [proto_eq_car_append_own targ, proto_eq_car_append_own c₂, hown_eq]
-          exact hcar.append_right (proj (entries targ.own))
-        exact ⟨c₂, List.mem_cons_self, hpeq_c⟩
-      · cases r₁ with
-        | nil => cases htarg_r
-        | cons d₁ r₁' =>
-          have hend_c₁ : ended c₁.proto = true := hlink₁.1.1
-          have hown_eq := hown_eq_of_ended hend_c₁
-          have hpeq_c : ProtoEquiv c₁.proto c₂.proto := by
-            rw [proto_eq_car_append_own c₁, proto_eq_car_append_own c₂, hown_eq]
-            exact hcar.append_right (proj (entries c₁.own))
-          have hend_c₂ : ended c₂.proto = true := by rw [← hpeq_c.ended_eq]; exact hend_c₁
-          have hns_eq : nextStart c₁.toConn (b₁.map Inc.toConn) = nextStart c₂.toConn (b₂.map Inc.toConn) :=
-            nextStart_eq_of_protoEquiv hstart hb.1 hpeq_c
-          rw [hown_eq] at hflat
-          have hflat' : (r₂.map fun c => proj (entries c.own)).flatten =
-              ((d₁ :: r₁').map fun c => proj (entries c.own)).flatten ++ extra :=
-            List.append_cancel_left hflat
-          cases r₂ with
-          | nil =>
-            have hfresh₂ : nextStart c₂.toConn = .fresh := hlast₂ c₂ rfl hend_c₂
-            have hd₁_start : d₁.start = .fresh := by
-              rw [hlink₁.1.2.1, hns_eq, nextStart_fresh_iff]; exact hfresh₂
-            have hd₁_car : d₁.carried = [] := by
-              have hf := hlink₁.1.2.2; rw [hd₁_start] at hf; exact hf
-            simp only [List.map_nil, List.flatten_nil, List.map_cons, List.flatten_cons] at hflat'
-            have hd₁_own : proj (entries d₁.own) = [] := by
-              have hlen := congrArg List.length hflat'
-              simp only [List.length_nil, List.length_append] at hlen
-              exact List.eq_nil_of_length_eq_zero (by omega)
-            have hd₁_proto : d₁.proto = [] := by
-              rw [proto_eq_car_append_own d₁, hd₁_car, hd₁_own]; rfl
-            rcases List.mem_cons.mp htarg_r with rfl | htr'
-            · rw [hd₁_proto] at hend_t; cases hend_t
-            · cases r₁' with
-              | nil => cases htr'
-              | cons _ _ =>
-                have hend_d₁ : ended d₁.proto = true := hlink₁.2.1.1
-                rw [hd₁_proto] at hend_d₁; cases hend_d₁
-          | cons d₂ r₂' =>
-            have hd_start : d₁.start = d₂.start := by
-              rw [hlink₁.1.2.1, hlink₂.1.2.1, hns_eq]
-            have hd_car : ProtoEquiv (proj (entries d₁.carried)) (proj (entries d₂.carried)) := by
-              have hf₁ := hlink₁.1.2.2
-              have hf₂ := hlink₂.1.2.2
-              cases hds : d₁.start with
-              | fresh =>
-                rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-                rw [hf₁, hf₂]; exact ProtoEquiv.refl _
-              | listen =>
-                rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-                rw [hf₁, hf₂]
-                exact listenCarried_protoEquiv c₁.agreed c₂.agreed hpeq_c
-              | resumed _ =>
-                rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-                obtain ⟨b1c, hb1c, hcar1, _, _⟩ := hf₁
-                obtain ⟨b2c, hb2c, hcar2, _, _⟩ := hf₂
-                cases b₁ with
-                | none => simp at hb1c
-                | some p₁ =>
-                  cases b₂ with
-                  | none => simp at hb2c
-                  | some p₂ =>
-                    simp only [Option.map_some, Option.some.injEq] at hb1c hb2c
-                    subst hb1c; subst hb2c
-                    obtain ⟨hp_eq, hreop_last⟩ := hb.2 p₁ p₂ rfl rfl
-                    have hc₁_reop : c₁.start = .reopened := by
-                      have hns₁ := hlink₁.1.2.1; rw [hds] at hns₁
-                      unfold nextStart at hns₁
-                      cases hgl : c₁.toConn.proto.getLast? with
-                      | none => rw [hgl] at hns₁; cases hns₁
-                      | some ev =>
-                        rw [hgl] at hns₁
-                        cases ev with
-                        | received rx =>
-                          by_cases htl : rx.d.action = .toListen
-                          · simp only [htl, ↓reduceIte] at hns₁
-                            by_cases hcr : c₁.toConn.start = .reopened
-                            · exact hcr
-                            · simp [hcr] at hns₁
-                          · simp only [htl, ↓reduceIte] at hns₁
-                            split at hns₁ <;> cases hns₁
-                        | closed t cause =>
-                          cases cause <;> (try cases hns₁)
-                          by_cases hcr : c₁.toConn.start = .reopened
-                          · exact hcr
-                          · simp [hcr] at hns₁
-                        | _ => cases hns₁
-                    have hdrop_proj : ∀ (l : List (Ev Message)) (x : Rx) (m : RecvMore),
-                        l.getLast? = some (.entry (.received x m)) →
-                        proj (entries l.dropLast) = (proj (entries l)).dropLast := by
-                      intro l x m hgl
-                      have hne : l ≠ [] := fun h => by subst h; cases hgl
-                      have hsp : l = l.dropLast ++ [.entry (.received x m)] := by
-                        have h1 := List.dropLast_append_getLast hne
-                        have h2 : l.getLast hne = .entry (.received x m) := by
-                          rw [List.getLast?_eq_some_getLast hne] at hgl; exact Option.some.inj hgl
-                        rw [h2] at h1; exact h1.symm
-                      conv_rhs => rw [hsp, proj_entries_append]
-                      simp [entries, proj, Entry.event?]
-                    obtain ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩ :=
-                      hreop_last c₁ (d₁ :: r₁') c₂ (d₂ :: r₂') rfl rfl hc₁_reop
-                    rw [hcar1, hcar2, hdrop_proj _ x₁ m₁ hgl₁, hdrop_proj _ x₂ m₂ hgl₂]
-                    exact hp_eq.dropLast
-              | reopened =>
-                rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-                obtain ⟨x₁, y₁, m₁, hgl₁, hcar₁⟩ := hf₁
-                obtain ⟨x₂, y₂, m₂, hgl₂, hcar₂⟩ := hf₂
-                rw [hcar₁, hcar₂]
-                simp only [entries, proj, Entry.event?]
-                have hr₁_ok := hreop₁.1 hds net₁ hnet₁
-                have hr₂_ok := hreop₂.1 hd_start.symm net₂ hnet₂
-                obtain ⟨x₁', y₁', tail₁, hglp₁, hact₁, hop₁, ht₁, hby₁, har₁⟩ := hr₁_ok.2.2.1
-                obtain ⟨x₂', y₂', tail₂, hglp₂, hact₂, hop₂, ht₂, hby₂, har₂⟩ := hr₂_ok.2.2.1
-                have hy₁_eq : y₁ = y₁' := by
-                  have hp₁ : d₁.proto = .received y₁ :: proj (entries d₁.own) := by
-                    rw [proto_eq_car_append_own d₁, hcar₁]; rfl
-                  rw [hp₁] at hop₁; cases hop₁; rfl
-                have hy₂_eq : y₂ = y₂' := by
-                  have hp₂ : d₂.proto = .received y₂ :: proj (entries d₂.own) := by
-                    rw [proto_eq_car_append_own d₂, hcar₂]; rfl
-                  rw [hp₂] at hop₂; cases hop₂; rfl
-                subst hy₁_eq; subst hy₂_eq
-                have hx_eq : x₁' = x₂' := by
-                  rcases hpeq_c with heq | ⟨u₁, u₂, tl, h1, h2, _, _, _, hu1, hu2, _, _⟩
-                  · rw [heq] at hglp₁; rw [hglp₁] at hglp₂; cases hglp₂; rfl
-                  · rw [h1] at hglp₁; rw [h2] at hglp₂
-                    cases tl with
-                    | nil => simp at hglp₁; subst hglp₁; rw [hact₁] at hu1; cases hu1
-                    | cons e rest => simp at hglp₁ hglp₂; rw [hglp₁] at hglp₂; cases hglp₂; rfl
-                subst hx_eq
-                have hrec_old₁ : RecvOk net₁ (cfgOf secret) c₁.agreed c₁.proto.dropLast x₁' := by
-                  have hne : c₁.proto ≠ [] := fun h => by rw [h] at hglp₁; cases hglp₁
-                  have hsp : c₁.proto = c₁.proto.dropLast ++ [.received x₁'] := by
-                    have h1 := List.dropLast_append_getLast hne
-                    have h2 : c₁.proto.getLast hne = .received x₁' := by
-                      rw [List.getLast?_eq_some_getLast hne] at hglp₁; exact Option.some.inj hglp₁
-                    rw [h2] at h1; exact h1.symm
-                  have hmem : (c₁.proto.dropLast, Event.received x₁') ∈ withPrefix c₁.proto := by
-                    have h0 : (c₁.proto.dropLast, Event.received x₁') ∈
-                        withPrefix (c₁.proto.dropLast ++ [.received x₁']) := by
-                      rw [withPrefix_append]; exact List.mem_append_right _ (by simp [withPrefixAux])
-                    rwa [← hsp] at h0
-                  exact (hv₁.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-                have hrec_old₂ : RecvOk net₂ (cfgOf secret) c₂.agreed c₂.proto.dropLast x₁' := by
-                  have hne : c₂.proto ≠ [] := fun h => by rw [h] at hglp₂; cases hglp₂
-                  have hsp : c₂.proto = c₂.proto.dropLast ++ [.received x₁'] := by
-                    have h1 := List.dropLast_append_getLast hne
-                    have h2 : c₂.proto.getLast hne = .received x₁' := by
-                      rw [List.getLast?_eq_some_getLast hne] at hglp₂; exact Option.some.inj hglp₂
-                    rw [h2] at h1; exact h1.symm
-                  have hmem : (c₂.proto.dropLast, Event.received x₁') ∈ withPrefix c₂.proto := by
-                    have h0 : (c₂.proto.dropLast, Event.received x₁') ∈
-                        withPrefix (c₂.proto.dropLast ++ [.received x₁']) := by
-                      rw [withPrefix_append]; exact List.mem_append_right _ (by simp [withPrefixAux])
-                    rwa [← hsp] at h0
-                  exact (hv₂.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-                have hrec_new₁ : RecvOk net₁ (cfgOf secret) d₁.agreed [] y₁ := by
-                  have hmem : ([], Event.received y₁) ∈ withPrefix d₁.proto := by
-                    rw [hop₁]; simp [withPrefix, withPrefixAux]
-                  exact (hr₁_ok.2.1.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-                have hrec_new₂ : RecvOk net₂ (cfgOf secret) d₂.agreed [] y₂ := by
-                  have hmem : ([], Event.received y₂) ∈ withPrefix d₂.proto := by
-                    rw [hop₂]; simp [withPrefix, withPrefixAux]
-                  exact (hr₂_ok.2.1.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
-                have hd1p : y₁.d.action = .process := reopen_action_process hrec_old₁ hact₁ har₁ hrec_new₁
-                have hd2p : y₂.d.action = .process := reopen_action_process hrec_old₂ hact₂ har₂ hrec_new₂
-                have ⟨hy1q, hy1f⟩ := hreop_clean d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar₁
-                exact Or.inr ⟨y₁, y₂, [], rfl, rfl, ht₁.trans ht₂.symm, hby₁.trans hby₂.symm,
-                  har₁.trans har₂.symm, hd1p, hd2p, hy1q, hy1f⟩
-            obtain ⟨c_fin, hc_fin, hpeq_fin⟩ := ih (d₂ :: r₂') (some c₁) (some c₂) extra
-              hlink₁.2 hlink₂.2 hreop₁.2 hreop₂.2
-              (fun c hc => hlast₂ c (by simpa using hc))
-              (fun c hc => hok₁ c (List.mem_cons_of_mem _ hc))
-              (fun c hc => hok₂ c (List.mem_cons_of_mem _ hc))
-              (fun c hc => hreop_clean c (List.mem_cons_of_mem _ hc))
-              ⟨by simp [hstart], fun p₁ p₂ h1 h2 => by
-                cases h1; cases h2
-                refine ⟨hpeq_c, fun a₁ b₁' a₂ b₂' ha₁ ha₂ hreop => ?_⟩
-                cases ha₁; cases ha₂
-                have hf₁ := hlink₁.1.2.2; rw [hreop] at hf₁
-                have hf₂ := hlink₂.1.2.2; rw [← hd_start, hreop] at hf₂
-                obtain ⟨x₁, _, m₁, hgl₁, _⟩ := hf₁
-                obtain ⟨x₂, _, m₂, hgl₂, _⟩ := hf₂
-                exact ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩⟩
-              (List.cons_ne_nil _ _)
-              (fun a₁ b₁' a₂ b₂' h1 h2 => by cases h1; cases h2; exact ⟨hd_start, hd_car⟩)
-              hflat' hextra targ htarg_r hend_t
-            exact ⟨c_fin, List.mem_cons_of_mem _ hc_fin, hpeq_fin⟩
-
-/-- Master closed-incarnation timed extractor from `(HostCalls.form ...).Recoverable l t`:
-for ANY ended incarnation `inc ∈ cs_l nm` (superseded or not!) whose protocol events all
-have time `≤ t`, extracts BOTH `AckDeadlinesOkCalls l nm inc.agreed inc.proto` AND
-`FinishedAckOkCalls l nm inc.agreed inc.proto`! -/
 theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
@@ -2455,6 +1776,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
     (hend : ended inc.proto = true)
     (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
     (hproto_le : ∀ e ∈ inc.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
     FinishedAckOkCalls l nm inc.agreed inc.proto := by
@@ -2464,181 +1786,13 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
   have hrec_l := hreads.1 nm hnm
   have hrec_fin := hreads_fin.1 nm hnm_fin
   rw [toHostLog_append, subLog_append] at hrec_fin
-  have htag_ext : ∀ x ∈ subLog nm (toHostLog ext), x.ev.below = [] ∧ ∀ te, x.ev.time = some te → t ≤ te := by
-    have htags : ∀ x ∈ subLog nm (toHostLog ext), ∃ p, TagOk p x := by
-      intro x hx
-      obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hx
-      have hk := hrec_fin.2.2.2.2.2.2.2.1 ((subLog nm (toHostLog l)).length + j) x (by
-        rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]; exact hj)
-      obtain ⟨c, _, htag⟩ := hk
-      exact ⟨c.pair, htag⟩
-    intro x hx
-    obtain ⟨p, htag⟩ := htags x hx
-    have hmem_ext : ∀ xs : List (CallsEv Message), x ∈ subLog nm (toHostLog xs) →
-        (∀ e ∈ xs, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e) →
-        (∀ e ∈ xs, ∀ te, e.time = some te → t ≤ te) →
-        x.ev.below = [] ∧ ∀ te, x.ev.time = some te → t ≤ te := by
-      intro xs
-      induction xs with
-      | nil => intro h _ _; cases h
-      | cons e rest ih =>
-        intro h hown_s hfrom_s
-        have hown_r := fun a ha => hown_s a (List.mem_cons_of_mem _ ha)
-        have hfrom_r := fun a ha => hfrom_s a (List.mem_cons_of_mem _ ha)
-        have he_own := hown_s e List.mem_cons_self
-        have he_from := hfrom_s e List.mem_cons_self
-        cases e with
-        | host hev =>
-          cases hev with
-          | conn n y =>
-            simp only [toHostLog, subLog] at h
-            by_cases hn : n = nm
-            · subst hn; simp only [↓reduceIte, List.mem_cons] at h
-              rcases h with rfl | hr
-              · refine ⟨?_, fun te hte => he_from te hte⟩
-                have h1 : CallsEv.below (CallsEv.host (HostEv.conn n x)) = [] := he_own.1
-                simp only [CallsEv.below, HostEv.below, Tagged.below, List.map_eq_nil_iff] at h1
-                cases hbl : x.ev.below with
-                | nil => rfl
-                | cons b bs =>
-                  rw [hbl] at h1; simp only [List.flatMap_cons, List.append_eq_nil_iff] at h1
-                  cases b with
-                  | segment s =>
-                    have haddr : x.ev.addressed = true := by
-                      cases hxe : x.ev with
-                      | entry en =>
-                        cases en with
-                        | received _ _ => rfl
-                        | wire w => cases w <;> simp [hxe, Ev.below] at hbl
-                        | _ => simp [hxe, Ev.below] at hbl
-                      | dropped _ _ _ => rfl
-                      | reset _ _ _ => rfl
-                    have hp_some : x.pair = some p := htag.2.1 haddr
-                    rw [hp_some] at h1; simp at h1
-                  | _ => simp at h1
-              · exact ih hr hown_r hfrom_r
-            · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
-          | closed _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
-          | listen _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
-          | ignored _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
-          | discarded _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
-          | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
-        | queueReport n t0 rep =>
-          simp only [toHostLog, subLog] at h
-          by_cases hn : n = nm
-          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
-            rcases h with rfl | hr
-            · refine ⟨rfl, fun te hte => ?_⟩
-              simp only [Ev.time, Entry.time, Option.some.injEq] at hte; subst hte
-              exact he_from t0 rfl
-            · exact ih hr hown_r hfrom_r
-          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
-        | negativeAdvice n _ t0 =>
-          simp only [toHostLog, subLog] at h
-          by_cases hn : n = nm
-          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
-            rcases h with rfl | hr
-            · refine ⟨rfl, fun te hte => ?_⟩
-              simp only [Ev.time, Entry.time, Option.some.injEq] at hte; subst hte
-              exact he_from t0 rfl
-            · exact ih hr hown_r hfrom_r
-          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
-        | closedOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | listenOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | abortOwe _ _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
-        | unsentReply _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | unsentConnReply _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | unsentSeg _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | unmatchedIcmp _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | unmatchedPath _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
-        | hostRefused _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
-        | localSetting _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
-        | upperRefusal _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
-        | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
-        | deferred _ _ | pullReport _ _ _ | clockTick _ =>
-          simp only [toHostLog] at h; exact ih h hown_r hfrom_r
-    exact hmem_ext ext hx hown hfrom
-  obtain ⟨⟨c₁₀, r₁₀, hne₁, hst₁, hcar₁⟩, hlink₁, _, hreop₁, _, hmap₁, _, _, hok₁⟩ := hrec_l
-  obtain ⟨⟨c₂₀, r₂₀, hne₂, hst₂, hcar₂⟩, hlink₂, _, hreop₂, hlast₂, hmap₂, _, _, hok₂⟩ := hrec_fin
-  have hflat : ((cs_fin nm).map fun c => proj (entries c.own)).flatten =
-      ((cs_l nm).map fun c => proj (entries c.own)).flatten ++
-        proj (entries ((subLog nm (toHostLog ext)).map Tagged.ev)) := by
-    rw [flatten_proj_entries, flatten_proj_entries, ← hmap₁, ← hmap₂,
-      List.map_append, proj_entries_append]
-  have hextra : ∀ e ∈ proj (entries ((subLog nm (toHostLog ext)).map Tagged.ev)),
-      (∀ r, e ≠ .received r) ∧ t ≤ e.time := by
-    intro e he
-    obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp he
-    have hmem_ev : ∀ xs : List (Tagged Message), ent ∈ entries (xs.map Tagged.ev) →
-        ∃ x ∈ xs, (x.ev = .entry ent ∨ ∃ t0 s err, x.ev = .reset t0 s err ∧ ent = .optionReset t0 s.bytes err) := by
-      intro xs
-      induction xs with
-      | nil => intro h; cases h
-      | cons x rest ih =>
-        intro h
-        cases hx : x.ev with
-        | entry en =>
-          simp only [List.map_cons, hx, entries, List.mem_cons] at h
-          rcases h with rfl | hr
-          · exact ⟨x, List.mem_cons_self, Or.inl hx⟩
-          · obtain ⟨y, hy, hyev⟩ := ih hr; exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
-        | dropped _ _ _ =>
-          simp only [List.map_cons, hx, entries] at h
-          obtain ⟨y, hy, hyev⟩ := ih h; exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
-        | reset t0 s err =>
-          simp only [List.map_cons, hx, entries, List.mem_cons] at h
-          rcases h with rfl | hr
-          · exact ⟨x, List.mem_cons_self, Or.inr ⟨t0, s, err, hx, rfl⟩⟩
-          · obtain ⟨y, hy, hyev⟩ := ih hr; exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
-    obtain ⟨x, hx, hxe⟩ := hmem_ev _ hent
-    rcases hxe with hxe | ⟨t0, s, err, hxe, rfl⟩
-    · have hbl := (htag_ext x hx).1; rw [hxe] at hbl
-      have htle : t ≤ ent.time := (htag_ext x hx).2 ent.time (by rw [hxe]; rfl)
-      cases ent with
-      | received r m => simp [Ev.below] at hbl
-      | sent tx m => simp [Entry.event?] at hev; subst hev; exact ⟨(fun _ h => by cases h), htle⟩
-      | wire w =>
-        simp [Entry.event?] at hev; subst hev
-        refine ⟨fun r hw => ?_, htle⟩
-        subst hw
-        have hx_in : x.ev ∈ ((cs_fin nm).map (·.own)).flatten := by
-          rw [← hmap₂]; exact List.mem_map.mpr ⟨x, List.mem_append_right _ hx, rfl⟩
-        obtain ⟨ow, how_m, hx_ow⟩ := List.mem_flatten.mp hx_in
-        obtain ⟨c, hc, rfl⟩ := List.mem_map.mp how_m
-        have hent_in : Entry.wire (.received r) ∈ entries c.log := by
-          unfold Conn.log; rw [entries_append]; apply List.mem_append_right
-          have hmem_e : ∀ ys : List (Ev Message), Ev.entry (Entry.wire (.received r)) ∈ ys →
-              Entry.wire (.received r) ∈ entries ys := by
-            intro ys
-            induction ys with
-            | nil => intro h; cases h
-            | cons a tl ihy =>
-              intro h
-              rcases List.mem_cons.mp h with rfl | htl
-              · exact List.mem_cons_self
-              · cases a <;> simp only [entries]
-                · exact List.mem_cons_of_mem _ (ihy htl)
-                · exact ihy htl
-                · exact List.mem_cons_of_mem _ (ihy htl)
-          exact hmem_e c.own (hxe ▸ hx_ow)
-        obtain ⟨_, _, _, htr_c⟩ := hok₂ c hc
-        exact htr_c.1 _ hent_in
-      | user _ c =>
-        cases c with
-        | close => simp [Entry.event?] at hev; subst hev; exact ⟨(fun _ h => by cases h), htle⟩
-        | _ => simp [Entry.event?] at hev
-      | _ => simp [Entry.event?] at hev
-    · simp [Entry.event?] at hev
-  obtain ⟨c₂, hc₂_mem, hpeq⟩ := align_ended_incarnations (cs_l nm) (cs_fin nm) none none
-    (proj (entries ((subLog nm (toHostLog ext)).map Tagged.ev)))
-    hlink₁ hlink₂ hreop₁ hreop₂ hlast₂ hok₁ hok₂ hreop_clean
-    ⟨rfl, fun _ _ h => by cases h⟩
-    (by rw [hne₂]; exact List.cons_ne_nil _ _)
-    (fun a₁ b₁' a₂ b₂' ha₁ ha₂ => by
-      rw [hne₁] at ha₁; rw [hne₂] at ha₂; cases ha₁; cases ha₂
-      rw [hst₁, hst₂, hcar₁, hcar₂]; exact ⟨rfl, ProtoEquiv.refl _⟩)
-    hflat hextra inc hinc hend
+  have halign := Uniq.recReads_proto_align hrec_l hrec_fin hreop_clean hlisten_clean inc hinc
+  have hok₁ := hrec_l.2.2.2.2.2.2.2.2
+  have hok₂ := hrec_fin.2.2.2.2.2.2.2.2
+  rcases halign with hemp | ⟨c₂, rest₂, hsuffix, hended, _⟩
+  · rw [hemp] at hend; cases hend
+  have hc₂_mem : c₂ ∈ cs_fin nm := hsuffix.subset List.mem_cons_self
+  have hpeq : ProtoEquiv inc.proto c₂.proto := protoEquiv_of_protoRel (hended hend)
   have hdead₂ : AckDeadlinesOkCalls (l ++ ext) nm c₂.agreed c₂.proto := hack_fin nm hnm_fin c₂ hc₂_mem
   obtain ⟨net₁, _, _, htr₁⟩ := hok₁ inc hinc
   obtain ⟨net₂, _, _, htr₂⟩ := hok₂ c₂ hc₂_mem
