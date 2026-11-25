@@ -191,11 +191,14 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 3 (close): the closed row and call-layer burst of the LAST-ACK -> CLOSED arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckBurst
 
--- Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (finish_lastAck_close).
+-- Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN, the host step (lastAck_close_step).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckFinish
 
 -- Phase 3 (close): CLOSING -> TIME-WAIT on the ACK of our FIN (closing_ack_timeWait).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingTw
+
+-- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
 
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred

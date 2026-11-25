@@ -1,13 +1,15 @@
 import TcpLayerTopCloseArriveLastAckBurst
 
-/-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`finish_lastAck_close`)
+/-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`lastAck_close_step`)
 
 RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE: "If our FIN is now
 acknowledged, delete the TCB, enter the CLOSED state, and return." The Rust
 (`after_ack`, `State::LastAck`) sets the Normal close report, closes the row
 (`close_row`) and returns `Step::Drop`.
 
-`finish_lastAck_close` proves `ArriveObl` for such an arrival from:
+`lastAck_close_step` proves the host step of such an arrival (`TcpTopRel` of
+the host holding the closed row, the burst at the call's clock and on time)
+from:
 * the state before it (`TcpTopRel`, the row in LAST-ACK and its last log);
 * the RFC facts of the protocol log after `.received x` (our FIN
   acknowledged, LAST-ACK, not ended);
@@ -37,9 +39,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
 
-/-- **LAST-ACK -> CLOSED** (RFC 9293 §3.10.7.4): an arrival on a LAST-ACK
-row whose ACK acknowledges our FIN meets `ArriveObl`. -/
-theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
+/-- **LAST-ACK -> CLOSED, the host step** (RFC 9293 §3.10.7.4): on a
+LAST-ACK row whose arrival's ACK acknowledges our FIN, the host that holds
+the closed row, the call's clock and the pending report keeps `TcpTopRel`
+with the burst's events, all at the call's clock and on time. -/
+theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -70,8 +74,6 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
     (hloc_port : segSpec.header.dstPort = inc.pair.localSocket.port)
     (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
     (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
-    (harr : (tcpTakes mem).arrive s now b =
-      ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }))
     (hcnt_f : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hget_fi : mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c'))
@@ -104,7 +106,11 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
     (hclose : LastAckCloseRel laws config i row c' now1) :
-    ArriveObl mem laws config key s l h now b := by
+    let r := tcpHostForm config.receive_bytes key
+    ∃ es, TcpTopRel mem laws config key
+        { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
@@ -792,13 +798,13 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨.Done, s', harr, trivial, Or.inl ⟨es, hrel', ?_, honTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+  refine ⟨es, hrel', ?_, honTime⟩
   intro y hy t' ht'
   have ht'' : y.time = some t' := ht'
   rw [hes_t y hy] at ht''
   obtain rfl := Option.some.inj ht''
   rw [← hnow1_clk]; exact hxt
 
-#print axioms TcpLayerTopCloseArriveLastAckFinish.finish_lastAck_close
+#print axioms TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step
 
 end TcpLayerTopCloseArriveLastAckFinish
