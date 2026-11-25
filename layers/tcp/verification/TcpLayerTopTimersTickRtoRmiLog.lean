@@ -3,6 +3,8 @@ import TcpLayerTopTimersTickShared
 import TcpLayerTopDataProcRetransObs
 import TcpProtoSpec.SendStream
 import TcpLayerTopFrameReads
+import TcpLayerTopFrameHost
+import TcpLayerTopCloseHelpers
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoRmiLog`): the endpoint log after an RTO backoff
 
@@ -921,6 +923,71 @@ theorem backoff_listenQuiet {t : Nat} {cong : Option CongestionVars} {cr na rep 
     · intro r hr; cases hr
 
 end
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec.HostCalls TcpLayerTopInv
+
+/-- The actual backoff frame preserves recoverability in the current host
+form, including its existing deferred ACK credit. -/
+theorem onTime_backoff_of_step {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {l es : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
+    {before after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc next : Inc Msg} {reduced : Bool}
+    (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (post : TcpTopRel mem laws config key s' (l ++ es) h)
+    (postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ es)) cs')
+    (postRows : RowsInv mem laws config key s' cs' (l ++ es))
+    (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l es s.clock.val i before after init inc next)
+    (clock : s'.clock = s.clock)
+    (live : before.state ≠ .Closed) (state : after.state = before.state)
+    (logged : next.proto = cwOpt reduced s.clock.val inc.proto)
+    (atNow : (tcpHostForm config.receive_bytes key).At s.clock.val es)
+    (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) :
+    (tcpHostForm config.receive_bytes key).At s.clock.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es s.clock.val s.clock.val := by
+  have extension : ∃ ext : List Event, next.proto = inc.proto ++ ext ∧
+      (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
+      (∀ e ∈ ext, e.time = s.clock.val) := by
+    cases reduced with
+    | false => exact ⟨[], by simpa only [cwOpt, List.append_nil] using logged, by simp, by simp⟩
+    | true =>
+      refine ⟨[.cwndReduced s.clock.val], by simpa only [cwOpt] using logged, ?_, ?_⟩
+      · intro e member rx eq
+        obtain rfl := List.mem_singleton.mp member
+        cases eq
+      · intro e member
+        obtain rfl := List.mem_singleton.mp member
+        rfl
+  obtain ⟨ext, protocol, noRx, timed⟩ := extension
+  have postSlot := TcpLayerTopFrameHost.slot_at step
+  have postLive : after.state ≠ .Closed := fun closed => live (state.symm.trans closed)
+  have last := TcpLayerTopFrameHost.getLast_at step
+  have matched := TcpLayerTopFrameHost.match_of_last postRows postSlot postLive last
+  have owned : ActiveRowOwns mem laws s' (l ++ es) (slotRecordId i before) next := by
+    refine ⟨i, after, postSlot, postLive, TcpLayerTopFrameHost.recordId_eq step, ?_⟩
+    rw [← TcpLayerTopFrameHost.recordId_eq step]
+    exact matched
+  refine ⟨atNow, own, ?_⟩
+  apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step relation.clock_inv reads rows
+    post.clock_inv post.host_queue postReads postRows (le_refl _) (by rw [clock])
+    (TcpLayerTopFrameHost.active_before step live) step.cs_nm step.cs'_nm step.cs'_other
+    (fun n named => (TcpLayerTopFrameHost.names_after step n).mp named) step.agreed_eq ?_
+    (Or.inl ⟨⟨ext, protocol, noRx, timed⟩, owned⟩)
+  intro j row current active
+  rcases TcpLayerTopFrameHost.active_after step rows j row current active with
+    ⟨rfl, rfl, rfl⟩ | ⟨other, previous⟩
+  · exact Or.inl ⟨rfl, rfl, ⟨ext, protocol, noRx⟩, TcpLayerTopFrameHost.recordId_eq step⟩
+  · exact Or.inr ⟨other, TcpLayerTopFrameHost.other_id_ne j row other, previous⟩
+
+#print axioms onTime_backoff_of_step
 
 #print axioms lastCall_backoff
 #print axioms congestionNow_backoff
