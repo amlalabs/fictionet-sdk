@@ -1210,6 +1210,11 @@ private theorem call_close_sync
       ack_allowance_sync := fun _ _ => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested, owedReplies_snoc_closeRequested, hr1_eq']
         exact hm.ack_allowance_sync hft_r hr_ne_ss
+      ack_timer_unacked := fun _ _ hack => by
+        have hack1 : r1.timers.ack = r.timers.ack := by rw [hr1_eq']; exact htm_ack
+        have hrecv1 : r1.recv = r.recv := by rw [hr1_eq']
+        rw [hrecv1]
+        exact hm.ack_timer_unacked hft_r hr_ne_ss (by rwa [hack1] at hack)
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0

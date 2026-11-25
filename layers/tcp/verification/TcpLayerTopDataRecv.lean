@@ -798,6 +798,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                     exact Nat.lt_of_lt_of_le window expanded
                 · right; right
                   exact hwindow_credit (Bool.eq_false_iff.mpr oldAck) ack
+              ack_timer_unacked := fun hft hne hack => by
+                have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]
+                rw [unack]
+                exact hmatch0.ack_timer_unacked (hr_state ▸ hft) (hr_state ▸ hne) (by rwa [hr_timers] at hack)
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_send] at hlt; exact hlt

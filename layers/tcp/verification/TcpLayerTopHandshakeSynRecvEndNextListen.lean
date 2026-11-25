@@ -250,6 +250,7 @@ theorem listenRow_match {Bf Rn : Type}
       urgent_sync := fun h => absurd h hnft
       alive_sync := fun h => absurd h hnft
       ack_allowance_sync := fun h => absurd h hnft
+      ack_timer_unacked := fun h => absurd h hnft
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft

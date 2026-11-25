@@ -140,6 +140,7 @@ theorem rmi_reports {Bf Rn : Type}
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
+  ack_timer_unacked := h.ack_timer_unacked
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend

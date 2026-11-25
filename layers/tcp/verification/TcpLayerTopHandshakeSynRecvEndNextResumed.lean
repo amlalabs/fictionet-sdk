@@ -429,6 +429,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, s68⟩
       ack_allowance_sync := fun _ _ => by
         rw [hP]; exact ⟨Nat.zero_le _, fun _ => rfl, fun h => by cases h⟩
+      ack_timer_unacked := fun _ _ h => by
+        exfalso; apply h; show conn.Timers.NONE.ack = seq.FAR; unfold conn.Timers.NONE; rfl
       retrans_sync := fun _ h => absurd h (Nat.lt_irrefl _)
       rto_sync := fun _ => by rw [hE]; exact ⟨s72, s73⟩
       retrans_timer_ge_lastSend := fun _ h => by
