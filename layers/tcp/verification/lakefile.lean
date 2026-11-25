@@ -443,3 +443,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopTimersTickRfc
 -- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
 @[default_target] lean_lib TcpLayerTopTimersRtoRfc
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a2): Agreed independence of the RTT, RTO and retransmission rules.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttFns
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttRules
