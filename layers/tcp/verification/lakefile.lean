@@ -364,3 +364,6 @@ package layerTcp where
 
 -- Phase 2 Data: the Rust arrival checks against the open-row decision.
 @[default_target] lean_lib TcpLayerTopDataGeneralRxBridge
+
+-- Phase 2 Data: RecvOk of the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxRecv
