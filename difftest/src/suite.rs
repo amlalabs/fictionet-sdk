@@ -424,7 +424,11 @@ fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Opti
     cell
 }
 
-fn wanted<'a>(options: &Options, all: &'a [Scenario]) -> Vec<(usize, &'a Scenario)> {
+/// The scenarios of `all` that `options.only` picks, each with its index in
+/// `all`: the index sets the run's ports and seeds, so it is the scenario's
+/// place in the whole list, never in a part of it.
+#[must_use]
+pub fn wanted<'a>(options: &Options, all: &'a [Scenario]) -> Vec<(usize, &'a Scenario)> {
     all.iter()
         .enumerate()
         .filter(|(_, s)| {
@@ -468,12 +472,13 @@ fn rounds(
     last.unwrap_or_else(|| boot_failure(pairing, "no round ran"))
 }
 
-/// Runs `all` on an in-process pairing, each over `options.seeds` link seeds.
+/// Runs `rows` (from [`wanted`]) on an in-process pairing, each over
+/// `options.seeds` link seeds.
 #[must_use]
-pub fn run_sim(pairing: Pairing, options: &Options, all: &[Scenario]) -> Vec<Cell> {
+pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)]) -> Vec<Cell> {
     let (subject_kind, peer_kind) = (pairing.subject(), pairing.peer());
     let mut cells = Vec::new();
-    for (index, scenario) in wanted(options, all) {
+    for &(index, scenario) in rows {
         if scenario.peers == Peers::Linux {
             continue;
         }
@@ -593,7 +598,7 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
                             run_linux(pairing, options, c, &scenarios::all())
                         })
                     } else {
-                        run_sim(pairing, options, &scenarios::all())
+                        run_sim(pairing, options, &wanted(options, &scenarios::all()))
                     }
                 })
             })
