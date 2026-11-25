@@ -13,6 +13,7 @@ import TcpLayerTopDataGeneralGoSyns
 import TcpLayerTopDataArrivePrep
 import TcpLayerTopFrameFields
 import TcpLayerTopDataGeneralGoAckObs
+import TcpLayerTopHandshakeSynRecvSpecs
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -2711,5 +2712,805 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   · rw [hrtt]; exact hNB.rtt_min_floor at_ c hslot
 
 end SliceTimers
+
+section TextArm
+
+open TcpLayerArrive (ok_inj bind_ok_inv)
+
+variable {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- What the steps of `arrive_text` other than `text_taken` keep of the
+delayed-ACK bookkeeping: the timers, the count of segments not yet
+acknowledged, the clock, the delay and the state. -/
+def AckKeep (c c' : conn.Conn B E) : Prop :=
+  c'.timers = c.timers ∧ c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.now = c.now ∧
+    c'.ack_delay_ms = c.ack_delay_ms ∧ c'.state = c.state
+
+omit iR iM eR eM in
+theorem AckKeep.refl (c : conn.Conn B E) : AckKeep c c := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+omit iR iM eR eM in
+theorem AckKeep.trans {c1 c2 c3 : conn.Conn B E} (h1 : AckKeep c1 c2) (h2 : AckKeep c2 c3) :
+    AckKeep c1 c3 := by
+  obtain ⟨a1, a2, a3, a4, a5⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5⟩ := h2
+  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩
+
+private theorem refresh_ack {c c' : conn.Conn B E}
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
+    AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
+  exact ⟨AckKeep.refl _, rfl, rfl⟩
+
+private theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
+    (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
+    AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
+  unfold arrive.Conn.note_urgent at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h
+  · split at h
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨h1, h2, h3⟩ := refresh_ack iR iM eR eM h
+      exact ⟨h1, h2, h3⟩
+    · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+
+private theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
+    (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') :
+    AckKeep c c' ∧ c'.ack_owed = c.ack_owed := by
+  unfold arrive.Conn.write_uncovered at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
+  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
+
+private theorem record_sack_recent_ack {c c' : conn.Conn B E} {s e : U64}
+    (h : arrive.Conn.record_sack_recent iR iM eR eM c s e = ok c') :
+    AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
+  unfold arrive.Conn.record_sack_recent at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+
+private theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
+    {pos : U64}
+    (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
+    AckKeep c c' ∧ c'.ack_owed = true ∧ c'.recv.next = c.recv.next := by
+  unfold arrive.Conn.hold_early at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h
+  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+  · simp only [lift, bind_ok] at h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      cases o with
+      | none => rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
+      | some idx =>
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+        have h1 := record_sack_recent_ack iR iM eR eM hc1
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        have h2 := refresh_ack iR iM eR eM h
+        obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := h1
+        obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := h2
+        exact ⟨⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩, b6.trans a6,
+          b7.trans a7⟩
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+      have h1 := write_uncovered_ack iR iM eR eM hc1
+      have hn1 : c1.recv.next = c.recv.next :=
+        (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c1 _ _ hc1).1
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨_, added⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := h1
+      cases added with
+      | none =>
+        rw [← ok_inj h]
+        exact ⟨⟨a1, a2, a3, a4, a5⟩, a6, hn1⟩
+      | some idx =>
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
+        obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := record_sack_recent_ack iR iM eR eM hc2
+        obtain ⟨⟨d1, d2, d3, d4, d5⟩, d6, d7⟩ := refresh_ack iR iM eR eM h
+        exact ⟨⟨d1.trans (b1.trans a1), d2.trans (b2.trans a2), d3.trans (b3.trans a3),
+          d4.trans (b4.trans a4), d5.trans (b5.trans a5)⟩, d6.trans (b6.trans a6),
+          d7.trans (b7.trans hn1)⟩
+
+private theorem join_early_held_ack {c c' : conn.Conn B E}
+    (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
+    AckKeep c c' ∧ c'.ack_owed = true := by
+  unfold arrive.Conn.join_early_held at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨h1, h2, -⟩ := refresh_ack iR iM eR eM h
+    exact ⟨⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2⟩, h2⟩
+  · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
+
+private theorem sat_add_u8_val' (a b : U8) :
+    (core.num.U8.saturating_add a b).val = min (a.val + b.val) U8.max := by
+  unfold core.num.U8.saturating_add UScalar.saturating_add
+  simp only [UScalar.val, BitVec.toNat_ofNat]
+  have hmax : UScalar.max UScalarTy.U8 = U8.max := by scalar_tac
+  rw [hmax]
+  change min U8.max (a.val + b.val) % 2 ^ UScalarTy.U8.numBits = min (a.val + b.val) U8.max
+  have hlt : min U8.max (a.val + b.val) < 2 ^ UScalarTy.U8.numBits := by scalar_tac
+  rw [Nat.mod_eq_of_lt hlt, Nat.min_comm]
+
+/-- `text_taken` (RFC 9293 section 3.8.6.3, RFC 5681 section 4.2): it counts
+the segment, owes an ACK now when the delay is zero or a segment was already
+unacknowledged, else arms the delayed-ACK timer at `now + ack_delay_ms`
+(capped below FAR) when it is not running. -/
+theorem text_taken_arm {c d : conn.Conn B E}
+    (h : arrive.Conn.text_taken iR iM eR eM c = ok d) :
+    d.now = c.now ∧ d.ack_delay_ms = c.ack_delay_ms ∧ d.state = c.state ∧
+    d.recv.next = c.recv.next ∧
+    (c.ack_owed = true → d.ack_owed = true) ∧
+    (d.timers.ack = c.timers.ack ∨
+      (c.timers.ack = seq.FAR ∧ d.timers.ack ≠ seq.FAR ∧
+        d.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+    0 < d.recv.unacknowledged.val ∧
+    (0 < c.recv.unacknowledged.val → d.ack_owed = true) ∧
+    (d.ack_owed = true ∨ d.timers.ack ≠ seq.FAR) := by
+  obtain ⟨ao, unack, ackT, w, hd, hun, hao, hdue, -, hnew⟩ :=
+    TcpLayerTopHandshakeSynRecvSpecs.text_taken_spec iR iM eR eM c
+  have himm : 0 < c.recv.unacknowledged.val → d.ack_owed = true := by
+    intro hpos
+    unfold arrive.Conn.text_taken at h
+    simp only [lift, bind_ok] at h
+    split at h
+    · rw [← ok_inj h]
+    · rename_i hcond
+      exfalso
+      apply hcond
+      have hv := sat_add_u8_val' c.recv.unacknowledged 1#u8
+      have h1 : (1#u8).val = 1 := rfl
+      have hmax : U8.max = 255 := by scalar_tac
+      have hge : core.num.U8.saturating_add c.recv.unacknowledged 1#u8 >= 2#u8 := by
+        show (2#u8).val ≤ (core.num.U8.saturating_add c.recv.unacknowledged 1#u8).val
+        rw [hv, h1, hmax]
+        have h2 : (2#u8).val = 2 := rfl
+        rw [h2]; omega
+      simp [hge]
+  rw [h] at hd
+  obtain rfl := ok_inj hd
+  refine ⟨rfl, rfl, rfl, rfl, hao, ?_, ?_, himm, ?_⟩
+  · by_cases hq : ackT = c.timers.ack
+    · exact Or.inl hq
+    · exact Or.inr (hnew hq)
+  · show 0 < unack.val
+    rw [hun]
+    have : U8.max = 255 := by scalar_tac
+    omega
+  · rcases hdue with h1 | h1
+    · exact Or.inl h1
+    · exact Or.inr h1
+
+/-- `take_text` and the delayed ACK: it keeps the clock, the delay and the
+state; an ACK owed stays owed; the delayed-ACK timer stays or, when it was
+not running, is armed at `now + ack_delay_ms`; a running timer still has an
+unacknowledged segment; and when RCV.NXT moves, an ACK is owed or the timer
+was armed (`text_taken`, or `join_early_held`, or `hold_early`). `hU` is
+`RowMatchesInc.ack_timer_unacked` of the row it starts from. -/
+theorem take_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    {pos : U64} {w : Bool}
+    (hU : c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val)
+    (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
+    c'.now = c.now ∧ c'.ack_delay_ms = c.ack_delay_ms ∧ c'.state = c.state ∧
+    (c.ack_owed = true → c'.ack_owed = true) ∧
+    (c'.timers.ack = c.timers.ack ∨
+      (c.timers.ack = seq.FAR ∧ c'.timers.ack ≠ seq.FAR ∧
+        c'.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+    (c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) ∧
+    (c'.recv.next ≠ c.recv.next → c'.ack_owed = true ∨ c'.timers.ack ≠ c.timers.ack) := by
+  unfold arrive.Conn.take_text at h
+  split at h
+  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := hold_early_ack iR iM eR eM hc1
+    rw [← (Prod.mk.inj (ok_inj h)).2]
+    refine ⟨a3, a4, a5, fun _ => a6, Or.inl (by rw [a1]), ?_, fun hn => absurd a7 hn⟩
+    intro hne; rw [a2]; rw [a1] at hne; exact hU hne
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    split at h
+    · rw [← (Prod.mk.inj (ok_inj h)).2]
+      exact ⟨rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, hU, fun hn => absurd rfl hn⟩
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      have h1 : AckKeep c c1 ∧ (c.ack_owed = true → c1.ack_owed = true) := by
+        split at hc1
+        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
+          simp only [uncurry_apply_pair] at hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨AckKeep.refl _, id⟩
+        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM hc2
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
+          have h3 : AckKeep c c3 ∧ (c.ack_owed = true → c3.ack_owed = true) := by
+            split at hc3
+            · rw [← ok_inj hc3]
+              exact ⟨⟨a1, a2, a3, a4, a5⟩, fun hh => by rw [← hh]; exact a6⟩
+            · obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6⟩ := join_early_held_ack iR iM eR eM hc3
+              exact ⟨⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩,
+                fun _ => b6⟩
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact h3
+      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
+      rw [← (Prod.mk.inj (ok_inj h)).2]
+      obtain ⟨t1, t2, t3, -, t5, t6, t7, t8, t9⟩ := text_taken_arm iR iM eR eM hc2
+      obtain ⟨⟨k1, k2, k3, k4, k5⟩, k6⟩ := h1
+      have ek : c1.timers.ack = c.timers.ack := by rw [k1]
+      refine ⟨t1.trans k3, t2.trans k4, t3.trans k5, fun hh => t5 (k6 hh), ?_,
+        fun _ => t7, ?_⟩
+      · rcases t6 with e | ⟨e1, e2, e3⟩
+        · exact Or.inl (e.trans ek)
+        · refine Or.inr ⟨by rw [← ek]; exact e1, e2, ?_⟩
+          rw [e3]; show min (c1.now.val + c1.ack_delay_ms.val) _ = _; rw [k3, k4]
+      · intro _
+        by_cases hf : c.timers.ack = seq.FAR
+        · rcases t9 with e | e
+          · exact Or.inl e
+          · exact Or.inr (by rw [hf]; exact e)
+        · exact Or.inl (t8 (by show 0 < c1.recv.unacknowledged.val; rw [k2]; exact hU hf))
+
+/-- `reset` on an ESTABLISHED row closes it (RFC 9293 section 3.10.7.4: the
+connection is aborted; no saved TIME-WAIT and no LISTEN to return to). -/
+private theorem reset_closed {c d : conn.Conn B E} (hst : c.state = .Established)
+    (h : arrive.Conn.reset iR iM eR eM c = ok d) : d.state = .Closed := by
+  unfold arrive.Conn.reset at h
+  rw [hst] at h
+  simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
+  obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
+  have hcl : c_cl.state = .Closed := by
+    unfold arrive.Conn.close_row at hc_cl
+    obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
+    obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
+    obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
+    obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
+    rw [← ok_inj hc_cl]
+  obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+  obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+  obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+  obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+  obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ hc5
+  rw [← ok_inj h, ← ok_inj hc4]
+  exact hcl
+
+/-- `arrive_text` and the delayed ACK on an ESTABLISHED row and a segment
+without FIN that leaves the row ESTABLISHED: the facts of `take_text_arm`
+(`note_urgent` and the text stage's other branches keep the bookkeeping;
+an ACK owed stays owed). -/
+theorem arrive_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (hst : c.state = .Established)
+    (hfinF : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false)
+    (hU : c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val)
+    (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
+    (hst' : c'.state = .Established) :
+    c'.now = c.now ∧ c'.ack_delay_ms = c.ack_delay_ms ∧
+    (c.ack_owed = true → c'.ack_owed = true) ∧
+    (c'.timers.ack = c.timers.ack ∨
+      (c.timers.ack = seq.FAR ∧ c'.timers.ack ≠ seq.FAR ∧
+        c'.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+    (c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) ∧
+    (c'.recv.next ≠ c.recv.next → c'.ack_owed = true ∨ c'.timers.ack ≠ c.timers.ack) := by
+  unfold arrive.Conn.arrive_text at h
+  obtain ⟨⟨s0, tt⟩, hsb, h⟩ := bind_ok_inv h
+  rw [hst] at hsb
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsb)
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  have h1 : AckKeep c c1 ∧ c1.ack_owed = c.ack_owed ∧ c1.recv.next = c.recv.next := by
+    split at hc1
+    · obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := note_urgent_ack iR iM eR eM hc1
+      exact ⟨⟨a1, a2, a3, a4, a5.trans hst.symm⟩, a6, a7⟩
+    · rw [← ok_inj hc1]; exact ⟨⟨rfl, rfl, rfl, rfl, hst.symm⟩, rfl, rfl⟩
+  obtain ⟨⟨k1, k2, k3, k4, k5⟩, k6, k7⟩ := h1
+  have k1' : c1.timers.ack = c.timers.ack := by rw [k1]
+  have hU1 : c1.timers.ack ≠ seq.FAR → 0 < c1.recv.unacknowledged.val := by
+    rw [k1', k2]; exact hU
+  obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  have h2 : c2.now = c1.now ∧ c2.ack_delay_ms = c1.ack_delay_ms ∧
+      (c1.ack_owed = true → c2.ack_owed = true) ∧
+      (c2.timers.ack = c1.timers.ack ∨
+        (c1.timers.ack = seq.FAR ∧ c2.timers.ack ≠ seq.FAR ∧
+          c2.timers.ack.val = min (c1.now.val + c1.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+      (c2.timers.ack ≠ seq.FAR → 0 < c2.recv.unacknowledged.val) ∧
+      (c2.recv.next ≠ c1.recv.next → c2.ack_owed = true ∨ c2.timers.ack ≠ c1.timers.ack) ∧
+      c2.state = c1.state := by
+    split at hc2
+    · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
+      split at hc2
+      · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
+        simp only [uncurry_apply_pair] at hc2
+        obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := take_text_arm iR iM eR eM hU1 hc3
+        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact ⟨t1, t2, t4, t5, t6, t7, t3⟩
+      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
+        exact ⟨rfl, rfl, id, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
+    · split at hc2
+      · obtain ⟨⟨b2, _⟩, hb, hc2⟩ := bind_ok_inv hc2
+        simp only [uncurry_apply_pair] at hc2
+        have hmono : c1.ack_owed = true → b2 = true := by
+          intro ha
+          split at hb
+          · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hb); exact ha
+          · obtain ⟨_, -, hb⟩ := bind_ok_inv hb
+            obtain ⟨b5, hb5, hb⟩ := bind_ok_inv hb
+            obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hb)
+            split at hb5
+            · exact (ok_inj hb5).symm
+            · rw [← ok_inj hb5]; exact ha
+        rw [← (Prod.mk.inj (ok_inj hc2)).1]
+        exact ⟨rfl, rfl, hmono, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
+      · rw [← (Prod.mk.inj (ok_inj hc2)).1]
+        exact ⟨rfl, rfl, id, Or.inl rfl, hU1, fun hn => absurd rfl hn, rfl⟩
+  have h2st : c2.state = c1.state := h2.2.2.2.2.2.2
+  obtain ⟨bf, hbf, h⟩ := bind_ok_inv h
+  rw [TcpLayerArrive.has_fin, hfinF] at hbf
+  obtain rfl := ok_inj hbf
+  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hc3
+  obtain rfl := ok_inj hc3
+  split at h
+  · exfalso
+    have hcl := reset_closed iR iM eR eM (by rw [h2st, k5, hst]) h
+    rw [hcl] at hst'; cases hst'
+  · rw [← ok_inj h]
+    obtain ⟨t1, t2, t3, t4, t5, t6, -⟩ := h2
+    refine ⟨t1.trans k3, t2.trans k4, fun hh => t3 (by rw [k6]; exact hh), ?_, t5, ?_⟩
+    · rcases t4 with e | ⟨e1, e2, e3⟩
+      · exact Or.inl (e.trans k1')
+      · exact Or.inr ⟨by rw [← k1']; exact e1, e2, by rw [e3, k3, k4]⟩
+    · intro hn
+      rcases t6 (by rw [k7]; exact hn) with e | e
+      · exact Or.inl e
+      · exact Or.inr (by rw [← k1']; exact e)
+
+end TextArm
+
+section SliceArm
+
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec
+open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerSackInv (boardOf RunsInv)
+open TcpLayerTopDataRunsMem (inBoard)
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- The delayed ACK on the slice's run (RFC 9293 section 3.8.6.3, RFC 5681
+section 4.2): for the row `c'` it leaves from `c`, an ACK `c` owed is owed
+and flagged in `owes`; the delayed-ACK timer is `c`'s or, when `c`'s was not
+running, newly armed at `now + ack_delay_ms`; a running timer still has an
+unacknowledged segment; and when RCV.NXT moved, an ACK is owed and flagged,
+or the timer was newly armed. `hack_timer` is the one fact of the ACK check
+this takes: `arrive_ack_with` leaves the delayed-ACK timer as it was. -/
+theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hack_timer : c2.timers.ack = c.timers.ack) :
+    c'.state = .Established ∧
+    (c'.ack_owed = true → c'.owes = true) ∧
+    (c.ack_owed = true → c'.ack_owed = true) ∧
+    (c'.timers.ack = c.timers.ack ∨
+      (c.timers.ack = seq.FAR ∧ c'.timers.ack ≠ seq.FAR ∧
+        c'.timers.ack.val = min (c.now.val + c.ack_delay_ms.val) (seq.FAR.val - 1))) ∧
+    (c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) ∧
+    (c'.recv.next ≠ c.recv.next → c'.ack_owed = true ∨ c'.timers.ack ≠ c.timers.ack) := by
+  have hB2 : c.recv.next.val < 2 ^ 62 := by
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    exact this
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
+  have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
+  have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+  have hfin' : (Flags.ofNat sg.flags.val).fin = false := by rw [← hfl]; exact hfin
+  have hmiss : rxMissing c arv.segment = false := by
+    cases h0 : rxMissing c arv.segment
+    · rfl
+    · simp [rxVerd, h0] at hverd
+  have hrej : rxPawsRej c arv.segment = false := by
+    cases h0 : rxPawsRej c arv.segment
+    · rfl
+    · simp [rxVerd, hmiss, h0] at hverd
+  have hin : rxInWin c arv.segment = true := by
+    cases h0 : rxInWin c arv.segment
+    · simp [rxVerd, hmiss, hrej, h0] at hverd
+    · rfl
+  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
+  have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
+      conn.Conn.receive_window iR iM eR eM c = ok W →
+      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = true := by
+    intro L W isAcc hL hW hacc
+    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    rw [hW] at hW'
+    obtain rfl := TcpLayerArrive.ok_inj hW'
+    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
+    exact hin
+  have hpass : ChecksPass iR iM eR eM c sg :=
+    ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
+    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+      hack' hgo
+  have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
+  have hkeep := go_stage_rx lwB lwE env hest hgo hc3
+    (hc4a hA) (fun hs => hc4b (fun _ => hs)) hc5a hc5b
+  obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -⟩ := hkeep
+  obtain ⟨-, -, hncl⟩ := htail hA
+  -- The ACK check.
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, hin2⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -, -, -, -, -, -, -, -, -, -, h2delay, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    hfa⟩ := hin2 hrange
+  have h2ack : c2.ack_owed = c.ack_owed :=
+    bool_cases (fun h => (hfa.1 h).2.2.2.1) (fun h =>
+      ((hfa.2 h).2.2.2 (by rw [hest]; intro hh; cases hh)
+        (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)).2.2.2.1)
+  -- `heard`, `note_timestamp` and the ECN steps keep the delayed-ACK bookkeeping.
+  obtain ⟨c3', hc3', hc3eq, -, h3ack, -, -⟩ :=
+    TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
+  rw [hc3] at hc3'
+  obtain rfl := TcpLayerArrive.ok_inj hc3'
+  have h3 : c3.ack_owed = c2.ack_owed ∧ c3.ack_delay_ms = c2.ack_delay_ms := by
+    rw [hc3eq]; exact ⟨rfl, rfl⟩
+  have h43 : c4.ack_owed = c3.ack_owed ∧ c4.ack_delay_ms = c3.ack_delay_ms ∧
+      c4.timers = c3.timers := by
+    cases hs : c3.agreed.stamps
+    · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨c4', hc4', hform⟩ :=
+        TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
+          (eM := eM) c3 sg (by
+            have : c3.recv = c.recv := by rw [hc3eq]; exact h2recv
+            rw [this]; exact env.next_lim)
+      rw [hc4a hA hs] at hc4'
+      obtain rfl := TcpLayerArrive.ok_inj hc4'
+      revert hform
+      cases sg.stamps with
+      | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl⟩
+      | some q0 =>
+        rcases q0 with ⟨v, e⟩
+        rintro ⟨pos, -, hform⟩
+        rw [hform]
+        split <;> exact ⟨rfl, rfl, rfl⟩
+  have h54 : c5.ack_owed = c4.ack_owed ∧ c5.ack_delay_ms = c4.ack_delay_ms ∧
+      c5.timers = c4.timers := by
+    by_cases hce : ce = true ∧ c4.agreed.ecn = .On
+    · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
+      rw [hc5a hce.1 hce.2] at hm5
+      obtain rfl := TcpLayerArrive.ok_inj hm5
+      exact ⟨rfl, rfl, rfl⟩
+    · have hoff : ce = true → c4.agreed.ecn = .Off := by
+        intro hc
+        cases he : c4.agreed.ecn
+        · rfl
+        · exact absurd ⟨hc, he⟩ hce
+      rw [hc5b hoff]
+      exact ⟨rfl, rfl, rfl⟩
+  have e5ack : c5.ack_owed = c.ack_owed := by rw [h54.1, h43.1, h3.1, h2ack]
+  have e5delay : c5.ack_delay_ms = c.ack_delay_ms := by rw [h54.2.1, h43.2.1, h3.2, h2delay]
+  have e5timer : c5.timers.ack = c.timers.ack := by rw [h54.2.2, h43.2.2, h3ack, hack_timer]
+  have e5unack : c5.recv.unacknowledged = c.recv.unacknowledged := by rw [h5recv]
+  -- The text stage.
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
+  have hU5 : c5.timers.ack ≠ seq.FAR → 0 < c5.recv.unacknowledged.val := by
+    rw [e5timer, e5unack]; exact hm.ack_timer_unacked hft hnss
+  have hmin : min c.recv.edge.val
+      (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)) =
+      c.recv.edge.val := by omega
+  rw [hmin] at hruns
+  have hnot : ¬ inBoard (boardOf (lwE.view c.recv.early.rows) c.recv.early.len) c.recv.next.val :=
+    TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
+  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+    and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
+  have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) hfin'
+  obtain ⟨c6', hc6', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
+    (Or.inl h5st) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
+    (by rw [h5recv]; exact hwf) (by rw [h5recv]; exact hruns) (by rw [h5recv]; exact hroom)
+    (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hnot) hbytes
+  rw [hc6] at hc6'
+  obtain rfl := TcpLayerArrive.ok_inj hc6'
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq, -⟩ := hpost
+  have h6st : c6.state = .Established := by rw [heq]; exact h5st
+  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := arrive_text_arm iR iM eR eM h5st hfin' hU5 hc6 h6st
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  have howes : c6.ack_owed = true → (c6.owes || tailOwes c6 u) = true := by
+    intro ha; simp [tailOwes, ha]
+  refine ⟨h6st, howes, fun hh => a3 (by rw [e5ack]; exact hh), ?_, a5, ?_⟩
+  · rcases a4 with e | ⟨e1, e2, e3⟩
+    · exact Or.inl (e.trans e5timer)
+    · exact Or.inr ⟨by rw [← e5timer]; exact e1, e2, by rw [e3, h5now, e5delay]⟩
+  · intro hn
+    rcases a6 (by rw [h5recv]; exact hn) with e | e
+    · exact Or.inl e
+    · exact Or.inr (by rw [← e5timer]; exact e)
+
+end SliceArm
+
+section SliceArmHost
+
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerTopDataGeneralProcEvs
+open TcpLayerSackInv (boardOf)
+open TcpLayerTopDataRunsMem (boardSeqs)
+
+/-- The ACK clauses of `ProcRowOk` for the processed row of the slice: the
+delayed-ACK deadline of every received segment that needs an ACK
+(`ack_deadline_armed`, RFC 9293 section 3.8.6.3: within 500 ms, or owed now)
+and the delayed-ACK timer's unacknowledged segment (`ack_timer_unacked`),
+for the row `c'` the run leaves and the record's new last log with the
+arrival. The arrival's own entry: when it moves RCV.NXT (`needsAck`),
+`arrive_text` owes the ACK or arms the timer at `now + ack_delay_ms`
+(`go_slice_arm`), and `ack_delay_ms ≤ 200` (`RowsInv.slot_wf`). The older
+entries keep the deadline `DueInv` gave them. `hack_timer` is the ACK
+check's fact `go_slice_arm` takes. -/
+theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l) (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (m : RecvMore)
+    (hack_timer : c2.timers.ack = c.timers.ack) :
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+        (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp
+    let inc' := procInc inc [Entry.received x m]
+    let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]
+    (∀ idx rx, inc'.proto[idx]? = some (.received rx) →
+      TcpProtoSpec.needsAck inc'.agreed (inc'.proto.take idx) rx = true →
+      (∀ k tx, idx < k → inc'.proto[k]? = some (.sent tx) →
+        TcpProtoSpec.acksRx inc'.agreed (inc'.proto.take idx) rx tx = false) →
+      c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.state ≠ .SynSent ∧
+      ((c'.ack_owed = true ∧ c'.owes = true) ∨
+       (c'.ack_owed = true ∧ (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+         (AckDeferredBelow l' (slotRecordId at_ c') rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ s'.clock.val)) ∨
+       (c'.timers.ack ≠ seq.FAR ∧ c'.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))) ∧
+    (HasFourTuple c'.state → c'.state ≠ .SynSent → c'.timers.ack ≠ seq.FAR →
+      0 < c'.recv.unacknowledged.val) := by
+  intro x inc' l'
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hwf := hRows.slot_wf at_ c hslot
+  have hdelay : c.ack_delay_ms.val ≤ 200 := hwf.2.2.2.2.2.2.2.2.1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+    -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨a0, a1, a2, a3, a4, a5⟩ :=
+    go_slice_arm (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
+      (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+      hack_timer
+  -- RCV.NXT after the text stage, against the log with the arrival.
+  obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
+    hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
+  have hk5 := hk
+  obtain ⟨-, -, -, h5st, -⟩ := hk5
+  obtain ⟨-, hrcv6, -, -, hpost⟩ := hx
+  have h6st : c6.state = .Established := by
+    dsimp only [ArriveTextOpenPost] at hpost; rw [hpost.1]; exact h5st
+  obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  have hrecv' : c'.recv = c6.recv := by rw [hc']
+  have hx6 : openRx c c.now.val bts arv .process (ce && ecnOn c)
+      (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp = x := by
+    show _ = openRx c c.now.val bts arv .process (ce && ecnOn c)
+      (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp
+    rw [hrecv']
+  rw [hx6] at hrcv6
+  obtain ⟨rs', hrs', hrs'n, -⟩ := hrcv6
+  have hproto : inc'.proto = inc.proto ++ [.received x] := by
+    show (procInc inc [Entry.received x m]).proto = _
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
+  have hagr : inc'.agreed = inc.agreed := rfl
+  have hact : ActiveRowInc mem laws s cs l at_ c inc :=
+    ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
+  have hst' : c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.state ≠ .SynSent := by
+    rw [a0]; exact ⟨(by intro hh; cases hh), (by intro hh; cases hh), (by intro hh; cases hh)⟩
+  refine ⟨?_, fun _ _ => a4⟩
+  intro idx rx hidx hneed hnoack
+  rw [hproto] at hidx hneed hnoack
+  rw [hagr] at hneed hnoack
+  refine ⟨hst'.1, hst'.2.1, hst'.2.2, ?_⟩
+  by_cases hlt : idx < inc.proto.length
+  · -- An older entry keeps its deadline.
+    rw [List.getElem?_append_left hlt] at hidx
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hneed hnoack
+    have hnoack' : ∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+        acksRx inc.agreed (inc.proto.take idx) rx tx = false := by
+      intro k tx hk hkt
+      have hk' : k < inc.proto.length := by
+        by_contra hge
+        rw [List.getElem?_eq_none (by omega)] at hkt
+        cases hkt
+      apply hnoack k tx hk
+      rw [List.getElem?_append_left hk']; exact hkt
+    obtain ⟨-, -, -, hd⟩ := hDue.ack_deadline_armed at_ c inc idx rx hact hidx hneed hnoack'
+    rcases hd with ⟨ha, -⟩ | ⟨ha, -⟩ | ⟨ht, hlt'⟩
+    · exact Or.inl ⟨a2 ha, a1 (a2 ha)⟩
+    · exact Or.inl ⟨a2 ha, a1 (a2 ha)⟩
+    · rcases a3 with e | ⟨e1, -⟩
+      · exact Or.inr (Or.inr ⟨by rw [e]; exact ht, by rw [e]; exact hlt'⟩)
+      · exact absurd e1 ht
+  · -- The arrival itself.
+    have hidx' : idx = inc.proto.length := by
+      by_contra hne
+      rw [List.getElem?_eq_none (by simp; omega)] at hidx
+      cases hidx
+    subst hidx'
+    rw [List.getElem?_append_right (Nat.le_refl _)] at hidx
+    simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq]
+      at hidx
+    subst hidx
+    rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hneed
+    -- `needsAck`: RCV.NXT moved.
+    have hmoved : c'.recv.next ≠ c.recv.next := by
+      intro heq
+      have hrs := env.rcv
+      have hrsn := env.rcv_next
+      have hstep : receiveState inc.agreed (inc.proto ++ [.received x]) =
+          receiveStep inc.agreed (receiveState inc.agreed inc.proto) (inc.proto, .received x) := by
+        unfold receiveState
+        rw [TcpLayerTopCloseArriveOpenFinRfc.withPrefix_snoc_of, List.foldl_append]
+        rfl
+      unfold needsAck at hneed
+      rw [hrs] at hneed hstep
+      rw [hstep] at hrs'
+      simp only [receiveStep] at hrs'
+      cases hq : receiveArrival inc.agreed inc.proto (some rs) x with
+      | none => rw [hq] at hneed; simp at hneed
+      | some q =>
+        rw [hq] at hneed hrs'
+        simp only [Option.map_some, Option.some.injEq] at hrs'
+        subst hrs'
+        simp only [Option.map_some, Option.getD_some, Bool.and_eq_true] at hneed
+        have h1 := hneed.2
+        rw [hrsn] at h1
+        have h2 : q.next = UInt32.ofNat c'.recv.next.val := by
+          rw [hrecv']; exact hrs'n
+        rw [h2, heq] at h1
+        simp [rxRcvNxt, TcpProtoSpec.SendStream.lt32_self] at h1
+    rcases a5 hmoved with e | e
+    · exact Or.inl ⟨e, a1 e⟩
+    · rcases a3 with e' | ⟨-, e2, e3⟩
+      · exact absurd e' e
+      · refine Or.inr (Or.inr ⟨e2, ?_⟩)
+        rw [e3]
+        show _ < c.now.val + ackDelayMs
+        unfold ackDelayMs
+        omega
+
+end SliceArmHost
 
 end TcpLayerTopDataGeneralGo
