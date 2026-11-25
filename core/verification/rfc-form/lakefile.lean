@@ -33,6 +33,7 @@ package rfcForm where
 @[default_target] lean_lib RfcFormIpHost
 @[default_target] lean_lib RfcFormIpReading
 @[default_target] lean_lib IpHostAuditR3Witnesses
+@[default_target] lean_lib IpHostClassWitnesses
 @[default_target] lean_lib IpHostPmtuWitnesses
 @[default_target] lean_lib IpHostHeldTooBigWitnesses
 @[default_target] lean_lib RfcFormTcp
