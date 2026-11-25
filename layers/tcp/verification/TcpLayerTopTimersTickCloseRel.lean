@@ -210,8 +210,9 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
   refine (fun framed => ⟨framed.1,
     TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), framed.2⟩)
-    (rel_of_slot_update_log hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
+    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
+    by simpa only [and_true] using framed.2⟩)
+    (rel_of_slot_update_log (recordsFit := fun _ => True) hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
     hreset hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_)
   intro hold
@@ -230,7 +231,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
     (proj_closeEntries now.val adv fresh expired cause r) hcause hnet htr' hno' hret' hact'
   refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], fun c hc => ?_, hcar', hls', hws',
-    by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ => hok', fun h0 => absurd hst h0⟩
+    by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ => hok', (fun h0 => absurd hst h0), trivial⟩
   simp only [csAppend, ↓reduceIte, List.mem_append, List.mem_singleton] at hc
   rcases hc with hc | rfl
   · left; rw [hcs, List.dropLast_concat]; exact hc

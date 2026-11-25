@@ -216,7 +216,9 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     refine ⟨[e0], TcpLayerTopTimersTickShared.at_of_time_list _ (by rw [← hnow]; exact he0_time),
       (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩), ?_⟩
     have hntwI : rowI.state ≠ .TimeWait := by rw [f1]; exact htw
-    refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) hRel hslot hup
+    refine (fun framed => ⟨framed.1, by simpa only [and_true] using framed.2⟩)
+      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := fun _ => True)
+      hRel hslot hup
       raiseFlags_ro raiseFlags_ao g2 g3 g4 g5 (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
       rfl
@@ -225,7 +227,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       (by intro e he; rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl⟩)
       he0_time
       (by intro st e he; rw [List.mem_singleton] at he; subst he; rfl)
-      ?_ ?_ hR hRows oldNotBefore oldDue ?_
+      ?_ ?_ hR hRows oldNotBefore oldDue ?_)
     · -- the queued reports are unchanged
       intro prs hprs hnd hmem
       refine ⟨prs, ?_, hnd, ?_⟩
@@ -314,7 +316,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
         (tick_ack_cases hack_s) hpers hwt
       refine ⟨csSnoc cs nm pre inc (.entry (.timerExpired now.val)), inc', hR',
-        fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_, trivial⟩
       · intro c hc
         unfold csSnoc at hc; rw [ite_eq_left rfl] at hc
         rw [hcs, List.dropLast_concat]

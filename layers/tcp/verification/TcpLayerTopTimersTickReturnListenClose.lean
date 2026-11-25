@@ -151,8 +151,9 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hp2 at_ row hslot)
   refine (fun framed => ⟨framed.1,
     TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), framed.2⟩)
-    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log hRel hslot hup raiseFlags_ro
+    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
+    by simpa only [and_true] using framed.2⟩)
+    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (recordsFit := fun _ => True) hRel hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl (by rw [hst]; exact fun h0 => by cases h0) (Or.inr rfl)
     (fun h0 => absurd rfl h0) hhost hxopen (by rw [hnow]; exact hxtime) hsilent
     (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows hnb hdueBefore ?_)
@@ -191,7 +192,7 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         hc rfl rfl (le_refl _) hrs2.1 rfl rfl rfl rfl rfl))
   refine ⟨csAppend cs nm pre inc ((retAll t fresh).map Ev.entry),
     endInc inc (retEntries t fresh) t, ?_, fun n hn => by simp only [csAppend]; exact ite_eq_right hn, ?_, hfE.1, hfE.2.1,
-    hfE.2.2, ?_, fun _ => hclE, fun h0 => absurd rfl h0⟩
+    hfE.2.2, ?_, fun _ => hclE, (fun h0 => absurd rfl h0), trivial⟩
   · rw [toHostLog_append, hhost]; exact hR'
   · intro c hc
     have hc' : c ∈ pre ++ [extendMany inc ((retAll t fresh).map Ev.entry)] := by
