@@ -136,6 +136,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         pre_sync_clean := by xfer hRows.pre_sync_clean
         send_max_le_buf := by xfer hRows.send_max_le_buf
         reopen_no_syn_data := hRows.reopen_no_syn_data
+        listen_start_clean := hRows.listen_start_clean
         all_syns_ws := hRows.all_syns_ws
         slot_wf := by xfer hRows.slot_wf
         closed_inc_ended := by xfer hRows.closed_inc_ended
@@ -145,6 +146,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
   · exact
       { rto_floor := by xfer hNB.rto_floor
         persist_floor := by xfer hNB.persist_floor
+        persist_at_una := by xfer hNB.persist_at_una
         time_wait_exact := by xfer hNB.time_wait_exact
         time_wait_only := by xfer hNB.time_wait_only
         user_timeout_valid := by xfer hNB.user_timeout_valid
@@ -159,6 +161,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         unacked_rto_armed := by xfer hDue.unacked_rto_armed
         zwp_armed := by xfer hDue.zwp_armed
         fin_queued_progress := by xfer hDue.fin_queued_progress
+        fin_queued_ready := by xfer hDue.fin_queued_ready
         unsent_progress := by xfer hDue.unsent_progress
         pending_reset_tracked := by xfer hDue.pending_reset_tracked
         pending_report_pullable := by xfer hDue.pending_report_pullable }

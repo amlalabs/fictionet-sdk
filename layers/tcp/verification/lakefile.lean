@@ -185,6 +185,24 @@ lean_lib TcpLayerTopCloseArriveTwClassify
 -- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
 lean_lib TcpLayerTopCloseArriveTimeWait
 
+-- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
+
+-- Phase 3 (close): the closed row and call-layer burst of the LAST-ACK -> CLOSED arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckBurst
+
+-- Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN, the host step (lastAck_close_step).
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckFinish
+
+-- Phase 3 (close): CLOSING -> TIME-WAIT on the ACK of our FIN (closing_ack_timeWait).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingTw
+
+-- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
+
+-- Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it.
+@[default_target] lean_lib TcpLayerTopCloseArriveFinAckRfc
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
@@ -518,3 +536,15 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
+
+-- Phase 2 Data: the log-only clauses of a processed row (go_log).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoLog
+
+-- Phase 2 Data: TcpLayerTopDataGeneralEnvTraceSyn.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnvTraceSyn
+
+-- Phase 2 Data: TcpLayerTopDataGeneralRowWith.
+@[default_target] lean_lib TcpLayerTopDataGeneralRowWith
+
+-- Phase 2 Data: TcpLayerTopDataGeneralUrgentReport.
+@[default_target] lean_lib TcpLayerTopDataGeneralUrgentReport
