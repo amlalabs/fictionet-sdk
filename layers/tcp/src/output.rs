@@ -980,6 +980,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ecn.cwr_owed = false;
             self.refresh_cold_mask();
         }
+        if matches!(self.congestion.recovery, congestion::Recovery::Timeout)
+            & (plan.seq < prev_max)
+            & (end > plan.seq)
+            & ((self.send.window > 0) | ((plan.flags & SYN) != 0))
+        {
+            let tracked_end = self.send_cold.timer_resent_end;
+            // A gap below SND.UNA is already acknowledged. A gap above it
+            // cannot serve as evidence that the first outstanding octet went.
+            if plan.seq <= max64(self.send.una, tracked_end) {
+                self.send_cold.timer_resent_end = max64(tracked_end, min64(end, prev_max));
+            }
+        }
         if matches!(self.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
             self.send_cold.ep_seg_sent = self.send_cold.ep_seg_sent.saturating_add(1);
             if end > self.send_cold.ep_round_end {
@@ -1341,10 +1353,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
             }
             let flight = congestion::flight(self.send.una, self.send.max);
+            let una_resent = self.send.una < self.send_cold.timer_resent_end;
             let algo = self.cc.algorithm;
             match algo {
                 Algorithm::Reno => {
-                    self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
+                    self.congestion =
+                        congestion::timeout(self.congestion, flight, self.send.max, una_resent);
                 }
                 #[cfg(feature = "cubic")]
                 Algorithm::Cubic => {
@@ -1353,6 +1367,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                         self.cc.cubic,
                         flight,
                         self.send.max,
+                        una_resent,
                     );
                     self.congestion = c;
                     self.cc.cubic = cb;

@@ -1,3 +1,4 @@
+import TcpLayerTopFrameReads
 import TcpLayerTopTimersTickRtoCond
 import TcpLayerTopTimersTickReadsEntries
 
@@ -14,9 +15,8 @@ is correct for its pair and owes nothing:
 * `rto_backoff_ok`: `Inc.Ok` and `NoPendingEndpointObligations` of the grown log, from
   `TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc`.
 
-`ResentByTimerSync` is a fact the invariant does not hold: that the row's
-`congestion.recovery = Timeout` exactly when the RFC's `resentByTimer` holds. It does
-not hold of the Rust in general (see its doc comment); it is carried as a premise.
+The resend premise relates the outstanding position in the connection log
+to the end of the row's recorded timer retransmissions.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -34,16 +34,34 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
 
-/-- The row holds `congestion.recovery = Timeout` exactly when the RFC's `resentByTimer`
-holds of the endpoint log (RFC 5681 §3.1: ssthresh is held on a second timeout of the
-same segment). Not in `RowMatchesInc`. It does not hold of the Rust in general:
-`congestion::new_ack` (`layers/tcp/src/congestion.rs`) sets `recovery = None` on any
-ACK of new data, while after a partial ACK that follows a timeout the oldest outstanding
-octet was first sent before that timeout, so `resentByTimer` stays true. -/
+/-- The log and row agree whether the earliest outstanding position has
+already been resent by a retransmission timer. -/
 def ResentByTimerSync {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   established inc.agreed inc.proto = true →
     resentByTimer inc.agreed (entries inc.log) =
-      (match r.congestion.recovery with | .Timeout => true | _ => false)
+      decide (r.send.una < r.send_cold.timer_resent_end)
+
+/-- A backoff retains the earlier resend evidence when it keeps SND.UNA and
+the emitted frontier. The expiry itself records no transmission. -/
+theorem resentByTimerSync_backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (synced : ResentByTimerSync row inc)
+    (una : row'.send.una = row.send.una)
+    (frontier : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    ResentByTimerSync row' (TcpLayerTopFrame.Inc.appendOwn inc
+      ((TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
+  intro establishedAfter
+  have establishedBefore : established inc.agreed inc.proto = true := by
+    change established inc.agreed
+      (proj (entries (TcpLayerTopFrame.Inc.appendOwn inc _).log)) = true at establishedAfter
+    change established inc.agreed (proj (entries inc.log)) = true
+    simpa only [TcpLayerTopFrame.appendOwn_entries,
+      TcpLayerTopTimersTickRtoRmiLog.entries_map_entry, TcpLayerTopTimersTickRtoRmiQuiet.proj_backoff,
+      TcpLayerTopTimersTickRtoRmiQuiet.established_cw] using establishedAfter
+  change resentByTimer inc.agreed (entries (TcpLayerTopFrame.Inc.appendOwn inc _).log) = _
+  rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry,
+    TcpLayerTopTimersTickRtoRmiLog.resentByTimer_backoff, una, frontier]
+  exact synced establishedBefore
 
 section
 variable {Bf Rn : Type}
@@ -72,10 +90,9 @@ theorem rto_cong_cond {net : Network} {now : U64} (c' : congestion.Congestion)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
     (hest : established inc.agreed inc.proto = true)
     (hcw : c'.cwnd = r.congestion.mss) (hmss : c'.mss = r.congestion.mss)
-    (hss : c'.ssthresh.val = (match r.congestion.recovery with
-      | .Timeout => r.congestion.ssthresh.val
-      | _ => lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
-          r.congestion.mss.val))
+    (hss : c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+      else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
+        r.congestion.mss.val))
     (hresent : ResentByTimerSync r inc) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log ++ [.timerExpired now.val])
       now.val (.congestion ⟨c'.cwnd.val, c'.ssthresh.val, c'.mss.val⟩) := by
@@ -99,8 +116,8 @@ theorem rto_cong_cond {net : Network} {now : U64} (c' : congestion.Congestion)
         else c'.ssthresh.val ≤ lossThresholdFor (cubicOn (entries inc.log))
           (flightSize inc.agreed inc.proto) c'.mss.val)
       rw [hresent hest, flightSize_of_row hrm hft hiss hlt hdiff, hmss]
-      cases hrec : r.congestion.recovery <;> simp only [hrec] at hss ⊢ <;>
-        simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+      by_cases resent : r.send.una < r.send_cold.timer_resent_end <;>
+        simp [resent] at hss ⊢ <;> omega
   · show c'.mss.val ≤ sendMssNow net.version inc.agreed (proj (entries inc.log ++ [.timerExpired now.val]))
     rw [hproj]
     have hps : (peerSyn inc.proto).isSome = true := by
@@ -155,10 +172,9 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hresent : ResentByTimerSync r inc)
     (hnr2 : ¬ RtoR2Hit r now)
     (hcw : c'.cwnd = r.congestion.mss) (hmss : c'.mss = r.congestion.mss)
-    (hss : c'.ssthresh.val = (match r.congestion.recovery with
-      | .Timeout => r.congestion.ssthresh.val
-      | _ => lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
-          r.congestion.mss.val))
+    (hss : c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+      else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
+        r.congestion.mss.val))
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig ∧
@@ -211,5 +227,6 @@ end
 #print axioms rto_cong_cond
 #print axioms rto_cwnd_valid
 #print axioms rto_backoff_ok
+#print axioms resentByTimerSync_backoff
 
 end TcpLayerTopTimersTickRtoOk

@@ -3078,21 +3078,34 @@ def firstTransmissionIdx (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
       if streamSend a q x.seg && occupies x.seg y then acc.or (some pe.1.length) else acc
     | _ => if outstanding (sndState a (proj (pe.1 ++ [pe.2]))) y then acc else none) none
 
-/-- The position that the timer of an expiry concerns was already resent by
-way of the timer: an earlier `.timerExpired` occurred at a log position
-strictly after `y`'s first transmission in its current outstanding run
-(RFC 5681 §3.1; comparing log indices rather than timestamps avoids conflating
-same-millisecond expiries preceding transmission). -/
+/-- Whether an earlier timer prompted a retransmission of this position in
+its current outstanding run. The fold also tracks whether a retransmission
+timeout is active at this point in the log. -/
+def timerResentPosition (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
+    Bool × Bool :=
+  (prefixes tr).foldl (fun state (pre, e) =>
+    let active := state.1
+    let resent := state.2
+    let p := proj pre
+    let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+    match e with
+    | .timerExpired _ =>
+      ((earliestOutstanding a p).isSome && (!(sndState a p).synAcked || !zeroWindow), resent)
+    | .sent x _ =>
+      (active, resent ||
+        (active && retransmits a p x.seg y && (!zeroWindow || x.seg.header.flags.syn)))
+    | .received x _ =>
+      (active && !acksNew a p x,
+        resent && outstanding (sndState a (p ++ [.received x])) y)
+    | .lossDetected _ _ => (false, resent)
+    | _ => (active, resent)) (false, false)
+
+/-- RFC 5681 §3.1 holds the threshold for a position after a timer
+retransmission of that position has appeared in the send log. -/
 def resentByTimer (a : Agreed) (tr : List (Entry Message)) : Bool :=
   match earliestOutstanding a (proj tr) with
   | none => false
-  | some y =>
-    match firstTransmissionIdx a tr y with
-    | none => false
-    | some idx =>
-      (prefixes tr).any fun pe => match pe.2 with
-        | .timerExpired _ => decide (idx < pe.1.length)
-        | _ => false
+  | some y => (timerResentPosition a tr y).2
 
 /- RFC 5681 §3, verbatim:
 

@@ -336,6 +336,36 @@ theorem lastSend_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (y 
   intro e he q acc
   rcases mem_backoff he with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
 
+/-- An expiry can activate retransmission. Its timer and report events do not
+record a resend at any outstanding position. -/
+theorem timerResentPosition_backoff (a : Agreed) (tr : List (Entry M)) (y : UInt32)
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    (timerResentPosition a (tr ++ rtoBackoffEntries t cong cr na rep) y).2 =
+      (timerResentPosition a tr y).2 := by
+  unfold timerResentPosition
+  refine foldl_prefixes_append_inv _ _ (fun state : Bool × Bool => state.2 = _) _ _ rfl ?_
+  intro before e after splitEntries state unchanged
+  have present : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M)) := by
+    rw [splitEntries]
+    exact List.mem_append_right _ List.mem_cons_self
+  rcases mem_backoff present with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> exact unchanged
+
+theorem resentByTimer_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    resentByTimer a (tr ++ rtoBackoffEntries t cong cr na rep) = resentByTimer a tr := by
+  have sameOldest : earliestOutstanding a (proj (tr ++ rtoBackoffEntries t cong cr na rep)) =
+      earliestOutstanding a (proj tr) := by
+    rw [TcpLayerTopTimersTickRtoRmiQuiet.proj_backoff]
+    simp only [earliestOutstanding, TcpLayerTopTimersTickRtoRmiQuiet.sndState_cw]
+  unfold resentByTimer
+  rw [sameOldest]
+  split
+  · rfl
+  · exact timerResentPosition_backoff a tr _ t cong cr na rep
+
+#print axioms timerResentPosition_backoff
+#print axioms resentByTimer_backoff
+
 /-! ## 5. ECN: the reduction is in this window (RFC 3168 §6.1.2) -/
 
 theorem ite_some_of {β : Type} (b : Bool) (S : β) (acc : Option β) (h : acc = some S) :

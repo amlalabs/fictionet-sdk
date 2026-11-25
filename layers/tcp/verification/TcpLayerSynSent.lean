@@ -84,22 +84,8 @@ private theorem refresh_cold_mask_preserves {B E : Type} (iR : core.convert.AsRe
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     c'.send = c.send ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed ∧ c'.recv = c.recv := by
-  unfold conn.Conn.refresh_cold_mask at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨st, _⟩, hst, h⟩ := bind_ok_inv h
-  have hst_eq : st = c.state := by
-    cases hx : c.state <;> rw [hx] at hst <;> exact (Prod.mk.inj (ok_inj hst)).1.symm
-  subst hst_eq
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)

@@ -270,11 +270,12 @@ def output.Conn.retransmit_timeout
             do
             let c4 ←
               congestion.timeout { self.congestion with recovery := r3 } flight
-                self.send.max
+                self.send.max (self.send.una < self.send_cold.timer_resent_end)
             ok (c4, self.cc.cubic)
           | congestion.Algorithm.Cubic =>
             congestion.cubic_timeout { self.congestion with recovery := r3 }
-              self.cc.cubic flight self.send.max
+              self.cc.cubic flight self.send.max (self.send.una <
+              self.send_cold.timer_resent_end)
         ok ({ self.agreed with ecn := e }, c2, b5, i4, i5, i6,
           { self.cc with cubic := c3 })
     let self1 ←

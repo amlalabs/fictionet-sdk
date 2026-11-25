@@ -1,6 +1,6 @@
 import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersReset
-import TcpLayerTopTimersTickRow
+import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
 
 /-!
@@ -550,77 +550,8 @@ private theorem refresh_cold_mask_coldTx {B E : Type}
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     c' = { c with cold_mask := c'.cold_mask } ∧ ColdTxSound c' := by
-  have heq : c' = { c with cold_mask := c'.cold_mask } := by
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM c
-    rw [hm] at h; obtain rfl := ok_inj h; rfl
-  refine ⟨heq, ?_⟩
-  unfold conn.Conn.refresh_cold_mask at h
-  obtain ⟨⟨r_rec, in_fast⟩, hrec, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨o_hop, b_hop⟩, hhop, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e_en, b_een⟩, heen, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e_on, b_eon⟩, heon, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨st_s, b_inact⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s_ts, b_ts⟩, hts, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨alg, b_reno⟩, halg, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, _, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  intro hct
-  have hrec_e : r_rec = c.congestion.recovery ∧
-      in_fast = (match c.congestion.recovery with | .Fast => true | _ => false) := by
-    cases h1 : c.congestion.recovery <;> rw [h1] at hrec <;>
-      exact ⟨(Prod.mk.inj (ok_inj hrec)).1.symm, (Prod.mk.inj (ok_inj hrec)).2.symm⟩
-  have hhop_e : o_hop = c.hop_limit ∧ b_hop = c.hop_limit.isSome := by
-    cases h1 : c.hop_limit <;> rw [h1] at hhop <;>
-      exact ⟨(Prod.mk.inj (ok_inj hhop)).1.symm, (Prod.mk.inj (ok_inj hhop)).2.symm⟩
-  have heen_e : e_en = c.ecn.enabled ∧ b_een = (match c.ecn.enabled with | .On => true | .Off => false) := by
-    cases h1 : c.ecn.enabled <;> rw [h1] at heen <;>
-      exact ⟨(Prod.mk.inj (ok_inj heen)).1.symm, (Prod.mk.inj (ok_inj heen)).2.symm⟩
-  have heon_e : e_on = c.agreed.ecn ∧ b_eon = (match c.agreed.ecn with | .On => true | .Off => false) := by
-    cases h1 : c.agreed.ecn <;> rw [h1] at heon <;>
-      exact ⟨(Prod.mk.inj (ok_inj heon)).1.symm, (Prod.mk.inj (ok_inj heon)).2.symm⟩
-  have hst_e : st_s = c.state ∧
-      decide (¬ b_inact = true) = (match c.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
-    cases h1 : c.state <;> rw [h1] at hst <;>
-      exact ⟨(Prod.mk.inj (ok_inj hst)).1.symm, by rw [← (Prod.mk.inj (ok_inj hst)).2]; rfl⟩
-  have hts_e : s_ts = c.agreed.stamps ∧ b_ts = (match c.agreed.stamps with | .On => true | .Off => false) := by
-    cases h1 : c.agreed.stamps <;> rw [h1] at hts <;>
-      exact ⟨(Prod.mk.inj (ok_inj hts)).1.symm, (Prod.mk.inj (ok_inj hts)).2.symm⟩
-  have halg_e : alg = c.cc.algorithm ∧
-      decide (¬ b_reno = true) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-    cases h1 : c.cc.algorithm <;> rw [h1] at halg <;>
-      exact ⟨(Prod.mk.inj (ok_inj halg)).1.symm, by rw [← (Prod.mk.inj (ok_inj halg)).2]; rfl⟩
-  have htx_true : ((((((((((((((c.tos != 0#u8) || b_hop) || b_een) || b_eon) || c.ecn.timer_hold) ||
-      c.ecn.ece_owed) || c.ecn.cwr_owed) || c.send_cold.urgent_active) ||
-      (c.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
-      (decide (¬ b_inact = true) && decide (c.send.window = 0#u64))) ||
-      decide (c.recv.early.len > 0#usize)) || b_ts) || decide (¬ b_reno = true)) = true := by
-    unfold coldTx at hct
-    simp only [hrec_e.1, hhop_e.1, heen_e.1, heon_e.1, hst_e.1, hts_e.1, halg_e.1] at hct
-    rw [hrec_e.2, hhop_e.2, heen_e.2, heon_e.2, hst_e.2, hts_e.2, halg_e.2]
-    have hgt_eq : decide (c.recv.early.len > 0#usize) = decide (0 < c.recv.early.len.val) := by
-      simp [UScalar.lt_equiv]
-    have hwin_eq : decide (c.send.window = 0#u64) = (c.send.window == 0#u64) := by
-      by_cases h : c.send.window = 0#u64 <;> simp [h]
-    rw [hgt_eq, hwin_eq]
-    simp only [Bool.or_eq_true] at hct ⊢
-    tauto
-  dsimp only
-  rw [htx_true]
-  intro hzero
-  have h1 : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).val = 0 := by
-    simpa [UScalar.val_and] using hzero
-  have hb0 := congrArg (fun x : Nat => x.testBit 0) h1
-  have : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).bv[0] = true := by
-    simp only [UScalar.bv_and, UScalar.bv_or, BitVec.getElem_and, BitVec.getElem_or]
-    have hct0 : conn.COLD_TX.bv[0] = true := by unfold conn.COLD_TX; exact (by decide : (1#u8).bv[0] = true)
-    have ht0 : (UScalar.cast_fromBool UScalarTy.U8 true).bv[0] = true := by decide
-    simp [hct0, ht0]
-  have htb : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).val.testBit 0 = true := this
-  rw [htb] at hb0
-  simp at hb0
+  obtain ⟨hrow, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c c' h
+  exact ⟨hrow, sound.1⟩
 
 private theorem rtt_expire_bounded (cfg : RttSpec.Tcp.Config.Checked)
     (before : RttSpec.FiniteTcp.State) (syn : Bool) (hb : before.Bounded) :

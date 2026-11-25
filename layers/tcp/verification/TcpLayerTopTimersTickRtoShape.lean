@@ -1,3 +1,4 @@
+import TcpLayerTopFrame
 import TcpLayerTopTimersTickCalm
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoShape`): the run of an RTO backoff
@@ -23,6 +24,7 @@ open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
+open TcpLayerTopFrame
 open TcpLayerTopTimersTickRow (idleUtAtFar)
 open TcpLayerScoreboard (ok_inj)
 
@@ -56,6 +58,12 @@ def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
   row.send.una.val < row.send.max.val ∧
   ¬ RtoR2Hit row now
+
+/-- The parts a retransmission backoff can change, including its idle and
+delayed ACK work. The row clock can advance under `Part.Same`. -/
+def backoffChangedParts : List Part :=
+  [.keepAliveFrom, .ecnState, .retransState, .congestion, .sendColdLoss,
+    .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck]
 
 /-- The fields `idle_due` keeps beyond `idleKept_fields`. -/
 theorem idleKept_more {B E : Type} {row row' : conn.Conn B E} {now : U64}
@@ -115,9 +123,10 @@ theorem tick_rto_shape
         (min at'.val (min r2.timers.time_wait.val (min pt'.val r2.timers.idle.val))) ∧
       row1 = { r2 with
         ack_owed := a',
-        timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
+        timers := { r2.timers with ack := at', persist := pt', wake := wt' } } ∧
+      ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
-  obtain ⟨htw, hw, hno, hrt, hlt, _⟩ := hbr
+  obtain ⟨htw, hw, hno, hrt, hlt, noR2⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := h.slot_wf
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
@@ -162,7 +171,7 @@ theorem tick_rto_shape
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk
+  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, f19, f20, f21⟩ := idleKept_fields hk
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [f15]; exact hrt
   have hltI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hlt
@@ -170,7 +179,46 @@ theorem tick_rto_shape
   have hstep' : output.Conn.retransmit_timeout bR bM eR eM rowI now = ok row2 := by
     rw [ite_eq_left_of_eq_true _ _ (eq_true hrtI), ite_eq_left_of_eq_true _ _ (eq_true hltI)] at hstep
     exact hstep
-  exact ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, hpers_s, hwt, hrow1⟩
+  have noR2AfterIdle : ¬ RtoR2Hit rowI now := fun reached =>
+    noR2 ((rtoR2Hit_idleKept hk).mp reached)
+  obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
+    bR bM eR eM rowI now (Nat.le_of_lt hltI) (by rw [f10]; exact a6)
+    (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
+    (by rw [f21]; exact a17) (by rw [f20]; exact a18)
+    (by rw [f20]; exact a19) (by rw [f20]; exact a20)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto⟩ :=
+    backoff noR2AfterIdle
+  have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
+  refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
+  intro part outside
+  have before : part.Same row rowI := by
+    rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
+    · cases part <;> simp [Part.Same, hle]
+    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+      cases part <;> simp [Part.Same, hle]
+    exact False.elim (outside (by decide))
+  have after : part.Same rowI row1 := by
+    dsimp only at afterRto
+    by_cases r1Due :
+        let syn : Bool := decide (rowI.send.una = rowI.send.iss)
+        let zwp : Bool := !syn && (rowI.send.window == 0#u64)
+        let since : U64 := if zwp then rowI.retrans.probe_since else rowI.retrans.una_since
+        since.val < seq.FAR.val ∧ rowI.retrans.r1_ms.val ≤ now.val - since.val ∧
+          ¬ (rowI.send.una ≠ rowI.send.iss ∧ rowI.send.window = 0#u64 ∧
+            rowI.probe_answered = conn.Answered.Yes)
+    · dsimp only at r1Due
+      simp only [r1Due] at afterRto
+      rw [hrow1, rtoEq, afterRto]
+      cases part <;> simp [Part.Same] <;>
+        first
+        | exact False.elim (outside (by decide))
+        | cases rowI.retrans.r1_advised <;>
+            cases enabled : rowI.reports.enabled <;> simp [enabled]
+    · dsimp only at r1Due
+      simp only [r1Due, ↓reduceIte] at afterRto
+      rw [hrow1, rtoEq, afterRto]
+      cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
+  exact part.same_trans before after
 
 end
 

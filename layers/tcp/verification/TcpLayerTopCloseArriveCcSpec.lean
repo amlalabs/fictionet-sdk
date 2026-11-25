@@ -426,7 +426,8 @@ theorem duplicate_ack_total_spec (c : congestion.Congestion) (flight una next : 
       c'.mss = c.mss ∧
       (c'.recover = c.recover ∨ c'.recover.val = next.val - 1) ∧
       c'.repair = c.repair ∧
-      (c'.recovery = congestion.Recovery.Fast → res = conn.Resend.First ∨ c.recovery = congestion.Recovery.Fast) := by
+      (c'.recovery = congestion.Recovery.Fast → res = conn.Resend.First ∨ c.recovery = congestion.Recovery.Fast) ∧
+      (c'.recovery = congestion.Recovery.Timeout → c.recovery = congestion.Recovery.Timeout) := by
   unfold congestion.duplicate_ack
   cases hrec : c.recovery with
   | Fast =>
@@ -434,7 +435,7 @@ theorem duplicate_ack_total_spec (c : congestion.Congestion) (flight una next : 
         cwnd := core.num.U64.saturating_add c.cwnd c.mss,
         duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
         recovery := congestion.Recovery.Fast }, conn.Resend.No,
-      by simp [lift], rfl, Or.inl rfl, rfl, fun _ => Or.inr rfl⟩
+      by simp [lift], rfl, Or.inl rfl, rfl, fun _ => Or.inr rfl, by intro h; cases h⟩
   | None | Timeout =>
     simp only [lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases h3 : core.num.U64.saturating_add c.duplicate_acks 1#u64 = 3#u64
@@ -455,13 +456,13 @@ theorem duplicate_ack_total_spec (c : congestion.Congestion) (flight una next : 
             recover := n1 },
           conn.Resend.First,
           by simp only [hcov, decide_true, ↓reduceIte, hth, bind_ok, hm3, lift, hn1],
-          rfl, Or.inr hn1v, rfl, fun _ => Or.inl rfl⟩
+          rfl, Or.inr hn1v, rfl, fun _ => Or.inl rfl, by intro h; cases h⟩
       · exact ⟨{ c with duplicate_acks := 3#u64, recovery := c.recovery }, conn.Resend.No,
-          by rw [hrec]; simp [hcov], rfl, Or.inl rfl, rfl, fun h => by rw [hrec] at h; cases h⟩
+          by rw [hrec]; simp [hcov], rfl, Or.inl rfl, rfl, (fun h => by rw [hrec] at h; cases h), by simp [hrec]⟩
     · exact ⟨{ c with
           duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
           recovery := c.recovery }, conn.Resend.No,
-        by rw [hrec]; simp [h3], rfl, Or.inl rfl, rfl, fun h => by rw [hrec] at h; cases h⟩
+        by rw [hrec]; simp [h3], rfl, Or.inl rfl, rfl, (fun h => by rw [hrec] at h; cases h), by simp [hrec]⟩
 
 theorem cubic_duplicate_ack_total_spec (c : congestion.Congestion) (cb : congestion.Cubic)
     (flight una next : U64) (hmss : c.mss.val ≤ 65535) :
@@ -469,7 +470,8 @@ theorem cubic_duplicate_ack_total_spec (c : congestion.Congestion) (cb : congest
       c'.mss = c.mss ∧
       (c'.recover = c.recover ∨ c'.recover.val = next.val - 1) ∧
       c'.repair = c.repair ∧
-      (c'.recovery = congestion.Recovery.Fast → res = conn.Resend.First ∨ c.recovery = congestion.Recovery.Fast) := by
+      (c'.recovery = congestion.Recovery.Fast → res = conn.Resend.First ∨ c.recovery = congestion.Recovery.Fast) ∧
+      (c'.recovery = congestion.Recovery.Timeout → c.recovery = congestion.Recovery.Timeout) := by
   unfold congestion.cubic_duplicate_ack
   cases hrec : c.recovery with
   | Fast =>
@@ -479,7 +481,7 @@ theorem cubic_duplicate_ack_total_spec (c : congestion.Congestion) (cb : congest
         cwnd := i3,
         duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
         recovery := congestion.Recovery.Fast }, cb, conn.Resend.No,
-      by simp only [lift, bind_ok, ↓reduceIte, hlw, hi3], rfl, Or.inl rfl, rfl, fun _ => Or.inr rfl⟩
+      by simp only [lift, bind_ok, ↓reduceIte, hlw, hi3], rfl, Or.inl rfl, rfl, fun _ => Or.inr rfl, by intro h; cases h⟩
   | None | Timeout =>
     simp only [lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases h3 : core.num.U64.saturating_add c.duplicate_acks 1#u64 = 3#u64
@@ -499,13 +501,13 @@ theorem cubic_duplicate_ack_total_spec (c : congestion.Congestion) (cb : congest
         exact ⟨{ red with cwnd := i4, recovery := congestion.Recovery.Fast, recover := n1 },
           cb_out, conn.Resend.First,
           by simp only [hcov, decide_true, ↓reduceIte, h3, hloss, bind_ok, uncurry_apply_pair, hm3, lift, hlw, hi4, hn1],
-          hm_eq, Or.inr hn1v, hrep_eq, fun _ => Or.inl rfl⟩
+          hm_eq, Or.inr hn1v, hrep_eq, fun _ => Or.inl rfl, by intro h; cases h⟩
       · exact ⟨{ c with duplicate_acks := 3#u64, recovery := c.recovery }, cb, conn.Resend.No,
-          by rw [hrec]; simp [hcov], rfl, Or.inl rfl, rfl, fun h => by rw [hrec] at h; cases h⟩
+          by rw [hrec]; simp [hcov], rfl, Or.inl rfl, rfl, (fun h => by rw [hrec] at h; cases h), by simp [hrec]⟩
     · exact ⟨{ c with
           duplicate_acks := core.num.U64.saturating_add c.duplicate_acks 1#u64,
           recovery := c.recovery }, cb, conn.Resend.No,
-        by rw [hrec]; simp [h3], rfl, Or.inl rfl, rfl, fun h => by rw [hrec] at h; cases h⟩
+        by rw [hrec]; simp [h3], rfl, Or.inl rfl, rfl, (fun h => by rw [hrec] at h; cases h), by simp [hrec]⟩
 
 theorem init_recovery_budget_total_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

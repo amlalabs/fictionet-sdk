@@ -17,41 +17,24 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersTickRtoRmiCc
 
 /-- `congestion.timeout` keeps `round_end` and `repair`. -/
-theorem congestion_timeout_frame_spec (c c' : congestion.Congestion) (flight next : U64)
+theorem congestion_timeout_frame_spec (c c' : congestion.Congestion) (flight next : U64) (resent : Bool)
     (hmss : c.mss.val ≤ 65535)
-    (h : congestion.timeout c flight next = ok c') :
+    (h : congestion.timeout c flight next resent = ok c') :
     c'.round_end = c.round_end ∧ c'.repair = c.repair := by
-  unfold congestion.timeout at h
-  obtain ⟨rec, hrec, _⟩ := seq_sub0_spec next 1#u64
-  cases hr : c.recovery with
-  | Timeout =>
-    simp only [hr, bind_ok, ↓reduceIte, hrec] at h
-    have h2 := TcpLayerScoreboard.ok_inj h; subst h2
-    exact ⟨rfl, rfl⟩
-  | None | Fast =>
-    obtain ⟨th, hth, _⟩ := TcpLayerTopTimersTickRto.congestion_loss_threshold_spec flight c.mss hmss
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec] at h
-    have h2 := TcpLayerScoreboard.ok_inj h; subst h2
-    exact ⟨rfl, rfl⟩
+  obtain ⟨out, run, _, _, _, _, _, _, frame⟩ :=
+    TcpLayerTopTimersTickRto.congestion_timeout_spec c flight next resent hmss
+  have eq := TcpLayerScoreboard.ok_inj (h.symm.trans run)
+  rwa [eq]
 
 /-- `congestion.cubic_timeout` keeps `round_end` and `repair`. -/
 theorem congestion_cubic_timeout_frame_spec (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (flight next : U64) (hfl : flight.val ≤ 1073741826) (hmss : c.mss.val ≤ 65535)
-    (h : congestion.cubic_timeout c cb flight next = ok (c', cb')) :
+    (flight next : U64) (resent : Bool) (hmss : c.mss.val ≤ 65535)
+    (h : congestion.cubic_timeout c cb flight next resent = ok (c', cb')) :
     c'.round_end = c.round_end ∧ c'.repair = c.repair := by
-  unfold congestion.cubic_timeout at h
-  obtain ⟨rec, hrec, _⟩ := seq_sub0_spec next 1#u64
-  cases hr : c.recovery with
-  | Timeout =>
-    simp only [hr, bind_ok, ↓reduceIte, hrec, uncurry_apply_pair] at h
-    have h2 := (Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).1; subst h2
-    exact ⟨rfl, rfl⟩
-  | None | Fast =>
-    obtain ⟨th, hth, _⟩ :=
-      TcpLayerTopTimersTickRto.congestion_cubic_ssthresh_spec flight c.mss hfl hmss
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec, uncurry_apply_pair] at h
-    have h2 := (Prod.mk.inj (TcpLayerScoreboard.ok_inj h)).1; subst h2
-    exact ⟨rfl, rfl⟩
+  obtain ⟨out, outCubic, run, _, _, _, _, _, _, frame⟩ :=
+    TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec c cb flight next resent hmss
+  have eq := (Prod.mk.inj (TcpLayerScoreboard.ok_inj (h.symm.trans run))).1
+  rwa [eq]
 
 #print axioms congestion_timeout_frame_spec
 #print axioms congestion_cubic_timeout_frame_spec
