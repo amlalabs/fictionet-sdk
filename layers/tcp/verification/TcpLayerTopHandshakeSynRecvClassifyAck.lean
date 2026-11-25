@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvSpecs
 import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopDataTake
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # The callees of a SYN-RECEIVED arrival (`TcpLayerTopHandshakeSynRecvClassifyAck`)
 
@@ -112,6 +113,7 @@ theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
     unfold arrive.Conn.arrive_open_syn
     rw [hpos, bind_ok]
     simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte, state_self c hst]
+    rfl
   refine ⟨pos, hpos, fun hft hact => ⟨fun hle => ?_, fun hlt => ?_⟩,
     fun hn hop => ⟨fun hle => ?_, fun hlt => ?_⟩, fun hn hop => ?_⟩
   · obtain ⟨m, tws, -, hrtw, -⟩ := TcpLayerTopHandshakeSynSentSpecs.restore_time_wait_spec iR iM eR eM c
@@ -124,26 +126,26 @@ theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
     simp only [hft, hact, Bool.and_self, ↓reduceIte, hge]
   · obtain ⟨rs, hla, hft, htw, hsa⟩ := listen_again_row_spec iR iM eR eM c
     refine ⟨rs, ?_, hft, htw, hsa⟩
-    have hb : (c.reopen.from_tw && c.reopen.saved.active) = false := by
-      cases h1 : c.reopen.from_tw <;> cases h2 : c.reopen.saved.active <;> simp_all
+    have hb : (c.reopen.from_tw && c.reopen.saved.active) = false :=
+      Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
     have hge : pos ≥ c.recv.next := hle
     rw [hrun]
     simp only [hb, Bool.false_eq_true, ↓reduceIte, hop, bind_ok, uncurry_apply_pair, hge,
       opened_self c hst _ hop, hla]
-  · have hb : (c.reopen.from_tw && c.reopen.saved.active) = false := by
-      cases h1 : c.reopen.from_tw <;> cases h2 : c.reopen.saved.active <;> simp_all
+  · have hb : (c.reopen.from_tw && c.reopen.saved.active) = false :=
+      Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
     have hge : ¬ (pos ≥ c.recv.next) := fun h => by have : c.recv.next.val ≤ pos.val := h; omega
     rw [hrun]
     simp only [hb, Bool.false_eq_true, ↓reduceIte, hop, bind_ok, uncurry_apply_pair, hge,
       opened_self c hst _ hop]
-  · have hb : (c.reopen.from_tw && c.reopen.saved.active) = false := by
-      cases h1 : c.reopen.from_tw <;> cases h2 : c.reopen.saved.active <;> simp_all
+  · have hb : (c.reopen.from_tw && c.reopen.saved.active) = false :=
+      Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
     obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
     refine ⟨c1, hc1, ?_⟩
     rw [hrun]
     simp only [hb, Bool.false_eq_true, ↓reduceIte, hop, bind_ok, uncurry_apply_pair,
       opened_self c hst _ hop, hc1]
-    split <;> rfl
+    cases c1.ack_owed <;> rfl
 
 /-! ## The ACK check -/
 
@@ -234,28 +236,25 @@ theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
       · rename_i h; have : c.send.max_window.val < w.val := h; omega
       · rename_i h; have : ¬ (c.send.max_window.val < w.val) := h; omega
     have hnot : ¬ (w > mw) := fun h => by have : mw.val < w.val := h; omega
-    have hmw_ok2 : (if w > mw then ok w else ok mw : Result U64) = ok mw := by
-      rw [if_neg hnot]
     obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.recv.next sg.seq hR2)
     obtain ⟨low', hlow', hlowv'⟩ := ok_of_spec (sub0_spec c.send.una mw)
     refine ⟨w, mw, wl1, hw_eq, hmw_val, hwl1, ?_⟩
-    have hc : ((decide (ack < low)) || (decide (ack > c.send.max))) = false := by
-      have h1 : ¬ (ack < low) := fun h => by have : ack.val < low.val := h; omega
-      have h2 : ¬ (ack > c.send.max) := fun h => by have : c.send.max.val < ack.val := h; omega
-      simp [h1, h2]
-    have hc' : ((decide (ack < low')) || (decide (ack > c.send.max))) = false := by
-      have h1 : ¬ (ack < low') := fun h => by have : ack.val < low'.val := h; omega
-      have h2 : ¬ (ack > c.send.max) := fun h => by have : c.send.max.val < ack.val := h; omega
-      simp [h1, h2]
+    have hn1 : ¬ (ack < low) := fun h => by have : ack.val < low.val := h; omega
+    have hn2 : ¬ (ack > c.send.max) := fun h => by have : c.send.max.val < ack.val := h; omega
+    have hn1' : ¬ (ack < low') := fun h => by have : ack.val < low'.val := h; omega
     have hul : c.send.una < ack := hlt
-    unfold arrive.Conn.arrive_ack_with
-    simp only [synAckedRow]
-    rw [hack, bind_ok, hlow, bind_ok, hlow', bind_ok]
-    simp only [hc, hc', Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hul,
-      lift, hw, hmw_ok, hwl1, hmw_ok2]
     cases hf : c.send.fin <;> cases hsk : c.agreed.sack <;>
-      simp only [finNone, hf, hsk, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true,
-        hmw_ok2] <;> rfl
+    · conv_lhs =>
+        unfold arrive.Conn.arrive_ack_with
+        simp only [hack, hlow, bind_ok, hn1, hn2, decide_false, Bool.or_false, Bool.false_or,
+          Bool.false_eq_true, ↓reduceIte, hst, uncurry_apply_pair, hul, hf, hsk, lift, hw, hmw_ok,
+          hwl1, hnot]
+      conv_rhs =>
+        unfold arrive.Conn.arrive_ack_with
+        simp only [synAckedRow, finNone, hf, hack, hlow', bind_ok, hn1', hn2, decide_false,
+          Bool.or_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, hsk,
+          lift, hw, hnot]
+      rfl
 
 /-- On an ESTABLISHED or FIN-WAIT-1 row, an in-range ACK ends in `after_ack`. -/
 theorem arrive_ack_with_tail_spec (c c2 : conn.Conn B E) (sg : arrive.Seg)
