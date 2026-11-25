@@ -1,0 +1,274 @@
+import TcpLayerTopCloseSpec
+
+/-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
+
+`*_spec` lemmas for the walk that hands the rows' pending reports up
+(MUST-12 close cause, MUST-32 urgent, MUST-47 ICMP and R1):
+
+* `pull_report_loop_spec`: from slot `at`, the walk answers the first row
+  with a report (`firstReport`), taking it from that row (`take_report_spec`);
+  a row marked pending that holds no report is unmarked on the way
+  (`skim`); with no report left it answers `Nothing` and clears the host's
+  `reports_owed`.
+* `pull_report_spec`: the same from slot 0, on the host.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopClosePull
+
+open TcpLayerArrive (ok_inj bind_ok_inv add_ok)
+open TcpLayerTopCloseSpec
+
+section loop
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+/-- A row the walk passes over: one marked pending that holds no report is
+unmarked; any other is kept. -/
+def skim : Option (conn.Conn Bf Rn) → Option (conn.Conn Bf Rn)
+  | some r =>
+    if r.reports.pending = true ∧ firstReport r.reports = none then
+      some { r with reports := { r.reports with pending := false } }
+    else some r
+  | none => none
+
+/-- The slot holds no report to hand up. -/
+def NoReport (o : Option (conn.Conn Bf Rn)) : Prop :=
+  ∀ r, o = some r → r.reports.pending = true → firstReport r.reports = none
+
+/-- The rows `t'` read as `t` skimmed on the slots `[lo, hi)` and unchanged
+elsewhere. -/
+def Skimmed (t t' : Rw) (lo hi : Nat) : Prop :=
+  mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count t ∧
+  ∀ j : Usize,
+    (lo ≤ j.val → j.val < hi → ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok o ∧
+      NoReport o ∧ mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j = ok (skim o)) ∧
+    (¬ (lo ≤ j.val ∧ j.val < hi) →
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j)
+
+theorem skimmed_refl (t : Rw) (lo : Nat) : Skimmed mem t t lo lo :=
+  ⟨rfl, fun _ => ⟨fun h1 h2 => by omega, fun _ => rfl⟩⟩
+
+/-- The outcome of the walk from slot `at` over `count` slots of `t`. -/
+def LoopOut (t : Rw) (b : Bool) (count at_ : Usize)
+    (p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
+      fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError))
+    (t' : Rw) (b' : Bool) : Prop :=
+  (p = .Nothing ∧ b' = false ∧ Skimmed mem t t' at_.val count.val) ∨
+  (∃ (i : Usize) (r : conn.Conn Bf Rn) (rep : conn.Report) (rs : conn.Reports) (tr : Rw),
+    at_.val ≤ i.val ∧ i.val < count.val ∧
+    Skimmed mem t tr at_.val i.val ∧
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some r) ∧
+    r.reports.pending = true ∧ firstReport r.reports = some rep ∧
+    conn.Conn.take_report mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok (some rep, { r with reports := rs }) ∧
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count tr ∧
+    (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
+      if j = i then ok (some { r with reports := rs })
+      else mem.fictionet_corelayerRowsSelf_RowsConnInst.row tr j) ∧
+    b' = b ∧
+    ∃ tr', tcp_report_of rep = ok tr' ∧
+      p = .Up (.Report { «name» := { row := i, generation := r.generation }, report := tr' }))
+
+/-- One slot `at` passed over (its row read as `o`, with no report, written
+back skimmed) before the rest of the walk from `at + 1` skimmed `[at + 1, hi)`:
+the whole walk skimmed `[at, hi)`. -/
+theorem skimmed_cons (t t1 t' : Rw) (at_ : Usize) (hi : Nat) (o : Option (conn.Conn Bf Rn))
+    (hlt : at_.val < hi)
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t at_ = ok o) (hno : NoReport o)
+    (hc1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t)
+    (hrow1 : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
+      if j = at_ then ok (skim o) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j)
+    (hs : Skimmed mem t1 t' (at_.val + 1) hi) :
+    Skimmed mem t t' at_.val hi := by
+  refine ⟨hs.1.trans hc1, fun j => ⟨fun h1 h2 => ?_, fun hout => ?_⟩⟩
+  · by_cases hj : j = at_
+    · subst hj
+      refine ⟨o, hrow, hno, ?_⟩
+      rw [(hs.2 j).2 (by omega), hrow1 j]
+      simp
+    · have hjv : j.val ≠ at_.val := fun h => hj (UScalar.eq_of_val_eq h)
+      obtain ⟨o', ho', hno', h'⟩ := (hs.2 j).1 (by omega) h2
+      rw [hrow1 j] at ho'
+      simp only [hj, ↓reduceIte] at ho'
+      exact ⟨o', ho', hno', h'⟩
+  · have hj : j ≠ at_ := fun h => by subst h; exact hout ⟨le_refl _, hlt⟩
+    rw [(hs.2 j).2 (by omega), hrow1 j]
+    simp [hj]
+
+/-- The outcome of the walk from `at + 1`, after slot `at` was passed over,
+is the outcome from `at`. -/
+theorem loopOut_cons (t t1 t' : Rw) (b b' : Bool) (count at_ at1 : Usize)
+    (p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
+      fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError))
+    (o : Option (conn.Conn Bf Rn)) (hlt : at_.val < count.val) (hat1 : at1.val = at_.val + 1)
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t at_ = ok o) (hno : NoReport o)
+    (hc1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t)
+    (hrow1 : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
+      if j = at_ then ok (skim o) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j)
+    (h : LoopOut mem t1 b count at1 p t' b') :
+    LoopOut mem t b count at_ p t' b' := by
+  rcases h with ⟨hp, hb, hs⟩ | ⟨i, r, rep, rs, tr, hi1, hi2, hs, hr, hpend, hfirst, htake, hct, hrows, hb, hp⟩
+  · rw [hat1] at hs
+    exact Or.inl ⟨hp, hb, skimmed_cons mem t t1 t' at_ count.val o hlt hrow hno hc1 hrow1 hs⟩
+  · rw [hat1] at hs hi1
+    have hne : i ≠ at_ := fun h => by subst h; omega
+    have hr' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some r) := by
+      rw [hrow1 i] at hr; simpa [hne] using hr
+    exact Or.inr ⟨i, r, rep, rs, tr, by omega, hi2,
+      skimmed_cons mem t t1 tr at_ i.val o (by omega) hrow hno hc1 hrow1 hs,
+      hr', hpend, hfirst, htake, hct, hrows, hb, hp⟩
+
+theorem tcp_report_of_ok (rep : conn.Report) : ∃ tr', tcp_report_of rep = ok tr' := by
+  cases rep <;> simp [tcp_report_of]
+
+/-- `Tcp::pull_report`'s walk, from slot `at` (at most `count`, the rows'
+count): it ends, and its outcome is `LoopOut`. -/
+theorem pull_report_loop_spec
+    (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (fuel : Nat) (t : Rw) (b : Bool) (count at_ : Usize)
+    (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t = ok count)
+    (hle : at_.val ≤ count.val) (hfuel : count.val - at_.val ≤ fuel) :
+    ∃ p t' b', Tcp.pull_report_loop mem t b count at_ = ok (p, t', b') ∧
+      LoopOut mem t b count at_ p t' b' := by
+  induction fuel generalizing t at_ with
+  | zero =>
+    have hge : ¬ (at_ < count) := fun hlt => by
+      have : at_.val < count.val := hlt; omega
+    refine ⟨.Nothing, t, false, ?_, Or.inl ⟨rfl, rfl, ?_⟩⟩
+    · unfold Tcp.pull_report_loop; simp only [hge, ↓reduceIte]
+    · have hat : at_.val = count.val := by omega
+      rw [hat]; exact skimmed_refl mem t _
+  | succ fuel ih =>
+    by_cases hlt : at_.val < count.val
+    · have hlt' : at_ < count := hlt
+      obtain ⟨at1, hat1, hat1v⟩ := TcpLayerAcceptable.ok_of_spec
+        (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      have hat1v : at1.val = at_.val + 1 := by simpa using hat1v
+      obtain ⟨o, back, hrow, hmut⟩ := hR.1 t at_
+      have hle1 : at1.val ≤ count.val := by omega
+      have hfuel1 : count.val - at1.val ≤ fuel := by omega
+      cases o with
+      | none =>
+        have hb : back none = t := hR.2.2.2 t at_ back hmut
+        obtain ⟨p, t', b', hrec, hout⟩ := ih t at1 hcount hle1 hfuel1
+        refine ⟨p, t', b', ?_, ?_⟩
+        · unfold Tcp.pull_report_loop
+          simp [hlt, hmut, hat1, hb, hrec]
+        · exact loopOut_cons mem t t t' b b' count at_ at1 p none hlt hat1v hrow
+            (fun _ h => by cases h) rfl
+            (fun j => by by_cases hj : j = at_ <;> simp [hj, skim, hrow]) hout
+      | some row =>
+        by_cases hp : row.reports.pending = true
+        · obtain ⟨o1, rs, htr, -, hpt⟩ := take_report_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row
+          obtain ⟨hfirst, -, hnone, -⟩ := hpt hp
+          have hset := hR.2.1 t at_ row back hmut { row with reports := rs }
+          have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+              (back (some { row with reports := rs })) = ok count := hset.1.trans hcount
+          cases o1 with
+          | none =>
+            obtain ⟨-, hrs⟩ := hnone rfl
+            obtain ⟨p, t', b', hrec, hout⟩ := ih _ at1 hcnt1 hle1 hfuel1
+            refine ⟨p, t', b', ?_, ?_⟩
+            · unfold Tcp.pull_report_loop
+              simp [hlt, hmut, hat1, hp, htr, hrec]
+            · refine loopOut_cons mem t _ t' b b' count at_ at1 p (some row) hlt hat1v hrow ?_
+                hset.1 ?_ hout
+              · intro r h _
+                cases h
+                exact hfirst.symm
+              · intro j
+                rw [hset.2 j]
+                by_cases hj : j = at_
+                · subst hj
+                  simp [skim, hp, ← hfirst, hrs]
+                · simp [hj]
+          | some rep =>
+            obtain ⟨tr', htr'⟩ := tcp_report_of_ok rep
+            refine ⟨_, _, _, ?_, Or.inr ⟨at_, row, rep, rs, t, le_refl _, hlt,
+              skimmed_refl mem t _, hrow, hp, hfirst.symm, htr, hset.1, hset.2, rfl, tr', htr', rfl⟩⟩
+            unfold Tcp.pull_report_loop
+            simp [hlt, hmut, hp, htr, htr']
+        · have hpf : row.reports.pending = false := by simpa using hp
+          have hset := hR.2.1 t at_ row back hmut row
+          have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row)) =
+              ok count := hset.1.trans hcount
+          obtain ⟨p, t', b', hrec, hout⟩ := ih _ at1 hcnt1 hle1 hfuel1
+          refine ⟨p, t', b', ?_, ?_⟩
+          · unfold Tcp.pull_report_loop
+            simp [hlt, hmut, hat1, hpf, hrec]
+          · refine loopOut_cons mem t _ t' b b' count at_ at1 p (some row) hlt hat1v hrow ?_
+              hset.1 ?_ hout
+            · intro r h hpr
+              cases h
+              rw [hpf] at hpr
+              cases hpr
+            · intro j
+              rw [hset.2 j]
+              by_cases hj : j = at_
+              · subst hj
+                simp [skim, hpf]
+              · simp [hj]
+    · refine ⟨.Nothing, t, false, ?_, Or.inl ⟨rfl, rfl, ?_⟩⟩
+      · have hge : ¬ (at_ < count) := hlt
+        unfold Tcp.pull_report_loop; simp only [hge, ↓reduceIte]
+      · have hat : at_.val = count.val := by omega
+        rw [hat]; exact skimmed_refl mem t _
+
+/-- `Tcp::pull_report`: the walk from slot 0 over the rows' count; only
+`rows` and `reports_owed` change (`LoopOut`: `reports_owed` is cleared when
+no row holds a report, kept when one is handed up). -/
+theorem pull_report_spec
+    (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (hcount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count) :
+    ∃ p t b', Tcp.pull_report mem s = ok (p, { s with rows := t, reports_owed := b' }) ∧
+      LoopOut mem s.rows s.reports_owed count 0#usize p t b' := by
+  obtain ⟨p, t, b', hloop, hout⟩ := pull_report_loop_spec mem hR count.val s.rows s.reports_owed
+    count 0#usize hcount (by simp) (by simp)
+  refine ⟨p, t, b', ?_, hout⟩
+  unfold Tcp.pull_report
+  simp [hcount, hloop]
+
+/-- `Tcp::step_clock`: the host clock moves to `now` when `now` is later, and
+the step's time is the clock after it. -/
+theorem step_clock_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    Tcp.step_clock mem s now =
+      ok (if s.clock.val < now.val then now else s.clock,
+        if s.clock.val < now.val then { s with clock := now } else s) := by
+  unfold Tcp.step_clock
+  by_cases h : s.clock.val < now.val
+  · have h' : now > s.clock := h
+    simp [h, h']
+  · have h' : ¬ now > s.clock := h
+    simp [h, h']
+
+/-- `Takes::pull` for TCP: with no report owed (`reports_owed` false) it
+answers `Nothing` and changes nothing; else the host clock steps to `now`
+(`step_clock_spec`) and it is `Tcp::pull_report`. -/
+theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+        mem s now =
+      if s.reports_owed then
+        Tcp.pull_report mem (if s.clock.val < now.val then { s with clock := now } else s)
+      else ok (.Nothing, s) := by
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  unfold Tcp.pull_report_at
+  rw [step_clock_spec]
+  cases s.reports_owed <;> simp
+
+end loop
+
+end TcpLayerTopClosePull

@@ -1,0 +1,932 @@
+import TcpLayerTopCloseArriveSyncSpec
+import TcpLayerSackInv
+import TcpLayerSackEcn
+import RttProofs
+
+/-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for `arrive_ack_with` sub-helpers
+
+Total, named-projection Aeneas `*_spec` lemmas for the sub-helpers invoked by
+`arrive.Conn.arrive_ack_with` on non-`SynReceived`, non-`TimeWait` rows
+(`Established`, `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`):
+1. `update_window_scaled_spec`, `update_window_spec`
+2. `ingest_sack_blocks_total_spec` (via `assemble.Runs.add` totality + `TcpLayerSackInv.ingest_sack_inv`)
+3. `sample_total_spec`, `sample_karn_total_spec`, `sample_from_ack_total_spec` (via `RttProofs.tcp_observe_spec`)
+4. `handle_ece_total_spec` (via `TcpLayerSackEcn.handle_ece_rfc` + `TcpLayerArrive.handle_ece_frame`)
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec
+open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
+open TcpLayerTopCloseArriveSyncSpec
+open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopCloseArriveAckSpec
+
+section AeneasSpecs
+
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-! ## 1. `update_window_scaled` and `update_window` -/
+
+theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64) :
+    ∃ c', arrive.Conn.update_window_scaled iR iM eR eM c position ack window = ok c' ∧
+      (let p32 := UInt32.ofNat position.val
+       let wl1_32 := UInt32.ofNat c.send.wl1.val
+       let isNewer : Bool :=
+         TcpProtoSpec.lt32 wl1_32 p32 ||
+         (decide (wl1_32 = p32) &&
+           TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))
+       c' = if isNewer then { c with send := { c.send with window := window, wl1 := position, wl2 := ack } }
+            else c) := by
+  unfold arrive.Conn.update_window_scaled
+  obtain ⟨wp, hwp, hwpv⟩ := TcpLayerArrive.wire_val position
+  obtain ⟨wl1, hwl1, hwl1v⟩ := TcpLayerArrive.wire_val c.send.wl1
+  obtain ⟨wl2, hwl2, hwl2v⟩ := TcpLayerArrive.wire_val c.send.wl2
+  obtain ⟨wa, hwa, hwav⟩ := TcpLayerArrive.wire_val ack
+  have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+    rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+  have hwp_eq : UInt32.ofNat wp.val = UInt32.ofNat position.val := by
+    apply UInt32.toNat_inj.mp; simp [hwpv]
+  have hwl1_eq : UInt32.ofNat wl1.val = UInt32.ofNat c.send.wl1.val := by
+    apply UInt32.toNat_inj.mp; simp [hwl1v]
+  have hwl2_eq : UInt32.ofNat wl2.val = UInt32.ofNat c.send.wl2.val := by
+    apply UInt32.toNat_inj.mp; simp [hwl2v]
+  have hwa_eq : UInt32.ofNat wa.val = UInt32.ofNat ack.val := by
+    apply UInt32.toNat_inj.mp; simp [hwav]
+  set d := core.num.U32.wrapping_sub wp wl1
+  have hd_val : d.val = (wp.val + 4294967296 - wl1.val) % 4294967296 := by
+    dsimp only [d]
+    rw [core.num.U32.wrapping_sub_val_eq, h32]
+    have h1 : wp.val < 4294967296 := wp.hBounds
+    have h2 : wl1.val < 4294967296 := wl1.hBounds
+    omega
+  have hd_zero_iff : d = 0#u32 ↔ UInt32.ofNat c.send.wl1.val = UInt32.ofNat position.val := by
+    rw [← hwl1_eq, ← hwp_eq]
+    have h1 : wp.val < 4294967296 := wp.hBounds
+    have h2 : wl1.val < 4294967296 := wl1.hBounds
+    constructor
+    · intro h0
+      have hv : d.val = 0 := by rw [h0]; rfl
+      rw [hd_val] at hv
+      apply UInt32.toNat_inj.mp; simp only [UInt32.toNat_ofNat']; omega
+    · intro heq
+      have hv := congrArg UInt32.toNat heq
+      simp only [UInt32.toNat_ofNat'] at hv
+      apply UScalar.eq_of_val_eq
+      change d.val = 0
+      rw [hd_val]; omega
+  by_cases hd0 : d = 0#u32
+  · have hd0' : core.num.U32.wrapping_sub wp wl1 = 0#u32 := hd0
+    have heq := hd_zero_iff.mp hd0
+    have hlt_f : TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat position.val) = false := by
+      rw [heq, TcpLayerArrive.lt32_nat]; simp
+    refine ⟨if TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val)
+        then { c with send := { c.send with window := window, wl1 := position, wl2 := ack } } else c,
+      ?_, ?_⟩
+    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, hwl2, hwa, seq_le32_spec, hwl2_eq, hwa_eq]
+      by_cases h : TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val) = true <;>
+        simp only [h, Bool.false_eq_true, ↓reduceIte]
+    · dsimp only
+      rw [hlt_f, heq]
+      simp only [Bool.false_or, decide_true, Bool.true_and]
+  · have hd0' : core.num.U32.wrapping_sub wp wl1 ≠ 0#u32 := hd0
+    have hne : UInt32.ofNat c.send.wl1.val ≠ UInt32.ofNat position.val := fun h => hd0 (hd_zero_iff.mpr h)
+    have hle_eq : TcpProtoSpec.le32 (UInt32.ofNat (0#u32).val)
+        (UInt32.ofNat (core.num.U32.wrapping_sub wp wl1).val) =
+        TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat position.val) := by
+      change TcpProtoSpec.le32 (UInt32.ofNat (0#u32).val) (UInt32.ofNat d.val) = _
+      have hd_ne0 : d.val ≠ 0 := fun hv => hd0 (UScalar.eq_of_val_eq hv)
+      have h1 : wp.val < 4294967296 := wp.hBounds
+      have h2 : wl1.val < 4294967296 := wl1.hBounds
+      have hd_lt : d.val < 4294967296 := d.hBounds
+      rw [TcpLayerArrive.le32_nat, TcpLayerArrive.lt32_nat, ← hwl1_eq, ← hwp_eq]
+      simp only [UInt32.toNat_ofNat']
+      have h0v : (0#u32).val = 0 := rfl
+      rw [h0v, Nat.mod_eq_of_lt hd_lt, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2,
+        Nat.mod_eq_of_lt (by omega : 0 < 4294967296)]
+      by_cases hlt : (wp.val + 4294967296 - wl1.val) % 4294967296 < 2147483648
+      · rw [decide_eq_true (by omega), decide_eq_true (by omega)]
+      · rw [decide_eq_false (by omega), decide_eq_false (by omega)]
+    refine ⟨if TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat position.val)
+        then { c with send := { c.send with window := window, wl1 := position, wl2 := ack } } else c,
+      ?_, ?_⟩
+    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, seq_le32_spec, hle_eq]
+      by_cases h : TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat position.val) = true <;>
+        simp only [h, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hne, decide_false, Bool.false_and, Bool.or_false]
+
+theorem update_window_spec (c : conn.Conn B E) (position ack : U64) (field : U16)
+    (hsh : c.agreed.send_shift.val ≤ 14) :
+    ∃ (window : U64) (c' : conn.Conn B E),
+      arrive.Conn.update_window iR iM eR eM c position ack field = ok c' ∧
+      window.val = field.val * 2 ^ c.agreed.send_shift.val ∧
+      (let p32 := UInt32.ofNat position.val
+       let wl1_32 := UInt32.ofNat c.send.wl1.val
+       let isNewer : Bool :=
+         TcpProtoSpec.lt32 wl1_32 p32 ||
+         (decide (wl1_32 = p32) &&
+           TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))
+       c' = if isNewer then { c with send := { c.send with window := window, wl1 := position, wl2 := ack } }
+            else c) := by
+  have hw_lt : field.val < 65536 := by
+    have hb := field.hBounds; simp [UScalarTy.numBits] at hb; omega
+  have hcast : (UScalar.cast .U64 field).val = field.val := by
+    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
+  obtain ⟨wnd, hwnd, hwndv, -⟩ := ok_of_spec
+    (UScalar.ShiftLeft_spec (x := UScalar.cast .U64 field)
+      (y := c.agreed.send_shift) (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
+  have hwnd_val : wnd.val = field.val * 2 ^ c.agreed.send_shift.val := by
+    rw [hwndv, hcast, Nat.shiftLeft_eq]
+    have hpow : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) hsh
+    have hprod : field.val * 2 ^ c.agreed.send_shift.val < 2 ^ 64 := by
+      have : field.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
+        Nat.mul_le_mul (by omega) hpow
+      omega
+    exact Nat.mod_eq_of_lt (by simpa [UScalar.size_def, UScalarTy.numBits] using hprod)
+  obtain ⟨c', hc', hspec⟩ := update_window_scaled_spec iR iM eR eM c position ack wnd
+  refine ⟨wnd, c', ?_, hwnd_val, hspec⟩
+  unfold arrive.Conn.update_window
+  simp only [lift, bind_ok, hwnd, hc']
+
+/-! ## 2. Total `assemble.Runs.add` and `arrive.Conn.ingest_sack_blocks` -/
+
+private theorem usize_max_ge_slice_len {α : Type} (s : Slice α) :
+    s.length ≤ UScalar.max UScalarTy.Usize := by
+  have hb := s.len.hBounds
+  rw [UScalar.max_def]
+  simp only [Slice.len_val, Slice.length] at hb ⊢
+  omega
+
+private theorem slice_index_total {α : Type} (s : Slice α) (i : Usize) (hi : i.val < s.length) :
+    ∃ x, Slice.index_usize s i = ok x := by
+  obtain ⟨x, hx, _⟩ := ok_of_spec (Slice.index_usize_spec s i hi)
+  exact ⟨x, hx⟩
+
+private theorem slice_update_total {α : Type} (s : Slice α) (i : Usize) (v : α) (hi : i.val < s.length) :
+    ∃ s', Slice.update s i v = ok s' ∧ s'.length = s.length := by
+  obtain ⟨s', hs', heq⟩ := ok_of_spec (Slice.update_spec s i v hi)
+  exact ⟨s', hs', by rw [heq]; simp [Slice.length]⟩
+
+private theorem slice_index_mut_total {α : Type} (s : Slice α) (i : Usize) (hi : i.val < s.length) :
+    ∃ x back, Slice.index_mut_usize s i = ok (x, back) ∧ ∀ v, (back v).length = s.length := by
+  obtain ⟨x, hx, _⟩ := ok_of_spec (Slice.index_usize_spec s i hi)
+  refine ⟨x, Slice.set s i, ?_, fun _ => by simp [Slice.length]⟩
+  unfold Slice.index_mut_usize
+  simp only [hx, bind_tc_ok]
+
+private theorem first_from_loop_total (rows : Slice assemble.Run) (len : Usize) (at_ : U64)
+    (hlen : len.val ≤ rows.length) :
+    ∀ k (i : Usize), len.val - i.val = k → i.val ≤ len.val →
+      ∃ idx : Usize, assemble.first_from_loop rows len at_ i = ok idx ∧ idx.val ≤ len.val := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hk hi
+    rw [assemble.first_from_loop]
+    have hnot : ¬ (i < len) := by intro h; have : i.val < len.val := h; omega
+    simp only [hnot, ↓reduceIte]; exact ⟨len, rfl, Nat.le_refl _⟩
+  | succ k' ih =>
+    intro i hk hi
+    rw [assemble.first_from_loop]
+    have hlt : i < len := by scalar_tac
+    obtain ⟨r, hr⟩ := slice_index_total rows i (by omega)
+    simp only [hlt, ↓reduceIte, hr, bind_ok]
+    by_cases hge : r.end >= at_
+    · simp only [hge, ↓reduceIte]; exact ⟨i, rfl, hi⟩
+    · have hmax := usize_max_ge_slice_len rows
+      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
+        (UScalar.add_spec (x := i) (y := 1#usize) (by have h1 : (1#usize).val = 1 := rfl; omega))
+      obtain ⟨idx, hidx, hidx_le⟩ := ih i1 (by have h1 : (1#usize).val = 1 := rfl; omega)
+        (by have h1 : (1#usize).val = 1 := rfl; omega)
+      refine ⟨idx, ?_, hidx_le⟩
+      simp only [hge, ↓reduceIte, hi1, bind_ok, hidx]
+
+private theorem insert_loop_total (i : Usize) :
+    ∀ k (rows : Slice assemble.Run) (j : Usize),
+      j.val - i.val = k → i.val ≤ j.val → j.val < rows.length →
+      ∃ rows', assemble.insert_loop rows i j = ok rows' ∧ rows'.length = rows.length := by
+  intro k
+  induction k with
+  | zero =>
+    intro rows j hk hij hjlt
+    rw [assemble.insert_loop]
+    have hnot : ¬ (j > i) := by intro h; have : i.val < j.val := h; omega
+    simp only [hnot, ↓reduceIte]; exact ⟨rows, rfl, rfl⟩
+  | succ k' ih =>
+    intro rows j hk hij hjlt
+    rw [assemble.insert_loop]
+    have hgt : j > i := by scalar_tac
+    have h1 : (1#usize).val = 1 := rfl
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.sub_spec (x := j) (y := 1#usize) (by omega))
+    obtain ⟨r, hr⟩ := slice_index_total rows i1 (by omega)
+    obtain ⟨s, hs, hslen⟩ := slice_update_total rows j r hjlt
+    obtain ⟨rows', hrec, hrlen⟩ := ih s i1 (by omega) (by omega) (by omega)
+    refine ⟨rows', ?_, hrlen.trans hslen⟩
+    simp only [hgt, ↓reduceIte, hi1, bind_ok, hr, hs, hrec]
+
+private theorem remove_loop_total (len count : Usize) (hcount : 0 < count.val) :
+    ∀ fuel (rows : Slice assemble.Run) (k : Usize),
+      len.val - (k.val + count.val) ≤ fuel → len.val ≤ rows.length →
+      k.val + count.val ≤ len.val →
+      ∃ rows', assemble.remove_loop rows len count k = ok rows' ∧ rows'.length = rows.length := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro rows k hfuel hlen hk
+    rw [assemble.remove_loop]
+    have hmax := usize_max_ge_slice_len rows
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := k) (y := count) (by omega))
+    have hnot : ¬ (i < len) := by intro h; have : i.val < len.val := h; omega
+    refine ⟨rows, ?_, rfl⟩
+    simp only [hi, bind_ok, hnot, ↓reduceIte]
+  | succ fuel' ih =>
+    intro rows k hfuel hlen hk
+    rw [assemble.remove_loop]
+    have hmax := usize_max_ge_slice_len rows
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := k) (y := count) (by omega))
+    by_cases hlt : i < len
+    · have hltv : i.val < len.val := hlt
+      obtain ⟨r, hr⟩ := slice_index_total rows i (by omega)
+      obtain ⟨s, hs, hslen⟩ := slice_update_total rows k r (by omega)
+      have h1 : (1#usize).val = 1 := rfl
+      obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec (UScalar.add_spec (x := k) (y := 1#usize) (by omega))
+      obtain ⟨rows', hrec, hrlen⟩ := ih s k1 (by omega) (by omega) (by omega)
+      refine ⟨rows', ?_, hrlen.trans hslen⟩
+      simp only [hi, bind_ok, hlt, ↓reduceIte, hr, hs, hk1, hrec]
+    · refine ⟨rows, ?_, rfl⟩
+      simp only [hi, bind_ok, hlt, ↓reduceIte]
+
+private theorem merge_from_loop_total (rows : Slice assemble.Run) (len : Usize)
+    (hlen : len.val ≤ rows.length) :
+    ∀ k (hi : U64) (gone j : Usize),
+      len.val - j.val = k → j.val ≤ len.val → gone.val + (len.val - j.val) ≤ len.val →
+      ∃ hi' gone', assemble.merge_from_loop rows len hi gone j = ok (hi', gone') ∧
+        gone'.val ≤ len.val := by
+  intro k
+  induction k with
+  | zero =>
+    intro hi gone j hk hj hgl
+    rw [assemble.merge_from_loop]
+    have hnot : ¬ (j < len) := by intro h; have : j.val < len.val := h; omega
+    simp only [hnot, ↓reduceIte]
+    exact ⟨hi, gone, rfl, by omega⟩
+  | succ k' ih =>
+    intro hi gone j hk hj hgl
+    rw [assemble.merge_from_loop]
+    have hlt : j < len := by scalar_tac
+    have hmax := usize_max_ge_slice_len rows
+    have h1 : (1#usize).val = 1 := rfl
+    obtain ⟨run, hrun⟩ := slice_index_total rows j (by omega)
+    obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec (UScalar.add_spec (x := j) (y := 1#usize) (by omega))
+    by_cases hle : run.start <= hi
+    · obtain ⟨gone2, hg2, hg2v⟩ := ok_of_spec (UScalar.add_spec (x := gone) (y := 1#usize) (by omega))
+      set hi2 := if run.end > hi then run.end else hi
+      have hhi2 : (if run.end > hi then ok run.end else ok hi) = ok hi2 := by
+        dsimp only [hi2]; split <;> rfl
+      obtain ⟨hi', gone', hrec, hgle⟩ := ih hi2 gone2 j1 (by omega) (by omega) (by omega)
+      refine ⟨hi', gone', ?_, hgle⟩
+      simp only [hlt, ↓reduceIte, hrun, bind_ok, hle, hhi2, hg2, uncurry_apply_pair, hj1, hrec]
+    · obtain ⟨hi', gone', hrec, hgle⟩ := ih hi gone j1 (by omega) (by omega) (by omega)
+      refine ⟨hi', gone', ?_, hgle⟩
+      simp only [hlt, ↓reduceIte, hrun, bind_ok, hle, uncurry_apply_pair, hj1, hrec]
+
+private theorem assemble_add_at_total (rows : Slice assemble.Run) (len : Usize) (start stop : U64)
+    (hlen : len.val ≤ rows.length) :
+    ∃ (o : Option Usize) (left : Usize) (rows' : Slice assemble.Run),
+      assemble.add_at rows len start stop = ok ((o, left), rows') ∧
+      (o = none → left = len) ∧
+      (∀ idx, o = some idx → idx.val < left.val) := by
+  unfold assemble.add_at assemble.first_from
+  by_cases hge : start >= stop
+  · exact ⟨none, len, rows, by simp [hge], fun _ => rfl, fun _ h => by cases h⟩
+  · simp only [hge, ↓reduceIte]
+    obtain ⟨i, hi, hile⟩ := first_from_loop_total rows len start hlen len.val 0#usize
+      (by have h0 : (0#usize).val = 0 := rfl; omega) (Nat.zero_le _)
+    simp only [hi, bind_ok]
+    have hmax := usize_max_ge_slice_len rows
+    have h1 : (1#usize).val = 1 := rfl
+    have hinsert_ok : ∀ (idx : Usize), idx.val ≤ len.val →
+        ∃ (o : Option Usize) (left : Usize) (rows' : Slice assemble.Run),
+          assemble.insert rows len idx start stop = ok ((o, left), rows') ∧
+          (o = none → left = len) ∧
+          (∀ k, o = some k → k.val < left.val) := by
+      intro idx hidx_le
+      unfold assemble.insert
+      by_cases hfull : len >= Slice.len rows
+      · exact ⟨none, len, rows, by simp [hfull], fun _ => rfl, fun _ h => by cases h⟩
+      · have hlt_len : len.val < rows.length := by
+          have hnot : ¬ (len.val ≥ (Slice.len rows).val) := hfull
+          have hllen : (Slice.len rows).val = rows.length := by simp [Slice.len, Slice.length]
+          omega
+        obtain ⟨rows1, hr1, hr1len⟩ := insert_loop_total idx (len.val - idx.val) rows len rfl hidx_le hlt_len
+        obtain ⟨rows2, hr2, _⟩ := slice_update_total rows1 idx { start := start, «end» := stop } (by omega)
+        obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := len) (y := 1#usize) (by omega))
+        exact ⟨some idx, i2, rows2, by simp only [hfull, ↓reduceIte, hr1, bind_ok, hr2, hi2],
+          (fun h => by cases h), fun k hk => by cases hk; omega⟩
+    by_cases heq : i = len
+    · simp only [heq, ↓reduceIte]; exact hinsert_ok len (Nat.le_refl _)
+    · have hilt : i.val < len.val := by
+        have : i.val ≠ len.val := fun hv => heq (UScalar.eq_of_val_eq hv); omega
+      obtain ⟨r, hr⟩ := slice_index_total rows i (by omega)
+      simp only [heq, ↓reduceIte, hr, bind_ok]
+      by_cases hlt_s : stop < r.start
+      · simp only [hlt_s, ↓reduceIte]; exact hinsert_ok i hile
+      · simp only [hlt_s, ↓reduceIte]
+        have hmerge_ok : ∀ (rs : Slice assemble.Run), rs.length = rows.length →
+            ∃ hi' left rs', assemble.merge_from rs len i stop = ok ((hi', left), rs') ∧
+              rs'.length = rows.length ∧ i.val < left.val := by
+          intro rs hrslen
+          unfold assemble.merge_from
+          obtain ⟨ri, hri⟩ := slice_index_total rs i (by omega)
+          have hmax64 : ∃ hv, seq.max64 stop ri.end = ok hv := by
+            unfold seq.max64; split <;> exact ⟨_, rfl⟩
+          obtain ⟨hv, hhv⟩ := hmax64
+          obtain ⟨j, hj, hjv⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by omega))
+          obtain ⟨hi', gone, hm, hgle⟩ := merge_from_loop_total rs len (by omega) (len.val - j.val)
+            hv 0#usize j rfl (by omega) (by have h0 : (0#usize).val = 0 := rfl; omega)
+          have hgle_i : j.val + gone.val ≤ len.val := by
+            have hbound : ∀ k (hi0 : U64) (g0 j0 : Usize) (hi1 : U64) (g1 : Usize),
+                len.val - j0.val = k → j0.val ≤ len.val →
+                assemble.merge_from_loop rs len hi0 g0 j0 = ok (hi1, g1) →
+                g1.val ≤ g0.val + (len.val - j0.val) := by
+              intro k
+              induction k with
+              | zero =>
+                intro hi0 g0 j0 hi1 g1 hk0 hj0 hml
+                rw [assemble.merge_from_loop] at hml
+                have hnot : ¬ (j0 < len) := by intro h; have : j0.val < len.val := h; omega
+                simp only [hnot, ↓reduceIte] at hml
+                obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective hml)
+                omega
+              | succ k' ihb =>
+                intro hi0 g0 j0 hi1 g1 hk0 hj0 hml
+                rw [assemble.merge_from_loop] at hml
+                have hlt0 : j0 < len := by scalar_tac
+                simp only [hlt0, ↓reduceIte] at hml
+                obtain ⟨run0, _, hml⟩ := TcpLayerArrive.bind_ok_inv hml
+                obtain ⟨⟨hi2, g2⟩, hg2, hml⟩ := TcpLayerArrive.bind_ok_inv hml
+                obtain ⟨j2, hj2, hml⟩ := TcpLayerArrive.bind_ok_inv hml
+                have hj2v : j2.val = j0.val + 1 := TcpLayerArrive.add_ok j0 1#usize j2 hj2
+                have hg2_le : g2.val ≤ g0.val + 1 := by
+                  split at hg2
+                  · obtain ⟨_, _, hg2⟩ := TcpLayerArrive.bind_ok_inv hg2
+                    obtain ⟨g3, hg3, hg2⟩ := TcpLayerArrive.bind_ok_inv hg2
+                    obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective hg2)
+                    have := TcpLayerArrive.add_ok g0 1#usize g3 hg3; omega
+                  · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective hg2); omega
+                have hih := ihb hi2 g2 j2 hi1 g1 (by omega) (by omega) hml
+                omega
+            have h0 : (0#usize).val = 0 := rfl
+            have := hbound (len.val - j.val) hv 0#usize j hi' gone rfl (by omega) hm
+            omega
+          unfold assemble.remove
+          by_cases hg0 : gone = 0#usize
+          · refine ⟨hi', len, rs, ?_, hrslen, hilt⟩
+            simp only [hri, bind_ok, hhv, hj, hm, uncurry_apply_pair, hg0, ↓reduceIte]
+          · have hg_pos : 0 < gone.val := by
+              have : gone.val ≠ 0 := fun hv0 => hg0 (UScalar.eq_of_val_eq hv0); omega
+            obtain ⟨rs1, hrs1, hrs1len⟩ := remove_loop_total len gone hg_pos len.val rs j
+              (by omega) (by omega) (by omega)
+            obtain ⟨left, hleft, hleftv⟩ := ok_of_spec (UScalar.sub_spec (x := len) (y := gone) (by omega))
+            refine ⟨hi', left, rs1, ?_, hrs1len.trans hrslen, by omega⟩
+            simp only [hri, bind_ok, hhv, hj, hm, uncurry_apply_pair, hg0, ↓reduceIte, hrs1, hleft]
+        by_cases hlt_st : start < r.start
+        · obtain ⟨r1, back1, hmut1, hblen1⟩ := slice_index_mut_total rows i (by omega)
+          obtain ⟨hi', left, rs2, hm, hrs2len, hileft⟩ := hmerge_ok (back1 { r1 with start := start }) (hblen1 _)
+          obtain ⟨r2, back2, hmut2, _⟩ := slice_index_mut_total rs2 i (by omega)
+          exact ⟨some i, left, back2 { r2 with «end» := hi' }, by
+            simp only [hlt_st, ↓reduceIte, hmut1, bind_ok, uncurry_apply_pair, hm, hmut2],
+            (fun h => by cases h), fun k hk => by cases hk; exact hileft⟩
+        · obtain ⟨hi', left, rs1, hm, hrs1len, hileft⟩ := hmerge_ok rows rfl
+          obtain ⟨r1, back1, hmut1, _⟩ := slice_index_mut_total rs1 i (by omega)
+          exact ⟨some i, left, back1 { r1 with «end» := hi' }, by
+            simp only [hlt_st, ↓reduceIte, hm, bind_ok, uncurry_apply_pair, hmut1],
+            (fun h => by cases h), fun k hk => by cases hk; exact hileft⟩
+
+/-- Total spec for `assemble.Runs.add_at`: succeeds whenever `RunsInv` holds,
+preserving `RunsInv`, backing capacity, `len` on `none`, and `idx < len` on `some`. -/
+theorem runs_add_at_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
+    (start stop : U64) (lo hi : Nat)
+    (hinv : TcpLayerSackInv.RunsInv lwE r lo hi) (hlo : lo ≤ start.val) (hhi : stop.val ≤ hi) :
+    ∃ (o : Option Usize) (r' : assemble.Runs E),
+      assemble.Runs.add_at eR eM r start stop = ok (o, r') ∧
+      TcpLayerSackInv.RunsInv lwE r' lo hi ∧
+      (lwE.view r'.rows).length = (lwE.view r.rows).length ∧
+      (o = none → r'.len = r.len) ∧
+      (∀ idx, o = some idx → idx.val < r'.len.val) := by
+  obtain ⟨back, hmut, hback⟩ := lwE.as_mut r.rows
+  have hlen : r.len.val ≤ (lwE.view r.rows).length := hinv.1
+  obtain ⟨at_, left, s1, hadd, hnone, hsome⟩ := assemble_add_at_total (lwE.view r.rows) r.len start stop hlen
+  have hok_at : assemble.Runs.add_at eR eM r start stop = ok (at_, { rows := back s1, len := left }) := by
+    unfold assemble.Runs.add_at
+    simp only [hmut, bind_ok, uncurry_apply_pair, hadd]
+  have hok_add : assemble.Runs.add eR eM r start stop =
+      ok (core.option.Option.is_some at_, { rows := back s1, len := left }) := by
+    unfold assemble.Runs.add
+    simp only [hmut, bind_ok, uncurry_apply_pair, hadd]
+  obtain ⟨hinv', hcap'⟩ :=
+    TcpLayerSackInv.runs_add_inv lwE r { rows := back s1, len := left }
+      (core.option.Option.is_some at_) start stop lo hi hinv hlo hhi hok_add
+  exact ⟨at_, { rows := back s1, len := left }, hok_at, hinv', hcap', hnone, hsome⟩
+
+/-- Total spec for `assemble.Runs.add`: succeeds whenever `RunsInv` holds,
+preserving `RunsInv` and backing capacity. -/
+theorem runs_add_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
+    (start stop : U64) (lo hi : Nat)
+    (hinv : TcpLayerSackInv.RunsInv lwE r lo hi) (hlo : lo ≤ start.val) (hhi : stop.val ≤ hi) :
+    ∃ b r', assemble.Runs.add eR eM r start stop = ok (b, r') ∧
+      TcpLayerSackInv.RunsInv lwE r' lo hi ∧
+      (lwE.view r'.rows).length = (lwE.view r.rows).length := by
+  obtain ⟨back, hmut, _⟩ := lwE.as_mut r.rows
+  have hlen : r.len.val ≤ (lwE.view r.rows).length := hinv.1
+  obtain ⟨at_, left, s1, hadd, _, _⟩ := assemble_add_at_total (lwE.view r.rows) r.len start stop hlen
+  have hok : assemble.Runs.add eR eM r start stop =
+      ok (core.option.Option.is_some at_, { rows := back s1, len := left }) := by
+    unfold assemble.Runs.add
+    simp only [hmut, bind_ok, uncurry_apply_pair, hadd]
+  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_add_inv lwE r { rows := back s1, len := left }
+    (core.option.Option.is_some at_) start stop lo hi hinv hlo hhi hok
+  exact ⟨core.option.Option.is_some at_, { rows := back s1, len := left }, hok, hinv', hcap'⟩
+
+/-- Total spec for `arrive.Conn.ingest_sack_blocks`: changes ONLY `sacked` and
+`cold_mask`, preserving `SackBoardInv`, backing capacity, `COLD_DEFERRED`, and
+`ColdMaskSound`. -/
+theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hinv : TcpLayerSackInv.SackBoardInv lwE c)
+    (huna_lim : c.send.una.val < seq.LIMIT.val) :
+    ∃ (sk' : assemble.Runs E) (cm : U8),
+      arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len =
+        ok { c with sacked := sk', cold_mask := cm } ∧
+      TcpLayerSackInv.SackBoardInv lwE { c with sacked := sk', cold_mask := cm } ∧
+      (lwE.view sk'.rows).length = (lwE.view c.sacked.rows).length ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c with sacked := sk', cold_mask := cm } := by
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have h4v : (4#usize).val = 4 := rfl
+  have h1v : (1#usize).val = 1 := rfl
+  have husize_max : 4 ≤ UScalar.max UScalarTy.Usize := by
+    rw [UScalar.max_def]; rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
+  have hloop_total : ∀ (limit : Usize), limit.val ≤ 4 →
+      ∀ k (j : Usize) (sk : assemble.Runs E),
+        limit.val - j.val = k → j.val ≤ limit.val →
+        TcpLayerSackInv.RunsInv lwE sk c.send.una.val c.send.max.val →
+        ∃ sk', arrive.Conn.ingest_sack_blocks_loop eR eM { c with sacked := sk } sack limit j =
+            ok { c with sacked := sk' } ∧
+          TcpLayerSackInv.RunsInv lwE sk' c.send.una.val c.send.max.val ∧
+          (lwE.view sk'.rows).length = (lwE.view sk.rows).length := by
+    intro limit hlim_le k
+    induction k with
+    | zero =>
+      intro j sk hk hj hsk_inv
+      rw [arrive.Conn.ingest_sack_blocks_loop]
+      have hnot : ¬ (j < limit) := by intro h; have : j.val < limit.val := h; omega
+      simp only [hnot, ↓reduceIte]; exact ⟨sk, rfl, hsk_inv, rfl⟩
+    | succ k' ih =>
+      intro j sk hk hj hsk_inv
+      rw [arrive.Conn.ingest_sack_blocks_loop]
+      have hlt : j < limit := by scalar_tac
+      have hj_lt : j.val < sack.val.length := by have := sack.property; omega
+      have hblk : Array.index_usize sack j = ok sack.val[j.val] := by
+        unfold Array.index_usize; simp [List.getElem?_eq_getElem hj_lt]
+      obtain ⟨left, hleft, _⟩ := ok_of_spec (lift_seq_spec c.send.una (sack.val[j.val]).left (by omega))
+      obtain ⟨right, hright, _⟩ := ok_of_spec (lift_seq_spec c.send.una (sack.val[j.val]).right (by omega))
+      obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec (UScalar.add_spec (x := j) (y := 1#usize) (by omega))
+      by_cases hcond : ((left > c.send.una) && (left < right)) && (right <= c.send.max)
+      · have hc_p := hcond
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc_p
+        have hlo : c.send.una.val ≤ left.val := by have : c.send.una.val < left.val := hc_p.1.1; omega
+        have hhi : right.val ≤ c.send.max.val := hc_p.2
+        obtain ⟨b, sk1, hadd, hsk1_inv, hcap1⟩ :=
+          runs_add_total eR eM lwE sk left right c.send.una.val c.send.max.val hsk_inv hlo hhi
+        obtain ⟨sk', hrec, hsk'_inv, hcap'⟩ := ih j1 sk1 (by omega) (by omega) hsk1_inv
+        refine ⟨sk', ?_, hsk'_inv, hcap'.trans hcap1⟩
+        simp only [hlt, ↓reduceIte, hblk, bind_ok, hleft, hright, hcond, hadd, uncurry_apply_pair, hj1, hrec]
+      · obtain ⟨sk', hrec, hsk'_inv, hcap'⟩ := ih j1 sk (by omega) (by omega) hsk_inv
+        refine ⟨sk', ?_, hsk'_inv, hcap'⟩
+        simp only [hlt, ↓reduceIte, hblk, bind_ok, hleft, hright, hcond, Bool.false_eq_true, hj1, hrec]
+  set count := UScalar.cast .Usize sack_len
+  set limit := if count <= 4#usize then count else 4#usize
+  have hlim_le : limit.val ≤ 4 := by
+    dsimp only [limit]; split
+    · rename_i h; exact h
+    · rfl
+  have hlim_eq : (if UScalar.cast .Usize sack_len <= 4#usize then ok (UScalar.cast .Usize sack_len) else ok 4#usize) = ok limit := by
+    dsimp only [limit, count]; split <;> rfl
+  obtain ⟨sk', hloop, hsk'_inv, hcap'⟩ :=
+    hloop_total limit hlim_le limit.val 0#usize c.sacked
+      (by have h0 : (0#usize).val = 0 := rfl; omega) (Nat.zero_le _) hinv
+  have hc_eta : ({ c with sacked := c.sacked } : conn.Conn B E) = c := rfl
+  rw [hc_eta] at hloop
+  obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM { c with sacked := sk' }
+  refine ⟨sk', cm, ?_, hsk'_inv, hcap', hdef, hsound⟩
+  unfold arrive.Conn.ingest_sack_blocks
+  simp only [lift, bind_ok]
+  rw [hlim_eq, bind_ok, hloop, bind_ok, hcm]
+
+/-! ## 3. Total `sample`, `sample_karn`, and `sample_from_ack` -/
+
+theorem sample_total_spec (c : conn.Conn B E) (echo : U32)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded) :
+    ∃ rtt', arrive.Conn.sample iR iM eR eM c echo = ok { c with rtt := rtt' } ∧
+      (RttProofs.tcp rtt').Bounded ∧
+      (∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
+        let r := core.num.U32.wrapping_sub tv echo
+        (r.val ≥ 2147483648 → rtt' = c.rtt) ∧
+        (r.val < 2147483648 →
+          RttProofs.tcp rtt' = RttSpec.FiniteTcp.observe ⟨RttProofs.config c.rtt_config, hvalid⟩
+            (RttProofs.tcp c.rtt)
+            (RttProofs.sample
+              { sent_at := 0#u64, acknowledged_at := core.convert.num.FromU64U32.from r,
+                retransmitted := false, timestamp_disambiguated := true }))) := by
+  obtain ⟨tv, htv, _⟩ := tx_tsval_spec iR iM eR eM c
+  set r := core.num.U32.wrapping_sub tv echo
+  by_cases hge : r >= 2147483648#u32
+  · have hgev : (core.num.U32.wrapping_sub tv echo).val ≥ 2147483648 := hge
+    dsimp only [r] at hge
+    refine ⟨c.rtt, ?_, hbound, fun tv0 htv0 => by
+      rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
+      exact ⟨fun _ => rfl, fun hlt => by omega⟩⟩
+    unfold arrive.Conn.sample
+    simp only [htv, bind_ok, lift, hge, ↓reduceIte]
+  · have hltv : (core.num.U32.wrapping_sub tv echo).val < 2147483648 := by
+      have : ¬ (r.val ≥ 2147483648) := hge; dsimp only [r] at this; omega
+    dsimp only [r] at hge
+    let obs : fictionet_core.rtt.TcpSample :=
+      { sent_at := 0#u64, acknowledged_at := core.convert.num.FromU64U32.from r,
+        retransmitted := false, timestamp_disambiguated := true }
+    obtain ⟨rtt', hrtt', hrtt'_eq⟩ := ok_of_spec
+      (RttProofs.tcp_observe_spec c.rtt_config c.rtt obs hvalid hbound)
+    have hrep : (RttProofs.sample obs).Representable := by
+      simp only [RttProofs.sample, RttSpec.Tcp.Sample.Representable, RttSpec.clockLimit]
+      constructor <;> scalar_tac
+    have hbound' : (RttProofs.tcp rtt').Bounded := by
+      rw [hrtt'_eq]
+      exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.rtt_config, hvalid⟩
+        (RttProofs.tcp c.rtt) (RttProofs.sample obs) hbound hrep
+    refine ⟨rtt', ?_, hbound', fun tv0 htv0 => by
+      rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
+      exact ⟨fun h => by omega, fun _ => hrtt'_eq⟩⟩
+    unfold arrive.Conn.sample
+    dsimp only [obs, r] at hrtt'
+    simp only [htv, bind_ok, lift, hge, ↓reduceIte, hrtt']
+
+theorem sample_karn_total_spec (c : conn.Conn B E)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded) :
+    ∃ rtt', arrive.Conn.sample_karn iR iM eR eM c =
+        ok { c with rtt := rtt', karn := { c.karn with active := false } } ∧
+      (RttProofs.tcp rtt').Bounded ∧
+      (c.now.val < c.karn.sent_at.val → rtt' = c.rtt) ∧
+      (c.karn.sent_at.val ≤ c.now.val →
+        RttProofs.tcp rtt' = RttSpec.FiniteTcp.observe ⟨RttProofs.config c.rtt_config, hvalid⟩
+          (RttProofs.tcp c.rtt)
+          (RttProofs.sample
+            { sent_at := c.karn.sent_at, acknowledged_at := c.now,
+              retransmitted := false, timestamp_disambiguated := false })) := by
+  unfold arrive.Conn.sample_karn
+  by_cases hlt : c.now < c.karn.sent_at
+  · have hltv : c.now.val < c.karn.sent_at.val := hlt
+    exact ⟨c.rtt, by simp [hlt], hbound, fun _ => rfl, fun h => by omega⟩
+  · have hgev : c.karn.sent_at.val ≤ c.now.val := by
+      have : ¬ (c.now.val < c.karn.sent_at.val) := hlt; omega
+    let obs : fictionet_core.rtt.TcpSample :=
+      { sent_at := c.karn.sent_at, acknowledged_at := c.now,
+        retransmitted := false, timestamp_disambiguated := false }
+    obtain ⟨rtt', hrtt', hrtt'_eq⟩ := ok_of_spec
+      (RttProofs.tcp_observe_spec c.rtt_config c.rtt obs hvalid hbound)
+    have hrep : (RttProofs.sample obs).Representable := by
+      simp only [RttProofs.sample, RttSpec.Tcp.Sample.Representable, RttSpec.clockLimit]
+      constructor <;> scalar_tac
+    have hbound' : (RttProofs.tcp rtt').Bounded := by
+      rw [hrtt'_eq]
+      exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.rtt_config, hvalid⟩
+        (RttProofs.tcp c.rtt) (RttProofs.sample obs) hbound hrep
+    dsimp only [obs] at hrtt'
+    exact ⟨rtt', by simp only [hlt, ↓reduceIte, hrtt', bind_ok], hbound',
+      fun h => by omega, fun _ => hrtt'_eq⟩
+
+theorem sample_from_ack_total_spec (c : conn.Conn B E)
+    (stamps : Option (U32 × U32)) (ack : U64)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded) :
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (kact : Bool),
+      arrive.Conn.sample_from_ack iR iM eR eM c stamps ack =
+        ok { c with rtt := rtt', karn := { c.karn with active := kact } } ∧
+      (RttProofs.tcp rtt').Bounded ∧
+      (c.agreed.stamps = conn.Stamps.On →
+        kact = false ∧
+        (stamps = none → rtt' = c.rtt) ∧
+        (∀ v echo, stamps = some (v, echo) →
+          arrive.Conn.sample iR iM eR eM { c with karn := { c.karn with active := false } } echo =
+            ok { c with rtt := rtt', karn := { c.karn with active := false } })) ∧
+      (c.agreed.stamps = conn.Stamps.Off →
+        (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val →
+          kact = false ∧
+          arrive.Conn.sample_karn iR iM eR eM c =
+            ok { c with rtt := rtt', karn := { c.karn with active := false } }) ∧
+        (¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) →
+          kact = c.karn.active ∧ rtt' = c.rtt)) := by
+  unfold arrive.Conn.sample_from_ack
+  cases hst : c.agreed.stamps with
+  | On =>
+    have heta :
+        ({ c with
+           agreed := { c.agreed with stamps := conn.Stamps.On },
+           karn := { c.karn with active := false } } : conn.Conn B E) =
+        { c with karn := { c.karn with active := false } } := by
+      rw [← hst]
+    cases hss : stamps with
+    | none =>
+      refine ⟨c.rtt, false, ?_, hbound, fun _ => ⟨rfl, fun _ => rfl, fun _ _ h => by cases h⟩,
+        fun h => by cases h⟩
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, heta]
+    | some p =>
+      rcases p with ⟨v, echo⟩
+      obtain ⟨rtt', hs, hbound', _⟩ :=
+        sample_total_spec iR iM eR eM { c with karn := { c.karn with active := false } } echo hvalid hbound
+      refine ⟨rtt', false, ?_, hbound', fun _ => ⟨rfl, (fun h => by cases h), fun v0 e0 h => by
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); exact hs⟩,
+        fun h => by cases h⟩
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, heta, hs]
+  | Off =>
+    have heta : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by rw [← hst]
+    by_cases hka : c.karn.active && decide (ack >= c.karn.seq)
+    · have hkap : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hka; exact hka
+      obtain ⟨rtt', hk, hbound', _, _⟩ := sample_karn_total_spec iR iM eR eM c hvalid hbound
+      refine ⟨rtt', false, ?_, hbound', (fun h => by cases h), fun _ =>
+        ⟨fun _ => ⟨rfl, hk⟩, fun h => absurd hkap h⟩⟩
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hka, heta, hk]
+    · have hkan : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) := by
+        rintro ⟨h1, h2⟩; apply hka
+        simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h1, h2⟩
+      refine ⟨c.rtt, c.karn.active, ?_, hbound, (fun h => by cases h), fun _ =>
+        ⟨fun h => absurd h hkan, fun _ => ⟨rfl, rfl⟩⟩⟩
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hka, heta]
+
+/-! ## 4. Total `loss_threshold`, `cubic_w_max_update`, `cubic_on_ece`, and `handle_ece` -/
+
+theorem seq_min64_spec (a b : U64) : ∃ v : U64, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
+  unfold seq.min64
+  by_cases h : a < b
+  · have hv : a.val < b.val := h; exact ⟨a, by simp only [h, ↓reduceIte], by omega⟩
+  · have hv : ¬ (a.val < b.val) := h; exact ⟨b, by simp only [h, ↓reduceIte], by omega⟩
+
+theorem seq_max64_spec (a b : U64) : ∃ v : U64, seq.max64 a b = ok v ∧ v.val = max a.val b.val := by
+  unfold seq.max64
+  by_cases h : a < b
+  · have hv : a.val < b.val := h; exact ⟨b, by simp only [h, ↓reduceIte], by omega⟩
+  · have hv : ¬ (a.val < b.val) := h; exact ⟨a, by simp only [h, ↓reduceIte], by omega⟩
+
+theorem timers_settle_spec (t : conn.Timers) :
+    ∃ w : U64, conn.Timers.settle t = ok { t with wake := w } ∧
+      w.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) := by
+  unfold conn.Timers.settle
+  obtain ⟨first, h1, h1v⟩ := seq_min64_spec t.retransmit t.persist
+  obtain ⟨second, h2, h2v⟩ := seq_min64_spec t.time_wait t.ack
+  obtain ⟨i, h3, h3v⟩ := seq_min64_spec first second
+  obtain ⟨i1, h4, h4v⟩ := seq_min64_spec i t.idle
+  refine ⟨i1, by simp only [h1, bind_ok, h2, h3, h4], ?_⟩
+  omega
+
+theorem conn_rto_ms_spec (c : conn.Conn B E) :
+    ∃ rto : U64, conn.Conn.rto_ms iR iM eR eM c = ok rto := by
+  obtain ⟨r128, hr128, _⟩ := ok_of_spec (RttProofs.tcp_rto_spec c.rtt)
+  unfold conn.Conn.rto_ms
+  simp only [hr128, bind_ok, lift]
+  split <;> exact ⟨_, rfl⟩
+
+theorem loss_threshold_total_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
+    ∃ th : U64, congestion.loss_threshold flight mss = ok th ∧
+      th.val = max (flight.val / 2) (2 * mss.val) := by
+  unfold congestion.loss_threshold
+  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have h2 : (2#u64).val = 2 := rfl
+  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := flight) (y := 2#u64) (by decide)
+  obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [h2, hmax64]; omega))
+  obtain ⟨th, hth, hthv⟩ := seq_max64_spec q m2
+  refine ⟨th, ?_, by rw [hthv, hqv, hm2v, h2]⟩
+  simp only [hq, bind_ok, hm2, hth]
+
+theorem cubic_w_max_update_total_spec (cwnd w_max : U64) (fast_convergence : Bool) :
+    ∃ w' : U64, congestion.cubic_w_max_update cwnd w_max fast_convergence = ok w' := by
+  unfold congestion.cubic_w_max_update
+  by_cases h : fast_convergence && decide (cwnd < w_max)
+  · simp only [h, ↓reduceIte, lift, bind_ok]
+    have hmax128 : UScalar.max UScalarTy.U128 = 2 ^ 128 - 1 := by
+      rw [UScalar.max_def]; simp [UScalarTy.numBits]
+    have hcw : (UScalar.cast .U128 cwnd).val < 2 ^ 64 := by
+      rw [UScalar.cast_val_eq]
+      have hb : cwnd.val < 2 ^ 64 := cwnd.hBounds
+      simp only [UScalarTy.numBits]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hb
+    have h17 : (17#u128).val = 17 := rfl
+    obtain ⟨i1, hi1, _⟩ := ok_of_spec
+      (UScalar.mul_spec (x := UScalar.cast .U128 cwnd) (y := 17#u128) (by rw [h17, hmax128]; omega))
+    obtain ⟨i2, hi2, _⟩ := UScalar.div_spec (x := i1) (y := 20#u128) (by decide)
+    exact ⟨UScalar.cast .U64 i2, by simp only [hi1, bind_ok, hi2]⟩
+  · exact ⟨cwnd, by simp only [h, Bool.false_eq_true, ↓reduceIte]⟩
+
+theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cubic)
+    (flight : U64) (hmss : c.mss.val ≤ 65535) :
+    ∃ c' cb', congestion.cubic_on_ece c cb flight = ok (c', cb') ∧
+      c'.mss = c.mss ∧ c'.recover = c.recover ∧ c'.recovery = c.recovery ∧
+      c'.repair = c.repair ∧ c'.round_end = c.round_end ∧
+      c'.duplicate_acks = c.duplicate_acks := by
+  unfold congestion.cubic_on_ece
+  obtain ⟨w', hw'⟩ := cubic_w_max_update_total_spec c.cwnd cb.w_max cb.fast_convergence
+  have hmax128 : UScalar.max UScalarTy.U128 = 2 ^ 128 - 1 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hfl : (UScalar.cast .U128 flight).val < 2 ^ 64 := by
+    rw [UScalar.cast_val_eq]
+    have hb : flight.val < 2 ^ 64 := flight.hBounds
+    simp only [UScalarTy.numBits]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hb
+  have h7 : (7#u128).val = 7 := rfl
+  have h2 : (2#u64).val = 2 := rfl
+  obtain ⟨i2, hi2, _⟩ := ok_of_spec
+    (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by rw [h7, hmax128]; omega))
+  obtain ⟨i3, hi3, _⟩ := UScalar.div_spec (x := i2) (y := 10#u128) (by decide)
+  set raw := UScalar.cast .U64 i3
+  obtain ⟨i4, hi4, _⟩ := seq_max64_spec raw c.mss
+  obtain ⟨i5, hi5, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := c.mss) (by rw [h2, hmax64]; omega))
+  obtain ⟨i6, hi6, _⟩ := seq_max64_spec raw i5
+  refine ⟨{ c with cwnd := i4, ssthresh := i6 },
+    { cb with w_max := w', cwnd_prior := c.cwnd, epoch_active := false, cwnd_cnt := 0#u64, est_rem := 0#u64 },
+    ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  dsimp only [raw] at hi4 hi6
+  simp only [hw', bind_ok, lift, hi2, hi3, hi4, hi5, hi6]
+
+/-- Total spec for `arrive.Conn.handle_ece`, exposing the exact struct-update shape
+and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. -/
+theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congestion c.cc.cubic) :
+    ∃ (cm : U8) (tm : conn.Timers) (cg : congestion.Congestion)
+      (ecn' : conn.EcnState) (cb : congestion.Cubic),
+      let c' : conn.Conn B E :=
+        { c with
+          cold_mask := cm, timers := tm, congestion := cg,
+          ecn := ecn', cc := { c.cc with cubic := cb } }
+      arrive.Conn.handle_ece iR iM eR eM c = ok c' ∧
+      CongestionWf cg cb ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (ColdMaskSound c → ColdMaskSound c') ∧
+      tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
+      tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+      (tm.wake.val = min tm.retransmit.val
+        (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
+       tm = c.timers) ∧
+      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed := by
+  have hmss : c.congestion.mss.val ≤ 65535 := hwf.1
+  have heta_c :
+      ({ c with
+         cold_mask := c.cold_mask, timers := c.timers, congestion := c.congestion,
+         ecn := c.ecn, cc := { c.cc with cubic := c.cc.cubic } } : conn.Conn B E) = c := rfl
+  unfold arrive.Conn.handle_ece
+  by_cases hguard : ((c.send.una < c.ecn.reduced_until) || (c.send.max <= c.ecn.reduced_until)) = true
+  · refine ⟨c.cold_mask, c.timers, c.congestion, c.ecn, c.cc.cubic, ?_,
+      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl⟩
+    simp only [hguard, ↓reduceIte, heta_c]
+  · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.send.una c.send.max = ok fl ∧
+        fl.val = c.send.max.val - c.send.una.val := by
+      unfold congestion.flight; exact seq_sub0_spec c.send.max c.send.una
+    simp only [hfl, bind_ok]
+    by_cases hle : c.congestion.cwnd <= c.congestion.mss
+    · simp only [hle, ↓reduceIte]
+      set ecn1 : conn.EcnState := { c.ecn with cwr_owed := true, reduced_until := c.send.max, timer_hold := true }
+      set c_ecn : conn.Conn B E := { c with ecn := ecn1 }
+      obtain ⟨rto, hrto⟩ := conn_rto_ms_spec iR iM eR eM c_ecn
+      simp only [hrto, bind_ok, lift]
+      set at_ := core.num.U64.saturating_add c.now rto
+      have hself1 : ∃ tm : conn.Timers,
+          (if (c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)
+           then conn.Conn.set_retransmit iR iM eR eM c_ecn at_ else ok c_ecn) =
+          ok { c_ecn with timers := tm } ∧
+          tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
+          tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+          (tm.wake.val = min tm.retransmit.val
+            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) := by
+        by_cases hrt : ((c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)) = true
+        · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with retransmit := at_ }
+          refine ⟨{ c.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
+            Or.inl hwv⟩
+          simp only [hrt, ↓reduceIte]
+          unfold conn.Conn.set_retransmit
+          dsimp only [c_ecn]
+          simp only [hw, bind_ok]
+        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+          simp only [hrt, Bool.false_eq_true, ↓reduceIte]
+          rfl
+      obtain ⟨tm, hs1, hta, httw, htp, hti, htwk⟩ := hself1
+      rw [hs1, bind_ok]
+      let s1 : conn.Conn B E := { c_ecn with timers := tm }
+      have halg_ex : ∃ (i1 : U64),
+          (match c.cc.algorithm with
+           | congestion.Algorithm.Reno =>
+               ∃ th i2, congestion.loss_threshold flight c.congestion.mss = ok th ∧
+                 seq.min64 c.congestion.ssthresh th = ok i2 ∧
+                 seq.min64 i2 c.congestion.cwnd = ok i1
+           | congestion.Algorithm.Cubic =>
+               ∃ c1 cb1, congestion.cubic_on_ece c.congestion c.cc.cubic flight = ok (c1, cb1) ∧
+                 seq.min64 c.congestion.ssthresh c1.ssthresh = ok i1) := by
+        cases c.cc.algorithm
+        · obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.congestion.mss hmss
+          obtain ⟨i2, hi2, _⟩ := seq_min64_spec c.congestion.ssthresh th
+          obtain ⟨i3, hi3, _⟩ := seq_min64_spec i2 c.congestion.cwnd
+          exact ⟨i3, th, i2, hth, hi2, hi3⟩
+        · obtain ⟨c1, cb1, hce, _⟩ := cubic_on_ece_total_spec c.congestion c.cc.cubic flight hmss
+          obtain ⟨i2, hi2, _⟩ := seq_min64_spec c.congestion.ssthresh c1.ssthresh
+          exact ⟨i2, c1, cb1, hce, hi2⟩
+      obtain ⟨i1, halg_w⟩ := halg_ex
+      let cg1 : congestion.Congestion := { c.congestion with ssthresh := i1, round_end := c.send.max }
+      let s2 : conn.Conn B E := { c with timers := tm, congestion := cg1, ecn := ecn1 }
+      obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
+      refine ⟨cm, tm, cg1, ecn1, c.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
+        hta, httw, htp, hti, htwk, rfl, rfl⟩
+      refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (i1, c.cc))).trans ?_
+      · cases halg : c.cc.algorithm
+        · rw [halg] at halg_w
+          obtain ⟨th, i2, hth, hi2, hi3⟩ := halg_w
+          simp only [c_ecn, hth, bind_ok, hi2, hi3]
+        · rw [halg] at halg_w
+          obtain ⟨c1, cb1, hce, hi2⟩ := halg_w
+          simp only [c_ecn, hce, bind_ok, uncurry_apply_pair, hi2]
+      simp only [bind_ok, uncurry_apply_pair]
+      simpa [s2, s1, c_ecn, cg1] using hcm
+    · simp only [hle, ↓reduceIte]
+      have halg_ex : ∃ (i i1 i2 i3 : U64) (r : congestion.Recovery) (i4 i5 : U64)
+          (r1 : congestion.Repair) (cb : congestion.Cubic),
+          (match c.cc.algorithm with
+           | congestion.Algorithm.Reno =>
+               ∃ i6 th i7, c.congestion.cwnd / 2#u64 = ok i6 ∧
+                 seq.max64 i6 c.congestion.mss = ok i ∧
+                 congestion.loss_threshold flight c.congestion.mss = ok th ∧
+                 seq.min64 c.congestion.ssthresh th = ok i7 ∧
+                 seq.min64 i7 i = ok i1 ∧
+                 i2 = c.congestion.mss ∧ i3 = c.congestion.duplicate_acks ∧
+                 r = c.congestion.recovery ∧ i4 = c.send.max ∧
+                 i5 = c.congestion.recover ∧ r1 = c.congestion.repair ∧ cb = c.cc.cubic
+           | congestion.Algorithm.Cubic =>
+               ∃ c1, congestion.cubic_on_ece c.congestion c.cc.cubic flight = ok (c1, cb) ∧
+                 seq.min64 c.congestion.cwnd c1.cwnd = ok i ∧
+                 seq.min64 c.congestion.ssthresh c1.ssthresh = ok i1 ∧
+                 i2 = c1.mss ∧ i3 = c1.duplicate_acks ∧ r = c1.recovery ∧
+                 i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair) ∧
+          i2 = c.congestion.mss ∧ i5 = c.congestion.recover := by
+        cases c.cc.algorithm
+        · obtain ⟨i6, hi6, _⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by decide)
+          obtain ⟨nc, hnc, _⟩ := seq_max64_spec i6 c.congestion.mss
+          obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.congestion.mss hmss
+          obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.congestion.ssthresh th
+          obtain ⟨i8, hi8, _⟩ := seq_min64_spec i7 nc
+          exact ⟨nc, i8, c.congestion.mss, c.congestion.duplicate_acks, c.congestion.recovery,
+            c.send.max, c.congestion.recover, c.congestion.repair, c.cc.cubic,
+            ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, _⟩ := cubic_on_ece_total_spec c.congestion c.cc.cubic flight hmss
+          obtain ⟨i6, hi6, _⟩ := seq_min64_spec c.congestion.cwnd c1.cwnd
+          obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.congestion.ssthresh c1.ssthresh
+          exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
+            c1.recover, c1.repair, cb1,
+            ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩, hm_eq, hr_eq⟩
+      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq⟩ := halg_ex
+      let cg1 : congestion.Congestion :=
+        { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
+          recovery := r, round_end := i4, recover := i5, repair := r1 }
+      let ecn1 : conn.EcnState := { c.ecn with cwr_owed := true, reduced_until := c.send.max }
+      let s2 : conn.Conn B E := { c with congestion := cg1, ecn := ecn1, cc := { c.cc with cubic := cb } }
+      obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
+      refine ⟨cm, c.timers, cg1, ecn1, cb, ?_,
+        ⟨by dsimp only [cg1]; rw [hi2_eq]; exact hwf.1,
+         by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
+         by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
+        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl⟩
+      refine (congrArg (fun x => Std.bind x _)
+        (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, cb))).trans ?_
+      · cases halg : c.cc.algorithm
+        · rw [halg] at halg_w
+          obtain ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
+          simp only [hi6, bind_ok, hnc, hth, hi7, hi8]
+        · rw [halg] at halg_w
+          obtain ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
+          simp only [hce, bind_ok, uncurry_apply_pair, hi6, hi7]
+      simp only [bind_ok, uncurry_apply_pair]
+      simpa [s2, cg1, ecn1] using hcm
+
+end AeneasSpecs
+
+#print axioms TcpLayerTopCloseArriveAckSpec.update_window_spec
+#print axioms TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec
+#print axioms TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec
+#print axioms TcpLayerTopCloseArriveAckSpec.handle_ece_total_spec
+
+end TcpLayerTopCloseArriveAckSpec
