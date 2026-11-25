@@ -2157,9 +2157,9 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
   · exact Or.inl ⟨newlyOwed, owes⟩
 
 
-/-- The actual tick alternatives in source order. The backoff inputs are
-limited to that branch; saved TIME-WAIT MTU history remains a separate
-producer obligation. No output relation is assumed for any branch. -/
+/-- The actual tick alternatives in source order. Only ordinary backoff
+uses the input resend range. A saved TIME-WAIT return reads its path
+history from the saved row invariant. -/
 theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
@@ -2170,14 +2170,7 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
     (present : SlotSome mem s i r)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TickRtoBackoff r s.clock → ∀ init inc,
-      cs (slotRecordId i r) = init ++ [inc] → TimerResentRange r inc)
-    (savedPath : ∀ records,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) records →
-      RowsInv mem laws config key s records l →
-      ∀ pre prev inc, records (slotRecordId i r) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+      cs (slotRecordId i r) = init ++ [inc] → TimerResentRange r inc) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' := by
   by_cases due : TcpLayerTopTimersTickEarly.TickDue r s.clock
   · have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
@@ -2201,7 +2194,7 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
                   ⟨synReceived, wake, noIdle, retransmit, outstanding, hit⟩
                 by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.active = true
                 · exact TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw rel rfl present
-                    ⟨returnDue, saved⟩ tick savedPath
+                    ⟨returnDue, saved⟩ tick
                 · by_cases passive : r.opened = conn.Opened.Passive
                   · exact TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen rel rfl present
                       ⟨returnDue, saved, passive⟩ tick
