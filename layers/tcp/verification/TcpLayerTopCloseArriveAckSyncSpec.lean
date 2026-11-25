@@ -105,7 +105,7 @@ private theorem mask_tx_rx_of_clear_deferred (m : U8) :
 synchronized state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`,
 `Closing`, `LastAck`). Returns the exact outcome (`Drop` out-of-range vs
 in-range `after_ack`) and all preserved `SlotWf`/`RowsInv` invariants. -/
-theorem arrive_ack_with_sync_total_spec
+theorem arrive_ack_with_sync_total_persist_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
@@ -199,7 +199,8 @@ theorem arrive_ack_with_sync_total_spec
              c'.reports = { c.reports with close := .Normal, pending := true }) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
-             c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) := by
+             c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
+      (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.send.una c.send.max_window
@@ -210,7 +211,7 @@ theorem arrive_ack_with_sync_total_spec
       · left; have : ack.val < low.val := h; omega
       · right; exact h
     refine ⟨ack, .Drop, { c with ack_owed := true }, ?_, hack,
-      fun _ => ⟨rfl, rfl⟩, fun h => by omega⟩
+      fun _ => ⟨rfl, rfl⟩, (fun h => by omega), Or.inl rfl⟩
     unfold arrive.Conn.arrive_ack_with
     rw [hack, bind_ok, hlow, bind_ok]
     simp only [hoor, ↓reduceIte]
@@ -274,15 +275,16 @@ theorem arrive_ack_with_sync_total_spec
         ColdMaskSound { self1 with
               cold_mask := cm2, timers := tm2, congestion := cg2, ecn := ecn2,
               cc := { self1.cc with cubic := cb2 } } ∧
-        ecn2.enabled = c.ecn.enabled ∧ ecn2.ece_owed = c.ecn.ece_owed := by
+        ecn2.enabled = c.ecn.enabled ∧ ecn2.ece_owed = c.ecn.ece_owed ∧
+        tm2.persist = c.timers.persist := by
       by_cases he : ece_on
-      · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, _, _, _, _, _, he1, he2⟩ :=
+      · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, _, _, hpersist, _, _, he1, he2⟩ :=
           handle_ece_total_spec iR iM eR eM self1 hwf
         exact ⟨cm2, tm2, cg2, ecn2, cb2, by simp only [he, ↓reduceIte, hhe],
-          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2⟩
+          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
-          by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl⟩
-    obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2⟩ := hs2
+          by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl⟩
+    obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2, h2_persist⟩ := hs2
     let self2 : conn.Conn B E := { self1 with
       cold_mask := cm2, timers := tm2, congestion := cg2,
       ecn := ecn2, cc := { self1.cc with cubic := cb2 } }
@@ -329,7 +331,8 @@ theorem arrive_ack_with_sync_total_spec
         self3.send_cold.ts_bytes_at = c.send_cold.ts_bytes_at ∧
         self3.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
         self3.send_cold.ts_offset = c.send_cold.ts_offset ∧
-        self3.ecn.enabled = c.ecn.enabled ∧ self3.ecn.ece_owed = c.ecn.ece_owed := by
+        self3.ecn.enabled = c.ecn.enabled ∧ self3.ecn.ece_owed = c.ecn.ece_owed ∧
+        self3.timers.persist = c.timers.persist := by
       by_cases hadv : c.send.una.val < ack.val
       · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = true := by
           simp only [self2, self1, c0, Bool.and_eq_true, decide_eq_true_eq]
@@ -342,7 +345,7 @@ theorem arrive_ack_with_sync_total_spec
           omega
         obtain ⟨s3, hs3_run, h_st, h_ow, h_ao, _, h_na, h_id, h_kao, h_tsr, h_def3, h_cms3,
           _, _, h_now, h_las, h_ls, h_ad, h_en, h_tbs, h_tml, h_ag,
-          _, _, _, _, _, h_iss, h_una, h_nxt, h_max, _, _, _, h_mw, h_fin,
+          _, _, h_persist, _, _, h_iss, h_una, h_nxt, h_max, _, _, _, h_mw, h_fin,
           h_bwf, h_bcap, _, _, h_rcv, h_wf3, h_bd3, h_rcfg, h_op, h_isn, h_pu, _,
           h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, _, _, h_se, h_gen,
           h_r1m, h_r2m, h_r2sm, h_ps, h_nao, h_tos, h_hl, h_rep, h_ch, h_ecn3, h_rcold,
@@ -359,7 +362,8 @@ theorem arrive_ack_with_sync_total_spec
           h_rcv, h_op, h_isn, h_pu, h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, h_se, h_gen,
           h_tos, h_hl, h_rep, h_ch, h_rcold, h_alg, h_ots, h_r1m, h_r2m, h_r2sm, h_ps, h_nao,
           h_scu, h_scpm, h_sctba, h_sctb, h_scto,
-          by rw [h_ecn3]; exact he2_1, by rw [h_ecn3]; exact he2_2⟩
+          by rw [h_ecn3]; exact he2_1, by rw [h_ecn3]; exact he2_2,
+          h_persist.trans h2_persist⟩
       · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
           simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
           exact Or.inl hadv
@@ -383,21 +387,21 @@ theorem arrive_ack_with_sync_total_spec
             rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2⟩
+            hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2, h2_persist⟩
         · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, rfl, hsend_buf, rfl,
             hsk1_inv, hsk1_cap,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, he2_1, he2_2⟩
+            rfl, rfl, rfl, rfl, rfl, he2_1, he2_2, h2_persist⟩
     obtain ⟨self3, hs3_ok, h3_cms, h3_def, h3_wf, h3_bd, h3_rcfg, h3_bwf, h3_bcap,
       h3_sk, h3_skcap, h3_st, h3_ow, h3_ao, h3_na, h3_id, h3_kao, h3_tsr, h3_now,
       h3_las, h3_ls, h3_ad, h3_en, h3_tbs, h3_tml, h3_ag, h3_iss, h3_una, h3_nxt,
       h3_max, h3_mw, h3_fin, h3_rcv, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst,
       h3_kam, h3_utm, h3_lh, h3_kaf, h3_se, h3_gen, h3_tos, h3_hl, h3_rep, h3_ch,
       h3_rcold, h3_alg, h3_ots, h3_r1m, h3_r2m, h3_r2sm, h3_ps, h3_nao,
-      h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto, h3_e1, h3_e2⟩ := hs3
+      h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto, h3_e1, h3_e2, h3_persist⟩ := hs3
     -- Step 4: update_window
     let s3_rx : conn.Conn B E := { self3 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
     have hs4 : ∃ (w4 wl1_4 wl2_4 : U64),
@@ -456,7 +460,8 @@ theorem arrive_ack_with_sync_total_spec
     have hs6 : ∃ (b5 : Bool) (tm6 : conn.Timers) (ka6 ut6 : U64),
         alive.Conn.idle_on iR iM eR eM self5 = ok b5 ∧
         (if b5 then alive.Conn.arm_idle iR iM eR eM self5 else ok self5) =
-        ok { self5 with timers := tm6, keep_alive_at := ka6, user_timeout_at := ut6 } := by
+        ok { self5 with timers := tm6, keep_alive_at := ka6, user_timeout_at := ut6 } ∧
+        tm6.persist = self5.timers.persist := by
       have hion : alive.Conn.idle_on iR iM eR eM self5 =
           ok (match self5.idle with | .Off => false | .On => true) := by
         unfold alive.Conn.idle_on; cases self5.idle <;> rfl
@@ -464,13 +469,13 @@ theorem arrive_ack_with_sync_total_spec
       | false =>
         rw [hb] at hion
         exact ⟨false, self5.timers, self5.keep_alive_at, self5.user_timeout_at,
-          hion, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
+          hion, (by simp only [Bool.false_eq_true, ↓reduceIte]), rfl⟩
       | true =>
         rw [hb] at hion
         obtain ⟨idl, w, harm, _, _⟩ := arm_idle_general_spec iR iM eR eM self5
         exact ⟨true, { self5.timers with idle := idl, wake := w }, keepAliveVal self5, userTimeoutVal self5,
-          hion, by simp only [↓reduceIte, harm]⟩
-    obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok⟩ := hs6
+          hion, (by simp only [↓reduceIte, harm]), rfl⟩
+    obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok, h6_persist⟩ := hs6
     let self6 : conn.Conn B E := { self5 with timers := tm6, keep_alive_at := ka6, user_timeout_at := ut6 }
     -- Step 7: after_ack
     obtain ⟨step, c', haa, hna, hfa⟩ := after_ack_spec iR iM eR eM self6
@@ -520,7 +525,32 @@ theorem arrive_ack_with_sync_total_spec
     have hfa_iff : (match self6.send.fin with | .Sent at' => decide (self6.send.una.val > at'.val) | _ => false) =
         (match c.send.fin with | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val) | _ => false) := by
       rw [h6_fin, h6_una_val]
-    refine ⟨ack, step, c', hrun_all, hack, fun h => by omega, fun _ => ?_⟩
+    have basePersist : self6.timers.persist = c.timers.persist :=
+      h6_persist.trans h3_persist
+    have persists : c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR := by
+      by_cases fin : (match self6.send.fin with
+          | .Sent at' => self6.send.una.val > at'.val | _ => false)
+      · obtain ⟨wait, closing, last, other⟩ := hfa fin
+        by_cases isWait : self6.state = .FinWait1
+        · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
+          cases idle : self6.idle with
+          | Off =>
+            have same := idleOff idle
+            exact Or.inl (by rw [same]; exact basePersist)
+          | On =>
+            obtain ⟨timer, wake, same, _, _⟩ := idleOn idle
+            exact Or.inl (by rw [same]; exact basePersist)
+        · by_cases isClosing : self6.state = .Closing
+          · obtain ⟨_, timers, same, _, _, cleared, _⟩ := closing isClosing
+            exact Or.inr (by rw [same]; exact cleared)
+          · by_cases isLast : self6.state = .LastAck
+            · obtain ⟨_, same⟩ := last isLast
+              exact Or.inr (by rw [same]; simp [conn.Timers.NONE])
+            · obtain ⟨_, same⟩ := other isWait isClosing isLast
+              exact Or.inl (by rw [same]; exact basePersist)
+      · obtain ⟨_, same⟩ := hna fin
+        exact Or.inl (by rw [same]; exact basePersist)
+    refine ⟨ack, step, c', hrun_all, hack, (fun h => by omega), (fun _ => ?_), persists⟩
     set finAcked := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false
@@ -740,8 +770,112 @@ theorem arrive_ack_with_sync_total_spec
                by rw [hc'_eq]; simp [show self6.reports = c.reports from h3_rep]⟩,
              fun _ _ h => absurd hst h⟩⟩⟩
 
+
+/-- The original total ACK contract, retaining its existing caller interface. -/
+theorem arrive_ack_with_sync_total_spec
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send.buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ (ack : U64) (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
+      seq.lift_seq c.send.una seg.ack = ok ack ∧
+      -- Out-of-range ACK
+      ((ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val) →
+        step = .Drop ∧ c' = { c with ack_owed := true }) ∧
+      -- In-range ACK: core invariants and exact post-`after_ack` transitions
+      (c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val →
+        ColdMaskSound c' ∧
+        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+          (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
+        CongestionWf c'.congestion c'.cc.cubic ∧
+        (RttProofs.tcp c'.rtt).Bounded ∧ c'.rtt_config = c.rtt_config ∧
+        RingWf lwB c'.send.buffer ∧
+        (lwB.view c'.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length ∧
+        TcpLayerSackInv.RunsInv lwE c'.sacked c'.send.una.val c'.send.max.val ∧
+        (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+        c'.send.iss = c.send.iss ∧
+        c'.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+        c'.send.max = c.send.max ∧
+        c'.send.next = (if c.send.una.val < ack.val then
+          (if c.send.next < ack then ack else c.send.next) else c.send.next) ∧
+        c'.send.max_window.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+        c'.recv = c.recv ∧
+        c'.now = c.now ∧ c'.ends = c.ends ∧ c'.agreed = c.agreed ∧
+        c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
+        c'.nagle = c.nagle ∧ c'.idle = c.idle ∧ c'.ts_recent = c.ts_recent ∧
+        c'.last_ack_sent = c.last_ack_sent ∧ c'.last_send = c.last_send ∧
+        c'.ack_delay_ms = c.ack_delay_ms ∧ c'.opened = c.opened ∧ c'.isn = c.isn ∧
+        c'.probes_unanswered = c.probes_unanswered ∧ c'.bound = c.bound ∧ c'.reset = c.reset ∧
+        c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
+        c'.last_heard = c.last_heard ∧ c'.keep_alive_from = c.keep_alive_from ∧
+        c'.soft_error = c.soft_error ∧ c'.generation = c.generation ∧
+        c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧ c'.challenge = c.challenge ∧
+        c'.recv_cold = c.recv_cold ∧ c'.cc.algorithm = c.cc.algorithm ∧
+        c'.offer_timestamps = c.offer_timestamps ∧
+        c'.retrans.r1_ms = c.retrans.r1_ms ∧ c'.retrans.r2_ms = c.retrans.r2_ms ∧
+        c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+        c'.retrans.probe_seen = c.retrans.probe_seen ∧
+        c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
+        c'.send_cold.urgent = c.send_cold.urgent ∧ c'.send_cold.path_mss = c.send_cold.path_mss ∧
+        c'.send_cold.ts_bytes_at = c.send_cold.ts_bytes_at ∧
+        c'.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
+        c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
+        c'.ecn.enabled = c.ecn.enabled ∧ c'.ecn.ece_owed = c.ecn.ece_owed ∧
+        c'.has_rx_ack_window = true ∧ c'.last_rx_ack_window = seg.window ∧
+        (let finAcked : Bool := match c.send.fin with
+           | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+           | _ => false
+         (finAcked = false →
+           step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+           c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed) ∧
+         (finAcked = true →
+           (c.state = .FinWait1 →
+             step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+             c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+             c'.keep_alive_owed = c.keep_alive_owed) ∧
+           (c.state = .Closing →
+             step = .Go ∧ c'.state = .TimeWait ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+             c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
+             c'.keep_alive_owed = c.keep_alive_owed ∧
+             c'.timers.retransmit = seq.FAR ∧ c'.timers.ack = seq.FAR ∧
+             c'.timers.persist = seq.FAR ∧ c'.timers.idle = seq.FAR ∧
+             c'.timers.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+             c'.timers.wake = c'.timers.time_wait ∧
+             c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+             c'.reopen.tw_at_far = decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
+           (c.state = .LastAck →
+             step = .Drop ∧ c'.state = .Closed ∧ c'.changed = true ∧
+             c'.owes = resetOwes c.reset ∧ c'.ack_owed = false ∧
+             c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
+             c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+             c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
+             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+           (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
+             step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+             c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) := by
+  obtain ⟨ack, step, final, run, lifted, outside, inside, _⟩ :=
+    arrive_ack_with_sync_total_persist_spec iR iM eR eM lwB lwE c seg sack sack_len
+      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  exact ⟨ack, step, final, run, lifted, outside, inside⟩
+
 end SyncAck
 
+#print axioms TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_persist_spec
 #print axioms TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec
 
 end TcpLayerTopCloseArriveAckSyncSpec
