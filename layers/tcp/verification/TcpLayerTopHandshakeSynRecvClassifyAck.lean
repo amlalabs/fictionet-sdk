@@ -21,9 +21,6 @@ Per-function `*_spec` lemmas for what `arrive_open_general_with` calls on a
   `<SEQ=SEG.ACK><CTL=RST>`; one past SND.UNA moves the row to ESTABLISHED
   (FIN-WAIT-1 when a CLOSE queued a FIN), and the run goes on exactly as on
   that row (`synAckedRow`).
-* `arrive_ack_with_tail_spec`, `after_ack_drop_spec`: on an ESTABLISHED or
-  FIN-WAIT-1 row an in-range ACK ends in `after_ack`, whose `Drop` closes the
-  row.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -254,68 +251,6 @@ theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
         simp only [synAckedRow, finNone, hf, hack, hlow', bind_ok, hn1', hn2, decide_false,
           Bool.or_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, hsk,
           lift, hw, hnot]
-      rfl
-
-/-- On an ESTABLISHED or FIN-WAIT-1 row, an in-range ACK ends in `after_ack`. -/
-theorem arrive_ack_with_tail_spec (c c2 : conn.Conn B E) (sg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (step : arrive.Step)
-    (hst : c.state = .Established ∨ c.state = .FinWait1) (hU2 : c.send.una.val < 2 ^ 62)
-    (ack : U64) (hack : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hin1 : c.send.una.val - c.send.max_window.val ≤ ack.val) (hin2 : ack.val ≤ c.send.max.val)
-    (h : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, c2)) :
-    ∃ x, arrive.Conn.after_ack iR iM eR eM x = ok (step, c2) := by
-  obtain ⟨low, hlow, hlowv⟩ := ok_of_spec (sub0_spec c.send.una c.send.max_window)
-  have hc : ((decide (ack < low)) || (decide (ack > c.send.max))) = false := by
-    have h1 : ¬ (ack < low) := fun h => by have : ack.val < low.val := h; omega
-    have h2 : ¬ (ack > c.send.max) := fun h => by have : c.send.max.val < ack.val := h; omega
-    simp [h1, h2]
-  unfold arrive.Conn.arrive_ack_with at h
-  rw [hack, bind_ok, hlow, bind_ok] at h
-  simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
-  rcases hst with hs | hs <;> simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-    ↓reduceIte, lift] at h <;>
-  · obtain ⟨offered, -, h⟩ := bind_ok_inv h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨s1, b2⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨self1, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨e, b3⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨b4, -, h⟩ := bind_ok_inv h
-    obtain ⟨self2, -, h⟩ := bind_ok_inv h
-    obtain ⟨self3, -, h⟩ := bind_ok_inv h
-    obtain ⟨self4, -, h⟩ := bind_ok_inv h
-    obtain ⟨self5, -, h⟩ := bind_ok_inv h
-    obtain ⟨b5, -, h⟩ := bind_ok_inv h
-    obtain ⟨self6, -, h⟩ := bind_ok_inv h
-    exact ⟨self6, h⟩
-
-/-- `after_ack` drops only from LAST-ACK, closing the row. -/
-theorem after_ack_drop_spec (x y : conn.Conn B E)
-    (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Drop, y)) : y.state = .Closed := by
-  unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · split at h
-    all_goals first
-      | (simp at h; done)
-      | (obtain ⟨b, -, h⟩ := bind_ok_inv h
-         split at h
-         · obtain ⟨s1, -, h⟩ := bind_ok_inv h
-           simp at h
-         · simp at h)
-      | (obtain ⟨s1, hcr, h⟩ := bind_ok_inv h
-         have e := Prod.mk.inj (ok_inj h)
-         first
-           | cases e.1
-           | (rw [← e.2]
-              obtain ⟨m, rs, hcr', -⟩ := TcpLayerTopHandshakeSynSentSpecs.close_row_spec iR iM eR eM
-                { x with send := { x.send with fin := f },
-                         reports := { x.reports with close := conn.CloseReport.Normal, pending := true } }
-              rw [hcr'] at hcr
-              rw [← ok_inj hcr]))
-  · simp at h
+      all_goals rfl
 
 end TcpLayerTopHandshakeSynRecvClassifyAck

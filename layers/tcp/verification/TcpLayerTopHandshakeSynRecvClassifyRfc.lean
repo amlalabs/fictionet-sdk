@@ -145,6 +145,8 @@ theorem actionOk_sr_synced (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-! ## `SyncedActionOk` in SYN-RECEIVED -/
 
+private theorem sr_beq : (Phase.synReceived == Phase.synReceived) = true := rfl
+
 /-- A reset at RCV.NXT: back to LISTEN after a passive OPEN, else the
 connection is reset. -/
 theorem sr_rst_at (rb : Usize) (key : Std.Array U8 32#usize)
@@ -154,8 +156,8 @@ theorem sr_rst_at (rb : Usize) (key : Std.Array U8 32#usize)
     (hact : act = if passiveOpen p then RxAction.toListen else RxAction.reset) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, ↓reduceIte, passiveRcvd_eq a p hph, hseq, ne_eq, not_true_eq_false,
-    and_false]
+  simp only [hrst, ↓reduceIte, hph, sr_beq, Bool.true_and, hseq, ne_eq,
+    not_true_eq_false, and_false]
   exact hact
 
 /-- A SYN on an actively opened SYN-RECEIVED connection: the challenge ACK
@@ -168,8 +170,8 @@ theorem sr_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
-  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, passiveRcvd_eq a p hph, hpo, h5961,
-    and_self]
+  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and,
+    hpo, h5961, true_and, and_self]
   exact hact
 
 /-- A SYN in the window on a passively opened SYN-RECEIVED connection: back
@@ -181,8 +183,8 @@ theorem sr_syn_listen (rb : Usize) (key : Std.Array U8 32#usize)
     (hin : synInWindow a p x = true) (hact : act = .toListen) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
-  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, passiveRcvd_eq a p hph, hpo, hin,
-    Bool.true_eq_false, false_and, and_self]
+  simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and,
+    hpo, hin, Bool.true_eq_false, false_and, and_false, true_and, and_self]
   exact hact
 
 /-- No <ACK>, past the SYN check: dropped. -/
@@ -197,8 +199,8 @@ theorem sr_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
   rcases hsyn with hs | ⟨hpo, hin⟩
   · simp only [hrst, hs, hack, Bool.false_eq_true, ↓reduceIte, false_and]
     exact hact
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, passiveRcvd_eq a p hph, hpo, hin, hack,
-      Bool.true_eq_false, false_and, and_false]
+  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and, hpo,
+      hin, hack, Bool.true_eq_false, false_and, and_false]
     exact hact
 
 /-- An <ACK> past the SYN check: SYN-RECEIVED's fifth check. -/
@@ -213,12 +215,13 @@ theorem sr_ack (rb : Usize) (key : Std.Array U8 32#usize)
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   rcases hsyn with hs | ⟨hpo, hin⟩
-  · simp only [hrst, hs, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and]
-    rw [hact, hph]
+  · simp only [hrst, hs, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
+      sr_beq]
+    rw [hact]
     rfl
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, passiveRcvd_eq a p hph, hpo, hin, hack,
-      Bool.true_eq_false, false_and, and_false]
-    rw [hact, hph]
+  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and, hpo,
+      hin, hack, Bool.true_eq_false, false_and, and_false]
+    rw [hact]
     rfl
 
 /-! ## The fifth check on lifted positions -/
@@ -264,7 +267,9 @@ theorem ackAction_sr (U N M w : Nat) (hU : 4294967296 ≤ U) (hN : U ≤ N)
     · have hl' : ¬ (TcpProtoSpec.lt32 (UInt32.ofNat U) (UInt32.ofNat w) = true ∧
           TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) :=
         fun x => hl ((hlt hr).mpr x)
-      simp only [hl, hl', ↓reduceIte]
+      have hl2 : ¬ (TcpProtoSpec.lt32 (UInt32.ofNat U) (UInt32.ofNat w) = true) :=
+        fun x => hl' ⟨x, hr'.2⟩
+      simp only [hl, hl2, false_and, ↓reduceIte]
   · have hr' : ¬ (TcpProtoSpec.le32 (UInt32.ofNat U - UInt32.ofNat M) (UInt32.ofNat w) = true ∧
         TcpProtoSpec.le32 (UInt32.ofNat w) (UInt32.ofNat N) = true) := fun x => hr (hmit.mpr x)
     simp only [hr, hr', not_false_eq_true, and_self, ↓reduceIte]
