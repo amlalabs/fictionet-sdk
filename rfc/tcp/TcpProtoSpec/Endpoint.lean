@@ -6229,9 +6229,7 @@ def ProbeTimingOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
 last adopted edge) last became zero, while it still is. -/
 def zeroSinceEff (a : Agreed) (p : List Event) : Option Nat :=
   (withPrefix p).foldl (fun z pe =>
-    match effectiveWindow a (pe.1 ++ [pe.2]) with
-    | some (_, 0) => z.or (some pe.2.time)
-    | _ => none) none
+    if adoptedZero a (pe.1 ++ [pe.2]) then z.or (some pe.2.time) else none) none
 
 /-- Zero-window probe timing (RFC 9293 §3.8.6.1, SHLD-29, SHLD-30) stated on
 the effective window: the counterpart of `ProbeTimingOk` for the probes

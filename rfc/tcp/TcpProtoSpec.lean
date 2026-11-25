@@ -6956,13 +6956,17 @@ def effectiveWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
     let edge := base + UInt32.ofNat width
     (st.una, if lt32 st.una edge then (edge - st.una).toNat else 0)
 
+/-- The effective send window (`effectiveWindow`) is zero: the last adopted
+edge is not ahead of SND.UNA. This is the one zero-window test the engine's
+observers read (zero-window probes, the zero-window regime of the
+retransmission timer); `peerAckWindow` stays the literal §3.10.7.4 window. -/
+def adoptedZero (a : Agreed) (tr : List Event) : Bool :=
+  (effectiveWindow a tr).any fun (_, w) => w == 0
+
 /-- A zero-window probe judged on the effective window (RFC 9293 §3.8.6.1):
 one octet, the one at SND.UNA, sent while the effective width is 0. -/
 def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
-  s.data.length == 1 && s.firstDataSeq == (sndState a tr).una &&
-  match effectiveWindow a tr with
-  | some (_, w) => w == 0
-  | none => false
+  s.data.length == 1 && s.firstDataSeq == (sndState a tr).una && adoptedZero a tr
 
 /-- RFC 9293 §3.8, §3.8.6: every data octet of a sent segment lies before the
 highest right edge the peer has offered. The one exception is a zero-window
