@@ -49,11 +49,13 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
       idle_deadlines_exact := ?_, rtt_min_floor := ?_, timers_wake_eq := ?_ }
   · intro i r0 inc0 hact_i hne0
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
-    · exact hNB.rto_floor i row inc hact0 hne0
+    · obtain ⟨t0, ht0, hm0⟩ := hNB.rto_floor i row inc hact0 hne0
+      exact ⟨t0, le_trans ht0 H.now_ge, hm0⟩
     · exact hNB.rto_floor i r0 inc0 hact1 hne0
   · intro i r0 inc0 hact_i hne0
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
-    · exact hNB.persist_floor i row inc hact0 hne0
+    · obtain ⟨t0, ht0, hm0⟩ := hNB.persist_floor i row inc hact0 hne0
+      exact ⟨t0, le_trans ht0 H.now_ge, hm0⟩
     · exact hNB.persist_floor i r0 inc0 hact1 hne0
   · intro i r0 inc0 hact_i hne0
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
@@ -73,7 +75,8 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
     · exact hNB.user_timeout_valid i r0 hs hut
   · intro i r0 hs0 hid
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hNB.idle_positive_and_eligible i row H.slot hid
+    · obtain ⟨he, t0, ht0, hm0⟩ := hNB.idle_positive_and_eligible i row H.slot hid
+      exact ⟨he, t0, le_trans ht0 H.now_ge, hm0⟩
     · exact hNB.idle_positive_and_eligible i r0 hs hid
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
