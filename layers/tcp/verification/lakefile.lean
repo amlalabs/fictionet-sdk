@@ -577,3 +577,11 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopDataGeneralEnvTrace
 -- Phase 2 Data: TcpLayerTopDataGeneralGoAckBounds.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAckBounds
+-- Phase 2 Data, B2 receive side: the text stage of a processed segment (RFC 9293 3.10.7.4 sixth and seventh checks).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextSpec
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextBounds
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextZero
