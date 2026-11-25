@@ -1,7 +1,7 @@
 import TcpLayerTopHandshakeConnRstLog
 import TcpLayerTopHandshakeConnRstHost
-import TcpLayerTopHandshakeConnRstRows
-import TcpLayerTopHandshakeConnRstDue
+import TcpLayerTopFrameHostRows
+import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersTickRow
 
 /-! # Phase 1 (`Handshake`): a bad ACK and its queued reset, as a `TcpTopRel` step
@@ -31,7 +31,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopDataRelOnTime TcpLayerTopDataGeneralProcEvs
-open TcpLayerTopHandshakeConnRstSlots TcpLayerTopHandshakeConnRstHost
+open TcpLayerTopFrameHost TcpLayerTopHandshakeConnRstHost
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)
 
 set_option autoImplicit false
@@ -284,18 +284,20 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       TcpLayerTopDataRfcRx.ourSyns_snoc_received,
       TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
-  have H : ConnRstStep mem laws s s' cs cs' l ev x.t at_ row n' ow init inc inc2 :=
-    { slot := hslot, syn := hst, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
+  have hlive : row.state ≠ .Closed := by
+    rcases hst with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
+  have hmatch'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm
+      { row with now := n', owes := ow } inc2 :=
+    rowMatchesInc_owes ow hmatch'
+  have H : SlotStep mem laws s s' cs cs' l [ev] x.t at_ row { row with now := n', owes := ow }
+      init inc inc2 :=
+    { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
+      generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
       cs'_other := fun n hn => ite_eq_right hn,
-      match0 := hmatch0, match' := hmatch',
-      quiet := quietOf_connRst (show tx.t = x.t from hxt'.symm),
-      clk_le := by rw [hs'_clk]; omega, reports_owed := hs'_rep, count := hs'_cnt,
-      other := hs'_other, at_row := hs'_at, owes_mono := how, now_ge := hn, now_le := hn',
       start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
-      owed_eq := by rw [hproto2']; exact howed2,
-      snd_eq := by rw [hproto2']; exact hsnd2.trans hsnd1,
-      proto_ext := ⟨x, tx, hne, by rw [hproto2']; simp⟩,
-      syns := hsyns }
+      match0 := hmatch0, quiet := quietOf_connRst (show tx.t = x.t from hxt'.symm),
+      clk_le := by rw [hs'_clk]; omega,
+      reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   -- `ClockInv`.
   have hev_time : ev.time = some t := rfl
   have hlat' : r.latest (l ++ [ev]) = t := latest_snoc_at hle_l hev_time
@@ -390,9 +392,17 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
           · subst i; subst r0; exact ⟨at_, row, hslot, hrid, hrp⟩
           · exact ⟨i, r0, hsi0, hrid, hrp⟩
   -- The row invariants.
-  have hRows' := TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows hR' hclk'
-  have hNB' := TcpLayerTopHandshakeConnRstDue.notBefore_after H hRows hNB
-  have hDue' := TcpLayerTopHandshakeConnRstDue.due_after H hRows hDue
+  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hclk'
+    (TcpLayerTopFrameHostRows.changedRows_now_owes H hRows hlive hn hmatch'' hsyns)
+    (changedPairs_of_same H hRows rfl rfl rfl)
+  have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
+    (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn
+      (fun htw => by rcases hst with h0 | h0 <;> rw [h0] at htw <;> cases htw))
+  have hDue' := TcpLayerTopFrameHostDue.due_after H hRows hDue
+    (TcpLayerTopFrameHostDue.changedDue_now_owes H hDue how
+      (by rw [hproto2']; exact howed2) (by rw [hproto2']; exact hsnd2.trans hsnd1)
+      (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
+        (by rw [hproto2']; simp) hne))
   -- `Allowed` and `Kept`.
   have hall_exact : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost', host', -⟩ := hq'.owed_match
@@ -437,8 +447,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
           rw [H.cs'_nm, List.mem_append, List.mem_singleton] at hinc0
           rcases hinc0 with hp | rfl
           · rw [hcs_nm]; exact List.mem_append_left _ hp
-          · exact absurd ⟨at_, { row with now := n', owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
-              (by have hm := match_new H; exact hm)⟩ hno
+          · exact absurd ⟨at_, { row with now := n', owes := ow }, slot_at H, hlive, rfl, hmatch''⟩ hno
         · rw [H.cs'_other nm0 heq] at hinc0; exact hinc0
       have hno_l : ¬ ActiveRowOwns mem laws s l nm0 inc0 := by
         rintro ⟨i, r0, _, _, _, hm0⟩

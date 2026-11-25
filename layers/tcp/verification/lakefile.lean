@@ -261,9 +261,6 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 1: the record's logs after a bad ACK and its reset (connRstOwe).
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstLog
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstHost
-@[default_target] lean_lib TcpLayerTopHandshakeConnRstSlots
-@[default_target] lean_lib TcpLayerTopHandshakeConnRstRows
-@[default_target] lean_lib TcpLayerTopHandshakeConnRstDue
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstMatch
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstArm
@@ -652,3 +649,7 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopFrameTrans
 @[default_target] lean_lib TcpLayerTopFrameRx
 @[default_target] lean_lib TcpLayerTopFrameTx
+-- The frame of the TCP invariant across a host step that changes one row slot.
+@[default_target] lean_lib TcpLayerTopFrameHost
+@[default_target] lean_lib TcpLayerTopFrameHostRows
+@[default_target] lean_lib TcpLayerTopFrameHostDue
