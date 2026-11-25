@@ -207,3 +207,12 @@ package layerTcp where
 
 -- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
 @[default_target] lean_lib TcpLayerTopTimersTickTake
+
+-- Phase 4: list facts for appending several events of one record (extendMany, listener and state reads).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsLists
+
+-- Phase 4: HostReads step appending several events of one record at once (a timer tick's entries).
+@[default_target] lean_lib TcpLayerTopTimersTickReads
+
+-- Phase 4: HostReads step for the quiet entries of a timer tick (toHostLog tags; IncReopens kept).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsEntries

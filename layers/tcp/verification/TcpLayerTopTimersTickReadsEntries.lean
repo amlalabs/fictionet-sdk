@@ -1,0 +1,438 @@
+import TcpLayerTopTimersTickReads
+
+/-! # The entries of a timer tick keep the host reading
+
+A timer tick logs a list of endpoint entries `E` for one record whose last
+connection log is for the pair `p`: each entry `e` becomes the record's event
+`tickTag p e`, which names no pair for a report and `p` otherwise (what
+`toHostLog` makes of `.host (.conn nm ⟨some p, none, .entry e⟩)`,
+`CallsEv.queueReport nm t r` and `CallsEv.negativeAdvice nm p t`).
+
+* `QuietEntry`: the entry is no call of the application, no segment sent or
+  received, and no ICMP error.
+* `hostReads_append_tick`: appending the tagged entries of `E`, all quiet and
+  at a time `t` no earlier than any event of the host log, keeps the host
+  reading, given that the final log meets the connection's rules. The TCB
+  condition of `hostReads_append_entries` is proved here: quiet entries leave
+  the record's phase, its OPEN calls and its pair as they were, so it holds
+  no new TCB part way through.
+* `incReopens_extendMany`: the reopen rules of `pre ++ [c]` hold of
+  `pre ++ [extendMany c es]` when the protocol events of `es` are at `t`,
+  send and receive nothing and are no `.closed _ .toListenTimeout`, as
+  `incReopens_extendLast` for one entry: a reopened last log keeps its
+  opening SYN, its ISN and its ending, and a resumed last log adds events no
+  earlier than the log it resumes.
+* `hostReads_append_tick_reopens`: `hostReads_append_tick` with the reopen
+  rules of the final logs read off the host reading before the step.
+-/
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopRecoverable (total current_last mem_subLog)
+open TcpLayerTopTimersTickShared (sndState_snoc_nonTxRx proj_entries_dropLast_of_getLast_received
+  ev_time_le_of_recReads proto_time_le_of_ev_time_le entry_event?_time)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickReads
+
+variable {Message : Type}
+
+/-! ## Quiet entries -/
+
+/-- An entry that is no call of the application (`user`, `refused`), no
+segment sent or received, and no ICMP error. Timer entries are quiet:
+`.timerExpired`, `.wire (.closed ..)`, `.wire (.cwndReduced ..)`, `.report`,
+`.negativeAdvice`, `.congestion`, `.rttCleared`, `.lossDetected`. -/
+def QuietEntry : Entry Message → Prop
+  | .user .. | .refused .. | .sent .. | .received .. | .icmp .. => False
+  | _ => True
+
+/-- The record's event for the entry `e` of a connection log for `p`: a
+report names no pair, every other entry names `p`. -/
+def tickTag (p : Pair Address) (e : Entry Message) : Tagged Message :=
+  ⟨(match e with
+    | .report .. => none
+    | _ => some p), none, .entry e⟩
+
+theorem tickTag_ev (p : Pair Address) (E : List (Entry Message)) :
+    (E.map (tickTag p)).map (·.ev) = E.map Ev.entry := by
+  rw [List.map_map]
+  rfl
+
+theorem tagOk_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry e) : TagOk p (tickTag p e) := by
+  cases e <;> simp_all [QuietEntry, TagOk, Fits, tickTag, Ev.addressed, Ev.ends, Ev.openCall, OpensOk]
+
+theorem openCall_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry e) :
+    (tickTag p e).ev.openCall = none := by
+  cases e <;> simp_all [QuietEntry, tickTag, Ev.openCall]
+
+theorem evOk_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry e) (nm : Nat)
+    (cs₀ : Nat → List (Inc Message)) (P : List (HostEv Message)) :
+    EvOk cs₀ P (HostEv.conn nm (tickTag p e)) := by
+  cases e <;> simp_all [QuietEntry, EvOk, tickTag]
+
+theorem entry_mem_entries {e : Entry Message} :
+    ∀ {l : List (Ev Message)}, Ev.entry e ∈ l → e ∈ entries l
+  | [], h => by cases h
+  | x :: l, h => by
+    rcases List.mem_cons.1 h with rfl | hl
+    · simp [entries]
+    · cases x with
+      | entry y => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries hl)
+      | dropped _ _ _ => simp only [entries]; exact entry_mem_entries hl
+      | reset _ _ _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries hl)
+
+/-! ## Quiet entries leave the phase, the OPEN calls and the pair -/
+
+theorem phase_append_nonTxRx (a : Agreed) (p : List Event) :
+    ∀ (q : List Event), (∀ ev ∈ q, (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) →
+      phase a (p ++ q) = phase a p := by
+  intro q
+  induction q using List.reverseRecOn with
+  | nil => intro _; simp
+  | append_singleton l e ih =>
+    intro h
+    rw [← List.append_assoc,
+      TcpLayerTopTimersTickShared.phase_snoc_nonTxRx _ _ e (h e (by simp)),
+      ih (fun ev hev => h ev (by simp [hev]))]
+
+/-- Appending events that open nothing and send or receive no segment to the
+last log gives the record no TCB it did not hold. -/
+theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
+    (es : List (Ev Message)) (aw : Option (Awaits Address)) (hno : ∀ e ∈ es, e.isOpen = false)
+    (hnt : ∀ ev ∈ proj (entries es), (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
+    (q : Pair Address)
+    (hq : q ∈ (stateOf (pre ++ [extendMany c es]) (total pre + c.own.length + es.length) aw).tcbs) :
+    q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) aw).tcbs := by
+  rw [Nat.add_assoc, ← extendMany_own_length c es] at hq
+  unfold stateOf at hq ⊢
+  rw [current_last] at hq
+  rw [current_last]
+  simp only at hq ⊢
+  rw [show (extendMany c es).carried ++ (extendMany c es).own = (extendMany c es).log from rfl,
+    extendMany_log] at hq
+  rw [show c.carried ++ c.own = c.log from rfl]
+  have hag : (extendMany c es).agreed = c.agreed := rfl
+  have hpair : (extendMany c es).pair = c.pair := rfl
+  have hpr : proj (entries (c.log ++ es)) = proj (entries c.log) ++ proj (entries es) := by
+    rw [TcpLayerTopRecoverable.entries_append]; exact List.filterMap_append
+  rw [hag, hpair, hpr, listens_append_noOpen c.log es hno, activeOpen_append_noOpen c.log es hno,
+    phase_append_nonTxRx c.agreed _ _ hnt] at hq
+  cases hend' : ended (proj (entries c.log) ++ proj (entries es))
+  · rw [hend'] at hq
+    rw [ended_of_ended_append_false hend']
+    exact hq
+  · rw [hend'] at hq; simp at hq
+
+/-! ## The step -/
+
+section Step
+
+variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+  {cfg : EndpointConfig}
+
+/-- A protocol event of the entries `E` is the event of one of them. -/
+theorem mem_proj_entries_map {E : List (Entry Message)} {ev : Event}
+    (h : ev ∈ proj (entries (E.map Ev.entry))) : ∃ e ∈ E, e.event? = some ev := by
+  obtain ⟨a, ha, hav⟩ := List.mem_filterMap.1 h
+  rcases mem_entries ha with ha | ⟨_, _, _, rfl⟩
+  · obtain ⟨e, he, hea⟩ := List.mem_map.1 ha
+    simp only [Ev.entry.injEq] at hea
+    subst hea
+    exact ⟨e, he, hav⟩
+  · simp [Entry.event?] at hav
+
+/-- The quiet entries of a log that meets the endpoint rules send and
+receive no segment: `ShapeOk` keeps `.wire` free of them. -/
+theorem nonTxRx_of_quiet {c : Inc Message} {E : List (Entry Message)}
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg)
+    (hEq : ∀ e ∈ E, QuietEntry e) :
+    ∀ e ∈ E, ∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r) := by
+  have hshape : ShapeOk (entries (extendMany c (E.map Ev.entry)).log) := by
+    obtain ⟨_, _, _, htr⟩ := hok
+    exact htr.1
+  intro e he ev hev
+  have hmem : e ∈ entries (extendMany c (E.map Ev.entry)).log := by
+    apply entry_mem_entries
+    rw [extendMany_log]
+    exact List.mem_append_right _ (List.mem_map_of_mem he)
+  have hs := hshape e hmem
+  have hq := hEq e he
+  cases e with
+  | wire w =>
+    simp only [Entry.event?, Option.some.injEq] at hev
+    subst hev
+    cases w <;> simp_all
+  | sent _ _ => exact (hq : False).elim
+  | received _ _ => exact (hq : False).elim
+  | user _ _ => exact (hq : False).elim
+  | _ => simp [Entry.event?] at hev
+
+/-- **The entries of a timer tick.** Record `nm`'s connection logs are
+`pre ++ [c]`, `c` for the pair `p`. Appending the record's events for the
+quiet entries `E`, all at a time `t` no earlier than any event of `L`,
+keeps the host reading with `c` extended by `E`, given that the final log
+meets the connection's rules (`hok`, `hre`) and, if it ends, starts the
+record afresh (`hnext`). -/
+theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
+    {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry Message))
+    (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (hEt : ∀ e ∈ E, e.time = t)
+    (hEq : ∀ e ∈ E, QuietEntry e)
+    (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
+      nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg)
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
+    HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
+      (csAppend cs nm pre c (E.map Ev.entry)) := by
+  subst hp
+  -- the protocol events of `E` send and receive no segment
+  have hEnt := nonTxRx_of_quiet hok hEq
+  have hevs := hostReads_append_entries hR hnm hcs (E.map (tickTag c.pair)) ht
+    (fun x hx => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+      simp [tickTag, Ev.time, hEt e he])
+    (fun x hx => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+      exact tagOk_tickTag (hEq e he))
+    (fun x hx => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+      exact openCall_tickTag (hEq e he))
+    (fun x hx => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+      exact evOk_tickTag (hEq e he) nm)
+    (by rw [tickTag_ev]; exact hnext)
+    (fun ys hys _ q hq => by
+      refine tcbs_extendMany_sub pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
+      · intro e he
+        obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
+        obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
+        exact isOpen_eq_false_of_openCall (openCall_tickTag (hEq e' he'))
+      · intro ev hev
+        obtain ⟨a, ha, hav⟩ := List.mem_filterMap.1 hev
+        rcases mem_entries ha with ha | ⟨_, _, _, rfl⟩
+        · obtain ⟨y, hy, hya⟩ := List.mem_map.1 ha
+          obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
+          simp only [tickTag, Ev.entry.injEq] at hya
+          subst hya
+          exact hEnt e' he' ev hav
+        · simp [Entry.event?] at hav)
+    (by rw [tickTag_ev]; exact hok)
+    (by rw [tickTag_ev]; exact hre)
+  rw [tickTag_ev] at hevs
+  exact hevs
+
+end Step
+
+/-! ## The reopen rules of the extended logs -/
+
+theorem sndState_append_nonTxRx (a : Agreed) (p : List Event) :
+    ∀ (q : List Event), (∀ ev ∈ q, (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) →
+      sndState a (p ++ q) = sndState a p := by
+  intro q
+  induction q using List.reverseRecOn with
+  | nil => intro _; simp
+  | append_singleton l e ih =>
+    intro h
+    rw [← List.append_assoc, sndState_snoc_nonTxRx _ _ e (h e (by simp)),
+      ih (fun ev hev => h ev (by simp [hev]))]
+
+theorem proto_extendMany (c : Inc Message) (es : List (Ev Message)) :
+    (extendMany c es).proto = c.proto ++ proj (entries es) := by
+  unfold Conn.proto
+  rw [show (extendMany c es).toConn.log = c.log ++ es from extendMany_log c es,
+    TcpLayerTopRecoverable.entries_append]
+  exact List.filterMap_append
+
+theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
+    (extendMany c es).own = c.own ++ es := rfl
+
+section Step
+
+variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+  {cfg : EndpointConfig}
+
+/-- **The reopen rules of the extended logs.** -/
+theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es : List (Ev Message)}
+    {t : Nat}
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
+    (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
+    (hpairs : PairsLinked (pre ++ [c]))
+    (hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t)
+    (hqt : ∀ ev ∈ proj (entries es), ev.time = t)
+    (hnt : ∀ ev ∈ proj (entries es), (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
+    (hntl : ∀ t0, Event.closed t0 .toListenTimeout ∉ proj (entries es))
+    (hvalid' : ∀ net, network c.pair = some net →
+      ValidTraceUntimed cfgOf secret net tolPpm c.agreed (extendMany c es).proto) :
+    IncReopens cfgOf secret tolPpm (pre ++ [extendMany c es]) := by
+  have haux : ∀ (prev : Option (Conn Message)) (xs : List (Inc Message)),
+      IncReopens cfgOf secret tolPpm (xs ++ [c]) →
+      Linked prev ((xs ++ [c]).map Inc.toConn) →
+      PairsLinked (xs ++ [c]) →
+      (∀ d ∈ xs, ∀ ev ∈ d.proto, ev.time ≤ t) →
+      IncReopens cfgOf secret tolPpm (xs ++ [extendMany c es]) := by
+    intro prev xs
+    induction xs generalizing prev with
+    | nil => intro _ _ _ _; trivial
+    | cons a rest ih =>
+      intro hre_x hlk_x hpl_x hpt_x
+      cases rest with
+      | nil =>
+        simp only [List.cons_append, List.nil_append, IncReopens] at hre_x ⊢
+        simp only [List.cons_append, List.nil_append, PairsLinked] at hpl_x
+        refine ⟨fun hst net hnet => ?_, trivial⟩
+        have hst' : c.start = .reopened := hst
+        have hpair_eq : c.pair = a.pair := by
+          rcases hpl_x.1 with h | ⟨h1 | h2, _⟩
+          · exact h
+          · rw [hst'] at h1; cases h1
+          · rw [hst'] at h2; cases h2
+        have hro := hre_x.1 hst' net hnet
+        obtain ⟨hva, hvc, ⟨x, y, tail, hx, hact, hopen, hyt, hyb, hya⟩, hisn, hret⟩ := hro
+        have hvc' : ValidTraceUntimed cfgOf secret net tolPpm c.agreed (extendMany c es).proto :=
+          hvalid' net (by rw [hpair_eq]; exact hnet)
+        refine ⟨hva, hvc', ?_, ?_, ?_⟩
+        · rw [proto_extendMany, hopen]
+          exact ⟨x, y, tail ++ proj (entries es), hx, hact, rfl, hyt, hyb, hya⟩
+        · intro iss hiss
+          apply hisn iss
+          change (sndState c.agreed (extendMany c es).proto).iss = some iss at hiss
+          rwa [proto_extendMany, sndState_append_nonTxRx c.agreed c.proto _ hnt] at hiss
+        · intro hlast
+          by_cases hq : proj (entries es) = []
+          · have hp : (extendMany c es).proto = c.proto := by rw [proto_extendMany, hq, List.append_nil]
+            rw [hp] at hlast ⊢
+            exact hret hlast
+          · exfalso
+            rw [proto_extendMany, List.getLast?_append_of_ne_nil _ hq] at hlast
+            rcases hlast with ⟨z, hz, _⟩ | ⟨t0, hz⟩
+            · exact (hnt _ (List.mem_of_getLast? hz)).2 z rfl
+            · exact hntl t0 (List.mem_of_getLast? hz)
+      | cons b rest' =>
+        cases rest' with
+        | nil =>
+          simp only [List.cons_append, List.nil_append, IncReopens] at hre_x ⊢
+          simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil, Linked] at hlk_x
+          simp only [List.cons_append, List.nil_append, PairsLinked] at hpl_x
+          refine ⟨fun hst_b net hnet => ?_, ?_⟩
+          · have hro := hre_x.1 hst_b net hnet
+            cases hres : c.start.isResumed with
+            | false =>
+              simpa [resumedOwn, extendMany, hres] using hro
+            | true =>
+              cases hcs : c.start with
+              | fresh | listen | reopened => rw [hcs] at hres; cases hres
+              | resumed r =>
+                have hpair_ba : b.pair = a.pair := by
+                  rcases hpl_x.1 with h | ⟨h1 | h2, _⟩
+                  · exact h
+                  · rw [hst_b] at h1; cases h1
+                  · rw [hst_b] at h2; cases h2
+                have hpair_cb : c.pair = b.pair := by
+                  rcases hpl_x.2.1 with h | ⟨h1 | h2, _⟩
+                  · exact h
+                  · rw [hcs] at h1; cases h1
+                  · rw [hcs] at h2; cases h2
+                have hfol_ab := hlk_x.1
+                have hfol_bc := hlk_x.2.1
+                have hbc_car := hfol_bc.2.2
+                rw [hcs] at hbc_car
+                obtain ⟨a', ha'_eq, hc_car, hc_ag, _⟩ := hbc_car
+                obtain rfl : a' = a.toConn := Option.some.inj ha'_eq.symm
+                have hab_car := hfol_ab.2.2
+                rw [hst_b] at hab_car
+                obtain ⟨x0, y0, m0, ha_last, _⟩ := hab_car
+                have hvalid_c' : ValidTraceUntimed cfgOf secret net tolPpm a.agreed
+                    (a.proto.dropLast ++ proj (entries (extendMany c es).own)) := by
+                  have h1 := hvalid' net (by rw [hpair_cb, hpair_ba]; exact hnet)
+                  rw [hc_ag] at h1
+                  have hpeq : (extendMany c es).proto =
+                      a.proto.dropLast ++ proj (entries (extendMany c es).own) := by
+                    unfold Conn.proto Conn.log
+                    rw [show (extendMany c es).toConn.carried = c.carried from rfl, hc_car,
+                      TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
+                      proj_entries_dropLast_of_getLast_received ha_last]
+                    rfl
+                  rwa [hpeq] at h1
+                obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
+                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_⟩
+                refine ⟨by simpa [resumedOwn, extendMany, hcs, Start.isResumed] using hvalid_c', ?_⟩
+                intro last hgl ev hev
+                simp only [List.map_cons, List.map_nil, resumedOwn, extendMany, hcs, Start.isResumed,
+                  ↓reduceIte] at hev
+                rw [TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
+                  List.mem_append] at hev
+                rcases hev with h1 | h2
+                · exact (hret hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
+                · rw [hqt ev h2]
+                  exact hpt_x b (List.mem_cons_of_mem a List.mem_cons_self) last (List.mem_of_getLast? hgl)
+          · exact ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
+              (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))
+        | cons d rest'' =>
+          simp only [List.cons_append, IncReopens] at hre_x ⊢
+          simp only [List.cons_append, List.map_cons, Linked] at hlk_x
+          simp only [List.cons_append, PairsLinked] at hpl_x
+          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
+            (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))⟩
+  exact haux none pre hre hlinked hpairs hpt
+
+/-- **The entries of a timer tick, reopen rules proved.** As
+`hostReads_append_tick`, with the reopen rules of the final logs read off
+the host reading before the step; it asks that no entry return the
+connection to LISTEN on a timeout (`hEl`). -/
+theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
+    {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc TcpLayerTopInv.Msg)} {c : Inc TcpLayerTopInv.Msg} (hcs : cs nm = pre ++ [c])
+    {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry TcpLayerTopInv.Msg))
+    (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (hEt : ∀ e ∈ E, e.time = t)
+    (hEq : ∀ e ∈ E, QuietEntry e)
+    (hEl : ∀ t0, Entry.wire (.closed t0 .toListenTimeout) ∉ E)
+    (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
+      nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg) :
+    HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
+      (csAppend cs nm pre c (E.map Ev.entry)) := by
+  have hrec_nm := hR.1 nm hnm
+  have hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t := by
+    intro d hd
+    have hmem : d ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hd
+    exact proto_time_le_of_ev_time_le
+      (ev_time_le_of_recReads hrec_nm (fun x hx ta hta => ht _ (mem_subLog hx) ta hta) d hmem)
+  have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
+    rw [← hcs]; exact hrec_nm.2.2.2.1
+  have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
+    rw [← hcs]; exact hrec_nm.2.1
+  have hpl_orig : PairsLinked (pre ++ [c]) := by
+    rw [← hcs]; exact hrec_nm.2.2.1
+  have hEnt := nonTxRx_of_quiet hok hEq
+  have hre := incReopens_extendMany hre_orig hlk_orig hpl_orig hpt
+    (fun ev hev => by
+      obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
+      rw [entry_event?_time hee, hEt e he])
+    (fun ev hev => by
+      obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
+      exact hEnt e he ev hee)
+    (fun t0 hmem => by
+      obtain ⟨e, he, hee⟩ := mem_proj_entries_map hmem
+      cases e with
+      | wire w =>
+        simp only [Entry.event?, Option.some.injEq] at hee
+        subst hee
+        exact hEl t0 he
+      | user _ uc => cases uc <;> simp [Entry.event?] at hee
+      | _ => simp [Entry.event?] at hee)
+    (fun net hnet => by
+      obtain ⟨net', hnet', _, htr'⟩ := hok
+      have : net' = net := Option.some.inj (hnet'.symm.trans hnet)
+      subst this
+      exact htr'.2.2.2.2.1)
+  exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq hnext hok hre
+
+end Step
+
+end TcpLayerTopTimersTickReads
