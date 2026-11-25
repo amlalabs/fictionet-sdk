@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickRow
 import TcpLayerCongestion
 import TcpLayerCubic
+import TcpProtoSpec.SendStream
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -476,6 +477,127 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
   simp only [hproj, heo, ↓reduceIte, Bool.and_assoc, Bool.and_not_self, Bool.and_false,
     Bool.false_eq_true]
   rfl
+
+private theorem lastTrigger_received_get {M : Type} (tr : List (Entry M))
+    (j : Nat) (x : Rx) (m : RecvMore)
+    (h : lastTrigger tr = some (j, .received x m)) :
+    tr[j]? = some (.received x m) := by
+  unfold lastTrigger at h
+  dsimp only at h
+  split at h
+  · obtain ⟨e, he, hp⟩ := Option.map_eq_some_iff.mp h
+    have hi := congrArg Prod.fst hp
+    have hv := congrArg Prod.snd hp
+    dsimp only at hi hv
+    rw [hi] at he
+    rw [hv] at he
+    exact he
+  · cases h
+
+/-- A valid RTT measurement requires an ACK advance, which cannot precede
+the acknowledgment of the local SYN. -/
+theorem no_rtt_before_syn_ack {M : Type} (a : Agreed) (tr : List (Entry M))
+    (valid : RttSamplesOk a tr)
+    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    ∀ t r, Entry.rtt t r ∉ tr := by
+  intro t r hmem
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hmem
+  obtain ⟨j, x, m, hjk, htrigger, _, hacks, _⟩ := valid k t r hk
+  have hget : tr[j]? = some (.received x m) := by
+    have h := lastTrigger_received_get (tr.take k) j x m htrigger
+    simpa [List.getElem?_take, hjk] using h
+  have hb := TcpProtoSpec.SendStream.sndState_syn_unacked_take a tr hsyn j
+  have ha := TcpProtoSpec.SendStream.sndState_syn_unacked_take a tr hsyn (j + 1)
+  have he : proj (tr.take (j + 1)) = proj (tr.take j) ++ [.received x] := by
+    rw [List.take_add_one, hget, TcpLayerTopDataRfc.proj_append]
+    rfl
+  have hu : (sndState a (proj (tr.take j))).una =
+      (sndState a (proj (tr.take j) ++ [.received x])).una := by
+    cases hiss : (sndState a (proj (tr.take j))).iss with
+    | none =>
+      rw [TcpProtoSpec.ZeroWindow.sndState_append]
+      simp [sndStep, hiss]
+    | some iss =>
+      have hi' : (sndState a (proj (tr.take (j + 1)))).iss = some iss := by
+        rw [he]
+        exact TcpProtoSpec.SendStream.iss_stays _ _ hiss
+      rw [← he,
+        TcpProtoSpec.SendStream.sndState_una_of_syn_unacked a _ iss hiss hb,
+        TcpProtoSpec.SendStream.sndState_una_of_syn_unacked a _ iss hi' ha]
+  unfold acksNew at hacks
+  rw [← hu] at hacks
+  have hfalse (u : UInt32) : lt32 u u = false := by
+    rw [TcpLayerArrive.lt32_nat]
+    have hu : u.toNat < 4294967296 := u.toBitVec.isLt
+    rw [show u.toNat + 4294967296 - u.toNat = 4294967296 by omega]
+    decide
+  rw [hfalse] at hacks
+  cases hacks
+
+/-- Before the SYN is acknowledged, an unchanged initial RTO or a recorded
+short SYN timeout accounts for every prefix without an RTT measurement. -/
+theorem rtoAfter_short_syn_or_initial {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (hinit : p.initial < 3000)
+    (hrtt : ∀ t r, Entry.rtt t r ∉ tr)
+    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    (rtoAfter p a tr).shortSyn = true ∨ (rtoAfter p a tr).rto = p.initial := by
+  revert hrtt hsyn
+  induction tr using List.reverseRecOn with
+  | nil =>
+    intro _ _
+    exact Or.inr rfl
+  | append_singleton pre e ih =>
+    intro hrtt hsyn
+    have hrtt_pre : ∀ t r, Entry.rtt t r ∉ pre := by
+      intro t r hmem
+      exact hrtt t r (List.mem_append_left _ hmem)
+    have hsyn_pre : (sndState a (proj pre)).synAcked = false := by
+      have h := TcpProtoSpec.SendStream.sndState_syn_unacked_take a (pre ++ [e]) hsyn pre.length
+      simpa using h
+    have hp := ih hrtt_pre hsyn_pre
+    have hest : established a (proj (pre ++ [e])) = false := by
+      simp [established, hsyn]
+    have hstep : rtoAfter p a (pre ++ [e]) = rtoStep p a (rtoAfter p a pre) (pre, e) := by
+      unfold rtoAfter
+      rw [prefixes_snoc_rto, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [hstep]
+    unfold rtoStep
+    simp only [hest, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    cases e with
+    | rtt t r => exact False.elim (hrtt t r (by simp))
+    | timerExpired t =>
+      by_cases ho : (earliestOutstanding a (proj pre)).isSome = true
+      · have hiss : (sndState a (proj pre)).iss.isSome = true := by
+          cases hi : (sndState a (proj pre)).iss.isSome with
+          | false => simp [earliestOutstanding, hi] at ho
+          | true => rfl
+        have haw : awaitingSynAck a (proj pre) = true := by
+          simp [awaitingSynAck, hiss, hsyn_pre]
+        simp only [ho, ↓reduceIte]
+        rcases hp with hshort | hsame
+        · exact Or.inl (by simp [hshort])
+        · exact Or.inl (by simp [haw, hsame, hinit])
+      · simpa [ho] using hp
+    | _ => exact hp
+
+theorem rtoAfter_short_syn_condition {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (hinit : p.initial < 3000) (valid : RttSamplesOk a tr) :
+    (rtoAfter p a tr).shortSyn = true ∨ awaitingSynAck a (proj tr) = false ∨
+      (rtoAfter p a tr).rto < 3000 := by
+  cases haw : awaitingSynAck a (proj tr) with
+  | false => exact Or.inr (Or.inl rfl)
+  | true =>
+    have hsyn : (sndState a (proj tr)).synAcked = false := by
+      unfold awaitingSynAck at haw
+      simpa using (Bool.and_eq_true _ _).mp haw |>.2
+    rcases rtoAfter_short_syn_or_initial p a tr hinit
+      (no_rtt_before_syn_ack a tr valid hsyn) hsyn with hshort | hsame
+    · exact Or.inl hshort
+    · exact Or.inr (Or.inr (by rw [hsame]; exact hinit))
+
+#print axioms no_rtt_before_syn_ack
+#print axioms rtoAfter_short_syn_or_initial
+#print axioms rtoAfter_short_syn_condition
 
 /-- `fictionet_core.rtt.Tcp.expire` under the stack's RTT configuration
 (`TcpTopInv.rtt_min_floor`): the RTO doubles and is capped at 60 s. -/
