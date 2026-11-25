@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
@@ -15,6 +14,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Ip_configured
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
