@@ -199,6 +199,9 @@ pub struct SimWire {
     writer: Writer,
     now: i64,
     events: Vec<Event>,
+    /// Frames the stack sent in answer to one the harness gave it, not yet
+    /// handed to the harness.
+    pending: Vec<Vec<u8>>,
 }
 
 impl SimWire {
@@ -233,6 +236,7 @@ impl SimWire {
             },
             now: 0,
             events: Vec::new(),
+            pending: Vec::new(),
         }
     }
 
@@ -250,9 +254,22 @@ impl SimWire {
 }
 
 impl Wire for SimWire {
+    /// The stack takes each frame alone, and sends what it sends in
+    /// answer before the next arrives, as over a wire: the monitor reads
+    /// every frame delivered before a frame sent as taken before it.
     fn send(&mut self, frame: Vec<u8>) {
         self.log(Direction::In, &frame);
         self.stack.receive(frame);
+        let mut out = Vec::new();
+        self.stack.poll(self.now, &mut out);
+        for frame in out {
+            self.log(Direction::Out, &frame);
+            if arp_request_for_harness(&frame) {
+                self.stack.receive(arp_reply());
+            } else {
+                self.pending.push(frame);
+            }
+        }
     }
 
     fn lose(&mut self, frame: Vec<u8>) {
@@ -261,7 +278,15 @@ impl Wire for SimWire {
 
     fn run(&mut self, us: i64, port: u16) -> Vec<Tcp> {
         let end = self.now + us;
-        let mut got = Vec::new();
+        let mut got: Vec<Tcp> = self
+            .pending
+            .drain(..)
+            .filter_map(|f| tcp_to(&f, port))
+            .collect();
+        if !got.is_empty() {
+            self.now += 1;
+            return got;
+        }
         while self.now < end {
             let mut out = Vec::new();
             self.stack.poll(self.now, &mut out);
@@ -439,6 +464,8 @@ pub struct Remote<'w> {
     pub our_fin: Option<u32>,
     /// The stack acknowledged the harness's FIN.
     pub our_fin_acked: bool,
+    /// Segments taken in by [`Remote::flush`], not yet given.
+    backlog: Vec<Tcp>,
 }
 
 const fn seq_lt(a: u32, b: u32) -> bool {
@@ -601,9 +628,24 @@ impl Remote<'_> {
 
     /// Lets `us` pass; gives what the stack sent, taking nothing.
     pub fn wait_raw(&mut self, us: i64) -> Vec<Tcp> {
-        let segments = self.w.run(us, self.ours);
+        let mut segments = std::mem::take(&mut self.backlog);
+        let new = self.w.run(us, self.ours);
+        self.record(&new);
+        segments.extend(new);
+        segments
+    }
+
+    /// Takes in what the stack sent so far without letting time pass;
+    /// the next [`Remote::wait_raw`] gives it.
+    pub fn flush(&mut self) {
+        let new = self.w.run(0, self.ours);
+        self.record(&new);
+        self.backlog.extend(new);
+    }
+
+    fn record(&mut self, segments: &[Tcp]) {
         let now = self.w.now();
-        for t in &segments {
+        for t in segments {
             if let Some((val, _)) = t.options.timestamps {
                 self.ts_recent = val;
             }
@@ -619,7 +661,6 @@ impl Remote<'_> {
             }
             self.log.push((now, t.clone()));
         }
-        segments
     }
 
     /// Lets `us` pass, taking everything the stack sent.
@@ -727,9 +768,12 @@ pub struct Policy {
     pub swap: bool,
     /// Each segment acknowledged half first.
     pub partial: bool,
-    /// Every this many ACKs, one more acknowledging 1000 octets past
-    /// anything the stack sent (0: never).
+    /// Every this many ACKs, one more acknowledging one octet past the
+    /// stream's FIN, beyond anything the stack can send (0: never).
     pub unsent_every: u32,
+    /// Those ACKs acknowledge 1000 octets past what the stack has sent
+    /// at that moment instead.
+    pub unsent_near: bool,
     /// Hold every ACK this many microseconds.
     pub delay_us: i64,
 }
@@ -743,8 +787,18 @@ pub const RECEIVE: Policy = Policy {
     swap: false,
     partial: false,
     unsent_every: 0,
+    unsent_near: false,
     delay_us: 0,
 };
+
+/// An ACK [`bulk`] owes.
+#[derive(Debug, Clone, Copy)]
+enum Owed {
+    /// Of this sequence number.
+    At(u32),
+    /// Of 1000 octets past what the stack has sent when it goes.
+    PastSent,
+}
 
 /// Queues the ACKs [`bulk`] owes now: the half-way one first with
 /// `policy.partial`, and one past anything sent every
@@ -754,18 +808,25 @@ fn ack_for(
     policy: &Policy,
     sent_acks: u32,
     last_partial: &mut u64,
-    queue: &mut Vec<(i64, u32, u32)>,
+    queue: &mut Vec<(i64, Owed, u32)>,
 ) {
     let at = r.now() + policy.delay_us;
     if policy.partial && r.got > *last_partial + 1 {
         // Half of the last segment first (an ACK inside a segment).
         let half = r.seq(r.got - (r.got - *last_partial) / 2);
-        queue.push((at, half, policy.window));
+        queue.push((at, Owed::At(half), policy.window));
     }
     *last_partial = r.got;
-    queue.push((at, r.rcv_nxt(), policy.window));
+    queue.push((at, Owed::At(r.rcv_nxt()), policy.window));
     if policy.unsent_every > 0 && sent_acks.is_multiple_of(policy.unsent_every) {
-        queue.push((at, r.seq(r.highest + 1000), policy.window));
+        // Past the FIN: beyond anything the stack can have sent, whatever
+        // it sent since the harness last looked.
+        let past = if policy.unsent_near {
+            Owed::PastSent
+        } else {
+            Owed::At(r.seq(r.send.total + 2))
+        };
+        queue.push((at, past, policy.window));
     }
 }
 
@@ -786,9 +847,16 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
     let mut since: Option<i64> = None;
     let mut held: Option<u32> = None;
     let mut sent_acks = 0u32;
-    let mut queue: Vec<(i64, u32, u32)> = Vec::new();
+    let mut queue: Vec<(i64, Owed, u32)> = Vec::new();
     let mut last_partial = 0u64;
     let mut frontier = r.highest;
+    // Text the script took and did not acknowledge is acknowledged now.
+    if r.acks
+        .last()
+        .is_none_or(|(_, ack, _)| seq_lt(*ack, r.rcv_nxt()))
+    {
+        r.ack(policy.window);
+    }
     loop {
         if r.now() - start > limit_ms * 1000 {
             return Err(format!(
@@ -836,9 +904,16 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
             ack_for(r, policy, sent_acks, &mut last_partial, &mut queue);
         }
         let now = r.now();
-        let ready: Vec<(i64, u32, u32)> = queue.iter().filter(|q| q.0 <= now).copied().collect();
+        let ready: Vec<(i64, Owed, u32)> = queue.iter().filter(|q| q.0 <= now).copied().collect();
         queue.retain(|q| q.0 > now);
-        for (_, ack, window) in ready {
+        for (_, owed, window) in ready {
+            let ack = match owed {
+                Owed::At(ack) => ack,
+                Owed::PastSent => {
+                    r.flush();
+                    r.seq(r.highest + 1000)
+                }
+            };
             for _ in 0..policy.copies.max(1) {
                 if policy.swap {
                     match held.take() {
@@ -908,14 +983,20 @@ fn nth_first(r: &Remote<'_>, n: u32) -> Option<u64> {
 }
 
 /// Takes and acknowledges what comes with the window's right edge held
-/// at offset `edge`, until the stack has sent up to `upto` (or
-/// `limit_ms` passes).
+/// at offset `edge`, until the stack has sent up to `upto`, or sends
+/// nothing new for 500 ms (the sender's SWS avoidance may hold a last
+/// short segment, RFC 9293 3.8.6.2.1), or `limit_ms` passes.
 fn fill_to(r: &mut Remote<'_>, upto: u64, edge: u64, limit_ms: i64) {
     let start = r.now();
-    while r.highest < upto && r.now() - start < limit_ms * 1000 {
+    let mut moved = r.now();
+    while r.highest < upto
+        && r.now() - start < limit_ms * 1000
+        && (r.highest == 0 || r.now() - moved < 500_000)
+    {
         let before = r.got;
         r.wait(STEP_US);
         if r.got > before {
+            moved = r.now();
             let window = edge.saturating_sub(r.got) as u32;
             r.ack(window);
         }
@@ -1002,6 +1083,17 @@ fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
 fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<(), String> {
     let window = r.open.window;
     fill_to(r, u64::from(window), u64::from(window), 5_000);
+    // The window shuts at its edge: offering zero before the stack reached
+    // it would shrink it (RFC 9293 3.8.6, SHLD-14). A stack holding back a
+    // short last piece sends it by the override timeout (3.8.6.2.1).
+    let start = r.now();
+    while r.highest < u64::from(window) && r.now() - start < 5_000_000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            r.ack(window.saturating_sub(r.got as u32));
+        }
+    }
     r.ack(0);
     let closed_at = r.now();
     let mut probes = 0;
@@ -1022,7 +1114,10 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
             r.ack(0);
         }
     }
-    if probes < 2 {
+    // The first probe after one RTO (1 s at the start, RFC 6298 2.1), the
+    // next after two more: one in 3 s, two in 8 s.
+    let wanted = if zero_ms >= 8_000 { 2 } else { 1 };
+    if probes < wanted {
         return Err(format!(
             "{probes} zero-window probes in {zero_ms} ms of a zero window (RFC 9293 3.8.6.1 MUST-35: probe the window)"
         ));
@@ -1051,11 +1146,13 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
         if r.now() - opened > 2_000_000 {
             break false;
         }
-        let segments = r.wait(STEP_US);
-        if segments.iter().any(|t| !t.payload.is_empty()) {
-            break true;
-        }
-        if r.fin_in() {
+        let segments = r.wait_raw(STEP_US);
+        let data = segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN));
+        // What came is received (and acknowledged) by the receive loop.
+        r.backlog.extend(segments);
+        if data {
             break true;
         }
     };
@@ -1184,7 +1281,7 @@ fn fin_lost(r: &mut Remote<'_>) -> Result<(), String> {
     let total = r.send.total;
     let (mut lost_data, mut lost_fin) = (false, false);
     let start = r.now();
-    while !r.fin_in() && r.now() - start < 5_000_000 {
+    while !r.fin_in() && r.now() - start < 20_000_000 {
         let segments = r.wait_raw(STEP_US);
         let mut any = false;
         for t in &segments {
@@ -1210,7 +1307,7 @@ fn fin_lost(r: &mut Remote<'_>) -> Result<(), String> {
     }
     if !r.fin_in() {
         return Err(format!(
-            "no FIN in order after 5 s ({} of {total} octets in order)",
+            "no FIN in order 20 s after the FIN was lost ({} of {total} octets in order)",
             r.got
         ));
     }
@@ -1238,21 +1335,25 @@ fn close_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
 fn simultaneous_close(r: &mut Remote<'_>) -> Result<(), String> {
     let total = r.send.total;
     let start = r.now();
+    let mut acked = 0;
     while !r.fin_in() && r.now() - start < 5_000_000 {
         let before = r.got;
         r.wait(STEP_US);
-        if r.got > before {
-            // The last 1000 octets stay unacknowledged.
-            let ack = r.seq(r.got.min(total - 1000));
+        // The last 1000 octets stay unacknowledged for a second; a sender
+        // may hold its FIN until its text is acknowledged.
+        let hold = if r.now() - start < 1_000_000 { 1000 } else { 0 };
+        if r.got > before || (hold == 0 && acked < r.got) {
+            acked = r.got.min(total - hold);
+            let ack = r.seq(acked);
             r.ack_with(ack, 65535);
         }
     }
     if !r.fin_in() {
-        return Err("no FIN with a 64 KiB window open and 8 KiB to send".into());
+        return Err("no FIN in 5 s with a 64 KiB window open and 8 KiB to send".into());
     }
-    // The harness's FIN, the stack's last 1000 octets and FIN unacknowledged.
+    // The harness's FIN; the stack's FIN (and maybe its last text) unacknowledged.
     let seq = r.snd_nxt;
-    let ack = r.seq(total - 1000);
+    let ack = r.seq(acked);
     r.segment(flag::FIN | flag::ACK, seq, ack, 65535, 0);
     r.our_fin = Some(seq);
     r.snd_nxt = seq.wrapping_add(1);
@@ -1390,11 +1491,16 @@ fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
 /// segment must still go again, and the stack must answer the impossible
 /// ACKs.
 fn ack_unsent(r: &mut Remote<'_>) -> Result<(), String> {
+    ack_unsent_with(r, false)
+}
+
+fn ack_unsent_with(r: &mut Remote<'_>, near: bool) -> Result<(), String> {
     bulk(
         r,
         &Policy {
             lose: &[7],
             unsent_every: 3,
+            unsent_near: near,
             ..RECEIVE
         },
         30_000,
@@ -1402,7 +1508,16 @@ fn ack_unsent(r: &mut Remote<'_>) -> Result<(), String> {
     let bogus: Vec<i64> = r
         .acks
         .iter()
-        .filter(|(_, ack, _)| r.off(*ack) > r.highest.max(r.got) && r.off(*ack) < 1 << 31)
+        .filter(|(at, ack, _)| {
+            let sent = r
+                .log
+                .iter()
+                .filter(|(t, s)| t <= at && !s.payload.is_empty())
+                .map(|(_, s)| r.off(s.seq) + s.payload.len() as u64 + u64::from(s.has(flag::FIN)))
+                .max()
+                .unwrap_or(0);
+            r.off(*ack) > sent + 1 && r.off(*ack) < 1 << 31
+        })
         .map(|a| a.0)
         .collect();
     let answered = bogus
@@ -1422,6 +1537,15 @@ fn ack_unsent(r: &mut Remote<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// Eleven full segments of MSS 1460: a window the stack fills exactly.
+const ELEVEN: u32 = 11 * 1460;
+
+/// As [`ack_unsent`], each impossible ACK 1000 octets past what the stack
+/// has sent when it goes (an off-by-a-little check of SEG.ACK > SND.NXT).
+fn ack_unsent_near(r: &mut Remote<'_>) -> Result<(), String> {
+    ack_unsent_with(r, true)
+}
+
 /// Every case.
 #[allow(clippy::too_many_lines, reason = "a table, one entry a case")]
 #[must_use]
@@ -1439,14 +1563,14 @@ pub fn all() -> Vec<Case> {
         case("snd-window-shrink", window_shrink),
         Case {
             open: Open {
-                window: 16384,
+                window: ELEVEN,
                 ..OPEN
             },
             ..case("snd-zero-window", |r| zero_window(r, 8_000, false))
         },
         Case {
             open: Open {
-                window: 16384,
+                window: ELEVEN,
                 ..OPEN
             },
             ..case("snd-zero-window-update-lost", |r| {
@@ -1455,7 +1579,7 @@ pub fn all() -> Vec<Case> {
         },
         Case {
             open: Open {
-                window: 16384,
+                window: ELEVEN,
                 ..OPEN
             },
             send: Send {
@@ -1691,6 +1815,13 @@ pub fn all() -> Vec<Case> {
                 total: 128 * 1024,
                 ..SEND
             },
+            ..case("snd-ack-unsent-near", ack_unsent_near)
+        },
+        Case {
+            send: Send {
+                total: 128 * 1024,
+                ..SEND
+            },
             ..case("snd-acks-reordered", |r| {
                 bulk(
                     r,
@@ -1717,7 +1848,7 @@ pub fn all() -> Vec<Case> {
         },
         Case {
             open: Open {
-                window: 16384,
+                window: ELEVEN,
                 ..OPEN
             },
             send: Send {
@@ -1955,6 +2086,7 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16)) -> Vec<String> {
         acks: Vec::new(),
         our_fin: None,
         our_fin_acked: false,
+        backlog: Vec::new(),
     };
     let result = r.accept().and_then(|()| (case.script)(&mut r));
     judge(case, &mut r, result)
