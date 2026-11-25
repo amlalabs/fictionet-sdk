@@ -315,7 +315,7 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
   have hrouters_sub : ∀ b d, n2.routers b = some d → n.routers b = some d := fun b d h => by
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at h
     split_ifs at h <;> (try dsimp only at h) <;> first | exact h | (split at h <;> first | exact h | cases h)
-  have hlast2 : n2.lastAnyNs = n.lastAnyNs := by
+  have hlast2 : n2.nsTimes = n.nsTimes := by
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
     split_ifs <;> rfl
   have hsince_other : ∀ b, b ≠ a → n2.since b = n.since b := fun b hba => by
@@ -1360,9 +1360,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             owedNs_perm := by rw [hs1_nd]; exact inv.owedNs_perm
             nsTimes_bound := by rw [hs1_nd]; exact inv.nsTimes_bound
             ns_unheld_le := by rw [hs1_eq, hs1_nd]; exact inv.ns_unheld_le
-            lastAnyNs_le := by rw [hs1_eq]; exact inv.lastAnyNs_le
-            ns_unheld_le_last := by rw [hs1_nd]; exact inv.ns_unheld_le_last
-            cache_last_ns_le_last := by rw [hs1_nd]; exact inv.cache_last_ns_le_last
+            cache_spaced_le_since := by rw [hs1_nd]; exact inv.cache_spaced_le_since
             retransChangedAt_le := by rw [hs1_eq]; exact inv.retransChangedAt_le
             routers_nodup := by rw [hs1_nd]; exact inv.routers_nodup
             routers_eq := by rw [hs1_nd]; exact inv.routers_eq
@@ -1448,9 +1446,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             owedNs_perm := by rw [hs1_nd]; exact inv.owedNs_perm
             nsTimes_bound := by rw [hs1_nd]; exact inv.nsTimes_bound
             ns_unheld_le := by rw [hs1_eq, hs1_nd]; exact inv.ns_unheld_le
-            lastAnyNs_le := by rw [hs1_eq]; exact inv.lastAnyNs_le
-            ns_unheld_le_last := by rw [hs1_nd]; exact inv.ns_unheld_le_last
-            cache_last_ns_le_last := by rw [hs1_nd]; exact inv.cache_last_ns_le_last
+            cache_spaced_le_since := by rw [hs1_nd]; exact inv.cache_spaced_le_since
             retransChangedAt_le := by rw [hs1_eq]; exact inv.retransChangedAt_le
             routers_nodup := by
               intro i j hi hj hij r1 r2 hr1 hr2 h1nz h2nz
@@ -1714,9 +1710,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           owedNs_perm := by rw [hs2_s1]; exact hinv1.owedNs_perm
           nsTimes_bound := by rw [hs2_s1]; exact hinv1.nsTimes_bound
           ns_unheld_le := by rw [hs2_s1]; exact hinv1.ns_unheld_le
-          lastAnyNs_le := by rw [hs2_s1]; exact hinv1.lastAnyNs_le
-          ns_unheld_le_last := by rw [hs2_s1]; exact hinv1.ns_unheld_le_last
-          cache_last_ns_le_last := by rw [hs2_s1]; exact hinv1.cache_last_ns_le_last
+          cache_spaced_le_since := by rw [hs2_s1]; exact hinv1.cache_spaced_le_since
           retransChangedAt_le := by rw [hs2_s1]; exact hinv1.retransChangedAt_le
           routers_nodup := by rw [hs2_s1]; exact hinv1.routers_nodup
           routers_eq := by rw [hs2_s1]; exact hinv1.routers_eq
@@ -2227,8 +2221,8 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     have hlt_pl : place < 8#usize := hpl8
     obtain ⟨ev, hev, hevv⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s2.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
-    let s3 : ArrayLink := { s2 with nd := { s2.nd with ns_unheld := whenMax s2.nd.ns_unheld ev.last_ns } }
-    have hnote : discovery.Link.note_ns_evicted Mem s2 ev.last_ns = ok s3 := note_ns_evicted_spec s2 ev.last_ns
+    let s3 : ArrayLink := { s2 with nd := { s2.nd with ns_unheld := whenMax s2.nd.ns_unheld ev.ns_spaced_from } }
+    have hnote : discovery.Link.note_ns_evicted Mem s2 ev.ns_spaced_from = ok s3 := note_ns_evicted_spec s2 ev.ns_spaced_from
     obtain ⟨sl5, hsl5, hsl5v⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec s3.nd.cache.to_slice place nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
     let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s3.nd.cache sl5
@@ -2248,7 +2242,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           if at0 < i then do
             let s_ ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref self2.nd.cache
             let evicted ← Slice.index_usize s_ at0
-            let self3 ← discovery.Link.note_ns_evicted Mem self2 evicted.last_ns
+            let self3 ← discovery.Link.note_ns_evicted Mem self2 evicted.ns_spaced_from
             let (s4, as_mut_back) ← Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut self3.nd.cache
             let s5 ← Slice.update s4 at0 nd.NO_NEIGHBOUR6
             ok { self3 with nd := { self3.nd with cache := as_mut_back s5 } }
@@ -2259,7 +2253,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
             if at0 < i then do
               let s_ ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s2.nd.cache
               let evicted ← Slice.index_usize s_ at0
-              let self3 ← discovery.Link.note_ns_evicted Mem s2 evicted.last_ns
+              let self3 ← discovery.Link.note_ns_evicted Mem s2 evicted.ns_spaced_from
               let (s4, as_mut_back) ← Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut self3.nd.cache
               let s5 ← Slice.update s4 at0 nd.NO_NEIGHBOUR6
               ok { self3 with nd := { self3.nd with cache := as_mut_back s5 } }
@@ -2314,11 +2308,11 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     let re_solicit : Bool := !moved && (match actions.solicit with | .Nothing => false | _ => true)
     have hdl_comp : ∃ dl_new : U64,
         (match en.reach with
-         | .Incomplete => ok (s2, core.num.U64.MAX)
-         | .Reachable => do let i6 ← lift (core.num.U64.saturating_add s.now s2.nd.reachable_ms); let i7 ← discovery.active_at i6; ok (s2, i7)
-         | .Stale => ok (s2, core.num.U64.MAX)
-         | .Delay => do let i6 ← lift (core.num.U64.saturating_add s.now nd.DELAY_FIRST_PROBE_TIME_MS); let i7 ← discovery.active_at i6; ok (s2, i7)
-         | .Probe => ok (s2, core.num.U64.MAX)) = ok (s2, dl_new) ∧
+         | .Incomplete => ok core.num.U64.MAX
+         | .Reachable => do let i6 ← lift (core.num.U64.saturating_add s.now s2.nd.reachable_ms); discovery.active_at i6
+         | .Stale => ok core.num.U64.MAX
+         | .Delay => do let i6 ← lift (core.num.U64.saturating_add s.now nd.DELAY_FIRST_PROBE_TIME_MS); discovery.active_at i6
+         | .Probe => ok core.num.U64.MAX) = ok dl_new ∧
         (en.reach = .Incomplete → dl_new = core.num.U64.MAX) ∧
         (en.reach = .Stale → dl_new = core.num.U64.MAX) ∧
         (en.reach = .Probe → dl_new = core.num.U64.MAX) ∧
@@ -2339,10 +2333,10 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     let p0 : nd.Neighbour6 :=
       if moved || re_solicit then
         { address := n.address, entry := en, since := s.now, deadline := dl_new,
-          sent := if moved then 0#u8 else n.sent, want_ns := want_ns1, last_ns := n.last_ns }
+          sent := if moved then 0#u8 else n.sent, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from }
       else
         { address := n.address, entry := en, since := n.since, deadline := n.deadline,
-          sent := n.sent, want_ns := want_ns1, last_ns := n.last_ns }
+          sent := n.sent, want_ns := want_ns1, ns_spaced_from := n.ns_spaced_from }
     -- Evaluate `finish_apply6 Mem s2 s.now place p0`
     obtain ⟨asrc', hasrc'⟩ := assigned_source_pure s2.nd (by rw [hs2_nd]; exact hown_le)
     obtain ⟨dl_ns, hdl_ns, hdl_nsv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
@@ -2369,12 +2363,12 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     have hsch2 : ∃ s5 : ArrayLink,
         (do
           let b1 ← match p1.want_ns with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
-          if b1 then ok s4 else do let i4 ← discovery.Link.ns_ready_at Mem s4 p0.last_ns; let i5 ← discovery.active_at i4; Link.schedule Mem s4 i5) = ok s5 ∧
+          if b1 then ok s4 else do let i4 ← discovery.Link.ns_ready_at Mem s4 p0.ns_spaced_from; let i5 ← discovery.active_at i4; Link.schedule Mem s4 i5) = ok s5 ∧
         s5 = { s4 with due := s5.due } := by
       cases p1.want_ns with
       | Nothing => exact ⟨s4, by simp, rfl⟩
       | Multicast | Unicast =>
-        obtain ⟨r, hr, -⟩ := LinkLayerNdCore.ns_ready_at_spec s4 p0.last_ns
+        obtain ⟨r, hr, -⟩ := LinkLayerNdCore.ns_ready_at_spec s4 p0.ns_spaced_from
         obtain ⟨rd, hrd, -, _⟩ := active_at_val r
         exact ⟨{ s4 with due := if rd < s4.due then rd else s4.due },
           by simp [hr, hrd, schedule_spec], rfl⟩
@@ -2392,7 +2386,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
           let s2_ ← Slice.update s1_ place p1
           let self1 ← Link.schedule Mem { s2 with nd := { s2.nd with cache := as_mut_back s2_ } } p1.deadline
           let b1 ← match p1.want_ns with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
-          let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 p0.last_ns; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
+          let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 p0.ns_spaced_from; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
           discovery.Link.resolve_owed_na Mem self2 s.now p0.address p1.entry) = ok s1 := by
         dsimp only [s4_pre, c_arr] at hsch1
         simp only [mem_cache_mut, array_as_mut_eq, Std.bind_ok, bind_tc_ok, uncurry_apply_pair, hsl3, hsch1]
@@ -2420,7 +2414,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
             let s2_ ← Slice.update s1_ place { q0 with entry := entry1, since := since1, deadline := dl1, sent := sent1, want_ns := wn1 }
             let self1 ← Link.schedule Mem { s2 with nd := { n1 with cache := as_mut_back s2_ } } dl1
             let b1 ← match wn1 with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
-            let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 q0.last_ns; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
+            let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 q0.ns_spaced_from; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
             discovery.Link.resolve_owed_na Mem self2 s.now q0.address entry1) = ok s1 := by
         intro q0 hqe hqp
         let q1 : nd.Neighbour6 :=
@@ -2437,7 +2431,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
             let s2_ ← Slice.update s1_ place q1
             let self1 ← Link.schedule Mem { s2 with nd := { s2.nd with cache := as_mut_back s2_ } } q1.deadline
             let b1 ← match q1.want_ns with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
-            let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 q0.last_ns; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
+            let self2 ← if b1 then ok self1 else do let i4 ← discovery.Link.ns_ready_at Mem self1 q0.ns_spaced_from; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
             discovery.Link.resolve_owed_na Mem self2 s.now q0.address q1.entry) = ok s1 := by
           rw [hp1_eq, hqp]; exact hfin_after
         clear hp1_eq hqp
@@ -2500,7 +2494,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
               ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
               Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_exec ⊢;
              try (rw [hdl_exec, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
-             try (rw [ok.injEq, Prod.mk.injEq] at hdl_exec; rw [hdl_exec.2]);
+             try (first | (rw [ok.injEq] at hdl_exec; rw [hdl_exec]) | rw [← hdl_exec]);
              try rfl)
         · have hd_mv : decide (n.entry.reach = erc) = false := decide_eq_false hmv
           rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases erc <;>
@@ -2508,7 +2502,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
               ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
               Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_exec ⊢;
              try (rw [hdl_exec, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
-             try (rw [ok.injEq, Prod.mk.injEq] at hdl_exec; rw [hdl_exec.2]);
+             try (first | (rw [ok.injEq] at hdl_exec; rw [hdl_exec]) | rw [← hdl_exec]);
              try rfl)
       · exact hfin_ok
     have hs1_nd : s1.nd = { s.nd with cache := c_arr } := by rw [hs1_eq, hs5_eq]; simp [s4, s4_pre, hs2_nd]
@@ -3588,8 +3582,8 @@ private theorem resolve6_now_preserves_quiescent {c : _root_.Link.Calls.Config} 
       · subst hrn; exact hq
       · subst hrn; exact hq
       · split_ifs at hrn with htrig
-        · let s1 : ArrayLink := { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld en0.last_ns } }
-          have hnote : discovery.Link.note_ns_evicted Mem s en0.last_ns = ok s1 := note_ns_evicted_spec s en0.last_ns
+        · let s1 : ArrayLink := { s with nd := { s.nd with ns_unheld := whenMax s.nd.ns_unheld en0.ns_spaced_from } }
+          have hnote : discovery.Link.note_ns_evicted Mem s en0.ns_spaced_from = ok s1 := note_ns_evicted_spec s en0.ns_spaced_from
           obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
             (Slice.update_spec s1.nd.cache.to_slice pl nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl_nat))
           let c_arr : Std.Array nd.Neighbour6 8#usize := arrayMutBack s1.nd.cache sl2
@@ -4168,9 +4162,7 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
               owedNs_perm := by rw [hs1_eq]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs1_eq]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs1_eq]; exact inv.ns_unheld_le
-              lastAnyNs_le := by rw [hs1_eq]; exact inv.lastAnyNs_le
-              ns_unheld_le_last := by rw [hs1_eq]; exact inv.ns_unheld_le_last
-              cache_last_ns_le_last := by rw [hs1_eq]; exact inv.cache_last_ns_le_last
+              cache_spaced_le_since := by rw [hs1_eq]; exact inv.cache_spaced_le_since
               retransChangedAt_le := by rw [hs1_eq]; exact inv.retransChangedAt_le
               routers_nodup := by rw [hs1_eq]; exact inv.routers_nodup
               routers_eq := by rw [hs1_eq]; exact inv.routers_eq
