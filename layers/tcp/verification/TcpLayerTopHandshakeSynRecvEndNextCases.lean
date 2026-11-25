@@ -228,25 +228,15 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     -- `restore_time_wait_spec`.
     (hw : w.val = row.reopen.saved.time_wait_at.val)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    -- Open items: the TIME-WAIT log's path MTU events (`reopen_saved_sync` does not carry
-    -- `path_room`), and the fields of the row `restore_time_wait` makes.
+    -- The TIME-WAIT log's path MTU events (`reopen_saved_sync` does not carry `path_room`;
+    -- open item) and its times before the row's clock (`restore_time_wait` sets the alive clocks to it).
     (hopen : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
       (∀ e ∈ prev.proto.dropLast, ∀ t n,
         (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) ∧
-      (row.recv.unacknowledged.val ≤ (ackAllowance prev.agreed prev.proto.dropLast).1 ∧
-        ((ackAllowance prev.agreed prev.proto.dropLast).2 = true → row.recv.unacknowledged = 0#u8)) ∧
-      ((restoredRow row tws mask w).probes_unanswered.val ≤
-          keepAlivesUnanswered prev.agreed prev.proto.dropLast ∧
-        ((restoredRow row tws mask w).idle = conn.Idle.On →
-          (∀ r ∈ (rxs prev.proto.dropLast).filter (fun r => r.d.action == .process),
-            r.t ≤ (restoredRow row tws mask w).last_heard.val) ∧
-          (∀ r ∈ (rxs prev.proto.dropLast).filter (fun r => r.d.action == .process),
-            r.t ≤ (restoredRow row tws mask w).keep_alive_from.val) ∧
-          (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 →
-            t0 ≤ (restoredRow row tws mask w).keep_alive_from.val))))
-    (hcold : ColdMaskSound (restoredRow row tws mask w))
-    (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) (restoredRow row tws mask w))
-    (hkao : row.keep_alive_owed = conn.KeepAlive.No) :
+      (∀ r ∈ rxs prev.proto.dropLast, r.t ≤ row.now.val) ∧
+      (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ row.now.val))
+    -- `restore_time_wait_spec`.
+    (hcold : ColdMaskSound (restoredRow row tws mask w)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -263,7 +253,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by rw [← hcs_nm, hcs_pp]; simp
     exact List.append_cancel_right h0
   subst hinit
-  obtain ⟨hpath, hunack, halive⟩ := hopen pre prev hcs_pp
+  obtain ⟨hpath, hrx_t, hka_t⟩ := hopen pre prev hcs_pp
   have hsv2 := hsv
   unfold SavedTw at hsv2
   dsimp only at hsv2
@@ -274,8 +264,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     hxt hfits hretRoute hrecv
   have H := endNextStep_restore tws mask w hR hRows hrel.clock_inv hslot hst hcs_pp hreop hsv hm hact
     hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother hat
-    hw hmask hpath hcold hsack hkao
-    hunack halive
+    hw hmask hpath hcold hrx_t hka_t
   -- The TIME-WAIT log ended with the SYN that reopened it, and met its ACK deadlines.
   have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by
     have := (hR.1 nm hm.in_names).2.1
