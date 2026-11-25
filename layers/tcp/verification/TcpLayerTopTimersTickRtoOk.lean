@@ -183,6 +183,67 @@ variable {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
 
+theorem listen_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
+    (four : HasFourTuple r.state) (state : Part.state.Same r row) :
+    Fld.listen_sync.holds lwB lwE l' nm row inc' := by
+  have sameState : row.state = r.state := state
+  intro listen
+  rw [← sameState, listen] at four
+  exact False.elim four
+
+theorem ack_timer_unacked_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (state : Part.state.Same r row) (unacked : Part.recvUnack.Same r row)
+    (timer : row.timers.ack = seq.FAR ∨ row.timers.ack = r.timers.ack) :
+    Fld.ack_timer_unacked.holds lwB lwE l' nm row inc' := by
+  have sameState : row.state = r.state := state
+  have sameUnacked : row.recv.unacknowledged = r.recv.unacknowledged := unacked
+  simp only [Fld.holds, sameState, sameUnacked]
+  intro four nonsyn finite
+  exact hrm.ack_timer_unacked four nonsyn (fun oldFar =>
+    finite (timer.elim id (fun sameTimer => sameTimer.trans oldFar)))
+
+theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
+    (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
+    (advance : r.keep_alive_from.val ≤ row.keep_alive_from.val)
+    (before : Fld.alive_sync.holds lwB lwE l' nm r inc') :
+    Fld.alive_sync.holds lwB lwE l' nm row inc' := by
+  have state : row.state = r.state := unchanged .state (by decide)
+  have probes : row.probes_unanswered = r.probes_unanswered := unchanged .probesUnanswered (by decide)
+  have idle : row.idle = r.idle := unchanged .idle (by decide)
+  have heard : row.last_heard = r.last_heard := unchanged .lastHeard (by decide)
+  have window : row.send.window = r.send.window := unchanged .sendWindow (by decide)
+  have answered : row.probe_answered = r.probe_answered := unchanged .probeAnswered (by decide)
+  simp only [Fld.holds, state, probes, idle, heard, window, answered]
+  intro four
+  obtain ⟨probeCount, times, probeAnswer⟩ := before four
+  refine ⟨probeCount, ?_, probeAnswer⟩
+  intro on
+  obtain ⟨lastHeard, keepFrom, lastKeep⟩ := times on
+  exact ⟨lastHeard, fun x member => le_trans (keepFrom x member) advance,
+    fun t observed => le_trans (lastKeep t observed) advance⟩
+
+theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
+    (cause : row.ack_owed = true → r.ack_owed = true ∨ r.timers.ack ≠ seq.FAR)
+    (before : Fld.ack_allowance_sync.holds lwB lwE l' nm r inc') :
+    Fld.ack_allowance_sync.holds lwB lwE l' nm row inc' := by
+  have state : row.state = r.state := unchanged .state (by decide)
+  have unacked : row.recv.unacknowledged = r.recv.unacknowledged := unchanged .recvUnack (by decide)
+  have buffer : row.recv.buffer = r.recv.buffer := unchanged .recvBuffer (by decide)
+  have edge : row.recv.edge = r.recv.edge := unchanged .recvEdge (by decide)
+  have next : row.recv.next = r.recv.next := unchanged .recvNext (by decide)
+  have agreed : row.agreed = r.agreed := unchanged .agreed (by decide)
+  simp only [Fld.holds, state, unacked, buffer, edge, next, agreed]
+  intro four nonsyn
+  obtain ⟨allowance, zero, oldOwed⟩ := before four nonsyn
+  refine ⟨allowance, zero, ?_⟩
+  intro owed
+  rcases cause owed with pending | finite
+  · exact oldOwed pending
+  · exact Or.inl (le_trans (hrm.ack_timer_unacked four nonsyn finite) allowance)
+
 /-- The timeout deactivates sampling and leaves an expiry after every
 earlier original send that still covers outstanding data. -/
 theorem karn_sync_backoff {row : conn.Conn Bf Rn}
@@ -394,6 +455,10 @@ end
 #print axioms rto_backoff_ok
 #print axioms resentByTimerSync_backoff
 #print axioms backoff_log_kept
+#print axioms listen_sync_backoff
+#print axioms ack_timer_unacked_backoff
+#print axioms alive_sync_backoff
+#print axioms ack_allowance_sync_backoff
 #print axioms karn_sync_backoff
 #print axioms retrans_timer_ge_lastSend_backoff
 
