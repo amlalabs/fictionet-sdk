@@ -270,13 +270,13 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       rx_storage := rfl, rtt_config := rfl, from_tw := rfl, ends_eq := fun _ => rfl,
       retrans_wf := ⟨(hRows.retrans_limits_wf at_ row hslot).1,
         (hRows.retrans_limits_wf at_ row hslot).2.1, s77⟩,
-      syn_una_iss := fun _ => ⟨fun h => by rcases h with h | h <;> cases h,
+      syn_una_iss := fun _ => ⟨(fun h => by rcases h with h | h <;> cases h),
         fun h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)⟩,
       ts_offset := fun _ => hts, receive_shift := fun _ => hrsh,
       pre_sync := ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩,
-      send_max_le_buf := fun _ => by
+      send_max_le_buf := (fun _ => by
         rw [hts_R]; show row.reopen.saved.send_max.val ≤ row.reopen.saved.send_max.val + 0 + _
-        omega,
+        omega),
       slot_wf := ?_,
       unique_listen := (fun h => by cases h),
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
@@ -288,18 +288,18 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           by simp [userTimeoutDeadline, R, restoredRow]⟩⟩,
       wake_eq := ?_,
       owed_ready := fun h => absurd (by rw [hP, hA]; exact howedR) h,
-      ack_armed := fun idx rx hidx hneeds hno => by
+      ack_armed := (fun idx rx hidx hneeds hno => by
         rw [hP] at hidx hneeds hno
         obtain ⟨k, tx, hik, hk, hacks⟩ := hnoack idx rx hidx hneeds
-        rw [hno k tx hik hk] at hacks; cases hacks,
-      rto_armed := fun t0 h => by
+        rw [hno k tx hik hk] at hacks; cases hacks),
+      rto_armed := (fun t0 h => by
         rw [hP, hA] at h
         unfold earliestOutstanding at h
-        simp [s23, s24] at h,
+        simp [s23, s24] at h),
       zwp_armed := fun _ _ h => absurd h (Nat.lt_irrefl 0),
-      fin_progress := fun h => by
+      fin_progress := (fun h => by
         have h' : row.reopen.saved.send_fin = conn.Fin.Queued := h
-        rw [hfin] at h'; cases h',
+        rw [hfin] at h'; cases h'),
       unsent_progress := fun _ h => absurd h (Nat.lt_irrefl 0) }
   · -- reopens
     refine incReopens_end_next inc (endInc inc x m) (resumedNext prev inc) (pre ++ [prev])
