@@ -625,3 +625,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 -- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
 @[default_target] lean_lib TcpLayerTopFrameFields
 @[default_target] lean_lib TcpLayerTopFrameRow
+@[default_target] lean_lib TcpLayerTopFrameObs
+@[default_target] lean_lib TcpLayerTopFrameLog
+@[default_target] lean_lib TcpLayerTopFrame

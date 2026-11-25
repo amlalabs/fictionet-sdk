@@ -553,13 +553,13 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       ⟩
 
 /-- Field `f` of a match. -/
-theorem RowMatchesInc.field {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+theorem rowMatchesInc_field {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowMatchesInc lwB lwE l nm row inc) (f : Fld) : f.holds lwB lwE l nm row inc :=
   (rowMatchesInc_iff lwB lwE l nm row inc).mp h f
 
 /-- A match from its fields. -/
-theorem RowMatchesInc.ofFields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+theorem rowMatchesInc_ofFields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ∀ f : Fld, f.holds lwB lwE l nm row inc) : RowMatchesInc lwB lwE l nm row inc :=
   (rowMatchesInc_iff lwB lwE l nm row inc).mpr h

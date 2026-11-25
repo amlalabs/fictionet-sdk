@@ -131,7 +131,7 @@ theorem Part.same_trans {Bf Rn : Type} (p : Part) {r1 r2 r3 : conn.Conn Bf Rn}
   cases p <;> simp only [Part.Same] at h1 h2 ⊢ <;>
     first
     | omega
-    | simp only [h2, h1]
+    | simp only [h2, h1, and_self]
 
 /-- The parts of the row field `f` reads. -/
 def Fld.rowReads : Fld → List Part
@@ -233,16 +233,14 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    first
-    | simpa only [Fld.holds, hs, textStart, rowPhase] using h
-    | simpa only [Fld.holds] using h
+    simpa only [Fld.holds, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hs : ∀ f : Fld, RowAgree f.rowReads row row') (h : RowMatchesInc lwB lwE l nm row inc) :
     RowMatchesInc lwB lwE l nm row' inc :=
-  RowMatchesInc.ofFields fun f => f.row_frame (hs f) (h.field f)
+  rowMatchesInc_ofFields fun f => f.row_frame (hs f) (rowMatchesInc_field h f)
 
 end
 
