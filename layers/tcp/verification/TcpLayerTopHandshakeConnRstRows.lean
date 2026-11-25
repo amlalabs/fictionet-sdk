@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeConnRstSlots
+import TcpLayerTopTimersTickSlot
 
 /-! # Phase 1 (`Handshake`): `RowsInv` after a bad ACK and its queued reset
 
@@ -54,9 +55,9 @@ theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
 theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
+    {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64} {ow : Bool}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
-    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
+    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -166,8 +167,10 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
         f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, -, -, -, hg⟩ := hft0 hft
       exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-        f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, inc2, getLast_at H,
-        rowMatchesInc_owes ow H.match', hg⟩
+        f19, f20, le_trans f21 H.now_ge, le_trans f22 H.now_ge, le_trans f23 H.now_ge,
+        le_trans f24 H.now_ge, f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp H.now_ge),
+        inc2, getLast_at H,
+        match_new H, hg⟩
     · have hwf := hRows.slot_wf i r0 hs
       have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
         H.cs'_other _ (other_id_ne i r0 hne_i)
@@ -189,8 +192,8 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         rw [H.cs'_nm, List.mem_append, List.mem_singleton] at hinc0
         rcases hinc0 with hp | rfl
         · rw [H.cs_nm]; exact List.mem_append_left _ hp
-        · exact absurd ⟨at_, { row with owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
-            rowMatchesInc_owes ow H.match'⟩ hno
+        · exact absurd ⟨at_, { row with now := n', owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
+            match_new H⟩ hno
       · rw [H.cs'_other nm0 heq] at hinc0; exact hinc0
     have hno_l : ¬ ActiveRowOwns mem laws s l nm0 inc0 := by
       rintro ⟨i, r0, hs, hne0, hnm_i, hm0⟩
@@ -205,8 +208,8 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         · have hlk := hrec_nm.2.1; rw [H.cs_nm] at hlk
           have hend_t := linked_init_ended hlk inc0 hp
           rw [hm0.not_ended] at hend_t; cases hend_t
-        · exact hno ⟨at_, { row with owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
-            rowMatchesInc_owes ow H.match'⟩
+        · exact hno ⟨at_, { row with now := n', owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
+            match_new H⟩
       · exact hno ⟨i, r0, ((slot_before H i r0 hs).resolve_left (fun h0 => hi h0.1)).2,
           hne0, hnm_i, by rw [← hnm_i]; exact match_other H i r0 inc0 hi (hnm_i ▸ hm0)⟩
     obtain ⟨hend, hunt, _⟩ := hRows.closed_inc_ended nm0 hnm_l inc0 hinc_l hno_l
@@ -233,7 +236,10 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
           rw [← H.cs_nm, hcs_pre]; simp
         exact List.append_cancel_right h0
-      refine ⟨h1, h2, by rw [H.start_eq]; exact h3, pre, prev, ?_, by rw [H.pair_eq]; exact hpair, hrest⟩
+      have hb : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev row.reopen.saved
+          row.reopen.prev_max row.ends ((bufLaw laws).view row.recv.buffer.storage).length n'.val :=
+        TcpLayerTopTimersTickSlot.reopenBody_now_mono (by exact ⟨hpair, hrest⟩) H.now_ge
+      refine ⟨h1, h2, by rw [H.start_eq]; exact h3, pre, prev, ?_, by rw [H.pair_eq]; exact hb.1, hb.2⟩
       show cs' (slotRecordId i row) = pre ++ [prev, inc0]
       rw [H.cs'_nm, hinit]; simp
     · obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest0⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw

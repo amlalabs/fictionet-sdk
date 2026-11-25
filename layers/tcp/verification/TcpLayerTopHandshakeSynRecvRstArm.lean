@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvRstMatch
+import TcpLayerTopTimersTickRfc
 
 /-! # A SYN-RECEIVED row's bad ACK and its reset: the `TcpTopRel` step
 
@@ -65,6 +66,7 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     -- The row's timestamp and ECE facts against the log with the arrival:
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
@@ -72,7 +74,7 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
         tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
         tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
         (tc.st.tsRecentValid = false →
-          TcpProtoSpec.tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val) ∧
+          TcpProtoSpec.tsIdleLimitMs < n'.val - row.recv_cold.ts_recent_at.val) ∧
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true)
@@ -108,7 +110,7 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     -- The classifier's `replyRst` row:
     (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
-      ok (some { row with owes := row.ack_owed || row.owes })) :
+      ok (some { row with now := n', owes := row.ack_owed || row.owes })) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp (rstHeld inc.agreed (inc.proto ++ [.received x]))
@@ -171,12 +173,12 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' := TcpLayerTopHandshakeSynRecvRstMatch.rowMatchesInc_connRst_synRecv
     (bufLaw laws) (runsLaw laws) (net := net) (t := t) (stamp := stamp) (more := more)
-    hst hmatch0 hact hack hnc hq hrn hflt_row
+    hst (TcpLayerTopTimersTickRfc.rmi_now_bump hmatch0 hn) hact hack hnc hq hrn hflt_row
     (TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _) hno' hts_sync' hece_sync'
   exact TcpLayerTopHandshakeConnRstStep.connRst_step_rel (ow := row.ack_owed || row.owes)
     hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact hack hnc hxt hb hfits
     hretRoute hdispatch hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
-    hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at
+    hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at
     (fun h0 => by rw [h0, Bool.or_true]) hmatch'
 
 #print axioms arrive_replyRst_synRecv_step_rel
