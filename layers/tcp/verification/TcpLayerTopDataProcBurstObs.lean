@@ -104,8 +104,7 @@ theorem cwndReduced_proto_obs (a : Agreed) (p : List Event) (t : Nat) :
     unfold crossingAckSeen; rw [htx, hrx]
   have hac : activeClose a (p ++ [.cwndReduced t]) = activeClose a p := by
     unfold activeClose; rw [withPrefix_snoc, List.find?_append]
-    cases (withPrefix p).find? (fun pe => match pe.2 with
-        | .sent x => x.seg.header.flags.fin && !x.seg.header.flags.rst | _ => false) <;> rfl
+    simp only [List.find?_cons, List.find?_nil, Option.or_none]
   have hest : established a (p ++ [.cwndReduced t]) = established a p := by
     unfold established; rw [hps, hsnd]
   have hofa : ourFinAcked a (p ++ [.cwndReduced t]) = ourFinAcked a p := by
@@ -444,7 +443,8 @@ theorem rtoAfter_snoc_rtt_est (p : RtoProfile) (a : Agreed)
 theorem rtoAfter_snoc_timerExpired_est (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (t : Nat)
     (hest : established a (proj tr) = true)
-    (hno_syn : awaitingSynAck a (proj tr) = false) :
+    (hno_syn : awaitingSynAck a (proj tr) = false)
+    (heo : (earliestOutstanding a (proj tr)).isSome = true) :
     let st := rtoAfter p a tr
     rtoAfter p a (tr ++ [.timerExpired t]) =
       { st with
@@ -455,19 +455,20 @@ theorem rtoAfter_snoc_timerExpired_est (p : RtoProfile) (a : Agreed)
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   change rtoStep p a (rtoAfter p a tr) (tr, .timerExpired t) = _
   unfold rtoStep
-  simp only [hest, hno_syn, Bool.not_true, Bool.and_false, Bool.false_and, Bool.or_false,
+  simp only [hest, hno_syn, heo, Bool.not_true, Bool.and_false, Bool.false_and, Bool.or_false,
     Bool.false_eq_true, ↓reduceIte]
   rfl
 
-theorem ackAllowance_and_keepAlives_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
+theorem ackAllowance_and_keepAlives_snoc_received (a : Agreed) (p : List Event) (x : Rx)
+    (hact : x.d.action = .process) :
     ackAllowance a (p ++ [.received x]) =
       (if (ackAllowance a p).2 then (1, false) else ((ackAllowance a p).1 + 1, false)) ∧
     keepAlivesUnanswered a (p ++ [.received x]) = 0 ∧
     lastKeepAliveTime a (p ++ [.received x]) = none := by
   refine ⟨?_, ?_, ?_⟩
   · unfold ackAllowance; rw [withPrefix_snoc, List.foldl_append]; rfl
-  · unfold keepAlivesUnanswered; rw [withPrefix_snoc, List.foldl_append]; rfl
-  · unfold lastKeepAliveTime; rw [withPrefix_snoc, List.foldl_append]; rfl
+  · unfold keepAlivesUnanswered; rw [withPrefix_snoc, List.foldl_append]; simp [hact]
+  · unfold lastKeepAliveTime; rw [withPrefix_snoc, List.foldl_append]; simp [hact]
 
 #print axioms cwndReduced_proto_obs
 #print axioms ackAllowance_and_keepAlives_snoc_cwndReduced

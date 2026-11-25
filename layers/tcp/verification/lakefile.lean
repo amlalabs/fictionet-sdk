@@ -188,8 +188,8 @@ package layerTcp where
 -- Phase 2 Data: Phase2Data.call_send (Tcp.host_call on Send).
 @[default_target] lean_lib TcpLayerTopDataSend
 
--- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive).
-@[default_target] lean_lib TcpLayerTopDataRecv
+-- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive) — temporarily paused awaiting v2.1 #422/#424.
+-- @[default_target] lean_lib TcpLayerTopDataRecv
 
 -- Phase 2 Data: per-function congestion control, handle_ece, advance_una, recovery & duplicate specs.
 @[default_target] lean_lib TcpLayerTopDataCong

@@ -219,95 +219,146 @@ theorem alive_idle_due_spec {B E : Type}
             (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
          c'.timers = c.timers)) := by
   unfold alive.Conn.idle_due
-  rw [seq_reached_spec, bind_ok]
-  by_cases hi : ((c.timers.idle <= now) && (c.timers.idle < seq.FAR)) = true
-  · simp only [hi, ↓reduceIte, seq_reached_spec, bind_ok]
-    have hka_arm : ∀ (c0 : conn.Conn B E),
-        c0 = { c with outstanding_since := c0.outstanding_since } →
-        ∃ c2, (do
-          let self1 ←
-            if ((c.keep_alive_at <= now) && (c.keep_alive_at < seq.FAR)) = true
-            then alive.Conn.keep_alive_due bR bM eR eM c0 now else ok c0
-          let self2 ← alive.Conn.arm_idle bR bM eR eM self1
-          ok (false, self2)) = ok (false, c2) ∧
-        c2 = { c with
-          keep_alive_owed := c2.keep_alive_owed
-          keep_alive_from := c2.keep_alive_from
-          outstanding_since := c2.outstanding_since
-          timers := c2.timers
-          keep_alive_at := c2.keep_alive_at
-          user_timeout_at := c2.user_timeout_at } ∧
-        c2.timers.retransmit = c.timers.retransmit ∧
-        c2.timers.ack = c.timers.ack ∧
-        c2.timers.time_wait = c.timers.time_wait ∧
-        c2.timers.persist = c.timers.persist ∧
-        c2.timers.wake.val =
-          min c2.timers.retransmit.val
-            (min c2.timers.ack.val (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))) := by
-      intro c0 hc0
-      have hstep1 : ∃ c1,
-          (if ((c.keep_alive_at <= now) && (c.keep_alive_at < seq.FAR)) = true
-           then alive.Conn.keep_alive_due bR bM eR eM c0 now else ok c0) = ok c1 ∧
-          c1 = { c with
-            keep_alive_owed := c1.keep_alive_owed
-            keep_alive_from := c1.keep_alive_from
-            outstanding_since := c1.outstanding_since } := by
-        by_cases hk : ((c.keep_alive_at <= now) && (c.keep_alive_at < seq.FAR)) = true
-        · simp only [hk, ↓reduceIte]
-          obtain ⟨c1, hc1, hc1eq⟩ := alive_keep_alive_due_spec bR bM eR eM c0 now
-          exact ⟨c1, hc1, by rw [hc1eq, hc0]⟩
-        · simp only [hk, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨c0, rfl, by rw [hc0]⟩
-      obtain ⟨c1, hc1, hc1eq⟩ := hstep1
-      obtain ⟨t, ka, ut, harm, hret, hack, htw, hpers, -, hwake, -, -⟩ := alive_arm_idle_spec bR bM eR eM c1
-      have hc1_tm : c1.timers = c.timers := by rw [hc1eq]
-      rw [hc1, bind_ok, harm, bind_ok]
-      refine ⟨{ c1 with timers := t, keep_alive_at := ka, user_timeout_at := ut }, rfl,
-        by rw [hc1eq], by rw [hret, hc1_tm], by rw [hack, hc1_tm], by rw [htw, hc1_tm],
-        by rw [hpers, hc1_tm], ?_⟩
-      show t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val)))
-      rw [hret, hack, htw, hpers]; exact hwake
-    by_cases hut : ((c.user_timeout_at <= now) && (c.user_timeout_at < seq.FAR)) = true
-    · simp only [hut, ↓reduceIte]
-      cases hpa : c.probe_answered <;> simp only [bind_ok]
-      all_goals
-        split
-        · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ :=
-            hka_arm { c with outstanding_since := now } rfl
-          rw [← hpa, hc2]
-          exact ⟨false, c2, rfl, fun h => absurd h (by decide),
-            fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
-        · set cr := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted
-          have hcr : (if c.send.max > c.send.una then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted) = ok cr := by
-            dsimp only [cr]; split <;> rfl
-          obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send.buffer hwf_tx
-          obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv.buffer hwf_rx
-          have hcl_early : assemble.Runs.clear eR eM c.recv.early = ok { c.recv.early with len := 0#usize } := rfl
-          have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize } := rfl
-          set c0 : conn.Conn B E :=
+  have hbind_cont2 {α β γ : Type} {m : Result α} {f : α → Result (β × γ)}
+      {P : α → Prop} {Q : β → γ → Prop}
+      (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b c, f a = ok (b, c) ∧ Q b c) :
+      ∃ b c, Std.bind m f = ok (b, c) ∧ Q b c := by
+    obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
+  have hka_arm : ∀ (c0 : conn.Conn B E),
+      c0 = { c with outstanding_since := c0.outstanding_since } →
+      ∃ c2, (do
+        let b4 ← seq.reached c.keep_alive_at now
+        let self1 ←
+          if b4 then alive.Conn.keep_alive_due bR bM eR eM c0 now else ok c0
+        let self2 ← alive.Conn.arm_idle bR bM eR eM self1
+        ok (false, self2)) = ok (false, c2) ∧
+      c2 = { c with
+        keep_alive_owed := c2.keep_alive_owed
+        keep_alive_from := c2.keep_alive_from
+        outstanding_since := c2.outstanding_since
+        timers := c2.timers
+        keep_alive_at := c2.keep_alive_at
+        user_timeout_at := c2.user_timeout_at } ∧
+      c2.timers.retransmit = c.timers.retransmit ∧
+      c2.timers.ack = c.timers.ack ∧
+      c2.timers.time_wait = c.timers.time_wait ∧
+      c2.timers.persist = c.timers.persist ∧
+      c2.timers.wake.val =
+        min c2.timers.retransmit.val
+          (min c2.timers.ack.val (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))) := by
+    intro c0 hc0
+    rw [seq_reached_spec, bind_ok]
+    have hstep1 : ∃ c1,
+        (if ((c.keep_alive_at <= now) && (c.keep_alive_at < seq.FAR)) = true
+         then alive.Conn.keep_alive_due bR bM eR eM c0 now else ok c0) = ok c1 ∧
+        c1 = { c with
+          keep_alive_owed := c1.keep_alive_owed
+          keep_alive_from := c1.keep_alive_from
+          outstanding_since := c1.outstanding_since } := by
+      by_cases hk : ((c.keep_alive_at <= now) && (c.keep_alive_at < seq.FAR)) = true
+      · simp only [hk, ↓reduceIte]
+        obtain ⟨c1, hc1, hc1eq⟩ := alive_keep_alive_due_spec bR bM eR eM c0 now
+        exact ⟨c1, hc1, by rw [hc1eq, hc0]⟩
+      · simp only [hk, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨c0, rfl, by rw [hc0]⟩
+    obtain ⟨c1, hc1, hc1eq⟩ := hstep1
+    obtain ⟨t, ka, ut, harm, hret, hack, htw, hpers, -, hwake, -, -⟩ := alive_arm_idle_spec bR bM eR eM c1
+    have hc1_tm : c1.timers = c.timers := by rw [hc1eq]
+    rw [hc1, bind_ok, harm, bind_ok]
+    refine ⟨{ c1 with timers := t, keep_alive_at := ka, user_timeout_at := ut }, rfl,
+      by rw [hc1eq], by rw [hret, hc1_tm], by rw [hack, hc1_tm], by rw [htw, hc1_tm],
+      by rw [hpers, hc1_tm], ?_⟩
+    show t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val)))
+    rw [hret, hack, htw, hpers]; exact hwake
+  have hclose_br :
+      ∃ closed c',
+        (do
+          let cr ← if c.send.max > c.send.una then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted
+          let r ← ring.Ring.clear bR bM c.send.buffer
+          let r1 ← ring.Ring.clear bR bM c.recv.buffer
+          let r2 ← assemble.Runs.clear eR eM c.recv.early
+          let r3 ← assemble.Runs.clear eR eM c.sacked
+          let self1 ← arrive.Conn.close_row bR bM eR eM
             { c with
-              send := { c.send with buffer := rtx },
-              recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } },
-              reports := { c.reports with close := cr, pending := true },
-              sacked := { c.sacked with len := 0#usize } }
-          obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM c0
-          dsimp only [c0] at hc1
-          simp only [hcr, hrtx, hrrx, hcl_early, hcl_sack, bind_ok]
-          rw [← hpa, hc1, bind_ok]
-          exact ⟨true, c1, rfl, fun _ =>
-            ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], hdef1,
-             by rw [hc1eq]; exact hrtx_wf, by rw [hc1eq]; exact hrrx_wf,
-             by rw [hc1eq]; exact hrtx_st, by rw [hc1eq]; exact hrrx_st,
-             by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-             by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩,
-            fun h => absurd h (by decide)⟩
-    · simp only [hut, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ := hka_arm c rfl
+              send := { c.send with buffer := r }
+              recv := { c.recv with buffer := r1, early := r2 }
+              reports := { c.reports with close := cr, pending := true }
+              sacked := r3 }
+          ok (true, self1)) = ok (closed, c') ∧
+        (closed = true →
+          c'.state = .Closed ∧ c'.ack_owed = false ∧ c'.changed = true ∧
+          c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
+          (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+          RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+          c'.send.buffer.storage = c.send.buffer.storage ∧
+          c'.recv.buffer.storage = c.recv.buffer.storage ∧
+          c'.recv.early.rows = c.recv.early.rows ∧ c'.sacked.rows = c.sacked.rows ∧
+          c'.sacked.len = 0#usize ∧ c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧
+          c'.reports.pending = true ∧ c'.generation = c.generation ∧ c'.ends = c.ends ∧
+          c'.now = c.now) ∧
+        (closed = false →
+          c' = { c with
+            keep_alive_owed := c'.keep_alive_owed, keep_alive_from := c'.keep_alive_from,
+            outstanding_since := c'.outstanding_since, timers := c'.timers,
+            keep_alive_at := c'.keep_alive_at, user_timeout_at := c'.user_timeout_at } ∧
+          c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.ack = c.timers.ack ∧
+          c'.timers.time_wait = c.timers.time_wait ∧ c'.timers.persist = c.timers.persist ∧
+          (c'.timers.wake.val =
+            min c'.timers.retransmit.val
+              (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+           c'.timers = c.timers)) := by
+    set cr := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted
+    have hcr : (if c.send.max > c.send.una then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted) = ok cr := by
+      dsimp only [cr]; split <;> rfl
+    obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send.buffer hwf_tx
+    obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv.buffer hwf_rx
+    have hcl_early : assemble.Runs.clear eR eM c.recv.early = ok { c.recv.early with len := 0#usize } := rfl
+    have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize } := rfl
+    set c0 : conn.Conn B E :=
+      { c with
+        send := { c.send with buffer := rtx },
+        recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } },
+        reports := { c.reports with close := cr, pending := true },
+        sacked := { c.sacked with len := 0#usize } }
+    obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM c0
+    dsimp only [c0] at hc1
+    simp only [hcr, hrtx, hrrx, hcl_early, hcl_sack, bind_ok]
+    rw [hc1, bind_ok]
+    exact ⟨true, c1, rfl, fun _ =>
+      ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], hdef1,
+       by rw [hc1eq]; exact hrtx_wf, by rw [hc1eq]; exact hrrx_wf,
+       by rw [hc1eq]; exact hrtx_st, by rw [hc1eq]; exact hrrx_st,
+       by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
+       by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩,
+      fun h => absurd h (by decide)⟩
+  refine hbind_cont2 (P := fun _ : Bool => True) ?_ ?_
+  · cases c.probe_answered <;> exact ⟨_, rfl, trivial⟩
+  intro b _
+  refine hbind_cont2 (P := fun x : conn.State × Bool => x.1 = c.state) ?_ ?_
+  · cases c.state <;> exact ⟨_, rfl, rfl⟩
+  rintro ⟨s_st, b1⟩ hs_st; dsimp only at hs_st; subst hs_st; simp only [uncurry_apply_pair]
+  obtain ⟨i_el, hi_el, -⟩ := ok_of_spec (sub0_spec now c.outstanding_since)
+  rw [hi_el, bind_ok, seq_reached_spec, bind_ok, seq_reached_spec, bind_ok]
+  split
+  · split
+    · split
+      · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ :=
+          hka_arm { c with outstanding_since := now } rfl
+        exact ⟨false, c2, hc2, fun h => absurd h (by decide),
+          fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
+      · exact hclose_br
+    · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ := hka_arm c rfl
       exact ⟨false, c2, hc2, fun h => absurd h (by decide),
         fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
-  · simp only [hi, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨false, c, rfl, fun h => absurd h (by decide),
-      fun _ => ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩⟩
+  · split
+    · split
+      · obtain ⟨c2, hc2, hc2eq, hret, hack, htw, hper, hw⟩ :=
+          hka_arm { c with outstanding_since := now } rfl
+        exact ⟨false, c2, hc2, fun h => absurd h (by decide),
+          fun _ => ⟨hc2eq, hret, hack, htw, hper, Or.inl hw⟩⟩
+      · exact hclose_br
+    · exact ⟨false, c, rfl, fun h => absurd h (by decide),
+        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩⟩
 
 /-! ## `output.Conn.retransmit_timeout` and `output.Conn.tick` -/
 

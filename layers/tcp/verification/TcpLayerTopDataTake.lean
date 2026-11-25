@@ -1724,7 +1724,9 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
       (if (c2.send.window = 0#u64) || (c3.send.window = 0#u64) then
          alive.Conn.zwp_acked bR bM eR eM c3
        else ok c3) = ok c3z ∧
-      c3z = { c3 with cold_mask := c3z.cold_mask, probe_answered := c3z.probe_answered, retrans := c3z.retrans } ∧
+      c3z = { c3 with
+        cold_mask := c3z.cold_mask, probe_answered := c3z.probe_answered,
+        outstanding_since := c3z.outstanding_since, retrans := c3z.retrans } ∧
       (c3z.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       SackColdSync c3z := by
     by_cases hz : ((c2.send.window = 0#u64) || (c3.send.window = 0#u64)) = true
