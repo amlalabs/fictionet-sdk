@@ -150,7 +150,7 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hgen⟩ := hF hft
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, a7,
-    runsInv_empty _ _ _ _, a9, a10, a11, a12, a13, fun h => by cases h,
+    runsInv_empty _ _ _ _, a9, a10, a11, a12, a13, (fun h => by cases h),
     fun _ => ⟨rfl, d, rfl, hm', hgen⟩, fun h => h.elim⟩
 
 /-! ## `EndNextStep` for the return to LISTEN -/
@@ -244,7 +244,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
-      not_closed := fun h => by cases h, not_syn_sent := fun h => by cases h,
+      not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
       generation := rfl, reset := rfl, reports := rfl, negative_advice := rfl,
       cold := listenRow_cold row rs hrs.1 (hRows.cold_mask_sound at_ row hslot),
       now_le := Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; omega),
@@ -254,13 +254,13 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
       syn_una_iss := fun h => absurd h hnft, ts_offset := fun h => absurd h hnft,
       receive_shift := fun h => absurd h hnft,
-      pre_sync := ⟨fun h => by cases h,
+      pre_sync := ⟨(fun h => by cases h),
         fun _ => ⟨rfl, rfl, rfl, hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩, fun h => by cases h⟩,
       send_max_le_buf := fun h => absurd h hnft,
       slot_wf := listenRow_slotWf rs hst (slotWf_of_rowsInv hRows hslot) hm',
       unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
-      time_wait_exact := fun h => by cases h, time_wait_only := fun _ => ⟨htn.2.2.1, hrs.2⟩,
+      time_wait_exact := (fun h => by cases h), time_wait_only := fun _ => ⟨htn.2.2.1, hrs.2⟩,
       user_timeout_valid := fun h => absurd rfl h, idle_positive := fun h => absurd htn.2.2.2.2 h,
       idle_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩,
         fun _ => ⟨by simp [keepAliveDeadline, listenRow], by simp [userTimeoutDeadline, listenRow]⟩⟩,
@@ -270,7 +270,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ack_armed := fun idx rx hidx => by rw [hproto] at hidx; simp at hidx,
       rto_armed := fun t0 h => by rw [hproto] at h; simp [earliestOutstanding] at h,
       zwp_armed := fun b h => by rw [hproto] at h; simp [peerAckWindow] at h,
-      fin_progress := fun h => by cases h,
+      fin_progress := (fun h => by cases h),
       unsent_progress := fun h => absurd h hnft }
   · exact incReopens_end_next inc (endInc inc x m) (listenNext inc x m) init hrec.2.2.2.1 hnres rfl
       (fun h => by cases h) (fun _ _ h => absurd h hnreop)
