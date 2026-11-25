@@ -241,15 +241,20 @@ pub const fn duplicate_ack(
 
 /// A retransmission timeout with `flight` octets outstanding and SND.NXT
 /// at `next` (section 3.1, equations 4 and 5; RFC 6582 section 3.2 step
-/// 4): ssthresh halves the flight unless a timeout is already being
-/// recovered from, cwnd is one segment, the loss window, `recover` is the
+/// 4): ssthresh halves the flight unless SND.UNA was already retransmitted
+/// by the timer. cwnd is one segment, the loss window, and `recover` is the
 /// highest sequence number transmitted, and fast recovery ends.
 #[cold]
 #[inline(never)]
 #[must_use]
-pub const fn timeout(c: Congestion, flight: u64, next: u64) -> Congestion {
+pub const fn timeout(
+    c: Congestion,
+    flight: u64,
+    next: u64,
+    una_resent_by_timer: bool,
+) -> Congestion {
     let mut out = c;
-    if !matches!(c.recovery, Recovery::Timeout) {
+    if !una_resent_by_timer {
         out.ssthresh = loss_threshold(flight, c.mss);
     }
     out.cwnd = c.mss;
@@ -487,8 +492,8 @@ pub const fn cubic_on_ece(c: Congestion, cb: Cubic, flight: u64) -> (Congestion,
 
 /// RFC 9438 section 4.8: retransmission timeout, with SND.NXT at `next`.
 ///
-/// Reduces `cwnd` to 1 SMSS, sets `ssthresh` using `beta_cubic = 0.7` (unless
-/// already in timeout recovery), and resets `K = 0` and `W_max = 0` so the
+/// Reduces `cwnd` to 1 SMSS, sets `ssthresh` using `beta_cubic = 0.7` unless
+/// SND.UNA was already retransmitted by the timer, and resets `K` and `W_max` so the
 /// next congestion avoidance stage starts from `W_max = cwnd_epoch`, `K = 0`.
 /// `recover` becomes the highest sequence number transmitted (RFC 6582
 /// section 3.2 step 4).
@@ -499,11 +504,14 @@ pub const fn cubic_timeout(
     cb: Cubic,
     flight: u64,
     next: u64,
+    una_resent_by_timer: bool,
 ) -> (Congestion, Cubic) {
     let mut out = c;
     let mut cb_out = cb;
     if !matches!(c.recovery, Recovery::Timeout) {
         cb_out.cwnd_prior = c.cwnd;
+    }
+    if !una_resent_by_timer {
         out.ssthresh = cubic_ssthresh(flight, c.mss);
     }
     out.cwnd = c.mss;

@@ -26,27 +26,23 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.timeout
-  (c : congestion.Congestion) (flight : Std.U64) (next : Std.U64) :
+  (c : congestion.Congestion) (flight : Std.U64) (next : Std.U64)
+  (una_resent_by_timer : Bool) :
   Result congestion.Congestion
   := do
-  let b ←
-    match c.recovery with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok false
-    | congestion.Recovery.Timeout => ok true
-  let out ←
-    if b
-    then ok c
+  let (c1, out) ←
+    if una_resent_by_timer
+    then ok (c, c)
     else
       do
       let i ← congestion.loss_threshold flight c.mss
-      ok { c with ssthresh := i }
+      ok (c, { c with ssthresh := i })
   let i ← seq.sub0 next 1#u64
   ok
     {
       out
         with
-        cwnd := c.mss,
+        cwnd := c1.mss,
         duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout,
         recover := i

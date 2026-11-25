@@ -1509,7 +1509,10 @@ impl<M: Memory> Tcp<M> {
             }
             Prepared::Row(row) => {
                 if let Some(conn) = self.rows.row_mut(row) {
+                    let timer_resent_end = conn.send_cold.timer_resent_end;
                     conn.sent(&self.built, now);
+                    // A refused SEND advances TCP state without resending its bytes.
+                    conn.send_cold.timer_resent_end = timer_resent_end;
                 }
                 let next = row + 1;
                 self.turn = if next < self.rows.count() { next } else { 0 };

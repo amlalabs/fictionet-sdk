@@ -391,7 +391,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
     (_huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (_hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hmss : row.congestion.mss.val ≤ 65535)
     (hcfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                                minimum := 1000#u64, maximum := some 60000#u64 })
@@ -449,12 +449,14 @@ private theorem retransmit_timeout_backoff {B E : Type}
           (row.cc.algorithm = .Reno →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
-              congestion.timeout row.congestion fl row.send.max = ok c' ∧
+              congestion.timeout row.congestion fl row.send.max
+                (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
               cb' = row.cc.cubic) ∧
           (row.cc.algorithm = .Cubic →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
-              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb'))) ∧
+              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
         (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
             0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
           then now else row.timers.persist) ∧
@@ -553,11 +555,12 @@ private theorem retransmit_timeout_backoff {B E : Type}
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
       simp [zwp, syn, h1, h2']
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec row.send.una row.send.max
-  have hfl_le : fl.val ≤ 1073741826 := by omega
   obtain ⟨span, hspan, hspanv⟩ := seq_max64_spec row.send_cold.loss_flight 1#u64
-  obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ := congestion_timeout_spec row.congestion fl row.send.max hmss
+  let resent : Bool := row.send.una < row.send_cold.timer_resent_end
+  obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ :=
+    congestion_timeout_spec row.congestion fl row.send.max resent hmss
   obtain ⟨cCubic, cbCubic, hcCubic, _, _, _, _, _, _⟩ :=
-    congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max hfl_le hmss
+    congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max resent hmss
   set ecnOn : Bool := match row.agreed.ecn with | .On => true | .Off => false
   set recFast : Bool := match row.congestion.recovery with | .Fast => true | _ => false
   set c' : congestion.Congestion :=
@@ -595,12 +598,14 @@ private theorem retransmit_timeout_backoff {B E : Type}
       (row.cc.algorithm = .Reno →
         ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
           fl.val = row.send.max.val - row.send.una.val ∧
-          congestion.timeout row.congestion fl row.send.max = ok c' ∧
+          congestion.timeout row.congestion fl row.send.max
+            (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
           cb' = row.cc.cubic) ∧
       (row.cc.algorithm = .Cubic →
         ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
           fl.val = row.send.max.val - row.send.una.val ∧
-          congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb')) := by
+          congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+            (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb')) := by
     intro hz
     have h1_v : (1#u64).val = 1 := rfl
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -614,8 +619,10 @@ private theorem retransmit_timeout_backoff {B E : Type}
         | Fast => exact absurd hrec hr
         | None | Timeout => rfl
       simp [pls', ple', hz, hrf]
-    · intro ha; exact ⟨fl, hfl, hflv, by simpa [c', hz, ha] using hcReno, by simp [cb', hz, ha]⟩
-    · intro ha; exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha] using hcCubic⟩
+    · intro ha
+      exact ⟨fl, hfl, hflv, by simpa [c', hz, ha, resent] using hcReno, by simp [cb', hz, ha]⟩
+    · intro ha
+      exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha, resent] using hcCubic⟩
   apply bind_exists_of_ok (row.agreed, c', cwr_owed', red_until', pls', ple', { row.cc with cubic := cb' })
     (by
       rw [hzwp_eq]
@@ -644,6 +651,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
         rw [hpl_ok, bind_ok, uncurry_apply_pair, hfl, bind_ok]
         have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
         have hag_eq : { row.agreed with ecn := row.agreed.ecn } = row.agreed := rfl
+        dsimp only [resent] at hcReno hcCubic
         cases halg : row.cc.algorithm with
         | Reno =>
           simp only [c', cb', hz, halg, Bool.false_eq_true, ↓reduceIte, hcong_eq, hcReno, bind_ok,
@@ -736,7 +744,7 @@ theorem retransmit_timeout_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
     (_huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (_hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hmss : row.congestion.mss.val ≤ 65535)
     (hcfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                                minimum := 1000#u64, maximum := some 60000#u64 })
@@ -825,12 +833,14 @@ theorem retransmit_timeout_spec {B E : Type}
             (row.cc.algorithm = .Reno →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
-                congestion.timeout row.congestion fl row.send.max = ok c' ∧
+                congestion.timeout row.congestion fl row.send.max
+                  (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
                 cb' = row.cc.cubic) ∧
             (row.cc.algorithm = .Cubic →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
-                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb'))) ∧
+                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                  (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
           (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
               0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
             then now else row.timers.persist) ∧
@@ -861,7 +871,7 @@ theorem retransmit_timeout_spec {B E : Type}
   · obtain ⟨row', hok, hr2⟩ := retransmit_timeout_r2 bR bM eR eM row now h2
     exact ⟨row', hok, fun _ => hr2, fun hn => absurd h2 hn⟩
   · obtain ⟨row', hok, hbo⟩ :=
-      retransmit_timeout_backoff bR bM eR eM row now _huna hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
+      retransmit_timeout_backoff bR bM eR eM row now _huna _hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
     exact ⟨row', hok, fun ht => absurd ht h2, fun _ => hbo⟩
 
 #print axioms retransmit_timeout_spec

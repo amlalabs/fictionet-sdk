@@ -8,6 +8,8 @@ public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
@@ -101,38 +103,58 @@ def output.Conn.sent_cold
   let (r, b1) ←
     match self2.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
+  let i2 ← lift (plan.flags &&& arrive.SYN)
   let sc ←
-    if b1 && («end» > plan.seq)
+    if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
+      ((self2.send.window > 0#u64) || (i2 != 0#u8))
     then
       do
-      let i2 ←
-        lift (core.num.U64.saturating_add self2.send_cold.ep_seg_sent 1#u64)
-      let i3 ←
-        if «end» > self2.send_cold.ep_round_end
-        then ok «end»
-        else ok self2.send_cold.ep_round_end
-      ok { self2.send_cold with ep_seg_sent := i2, ep_round_end := i3 }
+      let i3 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
+      let i4 ←
+        if plan.seq <= i3
+        then
+          do
+          let i5 ← seq.min64 «end» prev_max
+          seq.max64 self2.send_cold.timer_resent_end i5
+        else ok self2.send_cold.timer_resent_end
+      ok { self2.send_cold with timer_resent_end := i4 }
     else ok self2.send_cold
   let b2 ←
     match r with
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok true
     | congestion.Recovery.Timeout => ok false
-  let i2 ←
-    if (((sc.prev_loss_end != 0#u64) && (¬ b2)) && (self2.send.una =
-      sc.prev_loss_start)) && (self2.send.max > sc.prev_loss_end)
+  let sc1 ←
+    if b2 && («end» > plan.seq)
+    then
+      do
+      let i3 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+      let i4 ←
+        if «end» > sc.ep_round_end
+        then ok «end»
+        else ok sc.ep_round_end
+      ok { sc with ep_seg_sent := i3, ep_round_end := i4 }
+    else ok sc
+  let b3 ←
+    match r with
+    | congestion.Recovery.None => ok false
+    | congestion.Recovery.Fast => ok true
+    | congestion.Recovery.Timeout => ok false
+  let i3 ←
+    if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
+      sc1.prev_loss_start)) && (self2.send.max > sc1.prev_loss_end)
     then ok self2.send.max
-    else ok sc.prev_loss_end
-  let (s, b3) ←
+    else ok sc1.prev_loss_end
+  let (s, b4) ←
     match self2.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
     | conn.Stamps.On => ok (conn.Stamps.On, true)
-  if b3 && (plan.text > 0#u64)
+  if b4 && (plan.text > 0#u64)
   then
     let delta ← lift (UScalar.cast .U32 plan.text)
-    if now > sc.ts_bytes_at
+    if now > sc1.ts_bytes_at
     then
       ok
         {
@@ -142,20 +164,20 @@ def output.Conn.sent_cold
             congestion := { self2.congestion with recovery := r },
             send_cold :=
               {
-                sc
+                sc1
                   with
-                  prev_loss_end := i2, ts_bytes_at := now, ts_bytes := delta
+                  prev_loss_end := i3, ts_bytes_at := now, ts_bytes := delta
               }
         }
     else
-      let i3 ← lift (core.num.U32.saturating_add sc.ts_bytes delta)
+      let i4 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
       ok
         {
           self2
             with
             agreed := { self2.agreed with stamps := s },
             congestion := { self2.congestion with recovery := r },
-            send_cold := { sc with prev_loss_end := i2, ts_bytes := i3 }
+            send_cold := { sc1 with prev_loss_end := i3, ts_bytes := i4 }
         }
   else
     ok
@@ -164,7 +186,7 @@ def output.Conn.sent_cold
           with
           agreed := { self2.agreed with stamps := s },
           congestion := { self2.congestion with recovery := r },
-          send_cold := { sc with prev_loss_end := i2 }
+          send_cold := { sc1 with prev_loss_end := i3 }
       }
 
 end fictionet_layer_tcp

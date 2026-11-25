@@ -482,11 +482,10 @@ theorem duplicate_ack_newreno_rfc (c c' : congestion.Congestion) (r : conn.Resen
 `recover` is `next - 1`, the highest sequence number transmitted, and fast
 recovery has ended. -/
 theorem timeout_newreno_rfc (c c' : congestion.Congestion) (flight next : U64)
-    (h : congestion.timeout c flight next = ok c') :
+    (resent : Bool) (h : congestion.timeout c flight next resent = ok c') :
     TcpProtoSpec.NewReno.TimeoutOk (next.val - 1) nr⟦c'⟧ := by
   unfold congestion.timeout at h
-  obtain ⟨b, _, h⟩ := bind_ok_inv h
-  obtain ⟨o, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   exact ⟨sub0_val hi, rfl⟩
@@ -614,24 +613,17 @@ theorem cubic_new_ack_sack_newreno_rfc (c c' : congestion.Congestion)
 /-- RFC 6582 §3.2 step 4 for CUBIC: after `cubic_timeout` with SND.NXT at
 `next`, `recover` is `next - 1` and fast recovery has ended. -/
 theorem cubic_timeout_newreno_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (flight next : U64)
-    (h : congestion.cubic_timeout c cb flight next = ok (c', cb')) :
+    (flight next : U64) (resent : Bool)
+    (h : congestion.cubic_timeout c cb flight next resent = ok (c', cb')) :
     TcpProtoSpec.NewReno.TimeoutOk (next.val - 1) nr⟦c'⟧ := by
   unfold congestion.cubic_timeout at h
-  cases hr : c.recovery with
-  | Timeout =>
-    simp only [hr, bind_ok, ↓reduceIte] at h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-    subst e1
-    exact ⟨sub0_val hi, rfl⟩
-  | None | Fast =>
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨o, cbo⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-    subst e1
-    exact ⟨sub0_val hi, rfl⟩
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+  subst e1
+  exact ⟨sub0_val hi, rfl⟩
 
 #print axioms opened_rfc
 #print axioms recovery_ack_full_rfc

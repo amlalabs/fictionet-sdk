@@ -1240,10 +1240,10 @@ theorem cubic_on_ece_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cub
 `K = 0`, `W_max = 0`, `epoch_active = false`, `cwnd_prior`, and `ssthresh`
 within `< 1` byte. -/
 theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (flight next : U64)
-    (h : congestion.cubic_timeout c cb flight next = ok (c', cb')) :
+    (flight next : U64) (resentByTimer : Bool)
+    (h : congestion.cubic_timeout c cb flight next resentByTimer = ok (c', cb')) :
     ∃ s_rfc : TcpProtoSpec.Cubic.State,
-      TcpProtoSpec.Cubic.TimeoutOk cb⟦c, cb⟧ flight.val s_rfc ∧
+      TcpProtoSpec.Cubic.TimeoutOk cb⟦c, cb⟧ flight.val resentByTimer s_rfc ∧
       (c'.cwnd.val : ℝ) = s_rfc.cwnd ∧
       ((cb'.k_ms.val : ℝ) / 1000) = s_rfc.k ∧
       (cb'.w_max.val : ℝ) = s_rfc.wMax ∧
@@ -1251,34 +1251,44 @@ theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       (cb'.cwnd_prior.val : ℝ) = s_rfc.cwndPrior ∧
       s_rfc.ssthresh - 1 < (c'.ssthresh.val : ℝ) ∧ (c'.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
       c'.recovery = congestion.Recovery.Timeout := by
+  let inTimeout := match c.recovery with | .Timeout => true | _ => false
+  let prior := if inTimeout then cb.cwnd_prior else c.cwnd
+  let threshold : ℝ := if resentByTimer then c.ssthresh.val
+    else TcpProtoSpec.Cubic.cubicSsthresh flight.val c.mss.val
+  have selectPrior :
+      (if inTimeout then ok cb else ok { cb with cwnd_prior := c.cwnd }) =
+        ok { cb with cwnd_prior := prior } := by
+    unfold prior
+    split <;> rfl
   unfold congestion.cubic_timeout at h
-  cases hr : c.recovery with
-  | Timeout =>
-    simp only [hr, bind_ok, ↓reduceIte] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-    subst hc'; subst hcb'
-    refine ⟨{ cb⟦c, cb⟧ with
-      cwnd := c.mss.val, k := 0, wMax := 0, epochActive := false, inTimeout := true },
-      ?_, rfl, by norm_num, by norm_num, rfl, rfl, by linarith, le_refl _, rfl⟩
-    simp [TcpProtoSpec.Cubic.TimeoutOk]
-  | None | Fast =>
-    simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨o, cbo⟩, ho, h⟩ := bind_ok_inv h
-    obtain ⟨i, hi, ho⟩ := bind_ok_inv ho
-    obtain ⟨ho1, ho2⟩ := Prod.mk.inj (ok_inj ho)
-    subst ho1; subst ho2
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-    subst hc'; subst hcb'
-    obtain ⟨hi_lo, hi_hi, -⟩ := cubic_ssthresh_rfc flight c.mss i hi
-    refine ⟨{ cb⟦c, cb⟧ with
-      cwnd := c.mss.val,
-      ssthresh := TcpProtoSpec.Cubic.cubicSsthresh flight.val c.mss.val,
-      cwndPrior := c.cwnd.val,
-      k := 0, wMax := 0, epochActive := false, inTimeout := true },
-      ?_, rfl, by norm_num, by norm_num, rfl, rfl, hi_lo, hi_hi, rfl⟩
-    simp [TcpProtoSpec.Cubic.TimeoutOk]
+  obtain ⟨bit, bitRun, h⟩ := bind_ok_inv h
+  have bitEq : bit = inTimeout := by
+    unfold inTimeout
+    cases recovery : c.recovery <;> rw [recovery] at bitRun <;> exact (ok_inj bitRun).symm
+  subst bit
+  obtain ⟨chosen, priorRun, h⟩ := bind_ok_inv h
+  rw [selectPrior] at priorRun
+  obtain rfl := ok_inj priorRun
+  obtain ⟨out, outRun, h⟩ := bind_ok_inv h
+  have thresholdBounds : threshold - 1 < (out.ssthresh.val : ℝ) ∧
+      (out.ssthresh.val : ℝ) ≤ threshold := by
+    cases resentByTimer
+    · simp only [Bool.false_eq_true, ↓reduceIte] at outRun
+      obtain ⟨value, run, hout⟩ := bind_ok_inv outRun
+      rw [← ok_inj hout]
+      obtain ⟨low, high, _⟩ := cubic_ssthresh_rfc flight c.mss value run
+      exact ⟨low, high⟩
+    · simp only [↓reduceIte] at outRun
+      rw [← ok_inj outRun]
+      exact ⟨by change (c.ssthresh.val : ℝ) - 1 < c.ssthresh.val; linarith, le_refl _⟩
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
+  subst hc'; subst hcb'
+  refine ⟨{ cb⟦c, cb⟧ with
+    cwnd := c.mss.val, ssthresh := threshold, cwndPrior := prior.val,
+    k := 0, wMax := 0, epochActive := false, inTimeout := true },
+    ?_, rfl, by norm_num, by norm_num, rfl, rfl, thresholdBounds.1, thresholdBounds.2, rfl⟩
+  cases recovery : c.recovery <;> simp [TcpProtoSpec.Cubic.TimeoutOk, prior, inTimeout, threshold, recovery]
 
 /-! ## 10. `cubic_hystart_exit` (RFC 9438 §4.10) -/
 

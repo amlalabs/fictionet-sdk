@@ -955,6 +955,7 @@ private theorem coldMaskSound_of_fields {c c' : conn.Conn B E}
     (h6 : c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
     (h7 : (match c'.congestion.recovery with | .Fast => true | _ => false) = true →
           (match c.congestion.recovery with | .Fast => true | _ => false) = true)
+    (hTimeout : c'.congestion.recovery = .Timeout → c.congestion.recovery = .Timeout)
     (h8 : c'.state = c.state) (h9 : c'.send.window = c.send.window)
     (h10 : c'.recv.early.len = c.recv.early.len) (h11 : c'.cc.algorithm = c.cc.algorithm)
     (h12 : c'.sacked.len = c.sacked.len) (h13 : c'.reopen.from_tw = c.reopen.from_tw)
@@ -971,7 +972,9 @@ private theorem coldMaskSound_of_fields {c c' : conn.Conn B E}
     | Fast =>
       have hrf : (match c.congestion.recovery with | .Fast => true | _ => false) = true := h7 (by simp [hrec'])
       cases hrc : c.congestion.recovery <;> simp_all
-    | None | Timeout =>
+    | Timeout =>
+      simp [hrec', hTimeout hrec']
+    | None =>
       simp only [hrec', Bool.or_false] at htx
       cases hrec : c.congestion.recovery <;> simp_all
   · intro hrx
@@ -1214,7 +1217,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
         have hwf' : CongestionWf cg c.cc.cubic :=
           ⟨by rw [hm_eq]; exact hwf.1, by rw [hrec_eq]; exact hwf.2.1, by rw [hrec_eq]; exact hwf.2.2⟩
         have hsound : ColdMaskSound { s2 with congestion := cg } :=
-          coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl (by simp [hrec_none]) rfl rfl rfl rfl rfl rfl id rfl rfl
+          coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl (by simp [hrec_none]) (by simp [hrec_none]) rfl rfl rfl rfl rfl rfl id rfl rfl
         refine ⟨{ s2 with congestion := cg },
           (fun ht => absurd ht hcold),
           (fun _ => ⟨rtt', ka, cg, hsamp, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
@@ -1385,7 +1388,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     hr1, hr2, hr2s, hps, hnao, hr1a⟩ := htail
   have hcms' : ColdMaskSound c' := by
     rw [hc'_eq]
-    exact coldMaskSound_of_fields h_cms1 rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl hr1a rfl rfl
+    exact coldMaskSound_of_fields h_cms1 rfl rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl hr1a rfl rfl
   have hrun_all : arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok c' := by
     unfold arrive.Conn.advance_una_inner
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.send.fin, fin_at))).trans ?_
@@ -1497,7 +1500,8 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
         ok (cg1, cb1, c.cc.algorithm, res1) ∧
         CongestionWf cg1 cb1 ∧
         ((match cg1.recovery with | .Fast => true | _ => false) = true →
-          res1 = conn.Resend.First ∨ was_fast = true) := by
+          res1 = conn.Resend.First ∨ was_fast = true) ∧
+        (cg1.recovery = .Timeout → c.congestion.recovery = .Timeout) := by
       have hrec_wf : ∀ r : U64,
           (r = c.congestion.recover ∨ r.val = c.send.max.val - 1) →
           seq.CYCLE.val ≤ r.val ∧ r.val < seq.LIMIT.val := by
@@ -1507,7 +1511,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
         · omega
       cases halg : c.cc.algorithm with
       | Reno =>
-        obtain ⟨cg1, res1, hd, hm1, hrec1, _, hfast_raw⟩ :=
+        obtain ⟨cg1, res1, hd, hm1, hrec1, _, hfast_raw, htimeout⟩ :=
           TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec
             { c.congestion with recovery := c.congestion.recovery } fl c.send.una c.send.max hwf.1
         have hfast_imp : (match cg1.recovery with | .Fast => true | _ => false) = true →
@@ -1519,9 +1523,9 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
           · exact Or.inl h1
           · exact Or.inr (by dsimp only [was_fast]; rw [h2])
         exact ⟨cg1, c.cc.cubic, res1, by simp only [hd, bind_ok, uncurry_apply_pair],
-          ⟨by rw [hm1]; exact hwf.1, (hrec_wf _ hrec1).1, (hrec_wf _ hrec1).2⟩, hfast_imp⟩
+          ⟨by rw [hm1]; exact hwf.1, (hrec_wf _ hrec1).1, (hrec_wf _ hrec1).2⟩, hfast_imp, htimeout⟩
       | Cubic =>
-        obtain ⟨cg1, cb1, res1, hd, hm1, hrec1, _, hfast_raw⟩ :=
+        obtain ⟨cg1, cb1, res1, hd, hm1, hrec1, _, hfast_raw, htimeout⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec
             { c.congestion with recovery := c.congestion.recovery } c.cc.cubic fl c.send.una c.send.max hwf.1
         have hfast_imp : (match cg1.recovery with | .Fast => true | _ => false) = true →
@@ -1533,8 +1537,8 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
           · exact Or.inl h1
           · exact Or.inr (by dsimp only [was_fast]; rw [h2])
         exact ⟨cg1, cb1, res1, by simp only [hd, bind_ok, uncurry_apply_pair],
-          ⟨by rw [hm1]; exact hwf.1, (hrec_wf _ hrec1).1, (hrec_wf _ hrec1).2⟩, hfast_imp⟩
-    obtain ⟨cg1, cb1, res1, hdup_ok, hwf1, hfast_imp⟩ := hdup
+          ⟨by rw [hm1]; exact hwf.1, (hrec_wf _ hrec1).1, (hrec_wf _ hrec1).2⟩, hfast_imp, htimeout⟩
+    obtain ⟨cg1, cb1, res1, hdup_ok, hwf1, hfast_imp, htimeout⟩ := hdup
     have hcg2 : ∃ cg2 : congestion.Congestion,
         (if ece_block then do
           let i ← seq.min64 cg1.cwnd c.congestion.cwnd
@@ -1621,7 +1625,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
             cold_mask := c.cold_mask, resend := c.resend,
             congestion := cg2, karn := { c.karn with active := c.karn.active }, ecn := c.ecn,
             send_cold := c.send_cold, cc := { c.cc with cubic := cb1 } } :=
-          coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl hfast_was rfl rfl rfl rfl rfl rfl id rfl rfl
+          coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl hfast_was (fun h => htimeout (hrcy2 ▸ h)) rfl rfl rfl rfl rfl rfl id rfl rfl
         refine ⟨c.cold_mask, c.resend, cg2, c.karn.active, c.ecn, c.send_cold, ?_,
           hwf2, rfl, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -1798,7 +1802,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
         congestion := { cg3 with cwnd := cw2 }, karn := { c.karn with active := ka1 },
         ecn := ecn1, send_cold := sc2, cc := { c.cc with cubic := cb1 } } :=
       coldMaskSound_of_fields hsound1 rfl rfl rfl rfl hua2 hple2
-        id rfl rfl rfl rfl rfl rfl id rfl rfl
+        id id rfl rfl rfl rfl rfl rfl id rfl rfl
     refine ⟨cm1, rs2, { cg3 with cwnd := cw2 }, ka1, ecn1, sc2, cb1, ?_,
       hwf3, hdef1, hsound2, he1, he2, he3,
       hu2.trans hu1, hua2.trans hua1, hpm2.trans hpm1, htba2.trans htba1, htb2.trans htb1, hto2.trans hto1⟩

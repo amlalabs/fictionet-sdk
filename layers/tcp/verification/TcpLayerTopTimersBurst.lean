@@ -568,6 +568,12 @@ def rowBurstLt (clk : U64) (r1 r2 : conn.Conn Bf Rn) : Prop :=
         (resetBit r2 < resetBit r1 ∨
           (resetBit r2 = resetBit r1 ∧ rowSendProgress r2 < rowSendProgress r1)))))
 
+theorem rowBurstLt_timer_resent_end (clk : U64) (before after : conn.Conn Bf Rn)
+    (frontier : U64) :
+    rowBurstLt clk before
+      { after with send_cold := { after.send_cold with timer_resent_end := frontier } } ↔
+    rowBurstLt clk before after := by rfl
+
 theorem rowBurstLe_refl (clk : U64) (r : conn.Conn Bf Rn) : rowBurstLe clk r r :=
   Or.inr ⟨rfl, Or.inr ⟨rfl, Or.inr ⟨rfl, le_refl _⟩⟩⟩
 
@@ -957,9 +963,11 @@ theorem unsent_chosen_row_burst_lt
   rw [hbt] at ht_body
   obtain ⟨c1, hc1, ht_body⟩ := bind_ok_inv ht_body
   obtain rfl := ok_inj ht_body
+  let restored : conn.Conn Bf Rn :=
+    { c1 with send_cold := { c1.send_cold with timer_resent_end := c.send_cold.timer_resent_end } }
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some c1) ∧
+  have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some restored) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
       s''.deferred_at = s.deferred_at := by
     have hclk_st : (stepped s now).clock = effNow s now := stepped_clock s now
@@ -972,8 +980,9 @@ theorem unsent_chosen_row_burst_lt
   · have heff : effNow s now = s.clock := by
       unfold effNow; have hng : ¬ (now > s.clock) := hgt; simp [hng]
     have hclk_eq : s''.clock = s.clock := hs''_fields.1.trans heff
-    obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ c back0 hmut0 c1
-    have hrow_lt := hsent c1 hc1
+    obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ c back0 hmut0 restored
+    have hrow_lt : rowBurstLt (effNow s now) c restored := by
+      exact (rowBurstLt_timer_resent_end _ _ _ _).mpr (hsent c1 hc1)
     rw [heff] at hrow_lt
     apply burst_lt_of_row_update mem hclk_eq
       (by unfold L5; rw [hs''_fields.2.2.2.1, hs''_fields.2.2.2.2, hclk_eq])
@@ -1049,6 +1058,7 @@ theorem write_chosen_row_burst_lt
 #print axioms write_chosen_reset_burst_lt
 #print axioms unsent_chosen_reset_burst_lt
 #print axioms unsent_chosen_row_burst_lt
+#print axioms rowBurstLt_timer_resent_end
 #print axioms write_chosen_row_burst_lt
 
 end BurstDef

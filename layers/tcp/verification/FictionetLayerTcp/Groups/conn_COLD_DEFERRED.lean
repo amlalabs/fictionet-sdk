@@ -47,6 +47,11 @@ def conn.Conn.refresh_cold_mask
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  let in_timeout ←
+    match r with
+    | congestion.Recovery.None => ok false
+    | congestion.Recovery.Fast => ok false
+    | congestion.Recovery.Timeout => ok true
   let (o, b) ←
     match self.hop_limit with
     | none => ok (none, false)
@@ -88,12 +93,12 @@ def conn.Conn.refresh_cold_mask
     | congestion.Algorithm.Reno => ok true
     | congestion.Algorithm.Cubic => ok false
   let i ←
-    lift (UScalar.cast_fromBool .U8 ((((((((((((((self.tos != 0#u8) || b) ||
+    lift (UScalar.cast_fromBool .U8 (((((((((((((((self.tos != 0#u8) || b) ||
       b1) || b2) || self.ecn.timer_hold) || self.ecn.ece_owed) ||
       self.ecn.cwr_owed) || self.send_cold.urgent_active) ||
-      (self.send_cold.prev_loss_end != 0#u64)) || in_fast) || ((¬ b3) &&
-      (self.send.window = 0#u64))) || (self.recv.early.len > 0#usize)) || b4)
-      || (¬ b5)))
+      (self.send_cold.prev_loss_end != 0#u64)) || in_fast) || in_timeout) ||
+      ((¬ b3) && (self.send.window = 0#u64))) || (self.recv.early.len >
+      0#usize)) || b4) || (¬ b5)))
   let i1 ←
     lift (UScalar.cast_fromBool .U8 (((((((((self.send_cold.urgent_active ||
       (self.send_cold.prev_loss_end != 0#u64)) || in_fast) || (self.sacked.len

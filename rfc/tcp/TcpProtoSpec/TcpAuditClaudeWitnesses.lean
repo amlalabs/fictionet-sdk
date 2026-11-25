@@ -1345,15 +1345,18 @@ def m8SameMsAfter : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
    .sent { c2D1 with t := 100 } (sMore), .timerExpired 100]
 
-/-- **m8 Positive:** After RTO with prior SACK `[1003, 1005)`, retransmitting
-packet 1 (`1001..1002`) then packet 2 (`1003..1004`) in order satisfies
-`TimeoutResendOk`; and an expiry at the same timestamp BEFORE a segment's first
-transmission gives `resentByTimer = false` (while AFTER gives `true`). -/
+def m8SameMsResent : List (Entry Unit) :=
+  m8SameMsAfter ++ [.sent { c2D1 with t := 100 } sMore]
+
+/-- A timeout with prior SACK still retransmits positions in order. An
+expiry at the original send's timestamp leaves the resend predicate false
+until a real retransmission appears, even if it uses the same timestamp. -/
 theorem claude_m8_minor_pos :
     TimeoutResendOk agreed m8RtoPosTr ∧
     resentByTimer agreed m8SameMsBefore = false ∧
-    resentByTimer agreed m8SameMsAfter = true := by
-  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+    resentByTimer agreed m8SameMsAfter = false ∧
+    resentByTimer agreed m8SameMsResent = true := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
   intro i j t hij hi _ _ x m hj _ _ _ _ _ z hz
   have hlti : i < 10 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨

@@ -185,34 +185,42 @@ theorem refresh_cold_mask_eq {B E : Type}
     apply mkMatch
     · refine ⟨(c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false),
         by cases c.congestion.recovery <;> rfl, ?_⟩
+      have htimeout : (match c.congestion.recovery with
+          | .None => ok false
+          | .Fast => ok false
+          | .Timeout => ok true : Result Bool) =
+          ok (match c.congestion.recovery with | .Timeout => true | _ => false) := by
+        cases c.congestion.recovery <;> rfl
       apply mkMatch
-      · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
+      · refine ⟨_, htimeout, ?_⟩
         apply mkMatch
-        · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
-            by cases c.ecn.enabled <;> rfl, ?_⟩
+        · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
           apply mkMatch
-          · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
-              by cases c.agreed.ecn <;> rfl, ?_⟩
+          · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
+              by cases c.ecn.enabled <;> rfl, ?_⟩
             apply mkMatch
-            · refine ⟨(c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false),
-                by cases c.state <;> rfl, ?_⟩
+            · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
+                by cases c.agreed.ecn <;> rfl, ?_⟩
               apply mkMatch
-              · refine ⟨(c.agreed.stamps, match c.agreed.stamps with | .Off => false | .On => true),
-                  by cases c.agreed.stamps <;> rfl, ?_⟩
+              · refine ⟨(c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false),
+                  by cases c.state <;> rfl, ?_⟩
                 apply mkMatch
-                · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
-                    by cases c.cc.algorithm <;> rfl, ?_⟩
+                · refine ⟨(c.agreed.stamps, match c.agreed.stamps with | .Off => false | .On => true),
+                    by cases c.agreed.stamps <;> rfl, ?_⟩
                   apply mkMatch
-                  · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
-                      by cases c.agreed.ecn <;> rfl, ?_⟩
+                  · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
+                      by cases c.cc.algorithm <;> rfl, ?_⟩
                     apply mkMatch
-                    · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
-                        by cases c.cc.algorithm <;> rfl, ?_⟩
-                      simp only [lift, bind_ok]
-                      obtain ⟨y, hy, _⟩ := ok_of_spec
-                        (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
-                      rw [hy, bind_ok]
-                      exact ⟨_, rfl⟩
+                    · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
+                        by cases c.agreed.ecn <;> rfl, ?_⟩
+                      apply mkMatch
+                      · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
+                          by cases c.cc.algorithm <;> rfl, ?_⟩
+                        simp only [lift, bind_ok]
+                        obtain ⟨y, hy, _⟩ := ok_of_spec
+                          (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
+                        rw [hy, bind_ok]
+                        exact ⟨_, rfl⟩
   obtain ⟨d, hd⟩ := hex
   have hmask : ∃ mask : U8, d = { c with cold_mask := mask } := by
     unfold conn.Conn.refresh_cold_mask at hd
@@ -220,6 +228,7 @@ theorem refresh_cold_mask_eq {B E : Type}
     have hr_eq : r = c.congestion.recovery := by
       cases hx : c.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
     subst hr_eq
+    obtain ⟨_, _, hd⟩ := bind_ok_inv hd
     obtain ⟨⟨o, b⟩, ho, hd⟩ := bind_ok_inv hd
     have ho_eq : o = c.hop_limit := by
       cases hx : c.hop_limit <;> rw [hx] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
@@ -251,6 +260,16 @@ theorem refresh_cold_mask_eq {B E : Type}
     exact ⟨_, (ok_inj hd).symm⟩
   obtain ⟨mask, rfl⟩ := hmask
   exact ⟨mask, hd⟩
+
+/-- A successful cold-mask refresh changes only its summary byte. -/
+theorem refresh_cold_mask_result {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (run : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
+    ∃ mask : U8, c' = { c with cold_mask := mask } := by
+  obtain ⟨mask, selected⟩ := refresh_cold_mask_eq iR iM eR eM c
+  rw [selected] at run
+  exact ⟨mask, (ok_inj run).symm⟩
 
 private theorem refresh_has_report_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

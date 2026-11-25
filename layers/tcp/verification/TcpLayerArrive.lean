@@ -1,5 +1,6 @@
 import TcpLayerAcceptable
 import TcpSegment
+import TcpLayerTier1
 
 /-! # An arriving segment in the synchronized states and SYN-RECEIVED, against rfc/tcp
 
@@ -404,22 +405,8 @@ theorem sample_frame (x d : conn.Conn B E) (echo : U32)
 theorem refresh_cold_mask_frame (x d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
-  unfold conn.Conn.refresh_cold_mask at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : s = x.state := by
-    cases hst : x.state <;> rw [hst] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hs_eq
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM x d h
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem sample_karn_frame (x d : conn.Conn B E)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
@@ -566,40 +553,7 @@ theorem recovery_acked_frame (x d : conn.Conn B E)
 private theorem refresh_cold_mask_only_mask (c d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok d) :
     ∃ mask : U8, d = { c with cold_mask := mask } := by
-  unfold conn.Conn.refresh_cold_mask at h
-  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h
-  have hr_eq : r = c.congestion.recovery := by
-    cases hx : c.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
-  subst hr_eq
-  obtain ⟨⟨o, b⟩, ho, h⟩ := bind_ok_inv h
-  have ho_eq : o = c.hop_limit := by
-    cases hx : c.hop_limit <;> rw [hx] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
-  subst ho_eq
-  obtain ⟨⟨e, b1⟩, he, h⟩ := bind_ok_inv h
-  have he_eq : e = c.ecn.enabled := by
-    cases hx : c.ecn.enabled <;> rw [hx] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
-  subst he_eq
-  obtain ⟨⟨e1, b2⟩, he1, h⟩ := bind_ok_inv h
-  have he1_eq : e1 = c.agreed.ecn := by
-    cases hx : c.agreed.ecn <;> rw [hx] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
-  subst he1_eq
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : s = c.state := by
-    cases hx : c.state <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hs_eq
-  obtain ⟨⟨s1, _⟩, hs1, h⟩ := bind_ok_inv h
-  have hs1_eq : s1 = c.agreed.stamps := by
-    cases hx : c.agreed.stamps <;> rw [hx] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
-  subst hs1_eq
-  obtain ⟨⟨a, b3⟩, ha, h⟩ := bind_ok_inv h
-  have ha_eq : a = c.cc.algorithm := by
-    cases hx : c.cc.algorithm <;> rw [hx] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
-  subst ha_eq
-  obtain ⟨b4, -, h⟩ := bind_ok_inv h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, -, h⟩ := bind_ok_inv h
-  exact ⟨_, (ok_inj h).symm⟩
+  exact TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c d h
 
 /-- `Conn::recovery_ack` resets `ep_seg_sent` on a new RTT round, runs
 `congestion.recovery_ack` and `Conn::recovery_acked`, and on recovery exit
