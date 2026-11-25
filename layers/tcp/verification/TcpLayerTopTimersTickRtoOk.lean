@@ -1050,6 +1050,148 @@ theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     rw [live] at endedAfter
     cases endedAfter
 
+/-- Adding the timeout's reduction event does not rearm TIME-WAIT. -/
+theorem twAnchor_cw (cr : Bool) (t : Nat) (p : List Event) (a : Agreed) :
+    twAnchor a (cwOpt cr t p) = twAnchor a p := by
+  cases cr with
+  | false => rfl
+  | true =>
+    have wait := timeWait_cw true t p a
+    change timeWait a (p ++ [.cwndReduced t]) = timeWait a p at wait
+    simp only [cwOpt, twAnchor, TcpProtoSpec.Progress.withPrefix_append, List.foldl_append,
+      List.foldl_cons, List.foldl_nil, wait]
+    cases seen : timeWait a p <;> simp [seen]
+
+/-- A timeout event adds no receive to the existing ACK obligations. The
+unchanged timer still covers them, or the row has taken the ACK into its plan. -/
+theorem ack_deadline_backoff {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc after : Inc Msg}
+    (slot : SlotInv laws config key cs l clk ro ao i r) (active : ActiveAt laws cs l i r inc)
+    (cr : Bool) (logEq : after.proto = cwOpt cr clk.val inc.proto) (agreed : after.agreed = inc.agreed)
+    (state : row.state = r.state)
+    (ready : row.owes = true) (keepAck : r.ack_owed = true → row.ack_owed = true)
+    (handled : row.timers.ack = r.timers.ack ∨ row.ack_owed = true) :
+    ∀ idx rx, after.proto[idx]? = some (.received rx) →
+      needsAck after.agreed (after.proto.take idx) rx = true →
+      (∀ k tx, idx < k → after.proto[k]? = some (.sent tx) →
+        acksRx after.agreed (after.proto.take idx) rx tx = false) →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      ((row.ack_owed = true ∧ row.owes = true) ∨
+       (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+         (AckDeferredBelow (l ++ es) (slotRecordId i row) rx ∨ rx.t + ackDelayMs ≤ clk.val)) ∨
+       (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + ackDelayMs)) := by
+  intro idx rx received needs later
+  rw [logEq] at received
+  have before : idx < inc.proto.length := by
+    cases cr with
+    | false =>
+      obtain ⟨present, _⟩ := List.getElem?_eq_some_iff.mp received
+      exact present
+    | true =>
+      by_contra outside
+      simp only [cwOpt, List.getElem?_append_right (Nat.le_of_not_gt outside)] at received
+      cases gap : idx - inc.proto.length <;> simp [gap] at received
+  have read idx : idx < inc.proto.length → (cwOpt cr clk.val inc.proto)[idx]? = inc.proto[idx]? := by
+    intro present
+    cases cr <;> simp only [cwOpt, List.getElem?_append_left present]
+  rw [read idx before] at received
+  have prefixKept : (cwOpt cr clk.val inc.proto).take idx = inc.proto.take idx := by
+    cases cr <;> simp only [cwOpt, List.take_append_of_le_length (Nat.le_of_lt before)]
+  rw [agreed, logEq, prefixKept] at needs
+  rw [agreed, logEq, prefixKept] at later
+  obtain ⟨closed, listen, syn, debt⟩ := slot.ack_deadline_armed inc idx rx active received needs
+    (fun k tx afterIdx valid => later k tx afterIdx (by
+      obtain ⟨present, _⟩ := List.getElem?_eq_some_iff.mp valid
+      rwa [read k present]))
+  refine ⟨state ▸ closed, state ▸ listen, state ▸ syn, ?_⟩
+  rcases debt with ⟨old, _⟩ | ⟨old, _, _⟩ | ⟨finite, due⟩
+  · exact Or.inl ⟨keepAck old, ready⟩
+  · exact Or.inl ⟨keepAck old, ready⟩
+  · rcases handled with timer | ack
+    · exact Or.inr (Or.inr ⟨timer ▸ finite, timer ▸ due⟩)
+    · exact Or.inl ⟨ack, ready⟩
+
+/-- The retransmission retains the idle obligations established by the actual
+preceding idle step. Outstanding text makes both idle formulas independent of
+the newly backed-off RTO. -/
+theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn}
+    (slot : SlotInv laws config key cs l clk ro ao i r)
+    (branch : TickRtoBackoff r clk)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row) :
+    (row.user_timeout_at ≠ seq.FAR → row.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row.state ∧
+      (row.send.una.val < row.send.max.val ∨
+        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))) ∧
+    (row.timers.idle ≠ seq.FAR → IdleEligibleOrUserTimeoutActive row ∧
+      ∃ t, t ≤ row.now.val ∧ t < row.timers.idle.val) ∧
+    row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.keep_alive_ms = seq.FAR → row.keep_alive_owed = .No) ∧
+    (row.idle = .Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR ∧
+      row.keep_alive_owed = .No) ∧
+    (row.idle = .On → row.keep_alive_at.val = keepAliveDeadline row ∧
+      row.user_timeout_at.val = userTimeoutDeadline row) := by
+  obtain ⟨four, prior, _, _, _, _, _, ⟨idle, _, owed, keepAt, userAt, timer⟩, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fields, _, _, kept⟩ :=
+    tick_rto_shape _ _ _ _ slot rfl branch run
+  have bumped := TcpLayerTopTimersTickNow.slotInv_now_bump slot slot.row_now_le (le_refl clk.val)
+  have ready := TcpLayerTopTimersTickCalmIdle.slotInv_owes_true bumped four
+  have before := TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept ready four rfl idle
+  obtain ⟨priorState, _, _, _, _, _, _, _, _, sendKept, _, _, _, beforeNow, _⟩ :=
+    TcpLayerTopTimersTickCalmIdle.idleKept_fields idle
+  obtain ⟨priorAnswered, _, _, _, _, _, _, _, _, priorIdle, priorUserMs, priorKeepMs,
+    priorOutstanding, _⟩ := idleKept_more idle
+  have state : row.state = prior.state :=
+    (kept .state (by decide) : row.state = r.state).trans priorState.symm
+  have una : row.send.una = prior.send.una :=
+    (kept .sendUna (by decide) : row.send.una = r.send.una).trans (congrArg (·.una) sendKept).symm
+  have iss : row.send.iss = prior.send.iss :=
+    (kept .sendIss (by decide) : row.send.iss = r.send.iss).trans (congrArg (·.iss) sendKept).symm
+  have maxSent : row.send.max = prior.send.max :=
+    (kept .sendMax (by decide) : row.send.max = r.send.max).trans (congrArg (·.max) sendKept).symm
+  have window : row.send.window = prior.send.window :=
+    (kept .sendWindow (by decide) : row.send.window = r.send.window).trans (congrArg (·.window) sendKept).symm
+  have idleEq : row.idle = prior.idle :=
+    (kept .idle (by decide) : row.idle = r.idle).trans priorIdle.symm
+  have userMs : row.user_timeout_ms = prior.user_timeout_ms :=
+    (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms).trans
+      priorUserMs.symm
+  have keepMs : row.keep_alive_ms = prior.keep_alive_ms :=
+    (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).trans
+      priorKeepMs.symm
+  have answered : row.probe_answered = prior.probe_answered :=
+    (kept .probeAnswered (by decide) : row.probe_answered = r.probe_answered).trans priorAnswered.symm
+  have clock : row.now = prior.now := fields.clock_eq.trans beforeNow.symm
+  have outstanding : prior.send.una.val < prior.send.max.val := by
+    rw [sendKept]
+    exact branch.2.2.2.2.1
+  have probes : row.probes_unanswered = prior.probes_unanswered := by
+    have probeKept : prior.probes_unanswered = r.probes_unanswered := by
+      rcases idle with rfl | ⟨_, middle, ka, ut, idleAt, wakeAt, change, rfl, _⟩
+      · rfl
+      rcases change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    exact (kept .probesUnanswered (by decide) : row.probes_unanswered = r.probes_unanswered).trans
+      probeKept.symm
+  have since : row.outstanding_since = prior.outstanding_since :=
+    (kept .outstandingSince (by decide) : row.outstanding_since = r.outstanding_since).trans
+      priorOutstanding.symm
+  have keepDeadline : keepAliveDeadline row = keepAliveDeadline prior := by
+    have notEmpty : prior.send.max ≠ prior.send.una := by
+      intro h
+      rw [h] at outstanding
+      exact (Nat.lt_irrefl _ outstanding)
+    simp [keepAliveDeadline, keepMs, state, maxSent, una, owed, notEmpty]
+  have userDeadline : userTimeoutDeadline row = userTimeoutDeadline prior := by
+    simp only [userTimeoutDeadline, userMs, state, una, iss, window, answered, maxSent, outstanding,
+      since, ↓reduceIte]
+  refine ⟨?_, ?_, ?_⟩
+  · simpa only [userAt, userMs, state, una, maxSent, keepMs, probes] using before.user_timeout_valid
+  · simpa only [IdleEligibleOrUserTimeoutActive, timer, clock, idleEq, keepAt, userAt, keepMs, userMs,
+      owed, state, una, maxSent, window, answered, iss, probes] using before.idle_positive_and_eligible
+  · simpa only [timer, keepAt, userAt, keepMs, owed, idleEq, keepDeadline, userDeadline] using
+      before.idle_deadlines_exact
+
 /-- The live slot keeps its storage and sequence geometry through the actual
 backoff. Its new incarnation is the one installed by the host step. -/
 theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
@@ -1347,6 +1489,9 @@ end
 #print axioms row_matches_backoff
 #print axioms backoff_reports
 #print axioms host_reads_backoff
+#print axioms twAnchor_cw
+#print axioms ack_deadline_backoff
+#print axioms idle_bounds_backoff
 #print axioms slot_wf_backoff
 #print axioms backoff_timer_bounds
 #print axioms slot_step_backoff
