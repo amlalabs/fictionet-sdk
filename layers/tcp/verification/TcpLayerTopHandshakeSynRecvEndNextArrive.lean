@@ -31,7 +31,23 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextArrive
 
-open TcpLayerArrive (ofNat32 ok_inj)
+open TcpLayerArrive (ofNat32 ok_inj lt32_nat)
+
+private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
+    (hflt : st.iss.isSome = true → (st.nxt - st.una).toNat ≤ 2147483648)
+    (hout : outstanding st y = true) (hlt : lt32 y st.una = true) : False := by
+  unfold outstanding inRange32 at hout
+  simp only [Bool.and_eq_true, Option.any_eq_true] at hout
+  have hf := hflt hout.1
+  obtain ⟨d, hd, hdlt⟩ := hout.2
+  have hy : y.toNat < 4294967296 := y.toBitVec.isLt
+  have hu : st.una.toNat < 4294967296 := st.una.toBitVec.isLt
+  simp only [SerialArithmetic.distance, SerialArithmetic.Valid, SerialArithmetic.modulus,
+    SerialArithmetic.tcpBits, Nat.reducePow, hu, hy, show (0 : Nat) < 32 from by decide,
+    and_self, ↓reduceIte, Option.some.injEq] at hd
+  rw [lt32_nat] at hlt
+  simp only [decide_eq_true_eq] at hdlt hlt
+  omega
 
 /-- No obligation is pending after an arrival that is neither processed nor a
 reset (as `noPendingEndpointObligations_snoc_nonProcessReply`). -/
