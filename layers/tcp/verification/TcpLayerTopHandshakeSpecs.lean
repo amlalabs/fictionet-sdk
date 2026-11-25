@@ -1139,48 +1139,9 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     (heq : toHostLog l' = toHostLog l)
     (h : RowMatchesInc lwB lwE l nm row inc) :
     RowMatchesInc lwB lwE l' nm row inc :=
-  { in_names := by rw [heq]; exact h.in_names
-    not_ended := h.not_ended
-    not_awaiting_rst := h.not_awaiting_rst
-    not_pending_abort := h.not_pending_abort
-    no_abort_call := h.no_abort_call
-    no_owed_rst := h.no_owed_rst
-    no_pending_obl := h.no_pending_obl
-    pair_eq := h.pair_eq
-    phase_eq := h.phase_eq
-    listening_eq := h.listening_eq
-    listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs
-    syn_sent_syns := h.syn_sent_syns
-    syn_recv_passive := h.syn_recv_passive
-    agreed_scaling_sync := h.agreed_scaling_sync
-    live_sync := h.live_sync
-    state_sync := h.state_sync
-    fin_called_iff := h.fin_called_iff
-    fin_in_closing := h.fin_in_closing
-    fin_sent_iff := h.fin_sent_iff
-    snd_sync := h.snd_sync
-    unsent_syn_no_syns := h.unsent_syn_no_syns
-    rcv_sync := h.rcv_sync
-    rx_ack_window_sync := h.rx_ack_window_sync
-    rx_urgent_sync := h.rx_urgent_sync
-    agreed_sync := h.agreed_sync
-    our_syns_ws := h.our_syns_ws
-    ts_sync := h.ts_sync
-    settings_sync := h.settings_sync
-    cong_sync := h.cong_sync
-    ecn_sync := h.ecn_sync
-    urgent_sync := h.urgent_sync
-    alive_sync := h.alive_sync
-    ack_allowance_sync := h.ack_allowance_sync
-    retrans_sync := h.retrans_sync
-    rto_sync := h.rto_sync
-    retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
-    karn_sync := h.karn_sync
-    sent_before := h.sent_before
-    written_eq := h.written_eq
-    send_buf_bytes := h.send_buf_bytes
-    recv_buf_bytes := h.recv_buf_bytes
-    recv_early_bytes := h.recv_early_bytes }
+  { h with
+    in_names := by rw [heq]; exact h.in_names
+    listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs }
 
 /-- Step `Kept`, `TcpTopRel`, `At`, and `OnTime` across any single event `ev`
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
@@ -1361,6 +1322,10 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           rx_shift_eq := hrows.rx_shift_eq
+          retrans_limits_wf := hrows.retrans_limits_wf
+          syn_una_iss_sync := hrows.syn_una_iss_sync
+          ts_offset_sync := hrows.ts_offset_sync
+          receive_shift_sync := hrows.receive_shift_sync
           pre_sync_clean := hrows.pre_sync_clean
           send_max_le_buf := hrows.send_max_le_buf
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [htohl_eq] at hnm)

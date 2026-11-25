@@ -98,48 +98,9 @@ private theorem rowMatchesInc_of_log_agree {Bf Rn : Type}
     (hs : subLog nm (toHostLog l') = subLog nm (toHostLog l))
     (h : RowMatchesInc lwB lwE l nm row inc) :
     RowMatchesInc lwB lwE l' nm row inc :=
-  { in_names := by rw [hn]; exact h.in_names
-    not_ended := h.not_ended
-    not_awaiting_rst := h.not_awaiting_rst
-    not_pending_abort := h.not_pending_abort
-    no_abort_call := h.no_abort_call
-    no_owed_rst := h.no_owed_rst
-    no_pending_obl := h.no_pending_obl
-    pair_eq := h.pair_eq
-    phase_eq := h.phase_eq
-    listening_eq := h.listening_eq
-    listen_sync := fun hst => by rw [ha, hs]; exact h.listen_sync hst
-    syn_sent_syns := h.syn_sent_syns
-    syn_recv_passive := h.syn_recv_passive
-    agreed_scaling_sync := h.agreed_scaling_sync
-    live_sync := h.live_sync
-    state_sync := h.state_sync
-    fin_called_iff := h.fin_called_iff
-    fin_in_closing := h.fin_in_closing
-    fin_sent_iff := h.fin_sent_iff
-    snd_sync := h.snd_sync
-    unsent_syn_no_syns := h.unsent_syn_no_syns
-    rcv_sync := h.rcv_sync
-    rx_ack_window_sync := h.rx_ack_window_sync
-    rx_urgent_sync := h.rx_urgent_sync
-    agreed_sync := h.agreed_sync
-    our_syns_ws := h.our_syns_ws
-    ts_sync := h.ts_sync
-    settings_sync := h.settings_sync
-    cong_sync := h.cong_sync
-    ecn_sync := h.ecn_sync
-    urgent_sync := h.urgent_sync
-    alive_sync := h.alive_sync
-    ack_allowance_sync := h.ack_allowance_sync
-    retrans_sync := h.retrans_sync
-    rto_sync := h.rto_sync
-    retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
-    karn_sync := h.karn_sync
-    sent_before := h.sent_before
-    written_eq := h.written_eq
-    send_buf_bytes := h.send_buf_bytes
-    recv_buf_bytes := h.recv_buf_bytes
-    recv_early_bytes := h.recv_early_bytes }
+  { h with
+    in_names := by rw [hn]; exact h.in_names
+    listen_sync := fun hst => by rw [ha, hs]; exact h.listen_sync hst }
 
 /-- `RowMatchesInc` is unchanged by appending an event whose host image is one non-`.conn` event. -/
 theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}
@@ -266,6 +227,10 @@ private theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.M
           live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
           live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
           rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
+          retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
+          syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
+          ts_offset_sync := fun i r hs => hrows.ts_offset_sync i r ((hslot_iff i r).mp hs)
+          receive_shift_sync := fun i r hs => hrows.receive_shift_sync i r ((hslot_iff i r).mp hs)
           pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
           send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
           reopen_no_syn_data := hrows.reopen_no_syn_data
@@ -626,7 +591,10 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
       r.header.seq = UInt32.ofNat item.seq.val ∧
       r.header.ack = UInt32.ofNat item.ack.val ∧
       r.header.flags = TcpProtoSpec.Flags.ofNat item.flags.val ∧
-      r.data = [] ∧ r.options = [] := by
+      r.data = [] ∧
+      r.options = (if item.ts_present then
+        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat item.ts_val.val) (UInt32.ofNat item.ts_ecr.val)]
+      else []) := by
   let raw : TcpProtoSpec.Segment :=
     { header :=
         { srcPort := arr.seg.header.dstPort
@@ -639,17 +607,28 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
           window := 0
           checksum := 0
           urgent := 0 }
-      options := []
+      options := if item.ts_present then
+        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat item.ts_val.val) (UInt32.ofNat item.ts_ecr.val)]
+      else []
       data := [] }
   let r : TcpProtoSpec.Segment := TcpProtoSpec.WireRoundTrip.sent net_r raw
   let bs : TcpProtoSpec.Bytes := TcpProtoSpec.WireRoundTrip.encode net_r raw
   have hopt : TcpProtoSpec.WireRoundTrip.OptionsEncodable raw.options := by
-    refine ⟨fun _ h => by simp [raw] at h, by simp [raw, TcpProtoSpec.WireRoundTrip.optionAreaOf,
-      TcpProtoSpec.WireRoundTrip.optionBytes]⟩
+    cases htp : item.ts_present with
+    | false =>
+      refine ⟨fun _ h => by simp [raw, htp] at h, by simp [raw, htp, TcpProtoSpec.WireRoundTrip.optionAreaOf,
+        TcpProtoSpec.WireRoundTrip.optionBytes]⟩
+    | true =>
+      refine ⟨fun o h => by simp [raw, htp] at h; subst h; trivial,
+        by simp [raw, htp, TcpProtoSpec.WireRoundTrip.optionAreaOf,
+          TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.WireRoundTrip.encodeOption,
+          TcpProtoSpec.WireRoundTrip.be4]⟩
   have hlen : 20 + (TcpProtoSpec.WireRoundTrip.optionAreaOf raw.options).length + raw.data.length ≤
       TcpProtoSpec.maxSegmentLen net_r := by
-    cases net_r <;> simp [raw, TcpProtoSpec.WireRoundTrip.optionAreaOf,
-      TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.maxSegmentLen]
+    cases htp : item.ts_present <;> cases net_r <;>
+      simp [raw, htp, TcpProtoSpec.WireRoundTrip.optionAreaOf,
+        TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.WireRoundTrip.encodeOption,
+        TcpProtoSpec.WireRoundTrip.be4, TcpProtoSpec.maxSegmentLen]
   have henc : TcpProtoSpec.Encodes net_r r bs :=
     TcpProtoSpec.WireRoundTrip.encode_encodes net_r raw hopt hlen
   have hsp : arr.seg.header.dstPort = UInt16.ofNat item.ends.local_port.val :=
@@ -1021,6 +1000,10 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           live_no_reset := fun i row hslot => hrows.live_no_reset i row ((hslot_iff i row).mp hslot)
           live_no_close_report := fun i row hslot => hrows.live_no_close_report i row ((hslot_iff i row).mp hslot)
           rx_shift_eq := fun i row hslot => hrows.rx_shift_eq i row ((hslot_iff i row).mp hslot)
+          retrans_limits_wf := fun i row hslot => hrows.retrans_limits_wf i row ((hslot_iff i row).mp hslot)
+          syn_una_iss_sync := fun i row hslot => hrows.syn_una_iss_sync i row ((hslot_iff i row).mp hslot)
+          ts_offset_sync := fun i row hslot => hrows.ts_offset_sync i row ((hslot_iff i row).mp hslot)
+          receive_shift_sync := fun i row hslot => hrows.receive_shift_sync i row ((hslot_iff i row).mp hslot)
           pre_sync_clean := fun i row hslot => hrows.pre_sync_clean i row ((hslot_iff i row).mp hslot)
           send_max_le_buf := fun i row hslot => hrows.send_max_le_buf i row ((hslot_iff i row).mp hslot)
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])
@@ -1296,6 +1279,8 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
           cold_mask_sound := hrows.cold_mask_sound, live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report, rx_shift_eq := hrows.rx_shift_eq
+          retrans_limits_wf := hrows.retrans_limits_wf, syn_una_iss_sync := hrows.syn_una_iss_sync
+          ts_offset_sync := hrows.ts_offset_sync, receive_shift_sync := hrows.receive_shift_sync
           pre_sync_clean := hrows.pre_sync_clean, send_max_le_buf := hrows.send_max_le_buf
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
@@ -1942,8 +1927,12 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
       exact Or.inr ⟨hja, n1, hcnt_ab.trans hn1, hlt1, hr1⟩
   have hrm_iff : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := fun inc =>
-    ⟨fun hrm => { hrm with ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf },
-     fun hrm => { hrm with ts_sync := fun hf => by simp [HasFourTuple, row2, hlis] at hf }⟩
+    ⟨fun hrm => { hrm with
+        sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
+        ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf },
+     fun hrm => { hrm with
+        sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
+        ts_sync := fun hf => by simp [HasFourTuple, row2, hlis] at hf }⟩
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hR.witness
   have hact_to_b : ∀ j r inc, ActiveRowInc mem laws s_a cs l' j r inc →
       (j = at_ ∧ r = row2 ∧ ActiveRowInc mem laws s_b cs l' at_ row inc) ∨
@@ -2040,6 +2029,22 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.rx_shift_eq at_ row hsb
           · exact hrows.rx_shift_eq j r hsb
+        retrans_limits_wf := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.retrans_limits_wf at_ row hsb
+          · exact hrows.retrans_limits_wf j r hsb
+        syn_una_iss_sync := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.syn_una_iss_sync at_ row hsb
+          · exact hrows.syn_una_iss_sync j r hsb
+        ts_offset_sync := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.ts_offset_sync at_ row hsb
+          · exact hrows.ts_offset_sync j r hsb
+        receive_shift_sync := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.receive_shift_sync at_ row hsb
+          · exact hrows.receive_shift_sync j r hsb
         pre_sync_clean := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.pre_sync_clean at_ row hsb
@@ -2830,7 +2835,7 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
     · have hph : phase inc.agreed inc.proto = .synReceived := by
         rw [hrm.phase_eq, rowPhase, hsr]
       have hack_t : seg.header.flags.ack = true := hack_iff.mp (by simp [hack_ne])
-      exact Or.inl ⟨Or.inr hph, by rw [hph_hdr]; exact hack_t⟩
+      exact Or.inl ⟨Or.inr (Or.inl hph), by rw [hph_hdr]; exact hack_t⟩
   · have hlis := hlis_m.1
     unfold Tcp.row_would_owe_reset at hrwor
     rw [hrow_at, bind_ok] at hrwor; dsimp only at hrwor
