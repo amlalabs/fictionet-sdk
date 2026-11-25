@@ -16,6 +16,9 @@ named fields:
 
 * `startPrefix_snoc`, `listenCarried_snoc_rx`: the arrival does not change
   what the next log carries.
+* `ended_snoc_toListen`, `owedReplies_snoc_toListen`, `pendingAbort_snoc_received`:
+  the ended log has ended, owes no reply and has no ABORT reset pending
+  (the `closed_inc_ended` facts that read only its protocol log).
 * `follows_toListen`: the next log follows the ended one (`Follows`).
 * `listenNext`: that next log (own events none, same pair and agreed values).
 * `incOk_listenNext`: it is correct for its pair (`Inc.Ok`), from
@@ -95,6 +98,29 @@ theorem phase_ne_start_of_synReceived (a : Agreed) (p q : List Event)
   split <;> simp
 
 /-! ## The ended log and the next one -/
+
+/-- A `toListen` arrival ends the log (`ended`). -/
+theorem ended_snoc_toListen (p : List Event) (x : Rx) (hact : x.d.action = .toListen) :
+    ended (p ++ [.received x]) = true := by
+  unfold ended
+  rw [Uniq.withPrefix_snoc, List.any_append]
+  simp [hact]
+
+/-- A `toListen` arrival leaves no reply owed: the connection it ends owes
+none (`owedStep`). -/
+theorem owedReplies_snoc_toListen (a : Agreed) (p : List Event) (x : Rx)
+    (hact : x.d.action = .toListen) :
+    owedReplies a (p ++ [.received x]) = [] := by
+  unfold owedReplies
+  rw [Uniq.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp [owedStep, hact]
+
+/-- No ABORT reset is pending after an arrival (`pendingAbort` reads the last
+event, a reset sent). -/
+theorem pendingAbort_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
+    pendingAbort a (p ++ [.received x]) = false := by
+  unfold pendingAbort
+  simp
 
 theorem proto_snoc_rx {M : Type} (c : Conn M) (x : Rx) (m : RecvMore) :
     ({ c with own := c.own ++ [.entry (.received x m)] } : Conn M).proto =
