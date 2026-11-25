@@ -565,7 +565,7 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
   rw [timerResentActive_backoff]
   change ((earliestOutstanding inc.agreed inc.proto).isSome &&
     (!(sndState inc.agreed inc.proto).synAcked ||
-      !((peerAckWindow inc.agreed inc.proto).any fun (_, w) => w == 0))) = _
+      !adoptedZero inc.agreed inc.proto)) = _
   have first := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
     (Nat.le_of_lt outstanding) flight
   have synAcked := synAcked_false_iff hrm four issUna outstanding
@@ -584,7 +584,8 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
     | some w =>
       have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
         w.1 w.2.1 w.2.2 window).2.2
-      unfold peerAckWindow
+      unfold adoptedZero effectiveWindow
+      dsimp only
       rw [window]
       simp only [Option.map_some, Option.any_some, Option.isSome_some,
         Bool.true_and, acked, Bool.not_true, Bool.false_or, size]
@@ -704,7 +705,7 @@ theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
     (active : (timerResentPosition a tr (UInt32.ofNat pos)).1 = inTimeout)
     (cover : retransmits a (proj tr) x.seg (UInt32.ofNat pos) =
       decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
-    (permitted : (!((peerAckWindow a (proj tr)).any fun (_, w) => w == 0) || x.seg.header.flags.syn) =
+    (permitted : (!adoptedZero a (proj tr) || x.seg.header.flags.syn) =
       decide (0 < window.val ∨ synFlags ≠ 0#u8))
     (adjacent : inTimeout = true → 0 < window.val ∨ synFlags ≠ 0#u8 →
       seqNo.val ≤ pos → pos < endSeq.val → seqNo.val ≤ max una.val cold.timer_resent_end.val) :
@@ -749,7 +750,7 @@ theorem timer_resent_range_sent {row : conn.Conn Bf Rn} {after : Inc Msg}
     (cover : ∀ pos, r.send.una.val ≤ pos → pos < r.send.max.val →
       retransmits inc.agreed inc.proto x.seg (UInt32.ofNat pos) =
         decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
-    (permitted : (!((peerAckWindow inc.agreed inc.proto).any fun (_, w) => w == 0) ||
+    (permitted : (!adoptedZero inc.agreed inc.proto ||
       x.seg.header.flags.syn) = decide (0 < r.send.window.val ∨ synFlags ≠ 0#u8))
     (adjacent : inTimeout = true → 0 < r.send.window.val ∨ synFlags ≠ 0#u8 →
       seqNo.val < r.send.max.val → seqNo.val < endSeq.val →

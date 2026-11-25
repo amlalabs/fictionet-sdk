@@ -345,7 +345,7 @@ theorem timerResentActive_backoff (a : Agreed) (tr : List (Entry M)) (y : UInt32
     (timerResentPosition a (tr ++ rtoBackoffEntries t cong cr na rep) y).1 =
       let p := proj tr
       (earliestOutstanding a p).isSome &&
-        (!(sndState a p).synAcked || !((peerAckWindow a p).any fun (_, w) => w == 0)) := by
+        (!(sndState a p).synAcked || !adoptedZero a p) := by
   rw [rtoBackoffEntries_eq]
   change (timerResentPosition a (tr ++ ([.timerExpired t] ++ backoffRest t cong cr na rep)) y).1 = _
   rw [← List.append_assoc]
@@ -484,7 +484,9 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     | received r m => exact absurd rfl (hnt.2.1 r m)
     | _ => simp
   have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
-    simp only [zeroWindowRegime, hsnd, hpaw_s]
+    have hadz : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
+      unfold adoptedZero effectiveWindow; rw [hsnd]
+    simp only [zeroWindowRegime, hsnd, hadz]
   refine ⟨hth_s, hst_s, hpt_s, htx_s, fun th => ?_⟩
   cases th with
   | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
