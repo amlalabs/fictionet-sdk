@@ -1,4 +1,4 @@
-import TcpLayerTopCloseArriveTwRfc
+import TcpLayerTopCloseArriveReopenRfc
 import TcpLayerTopCloseHelpers
 import TcpLayerTopDataRfcReact
 
@@ -78,7 +78,7 @@ private theorem entries_map_entry {M : Type} (rs : List (Entry M)) :
 private theorem entries_append_map {M : Type} (xs : List (Ev M)) (rs : List (Entry M)) :
     entries (xs ++ rs.map Ev.entry) = entries xs ++ rs := by
   induction xs with
-  | nil => simpa using entries_map_entry rs
+  | nil => rw [List.nil_append, entries_map_entry]; rfl
   | cons x rest ih => cases x <;> simp [entries, ih]
 
 theorem entries_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M)) :
@@ -103,7 +103,7 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
     {tolPpm : Nat} {cfg : EndpointConfig} {c : Inc M} {rs : List (Entry M)}
     (hc : c.Ok cfgOf secret tolPpm cfg)
     (htr : ∀ net, network c.pair = some net →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) (c.start == .reopened))
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened)
     (hrs : ∀ e ∈ rs, IsAckReact e) :
     (reactExtend c rs).Ok cfgOf secret tolPpm cfg := by
   obtain ⟨net, hnet, hown, -⟩ := hc
@@ -137,8 +137,8 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
     have hfun : (fun n => if n = nm then pre ++ [reactExtend c ([] : List (Entry M))] else cs n) = cs := by
       funext n
       by_cases hn : n = nm
-      · subst hn; rw [if_pos rfl, reactExtend_nil, hcs]
-      · rw [if_neg hn]
+      · subst hn; simp only [↓reduceIte, reactExtend_nil, hcs]
+      · simp only [hn, ↓reduceIte]
     rw [hfun]; simpa using hR
   | append_singleton rest e ih =>
     intro L cs c hR hnm hcs hL hrs hok
@@ -174,8 +174,8 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
         (fun n => if n = nm then pre ++ [reactExtend c (rest ++ [e])] else cs n) := by
       funext n
       by_cases hn : n = nm
-      · rw [if_pos hn, if_pos hn, reactExtend_snoc]
-      · rw [if_neg hn, if_neg hn, if_neg hn]
+      · simp only [hn, ↓reduceIte, reactExtend_snoc]
+      · simp only [hn, ↓reduceIte]
     have hL' : L ++ (rest ++ [e]).map (fun e => HostEv.conn nm (reactTag e)) =
         (L ++ rest.map (fun e => HostEv.conn nm (reactTag e))) ++ [HostEv.conn nm ⟨none, none, .entry e⟩] := by
       simp [reactTag]
@@ -183,6 +183,16 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
     exact hstep
 
 /-! ## The two closing entries -/
+
+theorem entry_event?_time {M : Type} {e : Entry M} {ev : Event} (h : e.event? = some ev) :
+    ev.time = e.time := by
+  cases e with
+  | wire _ | sent _ _ | received _ _ => simp [Entry.event?] at h; subst h; rfl
+  | user _ uc =>
+    cases uc with
+    | close => simp [Entry.event?] at h; subst h; rfl
+    | _ => simp [Entry.event?] at h
+  | _ => simp [Entry.event?] at h
 
 /-- After the ACK of our FIN in LAST-ACK (`lastAck` and `ourFinAcked` on the
 log), `.wire (.closed t .finished)` and `.report t .closedNormally` keep the
@@ -210,8 +220,7 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     apply TcpLayerTopRecoverable.validTraceUntimed_snoc_closed net a (proj tr) t .finished htr.2.2.2.2.1
       (fun e he => by
         obtain ⟨en, hen, hpr⟩ := List.mem_filterMap.mp he
-        have := ht en hen
-        cases en <;> simp [Entry.event?] at hpr <;> (subst hpr; simpa [Entry.time, Event.time] using this))
+        rw [entry_event?_time hpr]; exact ht en hen)
       hend hnrst
       (fun h => by rw [hpa] at h; cases h)
       (fun _ _ => rfl)
@@ -224,6 +233,98 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
   exact ⟨h1, h2, h3⟩
 
 /-! ## ACK deadlines of the finished protocol log -/
+
+/-- After the peer's FIN (`finDone`), an arrival owes no ACK of its own. -/
+theorem needsAck_finDone_false {a : Agreed} {p : List Event} {rs : ReceiveState} {x : Rx}
+    (hrs : receiveState a p = some rs) (hdone : rs.finDone = true) :
+    needsAck a p x = false := by
+  unfold needsAck receiveArrival
+  rw [hrs]
+  cases ht : x.taken
+  · rfl
+  · simp [ht, hdone, TcpProtoSpec.HostCalls.Uniq.lt32_irrefl]
+
+/-- `AckDeadlinesOkCalls` and the record's live ACK facts carry over an
+arrival after the peer's FIN: it owes no ACK (`needsAck_finDone_false`). -/
+theorem ack_snoc_received_finDone {Message : Type}
+    {l es : List (CallsEv Message)} {nm : Nat} {a : Agreed} {p : List Event}
+    {rs : ReceiveState} {x : Rx} {t : Nat}
+    (hack : AckDeadlinesOkCalls l nm a p)
+    (hlive : ∀ idx rx, p[idx]? = some (Event.received rx) →
+      needsAck a (p.take idx) rx = true →
+      (∃ k tx, idx < k ∧ p[k]? = some (Event.sent tx) ∧
+        (tx.t < rx.t + ackDelayMs ∨ AckDeferredBelow l nm rx) ∧
+        acksRx a (p.take idx) rx tx = true) ∨
+      t < rx.t + ackDelayMs ∨ AckDeferredBelow l nm rx)
+    (hrs : receiveState a p = some rs) (hdone : rs.finDone = true)
+    (hxt : x.t = t) :
+    AckDeadlinesOkCalls (l ++ es) nm a (p ++ [Event.received x]) ∧
+    (∀ idx rx, (p ++ [Event.received x])[idx]? = some (Event.received rx) →
+      needsAck a ((p ++ [Event.received x]).take idx) rx = true →
+      (∃ k tx, idx < k ∧ (p ++ [Event.received x])[k]? = some (Event.sent tx) ∧
+        (tx.t < rx.t + ackDelayMs ∨ AckDeferredBelow (l ++ es) nm rx) ∧
+        acksRx a ((p ++ [Event.received x]).take idx) rx tx = true) ∨
+      t < rx.t + ackDelayMs ∨ AckDeferredBelow (l ++ es) nm rx) := by
+  constructor
+  · intro i j rx hij hri hna hej
+    have hilt : i < p.length := by
+      have hi_le : i < p.length + 1 := by
+        have := (List.getElem?_eq_some_iff.mp hri).1; simp at this; omega
+      by_cases hieq : i = p.length
+      · subst hieq
+        simp only [List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero,
+          Option.some.injEq, Event.received.injEq] at hri
+        subst hri
+        rw [List.take_append_of_le_length (le_refl _), List.take_length,
+          needsAck_finDone_false hrs hdone] at hna
+        cases hna
+      · omega
+    rw [List.getElem?_append_left hilt] at hri
+    rw [List.take_append_of_le_length (le_of_lt hilt)] at hna ⊢
+    by_cases hjlt : j < p.length
+    · rcases hej with ⟨ev, hev, hle⟩
+      rw [List.getElem?_append_left hjlt] at hev
+      rcases hack i j rx hij hri hna ⟨ev, hev, hle⟩ with ⟨k, tx, hik, hkj, hk, htm, hacks⟩ | hdef
+      · exact Or.inl ⟨k, tx, hik, hkj, by rwa [List.getElem?_append_left (by omega)], htm, hacks⟩
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+    · rcases hej with ⟨ev, hev, hle⟩
+      have hjeq : j = p.length := by
+        have := (List.getElem?_eq_some_iff.mp hev).1; simp at this; omega
+      subst hjeq
+      rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hev
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hev
+      subst hev
+      have hle' : rx.t + ackDelayMs ≤ t := by simpa [Event.time, hxt] using hle
+      rcases hlive i rx hri hna with ⟨k, tx, hik, hk, htm, hacks⟩ | hlt_t | hdef
+      · have hklt : k < p.length := (List.getElem?_eq_some_iff.mp hk).1
+        rcases htm with hlt_tx | hdef
+        · exact Or.inl ⟨k, tx, hik, hklt, by rwa [List.getElem?_append_left hklt], hlt_tx, hacks⟩
+        · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+      · omega
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+  · intro idx rx hri hna
+    have hilt : idx < p.length := by
+      have hi_le : idx < p.length + 1 := by
+        have := (List.getElem?_eq_some_iff.mp hri).1; simp at this; omega
+      by_cases hieq : idx = p.length
+      · subst hieq
+        simp only [List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero,
+          Option.some.injEq, Event.received.injEq] at hri
+        subst hri
+        rw [List.take_append_of_le_length (le_refl _), List.take_length,
+          needsAck_finDone_false hrs hdone] at hna
+        cases hna
+      · omega
+    rw [List.getElem?_append_left hilt] at hri
+    rw [List.take_append_of_le_length (le_of_lt hilt)] at hna ⊢
+    rcases hlive idx rx hri hna with ⟨k, tx, hik, hk, htime, hacks⟩ | hlt_t | hdef
+    · have hklt : k < p.length := (List.getElem?_eq_some_iff.mp hk).1
+      exact Or.inl ⟨k, tx, hik, by rwa [List.getElem?_append_left hklt],
+        htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
+    · exact Or.inr (Or.inl hlt_t)
+    · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
+
+
 
 /-- The protocol log of a LAST-ACK record that processes the ACK of our FIN
 and then deletes the connection: `p ++ [.received x, .closed t .finished]`.
@@ -243,7 +344,7 @@ theorem lastAck_ack_and_fin
     (hxt : x.t = t) :
     AckDeadlinesOkCalls (l ++ es) nm a ((p ++ [Event.received x]) ++ [.closed t .finished]) ∧
     FinishedAckOkCalls (l ++ es) nm a ((p ++ [Event.received x]) ++ [.closed t .finished]) := by
-  obtain ⟨h1, hlive1⟩ := TcpLayerTopCloseArriveTwRfc.ack_and_fin_snoc_tw_stay (es := es) (x := x)
+  obtain ⟨h1, hlive1⟩ := ack_snoc_received_finDone (es := es) (x := x)
     hack hlive hrs hdone hxt
   have h2 := TcpLayerTopCloseHelpers.ack_and_fin_snoc_close_at_t (l := l ++ es) (es := [])
     (p := p ++ [Event.received x]) (ext := [.closed t .finished]) h1 hlive1

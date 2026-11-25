@@ -18,7 +18,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseLog TcpLayerTopCloseFrame
-open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveTwRfc
+open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveLastAckLog
 
@@ -44,6 +44,9 @@ structure LastAckCloseRel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   keep_alive_owed : c'.keep_alive_owed = conn.KeepAlive.No
   reopen_tw_far : c'.reopen.tw_at_far = false
   rtt_config : c'.rtt_config = row.rtt_config
+  r1_ms : c'.retrans.r1_ms = row.retrans.r1_ms
+  r2_syn_ms : c'.retrans.r2_syn_ms = row.retrans.r2_syn_ms
+  r2_ms : c'.retrans.r2_ms = row.retrans.r2_ms
   reports : c'.reports = { row.reports with close := conn.CloseReport.Normal, pending := true }
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
   recv_storage : c'.recv.buffer.storage = row.recv.buffer.storage
@@ -56,7 +59,7 @@ theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
   have hrxs : rxs (p ++ [.closed t c]) = rxs p := by
     unfold rxs; rw [List.filterMap_append]; simp [Event.rx?]
   dsimp only
-  rw [hrxs, withPrefix_snoc, List.findSome?_append]
+  rw [hrxs, TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.findSome?_append]
   simp [List.findSome?]
 
 theorem nonDecreasing_append_at {l es : List (CallsEv Msg)} {t : Nat}
@@ -90,7 +93,7 @@ theorem owedFrom_map_host (nm : Nat) (st : OwedState) (xs : List (Tagged Msg)) :
     owedFrom st (xs.map fun x => CallsEv.host (HostEv.conn nm x)) = some st := by
   induction xs with
   | nil => rfl
-  | cons x rest ih => simp [owedFrom, owedStep, noDeferredReply, ih]
+  | cons x rest ih => simp [owedFrom, HostCalls.owedStep, noDeferredReply, ih]
 
 theorem reportsFrom_map_host (nm : Nat) (prs : List (Nat × Report)) (xs : List (Tagged Msg)) :
     pendingReportsFrom prs (xs.map fun x => CallsEv.host (HostEv.conn nm x)) = some prs := by
