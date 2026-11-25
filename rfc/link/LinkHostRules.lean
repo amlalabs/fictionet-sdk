@@ -16,7 +16,7 @@ a disabled interface does. Names are relative to `Link`.
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
 | RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.IsRequest`, `Arp.Resolves`, `Arp.EthRequestEncodes` |
-| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
+| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender (an add the receiver may decline); swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
 | RFC 4861 4.6.2, 6.3.4 | L clear conveys no off-link conclusion and preserves prior on-link status; L set installs, refreshes or removes | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 9 | Absent options cause no update; options are processed independently, in any order | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 8.2 | Routers preserve routing tables on Redirect receipt | `Nd.ReceivesWithRoutes` |
@@ -143,12 +143,36 @@ deriving DecidableEq, Repr
 
 abbrev Table := List Entry
 
-/-- The checks RFC 826 leaves optional: "[optionally check the hardware
-length ar$hln]" and "[optionally check the protocol length ar$pln]". A
-receiver chooses each. -/
+/-- The steps RFC 826 leaves to the receiver: the checks "[optionally check
+the hardware length ar$hln]" and "[optionally check the protocol length
+ar$pln]", and whether to add the triplet of a sender not yet in the table
+when the station is the target (`adds`). A receiver chooses each.
+
+The add is the RFC's optimization, not its requirement: the algorithm is
+one "similar to the following" (RFC 826, Packet Reception), and the add
+rests on an assumption the RFC names. A station that declines it asks for
+the sender when it has reason to talk to it; one that asked must add the
+answer, or resolution never completes (`Station` in the link's reading
+lets a station decline only for a sender it never asked for). The merge
+stays: an entry already in the table takes the new hardware address, since
+the RFC has the new address supersede the old one, so a station that keeps
+an old address against a newer one (Linux's `locktime`) is outside the
+algorithm.
+
+RFC 826, Packet Reception, verbatim:
+
+    Notice that the <protocol type, sender protocol address, sender
+    hardware address> triplet is merged into the table before the
+    opcode is looked at.  This is on the assumption that communcation
+    is bidirectional; if A has some reason to talk to B, then B will
+    probably have some reason to talk to A.  Notice also that if an
+    entry already exists for the <protocol type, sender protocol
+    address> pair, then the new hardware address supersedes the old
+    one. -/
 structure OptionalChecks where
   hln : Bool
   pln : Bool
+  adds : Bool
 
 /-- A reply the station sends, with the hardware address it goes to. -/
 structure Reply where
@@ -183,8 +207,9 @@ def receive (st : Station) (chk : OptionalChecks) (tbl : Table) (p : Packet) :
       if e.pro == p.pro && e.spa == p.spa then { e with sha := p.sha } else e
     -- ?Am I the target protocol address?
     if ¬ st.addrs.contains (p.pro, p.tpa) then (tbl1, none) else
-    -- If Merge_flag is false, add the triplet.
-    let tbl2 := if merge then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
+    -- If Merge_flag is false, add the triplet (unless the receiver declines
+    -- the add, `OptionalChecks.adds`).
+    let tbl2 := if merge || !chk.adds then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
     -- ?Is the opcode ares_op$REQUEST? (NOW look at the opcode!!)
     if p.op ≠ opRequest then (tbl2, none) else
     -- Swap hardware and protocol fields, putting the local hardware and

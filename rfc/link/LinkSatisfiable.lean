@@ -258,14 +258,14 @@ def yAsks : Arp.Packet := ⟨1, 0x0800, 1, yMac.toList, Examples.yIp, List.repli
 def tableAfter : Arp.Table := [⟨0x0800, Examples.yIp, yMac.toList⟩]
 def xAnswers : Arp.Reply := ⟨yMac.toList, ⟨1, 0x0800, 2, xMac.toList, Examples.xIp, yMac.toList, Examples.yIp⟩⟩
 
-theorem arp_answers : Arp.receive station ⟨true, true⟩ [] yAsks = (tableAfter, some xAnswers) := by
+theorem arp_answers : Arp.receive station ⟨true, true, true⟩ [] yAsks = (tableAfter, some xAnswers) := by
   decide
 
 /-- X's reply goes to Y in an Ethernet frame padded with zeros. -/
 def replyFrame : Eth.Request := ⟨yMac, xMac, none, .typed Eth.etherTypeArp (Arp.bytes xAnswers.packet)⟩
 
 theorem arp_reply_sent :
-    Arp.EthReplyEncodes station ⟨true, true⟩ [] tableAfter yAsks xAnswers replyFrame
+    Arp.EthReplyEncodes station ⟨true, true, true⟩ [] tableAfter yAsks xAnswers replyFrame
       (Model.frame replyFrame) :=
   ⟨rfl, by unfold Arp.WellFormed; decide, arp_answers, by unfold Arp.WellFormed; decide,
     ⟨rfl, rfl, rfl, rfl⟩, (Model.encodes_frame (by decide +kernel)).1⟩
@@ -480,7 +480,7 @@ advertisement that answers them. -/
 theorem host_run :
     -- RFC 826 and RFC 1122 section 2.3.2
     Arp.Receives station [] yAsks tableAfter (some xAnswers)
-    ∧ Arp.EthReplyEncodes station ⟨true, true⟩ [] tableAfter yAsks xAnswers replyFrame
+    ∧ Arp.EthReplyEncodes station ⟨true, true, true⟩ [] tableAfter yAsks xAnswers replyFrame
         (Model.frame replyFrame)
     ∧ Arp.EthRequestEncodes station tableAfter Eth.etherTypeIPv4 zIp xAsksZ requestFrame
         (Model.frame requestFrame)
@@ -576,11 +576,11 @@ theorem host_run_rest :
 
 /-- RFC 826: a station that answers nothing does not process Y's request. -/
 theorem arp_must_answer (tbl : Arp.Table) : ¬ Arp.Receives station [] yAsks tbl none := by
-  rintro ⟨⟨hln, pln⟩, h⟩
-  have answers : Arp.receive station ⟨hln, pln⟩ [] yAsks = (tableAfter, some xAnswers) := by
-    cases hln <;> cases pln <;> decide
-  rw [answers] at h
-  cases h
+  rintro ⟨⟨hln, pln, adds⟩, h⟩
+  have answers : (Arp.receive station ⟨hln, pln, adds⟩ [] yAsks).2 = some xAnswers := by
+    cases hln <;> cases pln <;> cases adds <;> decide
+  rw [h] at answers
+  cases answers
 
 /-- RFC 4861 section 7.2.4: a node that sends nothing does not answer Y. -/
 theorem nd_must_answer :

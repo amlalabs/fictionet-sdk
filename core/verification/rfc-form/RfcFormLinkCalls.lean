@@ -1365,7 +1365,7 @@ send the reply. -/
 theorem took_not_finished : ¬ (rfc y).Finished [.station Station.Checks.took] := by
   rintro ⟨q, run, ⟨owed, -⟩, -⟩
   obtain ⟨arp', m, s, -, rfl, -⟩ := runs_single run
-  obtain ⟨-, -, -, -, -, rfl⟩ := s
+  obtain ⟨-, -, -, -, -, -, rfl⟩ := s
   have hst : (State.station y (State.initial y)).st = Station.Checks.yStation := rfl
   rw [hst] at owed
   simp only [State.initial, Station.State.tbl, List.map_nil,
