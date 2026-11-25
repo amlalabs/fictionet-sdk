@@ -119,7 +119,7 @@ theorem listenRow_cold {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenS
     simp only [coldRx, listenRow, hrs, Bool.or_eq_true, Bool.false_eq_true, false_or, or_false] at hr ⊢
     tauto
 
-private theorem runsInv_empty {E : Type}
+theorem runsInv_empty {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (lo hi : Nat) :
     TcpLayerSackInv.RunsInv lw { r with len := 0#usize } lo hi := by
@@ -129,7 +129,7 @@ private theorem runsInv_empty {E : Type}
   · intro x hx
     simp [TcpLayerSackInv.boardOf] at hx
 
-private theorem ringWf_clear {B : Type}
+theorem ringWf_clear {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (h : RingWf lw r) :
     RingWf lw { r with start := 0#usize, len := 0#usize } := by
@@ -246,7 +246,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
-      generation := rfl, reset := rfl, reports := rfl, negative_advice := rfl,
+      generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
       cold := listenRow_cold row rs hrs.1 (hRows.cold_mask_sound at_ row hslot),
       now_le := Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; omega),
       deferred_bit := fun h => absurd (listenRow_deferred row rs) h,
