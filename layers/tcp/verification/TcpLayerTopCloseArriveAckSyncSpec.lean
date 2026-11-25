@@ -201,6 +201,8 @@ theorem arrive_ack_with_sync_total_persist_spec
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+      -- The delayed-ACK timer: kept, except where CLOSING and LAST-ACK clear it above.
+      (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
       -- In-range ACK: SND.WND, SND.WL1, SND.WL2 after `update_window` (taken from the
       -- segment when SND.UNA ≤ SEG.ACK and it is newer than the last update, else
       -- unchanged), and the send buffer after `advance_una_inner`.
@@ -239,7 +241,7 @@ theorem arrive_ack_with_sync_total_persist_spec
       · left; have : ack.val < low.val := h; omega
       · right; exact h
     refine ⟨ack, .Drop, { c with ack_owed := true }, ?_, hack,
-      fun _ => ⟨rfl, rfl⟩, (fun h => by omega), Or.inl rfl, (fun h => by omega)⟩
+      fun _ => ⟨rfl, rfl⟩, (fun h => by omega), Or.inl rfl, (fun _ _ => rfl), (fun h => by omega)⟩
     unfold arrive.Conn.arrive_ack_with
     rw [hack, bind_ok, hlow, bind_ok]
     simp only [hoor, ↓reduceIte]
@@ -304,15 +306,15 @@ theorem arrive_ack_with_sync_total_persist_spec
               cold_mask := cm2, timers := tm2, congestion := cg2, ecn := ecn2,
               cc := { self1.cc with cubic := cb2 } } ∧
         ecn2.enabled = c.ecn.enabled ∧ ecn2.ece_owed = c.ecn.ece_owed ∧
-        tm2.persist = c.timers.persist := by
+        tm2.persist = c.timers.persist ∧ tm2.ack = c.timers.ack := by
       by_cases he : ece_on
-      · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, _, _, hpersist, _, _, he1, he2⟩ :=
+      · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, hack2, _, hpersist, _, _, he1, he2⟩ :=
           handle_ece_total_spec iR iM eR eM self1 hwf
         exact ⟨cm2, tm2, cg2, ecn2, cb2, by simp only [he, ↓reduceIte, hhe],
-          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist⟩
+          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
-          by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl⟩
-    obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2, h2_persist⟩ := hs2
+          by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl, rfl⟩
+    obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2, h2_persist, h2_ack⟩ := hs2
     let self2 : conn.Conn B E := { self1 with
       cold_mask := cm2, timers := tm2, congestion := cg2,
       ecn := ecn2, cc := { self1.cc with cubic := cb2 } }
@@ -360,7 +362,7 @@ theorem arrive_ack_with_sync_total_persist_spec
         self3.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
         self3.send_cold.ts_offset = c.send_cold.ts_offset ∧
         self3.ecn.enabled = c.ecn.enabled ∧ self3.ecn.ece_owed = c.ecn.ece_owed ∧
-        self3.timers.persist = c.timers.persist ∧
+        self3.timers.persist = c.timers.persist ∧ self3.timers.ack = c.timers.ack ∧
         self3.send.window = c.send.window ∧ self3.send.wl1 = c.send.wl1 ∧
         self3.send.wl2 = c.send.wl2 ∧
         (c.send.una.val < ack.val →
@@ -386,7 +388,7 @@ theorem arrive_ack_with_sync_total_persist_spec
           omega
         obtain ⟨s3, hs3_run, h_st, h_ow, h_ao, _, h_na, h_id, h_kao, h_tsr, h_def3, h_cms3,
           _, _, h_now, h_las, h_ls, h_ad, h_en, h_tbs, h_tml, h_ag,
-          _, _, h_persist, _, _, h_iss, h_una, h_nxt, h_max, h_win, h_wl1, h_wl2, h_mw, h_fin,
+          h_ack3, _, h_persist, _, _, h_iss, h_una, h_nxt, h_max, h_win, h_wl1, h_wl2, h_mw, h_fin,
           h_bwf, h_bcap, h_blen, h_bbytes, h_rcv, h_wf3, h_bd3, h_rcfg, h_op, h_isn, h_pu, _,
           h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, _, _, h_se, h_gen,
           h_r1m, h_r2m, h_r2sm, h_ps, h_nao, h_tos, h_hl, h_rep, h_ch, h_ecn3, h_rcold,
@@ -404,7 +406,7 @@ theorem arrive_ack_with_sync_total_persist_spec
           h_tos, h_hl, h_rep, h_ch, h_rcold, h_alg, h_ots, h_r1m, h_r2m, h_r2sm, h_ps, h_nao,
           h_scu, h_scpm, h_sctba, h_sctb, h_scto,
           by rw [h_ecn3]; exact he2_1, by rw [h_ecn3]; exact he2_2,
-          h_persist.trans h2_persist, h_win, h_wl1, h_wl2,
+          h_persist.trans h2_persist, h_ack3.trans h2_ack, h_win, h_wl1, h_wl2,
           fun _ => ⟨h_blen, h_bbytes⟩, fun h => absurd hadv h⟩
       · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
           simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
@@ -429,7 +431,7 @@ theorem arrive_ack_with_sync_total_persist_spec
             rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2, h2_persist,
+            hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2, h2_persist, h2_ack,
             rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl⟩
         · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, rfl, hsend_buf, rfl,
             hsk1_inv, hsk1_cap,
@@ -437,7 +439,7 @@ theorem arrive_ack_with_sync_total_persist_spec
             rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, he2_1, he2_2, h2_persist,
+            rfl, rfl, rfl, rfl, rfl, he2_1, he2_2, h2_persist, h2_ack,
             rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl⟩
     obtain ⟨self3, hs3_ok, h3_cms, h3_def, h3_wf, h3_bd, h3_rcfg, h3_bwf, h3_bcap,
       h3_sk, h3_skcap, h3_st, h3_ow, h3_ao, h3_na, h3_id, h3_kao, h3_tsr, h3_now,
@@ -445,7 +447,7 @@ theorem arrive_ack_with_sync_total_persist_spec
       h3_max, h3_mw, h3_fin, h3_rcv, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst,
       h3_kam, h3_utm, h3_lh, h3_kaf, h3_se, h3_gen, h3_tos, h3_hl, h3_rep, h3_ch,
       h3_rcold, h3_alg, h3_ots, h3_r1m, h3_r2m, h3_r2sm, h3_ps, h3_nao,
-      h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto, h3_e1, h3_e2, h3_persist,
+      h3_scu, h3_scpm, h3_sctba, h3_sctb, h3_scto, h3_e1, h3_e2, h3_persist, h3_ack,
       h3_win, h3_wl1, h3_wl2, h3_buf_adv, h3_buf_keep⟩ := hs3
     -- Step 4: update_window
     let s3_rx : conn.Conn B E := { self3 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
@@ -538,7 +540,7 @@ theorem arrive_ack_with_sync_total_persist_spec
         alive.Conn.idle_on iR iM eR eM self5 = ok b5 ∧
         (if b5 then alive.Conn.arm_idle iR iM eR eM self5 else ok self5) =
         ok { self5 with timers := tm6, keep_alive_at := ka6, user_timeout_at := ut6 } ∧
-        tm6.persist = self5.timers.persist := by
+        tm6.persist = self5.timers.persist ∧ tm6.ack = self5.timers.ack := by
       have hion : alive.Conn.idle_on iR iM eR eM self5 =
           ok (match self5.idle with | .Off => false | .On => true) := by
         unfold alive.Conn.idle_on; cases self5.idle <;> rfl
@@ -546,13 +548,13 @@ theorem arrive_ack_with_sync_total_persist_spec
       | false =>
         rw [hb] at hion
         exact ⟨false, self5.timers, self5.keep_alive_at, self5.user_timeout_at,
-          hion, (by simp only [Bool.false_eq_true, ↓reduceIte]), rfl⟩
+          hion, (by simp only [Bool.false_eq_true, ↓reduceIte]), rfl, rfl⟩
       | true =>
         rw [hb] at hion
         obtain ⟨idl, w, harm, _, _⟩ := arm_idle_general_spec iR iM eR eM self5
         exact ⟨true, { self5.timers with idle := idl, wake := w }, keepAliveVal self5, userTimeoutVal self5,
-          hion, (by simp only [↓reduceIte, harm]), rfl⟩
-    obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok, h6_persist⟩ := hs6
+          hion, (by simp only [↓reduceIte, harm]), rfl, rfl⟩
+    obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok, h6_persist, h6_ack⟩ := hs6
     let self6 : conn.Conn B E := { self5 with timers := tm6, keep_alive_at := ka6, user_timeout_at := ut6 }
     -- Step 7: after_ack
     obtain ⟨step, c', haa, hna, hfa⟩ := after_ack_spec iR iM eR eM self6
@@ -627,6 +629,23 @@ theorem arrive_ack_with_sync_total_persist_spec
               exact Or.inl (by rw [same]; exact basePersist)
       · obtain ⟨_, same⟩ := hna fin
         exact Or.inl (by rw [same]; exact basePersist)
+    have baseAck : self6.timers.ack = c.timers.ack := h6_ack.trans h3_ack
+    have ackKept : c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack := by
+      intro hnc hnl
+      by_cases fin : (match self6.send.fin with
+          | .Sent at' => self6.send.una.val > at'.val | _ => false)
+      · obtain ⟨wait, -, -, other⟩ := hfa fin
+        by_cases isWait : self6.state = .FinWait1
+        · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
+          cases idle : self6.idle with
+          | Off => rw [idleOff idle]; exact baseAck
+          | On =>
+            obtain ⟨_, _, same, _, _⟩ := idleOn idle
+            rw [same]; exact baseAck
+        · obtain ⟨_, same⟩ := other isWait (by rw [h6_st]; exact hnc) (by rw [h6_st]; exact hnl)
+          rw [same]; exact baseAck
+      · obtain ⟨_, same⟩ := hna fin
+        rw [same]; exact baseAck
     -- `after_ack` changes no send field but FIN in LAST-ACK: SND.WND, SND.WL1,
     -- SND.WL2 and the send buffer are those `update_window` and
     -- `advance_una_inner` left.
@@ -653,7 +672,7 @@ theorem arrive_ack_with_sync_total_persist_spec
       · obtain ⟨_, same⟩ := hna fin
         rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨hw', hl1', hl2', hb'⟩ := sendAfter
-    refine ⟨ack, step, c', hrun_all, hack, (fun h => by omega), (fun _ => ?_), persists,
+    refine ⟨ack, step, c', hrun_all, hack, (fun h => by omega), (fun _ => ?_), persists, ackKept,
       fun _ => ⟨fun hle => ?winUp, fun hlt => ?winLow, fun hadv => ?bufAdv, fun hn => ?bufKeep⟩⟩
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
