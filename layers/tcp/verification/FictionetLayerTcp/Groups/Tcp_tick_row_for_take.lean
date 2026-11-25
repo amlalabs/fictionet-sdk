@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_of_total
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetProtoTcp.Groups.segment_zeros_loop
+public import FictionetProtoTcp.Groups.segment_decode_received
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_Resend
@@ -14,6 +15,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_URG
@@ -22,17 +24,15 @@ public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_TS_IDLE_LIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_seg_of
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.seq_le32
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
-public import FictionetLayerTcp.Groups.congestion_icbrt_loop
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
+public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.addresses_of
@@ -43,10 +43,10 @@ public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.bound_to_peer
-public import FictionetLayerTcp.Groups.Tcp_owe_with
+public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
-public import FictionetLayerTcp.Groups.listen
+public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -165,7 +165,7 @@ def Tcp.take_general
     Clause0_Owed))
   := do
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  let r ← fictionet_proto_tcp.segment.decode network bytes
+  let r ← fictionet_proto_tcp.segment.decode_received network bytes
   match r with
   | core.result.Result.Ok decoded =>
     let i := Slice.len bytes
@@ -174,10 +174,15 @@ def Tcp.take_general
     if b
     then ok (Arrived.Ignored, self1)
     else
-      let o ←
+      let (o, seg_ts_present, seg_ts_ecr) ←
+        match seg.stamps with
+        | none => ok (none, false, 0#u32)
+        | some p => let (v, _) := p
+                    ok (seg.stamps, true, v)
+      let o1 ←
         Tcp.find_for memoryMemoryInst self1 network decoded.fields.source_port
           decoded.fields.destination_port
-      match o with
+      match o1 with
       | none =>
         let s ←
           memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
@@ -189,42 +194,54 @@ def Tcp.take_general
           let ends ←
             ends_of network decoded.fields.source_port
               decoded.fields.destination_port
-          let r1 ← arrive.reset_for seg
-          let self2 ← Tcp.owe memoryMemoryInst self1 ends r1
+          let r1 ← arrive.reset_for { seg with stamps := o }
+          let self2 ←
+            Tcp.owe_with_ts memoryMemoryInst self1 ends r1 0#u8 none
+              seg_ts_present 0#u32 seg_ts_ecr
           ok (Arrived.Closed, self2)
       | some «at» =>
-        let s ←
-          memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-            self1.owed
-        let i1 := Slice.len s
-        if self1.owed_len = i1
+        let (b1, self2) ←
+          Tcp.tick_row_for_take memoryMemoryInst self1 «at» now1
+        if b1
         then
-          let b1 ←
-            Tcp.row_would_owe_reset memoryMemoryInst self1 «at» seg now1
-          if b1
-          then ok (Arrived.Untaken, self1)
-          else
-            let (b2, self2) ←
-              Tcp.tick_row_for_take memoryMemoryInst self1 «at» now1
-            if b2
+          let o2 ←
+            Tcp.find_for memoryMemoryInst self2 network
+              decoded.fields.source_port decoded.fields.destination_port
+          match o2 with
+          | none =>
+            let s ←
+              memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+                self2.owed
+            let i1 := Slice.len s
+            if self2.owed_len = i1
+            then ok (Arrived.Untaken, self2)
+            else
+              let ends ←
+                ends_of network decoded.fields.source_port
+                  decoded.fields.destination_port
+              let r1 ← arrive.reset_for { seg with stamps := o }
+              let self3 ←
+                Tcp.owe_with_ts memoryMemoryInst self2 ends r1 0#u8 none
+                  seg_ts_present 0#u32 seg_ts_ecr
+              ok (Arrived.Closed, self3)
+          | some at2 =>
+            let s ←
+              memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+                self2.owed
+            let i1 := Slice.len s
+            if self2.owed_len = i1
             then
-              let o1 ←
-                Tcp.find_for memoryMemoryInst self2 network
-                  decoded.fields.source_port decoded.fields.destination_port
-              match o1 with
-              | none =>
-                let ends ←
-                  ends_of network decoded.fields.source_port
-                    decoded.fields.destination_port
-                let r1 ← arrive.reset_for seg
-                let self3 ← Tcp.owe memoryMemoryInst self2 ends r1
-                ok (Arrived.Closed, self3)
-              | some at2 =>
-                let (o2, row_mut_back) ←
+              let b2 ←
+                Tcp.row_would_owe_reset memoryMemoryInst self2 at2
+                  { seg with stamps := o }
+              if b2
+              then ok (Arrived.Untaken, self2)
+              else
+                let (o3, row_mut_back) ←
                   memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
                     self2.rows at2
                 let (t, reply, reported, rst_tos, rst_hop) ←
-                  match o2 with
+                  match o3 with
                   | none =>
                     let t1 := row_mut_back none
                     ok (t1, arrive.Reply.None, false, 0#u8, none)
@@ -236,8 +253,8 @@ def Tcp.take_general
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row decoded seg bytes network
-                        decoded.fields.source_port
+                        row self2.key decoded { seg with stamps := o } bytes
+                        network decoded.fields.source_port
                         decoded.fields.destination_port ce now1
                     let b3 ←
                       match row1.state with
@@ -252,7 +269,7 @@ def Tcp.take_general
                       | conn.State.Closing => ok false
                       | conn.State.LastAck => ok false
                       | conn.State.TimeWait => ok false
-                    let (t1, i2, o3) ←
+                    let (t1, i2, o4) ←
                       if b3
                       then
                         let t2 := row_mut_back (some row1)
@@ -268,7 +285,7 @@ def Tcp.take_general
                             row1 0#u64 0#u64 arrive.RST
                         let t2 := row_mut_back (some row1)
                         ok (t2, tos, row1.hop_limit)
-                    ok (t1, r1, row1.reports.pending, i2, o3)
+                    ok (t1, r1, row1.reports.pending, i2, o4)
                 let b3 ← if reported
                            then ok true
                            else ok self2.reports_owed
@@ -286,101 +303,16 @@ def Tcp.take_general
                     ends_of network decoded.fields.source_port
                       decoded.fields.destination_port
                   let self3 ←
-                    Tcp.owe_with memoryMemoryInst
+                    Tcp.owe_with_ts memoryMemoryInst
                       { self2 with rows := t, reports_owed := b3 } ends reply
-                      rst_tos rst_hop
+                      rst_tos rst_hop seg_ts_present 0#u32 seg_ts_ecr
                   ok (Arrived.Row at2, self3)
             else
-              let (o1, row_mut_back) ←
-                memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-                  self2.rows «at»
-              let (t, reply, reported, rst_tos, rst_hop) ←
-                match o1 with
-                | none =>
-                  let t1 := row_mut_back none
-                  ok (t1, arrive.Reply.None, false, 0#u8, none)
-                | some row =>
-                  do
-                  let (r1, row1) ←
-                    arrive_row_with
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row decoded seg bytes network decoded.fields.source_port
-                      decoded.fields.destination_port ce now1
-                  let b3 ←
-                    match row1.state with
-                    | conn.State.Closed => ok true
-                    | conn.State.Listen => ok true
-                    | conn.State.SynSent => ok false
-                    | conn.State.SynReceived => ok false
-                    | conn.State.Established => ok false
-                    | conn.State.FinWait1 => ok false
-                    | conn.State.FinWait2 => ok false
-                    | conn.State.CloseWait => ok false
-                    | conn.State.Closing => ok false
-                    | conn.State.LastAck => ok false
-                    | conn.State.TimeWait => ok false
-                  let (t1, i2, o2) ←
-                    if b3
-                    then let t2 := row_mut_back (some row1)
-                         ok (t2, 0#u8, none)
-                    else
-                      do
-                      let tos ←
-                        conn.Conn.tx_tos
-                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          row1 0#u64 0#u64 arrive.RST
-                      let t2 := row_mut_back (some row1)
-                      ok (t2, tos, row1.hop_limit)
-                  ok (t1, r1, row1.reports.pending, i2, o2)
-              let b3 ← if reported
-                         then ok true
-                         else ok self2.reports_owed
-              let b4 ←
-                match reply with
-                | arrive.Reply.None => ok true
-                | arrive.Reply.Reset _ => ok false
-                | arrive.Reply.ResetAck _ => ok false
-              if b4
-              then
-                ok (Arrived.Row «at»,
-                  { self2 with rows := t, reports_owed := b3 })
-              else
-                let ends ←
-                  ends_of network decoded.fields.source_port
-                    decoded.fields.destination_port
-                let self3 ←
-                  Tcp.owe_with memoryMemoryInst
-                    { self2 with rows := t, reports_owed := b3 } ends reply
-                    rst_tos rst_hop
-                ok (Arrived.Row «at», self3)
-        else
-          let (b1, self2) ←
-            Tcp.tick_row_for_take memoryMemoryInst self1 «at» now1
-          if b1
-          then
-            let o1 ←
-              Tcp.find_for memoryMemoryInst self2 network
-                decoded.fields.source_port decoded.fields.destination_port
-            match o1 with
-            | none =>
-              let ends ←
-                ends_of network decoded.fields.source_port
-                  decoded.fields.destination_port
-              let r1 ← arrive.reset_for seg
-              let self3 ← Tcp.owe memoryMemoryInst self2 ends r1
-              ok (Arrived.Closed, self3)
-            | some at2 =>
-              let (o2, row_mut_back) ←
+              let (o3, row_mut_back) ←
                 memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
                   self2.rows at2
               let (t, reply, reported, rst_tos, rst_hop) ←
-                match o2 with
+                match o3 with
                 | none =>
                   let t1 := row_mut_back none
                   ok (t1, arrive.Reply.None, false, 0#u8, none)
@@ -392,7 +324,8 @@ def Tcp.take_general
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row decoded seg bytes network decoded.fields.source_port
+                      row self2.key decoded { seg with stamps := o } bytes
+                      network decoded.fields.source_port
                       decoded.fields.destination_port ce now1
                   let b2 ←
                     match row1.state with
@@ -407,7 +340,7 @@ def Tcp.take_general
                     | conn.State.Closing => ok false
                     | conn.State.LastAck => ok false
                     | conn.State.TimeWait => ok false
-                  let (t1, i2, o3) ←
+                  let (t1, i2, o4) ←
                     if b2
                     then let t2 := row_mut_back (some row1)
                          ok (t2, 0#u8, none)
@@ -422,7 +355,7 @@ def Tcp.take_general
                           row1 0#u64 0#u64 arrive.RST
                       let t2 := row_mut_back (some row1)
                       ok (t2, tos, row1.hop_limit)
-                  ok (t1, r1, row1.reports.pending, i2, o3)
+                  ok (t1, r1, row1.reports.pending, i2, o4)
               let b2 ← if reported
                          then ok true
                          else ok self2.reports_owed
@@ -440,16 +373,98 @@ def Tcp.take_general
                   ends_of network decoded.fields.source_port
                     decoded.fields.destination_port
                 let self3 ←
-                  Tcp.owe_with memoryMemoryInst
+                  Tcp.owe_with_ts memoryMemoryInst
                     { self2 with rows := t, reports_owed := b2 } ends reply
-                    rst_tos rst_hop
+                    rst_tos rst_hop seg_ts_present 0#u32 seg_ts_ecr
                 ok (Arrived.Row at2, self3)
+        else
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+              self2.owed
+          let i1 := Slice.len s
+          if self2.owed_len = i1
+          then
+            let b2 ←
+              Tcp.row_would_owe_reset memoryMemoryInst self2 «at»
+                { seg with stamps := o }
+            if b2
+            then ok (Arrived.Untaken, self2)
+            else
+              let (o2, row_mut_back) ←
+                memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                  self2.rows «at»
+              let (t, reply, reported, rst_tos, rst_hop) ←
+                match o2 with
+                | none =>
+                  let t1 := row_mut_back none
+                  ok (t1, arrive.Reply.None, false, 0#u8, none)
+                | some row =>
+                  do
+                  let (r1, row1) ←
+                    arrive_row_with
+                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                      row self2.key decoded { seg with stamps := o } bytes
+                      network decoded.fields.source_port
+                      decoded.fields.destination_port ce now1
+                  let b3 ←
+                    match row1.state with
+                    | conn.State.Closed => ok true
+                    | conn.State.Listen => ok true
+                    | conn.State.SynSent => ok false
+                    | conn.State.SynReceived => ok false
+                    | conn.State.Established => ok false
+                    | conn.State.FinWait1 => ok false
+                    | conn.State.FinWait2 => ok false
+                    | conn.State.CloseWait => ok false
+                    | conn.State.Closing => ok false
+                    | conn.State.LastAck => ok false
+                    | conn.State.TimeWait => ok false
+                  let (t1, i2, o3) ←
+                    if b3
+                    then let t2 := row_mut_back (some row1)
+                         ok (t2, 0#u8, none)
+                    else
+                      do
+                      let tos ←
+                        conn.Conn.tx_tos
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row1 0#u64 0#u64 arrive.RST
+                      let t2 := row_mut_back (some row1)
+                      ok (t2, tos, row1.hop_limit)
+                  ok (t1, r1, row1.reports.pending, i2, o3)
+              let b3 ← if reported
+                         then ok true
+                         else ok self2.reports_owed
+              let b4 ←
+                match reply with
+                | arrive.Reply.None => ok true
+                | arrive.Reply.Reset _ => ok false
+                | arrive.Reply.ResetAck _ => ok false
+              if b4
+              then
+                ok (Arrived.Row «at»,
+                  { self2 with rows := t, reports_owed := b3 })
+              else
+                let ends ←
+                  ends_of network decoded.fields.source_port
+                    decoded.fields.destination_port
+                let self3 ←
+                  Tcp.owe_with_ts memoryMemoryInst
+                    { self2 with rows := t, reports_owed := b3 } ends reply
+                    rst_tos rst_hop seg_ts_present 0#u32 seg_ts_ecr
+                ok (Arrived.Row «at», self3)
           else
-            let (o1, row_mut_back) ←
+            let (o2, row_mut_back) ←
               memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
                 self2.rows «at»
             let (t, reply, reported, rst_tos, rst_hop) ←
-              match o1 with
+              match o2 with
               | none =>
                 let t1 := row_mut_back none
                 ok (t1, arrive.Reply.None, false, 0#u8, none)
@@ -461,8 +476,9 @@ def Tcp.take_general
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                     memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-                    decoded seg bytes network decoded.fields.source_port
-                    decoded.fields.destination_port ce now1
+                    self2.key decoded { seg with stamps := o } bytes network
+                    decoded.fields.source_port decoded.fields.destination_port
+                    ce now1
                 let b2 ←
                   match row1.state with
                   | conn.State.Closed => ok true
@@ -476,7 +492,7 @@ def Tcp.take_general
                   | conn.State.Closing => ok false
                   | conn.State.LastAck => ok false
                   | conn.State.TimeWait => ok false
-                let (t1, i2, o2) ←
+                let (t1, i2, o3) ←
                   if b2
                   then let t2 := row_mut_back (some row1)
                        ok (t2, 0#u8, none)
@@ -491,7 +507,7 @@ def Tcp.take_general
                         row1 0#u64 0#u64 arrive.RST
                     let t2 := row_mut_back (some row1)
                     ok (t2, tos, row1.hop_limit)
-                ok (t1, r1, row1.reports.pending, i2, o2)
+                ok (t1, r1, row1.reports.pending, i2, o3)
             let b2 ← if reported
                        then ok true
                        else ok self2.reports_owed
@@ -509,9 +525,9 @@ def Tcp.take_general
                 ends_of network decoded.fields.source_port
                   decoded.fields.destination_port
               let self3 ←
-                Tcp.owe_with memoryMemoryInst
+                Tcp.owe_with_ts memoryMemoryInst
                   { self2 with rows := t, reports_owed := b2 } ends reply
-                  rst_tos rst_hop
+                  rst_tos rst_hop seg_ts_present 0#u32 seg_ts_ecr
               ok (Arrived.Row «at», self3)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self1)
 
@@ -605,7 +621,7 @@ def Tcp.take
             (row.recv.early.len = 0#usize)) && b1) && b2) && (row.send.window >
             0#u64)) && (window > 0#u16)) && (¬ b3)
           then
-            let (opt_ok, opt_sum, stamps) ←
+            let (a, opt_ok, opt_sum, stamps) ←
               if data_offset = 8#usize
               then
                 do
@@ -647,8 +663,23 @@ def Tcp.take
                         idle := i17,
                         send := { row.send with fin := f }
                     } flags ts
-                ok (ok_ts && (¬ b4), sum, ts)
-              else ok (true, 0#u64, none)
+                let (b5, i22, o3) ←
+                  if ok_ts
+                  then
+                    do
+                    let b6 ← if b4
+                               then ok false
+                               else ok true
+                    ok (b6, sum, ts)
+                  else ok (false, sum, ts)
+                ok (row.agreed, b5, i22, o3)
+              else
+                do
+                let (s1, b4) ←
+                  match row.agreed.stamps with
+                  | conn.Stamps.Off => ok (conn.Stamps.Off, true)
+                  | conn.Stamps.On => ok (conn.Stamps.On, false)
+                ok ({ row.agreed with stamps := s1 }, b4, 0#u64, none)
             if opt_ok
             then
               let i18 := Slice.len bytes
@@ -680,6 +711,7 @@ def Tcp.take
                         with
                         state := s,
                         idle := i17,
+                        agreed := a,
                         send := { row.send with fin := f }
                     }
                 let i32 ←
@@ -693,6 +725,7 @@ def Tcp.take
                         with
                         state := s,
                         idle := i17,
+                        agreed := a,
                         send := { row.send with fin := f }
                     }
                 let i33 ← row.recv.next >>> 61#i32
@@ -720,6 +753,7 @@ def Tcp.take
                             with
                             state := s,
                             idle := i17,
+                            agreed := a,
                             send := { row.send with fin := f },
                             recv := { row.recv with buffer := r }
                         })
@@ -729,7 +763,7 @@ def Tcp.take
                                 then ok now1
                                 else ok row.now
                     let i36 ← lift (core.convert.num.FromU64U16.from window)
-                    let offered ← i36 <<< row.agreed.send_shift
+                    let offered ← i36 <<< a.send_shift
                     let i37 ←
                       if offered > row.send.max_window
                       then ok offered
@@ -748,97 +782,109 @@ def Tcp.take
                             has_rx_ack_window := true,
                             last_rx_ack_window := window,
                             now := i35,
+                            agreed := a,
                             send :=
                               { row.send with max_window := i37, fin := f },
                             recv := { row.recv with buffer := r }
                         } row.recv.next row.send.una offered
-                    let row2 ←
-                      match stamps with
-                      | none => ok row1
-                      | some p =>
-                        do
-                        let (value, _) := p
-                        let (i38, rc) ←
-                          if row1.recv.next <= row1.last_ack_sent
-                          then
-                            do
-                            let b4 ← seq.le32 row1.ts_recent value
-                            let (i39, i40) ←
-                              if b4
-                              then ok (value, row1.now)
-                              else
-                                do
-                                let i41 ←
-                                  seq.sub0 row1.now row1.recv_cold.ts_recent_at
-                                let i42 ← arrive.TS_IDLE_LIMIT_MS
-                                if i41 > i42
+                    let (s2, b4) ←
+                      match row1.agreed.stamps with
+                      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+                      | conn.Stamps.On => ok (conn.Stamps.On, true)
+                    let (i38, r1, rc) ←
+                      if b4
+                      then
+                        match stamps with
+                        | none =>
+                          ok (row1.ts_recent, row1.recv, row1.recv_cold)
+                        | some p =>
+                          do
+                          let (value, _) := p
+                          let (i39, rc1) ←
+                            if row1.recv.next <= row1.last_ack_sent
+                            then
+                              do
+                              let b5 ← seq.le32 row1.ts_recent value
+                              let (i40, i41) ←
+                                if b5
                                 then ok (value, row1.now)
                                 else
-                                  ok (row1.ts_recent,
-                                    row1.recv_cold.ts_recent_at)
-                            ok (i39,
-                              { row1.recv_cold with ts_recent_at := i40 })
-                          else ok (row1.ts_recent, row1.recv_cold)
-                        ok { row1 with ts_recent := i38, recv_cold := rc }
-                    let i38 ← row2.recv.buffer.len + text
-                    let i39 ← row2.recv.next + text64
-                    let row3 ←
+                                  do
+                                  let i42 ←
+                                    seq.sub0 row1.now
+                                      row1.recv_cold.ts_recent_at
+                                  let i43 ← arrive.TS_IDLE_LIMIT_MS
+                                  if i42 > i43
+                                  then ok (value, row1.now)
+                                  else
+                                    ok (row1.ts_recent,
+                                      row1.recv_cold.ts_recent_at)
+                              ok (i40,
+                                { row1.recv_cold with ts_recent_at := i41 })
+                            else ok (row1.ts_recent, row1.recv_cold)
+                          ok (i39, row1.recv, rc1)
+                      else ok (row1.ts_recent, row1.recv, row1.recv_cold)
+                    let i39 ← r1.buffer.len + text
+                    let i40 ← r1.next + text64
+                    let row2 ←
                       arrive.Conn.text_taken
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                         {
-                          row2
+                          row1
                             with
                             changed := true,
+                            ts_recent := i38,
+                            agreed := { row1.agreed with stamps := s2 },
                             recv :=
                               {
-                                row2.recv
+                                r1
                                   with
-                                  next := i39,
-                                  buffer :=
-                                    { row2.recv.buffer with len := i38 }
-                              }
+                                  next := i40,
+                                  buffer := { r1.buffer with len := i39 }
+                              },
+                            recv_cold := rc
                         }
-                    if row3.ack_owed
+                    if row2.ack_owed
                     then
-                      let t := row_mut_back (some { row3 with owes := true })
+                      let t := row_mut_back (some { row2 with owes := true })
                       ok (Arrived.Row «at», { self1 with rows := t })
                     else
-                      let i40 ←
+                      let i41 ←
                         conn.Conn.unsent
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          row3
-                      let (r1, b4) ←
-                        match row3.resend with
+                          row2
+                      let (r2, b5) ←
+                        match row2.resend with
                         | conn.Resend.No => ok (conn.Resend.No, true)
                         | conn.Resend.First => ok (conn.Resend.First, false)
                         | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-                      let (ka, b5) ←
-                        match row3.keep_alive_owed with
+                      let (ka, b6) ←
+                        match row2.keep_alive_owed with
                         | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                         | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-                      if (((i40 > 0#u64) || (¬ b4)) || b5) || (row3.send.next
-                        = row3.send.iss)
+                      if (((i41 > 0#u64) || (¬ b5)) || b6) || (row2.send.next
+                        = row2.send.iss)
                       then
                         let t :=
                           row_mut_back (some
                             {
-                              row3
+                              row2
                                 with
                                 owes := true,
-                                resend := r1,
+                                resend := r2,
                                 keep_alive_owed := ka
                             })
                         ok (Arrived.Row «at», { self1 with rows := t })
                       else
                         let t :=
                           row_mut_back (some
-                            { row3 with resend := r1, keep_alive_owed := ka })
+                            { row2 with resend := r2, keep_alive_owed := ka })
                         ok (Arrived.Row «at», { self1 with rows := t })
                 else
                   let t :=
@@ -848,6 +894,7 @@ def Tcp.take
                           with
                           state := s,
                           idle := i17,
+                          agreed := a,
                           send := { row.send with fin := f }
                       })
                   Tcp.take_general memoryMemoryInst { self1 with rows := t }
@@ -868,6 +915,7 @@ def Tcp.take
                             with
                             state := s,
                             idle := i17,
+                            agreed := a,
                             send := { row.send with fin := f }
                         })
                     ok (Arrived.Dropped, { self1 with rows := t })
@@ -876,7 +924,7 @@ def Tcp.take
                                 then ok now1
                                 else ok row.now
                     let i33 ← lift (core.convert.num.FromU64U16.from window)
-                    let offered ← i33 <<< row.agreed.send_shift
+                    let offered ← i33 <<< a.send_shift
                     let i34 ←
                       if offered > row.send.max_window
                       then ok offered
@@ -895,6 +943,7 @@ def Tcp.take
                             has_rx_ack_window := true,
                             last_rx_ack_window := window,
                             now := i32,
+                            agreed := a,
                             send :=
                               { row.send with max_window := i34, fin := f }
                         } ack stamps
@@ -905,65 +954,96 @@ def Tcp.take
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                         row1 row1.recv.next ack offered
-                    let row3 ←
-                      match stamps with
-                      | none => ok row2
-                      | some p =>
-                        do
-                        let (value, _) := p
-                        let (i35, rc) ←
-                          if row2.recv.next <= row2.last_ack_sent
-                          then
-                            do
-                            let b4 ← seq.le32 row2.ts_recent value
-                            let (i36, i37) ←
-                              if b4
-                              then ok (value, row2.now)
-                              else
-                                do
-                                let i38 ←
-                                  seq.sub0 row2.now row2.recv_cold.ts_recent_at
-                                let i39 ← arrive.TS_IDLE_LIMIT_MS
-                                if i38 > i39
+                    let (s1, b4) ←
+                      match row2.agreed.stamps with
+                      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+                      | conn.Stamps.On => ok (conn.Stamps.On, true)
+                    let (i35, r, rc) ←
+                      if b4
+                      then
+                        match stamps with
+                        | none =>
+                          ok (row2.ts_recent, row2.recv, row2.recv_cold)
+                        | some p =>
+                          do
+                          let (value, _) := p
+                          let (i36, rc1) ←
+                            if row2.recv.next <= row2.last_ack_sent
+                            then
+                              do
+                              let b5 ← seq.le32 row2.ts_recent value
+                              let (i37, i38) ←
+                                if b5
                                 then ok (value, row2.now)
                                 else
-                                  ok (row2.ts_recent,
-                                    row2.recv_cold.ts_recent_at)
-                            ok (i36,
-                              { row2.recv_cold with ts_recent_at := i37 })
-                          else ok (row2.ts_recent, row2.recv_cold)
-                        ok { row2 with ts_recent := i35, recv_cold := rc }
-                    let i35 ←
+                                  do
+                                  let i39 ←
+                                    seq.sub0 row2.now
+                                      row2.recv_cold.ts_recent_at
+                                  let i40 ← arrive.TS_IDLE_LIMIT_MS
+                                  if i39 > i40
+                                  then ok (value, row2.now)
+                                  else
+                                    ok (row2.ts_recent,
+                                      row2.recv_cold.ts_recent_at)
+                              ok (i37,
+                                { row2.recv_cold with ts_recent_at := i38 })
+                            else ok (row2.ts_recent, row2.recv_cold)
+                          ok (i36, row2.recv, rc1)
+                      else ok (row2.ts_recent, row2.recv, row2.recv_cold)
+                    let i36 ←
                       conn.Conn.unsent
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row3
-                    let (r, b4) ←
-                      match row3.resend with
+                        {
+                          row2
+                            with
+                            ts_recent := i35,
+                            agreed := { row2.agreed with stamps := s1 },
+                            recv := r,
+                            recv_cold := rc
+                        }
+                    let (r1, b5) ←
+                      match row2.resend with
                       | conn.Resend.No => ok (conn.Resend.No, true)
                       | conn.Resend.First => ok (conn.Resend.First, false)
                       | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-                    let (ka, b5) ←
-                      match row3.keep_alive_owed with
+                    let (ka, b6) ←
+                      match row2.keep_alive_owed with
                       | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                       | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-                    if (((row3.ack_owed || (i35 > 0#u64)) || (¬ b4)) || b5) ||
-                      (row3.send.next = row3.send.iss)
+                    if (((row2.ack_owed || (i36 > 0#u64)) || (¬ b5)) || b6) ||
+                      (row2.send.next = row2.send.iss)
                     then
                       let t :=
                         row_mut_back (some
                           {
-                            row3
+                            row2
                               with
-                              owes := true, resend := r, keep_alive_owed := ka
+                              owes := true,
+                              resend := r1,
+                              keep_alive_owed := ka,
+                              ts_recent := i35,
+                              agreed := { row2.agreed with stamps := s1 },
+                              recv := r,
+                              recv_cold := rc
                           })
                       ok (Arrived.Row «at», { self1 with rows := t })
                     else
                       let t :=
                         row_mut_back (some
-                          { row3 with resend := r, keep_alive_owed := ka })
+                          {
+                            row2
+                              with
+                              resend := r1,
+                              keep_alive_owed := ka,
+                              ts_recent := i35,
+                              agreed := { row2.agreed with stamps := s1 },
+                              recv := r,
+                              recv_cold := rc
+                          })
                       ok (Arrived.Row «at», { self1 with rows := t })
                 else
                   let t :=
@@ -973,6 +1053,7 @@ def Tcp.take
                           with
                           state := s,
                           idle := i17,
+                          agreed := a,
                           send := { row.send with fin := f }
                       })
                   Tcp.take_general memoryMemoryInst { self1 with rows := t }
@@ -985,6 +1066,7 @@ def Tcp.take
                       with
                       state := s,
                       idle := i17,
+                      agreed := a,
                       send := { row.send with fin := f }
                   })
               Tcp.take_general memoryMemoryInst { self1 with rows := t }

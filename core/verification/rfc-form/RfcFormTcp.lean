@@ -238,6 +238,21 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
   l.take (((List.range (l.length + 1)).filter fun n =>
     phase a (proj (entries (l.take n))) == .start).getLast?.getD 0)
 
+/-- Whether a `UserCall` is one of the per-connection settings that persist on a
+listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
+def isListenerSetting : UserCall → Bool
+  | .setNagle _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
+  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ => true
+  | _ => false
+
+/-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus
+any per-connection setting calls made after it on the listener's name. -/
+def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
+  let pre := startPrefix a l
+  pre ++ (l.drop pre.length).filter fun
+    | .entry (.user _ c) => isListenerSetting c
+    | _ => false
+
 /-- Where the log after `c` starts, read off how `c` ended: its last
 protocol event. -/
 def nextStart (c : Conn Message) : Start :=
@@ -246,6 +261,8 @@ def nextStart (c : Conn Message) : Start :=
     if x.d.action = .toListen then (if c.start = .reopened then .resumed else .listen)
     else if x.d.action = .reopen then .reopened
     else .fresh
+  | some (.closed _ .toListenTimeout) =>
+    if c.start = .reopened then .resumed else .listen
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
@@ -254,7 +271,7 @@ def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   ended c.proto = true ∧ d.start = nextStart c ∧
   match d.start with
   | .fresh => d.carried = []
-  | .listen => d.carried = startPrefix c.agreed c.log
+  | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
       d.carried = [.entry (.received y m)]
   | .resumed => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧ d.agreed = b.agreed
@@ -391,7 +408,8 @@ def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
     opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.arrival = x.arrival) ∧
   (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
-  ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+  (((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
+    (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
     ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
 
@@ -412,7 +430,8 @@ theorem reopenOk_of_untimed {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hu : ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew opened rest)
     (haOld : AckDeadlinesOk aOld old)
     (haNew : AckDeadlinesOk aNew opened)
-    (haRes : (∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+    (haRes : ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
+      (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
       AckDeadlinesOk aOld (old.dropLast ++ rest)) :
     ReopenOk cfgOf secret net tolPpm aOld old aNew opened rest := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := hu

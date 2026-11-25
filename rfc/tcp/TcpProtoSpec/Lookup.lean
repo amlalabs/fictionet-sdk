@@ -158,15 +158,16 @@ inductive Went (A : Type) where
   /-- Processed in CLOSED, with this reply. -/
   | closed (reply : Option Segment)
 
-/-- RFC 9293 §§3.4.1, 3.9.1.1 and 3.10.7: a segment `e` that arrived for
-`pair` at a host holding `r` went to the TCB of its pair when one exists;
-else to a record in LISTEN that awaits it; else, the TCB not existing, it
-was processed in CLOSED. A SYN MUST-57 or MUST-63 has TCP ignore may be
-dropped first. -/
+/-- RFC 9293 §§3.4.1, 3.9.1.1, 3.9.2.3 (MUST-57, MUST-63) and 3.10.7: a SYN
+that MUST-57 or MUST-63 has TCP silently discard goes to `.ignored` and never
+to a TCB or LISTEN record. Otherwise, a segment `e` that arrived for `pair` at
+a host holding `r` went to the TCB of its pair when one exists; else to a
+record in LISTEN that awaits it; else, the TCB not existing, it was processed
+in CLOSED. -/
 def Dispatch (r : Records A) (pair : Pair A) (e : TcpProtoSpec.Arrival) : Went A → Prop
   | .ignored => discardsSyn e = true
-  | .tcb p => p = pair ∧ pair ∈ r.tcbs
-  | .listen l => pair ∉ r.tcbs ∧ l ∈ r.listening ∧ l.takes pair
+  | .tcb p => discardsSyn e = false ∧ p = pair ∧ pair ∈ r.tcbs
+  | .listen l => discardsSyn e = false ∧ pair ∉ r.tcbs ∧ l ∈ r.listening ∧ l.takes pair
   | .closed reply =>
       pair ∉ r.tcbs ∧ (∀ l ∈ r.listening, ¬ l.takes pair) ∧ ClosedOk e reply
 
@@ -179,8 +180,8 @@ theorem dispatch_cases (r : Records A) (pair : Pair A) (e : TcpProtoSpec.Arrival
     (pair ∉ r.tcbs → (∃ l ∈ r.listening, l.takes pair) → ∃ l, w = .listen l) := by
   cases w with
   | ignored => exact absurd (show discardsSyn e = true from h) (by rw [kept]; decide)
-  | tcb p => exact ⟨fun _ => by rw [h.1], fun hn _ => absurd (h.1 ▸ h.2) hn⟩
-  | listen l => exact ⟨fun hp => absurd hp h.1, fun _ _ => ⟨l, rfl⟩⟩
+  | tcb p => exact ⟨fun _ => by rw [h.2.1], fun hn _ => absurd (h.2.1 ▸ h.2.2) hn⟩
+  | listen l => exact ⟨fun hp => absurd hp h.2.1, fun _ _ => ⟨l, rfl⟩⟩
   | closed reply =>
       refine ⟨fun hp => absurd hp h.1, fun _ ⟨l, hl, ht⟩ => absurd ht (h.2.1 l hl)⟩
 

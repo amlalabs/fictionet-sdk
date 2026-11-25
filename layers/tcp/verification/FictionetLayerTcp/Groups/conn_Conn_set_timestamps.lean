@@ -4,12 +4,12 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
-public import FictionetLayerTcp.Groups.user_Conn_set_nagle
+public import FictionetLayerTcp.Groups.user_Conn_release_nagle
 public import FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
 public import FictionetLayerTcp.Groups.conn_Conn_set_ecn
+public import FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_interval
 public import FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_limit
 public import FictionetLayerTcp.Groups.conn_Conn_set_reports
 public import FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
@@ -154,5 +154,9 @@ def conn.Conn.apply_setting
     conn.Conn.set_challenge_ack_limit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self limit
+  | fictionet_interface_streams.tcp.TcpSetting.ChallengeAckIntervalMs ms =>
+    conn.Conn.set_challenge_ack_interval coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
 
 end fictionet_layer_tcp

@@ -5,12 +5,11 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,6 +48,7 @@ def arrive.Conn.listen_again
   let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.recv.early
+  let rs ← conn.ReopenState.NONE
   let i ← lift (~~~ conn.COLD_DEFERRED)
   let i1 ← lift (self.cold_mask &&& i)
   ok
@@ -64,7 +64,7 @@ def arrive.Conn.listen_again
         recv := { self.recv with buffer := r1, fin := false, early := r2 },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
-        reopen := conn.ReopenState.NONE
+        reopen := rs
     }
 
 end fictionet_layer_tcp

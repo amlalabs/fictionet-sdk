@@ -29,7 +29,10 @@ def conn.ChallengeLimit.Insts.CoreCmpPartialEqChallengeLimit.eq
   if self.window_ms = other.window_ms
   then
     if self.count = other.count
-    then ok (self.limit = other.limit)
+    then
+      if self.limit = other.limit
+      then ok (self.interval_ms = other.interval_ms)
+      else ok false
     else ok false
   else ok false
 

@@ -141,6 +141,12 @@ pub enum Reset {
         tos: u8,
         /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
         hop_limit: Option<u8>,
+        /// Whether the reset carries an RFC 7323 Timestamps option.
+        ts_present: bool,
+        /// `TSval` carried when `ts_present` is true.
+        ts_val: u32,
+        /// `TSecr` carried when `ts_present` is true.
+        ts_ecr: u32,
     },
 }
 
@@ -154,14 +160,28 @@ impl PartialEq for Reset {
                     seq: s1,
                     tos: t1,
                     hop_limit: h1,
+                    ts_present: p1,
+                    ts_val: v1,
+                    ts_ecr: r1,
                 },
                 Self::Owed {
                     ends: e2,
                     seq: s2,
                     tos: t2,
                     hop_limit: h2,
+                    ts_present: p2,
+                    ts_val: v2,
+                    ts_ecr: r2,
                 },
-            ) => (*e1 == *e2) & (*s1 == *s2) & (*t1 == *t2) & opt_u8_eq(*h1, *h2),
+            ) => {
+                (*e1 == *e2)
+                    & (*s1 == *s2)
+                    & (*t1 == *t2)
+                    & opt_u8_eq(*h1, *h2)
+                    & (*p1 == *p2)
+                    & (*v1 == *v2)
+                    & (*r1 == *r2)
+            }
             _ => false,
         }
     }
@@ -312,8 +332,8 @@ impl IcmpReport {
 ///
 /// If a SYN that reopened a TIME-WAIT connection turns out to be an old
 /// duplicate (the peer answers the SYN,ACK with a RST), the connection
-/// returns to TIME-WAIT with its original 2 MSL timer and sequence state.
-#[derive(Clone, Copy, Debug)]
+/// returns to TIME-WAIT with its original 2 MSL timer and incarnation state.
+#[derive(Clone, Copy)]
 pub struct TimeWaitSaved {
     /// Whether a TIME-WAIT incarnation is saved.
     pub active: bool,
@@ -323,8 +343,42 @@ pub struct TimeWaitSaved {
     pub time_wait_at: u64,
     /// Original RCV.NXT.
     pub recv_next: u64,
+    /// Original IRS (`recv.irs`).
+    pub recv_irs: u64,
+    /// Original right receive window edge (`recv.edge`).
+    pub recv_edge: u64,
+    /// Original RCV.UP (`recv.urgent`).
+    pub recv_urgent: u64,
+    /// Original `Last.ACK.sent`.
+    pub last_ack_sent: u64,
+    /// Original `has_rx_ack_window`.
+    pub has_rx_ack_window: bool,
+    /// Original `last_rx_ack_window`.
+    pub last_rx_ack_window: u16,
+    /// Original FIN state (`send.fin`).
+    pub send_fin: Fin,
+    /// Original ISS (`send.iss`).
+    pub send_iss: u64,
     /// Original highest SND.NXT (`send.max`).
     pub send_max: u64,
+    /// Original `MAX.SND.WND` (`send.max_window`).
+    pub send_max_window: u64,
+    /// Original `SND.WND` (`send.window`).
+    pub send_window: u64,
+    /// Original `SND.WL1` (`send.wl1`).
+    pub send_wl1: u64,
+    /// Original `SND.WL2` (`send.wl2`).
+    pub send_wl2: u64,
+    /// Original congestion state (`congestion`).
+    pub cc_state: Congestion,
+    /// Original ECN state (`ecn`).
+    pub ecn: EcnState,
+    /// Original cold send state (`send_cold`).
+    pub send_cold: SendCold,
+    /// Original zero-window probe answered state (`probe_answered`).
+    pub probe_answered: Answered,
+    /// Original RTT estimator (`rtt`).
+    pub rtt: Estimator,
     /// Original TS.Recent.
     pub ts_recent: u32,
     /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
@@ -351,30 +405,6 @@ pub struct TimeWaitSaved {
     pub opened: Opened,
 }
 
-impl PartialEq for TimeWaitSaved {
-    fn eq(&self, other: &Self) -> bool {
-        (self.active == other.active)
-            & (self.tw_at_far == other.tw_at_far)
-            & (self.time_wait_at == other.time_wait_at)
-            & (self.recv_next == other.recv_next)
-            & (self.send_max == other.send_max)
-            & (self.ts_recent == other.ts_recent)
-            & (self.ts_recent_at == other.ts_recent_at)
-            & (self.agreed == other.agreed)
-            & (self.tos == other.tos)
-            & opt_u8_eq(self.hop_limit, other.hop_limit)
-            & (self.nagle == other.nagle)
-            & (self.reports_enabled == other.reports_enabled)
-            & (self.r2_ms == other.r2_ms)
-            & (self.user_timeout_ms == other.user_timeout_ms)
-            & (self.keep_alive_ms == other.keep_alive_ms)
-            & (self.algorithm == other.algorithm)
-            & (self.opened == other.opened)
-    }
-}
-
-impl Eq for TimeWaitSaved {}
-
 impl TimeWaitSaved {
     /// No saved TIME-WAIT incarnation.
     pub const NONE: Self = Self {
@@ -382,7 +412,24 @@ impl TimeWaitSaved {
         tw_at_far: false,
         time_wait_at: FAR,
         recv_next: CYCLE,
+        recv_irs: CYCLE,
+        recv_edge: CYCLE,
+        recv_urgent: CYCLE,
+        last_ack_sent: CYCLE,
+        has_rx_ack_window: false,
+        last_rx_ack_window: 0,
+        send_fin: Fin::None,
+        send_iss: CYCLE,
         send_max: CYCLE,
+        send_max_window: 0,
+        send_window: 0,
+        send_wl1: CYCLE,
+        send_wl2: CYCLE,
+        cc_state: Congestion::new(DEFAULT_MSS_V4),
+        ecn: EcnState::OFF,
+        send_cold: SendCold::EMPTY,
+        probe_answered: Answered::No,
+        rtt: Estimator::new(&TcpConfig::DEFAULT),
         ts_recent: 0,
         ts_recent_at: 0,
         agreed: Agreed {
@@ -502,6 +549,18 @@ pub struct SendCold {
     /// Highest sequence end transmitted in the current fast-recovery RTT round;
     /// once `SND.UNA >= ep_round_end`, `ep_seg_sent` resets for the next RTT.
     pub ep_round_end: u64,
+    /// Lowest raw path MSS (IP MTU minus IP+TCP fixed headers, before TCP
+    /// options) learned via ICMP Fragmentation Needed / Packet Too Big, or
+    /// `FAR` if none has been recorded (RFC 1191 / RFC 7323 §4.2, H5).
+    pub path_mss: u64,
+    /// Millisecond timestamp of `ts_bytes` accounting for RFC 7323 §5.4
+    /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`).
+    pub ts_bytes_at: u64,
+    /// Payload octets transmitted at `ts_bytes_at` while `Stamps::On`
+    /// (capped strictly below `2^31` per millisecond).
+    pub ts_bytes: u32,
+    /// Per-connection timestamp clock offset (RFC 7323 section 7.1).
+    pub ts_offset: u32,
 }
 
 impl SendCold {
@@ -518,6 +577,10 @@ impl SendCold {
         ep_seg_budget: 0,
         ep_seg_sent: 0,
         ep_round_end: 0,
+        path_mss: FAR,
+        ts_bytes_at: 0,
+        ts_bytes: 0,
+        ts_offset: 0,
     };
 }
 
@@ -560,6 +623,11 @@ pub struct RecvCold {
     pub early_last: usize,
     /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
     pub ts_recent_at: u64,
+    /// Lifted start positions of the most recently reported first SACK blocks,
+    /// newest first (RFC 2018 section 4).
+    pub sack_recent: [u64; 4],
+    /// Number of valid entries in `sack_recent` (`0..=4`).
+    pub sack_recent_len: usize,
 }
 
 impl RecvCold {
@@ -569,6 +637,8 @@ impl RecvCold {
         urgent_signaled: false,
         early_last: 0,
         ts_recent_at: 0,
+        sack_recent: [0; 4],
+        sack_recent_len: 0,
     };
 }
 
@@ -707,23 +777,29 @@ impl Reports {
     };
 }
 
-/// RFC 5961 section 7 per-second challenge-ACK rate limit state.
+/// Default RFC 5961 section 7 challenge-ACK rate-limit window interval (1 s).
+pub const DEFAULT_CHALLENGE_INTERVAL_MS: u64 = 1_000;
+
+/// RFC 5961 section 7 per-interval challenge-ACK rate limit state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChallengeLimit {
-    /// Start of the current 1-second rate-limit window.
+    /// Start of the current rate-limit window.
     pub window_ms: u64,
-    /// Number of challenge ACKs sent in the current 1-second window.
+    /// Number of challenge ACKs sent in the current window.
     pub count: u32,
-    /// Maximum challenge ACKs per second (default 100).
+    /// Maximum challenge ACKs per window (default 100).
     pub limit: u32,
+    /// Length of the rate-limit window in milliseconds (default 1000).
+    pub interval_ms: u64,
 }
 
 impl ChallengeLimit {
-    /// Default challenge-ACK rate limit (100/s).
+    /// Default challenge-ACK rate limit (100 per 1000 ms).
     pub const DEFAULT: Self = Self {
         window_ms: 0,
         count: 0,
         limit: DEFAULT_CHALLENGE_LIMIT,
+        interval_ms: DEFAULT_CHALLENGE_INTERVAL_MS,
     };
 }
 
@@ -748,13 +824,13 @@ impl EcnState {
         enabled: Ecn::Off,
         ece_owed: false,
         cwr_owed: false,
-        reduced_until: CYCLE,
+        reduced_until: 0,
         timer_hold: false,
     };
 }
 
 /// TIME-WAIT reuse state for RFC 6191 / RFC 9293 MAY-2.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub struct ReopenState {
     /// Saved TIME-WAIT state when reopened by a fresh SYN.
     pub saved: TimeWaitSaved,
@@ -1217,6 +1293,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 });
             }
             TcpSetting::ChallengeAckLimit(limit) => self.set_challenge_ack_limit(limit),
+            TcpSetting::ChallengeAckIntervalMs(ms) => self.set_challenge_ack_interval(ms),
         }
     }
 
@@ -1240,6 +1317,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | (!matches!(self.state, State::Closed | State::Listen | State::SynSent)
                 & (self.send.window == 0))
             | (self.recv.early.len > 0)
+            | matches!(self.agreed.stamps, Stamps::On)
             | !matches!(self.cc.algorithm, Algorithm::Reno);
         let rx = self.send_cold.urgent_active
             | (self.send_cold.prev_loss_end != 0)
@@ -1267,15 +1345,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
-    /// infinity; RFC 9293 section 3.8.3, MUST-21).
+    /// infinity; RFC 9293 section 3.8.3, MUST-21). Kept strictly greater than
+    /// R1 per RFC 9293 section 3.8.3 (c) ("threshold R2 greater than R1").
     pub const fn set_r2(&mut self, ms: u64) {
-        self.retrans.r2_ms = ms;
+        let floor = self.retrans.r1_ms.saturating_add(1);
+        self.retrans.r2_ms = if ms < floor { floor } else { ms };
     }
 
     /// Sets the R1 retransmission threshold in milliseconds (RFC 9293
-    /// section 3.8.3, MUST-20).
+    /// section 3.8.3, MUST-20), raising R2 if needed to keep `R2 > R1`.
     pub const fn set_r1(&mut self, ms: u64) {
         self.retrans.r1_ms = ms;
+        let floor = ms.saturating_add(1);
+        if self.retrans.r2_ms < floor {
+            self.retrans.r2_ms = floor;
+        }
     }
 
     /// Takes any pending negative advice to IP (RFC 9293 section 3.8.3 (b)).
@@ -1317,12 +1401,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
     }
 
-    /// Sets the RFC 5961 section 7 challenge-ACK rate limit per second.
+    /// Sets the RFC 5961 section 7 challenge-ACK rate limit per window.
     pub const fn set_challenge_ack_limit(&mut self, limit: u32) {
         self.challenge.limit = limit;
         if self.challenge.count > limit {
             self.challenge.count = limit;
         }
+    }
+
+    /// Sets the RFC 5961 section 7 challenge-ACK rate-limit window interval
+    /// in milliseconds (minimum 1 ms).
+    pub const fn set_challenge_ack_interval(&mut self, interval_ms: u64) {
+        self.challenge.interval_ms = if interval_ms == 0 { 1 } else { interval_ms };
+    }
+
+    /// The sender's current 32-bit timestamp clock value (RFC 7323 §§4.1, 7.1):
+    /// host clock in ms plus the per-connection offset, modulo 2^32.
+    #[inline]
+    #[must_use]
+    pub const fn tx_tsval(&self) -> u32 {
+        crate::seq::wire(self.now).wrapping_add(self.send_cold.ts_offset)
     }
 
     /// Enables or disables ECN negotiation (RFC 3168). Ignored once `<SYN>`
@@ -1420,10 +1518,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         None
     }
 
-    /// Records a challenge ACK if within the RFC 5961 section 7 per-second
-    /// rate limit.
+    /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.
     pub const fn owe_challenge_ack(&mut self) {
-        if (self.challenge.count == 0) | (sub0(self.now, self.challenge.window_ms) >= 1000) {
+        if (self.challenge.count == 0)
+            | (sub0(self.now, self.challenge.window_ms) >= self.challenge.interval_ms)
+        {
             self.challenge.window_ms = self.now;
             self.challenge.count = 0;
         }
