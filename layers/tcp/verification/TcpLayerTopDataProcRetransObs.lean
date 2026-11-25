@@ -67,6 +67,18 @@ theorem timerResentPosition_snoc_received (a : Agreed) (tr : List (Entry Message
   unfold timerResentPosition
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
+/-- Timeout recovery activity is a property of the whole send stream. -/
+theorem timerResentPosition_active_independent (a : Agreed) (tr : List (Entry Message))
+    (first second : UInt32) :
+    (timerResentPosition a tr first).1 = (timerResentPosition a tr second).1 := by
+  unfold timerResentPosition
+  apply List.foldl_rel (r := fun a b : Bool × Bool => a.1 = b.1) rfl
+  intro pair _ left right same
+  rcases pair with ⟨before, entry⟩
+  cases entry <;> first | exact rfl | exact same | exact congrArg (· && _) same
+
+#print axioms timerResentPosition_active_independent
+
 /-! ## General helpers on `earliestOutstanding` and `firstTransmissionIdx` -/
 
 theorem timerResentPosition_outstanding {net : Network} {cfg : LocalConfig} (a : Agreed) :
