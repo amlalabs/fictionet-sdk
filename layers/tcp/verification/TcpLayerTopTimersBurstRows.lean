@@ -1039,7 +1039,20 @@ private theorem retransmit_timeout_burst {B E : Type}
   obtain ⟨elapsed, _, h⟩ := bind_ok_inv h
   obtain ⟨r2, _, h⟩ := bind_ok_inv h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨b1, b2, r⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨b1, b2, r⟩, hr1b, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  -- `b1` is the cold mask after the R1 write: `COLD_RX` possibly marked, `COLD_DEFERRED` kept.
+  have hb1 : (b1.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    split at hr1b
+    · obtain ⟨⟨i1, b3, r1⟩, hin, hout⟩ := bind_ok_inv hr1b
+      rw [← (Prod.mk.inj (ok_inj hout)).1]
+      split at hin
+      · rw [← (Prod.mk.inj (ok_inj hin)).1]
+      · simp only [lift, bind_ok] at hin
+        obtain ⟨_, _, hin⟩ := bind_ok_inv hin
+        obtain ⟨⟨_, _⟩, _, hin⟩ := bind_ok_inv hin
+        rw [← (Prod.mk.inj (ok_inj hin)).1]
+        exact TcpLayerTopTimersTickRto.or_cold_rx_deferred row.cold_mask
+    · rw [← (Prod.mk.inj (ok_inj hr1b)).1]
   split at h
   · obtain ⟨⟨s, b3⟩, hsb3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have hst : s = row.state ∧ b3 = (match row.state with | .SynReceived => true | _ => false) := by
@@ -1124,7 +1137,7 @@ private theorem retransmit_timeout_burst {B E : Type}
     have ht1_fields : t1.time_wait = self1.timers.time_wait ∧ t1.idle = self1.timers.idle ∧
         t1.ack = self1.timers.ack := by
       split at ht1 <;> (obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl⟩)
-    exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], hcm_def, by rw [hm_eq], by rw [hm_eq],
+    exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], hcm_def.trans hb1, by rw [hm_eq], by rw [hm_eq],
       by rw [ht1_fields.1, hm_eq], by rw [ht1_fields.2.1, hm_eq], by rw [ht1_fields.2.2, hm_eq],
       timerReached_sat_add_pos now i5 hi5_pos⟩)
 
