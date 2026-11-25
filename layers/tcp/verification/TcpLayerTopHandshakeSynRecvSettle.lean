@@ -313,9 +313,12 @@ theorem awaitsOverlap_rows (b1 b2 : conn.Bound) (p1 p2 : U16)
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨hp, ha⟩ := h
   refine ⟨(TcpLayerDispatch.u16_ofNat_inj p1 p2).mp hp, ?_⟩
-  cases b1 <;> cases b2 <;> simp_all [boundToAddr, bounds_overlap]
-  all_goals exact UScalar.eq_of_val_eq (by
-    have := congrArg BitVec.toNat ha
-    simpa [UScalar.val] using this)
+  cases b1 <;> cases b2 <;> simp only [boundToAddr, bounds_overlap, beq_iff_eq] at ha ⊢
+  all_goals first
+    | rfl
+    | (injection ha with hbv
+       rw [(UScalar.eq_equiv_bv_eq _ _).mpr hbv]
+       simp)
+    | (cases ha)
 
 end TcpLayerTopHandshakeSynRecvSettle
