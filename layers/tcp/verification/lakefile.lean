@@ -224,3 +224,6 @@ package layerTcp where
 
 -- Phase 4: HostReads step for the quiet entries of a timer tick (toHostLog tags; IncReopens kept).
 @[default_target] lean_lib TcpLayerTopTimersTickReadsEntries
+
+-- Phase 4: the host around a row tick (write-back, flags, the quiet arrival tick).
+@[default_target] lean_lib TcpLayerTopTimersTickHost
