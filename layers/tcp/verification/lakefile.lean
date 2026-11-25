@@ -358,6 +358,70 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- Phase 2 Data: closed-port arrival helpers (HostReads, Owed encoding/RstFormOk, HostQueueInv, find_for = none).
 @[default_target] lean_lib TcpLayerTopDataArriveClosedPort
+
+-- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
+@[default_target] lean_lib TcpLayerTopDataGeneralDefs
+
+-- Phase 2 Data: arrive_open_general_with branch spec (general path).
+@[default_target] lean_lib TcpLayerTopDataGeneralOpenBranch
+
+-- Phase 2 Data: ProcRowOk, the per-slot invariant clauses of a processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcRow
+
+-- Phase 2 Data: the receiver decision on an open row (openRx, rxVerd) against rfc/tcp.
+@[default_target] lean_lib TcpLayerTopDataGeneralRx
+
+-- Phase 2 Data: ActionOk / SyncedActionOk on an open synchronized row, by outcome.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxAction
+
+-- Phase 2 Data: the Rust arrival checks against the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxBridge
+
+-- Phase 2 Data: RecvOk of the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxRecv
+
+-- Phase 2 Data: the open-row classifier (outcomes of arrive_open_general_with with their decision).
+@[default_target] lean_lib TcpLayerTopDataGeneralClassify
+
+-- Phase 2 Data: classify_general_with, the outcome of an open-row arrive_open_general_with run.
+@[default_target] lean_lib TcpLayerTopDataGeneralClassifyRun
+
+-- Phase 2 Data: OpenEnv of an open row from RowsInv / RowMatchesInc and its log trace facts.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnv
+-- Phase 1 (Handshake) per-function *_spec lemmas and no-op steppers.
+@[default_target] lean_lib TcpLayerTopHandshakeSpecs
+
+-- Phase 1 (Handshake) datagram/segment/row *_spec lemmas and PathMtu/ProbeDue arrivals.
+@[default_target] lean_lib TcpLayerTopHandshakeRowSpecs
+
+-- Phase 1 (Handshake) connection-level *_spec lemmas and refusal CallObl helpers.
+@[default_target] lean_lib TcpLayerTopHandshakeConnSpecs
+
+-- Phase 1 (Handshake) host-call refusal CallObl, unmatched ICMP ArriveObl, and non-conn HostEv stepper.
+@[default_target] lean_lib TcpLayerTopHandshakeHostSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeConnOps
+@[default_target] lean_lib TcpLayerTopHandshakeArriveBase
+@[default_target] lean_lib TcpLayerTopHandshakeTrace
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeHostLog
+@[default_target] lean_lib TcpLayerTopHandshakeOnTime
+-- Wave 2 (syncing next): IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeOpen
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
+@[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
+lean_lib TcpLayerTopHandshakeIcmpSpecs
+lean_lib TcpLayerTopHandshakeArriveIcmp
+lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
+lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeTickTrace
+@[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
+@[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
 -- Phase 4: row planning totality, ACK non-emptiness, and Takes.pull facts.
 @[default_target] lean_lib TcpLayerTopTimersPlan
 
@@ -430,32 +494,14 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
 @[default_target] lean_lib TcpLayerTopTimersRtoRfc
 
--- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
-@[default_target] lean_lib TcpLayerTopDataGeneralDefs
+-- Phase 2 Data: burst facts of a .process arrival.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcEvs
 
--- Phase 2 Data: arrive_open_general_with branch spec (general path).
-@[default_target] lean_lib TcpLayerTopDataGeneralOpenBranch
+-- Phase 2 Data: the .process arrival step, host side.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcHost
 
--- Phase 2 Data: ProcRowOk, the per-slot invariant clauses of a processed row.
-@[default_target] lean_lib TcpLayerTopDataGeneralProcRow
+-- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
+@[default_target] lean_lib TcpLayerTopDataGeneralGo
 
--- Phase 2 Data: the receiver decision on an open row (openRx, rxVerd) against rfc/tcp.
-@[default_target] lean_lib TcpLayerTopDataGeneralRx
-
--- Phase 2 Data: ActionOk / SyncedActionOk on an open synchronized row, by outcome.
-@[default_target] lean_lib TcpLayerTopDataGeneralRxAction
-
--- Phase 2 Data: the Rust arrival checks against the open-row decision.
-@[default_target] lean_lib TcpLayerTopDataGeneralRxBridge
-
--- Phase 2 Data: RecvOk of the open-row decision.
-@[default_target] lean_lib TcpLayerTopDataGeneralRxRecv
-
--- Phase 2 Data: the open-row classifier (outcomes of arrive_open_general_with with their decision).
-@[default_target] lean_lib TcpLayerTopDataGeneralClassify
-
--- Phase 2 Data: classify_general_with, the outcome of an open-row arrive_open_general_with run.
-@[default_target] lean_lib TcpLayerTopDataGeneralClassifyRun
-
--- Phase 2 Data: OpenEnv of an open row from RowsInv / RowMatchesInc and its log trace facts.
-@[default_target] lean_lib TcpLayerTopDataGeneralEnv
+-- Phase 2 Data: the log-only clauses of a processed row (go_log).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoLog
