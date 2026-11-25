@@ -1133,6 +1133,10 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           rx_shift_eq := hrows.rx_shift_eq
+          retrans_limits_wf := hrows.retrans_limits_wf
+          syn_una_iss_sync := hrows.syn_una_iss_sync
+          ts_offset_sync := hrows.ts_offset_sync
+          receive_shift_sync := hrows.receive_shift_sync
           pre_sync_clean := hrows.pre_sync_clean
           send_max_le_buf := hrows.send_max_le_buf
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])

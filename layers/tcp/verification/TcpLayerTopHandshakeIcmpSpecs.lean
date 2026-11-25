@@ -646,7 +646,12 @@ theorem path_mtu_spec {B E : Type}
 theorem icmp_reading_spec (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) :
     ∃ said, icmp.reading msg v6 = ok said ∧
       (said ≠ .Quench → !( !v6 && msg.kind.val == 4 ) = true) ∧
-      (said = .Hard → v6 = false ∧ msg.kind.val = 3 ∧ (msg.code.val = 2 ∨ msg.code.val = 3)) := by
+      (said = .Hard →
+        (v6 = false ∧ msg.kind.val = 3 ∧ (msg.code.val = 2 ∨ msg.code.val = 3)) ∨
+        (v6 = true ∧ msg.kind.val = 1 ∧ (msg.code.val = 1 ∨ msg.code.val = 4))) ∧
+      (∀ mtu, said = .TooBig mtu →
+        (v6 = true ∧ msg.kind.val = 2) ∨
+        (v6 = false ∧ msg.kind.val = 3 ∧ msg.code.val = 4)) := by
   unfold icmp.reading
   cases v6 with
   | true =>
@@ -661,14 +666,24 @@ theorem icmp_reading_spec (msg : fictionet_interface_datagrams.IcmpMessage) (v6 
       obtain ⟨i5, hi5, -, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 r1) 16#i32 (UScalar.size .U32) (by decide) (by decide) rfl)
       obtain ⟨i9, hi9, -, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 r2) 8#i32 (UScalar.size .U32) (by decide) (by decide) rfl)
       simp only [hr0, hr1, hr2, hr3, hi2, hi5, hi9, lift, bind_ok]
-      exact ⟨_, rfl, fun _ => rfl, fun h => by cases h⟩
+      exact ⟨_, rfl, fun _ => rfl, fun h => by cases h, fun _ _ => Or.inl ⟨rfl, by simp [hk]⟩⟩
     · simp only [hk, ↓reduceIte]
-      exact ⟨.Soft, rfl, fun _ => rfl, fun h => by cases h⟩
+      by_cases hk1 : msg.kind = 1#u8
+      · simp only [hk1, ↓reduceIte]
+        by_cases hc14 : (msg.code = 1#u8) || (msg.code = 4#u8)
+        · simp only [hc14, ↓reduceIte]
+          refine ⟨.Hard, rfl, fun _ => rfl, fun _ => Or.inr ⟨rfl, by simp [hk1], ?_⟩, fun _ h => by cases h⟩
+          simp only [Bool.or_eq_true, decide_eq_true_eq] at hc14
+          rcases hc14 with h | h <;> simp [h]
+        · simp only [hc14, ↓reduceIte]
+          exact ⟨.Soft, rfl, fun _ => rfl, fun h => by cases h, fun _ h => by cases h⟩
+      · simp only [hk1, ↓reduceIte]
+        exact ⟨.Soft, rfl, fun _ => rfl, fun h => by cases h, fun _ h => by cases h⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     by_cases hk4 : msg.kind = 4#u8
     · simp only [hk4, ↓reduceIte]
-      exact ⟨.Quench, rfl, fun h => absurd rfl h, fun h => by cases h⟩
+      exact ⟨.Quench, rfl, fun h => absurd rfl h, fun h => by cases h, fun _ h => by cases h⟩
     · have hk4v : msg.kind.val ≠ 4 := fun hv => hk4 (UScalar.eq_of_val_eq hv)
       simp only [hk4, ↓reduceIte]
       by_cases hk3 : msg.kind = 3#u8
@@ -679,17 +694,18 @@ theorem icmp_reading_spec (msg : fictionet_interface_datagrams.IcmpMessage) (v6 
           obtain ⟨r3, hr3, -⟩ := ok_of_spec (Array.index_usize_spec msg.rest 3#usize (by simp))
           obtain ⟨i2, hi2, -, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 r2) 8#i32 (UScalar.size .U32) (by decide) (by decide) rfl)
           simp only [hr2, hr3, hi2, lift, bind_ok]
-          exact ⟨_, rfl, fun _ => by simp [hk4v], fun h => by cases h⟩
+          exact ⟨_, rfl, fun _ => by simp [hk4v], fun h => by cases h,
+            fun _ _ => Or.inr ⟨rfl, by simp [hk3], by simp [hc4]⟩⟩
         · simp only [hc4, ↓reduceIte]
           by_cases hc23 : (msg.code = 2#u8) || (msg.code = 3#u8)
           · simp only [hc23, ↓reduceIte]
-            refine ⟨.Hard, rfl, fun _ => by simp [hk4v], fun _ => ⟨trivial, by simp [hk3], ?_⟩⟩
+            refine ⟨.Hard, rfl, fun _ => by simp [hk4v], fun _ => Or.inl ⟨rfl, by simp [hk3], ?_⟩, fun _ h => by cases h⟩
             simp only [Bool.or_eq_true, decide_eq_true_eq] at hc23
             rcases hc23 with h | h <;> simp [h]
           · simp only [hc23, ↓reduceIte]
-            exact ⟨.Soft, rfl, fun _ => by simp [hk4v], fun h => by cases h⟩
+            exact ⟨.Soft, rfl, fun _ => by simp [hk4v], fun h => by cases h, fun _ h => by cases h⟩
       · simp only [hk3, ↓reduceIte]
-        exact ⟨.Soft, rfl, fun _ => by simp [hk4v], fun h => by cases h⟩
+        exact ⟨.Soft, rfl, fun _ => by simp [hk4v], fun h => by cases h, fun _ h => by cases h⟩
 
 theorem icmp_error_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -910,16 +926,24 @@ theorem abort_syn_sent_spec {B E : Type}
   have hrow_id : ({ row with state := .SynSent } : conn.Conn B E) = row := by
     rw [← hst]
   rw [hrow_id]
-  have hcr : arrive.Conn.close_row bR bM eR eM row =
-      ok { row with
-        state := .Closed, owes := false, ack_owed := false, changed := true,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
-        timers := conn.Timers.NONE,
-        send := { row.send with fin := .None },
-        keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-        reopen := { row.reopen with tw_at_far := false } } := by
-    unfold arrive.Conn.close_row; simp [hrst, lift, bind_ok]
+  have hcr : ∃ rs : conn.ReopenState, conn.ReopenState.NONE = ok rs ∧
+      rs.tw_at_far = false ∧
+      arrive.Conn.close_row bR bM eR eM row =
+        ok { row with
+          state := .Closed, owes := false, ack_owed := false, changed := true,
+          keep_alive_owed := conn.KeepAlive.No,
+          cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+          timers := conn.Timers.NONE,
+          send := { row.send with fin := .None },
+          keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
+          reopen := rs } := by
+    obtain ⟨rs, hrs, htwf⟩ : ∃ rs : conn.ReopenState, conn.ReopenState.NONE = ok rs ∧ rs.tw_at_far = false := by
+      unfold conn.ReopenState.NONE conn.TimeWaitSaved.NONE
+      simp only [bind_ok]
+      exact ⟨_, rfl, rfl⟩
+    refine ⟨rs, hrs, htwf, ?_⟩
+    unfold arrive.Conn.close_row; simp [hrs, hrst, lift, bind_ok]
+  obtain ⟨rs, _, htwf, hcr⟩ := hcr
   have hcm0_def : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
     have h1 : (row.cold_mask &&& ~~~conn.COLD_DEFERRED).val =
         (row.cold_mask.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
@@ -931,7 +955,7 @@ theorem abort_syn_sent_spec {B E : Type}
   unfold ring.Ring.clear assemble.Runs.clear
   simp only [bind_ok]
   exact ⟨_, rfl, rfl, rfl, rfl, hrst, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, htwf, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     hcm0_def, rfl⟩
 
 /-! ## `upsertReport` coalescing spec for `.icmp` -/
@@ -1112,12 +1136,13 @@ private theorem evOk_congr2 {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : L
         · simp at hh
         · split at hh <;> simp at hh
           split at hh <;> simp at hh
+          split at hh <;> simp at hh
     rwa [← hrec nm hmem]
   | ignored t a =>
     unfold EvOk at hev ⊢
     rcases hev with ⟨h1, h2, h3⟩
     exact ⟨h1, h2, by rwa [← hheld]⟩
-  | discarded _ _ _ => exact hev
+  | discarded _ _ _ _ _ => exact hev
   | refused _ _ _ _ => exact hev
 
 theorem hostReads_append2_existing_conn {Secret M : Type}
