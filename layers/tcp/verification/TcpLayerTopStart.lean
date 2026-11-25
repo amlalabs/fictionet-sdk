@@ -637,6 +637,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                fun _ _ _ _ hi => by simp [toHostLog] at hi⟩,
               fun _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
               fun _ _ _ _ _ _ _ _ hi => by simp [toHostLog] at hi,
+              fun _ _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
+              fun _ hm => by simp [toHostLog, names] at hm,
               .nil⟩
           · -- RowsInv
             refine
@@ -671,6 +673,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
                   rw [hst] at hft; exact False.elim hft
                 reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
+                listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm
                 all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
                   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle, _, _, _⟩ :=
@@ -698,6 +701,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               { rto_floor := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 persist_floor := fun i row _ hact =>
+                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                persist_at_una := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 time_wait_exact := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
@@ -738,6 +743,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 zwp_armed := fun i row _ _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 fin_queued_progress := fun i row _ hact =>
+                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                fin_queued_ready := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 unsent_progress := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1

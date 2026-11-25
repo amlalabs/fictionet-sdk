@@ -1041,8 +1041,9 @@ impl<M: Memory> Tcp<M> {
         if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
             return Arrived::Untaken;
         }
-        let (reply, reported, rst_tos, rst_hop) = match self.rows.row_mut(at) {
+        let (reply, reported, rst_tos, rst_hop, relisten) = match self.rows.row_mut(at) {
             Some(row) => {
+                let was_syn_recv = matches!(row.state, State::SynReceived);
                 let r = arrive_row_with(
                     row,
                     &self.key,
@@ -1061,10 +1062,19 @@ impl<M: Memory> Tcp<M> {
                 } else {
                     (row.tx_tos(0, 0, RST), row.hop_limit)
                 };
-                (r, row.reports.pending, tos, hop)
+                (
+                    r,
+                    row.reports.pending,
+                    tos,
+                    hop,
+                    was_syn_recv & matches!(st, State::Listen),
+                )
             }
-            None => (Reply::None, false, 0, None),
+            None => (Reply::None, false, 0, None, false),
         };
+        if relisten {
+            let _ = self.settle_listen(at);
+        }
         if reported {
             self.reports_owed = true;
         }
@@ -1081,21 +1091,29 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn tick_row_for_take(&mut self, at: usize, now: u64) -> bool {
-        let (expired_closed, expired_reported, expired_advised) = match self.rows.row_mut(at) {
-            Some(row) => {
-                if now > row.now {
-                    row.now = now;
+        let (expired_closed, expired_listen, expired_reported, expired_advised) =
+            match self.rows.row_mut(at) {
+                Some(row) => {
+                    let was_syn_recv = matches!(row.state, State::SynReceived);
+                    if now > row.now {
+                        row.now = now;
+                    }
+                    if reached(row.timers.wake, now) || ((now == FAR) & row.reopen.tw_at_far) {
+                        row.tick(now);
+                    }
+                    (
+                        matches!(row.state, State::Closed),
+                        was_syn_recv & matches!(row.state, State::Listen),
+                        row.reports.pending,
+                        row.retrans.negative_advice_owed,
+                    )
                 }
-                if reached(row.timers.wake, now) || ((now == FAR) & row.reopen.tw_at_far) {
-                    row.tick(now);
-                }
-                (
-                    matches!(row.state, State::Closed),
-                    row.reports.pending,
-                    row.retrans.negative_advice_owed,
-                )
-            }
-            None => (false, false, false),
+                None => (false, false, false, false),
+            };
+        let closed = if expired_listen {
+            self.settle_listen(at)
+        } else {
+            expired_closed
         };
         if expired_reported {
             self.reports_owed = true;
@@ -1103,7 +1121,7 @@ impl<M: Memory> Tcp<M> {
         if expired_advised {
             self.advice_owed = true;
         }
-        expired_closed
+        closed
     }
 
     /// Whether processing `seg` on row `at` at `now` could push a reset onto
@@ -1263,14 +1281,7 @@ impl<M: Memory> Tcp<M> {
         if row.timers.wake < FAR {
             let eff = if now < self.clock { self.clock } else { now };
             if row.timers.wake <= eff {
-                let (reported, advised) = tick_if_not_deferred(row, eff);
-                self.clock = eff;
-                if reported {
-                    self.reports_owed = true;
-                }
-                if advised {
-                    self.advice_owed = true;
-                }
+                return self.offer_after_tick(at, now, eff);
             }
         }
         if !row.owes {
@@ -1299,6 +1310,101 @@ impl<M: Memory> Tcp<M> {
         }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
+    }
+
+    /// Cold path of [`offer`](Self::offer) when `row.timers.wake <= eff`: ticks
+    /// the row, updates host flags, settles any `SynReceived -> Listen`
+    /// collision ([`settle_listen`](Self::settle_listen)), then plans output.
+    #[cold]
+    #[inline(never)]
+    fn offer_after_tick(&mut self, at: usize, now: u64, eff: u64) -> Option<usize> {
+        let (reported, advised, relisten) = match self.rows.row_mut(at) {
+            Some(row) => tick_if_not_deferred(row, eff),
+            None => return None,
+        };
+        self.clock = eff;
+        if reported {
+            self.reports_owed = true;
+        }
+        if advised {
+            self.advice_owed = true;
+        }
+        if relisten {
+            let _ = self.settle_listen(at);
+        }
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
+        if !row.owes {
+            return None;
+        }
+        if !matches!(row.reset, Reset::None) {
+            return self.offer_reset(at, now);
+        }
+        let clock = self.clock;
+        let eff = if now > clock {
+            self.clock = now;
+            now
+        } else {
+            clock
+        };
+        let res = plan_row(row, &self.key, &mut self.built, eff);
+        if res == 0 {
+            return None;
+        }
+        if res > 1 {
+            self.reports_owed |= (res & 2) != 0;
+            self.advice_owed |= (res & 4) != 0;
+            if (res & 1) == 0 {
+                return None;
+            }
+        }
+        self.prepared = Prepared::Row(at);
+        Some(self.built.length())
+    }
+
+    /// Whether any row other than `at` is currently in `State::Listen` on an
+    /// overlapping bound of `port`.
+    #[cold]
+    #[inline(never)]
+    fn has_listen_conflict(&self, at: usize, port: u16, bound: Bound) -> bool {
+        let count = self.rows.count();
+        let mut j = 0;
+        while j < count {
+            if j != at
+                && let Some(other) = self.rows.row(j)
+                && row_listen_conflicts(other, port, bound)
+            {
+                return true;
+            }
+            j += 1;
+        }
+        false
+    }
+
+    /// A row a passive SYN-RECEIVED just returned to LISTEN (RFC 9293
+    /// section 3.10.7.4) closes instead when another row listens on an
+    /// overlapping bound of its port: MUST-42 let the user open that
+    /// listener while this row was in SYN-RECEIVED, and at most one row
+    /// listens on a port and address. CLOSED with no report: the
+    /// connection was never established and no user call is owed. Called
+    /// only for a row in LISTEN; a row that was in LISTEN before the step
+    /// has no such neighbour.
+    /// Returns `true` if the row was closed due to a conflicting listener.
+    #[cold]
+    #[inline(never)]
+    fn settle_listen(&mut self, at: usize) -> bool {
+        let (port, bound) = match self.rows.row(at) {
+            Some(row) => (row.ends.local_port, row.bound),
+            None => return false,
+        };
+        if self.has_listen_conflict(at, port, bound)
+            && let Some(row) = self.rows.row_mut(at)
+        {
+            row.close_row();
+            return true;
+        }
+        false
     }
 
     /// The reset an ABORT left owed on the row at `at`, moved to the host's
@@ -2165,14 +2271,22 @@ impl<M: Memory> Tcp<M> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            let (reported, advised) = if let Some(row) = self.rows.row_mut(at)
+            let (reported, advised, relisten) = if let Some(row) = self.rows.row_mut(at)
                 && (reached(row.timers.wake, now) || row.time_wait_due(now))
             {
+                let was_syn_recv = matches!(row.state, State::SynReceived);
                 row.tick(now);
-                (row.reports.pending, row.retrans.negative_advice_owed)
+                (
+                    row.reports.pending,
+                    row.retrans.negative_advice_owed,
+                    was_syn_recv & matches!(row.state, State::Listen),
+                )
             } else {
-                (false, false)
+                (false, false, false)
             };
+            if relisten {
+                let _ = self.settle_listen(at);
+            }
             if reported {
                 self.reports_owed = true;
             }
@@ -2426,19 +2540,26 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
 }
 
 /// Ticks `row` at `now` unless it is marked [`COLD_DEFERRED`], returning
-/// `(reports_pending, negative_advice_owed)`. Out of line so steady-state
-/// `offer` stays compact.
+/// `(reports_pending, negative_advice_owed, in_listen)`: `in_listen` when
+/// the tick returned the row to LISTEN, for
+/// [`Tcp::settle_listen`]. Out of line so steady-state `offer` stays
+/// compact.
 #[cold]
 #[inline(never)]
 fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     now: u64,
-) -> (bool, bool) {
+) -> (bool, bool, bool) {
     if (row.cold_mask & COLD_DEFERRED) != 0 {
-        return (false, false);
+        return (false, false, false);
     }
+    let was_syn_recv = matches!(row.state, State::SynReceived);
     row.tick(now);
-    (row.reports.pending, row.retrans.negative_advice_owed)
+    (
+        row.reports.pending,
+        row.retrans.negative_advice_owed,
+        was_syn_recv & matches!(row.state, State::Listen),
+    )
 }
 
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and

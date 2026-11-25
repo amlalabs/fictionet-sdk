@@ -749,7 +749,7 @@ theorem noIss_send {p : List Event} {x : Tx} (hn : NoIss a p) (hev : EventOk net
         · cases q with
           | ack rc =>
             have hiss0 : (sndState a p).iss = none := iss_none_of_ourSyns_nil p hn.syns
-            have ⟨hfin, hdata⟩ := hq.2.2.2.2.2.2 hiss0
+            have ⟨hfin, hdata⟩ := hq.2.2.2.2.2 hiss0
             exact ⟨hfin, hdata, rc, rest, rfl⟩
           | ackData => exact absurd (by rw [ho]; simp) hn.noAckData
           | synAck => rw [hq.1] at hsyn; cases hsyn

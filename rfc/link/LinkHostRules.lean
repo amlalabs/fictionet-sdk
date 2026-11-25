@@ -16,7 +16,7 @@ a disabled interface does. Names are relative to `Link`.
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
 | RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.IsRequest`, `Arp.Resolves`, `Arp.EthRequestEncodes` |
-| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
+| RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender (an add the receiver may decline); swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
 | RFC 4861 4.6.2, 6.3.4 | L clear conveys no off-link conclusion and preserves prior on-link status; L set installs, refreshes or removes | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 9 | Absent options cause no update; options are processed independently, in any order | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 8.2 | Routers preserve routing tables on Redirect receipt | `Nd.ReceivesWithRoutes` |
@@ -143,12 +143,36 @@ deriving DecidableEq, Repr
 
 abbrev Table := List Entry
 
-/-- The checks RFC 826 leaves optional: "[optionally check the hardware
-length ar$hln]" and "[optionally check the protocol length ar$pln]". A
-receiver chooses each. -/
+/-- The steps RFC 826 leaves to the receiver: the checks "[optionally check
+the hardware length ar$hln]" and "[optionally check the protocol length
+ar$pln]", and whether to add the triplet of a sender not yet in the table
+when the station is the target (`adds`). A receiver chooses each.
+
+The add is the RFC's optimization, not its requirement: the algorithm is
+one "similar to the following" (RFC 826, Packet Reception), and the add
+rests on an assumption the RFC names. A station that declines it asks for
+the sender when it has reason to talk to it; one that asked must add the
+answer, or resolution never completes (`Station` in the link's reading
+lets a station decline only for a sender it never asked for). The merge
+stays: an entry already in the table takes the new hardware address, since
+the RFC has the new address supersede the old one, so a station that keeps
+an old address against a newer one (Linux's `locktime`) is outside the
+algorithm.
+
+RFC 826, Packet Reception, verbatim:
+
+    Notice that the <protocol type, sender protocol address, sender
+    hardware address> triplet is merged into the table before the
+    opcode is looked at.  This is on the assumption that communcation
+    is bidirectional; if A has some reason to talk to B, then B will
+    probably have some reason to talk to A.  Notice also that if an
+    entry already exists for the <protocol type, sender protocol
+    address> pair, then the new hardware address supersedes the old
+    one. -/
 structure OptionalChecks where
   hln : Bool
   pln : Bool
+  adds : Bool
 
 /-- A reply the station sends, with the hardware address it goes to. -/
 structure Reply where
@@ -183,8 +207,9 @@ def receive (st : Station) (chk : OptionalChecks) (tbl : Table) (p : Packet) :
       if e.pro == p.pro && e.spa == p.spa then { e with sha := p.sha } else e
     -- ?Am I the target protocol address?
     if ¬ st.addrs.contains (p.pro, p.tpa) then (tbl1, none) else
-    -- If Merge_flag is false, add the triplet.
-    let tbl2 := if merge then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
+    -- If Merge_flag is false, add the triplet (unless the receiver declines
+    -- the add, `OptionalChecks.adds`).
+    let tbl2 := if merge || !chk.adds then tbl1 else tbl1 ++ [⟨p.pro, p.spa, p.sha⟩]
     -- ?Is the opcode ares_op$REQUEST? (NOW look at the opcode!!)
     if p.op ≠ opRequest then (tbl2, none) else
     -- Swap hardware and protocol fields, putting the local hardware and
@@ -503,9 +528,14 @@ instance (r : Recognition) (f : Frame) : Decidable (OwnMulticast r f) := by
 frame `r` recognizes is the station's (IEEE 802.3 clauses 4.2.4.1.1 and
 4.2.9, at `Recognition`), and it goes to IP as `HandsUpClient` says, unless
 it is a multicast IPv4 packet the station sent (`OwnMulticast`, RFC 1112
-section 7.3); any other goes nowhere. -/
+section 7.3); any other goes nowhere. The station is one untagged
+interface: an IPv4 frame's type field is 0800 (RFC 894, "The type field of
+the Ethernet frame must contain the value hexadecimal 0800") and an IPv6
+frame's 86DD (RFC 2464 section 3), and a tagged frame's type field is the
+C-tag's 8100, so a tagged frame, on any VLAN, goes nowhere. Witnesses
+`tagged_not_up` and `untagged_up`. -/
 def HandsUp (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
-  if r.Recognizes f.dst ∧ ¬ OwnMulticast r f then HandsUpClient f out else out = none
+  if r.Recognizes f.dst ∧ f.tag = none ∧ ¬ OwnMulticast r f then HandsUpClient f out else out = none
 
 /-- A frame the station does not recognize goes nowhere. -/
 theorem HandsUp.unrecognized {r : Recognition} {f : Frame}
@@ -513,6 +543,32 @@ theorem HandsUp.unrecognized {r : Recognition} {f : Frame}
     out = none := by
   unfold HandsUp at h
   simpa only [hn, false_and, ↓reduceIte] using h
+
+/-- A tagged frame goes nowhere. -/
+theorem HandsUp.tagged {r : Recognition} {f : Frame}
+    {out : Option (StackBoundary.IpInput Bytes)} (h : HandsUp r f out) (ht : f.tag ≠ none) :
+    out = none := by
+  unfold HandsUp at h
+  simpa only [ht, false_and, and_false, ↓reduceIte] using h
+
+/-- Negative: an IPv4 frame to the station's own address on VLAN 42 does not
+go to IP. -/
+theorem tagged_not_up (r : Recognition) (src : Mac) (d : Bytes) (x : StackBoundary.IpInput Bytes) :
+    ¬ HandsUp r ⟨r.station, src, some (tciOf 0 42), .typed etherTypeIPv4 d⟩ (some x) := by
+  intro h
+  exact absurd (h.tagged (by simp)) (by simp)
+
+/-- Positive: the same frame untagged goes to IP whole, as unicast. -/
+theorem untagged_up (r : Recognition) (src : Mac) (d : Bytes) :
+    HandsUp r ⟨r.station, src, none, .typed etherTypeIPv4 d⟩ (some (.ipv4 d .unicast)) := by
+  have hb : r.station ≠ broadcast := fun h => by
+    have hi := r.station_individual
+    rw [h] at hi
+    exact absurd hi (by decide)
+  have hc : cast r.station = .unicast := by simp [cast, hb, r.station_individual]
+  unfold HandsUp
+  rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨r.recognizes_station, rfl, fun ⟨_, h, _⟩ => by rw [hc] at h; cases h⟩)]
+  simp [HandsUpClient, hc]
 
 /-- A multicast IPv4 packet the station sent goes nowhere. -/
 theorem HandsUp.own {r : Recognition} {f : Frame}
@@ -527,7 +583,7 @@ recognizes, goes to IP. -/
 def HandsUpRecommended (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) :
     Prop :=
   HandsUp r f out ∧
-  ∀ llc data, r.Recognizes f.dst → ¬ OwnMulticast r f → f.payload = .llc llc →
+  ∀ llc data, r.Recognizes f.dst → f.tag = none → ¬ OwnMulticast r f → f.payload = .llc llc →
     snapClient llc = some (etherTypeIPv4, data) → out = some (.ipv4 data (cast f.dst))
 
 /-- Every frame has exactly one recommended hand-up. -/
@@ -537,11 +593,11 @@ theorem handsUpRecommended_unique {r : Recognition} {f : Frame}
   obtain ⟨ha, ra⟩ := ha
   obtain ⟨hb, rb⟩ := hb
   unfold HandsUp at ha hb
-  by_cases hr : r.Recognizes f.dst ∧ ¬ OwnMulticast r f
+  by_cases hr : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ OwnMulticast r f
   swap
   · simp only [hr, ↓reduceIte] at ha hb; rw [ha, hb]
   simp only [hr] at ha hb
-  obtain ⟨hr, hno⟩ := hr
+  obtain ⟨hr, htag, hno⟩ := hr
   unfold HandsUpClient at ha hb
   cases hp : f.payload with
   | typed etherType data =>
@@ -564,7 +620,7 @@ theorem handsUpRecommended_unique {r : Recognition} {f : Frame}
       dsimp only at ha hb
       by_cases h4 : etherType = etherTypeIPv4
       · subst h4
-        rw [ra llc data hr hno hp hs, rb llc data hr hno hp hs]
+        rw [ra llc data hr htag hno hp hs, rb llc data hr htag hno hp hs]
       · simp only [h4, ↓reduceIte] at ha hb; rw [ha, hb]
 
 /-! ## What the link does with what IP sends (RFC 826, RFC 894; RFC 1122 2.3.2, 2.4)
@@ -1142,10 +1198,10 @@ inductive Opened {layer : Ipv6Layer} {packet icmp : Bytes} {sending : Bool} :
     Link.Nd.ExtensionChain layer packet icmp sending first next wire headers extra route → Prop where
   | security (chain : Link.Nd.ExtensionChain layer packet icmp sending
       first next wire headers extra route) (securityHeader : next = 50 ∨ next = 51) : Opened chain
-  | options (first kind h rest headers extra route kindOk hopFirst size)
+  | options (first kind h rest headers extra route kindOk hopFirst size rcvSkip)
       (tail : Link.Nd.ExtensionChain layer packet icmp sending false
         (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
-      Opened (.options first kind h rest headers extra route kindOk hopFirst size tail)
+      Opened (.options first kind h rest headers extra route kindOk hopFirst size rcvSkip tail)
   | routing (first h rest headers extra route here size rcvZero destination)
       (tail : Link.Nd.ExtensionChain layer packet icmp sending false
         (Link.byteAt h 0) rest headers extra route) (opened : Opened tail) :
@@ -1234,12 +1290,12 @@ def optionsHeader : Bytes := [51, 0, 0, 0, 0, 0, 0, 0]
 theorem optionsChain : Link.Nd.ExtensionChain ahProvider (optionsHeader ++ ahHeader) []
     false true 60 (optionsHeader ++ ahHeader) (optionsHeader ++ ahHeader) 0 none :=
   .options true 60 optionsHeader ahHeader ahHeader 0 none (Or.inr rfl)
-    (by decide) (by decide)
+    (by decide) (by decide) (fun _ => Link.Nd.optionsSkip_replicate_zero 6)
     (ahTail (optionsHeader ++ ahHeader) false)
 
 example : Opened optionsChain :=
   .options true 60 optionsHeader ahHeader ahHeader 0 none (Or.inr rfl)
-    (by decide) (by decide) (ahTail (optionsHeader ++ ahHeader) false)
+    (by decide) (by decide) (fun _ => Link.Nd.optionsSkip_replicate_zero 6) (ahTail (optionsHeader ++ ahHeader) false)
     (.security _ (Or.inr rfl))
 
 /-- Routing headers are traversed as well (RFC 8200 section 4.4). -/
@@ -1288,3 +1344,6 @@ structure IpDisabled (sends : Bytes → Prop) (delivers : StackBoundary.IpInput 
 end Nd
 
 end Link
+
+#print axioms Link.Eth.tagged_not_up
+#print axioms Link.Eth.untagged_up
