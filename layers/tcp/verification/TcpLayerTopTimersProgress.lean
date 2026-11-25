@@ -398,6 +398,57 @@ theorem offer_tail_planned_nothing_spec
 #print axioms plan_row_nothing_spec
 #print axioms offer_tail_planned_nothing_spec
 
+/-- The planner and the last incarnation agree that a non-SYN-SENT row
+whose plan is Nothing has no reply left to send. -/
+theorem plan_nothing_no_reply
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : SlotInv laws config key cs l clk ro ao i row)
+    (active : ActiveAt laws cs l i row inc)
+    (notSynSent : row.state ≠ .SynSent)
+    (nothing : planOf mem row = ok .Nothing) :
+    owedReplies inc.agreed inc.proto = [] := by
+  obtain ⟨notClosed, _, matchInc⟩ := active
+  rcases Classical.em (row.state = .Listen) with listen | notListen
+  · rw [(matchInc.listen_sync listen).2.2.1]
+    rfl
+  have four : HasFourTuple row.state := by
+    cases state : row.state <;>
+      first | exact False.elim (notClosed state) | exact False.elim (notListen state) | trivial
+  have noAck := plan_nothing_no_ack mem row nothing notClosed notListen notSynSent
+  have sentSyn : row.send.next ≠ row.send.iss := by
+    intro initial
+    by_cases tw : row.state = .TimeWait
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+      obtain ⟨_, issUna, unaNext, _⟩ := bounds four
+      rw [initial] at unaNext
+      have unaIss : row.send.una = row.send.iss :=
+        UScalar.eq_of_val_eq (Nat.le_antisymm unaNext issUna)
+      rcases (h.syn_una_iss_sync four).2 unaIss with state | state | state <;> rw [tw] at state <;> cases state
+    · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+      cases state : row.state
+      all_goals
+        first
+        | exact notClosed state
+        | exact notListen state
+        | exact notSynSent state
+        | exact tw state
+        | simp [output.Conn.plan, state, output.Conn.plan_syn_received, output.Conn.plan_open,
+            output.Conn.plan_syn, output.segment_or_nothing, initial, lift, bind_ok] at nothing
+  cases replies : owedReplies inc.agreed inc.proto with
+  | nil => rfl
+  | cons reply rest =>
+    have member : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
+    rcases matchInc.owed_sync four reply member with ⟨_, _, ack, _⟩ | ⟨_, ack⟩ | ⟨_, initial⟩
+    · rw [noAck] at ack
+      cases ack
+    · rw [noAck] at ack
+      cases ack
+    · exact (sentSyn initial).elim
+
+#print axioms plan_nothing_no_reply
+
 /-- An ECN hold still plans a queued FIN when no unsent text remains. -/
 private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
     (queued : row.send.fin = conn.Fin.Queued)
@@ -642,7 +693,8 @@ theorem slotInv_planned_nothing
     (h : SlotInv laws config key cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
-    (replies : ∀ inc, ActiveAt laws cs l i row inc → owedReplies inc.agreed inc.proto ≠ [] →
+    (replies : ∀ inc, ActiveAt laws cs l i row inc → row.state = .SynSent →
+      owedReplies inc.agreed inc.proto ≠ [] →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (rto : (row.send.una.val < row.send.max.val ∨ row.send.una.val < row.send.next.val) →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
@@ -697,7 +749,10 @@ theorem slotInv_planned_nothing
       idle_deadlines_exact := h.idle_deadlines_exact
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
-      owed_conn_replies := fun inc ha owed => deferredReady (replies inc (hback inc ha) owed)
+      owed_conn_replies := fun inc ha owed => by
+        by_cases syn : row.state = .SynSent
+        · exact deferredReady (replies inc (hback inc ha) syn owed)
+        · exact (owed (plan_nothing_no_reply mem h (hback inc ha) syn nothing)).elim
       active_open_syn_due := fun _ _ hs hn => (synQuiet hs hn).elim
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨closed, listen, syn, armed⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
@@ -772,7 +827,8 @@ theorem offer_tail_planned_nothing_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (nothing : planOf mem row = ok .Nothing)
-    (replies : ∀ inc, ActiveAt laws cs l i row inc → owedReplies inc.agreed inc.proto ≠ [] →
+    (replies : ∀ inc, ActiveAt laws cs l i row inc → row.state = .SynSent →
+      owedReplies inc.agreed inc.proto ≠ [] →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (rto : (row.send.una.val < row.send.max.val ∨ row.send.una.val < row.send.next.val) →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
