@@ -349,8 +349,45 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0 (by rw [← hcarried']; exact hcar)
     · rw [hcs'_other nm0 heq] at hinc0
       exact hRows.reopen_no_syn_data _ hnm_l inc0 hinc0 y m0 hcar
+  have currentNoListen : nextStart inc'.toConn ≠ .listen := by
+    intro next
+    cases last : inc'.proto.getLast? with
+    | none => simp [nextStart, last] at next
+    | some event =>
+      cases event with
+      | received received =>
+        have action : received.d.action = .toListen := by
+          by_contra other
+          by_cases reopen : received.d.action = .reopen <;>
+            simp [nextStart, last, other, reopen] at next
+        obtain ⟨pre, shape⟩ := List.getLast?_eq_some_iff.mp last
+        have live := hmatch'.not_ended
+        rw [shape] at live
+        unfold ended at live
+        rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.any_append] at live
+        simp [action] at live
+      | closed time cause =>
+        obtain ⟨pre, shape⟩ := List.getLast?_eq_some_iff.mp last
+        have live := hmatch'.not_ended
+        rw [shape, TcpLayerTopHandshakeReclaim.ended_snoc_closed] at live
+        cases live
+      | _ => simp [nextStart, last] at next
+  have listenClean : ∀ nm0 ∈ names (toHostLog (l ++ es)), ∀ inc0 ∈ cs' nm0,
+      nextStart inc0.toConn = .listen → proj (entries (startPrefix inc0.agreed inc0.log)) = [] := by
+    intro nm0 named inc0 member next
+    have oldNamed := (hnames_eq nm0).mp named
+    by_cases same : nm0 = nm
+    · subst nm0
+      rw [hcs'_nm, List.mem_append, List.mem_singleton] at member
+      rcases member with previous | rfl
+      · exact hRows.listen_start_clean nm oldNamed inc0
+          (by rw [hcs_nm]; exact List.mem_append_left _ previous) next
+      · exact False.elim (currentNoListen next)
+    · rw [hcs'_other nm0 same] at member
+      exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+      ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs0 hnm
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
@@ -458,7 +495,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
         · exact hno ⟨i, r0, ((hslot_fwd i r0 hs).resolve_left (fun h0 => hi h0.1)).2,
             hne0, hnm_i, by rw [← hnm_i]; exact hmatch_other i r0 inc0 hi (hnm_i ▸ hm0)⟩
       obtain ⟨hend, hunt, _⟩ := hRows.closed_inc_ended nm0 hnm_l inc0 hinc_l hno_l
-      exact ⟨hend, hunt, closed_inc_ended_timed_of_rowsInv hclk' hR' hreop_clean' hnm0 hinc0 hend⟩
+      exact ⟨hend, hunt, closed_inc_ended_timed_of_rowsInv hclk' hR' hreop_clean' listenClean hnm0 hinc0 hend⟩
     · intro i j r1 r2 hne_ij hs1 hs2 hf1 hf2
       rcases hslot_rel i r1 hs1 with ⟨hi_eq, hr1_eq⟩ | ⟨_, h1⟩
       · subst i; subst r1
