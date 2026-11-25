@@ -19,7 +19,6 @@ use crate::stack::{Answer, HostConfig, Stack};
 use crate::suite::{Cell, Options, Pairing};
 use crate::vm::{Vm, VmConfig};
 use crate::wire::{self, Packet, Transport};
-use crate::{ours, smol};
 
 /// The stack under test joined to the guest (or to the user-mode network).
 struct Pump<'a> {
@@ -303,11 +302,7 @@ const LINUX_CASES: &[(&str, Case)] = &[
 ];
 
 fn make(pairing: Pairing, config: &HostConfig) -> Box<dyn Stack> {
-    if pairing.subject_is_ours() {
-        Box::new(ours::Host::new(config, 0))
-    } else {
-        Box::new(smol::Host::new(config, 0))
-    }
+    pairing.subject().make(config)
 }
 
 fn finish(
@@ -595,12 +590,13 @@ fn resolution_rate(pairing: Pairing, options: &Options) -> Vec<Cell> {
 pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     let mut cells = Vec::new();
     if options.sim {
-        cells.extend(resolution_rate(Pairing::OursSmol, options));
-        cells.extend(resolution_rate(Pairing::SmolOurs, options));
+        for pairing in Pairing::each_subject() {
+            cells.extend(resolution_rate(pairing, options));
+        }
     }
     if let Some(config) = vm {
         std::thread::scope(|scope| {
-            let handles: Vec<_> = [Pairing::OursLinux, Pairing::SmolLinux]
+            let handles: Vec<_> = Pairing::against_linux()
                 .into_iter()
                 .map(|pairing| scope.spawn(move || run_linux_cases(pairing, options, config)))
                 .collect();

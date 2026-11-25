@@ -27,6 +27,8 @@ pub mod app;
 pub mod configs;
 pub mod dnswire;
 pub mod link;
+#[cfg(feature = "lwip")]
+pub mod lwip;
 pub mod monitor;
 pub mod netcases;
 pub mod probe;

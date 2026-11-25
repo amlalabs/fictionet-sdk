@@ -245,8 +245,9 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
             let handles: Vec<_> = list
                 .chunks(chunk.max(1))
                 .flat_map(|part| {
-                    [Pairing::OursSmol, Pairing::SmolOurs]
-                        .map(|pairing| scope.spawn(move || suite::run_sim(pairing, options, part)))
+                    Pairing::config_sim().into_iter().map(move |pairing| {
+                        scope.spawn(move || suite::run_sim(pairing, options, part))
+                    })
                 })
                 .collect();
             for h in handles {
@@ -273,13 +274,13 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         let mut config = config.clone();
         config.dir = config.dir.join("c");
         thread::scope(|scope| {
-            let handles: Vec<_> = [Pairing::OursLinux, Pairing::SmolLinux]
+            let handles: Vec<_> = Pairing::against_linux()
+                .into_iter()
                 .map(|pairing| {
                     let config = &config;
                     let list = &list;
                     scope.spawn(move || suite::run_linux(pairing, options, config, list))
                 })
-                .into_iter()
                 .collect();
             for h in handles {
                 cells.extend(h.join().unwrap_or_default());
