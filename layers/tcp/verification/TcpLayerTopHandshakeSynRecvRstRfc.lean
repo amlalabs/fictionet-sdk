@@ -14,7 +14,8 @@ Pure `TcpProtoSpec` (no Aeneas, no `TcpLayerTopInv`):
   as a `Tx` (`WireRoundTrip.encode`).
 * `rstFormOk_replyRst`: it has the form `RstFormOk sIn` requires.
 * `validTraceUntimed_snoc_replyRst`: `ValidTraceUntimed` across `p ++ [.sent tx]`
-  when the oldest reply owed after `p` is `.rst sIn`.
+  when `.rst sIn` is owed after `p` behind replies that are not resets (RFC 9293
+  §3.10.7.4 fifth check; the reset answers it and the others stay owed in order).
 * `owedReplies_snoc_replyRst`, `pendingAbort_snoc_replyRst`,
   `sndState_snoc_replyRst`, `ended_snoc_replyRst`: what the reset changes.
 -/
@@ -128,19 +129,40 @@ theorem sndState_snoc_replyRst (a : Agreed) (p : List Event) :
   rw [withPrefix_snoc, List.foldl_append]
   simp only [List.foldl_cons, List.foldl_nil, sndStep, hrst, Bool.true_or, ↓reduceIte]
 
-theorem owedStep_sent_rst (a : Agreed) (p : List Event) (tx : Tx) (o : Segment)
-    (rest : List Reply) :
-    owedStep a (.rst o :: rest) (p, .sent tx) = rest := rfl
+/-- A reset of the form `RstFormOk sIn` answers the owed `.rst sIn` behind
+replies that are not resets, and leaves those replies owed in order
+(RFC 9293 §3.10.7.4 fifth check; `removeAnsweredRst`). -/
+theorem removeAnsweredRst_behind (s : Segment) (hf : RstFormOk sIn s) :
+    ∀ (pre rest : List Reply), (∀ o, Reply.rst o ∉ pre) →
+      removeAnsweredRst s (pre ++ .rst sIn :: rest) = some (pre ++ rest)
+  | [], rest, _ => by simp [removeAnsweredRst, hf]
+  | r :: pre, rest, hpre => by
+    have ih := removeAnsweredRst_behind s hf pre rest
+      (fun o ho => hpre o (List.mem_cons_of_mem _ ho))
+    cases r with
+    | rst o => exact absurd (List.mem_cons_self ..) (hpre o)
+    | ack n => simp [removeAnsweredRst, ih]
+    | ackData => simp [removeAnsweredRst, ih]
+    | synAck => simp [removeAnsweredRst, ih]
 
-theorem owedReplies_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
-    (howed : owedReplies a p = .rst sIn :: rest) :
-    owedReplies a (p ++ [.sent (replyRstTx net sIn t held)]) = rest := by
+theorem owedStep_sent_replyRst (a : Agreed) (p : List Event) (pre rest : List Reply)
+    (hpre : ∀ o, Reply.rst o ∉ pre) (hack : sIn.header.flags.ack = true) :
+    owedStep a (pre ++ .rst sIn :: rest) (p, .sent (replyRstTx net sIn t held)) =
+      pre ++ rest := by
+  have hrst := (replyRstTx_flags net sIn t held).1
+  have hrm := removeAnsweredRst_behind sIn _ (rstFormOk_replyRst net sIn t held hack) pre rest hpre
+  simp only [owedStep, hrst, ↓reduceIte, hrm]
+
+theorem owedReplies_snoc_replyRst (a : Agreed) (p : List Event) (pre rest : List Reply)
+    (howed : owedReplies a p = pre ++ .rst sIn :: rest) (hpre : ∀ o, Reply.rst o ∉ pre)
+    (hack : sIn.header.flags.ack = true) :
+    owedReplies a (p ++ [.sent (replyRstTx net sIn t held)]) = pre ++ rest := by
   unfold owedReplies at howed ⊢
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, howed]
-  exact owedStep_sent_rst a p _ sIn rest
+  exact owedStep_sent_replyRst net sIn t held a p pre rest hpre hack
 
-theorem pendingAbort_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
-    (howed : owedReplies a p = .rst sIn :: rest) (hack : sIn.header.flags.ack = true) :
+theorem pendingAbort_snoc_replyRst (a : Agreed) (p : List Event) (pre rest : List Reply)
+    (howed : owedReplies a p = pre ++ .rst sIn :: rest) (hack : sIn.header.flags.ack = true) :
     pendingAbort a (p ++ [.sent (replyRstTx net sIn t held)]) = false := by
   have hrst := (replyRstTx_flags net sIn t held).1
   have hform := rstFormOk_replyRst net sIn t held hack
@@ -151,7 +173,7 @@ theorem pendingAbort_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Re
   rw [hgl, hdl]
   dsimp only
   rw [howed, hrst]
-  simp [hform]
+  simp [List.any_append, List.any_cons, hform]
 
 theorem ended_snoc_replyRst (p : List Event) (hne : ended p = false)
     (hnrst : awaitingRstClose p = false) :
@@ -210,13 +232,13 @@ private theorem pathLimit_ge_fixedHeaderLen (net : Network) (cfg : LocalConfig) 
       exact ih (min cfg.initialPathLimit n) (Nat.le_min.mpr ⟨hPl1, he.2 t n rfl⟩) hr
     | _ => exact ih acc hacc hr
 
-/-- The reset `<SEQ=SEG.ACK><CTL=RST>` answering the oldest owed reply
-`.rst sIn` keeps the protocol log valid. `held` must hold only queued
-octets (`SendRules`). -/
+/-- The reset `<SEQ=SEG.ACK><CTL=RST>` answering the owed reply `.rst sIn`
+(behind any replies owed before it) keeps the protocol log valid. `held`
+must hold only queued octets (`SendRules`). -/
 theorem validTraceUntimed_snoc_replyRst {Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (a : Agreed) (p : List Event) (sIn : Segment) (t : Nat) (held : UInt32 → Bool)
-    (rest : List Reply)
+    (pre rest : List Reply)
     (hvu : ValidTraceUntimed cfgOf secret net tolPpm a p)
     (ht : ∀ ev ∈ p, ev.time ≤ t)
     (hne : ended p = false)
@@ -224,7 +246,7 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
     (hnpab : pendingAbort a p = false)
     (hnla : ¬ (lastAck a p = true ∧ ourFinAcked a p = true))
     (hntw : ¬ (timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t))
-    (howed : owedReplies a p = .rst sIn :: rest)
+    (howed : owedReplies a p = pre ++ .rst sIn :: rest)
     (hack : sIn.header.flags.ack = true)
     (hheld : ∀ y, held y = true →
       ∃ q, receiveState a p = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y)
@@ -311,7 +333,15 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
       simp [htxf.2.2.2.2.2.2.2.2, hsyn, hfin]
     · intro _; exact ⟨hfin, hurg, hpsh⟩
     · rw [howed]
-      exact Or.inl (rstFormOk_replyRst net sIn t held hack)
+      have hform := rstFormOk_replyRst net sIn t held hack
+      obtain ⟨r, rs, hrs⟩ : ∃ r rs, pre ++ Reply.rst sIn :: rest = r :: rs := by
+        cases pre with
+        | nil => exact ⟨_, _, rfl⟩
+        | cons r rs => exact ⟨_, _, rfl⟩
+      rw [hrs]
+      refine Or.inr (Or.inl ⟨hrst, ?_⟩)
+      rw [← hrs]
+      simp [List.any_append, List.any_cons, hform]
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
