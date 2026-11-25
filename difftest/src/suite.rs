@@ -316,7 +316,7 @@ pub struct Options {
     /// Poll after every frame received (diagnosis: a failure that goes
     /// away with it needs a burst of frames in one poll).
     pub one_frame_per_poll: bool,
-    /// Which parts run: `tcp`, `probes`, `net`.
+    /// Which parts run: `tcp`, `probes`, `send`, `configs`, `net`.
     pub parts: Vec<String>,
 }
 

@@ -1587,11 +1587,27 @@ fn dupack_storm(r: &mut Remote<'_>) -> Result<(), String> {
 /// The harness answers at once, so a repair that waits for the timer
 /// shows as a pause of 200 ms or more.
 fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
-    const LOST: &[u32] = &[10, 13, 16];
+    repaired_without_timer(r, &[10, 13, 16])
+}
+
+/// Four segments of one window lost, with SACK: RFC 6675 section 5
+/// repairs every hole the scoreboard shows lost (`NextSeg ()` rule 1) as
+/// the pipe allows, with no retransmission timeout. The harness answers
+/// at once, so a pause of 200 ms or more is the timer. (A segment sent
+/// first after the recovery point and lost is a new loss that the
+/// recovery rules may leave to the timer, RFC 6582 3.2 step 2: none is
+/// lost here.)
+fn sack_recovery(r: &mut Remote<'_>) -> Result<(), String> {
+    repaired_without_timer(r, &[10, 12, 14, 16])
+}
+
+/// Receives with `lost` segments lost once; fails on a pause of 200 ms or
+/// more before a resend.
+fn repaired_without_timer(r: &mut Remote<'_>, lost: &'static [u32]) -> Result<(), String> {
     bulk(
         r,
         &Policy {
-            lose: LOST,
+            lose: lost,
             ..RECEIVE
         },
         30_000,
@@ -1605,7 +1621,7 @@ fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
     for pair in data.windows(2) {
         if pair[1].0 - pair[0].0 >= 200_000 && r.off(pair[1].1.seq) < r.got {
             return Err(format!(
-                "a pause of {} ms before resending {} (the harness answers at once: a retransmission timeout, not partial-ACK repair, RFC 6582 3.2 step 5)",
+                "a pause of {} ms before resending {} (the harness answers at once: a retransmission timeout, not loss recovery; RFC 6582 3.2 step 5, RFC 6675 section 5)",
                 (pair[1].0 - pair[0].0) / 1000,
                 r.off(pair[1].1.seq)
             ));
@@ -2005,9 +2021,13 @@ fn chaos(r: &mut Remote<'_>) -> Result<(), String> {
     let mut last_ack = r.rcv_nxt();
     let mut quiet = r.now();
     loop {
-        if r.now() - start > 300_000_000 {
+        // 300 s of simulated time per 512 KiB: the timer repairs many of
+        // the losses (a loss in the first segment after a recovery point,
+        // or with ACKs lost), and it backs off.
+        let limit_s = 300 * (r.send.total / (512 * 1024)).max(1);
+        if r.now() - start > limit_s as i64 * 1_000_000 {
             return Err(format!(
-                "the stream did not end in 300 s: {} of {} octets in order",
+                "the stream did not end in {limit_s} s: {} of {} octets in order",
                 r.got, r.send.total
             ));
         }
@@ -2486,6 +2506,27 @@ pub fn all() -> Vec<Case> {
         ..case("snd-sack-renege", sack_renege)
     });
     all.push(Case {
+        open: Open { sack: true, ..OPEN },
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-sack-recovery", sack_recovery)
+    });
+    all.push(Case {
+        open: Open {
+            sack: true,
+            ts: true,
+            mss: Some(536),
+            ..OPEN
+        },
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-sack-recovery-536-ts", sack_recovery)
+    });
+    all.push(Case {
         send: Send {
             total: 128 * 1024,
             ..SEND
@@ -2595,6 +2636,46 @@ pub fn all() -> Vec<Case> {
             ..case(name, chaos)
         });
     }
+    // The random receiver with small writes (Nagle on), with a short
+    // stream (the FIN often meets a shut window or a loss), and with MSS
+    // 536 and SACK across the wrap of the sequence space.
+    all.push(Case {
+        open: Open { sack: true, ..OPEN },
+        send: Send {
+            total: 64 * 1024,
+            chunk: 300,
+            every_us: 1000,
+            ..SEND
+        },
+        linux: false,
+        seeds: true,
+        ..case("snd-chaos-small-writes", chaos)
+    });
+    all.push(Case {
+        send: Send {
+            total: 6000,
+            ..SEND
+        },
+        seeds: true,
+        ..case("snd-chaos-short", chaos)
+    });
+    all.push(Case {
+        open: Open {
+            mss: Some(536),
+            sack: true,
+            wscale: Some(3),
+            window: 128 * 1024,
+            ..OPEN
+        },
+        send: Send {
+            total: 2 * 1024 * 1024,
+            tx_bytes: 128 * 1024,
+            ..SEND
+        },
+        wrap: true,
+        seeds: true,
+        ..case("snd-chaos-wrap", chaos)
+    });
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
             open,

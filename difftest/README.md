@@ -104,6 +104,24 @@ DNS clients are not built.
   ACKs and resets, simultaneous open, TIME-WAIT's FIN, a zero-window probe.
   Each step names the RFC 9293 (and RFC 5961) answer and runs against
   Fictionet, smoltcp and Linux (column `linux`).
+- `send`: the sending path, from a crafted receiver. The stack under test
+  connects to the harness and sends a stream; the harness plays the
+  receiver segment by segment (`src/sendcases.rs`): MSS 1, 20, 536, 999,
+  1220 and 9000, window scale 0, 7 and 14 (a window just under 2^30),
+  SACK and timestamps; it loses chosen segments and takes others only in
+  part, shrinks its window, shuts it (for up to 40 s, and from the
+  SYN,ACK), loses a window update, repeats the stale window update of a
+  segment below SND.WL1, sends window updates alone, duplicate ACK
+  storms, partial, reordered and impossible ACKs, reneges on SACKed
+  data, goes dark, loses the FIN, closes at once with the stack, offers
+  a 100-octet window (sender SWS avoidance), and shuts its window in the
+  middle of timeout recovery. Cases with Nagle and small writes, a full
+  send buffer, writes during recovery, a pause (the restart window), an
+  ISS just below 2^32 (found by host seed), and random receivers (losses,
+  ACK losses, and a "chaos" receiver that does all of the above at
+  random) run over `--seeds` seeds. Each case checks that the stream
+  arrives whole, its own RFC requirement, and every monitor rule. They
+  run on each in-process stack and on Linux (column `linux`).
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),
   timestamps, Nagle, delayed ACK (default, off, 200 ms), Reno and CUBIC,
   keep-alives, hop limit, IPv4 and IPv6. In-process the full product (768
@@ -123,8 +141,11 @@ broke none of the rules `monitor.rs` checks on every frame it sent:
 checksums, MSS only on SYN, the peer's MSS, data within the peer's window,
 TCP options only as negotiated, ACKs that never go backward or acknowledge
 what never arrived, TSecr echoing a real TSval, ACKs within 0.5 s, nothing
-after FIN, retransmission backoff, and sequence numbers that never skip
-octets that were never sent. "note" marks what the RFC allows but differs from
+after FIN, retransmission and zero-window probe backoff, sequence numbers
+that never skip octets that were never sent, no new data past the window
+the peer gave last (`window-now`, RFC 9293 3.8.6 SHLD-15), the initial
+window (`initial-window`, RFC 5681 3.1) and one segment after a
+retransmission timeout (`loss-window`, RFC 5681 3.1). "note" marks what the RFC allows but differs from
 Linux (a FIN held back an RTO, a slow but moving run). Failed runs print their
 frames and leave a pcap in `target/difftest/pcap/` (`difftest --read-pcap FILE`
 prints one).
