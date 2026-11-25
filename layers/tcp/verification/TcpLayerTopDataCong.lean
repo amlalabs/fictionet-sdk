@@ -2348,6 +2348,45 @@ theorem arrive_advance_una_spec {B E : Type}
   exact arrive_advance_una_inner_spec lwB lwE c ack stamps false hwf_tx hinv_sack hcap_sack hsack_sync
     hsend_ord hspan hack_lo hack_hi hmss hrtt_cfg hrtt_b
 
+/-! ## The prior fast-recovery sequence span
+
+The timeout saves the window `[recover + 1, SND.MAX + max(loss_flight, 1))`
+of the episode it ends. Inside an episode SND.UNA is at most `recover + 1`
+(the active-episode clause of `cong_sync`), so the window's width is at most
+the outstanding span plus the saved loss flight. Either second bound below
+closes the width under 2^31 against the slot invariant's outstanding span
+bound of 1073741826. -/
+
+/-- The saved window's width with the saved loss flight at most 1073741821. -/
+theorem fast_span_of_saved_flight {B E : Type} (row : conn.Conn B E)
+    (unaRecover : row.send.una.val ≤ row.congestion.recover.val + 1)
+    (span : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (savedFlight : row.send_cold.loss_flight.val ≤ 1073741821) :
+    row.send.max.val + max row.send_cold.loss_flight.val 1 -
+      (row.congestion.recover.val + 1) < 2147483648 := by
+  omega
+
+/-- The saved window's width with SND.MAX at most 1073741821 past the
+recovery endpoint and the saved loss flight within the span bound. -/
+theorem fast_span_of_max_past_recover {B E : Type} (row : conn.Conn B E)
+    (pastRecover : row.send.max.val - (row.congestion.recover.val + 1) ≤ 1073741821)
+    (savedFlight : row.send_cold.loss_flight.val ≤ 1073741826) :
+    row.send.max.val + max row.send_cold.loss_flight.val 1 -
+      (row.congestion.recover.val + 1) < 2147483648 := by
+  omega
+
+/-- The saved window's width is exactly the sequence space from the loss
+entry's SND.UNA to the current SND.MAX: at entry `recover + 1` is SND.MAX and
+the saved loss flight is SND.MAX - SND.UNA (`duplicate`, arrive.rs 1606). -/
+theorem fast_span_from_entry (maxNow maxEntry unaEntry recover lossFlight : Nat)
+    (entryOrder : unaEntry < maxEntry) (recoverAt : recover + 1 = maxEntry)
+    (flightAt : lossFlight = maxEntry - unaEntry) :
+    maxNow + max lossFlight 1 - (recover + 1) = maxNow - unaEntry := by
+  omega
+
+#print axioms fast_span_of_saved_flight
+#print axioms fast_span_of_max_past_recover
+#print axioms fast_span_from_entry
 #print axioms largest_window_spec
 #print axioms refresh_cold_mask_sack_sync_spec
 #print axioms congestion_open_ack_spec
