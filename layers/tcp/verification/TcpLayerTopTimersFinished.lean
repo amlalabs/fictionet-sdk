@@ -267,7 +267,7 @@ private theorem ourFinSeq_none_of_no_syns_valid {Secret : Type} {cfgOf : Secret 
         rw [h1, withPrefixAux_append, withPrefixAux_append]
         simp [withPrefixAux]
       have hev_ok := hvalid.2.2.2.2.2.2.2.2.2.2 (pre, .sent tx) hpe_mem
-      have hsr : SendRules (cfgOf secret) a pre tx := hev_ok.2.2.2.2.2.2.2.1
+      have hsr : SendRules net (cfgOf secret) a pre tx := hev_ok.2.2.2.2.2.2.2.1
       have hnsyn : tx.seg.header.flags.syn = false := by
         by_contra hsyn
         have hsyn_t : tx.seg.header.flags.syn = true := Bool.eq_true_of_not_eq_false hsyn
@@ -508,7 +508,7 @@ private theorem activeOpen_no_syn_implies_phase_start {Secret : Type}
             rw [withPrefixAux_append, withPrefixAux_append]
             simp [withPrefixAux]
           have hev_ok := hvalid.2.2.2.2.2.2.2.2.2.2 (proj (tr.take (k - 1)), .sent x) hpe_mem
-          have hsr : SendRules (cfgOf secret) a (proj (tr.take (k - 1))) x := hev_ok.2.2.2.2.2.2.2.1
+          have hsr : SendRules net (cfgOf secret) a (proj (tr.take (k - 1))) x := hev_ok.2.2.2.2.2.2.2.1
           have hps_some : (peerSyn (proj (tr.take (k - 1)))).isSome = true :=
             (hsr.2.2.2.2.2.1 hsyn_t hack_t).1
           rw [Option.isNone_iff_eq_none.mp hps1] at hps_some; cases hps_some
@@ -540,6 +540,7 @@ private theorem activeOpen_no_syn_implies_phase_start {Secret : Type}
           | pathMtuReduced _ _ => exact ⟨rfl, rfl⟩
           | pathMtuConfirmed _ _ => exact ⟨rfl, rfl⟩
           | pathProbeRequested _ _ _ => exact ⟨rfl, rfl⟩
+          | closeRequested _ => exact ⟨rfl, rfl⟩
         have hpw : proj ([Entry.wire w] : List (Entry Msg)) = [w] := rfl
         rw [hpw]
         refine ⟨?_, ?_⟩
@@ -550,6 +551,23 @@ private theorem activeOpen_no_syn_implies_phase_start {Secret : Type}
         · unfold ourSyns txs at hos1 ⊢
           rw [List.filterMap_append, List.map_append, List.filter_append]
           simp [hrx_tx.2, hos1]
+      | user tu cu =>
+        cases cu with
+        | close =>
+          have hpw : proj ([Entry.user tu .close] : List (Entry Msg)) = [.closeRequested tu] := rfl
+          rw [hpw]
+          refine ⟨?_, ?_⟩
+          · unfold peerSyn rxs at hps1 ⊢
+            rw [List.filterMap_append, List.find?_append]
+            have hnone := Option.isNone_iff_eq_none.mp hps1
+            rw [hnone]; rfl
+          · unfold ourSyns txs at hos1 ⊢
+            rw [List.filterMap_append, List.map_append, List.filter_append]
+            simpa [Event.tx?] using hos1
+        | _ =>
+          have hnil : proj [tr[k - 1]] = [] := by rw [hget]; rfl
+          rw [← hget, hnil, List.append_nil]
+          exact ⟨hps1, hos1⟩
       | _ =>
         have hnil : proj [tr[k - 1]] = [] := by rw [hget]; rfl
         rw [← hget, hnil, List.append_nil]
@@ -837,7 +855,7 @@ theorem prepare_none_finished
       | nil => rfl
       | cons p rest =>
         exfalso
-        obtain ⟨i, row, ends, sq, tos, hop, hslot, _, hrst, _⟩ :=
+        obtain ⟨i, row, ends, sq, tos, hop, ts_p, ts_v, ts_e, hslot, _, hrst, _⟩ :=
           hab_mem p.1 p.2 (by rw [hab]; exact List.mem_cons_self)
         have hnone := (hslots i row hslot).2.2.2.2.2.2.1
         rw [hnone] at hrst; cases hrst
@@ -892,7 +910,7 @@ theorem prepare_none_finished
               unfold earliestOutstanding at heo; rw [hsnd] at heo; simp [SndState.init] at heo
             | _ => trivial
           have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
           have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
           have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inr (Or.inl huna_lt)⟩
           exact hno_near hhalf hnw
@@ -996,7 +1014,7 @@ theorem prepare_none_finished
             unfold earliestOutstanding at heo_none
             simp [hsnd.1, hne_b] at heo_none
           · exact hne_pers hpers_far
-          · have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          · have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
             have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
             have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft,
               Or.inr (Or.inr (Or.inr (Or.inl (by rw [hf]; intro hc; cases hc))))⟩

@@ -86,9 +86,10 @@ private theorem maybe_clear_deferred_fields
 
 private theorem owe_with_rows_clock
     (s s1 : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
-    (h : Tcp.owe_with mem s ends rep tos hop = ok s1) :
+    (ts_p : Bool) (ts_v ts_e : U32)
+    (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock := by
-  unfold Tcp.owe_with at h
+  unfold Tcp.owe_with_ts at h
   obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
@@ -159,19 +160,32 @@ theorem offer_reset_facts
           hc1, (fun _ hc => by cases hc), fun _ => ⟨hst_owed, hst_dm, hst_da, hst_turn, fun j hj => ?_⟩⟩
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _
         rw [hread1 j]; simp [hj]
-      | Owed ends sq tos hop =>
+      | Owed ends sq tos hop ts_p ts_v ts_e =>
         simp only [hr] at h
         obtain ⟨⟨st', b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         obtain ⟨b1, _, h⟩ := bind_ok_inv h
         obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
         obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back0 hmut0
           { row with state := st', owes := b1, reset := conn.Reset.None }
-        obtain ⟨hrows2, hclk2⟩ := owe_with_rows_clock mem _ s2 ends (.Reset sq) tos hop hs2
-        rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-        refine ⟨by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
-          by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
-          by rw [hrows2]; exact hc1,
-          fun _ _ => rfl, (fun hc => by cases hc)⟩
+        obtain ⟨hrows2, hclk2⟩ := owe_with_rows_clock mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨o1, _, h⟩ := bind_ok_inv h
+        cases hts : o1.ts_present with
+        | false =>
+          simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
+          rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
+          refine ⟨by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
+            by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
+            by rw [hrows2]; exact hc1,
+            fun _ _ => rfl, (fun hc => by cases hc)⟩
+        | true =>
+          simp only [hts, ↓reduceIte] at h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
+          refine ⟨by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
+            by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
+            by rw [hrows2]; exact hc1,
+            fun _ _ => rfl, (fun hc => by cases hc)⟩
 
 /-- Structural facts for `Tcp.offer` returning `none`: clock is monotonic and bounded by
 `max s.clock now`, host metadata and other rows are untouched, and if `at_` holds a row
@@ -205,7 +219,7 @@ theorem offer_none_facts
       by rw [hbn], fun j _ => by rw [hbn],
       fun row hrow => by rw [hrow0] at hrow; cases ok_inj hrow⟩
   | some row =>
-    obtain ⟨⟨b, clk, row1⟩, htick, h⟩ := bind_ok_inv h
+    obtain ⟨⟨b, b_adv, clk, row1⟩, htick, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     have hclk_bounds : s.clock.val ≤ clk.val ∧ clk.val ≤ max s.clock.val now.val ∧
         (row.timers.wake.val < seq.FAR.val → row.timers.wake.val ≤ max s.clock.val now.val →
@@ -223,15 +237,16 @@ theorem offer_none_facts
           simp only [hle', ↓reduceIte] at htick
           obtain ⟨⟨_, _⟩, _, htick⟩ := bind_ok_inv htick; simp only [uncurry_apply_pair] at htick
           obtain ⟨_, _, htick⟩ := bind_ok_inv htick
-          obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj htick)
+          obtain ⟨_, _, htick⟩ := bind_ok_inv htick
+          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (ok_inj htick)
           exact ⟨by omega, by omega, fun _ _ => by omega⟩
         · have hle' : ¬ (row.timers.wake <= eff) := hle
           simp only [hle', ↓reduceIte] at htick
-          obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj htick)
+          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (ok_inj htick)
           exact ⟨le_refl _, Nat.le_max_left _ _, fun _ h2 => by omega⟩
       · have hwf' : ¬ (row.timers.wake < seq.FAR) := hwf
         simp only [hwf', ↓reduceIte] at htick
-        obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj htick)
+        obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (ok_inj htick)
         exact ⟨le_refl _, Nat.le_max_left _ _, fun h1 _ => absurd h1 hwf⟩
     cases howes : row1.owes with
     | false =>
@@ -256,16 +271,9 @@ theorem offer_none_facts
             have : clk.val < now.val := hgt; omega
           · rename_i hgt; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hie)
             have : ¬ clk.val < now.val := hgt; omega
-        obtain ⟨⟨r1, b2_r⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        obtain ⟨⟨b3_r, row2⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        obtain ⟨⟨b2, c, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        cases b2 with
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          cases (Prod.mk.inj (ok_inj h)).1
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨⟨res, c, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        by_cases hres0 : res = 0#u8
+        · simp only [hres0, ↓reduceIte] at h
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
           obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 c
           refine ⟨by change s.clock.val ≤ i_clk.val; omega,
@@ -275,6 +283,26 @@ theorem offer_none_facts
               rw [hrow0] at hrow'; obtain rfl := Option.some.inj (ok_inj hrow')
               have := hclk_bounds.2.2 h1 h2
               change max s.clock.val now.val ≤ i_clk.val; omega⟩
+        · simp only [hres0, ↓reduceIte] at h
+          by_cases hres1 : res > 1#u8
+          · simp only [hres1, ↓reduceIte, lift, bind_ok] at h
+            by_cases hi3 : (res &&& 1#u8) = 0#u8
+            · simp only [hi3, ↓reduceIte] at h
+              rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
+              obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 c
+              refine ⟨by change s.clock.val ≤ i_clk.val; omega,
+                by change i_clk.val ≤ _; omega, rfl, rfl, rfl, rfl, hc1,
+                fun j hj => by rw [hread1 j]; simp [hj],
+                fun row' hrow' h1 h2 => by
+                  rw [hrow0] at hrow'; obtain rfl := Option.some.inj (ok_inj hrow')
+                  have := hclk_bounds.2.2 h1 h2
+                  change max s.clock.val now.val ≤ i_clk.val; omega⟩
+            · simp only [hi3, ↓reduceIte] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              cases (Prod.mk.inj (ok_inj h)).1
+          · simp only [hres1, ↓reduceIte] at h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            cases (Prod.mk.inj (ok_inj h)).1
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0
@@ -313,7 +341,7 @@ theorem offer_some_facts
   | none =>
     cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    obtain ⟨⟨b, clk, row1⟩, htick, h⟩ := bind_ok_inv h
+    obtain ⟨⟨b, b_adv, clk, row1⟩, htick, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     have hclk_le : s.clock.val ≤ clk.val := by
       split at htick
@@ -325,9 +353,10 @@ theorem offer_some_facts
         split at htick
         · obtain ⟨⟨_, _⟩, _, htick⟩ := bind_ok_inv htick; simp only [uncurry_apply_pair] at htick
           obtain ⟨_, _, htick⟩ := bind_ok_inv htick
-          obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj htick); exact heffv
-        · obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj htick); exact le_refl _
-      · obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj htick); exact le_refl _
+          obtain ⟨_, _, htick⟩ := bind_ok_inv htick
+          obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (ok_inj htick); exact heffv
+        · obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (ok_inj htick); exact le_refl _
+      · obtain ⟨_, _, rfl, _⟩ := Prod.mk.inj (ok_inj htick); exact le_refl _
     cases howes : row1.owes with
     | false =>
       simp only [howes, Bool.false_eq_true, ↓reduceIte] at h
@@ -343,21 +372,30 @@ theorem offer_some_facts
           split at hie
           · rename_i hgt; obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hie); have : clk.val < now.val := hgt; omega
           · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hie); exact le_refl _
-        obtain ⟨⟨r1, b2_r⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        obtain ⟨⟨b3_r, row2⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        obtain ⟨⟨b2, c, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        cases b2 with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨⟨res, c, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        by_cases hres0 : res = 0#u8
+        · simp only [hres0, ↓reduceIte] at h
           cases (Prod.mk.inj (ok_inj h)).1
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 c
-          refine ⟨by change s.clock.val ≤ i_clk.val; omega, hc1, Or.inr ⟨rfl, c, ?_⟩⟩
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some c)) at_ = ok (some c)
-          rw [hread1 at_]; simp
+        · simp only [hres0, ↓reduceIte] at h
+          by_cases hres1 : res > 1#u8
+          · simp only [hres1, ↓reduceIte, lift, bind_ok] at h
+            by_cases hi3 : (res &&& 1#u8) = 0#u8
+            · simp only [hi3, ↓reduceIte] at h
+              cases (Prod.mk.inj (ok_inj h)).1
+            · simp only [hi3, ↓reduceIte] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+              obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 c
+              refine ⟨by change s.clock.val ≤ i_clk.val; omega, hc1, Or.inr ⟨rfl, c, ?_⟩⟩
+              change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some c)) at_ = ok (some c)
+              rw [hread1 at_]; simp
+          · simp only [hres1, ↓reduceIte] at h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+            obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 c
+            refine ⟨by change s.clock.val ≤ i_clk.val; omega, hc1, Or.inr ⟨rfl, c, ?_⟩⟩
+            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some c)) at_ = ok (some c)
+            rw [hread1 at_]; simp
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back0 hmut0
@@ -684,10 +722,22 @@ theorem choose_len_facts
           (effNow s now) count at0 0#usize oc (by simp) hcold
         cases oc with
         | none =>
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
-            by rw [hcnt3, hs2_cnt],
-            fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
+          cases hts : o1.ts_present with
+          | false =>
+            simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
+              by rw [hcnt3, hs2_cnt],
+              fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
+          | true =>
+            simp only [hts, ↓reduceIte] at hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
+              by rw [hcnt3, hs2_cnt],
+              fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
         | some p =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain ⟨row, hrow⟩ := hp3 p rfl
@@ -696,9 +746,20 @@ theorem choose_len_facts
             fun _ _ => Or.inr ⟨p.1, row, rfl, hrow⟩, (fun hc => by cases hc)⟩
       · have hdo_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false := Bool.eq_false_iff.mpr hdo
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-        exact ⟨by change s.clock.val ≤ s2.clock.val; omega, hs2_cnt,
-          fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
+        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+        obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
+        cases hts : o1.ts_present with
+        | false =>
+          simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+          exact ⟨by change s.clock.val ≤ s2.clock.val; omega, hs2_cnt,
+            fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
+        | true =>
+          simp only [hts, ↓reduceIte] at hcl
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+          exact ⟨by change s.clock.val ≤ s2.clock.val; omega, hs2_cnt,
+            fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
     · have how' : ¬ (s2.owed_len > 0#usize) := how
       have hs2_owed0 : s2.owed_len = 0#usize := UScalar.eq_of_val_eq (by change s2.owed_len.val = 0; omega)
       simp only [how', ↓reduceIte, hs2_cnt, bind_ok] at hcl
