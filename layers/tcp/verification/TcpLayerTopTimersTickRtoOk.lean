@@ -1990,6 +1990,28 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     obtain rfl := current c activeAfter
     exact ack_deadline_backoff slot active _ logged step.agreed_eq state ready keepAck handled idx rx
 
+/-- The exact host suffix and preserved row histories of an ordinary backoff. -/
+def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (i : Usize) (r row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  let es := rtoEntries inc r row.congestion s.clock
+  let suffix := es.map (closeEv (slotRecordId i r) inc.pair)
+  TimerResentRange row (Inc.appendOwn inc (es.map Ev.entry)) ∧
+  TimerResendCursor row ∧
+  SlotSome mem s' i row ∧
+  TcpTopRel mem laws config key s' (l ++ suffix) h ∧
+  (tcpHostForm config.receive_bytes key).At s.clock.val suffix ∧
+  (∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e) ∧
+  TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
+    ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ suffix)) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ suffix) ∧
+      NotBeforeInv mem laws s' cs' (l ++ suffix) ∧
+      DueInv mem laws s' cs' (l ++ suffix) ∧
+      ∀ n, n ≠ slotRecordId i r → cs' n = cs n
+
 /-- The actual arrival tick preserves the host relation on a live timeout.
 The same prefix carries the resend marks, and the expiry rewinds the cursor. -/
 theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
@@ -2009,22 +2031,8 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc) :
-    let suffix := (rtoEntries inc r row.congestion s.clock).map (closeEv (slotRecordId i r) inc.pair)
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
-    TimerResentRange row (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)) ∧
-    TimerResendCursor row ∧
-    SlotSome mem s' i row ∧
-    TcpTopRel mem laws config key s' (l ++ suffix) h ∧
-    (tcpHostForm config.receive_bytes key).At s.clock.val suffix ∧
-    (∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e) ∧
-    TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
-      ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ suffix)) cs' ∧
-        RowsInv mem laws config key s' cs' (l ++ suffix) ∧
-        NotBeforeInv mem laws s' cs' (l ++ suffix) ∧
-        DueInv mem laws s' cs' (l ++ suffix) ∧
-        ∀ n, n ≠ slotRecordId i r → cs' n = cs n := by
+    TickBackoffOut laws config key s s' cs l h i r row inc := by
   let nm := slotRecordId i r
   let es := rtoEntries inc r row.congestion s.clock
   let evs := es.map (closeEv nm inc.pair)
@@ -2350,6 +2358,34 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
           exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, fun x => (retransmit x).elim⟩⟩
   · exact TcpLayerTopTimersTickRelOut.tick_row_out_not_due rel rfl present due tick
 
+private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i count : Usize} {r : conn.Conn Bf Rn}
+    (inv : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i r)
+    (present : SlotSome mem s i r)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (due : TcpLayerTopTimersTickEarly.TickDue r s.clock) :
+    ∃ next row back closed after, i + 1#usize = ok next ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back) ∧
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row ∧
+      Tcp.tick_row_for_take mem s i s.clock = ok (closed, after) ∧
+      Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next := by
+  have inside : i < count := by
+    obtain ⟨actualCount, countEq, bound, _⟩ := present
+    rw [counted] at countEq
+    rw [TcpLayerScoreboard.ok_inj countEq]
+    exact bound
+  have room : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
+  obtain ⟨next, advance, _⟩ := TcpLayerScoreboard.ok_of_spec
+    (Usize.add_spec (x := i) (y := 1#usize) room)
+  obtain ⟨row1, back, closed, after, native, read, tick, _⟩ :=
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present due
+  exact ⟨next, row1, back, closed, after, advance, read, native, tick,
+    (TcpLayerTopTimersTickHost.tick_loop_step_slot_spec s s.clock count i next r back
+      inv inside read advance).2 row1 closed after due native tick⟩
+
 /-- A due occupied iteration of the public tick loop produces the same
 host events as the actual row tick before continuing at the next index. -/
 theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
@@ -2367,21 +2403,37 @@ theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
     ∃ next closed after, i + 1#usize = ok next ∧
       TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed after ∧
       Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next := by
-  have inside : i < count := by
-    obtain ⟨actualCount, countEq, bound, _⟩ := present
-    rw [counted] at countEq
-    rw [TcpLayerScoreboard.ok_inj countEq]
-    exact bound
-  have room : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
-  obtain ⟨next, advance, _⟩ := TcpLayerScoreboard.ok_of_spec
-    (Usize.add_spec (x := i) (y := 1#usize) room)
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
-  obtain ⟨row1, back, closed, after, native, read, tick, _⟩ :=
-    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present due
+  obtain ⟨next, _, _, closed, after, advance, _, _, tick, loop⟩ :=
+    tick_loop_due_run inv present counted due
   exact ⟨next, closed, after, advance,
-    tick_row_out_dispatch rel reads rows notBefore dueBefore present tick range,
-    (TcpLayerTopTimersTickHost.tick_loop_step_slot_spec s s.clock count i next r back
-      inv inside read advance).2 row1 closed after due native tick⟩
+    tick_row_out_dispatch rel reads rows notBefore dueBefore present tick range, loop⟩
+
+
+/-- The public tick loop runs ordinary backoff and continues at the next
+index with its exact events and the histories of the other records. -/
+theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i count : Usize} {r : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (last : cs (slotRecordId i r) = init ++ [inc])
+    (branch : TickRtoBackoff r s.clock)
+    (range : TimerResentRange r inc) :
+    ∃ next row after, i + 1#usize = ok next ∧
+      Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next ∧
+      TickBackoffOut laws config key s after cs l h i r row inc := by
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
+  obtain ⟨next, row, _, _, after, advance, read, native, tick, loop⟩ :=
+    tick_loop_due_run inv present counted (Or.inl branch.2.1)
+  exact ⟨next, row, after, advance, loop,
+    (tick_row_out_backoff rel reads rows notBefore dueBefore present read last branch native tick range).2⟩
+
+#print axioms tick_loop_backoff_step
 
 #print axioms tick_loop_due_step
 
