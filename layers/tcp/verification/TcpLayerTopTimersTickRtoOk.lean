@@ -3,6 +3,7 @@ import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersTickCloseLog
 import TcpLayerTopTimersTickRtoCond
 import TcpLayerTopTimersTickReadsEntries
+import TcpLayerTopTimersTickReturnEvents
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -958,6 +959,62 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     exact karn_sync_backoff clk.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) karn
 
+/-- The ordinary timeout updates the row's report flags and the host queue
+with the same first R1 report. -/
+theorem backoff_reports {r row : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
+    {l : List (CallsEv Msg)} {nm : Nat}
+    (fields : BackoffHostFields r row clk)
+    (pending : r.reports.pending = true ↔ rowPendingReports r ≠ []) :
+    let es := rtoEntries inc r row.congestion clk
+    (row.reports.pending = true ↔ rowPendingReports row ≠ []) ∧
+    ∀ prs, pendingReports l = some prs → prs.Nodup →
+      (∀ report, (nm, report) ∈ prs ↔ report ∈ rowPendingReports r) →
+      ∃ prs', pendingReports (l ++ es.map (closeEv nm inc.pair)) = some prs' ∧
+        prs'.Nodup ∧
+        ∀ n report, (n, report) ∈ prs' ↔
+          ((n, report) ∈ prs ∧ n ≠ nm) ∨ (n = nm ∧ report ∈ rowPendingReports row) := by
+  dsimp only
+  have hit : rtoR1Hit r clk = true ↔ RtoR1Due r clk := rtoR1Hit_iff r clk
+  have reportFlags :
+      (row.reports.pending = true ↔ rowPendingReports row ≠ []) ∧
+      (∀ report, report ∈ rowPendingReports row ↔ report ∈ rowPendingReports r ∨
+        (rtoR1Report r clk = true ∧ report = .excessiveRetransmission)) := by
+    cases reached : rtoR1Hit r clk with
+    | false =>
+      have notDue : ¬ RtoR1Due r clk := fun due => by
+        have impossible := hit.mpr due
+        rw [reached] at impossible
+        cases impossible
+      have reports := (fields.2.2.2.2.2.2 notDue).1
+      refine ⟨?_, ?_⟩
+      · simpa only [rowPendingReports, reports] using pending
+      · intro report
+        simp [rowPendingReports, reports, rtoR1Report, reached]
+    | true =>
+      have reports := (fields.2.2.2.2.2.1 (hit.mp reached)).1
+      have fresh : rtoR1Report r clk = TcpLayerTopTimersTickReturnRows.r1Fresh r := by
+        cases advised : r.retrans.r1_advised <;> cases enabled : r.reports.enabled <;>
+          simp [rtoR1Report, reached, TcpLayerTopTimersTickReturnRows.r1Fresh, advised, enabled]
+      refine ⟨TcpLayerTopTimersTickReturnEvents.pending_r1 reports pending, ?_⟩
+      rw [fresh]
+      exact TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 reports
+  refine ⟨reportFlags.1, ?_⟩
+  intro prs reads unique matched
+  obtain ⟨next, readNext, uniqueNext, matchNext⟩ :=
+    TcpLayerTopTimersTickReturnEvents.retEvs_prs (p := inc.pair) (t := clk.val)
+      reportFlags.2 prs reads unique matched
+  have foldReports (cong : Option CongestionVars) (cr na report : Bool) :
+      pendingReportsFrom prs
+        ((rtoBackoffEntries clk.val cong cr na report : List (Entry Msg)).map (closeEv nm inc.pair)) =
+      some (if report then upsertReport prs nm .excessiveRetransmission else prs) := by
+    cases cong <;> cases cr <;> cases na <;> cases report <;> rfl
+  refine ⟨next, ?_, uniqueNext, matchNext⟩
+  unfold pendingReports at reads readNext ⊢
+  rw [pendingReportsFrom_append, reads, Option.bind_some,
+    TcpLayerTopTimersTickReturnEvents.pendingReportsFrom_retAll] at readNext
+  rw [pendingReportsFrom_append, reads, Option.bind_some, rtoEntries, foldReports]
+  exact readNext
+
 /-- The host reads the timeout entries in the same incarnation and keeps
 the earlier incarnations in that record. -/
 theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -1090,6 +1147,7 @@ end
 #print axioms ecn_sync_backoff
 #print axioms retrans_sync_backoff
 #print axioms row_matches_backoff
+#print axioms backoff_reports
 #print axioms host_reads_backoff
 #print axioms changed_due_backoff
 
