@@ -488,8 +488,15 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
           have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
           obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-          have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], by rwa [List.getElem?_append_left hklt]⟩
+          rcases hk with hk | ⟨hp, hpo, hk⟩
+          · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+            exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt],
+              Or.inl (by rwa [List.getElem?_append_left hklt])⟩
+          · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+            refine ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], Or.inr ⟨?_, ?_, ?_⟩⟩
+            · rw [List.take_append_of_le_length (by omega)]; exact hp
+            · rw [List.take_append_of_le_length (by omega)]; exact hpo
+            · rwa [List.getElem?_append_left hklt]
         · have hieq : i = tr.length := by
             have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
           subst hieq
@@ -503,11 +510,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
             have hpa_t := hcond.2.1 y heo r2 hr2 hreach
             rw [hpa] at hpa_t; cases hpa_t
     -- TimeoutCloseOk
-    · intro i ti hi
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti .timeout)
+    · intro i ti c hc hi
+      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c)
       rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (by omega)]
-      rcases hTimClose i ti hi with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
+      rcases hTimClose i ti c hc hi with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
         refine ⟨j, te, y, r2, by rwa [inResponse_append_of_lt tr [e] hilt],

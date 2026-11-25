@@ -233,7 +233,7 @@ theorem reached_of_row {Bf Rn : Type}
       · have hwzv : row.send.window.val = 0 := by rw [hwz]; rfl
         simp only [hsyn, decide_false, Bool.not_false, hwz, beq_self_eq_true, Bool.and_true,
           ↓reduceIte, hwzv]
-        rw [hrs.2.1 hwz]
+        rw [hrs.2.2.1 hwz]
         by_cases hpf : row.retrans.probe_since = seq.FAR
         · simp [hpf]
         · simp only [hpf, ↓reduceIte, Option.any_some]

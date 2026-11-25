@@ -388,9 +388,9 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         · obtain ⟨a, inc, b, hm, c⟩ := hli hl
           exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
+            a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
           exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, a26, inc, b, rmi_same_host _ _ hsame hm, c⟩
+            a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, rmi_same_host _ _ hsame hm, c⟩
       closed_inc_ended := fun nm hnm inc hinc hno => by
         rw [hsame] at hnm
         obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm hnm inc hinc (fun ⟨i, row, hs, hst, hid, hm⟩ =>
@@ -465,7 +465,12 @@ private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb (hact_back i row inc ha) hpw hlen
         exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hfar => by omega)),
                fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hfar => by omega))⟩
-      fin_queued_progress := fun i row inc ha => hdue.fin_queued_progress i row inc (hact_back i row inc ha)
+      fin_queued_progress := fun i row inc ha hfin =>
+        (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
+          (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => by omega)))
+      unsent_progress := fun i row inc ha hft hns hbuf huna =>
+        (hdue.unsent_progress i row inc (hact_back i row inc ha) hft hns hbuf huna).imp id
+          (fun h => h.imp id (fun hfar => by omega))
       pending_reset_tracked := fun i row hs => hdue.pending_reset_tracked i row ((hslot_iff i row).1 hs)
       pending_report_pullable := fun i row inc ha hnp => by
         rw [hrep_eq]; exact hdue.pending_report_pullable i row inc (hact_back i row inc ha) hnp }
@@ -535,6 +540,7 @@ theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
         reports_owed_sound := hq.reports_owed_sound
+        advice_owed_sound := hq.advice_owed_sound
         pending_reports_match := ⟨prs, hprs', hprs_rest⟩ }
     have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.clockTick now.val])) cs := by rw [hsame]; exact hR
@@ -769,6 +775,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
             (by rw [← hs1_dm]; exact hq1.deferred_mask_bits)
           deferred_at_far := fun h0 => absurd h0 (or_deferred_owed_ne_zero s.deferred_mask)
           reports_owed_sound := hq1.reports_owed_sound
+          advice_owed_sound := hq1.advice_owed_sound
           pending_reports_match := hq1.pending_reports_match }
       witness := ⟨cs, hR1,
         by
@@ -898,6 +905,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
   have hs1_ro : s1.reports_owed = s.reports_owed := by unfold s1 stepped; split <;> rfl
+  have hs1_ao : s1.advice_owed = s.advice_owed := by unfold s1 stepped; split <;> rfl
   have hQ' : HostQueueInv mem laws s'' (l ++ [ev]) :=
     { owed_match := by
         obtain ⟨h1, h2, h3, h4, h5⟩ := host_rest
@@ -908,13 +916,14 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             rw [hs1_ow, hs1_os]; exact h2 k hk,
           h3,
           fun nm' entry hmem => by
-            obtain ⟨j, r0, ends, sq, tos, hop, hs0, hid, hrs, hm⟩ := h4 nm' entry hmem
-            refine ⟨j, if j = at_ then deferRow r0 else r0, ends, sq, tos, hop, hslot_fwd j r0 hs0, ?_, ?_, hm⟩
+            obtain ⟨j, r0, ends, sq, tos, hop, ts_p, ts_v, ts_e, hs0, hid, hrs, hm⟩ := h4 nm' entry hmem
+            refine ⟨j, if j = at_ then deferRow r0 else r0, ends, sq, tos, hop, ts_p, ts_v, ts_e,
+              hslot_fwd j r0 hs0, ?_, ?_, hm⟩
             · split <;> exact hid
             · split <;> exact hrs,
-          fun j r' ends sq tos hop hs' hrs => by
+          fun j r' ends sq tos hop ts_p ts_v ts_e hs' hrs => by
             obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
-            rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact h5 j r0 ends sq tos hop hs0 hrs⟩
+            rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact h5 j r0 ends sq tos hop ts_p ts_v ts_e hs0 hrs⟩
       deferred_rows_sync := fun _ => or_deferred_rows_and_rows_ne_zero s.deferred_mask
       deferred_row_logged := fun j r' hs' hst hbit => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
@@ -936,6 +945,10 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         change s1.reports_owed = false at hr; rw [hs1_ro] at hr
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hq.reports_owed_sound hr j r0 hs0
+      advice_owed_sound := fun ha j r' hs' => by
+        change s1.advice_owed = false at ha; rw [hs1_ao] at ha
+        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hq.advice_owed_sound ha j r0 hs0
       pending_reports_match := by
         obtain ⟨hndp, hp2, hp3⟩ := hprs_rest
         refine ⟨prs, hprs', hndp, fun j r' hs' => by
@@ -997,17 +1010,17 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         · refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
+              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, rmi_same_host _ _ hsame hm, c⟩
+              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
             fun hc => absurd hc hlive, fun hl => ?_, fun hf => ?_⟩
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
             exact ⟨a, inc, b, (rmi_with _ _ _ _ _ _ _ _).2 (rmi_same_host _ _ hsame hm), c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
+              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, inc, b,
+              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
               (rmi_with _ _ _ _ _ _ _ _).2 (rmi_same_host _ _ hsame hm), c⟩
       closed_inc_ended := fun nm' hnm' inc hinc hno => by
         rw [hsame] at hnm'
@@ -1100,6 +1113,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
                   cases ent with
                   | received x _ => cases hent_eq; rfl
                   | wire ev => cases ev <;> cases hent_eq; rfl
+                  | user _ c => cases c <;> cases hent_eq
                   | _ => cases hent_eq
                 have hle_ent := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hci.host_time_le
                   ha0.2.2.2.in_names inc (List.mem_of_getLast? ha0.2.2.1) ent hent_mem
@@ -1137,7 +1151,16 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       fin_queued_progress := fun j r' inc ha hfin => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.fin_queued_progress j r0 inc ha0 hfin
+        · exact (hdue.fin_queued_progress j r0 inc ha0 hfin).imp id
+            (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
+              change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega)))
+        · exact Or.inl (hready_defer r0)
+      unsent_progress := fun j r' inc ha hft hns hbuf huna => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hdue.unsent_progress j r0 inc ha0 hft hns hbuf huna).imp id
+            (fun h => h.imp id (fun hf => by
+              change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega))
         · exact Or.inl (hready_defer r0)
       pending_reset_tracked := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
@@ -1242,23 +1265,28 @@ private theorem find_aborts_of_mem_nodup (nm : Nat) (e : QueuedReply) :
       simp only [hb]
       exact find_aborts_of_mem_nodup nm e rest hnd.2 hrest
 
+/-- Wire header length of a queued `Owed` reset (`32` with Timestamps, `20` without). -/
+def owedHdrLen (o : Owed) : Usize :=
+  if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
+
 private theorem owe_with_reset_exact
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     let cap := ((owedLaw laws).view s.owed).length
     let idx := (s.owed_start.val + s.owed_len.val) % cap
-    ∃ s2, Tcp.owe_with mem s ends (.Reset sq) tos hop = ok s2 ∧
+    ∃ s2, Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 ∧
       s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.turn = s.turn ∧
-      s2.key = s.key ∧ s2.reports_owed = s.reports_owed ∧
+      s2.key = s.key ∧ s2.reports_owed = s.reports_owed ∧ s2.advice_owed = s.advice_owed ∧
       s2.deferred_mask = s.deferred_mask ∧ s2.deferred_at = s.deferred_at ∧
       s2.owed_start = s.owed_start ∧
       s2.owed_len.val = s.owed_len.val + 1 ∧
       ((owedLaw laws).view s2.owed).length = cap ∧
       ∀ j, j < cap →
         ((owedLaw laws).view s2.owed).val[j]? =
-          if j = idx then some (abortResetOwed ends sq tos hop)
+          if j = idx then some (abortResetOwed ends sq tos hop ts_present ts_val ts_ecr)
           else ((owedLaw laws).view s.owed).val[j]? := by
   set cap := ((owedLaw laws).view s.owed).length
   set idx := (s.owed_start.val + s.owed_len.val) % cap
@@ -1295,7 +1323,7 @@ private theorem owe_with_reset_exact
   obtain ⟨at1, hat1, hat1v⟩ := hat1_ex
   have hat1_lt : at1.val < ((owedLaw laws).view s.owed).length := by
     rw [hat1v]; exact Nat.mod_lt _ (by omega)
-  let item : Owed := abortResetOwed ends sq tos hop
+  let item : Owed := abortResetOwed ends sq tos hop ts_present ts_val ts_ecr
   obtain ⟨places1, hupd, hupd_eq⟩ :=
     ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
   have hlen1 : places1.length = cap := by rw [hupd_eq]; simp [Slice.length, cap]
@@ -1303,12 +1331,12 @@ private theorem owe_with_reset_exact
     ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
   let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
-  have howe : Tcp.owe_with mem s ends (.Reset sq) tos hop = ok s2 := by
-    unfold Tcp.owe_with
+  have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
+    unfold Tcp.owe_with_ts
     rw [hmut, bind_ok]
     dsimp only [item, abortResetOwed] at hupd
     simp only [uncurry_apply_pair, hnge, ↓reduceIte, hat, bind_ok, hat1, hupd, hi, s2]
-  refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
+  refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
   · change ((owedLaw laws).view (back places1)).length = cap
     rw [hback places1 hlen1]; exact hlen1
   · intro j hj
@@ -1329,11 +1357,15 @@ Requires `s.owed_len.val < cap` (guaranteed by `#174`'s full-ring guard). -/
 theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
+    (ts_p : Bool) (ts_v ts_e : U32)
     (hRel : TcpTopRel mem laws config key s l h)
     (hslot : SlotSome mem s at_ row)
-    (hrst : row.reset = conn.Reset.Owed ends sq tos hop)
+    (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
-    ∃ s' es, Tcp.offer_reset mem s at_ now = ok (some fictionet_proto_tcp.segment.FIXED_LEN, s') ∧
+    let o_head : Owed :=
+      if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
+      else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt
+    ∃ s' es, Tcp.offer_reset mem s at_ now = ok (some (owedHdrLen o_head), s') ∧
       s'.prepared = Prepared.Reset ∧
       0 < s'.owed_len.val ∧
       s'.clock = effNow s now ∧
@@ -1344,6 +1376,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
@@ -1364,6 +1397,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   have hs1_dm : s1.deferred_mask = s.deferred_mask := by unfold s1 stepped; split <;> rfl
   have hs1_da : s1.deferred_at = s.deferred_at := by unfold s1 stepped; split <;> rfl
   have hs1_ro : s1.reports_owed = s.reports_owed := by unfold s1 stepped; split <;> rfl
+  have hs1_ao : s1.advice_owed = s.advice_owed := by unfold s1 stepped; split <;> rfl
   have hs1_key : s1.key = s.key := by unfold s1 stepped; split <;> rfl
   have hs1_turn : s1.turn = s.turn := by unfold s1 stepped; split <;> rfl
   obtain ⟨o0, back0, hrow0, hmut0⟩ := laws.rows.1 s.rows at_
@@ -1372,17 +1406,68 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   obtain ⟨hc1, hread1⟩ := laws.rows.2.1 s.rows at_ row back0 hmut0 r2
   rw [hn] at hc1
   let s1r : Tcp M Bf Rn Rw Ow := { s1 with rows := back0 (some r2) }
-  obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_dm, h2_da, h2_os, h2_ol, h2_cap, h2_get⟩ :=
-    owe_with_reset_exact (mem := mem) (laws := laws) s1r ends sq tos hop
+  obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_ao, h2_dm, h2_da, h2_os, h2_ol, h2_cap, h2_get⟩ :=
+    owe_with_reset_exact (mem := mem) (laws := laws) s1r ends sq tos hop ts_p ts_v ts_e
       (by change ((owedLaw laws).view s1.owed).length ≤ _; rw [hs1_ow]; exact hci.owed_cap_ok)
       (by change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow, hs1_os]; exact hci.owed_start_lt)
       (by change s1.owed_len.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow, hs1_ol]; exact hroom)
-  dsimp only [s1r] at h2_rows h2_clk h2_turn h2_key h2_ro h2_dm h2_da h2_os h2_ol h2_cap h2_get
+  dsimp only [s1r] at h2_rows h2_clk h2_turn h2_key h2_ro h2_ao h2_dm h2_da h2_os h2_ol h2_cap h2_get
   rw [hs1_ol] at h2_ol
   rw [hs1_ow] at h2_cap
   rw [hs1_ow, hs1_os, hs1_ol] at h2_get
   let s' : Tcp M Bf Rn Rw Ow := { s2 with prepared := Prepared.Reset }
-  have hoffer : Tcp.offer_reset mem s at_ now = ok (some fictionet_proto_tcp.segment.FIXED_LEN, s') := by
+  have hstart2 : s2.owed_start.val < ((owedLaw laws).view s2.owed).length := by
+    rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt
+  obtain ⟨o1, ho1, ho1v⟩ :=
+    ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s2.owed) s2.owed_start hstart2)
+  have ho1_eq : o1 = (if s.owed_len = 0#usize
+      then abortResetOwed ends sq tos hop ts_p ts_v ts_e
+      else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt) := by
+    have hget1 := h2_get s.owed_start.val hci.owed_start_lt
+    have hidx1 : ((owedLaw laws).view s2.owed).val[s.owed_start.val]? = some o1 := by
+      have h1 : s2.owed_start.val = s.owed_start.val := by rw [h2_os, hs1_os]
+      rw [← h1, List.getElem?_eq_getElem hstart2, ho1v]
+    rw [hidx1] at hget1
+    by_cases hlen0 : s.owed_len = 0#usize
+    · have hmod : s.owed_start.val =
+          (s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length := by
+        rw [hlen0]; change s.owed_start.val = (s.owed_start.val + 0) % _
+        rw [Nat.add_zero, Nat.mod_eq_of_lt hci.owed_start_lt]
+      rw [← hmod] at hget1
+      simp only [hlen0, ↓reduceIte] at hget1 ⊢
+      exact Option.some.inj hget1
+    · have hlen_pos : 0 < s.owed_len.val := by
+        have hnv : s.owed_len.val ≠ 0 := fun h0 => hlen0 (UScalar.eq_of_val_eq h0)
+        omega
+      have hne_mod : s.owed_start.val ≠
+          (s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length := by
+        set cap := ((owedLaw laws).view s.owed).length
+        have hstart_lt : s.owed_start.val < cap := hci.owed_start_lt
+        have hroom_lt : s.owed_len.val < cap := hroom
+        by_cases hlt : s.owed_start.val + s.owed_len.val < cap
+        · rw [Nat.mod_eq_of_lt hlt]; omega
+        · have hsub : s.owed_start.val + s.owed_len.val =
+              (s.owed_start.val + s.owed_len.val - cap) + cap := by omega
+          have hmod : (s.owed_start.val + s.owed_len.val) % cap =
+              s.owed_start.val + s.owed_len.val - cap := by
+            conv_lhs => rw [hsub, Nat.add_mod_right]
+            exact Nat.mod_eq_of_lt (by omega)
+          rw [hmod]; omega
+      simp only [hlen0, hne_mod, ↓reduceIte, List.getElem?_eq_getElem hci.owed_start_lt] at hget1 ⊢
+      exact Option.some.inj hget1
+  have hadd12 : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
+    have hspec := UScalar.add_spec (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize)
+      (by unfold fictionet_proto_tcp.segment.FIXED_LEN; scalar_tac)
+    obtain ⟨v, hv, hvv⟩ := ok_of_spec hspec
+    rw [hv]; congr 1; apply UScalar.eq_of_val_eq
+    have hfv : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
+      simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    have h12 : (12#usize : Usize).val = 12 := rfl
+    have h32 : (32#usize : Usize).val = 32 := rfl
+    omega
+  have hoffer : Tcp.offer_reset mem s at_ now = ok (some (owedHdrLen
+      (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
+       else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt)), s') := by
     unfold Tcp.offer_reset
     rw [(owedLaw laws).as_ref, bind_ok]
     have hnot_ge : ¬ (s.owed_len >= Slice.len ((owedLaw laws).view s.owed)) := by
@@ -1393,9 +1478,17 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     rw [step_clock_eq, bind_ok]
     have hsr : (stepped s now).rows = s.rows := hs1_rows
     simp only [uncurry_apply_pair, hsr, hmut0, bind_ok, hrst, hclosed, ↓reduceIte]
-    change (do let self2 ← Tcp.owe_with mem s1r ends (arrive.Reply.Reset sq) tos hop
-               ok (some fictionet_proto_tcp.segment.FIXED_LEN, { self2 with prepared := Prepared.Reset })) = _
-    rw [howe2]; simp [s']
+    change (do let self2 ← Tcp.owe_with_ts mem s1r ends (arrive.Reply.Reset sq) tos hop ts_p ts_v ts_e
+               let s2_sl ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
+               let o1_v ← Slice.index_usize s2_sl self2.owed_start
+               if o1_v.ts_present = true then do
+                 let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
+                 ok (some i1, { self2 with prepared := Prepared.Reset })
+               else
+                 ok (some fictionet_proto_tcp.segment.FIXED_LEN, { self2 with prepared := Prepared.Reset })) = _
+    cases hts : (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
+        else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt).ts_present <;>
+      simp [howe2, (owedLaw laws).as_ref, ho1, ho1_eq, owedHdrLen, hts, hadd12, s']
   let nm := slotRecordId at_ row
   let ev : CallsEv Msg := .flushAbort (effNow s now).val nm
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
@@ -1404,7 +1497,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     nonDecreasing_append_singleton hci.non_decreasing
       (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
   obtain ⟨ost, host, host_len, host_rep, host_nd, host_ab1, host_ab2⟩ := hq.owed_match
-  obtain ⟨entry, hentry_mem, hentry_m⟩ := host_ab2 at_ row ends sq tos hop hslot' hrst
+  obtain ⟨entry, hentry_mem, hentry_m⟩ := host_ab2 at_ row ends sq tos hop ts_p ts_v ts_e hslot' hrst
   have hfind := find_aborts_of_mem_nodup nm entry ost.aborts host_nd hentry_mem
   let ost' : OwedState :=
     { replies := ost.replies ++ [entry], aborts := eraseFirstAbort nm ost.aborts }
@@ -1500,7 +1593,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           by_cases hk_last : k = s.owed_len.val
           · subst hk_last
             simp only [↓reduceIte]
-            refine ⟨abortResetOwed ends sq tos hop, entry, rfl, ?_, hentry_m⟩
+            refine ⟨abortResetOwed ends sq tos hop ts_p ts_v ts_e, entry, rfl, ?_, hentry_m⟩
             rw [List.getElem?_append_right (by omega), host_len, Nat.sub_self]; rfl
           · have hk_lt : k < s.owed_len.val := by omega
             have hstart_lt : s.owed_start.val < cap := hci.owed_start_lt
@@ -1534,17 +1627,17 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
             exact hent
         · intro nm' ent hmem
           obtain ⟨hmem_old, hne_nm⟩ := (mem_eraseFirstAbort_iff nm ost.aborts host_nd nm' ent).1 hmem
-          obtain ⟨j, r0, e', sq', tos', hop', hs0, hid, hrs0, hm⟩ := host_ab1 nm' ent hmem_old
+          obtain ⟨j, r0, e', sq', tos', hop', ts_p', ts_v', ts_e', hs0, hid, hrs0, hm⟩ := host_ab1 nm' ent hmem_old
           have hj_ne : j ≠ at_ := by
             intro heq; subst heq
             obtain ⟨_, _, _, hr0⟩ := hs0
             have hreq : r0 = row := Option.some.inj (ok_inj (hr0.symm.trans hrow_at))
             subst hreq; exact hne_nm hid.symm
-          exact ⟨j, r0, e', sq', tos', hop', (hslot_iff j r0).2 (Or.inr ⟨hj_ne, hs0⟩), hid, hrs0, hm⟩
-        · intro j r' e' sq' tos' hop' hs' hrs'
+          exact ⟨j, r0, e', sq', tos', hop', ts_p', ts_v', ts_e', (hslot_iff j r0).2 (Or.inr ⟨hj_ne, hs0⟩), hid, hrs0, hm⟩
+        · intro j r' e' sq' tos' hop' ts_p' ts_v' ts_e' hs' hrs'
           rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨hj_ne, hs0⟩
           · cases hrs'
-          · obtain ⟨ent, hent_mem, hm⟩ := host_ab2 j r' e' sq' tos' hop' hs0 hrs'
+          · obtain ⟨ent, hent_mem, hm⟩ := host_ab2 j r' e' sq' tos' hop' ts_p' ts_v' ts_e' hs0 hrs'
             have hne_nm : slotRecordId j r' ≠ nm := fun heq =>
               hj_ne (congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj heq))
             exact ⟨ent, (mem_eraseFirstAbort_iff nm ost.aborts host_nd _ ent).2 ⟨hent_mem, hne_nm⟩, hm⟩
@@ -1571,6 +1664,10 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         change s2.reports_owed = false at hr; rw [h2_ro, hs1_ro] at hr
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hq.reports_owed_sound hr j r0 hs0
+      advice_owed_sound := fun ha j r' hs' => by
+        change s2.advice_owed = false at ha; rw [h2_ao, hs1_ao] at ha
+        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hq.advice_owed_sound ha j r0 hs0
       pending_reports_match := by
         obtain ⟨hndp, hp2, hp3⟩ := hprs_rest
         refine ⟨prs, hprs', hndp, fun j r' hs' => by
@@ -1612,7 +1709,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.gen_mono j r0 g hs0 hg
       cold_mask_sound := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.cold_mask_sound j r0 hs0
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact hRows.cold_mask_sound j r0 hs0
+        · simpa [r2, ColdMaskSound, coldTx, coldRx, hclosed] using hRows.cold_mask_sound j r0 hs0
       live_no_reset := fun j r' hs' hne => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · exact absurd rfl hne
@@ -1646,9 +1745,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
+              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, rmi_same_host _ _ hsame hm, c⟩
+              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, rmi_same_host _ _ hsame hm, c⟩
       closed_inc_ended := fun nm' hnm' inc hinc hno => by
         rw [hsame] at hnm'
         obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm' hnm' inc hinc (fun ⟨j, r0, hs0, hst, hid, hm⟩ => by
@@ -1736,7 +1835,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rw [h2_clk, hs1_clk]
         exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hf => by omega)),
                fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
-      fin_queued_progress := fun j r' inc ha => hdue.fin_queued_progress j r' inc (hact_back j r' inc ha)
+      fin_queued_progress := fun j r' inc ha hfin =>
+        (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
+          (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
+            change seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val; rw [h2_clk, hs1_clk]; omega)))
+      unsent_progress := fun j r' inc ha hft hns hbuf huna =>
+        (hdue.unsent_progress j r' inc (hact_back j r' inc ha) hft hns hbuf huna).imp id
+          (fun h => h.imp id (fun hf => by
+            change seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val; rw [h2_clk, hs1_clk]; omega))
       pending_reset_tracked := fun j r' hs' hne => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · exact absurd rfl hne
@@ -1903,7 +2009,8 @@ private theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
 private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
-    (hpos : 0 < s.owed_len.val) (hout : out.length = 20) :
+    (hpos : 0 < s.owed_len.val) (hout : out.length = 20)
+    (hts_f : (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).ts_present = false) :
     let cap := ((owedLaw laws).view s.owed).length
     let o := ((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart
     let net := match o.ends.network with
@@ -1974,7 +2081,8 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
                      deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
                      deferred_at := popDeferredAt s }, out') := by
       unfold Tcp.write_reset
-      simp [htake, hab, lift, hw, outgoing]
+      have hts_o : o.ts_present = false := by rw [ho]; exact hts_f
+      simp [htake, hab, hts_o, lift, hw, outgoing]
     have hlen' : out'.length = 20 := by
       have h1 : (tcpOcts out'.val).length = out'.length := by simp [tcpOcts, Slice.length]
       rw [← h1]
@@ -2071,6 +2179,7 @@ private theorem pop_owed_rel_core
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
   have hs1_da : s1.deferred_at = s.deferred_at := by unfold s1 stepped; split <;> rfl
   have hs1_ro : s1.reports_owed = s.reports_owed := by unfold s1 stepped; split <;> rfl
+  have hs1_ao : s1.advice_owed = s.advice_owed := by unfold s1 stepped; split <;> rfl
   have hs1_key : s1.key = s.key := by unfold s1 stepped; split <;> rfl
   have hs1_turn : s1.turn = s.turn := by unfold s1 stepped; split <;> rfl
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
@@ -2136,11 +2245,12 @@ private theorem pop_owed_rel_core
           rw [hrep_eq] at hent
           exact ⟨item, ent, hitem, hent, hm⟩
         · intro nm' ent hmem
-          obtain ⟨j, r0, e', sq', tos', hop', hs0, hid, hrs0, hm⟩ := host_ab1 nm' ent hmem
-          exact ⟨j, r0, e', sq', tos', hop', by unfold SlotSome at hs0 ⊢; rwa [hslot_eq], hid, hrs0, hm⟩
-        · intro j r' e' sq' tos' hop' hs' hrs'
+          obtain ⟨j, r0, e', sq', tos', hop', ts_p', ts_v', ts_e', hs0, hid, hrs0, hm⟩ := host_ab1 nm' ent hmem
+          exact ⟨j, r0, e', sq', tos', hop', ts_p', ts_v', ts_e',
+            by unfold SlotSome at hs0 ⊢; rwa [hslot_eq], hid, hrs0, hm⟩
+        · intro j r' e' sq' tos' hop' ts_p' ts_v' ts_e' hs' hrs'
           have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hslot_eq] at hs'
-          exact host_ab2 j r' e' sq' tos' hop' hs0 hrs'
+          exact host_ab2 j r' e' sq' tos' hop' ts_p' ts_v' ts_e' hs0 hrs'
       deferred_rows_sync := fun ⟨j, r', hs', hst, hbit⟩ => by
         have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hslot_eq] at hs'
         change ((s.deferred_mask &&& ~~~DEFERRED_OWED) &&& DEFERRED_ROWS) ≠ 0#u8
@@ -2166,6 +2276,10 @@ private theorem pop_owed_rel_core
         have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hslot_eq] at hs'
         change s1.reports_owed = false at hr; rw [hs1_ro] at hr
         exact hq.reports_owed_sound hr j r' hs0
+      advice_owed_sound := fun ha j r' hs' => by
+        have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hslot_eq] at hs'
+        change s1.advice_owed = false at ha; rw [hs1_ao] at ha
+        exact hq.advice_owed_sound ha j r' hs0
       pending_reports_match := by
         obtain ⟨hndp, hp2, hp3⟩ := hprs_rest
         refine ⟨prs, hprs', hndp, fun j r' hs' => by
@@ -2206,7 +2320,8 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (hpos : 0 < s.owed_len.val)
     (hrq : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt)
       fictionet_proto_tcp.segment.FIXED_LEN = ok rq)
-    (hout : out.length = 20) :
+    (hout : out.length = 20)
+    (hts_f : (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt).ts_present = false) :
     ∃ s'' out' es, (tcpTakes mem).LayerInst.emit s now out = ok (s'', out') ∧
       out'.length = 20 ∧
       TcpTopRel mem laws config key s'' (l ++ es) (h ++ [.down (.unit rq out'.val)]) ∧
@@ -2229,11 +2344,11 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   have hlen1 : s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length := by
     rw [hs1_ow, hs1_ol]; exact hci.owed_len_le
   have hpos1 : 0 < s1.owed_len.val := by rw [hs1_ol]; exact hpos
-  obtain ⟨a, d, out', r, hwr, hav, hdv, halt, hlen', henc_eq, hsp, hdp, hsq, hak, hfl, hwn, hur, hop, hdt⟩ :=
-    write_reset_exact (mem := mem) (laws := laws) s1 out hstart1 hlen1 hpos1 hout
   have ho_eq : ((owedLaw laws).view s1.owed).val[s1.owed_start.val]'hstart1 =
       ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt := by
     simp only [hs1_ow, hs1_os]
+  obtain ⟨a, d, out', r, hwr, hav, hdv, halt, hlen', henc_eq, hsp, hdp, hsq, hak, hfl, hwn, hur, hop, hdt⟩ :=
+    write_reset_exact (mem := mem) (laws := laws) s1 out hstart1 hlen1 hpos1 hout (by rw [ho_eq]; exact hts_f)
   rw [hs1_os, hs1_ow] at hav
   rw [hs1_ol] at hdv
   rw [hs1_ow] at halt
