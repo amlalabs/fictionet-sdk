@@ -141,6 +141,7 @@ theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8
     (hR' : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l') cs')
     (hreop' : ∀ y m, ∀ inc ∈ cs' nm, inc.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hls' : Uniq.AllListenStartClean (cs' nm))
     (hws' : TcpProtoSpec.crossingSyns c.proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
@@ -153,7 +154,7 @@ theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8
     AckDeadlinesOkCalls l' nm c.agreed c.proto ∧ FinishedAckOkCalls l' nm c.agreed c.proto := by
   have hack : AckDeadlinesOkCalls l' nm c.agreed c.proto :=
     Uniq.ackDeadlinesOkCalls_of_recoverable hR' ht' hrec' hnm
-      (fun inc hinc y m hcar => hreop' y m inc hinc hcar) hc hws'
+      (fun inc hinc y m hcar => hreop' y m inc hinc hcar) hls' hc hws'
   obtain ⟨net, -, -, htr⟩ := (hR'.1 nm hnm).2.2.2.2.2.2.2.2 c hc
   exact ⟨hack, finishedAckOkCalls_of_ended htr.2.2.2.2.1 hend hack⟩
 
@@ -559,7 +560,9 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
   syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_listen_carried := h.syn_recv_listen_carried
+  syn_recv_not_resumed := h.syn_recv_not_resumed
+  syn_recv_listen_carried := by
+    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne]; exact h.syn_recv_listen_carried
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   agreed_scaling_sync := h.agreed_scaling_sync
@@ -580,6 +583,8 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   receive_mss_ok := h.receive_mss_ok
   syn_ack_peer_sync := h.syn_ack_peer_sync
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
+  path_room := h.path_room
+  syn_unacked_no_text := h.syn_unacked_no_text
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
@@ -634,7 +639,10 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
   syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_listen_carried := h.syn_recv_listen_carried
+  syn_recv_not_resumed := h.syn_recv_not_resumed
+  syn_recv_listen_carried := by
+    have h0 := h.syn_recv_listen_carried
+    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h0; exact h0
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   agreed_scaling_sync := h.agreed_scaling_sync
@@ -655,6 +663,8 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   receive_mss_ok := h.receive_mss_ok
   syn_ack_peer_sync := h.syn_ack_peer_sync
   ecn_setup_syn_ack := h.ecn_setup_syn_ack
+  path_room := h.path_room
+  syn_unacked_no_text := h.syn_unacked_no_text
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq

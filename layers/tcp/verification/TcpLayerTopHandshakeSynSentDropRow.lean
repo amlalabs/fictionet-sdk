@@ -192,6 +192,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       syn_sent_syns := fun h s hs => hm.syn_sent_syns h s (by rw [hproto, ourSyns_snoc_rx] at hs; exact hs)
       syn_recv_passive := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       syn_recv_reopened := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
+      syn_recv_not_resumed := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       syn_recv_listen_carried := fun h =>
         absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
@@ -253,6 +254,12 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       owed_sync := fun h r hr => by
         rw [hproto, howed] at hr; exact hm.owed_sync h r hr
       receive_mss_ok := hm.receive_mss_ok
+      path_room := fun e he t n hpe => by
+        rw [hproto] at he
+        rcases List.mem_append.mp he with he | he
+        · exact hm.path_room e he t n hpe
+        · rw [List.mem_singleton] at he; subst he; rcases hpe with h | h <;> cases h
+      syn_unacked_no_text := fun _ _ h => absurd (show row.state = .FinWait1 from h) (by rw [hss]; intro h0; cases h0)
       syn_ack_peer_sync := fun _ hst => by
         exfalso
         have h1 : row.state = .SynReceived ∨ row.state = .FinWait1 := hst

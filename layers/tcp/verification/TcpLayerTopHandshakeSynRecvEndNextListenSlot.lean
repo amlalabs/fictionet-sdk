@@ -215,7 +215,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
-  obtain ⟨hnreop, _, _, _, haw_l, hall, _⟩ := hf
+  obtain ⟨hnreop, _, _, hprojlc, haw_l, hall, _⟩ := hf
   have hawait : awaitsAt nm (toHostLog (l ++ [endEv nm inc.pair x m])) =
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
     rw [toHostLog_append]
@@ -275,6 +275,25 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       slot_wf := listenRow_slotWf rs hst (slotWf_of_rowsInv hRows hslot) hm',
       unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
+      persist_at_una := fun h => absurd htn.2.1 h,
+      fin_ready := fun h => by simp [listenRow] at h,
+      start_clean := fun _ => by
+        have hph : phase inc.agreed inc.proto = .synReceived := by
+          rw [hm.phase_eq]; simp [rowPhase, hst]
+        have hlog : (endInc inc x m).log = inc.log ++ [.entry (.received x m)] := by
+          show inc.carried ++ (inc.own ++ [.entry (.received x m)]) =
+            (inc.carried ++ inc.own) ++ [.entry (.received x m)]
+          rw [List.append_assoc]
+        have hne : phase inc.agreed (proj (entries (inc.log ++ [.entry (.received x m)]))) ≠ .start := by
+          rw [Uniq.entries_append, Uniq.proj_append]
+          exact phase_ne_start_of_synReceived _ _ _ hph
+        show proj (entries (startPrefix inc.agreed (endInc inc x m).log)) = []
+        rw [hlog, startPrefix_snoc _ _ _ hne]
+        have hlc := hprojlc
+        unfold listenCarried at hlc
+        dsimp only at hlc
+        rw [Uniq.entries_append, Uniq.proj_append] at hlc
+        exact (List.append_eq_nil_iff.mp hlc).1,
       time_wait_exact := (fun h => by cases h), time_wait_only := fun _ => ⟨htn.2.2.1, hrs.2⟩,
       user_timeout_valid := fun h => absurd rfl h, idle_positive := fun h => absurd htn.2.2.2.2 h,
       idle_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩,
