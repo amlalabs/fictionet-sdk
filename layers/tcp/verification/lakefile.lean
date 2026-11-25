@@ -265,6 +265,8 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstRows
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstDue
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstMatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstArm
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
