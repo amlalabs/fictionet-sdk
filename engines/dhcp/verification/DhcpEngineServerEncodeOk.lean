@@ -207,21 +207,22 @@ theorem optionsValid_of_items (fx : dhcp.Fixed) (hov : fx.overload = .None)
     exact hb
 
 /-- `reply::encode` succeeds on a draft `encode_message` accepts. -/
-theorem encode_ok (c : server.config.Config) (r : server.request.Request)
+theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
     (hd : DraftOk d) (hnd : ((itemsOf d).map Prod.fst).Nodup)
-    (hout : 548 ≤ out.val.length) (hprl : r.prl.length.val ≤ 255) (hov : fx.overload = .None)
+    (hout : 548 ≤ out.val.length) (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
+    (hov : fx.overload = .None)
     (hfix : ∀ w : Slice U8, w.val.length = 548 →
       DhcpEncode.FixedInputsOk fx (snameOf c answer) (fileOf c answer) w)
     (hok : ItemsOk fx (itemsOf d)) :
-    ∃ n d' out', server.reply.encode c r answer fx d out = ok (some n, d', out') := by
+    ∃ n d' out', server.reply.encode c r j answer fx d out = ok (some n, d', out') := by
   have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d
   have hvl := values_length d
   unfold server.reply.encode
-  obtain ⟨ps, hps, hpsv⟩ := value_spec r.prl hprl
+  obtain ⟨ps, hps, hpsv⟩ := value_spec r.prl j hprl
   rw [hps, bind_ok]
   obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
     (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }

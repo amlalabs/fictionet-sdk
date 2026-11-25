@@ -1472,3 +1472,103 @@ fn deferred_skips_blocked_row_and_unblocks_on_event_or_time() {
     u.emit(6, &mut buf0);
     assert_eq!(u.wake(), u64::MAX);
 }
+
+/// RFC 4884 section 5 with RFC 1122 4.1.3.3 and RFC 4443 2.4 (a): an ICMP
+/// Time Exceeded carrying an extension structure (length attribute 128
+/// octets, the original datagram zero padded to 128 octets, then the
+/// structure), as IP hands it up (`layers/ip` test
+/// `a_time_exceeded_with_an_rfc_4884_extension_goes_up_to_udp`), reaches the
+/// socket that sent the quoted datagram, for IPv4 and IPv6.
+#[test]
+fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
+    const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
+    const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+    let extension = [0x20u8, 0, 0x41, 0x59, 0, 8, 1, 1, 0xde, 0xad, 0xbe, 0xef];
+    let udp = [4u8, 210, 0, 53, 0, 8, 0x12, 0x34];
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = ME6;
+    assert!(matches!(
+        u.rows[1].bind(&BindRequest {
+            address: None,
+            port: 1234,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    let message = |header: [u8; 8], original: &[u8]| {
+        let mut m = header.to_vec();
+        m.extend_from_slice(original);
+        m.extend_from_slice(&udp);
+        m.resize(8 + 128, 0);
+        m.extend_from_slice(&extension);
+        m
+    };
+
+    let mut original = vec![0u8; 20];
+    original[0] = 0x45;
+    original[9] = 17;
+    original[12..16].copy_from_slice(&ME.to_be_bytes());
+    original[16..20].copy_from_slice(&YOU.to_be_bytes());
+    let mut p = vec![0u8; 20];
+    p[0] = 0x45;
+    p[9] = 1;
+    p[12..16].copy_from_slice(&0x0a00_00feu32.to_be_bytes());
+    p[16..20].copy_from_slice(&ME.to_be_bytes());
+    p.extend_from_slice(&message([11, 0, 0, 0, 0, 32, 0, 0], &original));
+    let e = Errored {
+        packet: &p[..],
+        start: 20,
+        upper: 48,
+        end: p.len() as u32,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    let Arrival::Up(FromUdp::Icmp {
+        handle: 1,
+        port,
+        e: got,
+    }) = u.arrive(0, below_error(e))
+    else {
+        panic!("RFC 1122 4.1.3.3: the error goes to the socket on port 1234");
+    };
+    assert_eq!(port.port, 1234);
+    assert_eq!(&got.quoted[..8], &udp);
+
+    let mut original6 = vec![0u8; 40];
+    original6[0] = 0x60;
+    original6[5] = 8;
+    original6[6] = 17;
+    original6[8..24].copy_from_slice(&ME6.to_be_bytes());
+    original6[24..40].copy_from_slice(&YOU6.to_be_bytes());
+    let mut p6 = vec![0u8; 40];
+    p6[0] = 0x60;
+    p6[6] = 58;
+    p6[8..24].copy_from_slice(&0xfe80_0000_0000_0000_0000_0000_0000_00feu128.to_be_bytes());
+    p6[24..40].copy_from_slice(&ME6.to_be_bytes());
+    p6.extend_from_slice(&message([3, 0, 0, 0, 16, 0, 0, 0], &original6));
+    let payload = (p6.len() - 40) as u16;
+    p6[4..6].copy_from_slice(&payload.to_be_bytes());
+    let e6 = Errored {
+        packet: &p6[..],
+        start: 40,
+        upper: 88,
+        end: p6.len() as u32,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    let Arrival::Up(FromUdp::Icmp {
+        handle: 1,
+        port,
+        e: got,
+    }) = u.arrive(0, below_error(e6))
+    else {
+        panic!("RFC 4443 2.4 (a): the error goes to the socket on port 1234");
+    };
+    assert_eq!(port.port, 1234);
+    assert_eq!(&got.quoted[..8], &udp);
+}

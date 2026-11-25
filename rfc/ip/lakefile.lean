@@ -9,6 +9,8 @@ package protoIpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
+@[default_target] lean_lib IpWireSpec
+@[default_target] lean_lib IpExtWireSpec
 @[default_target] lean_lib IpProtoSpec
 @[default_target] lean_lib IpHostRules
 @[default_target] lean_lib IpHostPaths
@@ -25,9 +27,9 @@ package protoIpSpec where
 @[default_target] lean_lib IpTransport
 @[default_target] lean_lib IpReassemble6
 @[default_target] lean_lib IpPaths
+@[default_target] lean_lib IpPmtu6Witnesses
 @[default_target] lean_lib IpIcmpActs
 @[default_target] lean_lib IpIcmp6Report
-@[default_target] lean_lib IpIpsec
 @[default_target] lean_lib IpSourceRoute
 @[default_target] lean_lib IpEncodeUnique
 @[default_target] lean_lib IpRoutingSpec
@@ -35,3 +37,4 @@ package protoIpSpec where
 @[default_target] lean_lib IpAuditClaudeWitnesses
 @[default_target] lean_lib IpTxFragWitnesses
 @[default_target] lean_lib IpMulticastSpec
+@[default_target] lean_lib IpIcmpExtRecvWitnesses

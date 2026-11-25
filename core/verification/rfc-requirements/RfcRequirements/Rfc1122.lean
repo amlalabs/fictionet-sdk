@@ -48,7 +48,7 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
   "Receive RFC-1042 encapsulation |2.3.3 | |x| | | |" => stated Link.Eth.HandsUpRecommended
 
 #rfc_requirement "RFC 1122" "table 2.5 row 14"
-  "Then config. sw. to select, RFC-894 dflt |2.3.3 |x| | | | |" => not_applicable "RFC 1122 §2.3.3: the switch is required of 'An Internet host that implements sending both the RFC-894 and the RFC-1042 encapsulations'; sending RFC-1042 is a MAY ('MAY be able to send packets using RFC-1042 encapsulation') and this stack sends RFC-894 only (Link.Eth.SendsIpv4; LinkProtoSpec Scope)"
+  "Then config. sw. to select, RFC-894 dflt |2.3.3 |x| | | | |" => not_applicable "RFC 1122 §2.3.3: the switch is required of 'An Internet host that implements sending both the RFC-894 and the RFC-1042 encapsulations'; sending RFC-1042 is a MAY ('MAY be able to send packets using RFC-1042 encapsulation') and this stack sends RFC-894 only (Link.Eth.SendsIpv4; LinkWireSpec Scope)"
 
 #rfc_requirement "RFC 1122" "table 2.5 row 15"
   "Send K1=6 encapsulation |2.3.3 | | | | |x|" => stated Link.Eth.SendsIpv4 Link.Eth.Ipv4Encodes Link.Arp.EthFrameFor Link.Nd.EthFrameOk

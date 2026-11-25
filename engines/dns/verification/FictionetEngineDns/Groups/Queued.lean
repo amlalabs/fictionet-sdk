@@ -27,7 +27,13 @@ namespace fictionet_engine_dns
     Source: 'engines/dns/src/lib.rs' -/
 @[discriminant isize]
 inductive Queued where
-| Query : Route → Std.U16 → Question → Option Std.U16 → Queued
+| Query :
+  Std.U64 →
+  Route →
+  Std.U16 →
+  Question →
+  Option Std.U16 →
+  Queued
 | Connect : Endpoint → Endpoint → Queued
 | Close : Std.U64 → Queued
 | Failed : Std.U64 → Failure → Queued
@@ -36,7 +42,7 @@ inductive Queued where
     Source: 'engines/dns/src/lib.rs' -/
 def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
   match self with
-  | Queued.Query route _ _ _ => Route.is_tcp route key
+  | Queued.Query _ route _ _ _ => Route.is_tcp route key
   | Queued.Connect _ _ => ok false
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
@@ -45,8 +51,8 @@ def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
     Source: 'engines/dns/src/lib.rs' -/
 def Queued.emit (self : Queued) : Result Output := do
   match self with
-  | Queued.Query route id question opt =>
-    ok (Output.Query route id question opt)
+  | Queued.Query handle route id question opt =>
+    ok (Output.Query handle route id question opt)
   | Queued.Connect «local» remote => ok (Output.Connect «local» remote)
   | Queued.Close key => ok (Output.Close key)
   | Queued.Failed handle why => ok (Output.Failed handle why)

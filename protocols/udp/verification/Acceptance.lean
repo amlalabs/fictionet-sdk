@@ -422,19 +422,24 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
 /- The crate reads and writes the eight header octets (RFC 768 Format and
 Fields, `UdpRfc`), whole datagrams (`UdpDatagram`), and the full context-aware
 UDP receive, send, tunnel-port, specific-destination and ICMPv6 origin rules
-(`UdpContext`). 26 of the 28 rules of `UdpProtoSpec` are covered.
+(`UdpContext`). Every rule of `UdpProtoSpec` is covered.
 
-The two left are not rules on any UDP code, codec or layer (rechecked by
-codec-udp-tcp-rows, 2026-11-23). Each is a Prop over `Udp.TunnelAssessment`,
-a description of a tunnel protocol's design and deployment (its corruption
-rate, its own integrity checks, keepalives, fallback), and over no datagram,
-octet, address or port. No function in the SDK computes or decides a
-`TunnelAssessment`, and the SDK has no tunnel protocol that uses zero UDP
-checksums: `layers/udp` enables no tunnel mode (`UdpLayerTop.lean`,
-`facts.sendTunnelPorts = Udp.noTunnelPorts`; `UdpLayerRfc.no_tunnel`).
+Two rules of RFC 6936 section 5 are not rules on any UDP code, codec or layer
+(rechecked by codec-udp-tcp-rows, 2026-11-23). Each is a Prop over
+`Udp.TunnelAssessment`, a description of a tunnel protocol's design and
+deployment (its corruption rate, its own integrity checks, keepalives,
+fallback), and over no datagram, octet, address or port. No function in the
+SDK computes or decides a `TunnelAssessment`, and the SDK has no tunnel
+protocol that uses zero UDP checksums: `layers/udp` enables no tunnel mode
+(`UdpLayerTop.lean`, `facts.sendTunnelPorts = Udp.noTunnelPorts`;
+`UdpLayerRfc.no_tunnel`). On 2026-11-24 they moved, unchanged, to their own
+optional spec, `UdpTunnelExtSpec`, listed below as optional, not implemented.
 * `Udp.TunnelRequirements` (RFC 6936 section 5 items 3-5; RFC 8085 3.4.1):
-  "This section defines requirements and recommendations for protocols and
-  tunnel encapsulations that make use of a zero UDP checksum". The spec makes
+  "This section is an applicability statement that identifies requirements
+  and recommendations for protocols and tunnel encapsulations that are
+  transported over an IPv6 transport flow (e.g., a tunnel) that does not
+  perform a UDP checksum calculation to verify the integrity at the transport
+  endpoints". The spec makes
   it a field of `Udp.TunnelMode` (`requirements`), so whoever enables a
   tunnel mode must supply the proof for that tunnel protocol; the UDP code
   takes it as given and cannot establish it.
@@ -469,9 +474,13 @@ mode, once one exists. -/
   Udp.IpDelivery => UdpContext.specific_destination_valid_rfc
   Udp.MayOmitChecksum => UdpContext.may_omit_checksum_rfc
   Udp.TunnelEnabled => UdpContext.tunnel_enabled_rfc
-  Udp.TunnelRequirements => not covered
-  Udp.TunnelRecommendations => not covered
   Udp.IcmpQuote.Originated => UdpContext.quote_originated_rfc
   Udp.IcmpActAllowed => UdpContext.icmp_act_allowed_rfc
+
+/-! The optional spec of the tunnel protocol's own requirements
+(`UdpTunnelExtSpec`): optional, not implemented (see above). -/
+#rfc_coverage (spec := UdpTunnelExtSpec)
+  Udp.TunnelRequirements => not covered
+  Udp.TunnelRecommendations => not covered
 
 end UdpAcceptance
