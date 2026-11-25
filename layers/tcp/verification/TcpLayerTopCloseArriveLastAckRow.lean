@@ -67,7 +67,7 @@ theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck :=
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla))))
-  obtain ⟨ack', step', c2', hrun', hlift', -, hinr, -⟩ :=
+  obtain ⟨ack', step', c2', hrun', hlift', -, hinr⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len hstate env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -133,7 +133,7 @@ theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         · intro _
           refine ⟨?_, ?_, ?_⟩
           · rw [hackow, howes, h31, hreset]; try rfl
-          · rw [htimers]; try rfl
+          · rw [htimers]; simp [conn.Timers.NONE]
           · rw [h2, hcl]
         · intro hl; rw [hcl] at hl; cases hl
         · intro hf; rw [hcl] at hf; exact hf.elim }
