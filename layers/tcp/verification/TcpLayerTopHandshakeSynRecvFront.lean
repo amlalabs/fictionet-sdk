@@ -1,0 +1,143 @@
+import TcpLayerTopHandshakeArriveDispatch
+import TcpLayerTopHandshakeSynRecvTake
+
+/-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row, up to the row's own step
+
+The front half of the SYN-RECEIVED arrival (RFC 9293 §3.10.7.4): a decoded,
+non-ignored segment that `find_for` sends to a SYN-RECEIVED row whose timers
+are not reached at the stepped clock. `synRecv_front` follows the host from
+`Takes::arrive` to the row's `arrive_open_with`, as
+`TcpLayerTopHandshakeArriveDispatch.arrive_transport_listen_non_syn` does for
+a LISTEN row:
+
+* the take is `take_general` on a host `s0` with the stepped clock `eff`
+  (`take_eq_take_general_of_phase1`);
+* `find_for` on `s0` names the same slot (`unique_tcb`: two rows with a
+  four-tuple never share their ends);
+* `tick_row_for_take` only moves the row's clock to `eff`
+  (`tick_row_for_take_quiet_spec`), giving `s2` with `row1 = { row with now := eff }`;
+* `arrive_row_with` on `row1` is `arrive_open_with`
+  (`arrive_row_with_synReceived_quiet_spec`);
+* the host form's side: the arrival is accepted, not a discarded SYN, its
+  pair is the row's, and it goes to the row's record (`Lookup.Dispatch` to
+  `.tcb`, `Holds`).
+
+`SynRecvFront` names these facts; `SynRecvFront.take_spec` is
+`take_general_synReceived_spec` read on the take itself. The per-action arms
+(no processing, reset, back to LISTEN or TIME-WAIT, reset reply, processing,
+and the full reset ring) start from it.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs
+open TcpLayerTopHandshakeArriveDispatch
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvFront
+
+open TcpLayerArrive (ok_inj)
+
+/-- The arrival as the host form reads it. -/
+def arrOf (srcA dstA : fictionet_core.addresses.Address) (segIn : TcpProtoSpec.SegmentIn)
+    (seg : TcpProtoSpec.Segment) : HostForm.Arriving :=
+  { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
+
+/-- A row matching a segment's peer has the ends `ends_of` builds for it. -/
+theorem ends_of_matchesPeerConn {B E : Type} {r : conn.Conn B E}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {e : conn.Ends}
+    (h : MatchesPeerConn r net sp dp) (he : ends_of net sp dp = ok e) : r.ends = e := by
+  obtain ⟨_, hl, hr, hn⟩ := h
+  obtain ⟨e', he', hel, her, hen⟩ := ends_of_spec net sp dp
+  rw [he] at he'
+  obtain rfl := ok_inj he'
+  cases hre : r.ends with
+  | mk rn rl rr =>
+    cases e with
+    | mk en el er =>
+      rw [hre] at hl hr hn
+      simp only at hl hr hn hel her hen
+      subst hl hr hel her
+      cases rn <;> cases net <;> simp_all
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- What the host does with a segment for a SYN-RECEIVED row before the row
+takes it. `row1 = { row with now := eff }` is the row after the clock step;
+`s2` holds it at `at_`, `back2` writes the slot back. -/
+structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (now : U64)
+    (srcA dstA : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (segIn : TcpProtoSpec.SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : TcpProtoSpec.Segment) (at_ : Usize) (row : conn.Conn Bf Rn)
+    (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow) (back2 : Option (conn.Conn Bf Rn) → Rw)
+    (sg : arrive.Seg) (ends : conn.Ends) : Prop where
+  eff_eq : eff.val = max now.val s.clock.val
+  clock_eq : (tcpHostForm config.receive_bytes key).clock l now = eff.val
+  take_eq : (if ce then Tcp.take_with_ce mem s net bytes syns true now
+      else Tcp.take mem s net bytes syns now) = Tcp.take_general mem s0 net bytes syns ce eff
+  step_clock0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff })
+  find0 : Tcp.find_for mem { s0 with clock := eff } net decoded.fields.source_port
+    decoded.fields.destination_port = ok (some at_)
+  tick : Tcp.tick_row_for_take mem { s0 with clock := eff } at_ eff = ok (false, s2)
+  mut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ =
+    ok (some { row with now := eff }, back2)
+  -- `s2` is `s` with the clock at `eff` and the row's clock moved.
+  owed : s2.owed = s.owed
+  owed_start : s2.owed_start = s.owed_start
+  owed_len : s2.owed_len = s.owed_len
+  key_eq : s2.key = s.key
+  turn : s2.turn = s.turn
+  reports_owed : s2.reports_owed = s.reports_owed
+  advice_owed : s2.advice_owed = s.advice_owed
+  deferred_mask : s2.deferred_mask = s.deferred_mask
+  deferred_at : s2.deferred_at = s.deferred_at
+  clock2 : s2.clock = eff
+  count2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
+  at2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ =
+    ok (some { row with now := eff })
+  other2 : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+  back_count : ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back2 (some c)) =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows
+  back_at : ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some c)) at_ = ok (some c)
+  back_other : ∀ c j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back2 (some c)) j =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
+  -- The segment as the row reads it.
+  dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
+  seg_of : arrive.seg_of decoded (Slice.len bytes) = ok sg
+  sg_fields : sg.seq = decoded.fields.sequence ∧ sg.ack = decoded.fields.acknowledgment ∧
+    sg.flags = decoded.fields.flags ∧ sg.window = decoded.fields.window ∧
+    sg.urgent = decoded.fields.urgent ∧ sg.«at».val = 4 * decoded.fields.data_offset.val ∧
+    sg.text.val = (Slice.len bytes).val - 4 * decoded.fields.data_offset.val ∧
+    sg.stamps = decoded.options.timestamps.map (fun t => (t.value, t.echo))
+  ign : syn_ignored sg.flags syns net = ok false
+  ends_of_eq : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends
+  row_ends : row.ends = ends
+  arrive_row : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } s2.key decoded sg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce eff =
+    arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff
+  -- The host form's reading of the arrival.
+  accepted : (arrOf srcA dstA segIn seg).Accepted
+  disc : TcpProtoSpec.discardsSyn (arrOf srcA dstA segIn seg).arrival = false
+  pair_eq : (arrOf srcA dstA segIn seg).pair = endsToPair row.ends
+  dispatch : ∀ cs,
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l →
+    Lookup.Dispatch (held cs (toHostLog l)) (arrOf srcA dstA segIn seg).pair
+        (arrOf srcA dstA segIn seg).arrival (.tcb (arrOf srcA dstA segIn seg).pair) ∧
+      Holds cs (toHostLog l) (slotRecordId at_ row) (.tcb (arrOf srcA dstA segIn seg).pair)
+
+end TcpLayerTopHandshakeSynRecvFront
