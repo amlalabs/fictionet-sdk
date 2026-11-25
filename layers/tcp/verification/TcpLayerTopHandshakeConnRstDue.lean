@@ -34,11 +34,11 @@ theorem peerAckWindow_congr {a b : Agreed} {p q : List Event}
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-  {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
+  {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64} {ow : Bool}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
 theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
-    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
+    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2)
     (hRows : RowsInv mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l) :
     NotBeforeInv mem laws s' cs' (l ++ [ev]) := by
@@ -91,7 +91,7 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
 /-- The ACK obligations of the changed row's log after the step are those of
 its log before the step. -/
 theorem ackArmed_at
-    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
+    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2)
     (hDue : DueInv mem laws s cs l) (idx : Nat) (rx : Rx)
     (hidx : inc2.proto[idx]? = some (.received rx))
     (hneeds : needsAck inc2.agreed (inc2.proto.take idx) rx = true)
@@ -139,7 +139,7 @@ theorem ackArmed_at
       simp at hidx
 
 theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
-    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
+    (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row n' ow init inc inc2)
     (hRows : RowsInv mem laws config key s cs l)
     (hDue : DueInv mem laws s cs l) :
     DueInv mem laws s' cs' (l ++ [ev]) := by
