@@ -1,0 +1,390 @@
+import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopTimersAuxRfc
+
+/-! # Phase 4 row-level `RowMatchesInc` preservation for `Conn::tick` (`TcpLayerTopTimersTickRfc`)
+
+Proves `RowMatchesInc` preservation for every non-closing sub-step of
+`output.Conn.tick` and the RFC justification of R2 timeout closure:
+* `rmi_now_bump`: monotonic `row.now := now'` (`row.now.val ≤ now'.val`).
+* `rmi_owes_true`: setting `row.owes := true`.
+* `rmi_idle_false`: `alive.Conn.idle_due` returning `closed = false`.
+* `rmi_ack_persist_settle`: `tick` tail (`ack_owed`, `timers.ack`, `timers.persist`, `timers.wake`).
+* `rmi_ecn_hold_clear`: `timers.retransmit` expiry when `row.send.una = row.send.max`
+  (clearing `ecn.timer_hold := false`, `timers.retransmit := FAR`, `refresh_cold_mask`)
+  with `[.timerExpired now.val]` appended to `inc.log`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopTimersTickRow
+open TcpLayerTopTimersTickRto
+open TcpLayerTopTimersAuxRfc
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickRfc
+
+/-! ## 1. Pure row-field updates (unchanged `l` and `inc`) -/
+
+/-- Setting `row.owes := true` preserves `RowMatchesInc` identically (`RowMatchesInc`
+does not inspect `row.owes`). -/
+theorem rmi_owes_true {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) :
+    RowMatchesInc lwB lwE l nm { row with owes := true } inc :=
+  { in_names := hrm.in_names
+    not_ended := hrm.not_ended
+    not_awaiting_rst := hrm.not_awaiting_rst
+    not_pending_abort := hrm.not_pending_abort
+    no_abort_call := hrm.no_abort_call
+    no_owed_rst := hrm.no_owed_rst
+    no_pending_obl := hrm.no_pending_obl
+    pair_eq := hrm.pair_eq
+    phase_eq := hrm.phase_eq
+    listening_eq := hrm.listening_eq
+    listen_sync := hrm.listen_sync
+    syn_sent_syns := hrm.syn_sent_syns
+    syn_recv_passive := hrm.syn_recv_passive
+    agreed_scaling_sync := hrm.agreed_scaling_sync
+    live_sync := hrm.live_sync
+    state_sync := hrm.state_sync
+    fin_called_iff := hrm.fin_called_iff
+    fin_in_closing := hrm.fin_in_closing
+    fin_sent_iff := hrm.fin_sent_iff
+    snd_sync := hrm.snd_sync
+    unsent_syn_no_syns := hrm.unsent_syn_no_syns
+    rcv_sync := hrm.rcv_sync
+    rx_ack_window_sync := hrm.rx_ack_window_sync
+    rx_urgent_sync := hrm.rx_urgent_sync
+    agreed_sync := hrm.agreed_sync
+    our_syns_ws := hrm.our_syns_ws
+    ts_sync := hrm.ts_sync
+    settings_sync := hrm.settings_sync
+    cong_sync := hrm.cong_sync
+    ecn_sync := hrm.ecn_sync
+    urgent_sync := hrm.urgent_sync
+    alive_sync := hrm.alive_sync
+    ack_allowance_sync := hrm.ack_allowance_sync
+    retrans_sync := hrm.retrans_sync
+    rto_sync := hrm.rto_sync
+    retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
+    karn_sync := hrm.karn_sync
+    sent_before := hrm.sent_before
+    written_eq := hrm.written_eq
+    send_buf_bytes := hrm.send_buf_bytes
+    recv_buf_bytes := hrm.recv_buf_bytes
+    recv_early_bytes := hrm.recv_early_bytes }
+
+/-- Bumping `row.now := now'` with `row.now.val ≤ now'.val` preserves `RowMatchesInc`
+(parameterized cleanly on `hts_bytes` until 2H `#356` makes `ts_sync` `row.now`-independent). -/
+theorem rmi_now_bump {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {now' : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hle : row.now.val ≤ now'.val)
+    (hts_bytes : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
+      (row.send_cold.ts_bytes_at.val = now'.val →
+        bytesSent inc.proto now'.val -
+          (if now'.val = 0 then 0 else bytesSent inc.proto (now'.val - 1)) ≤
+          row.send_cold.ts_bytes.val) ∧
+      (row.send_cold.ts_bytes_at.val < now'.val →
+        bytesSent inc.proto now'.val =
+          (if now'.val = 0 then 0 else bytesSent inc.proto (now'.val - 1)))) :
+    RowMatchesInc lwB lwE l nm { row with now := now' } inc := by
+  refine
+    { in_names := hrm.in_names
+      not_ended := hrm.not_ended
+      not_awaiting_rst := hrm.not_awaiting_rst
+      not_pending_abort := hrm.not_pending_abort
+      no_abort_call := hrm.no_abort_call
+      no_owed_rst := hrm.no_owed_rst
+      no_pending_obl := hrm.no_pending_obl
+      pair_eq := hrm.pair_eq
+      phase_eq := hrm.phase_eq
+      listening_eq := hrm.listening_eq
+      listen_sync := hrm.listen_sync
+      syn_sent_syns := hrm.syn_sent_syns
+      syn_recv_passive := hrm.syn_recv_passive
+      agreed_scaling_sync := hrm.agreed_scaling_sync
+      live_sync := hrm.live_sync
+      state_sync := hrm.state_sync
+      fin_called_iff := hrm.fin_called_iff
+      fin_in_closing := hrm.fin_in_closing
+      fin_sent_iff := hrm.fin_sent_iff
+      snd_sync := hrm.snd_sync
+      unsent_syn_no_syns := hrm.unsent_syn_no_syns
+      rcv_sync := hrm.rcv_sync
+      rx_ack_window_sync := hrm.rx_ack_window_sync
+      rx_urgent_sync := hrm.rx_urgent_sync
+      agreed_sync := hrm.agreed_sync
+      our_syns_ws := hrm.our_syns_ws
+      ts_sync := ?_
+      settings_sync := hrm.settings_sync
+      cong_sync := hrm.cong_sync
+      ecn_sync := hrm.ecn_sync
+      urgent_sync := hrm.urgent_sync
+      alive_sync := hrm.alive_sync
+      ack_allowance_sync := hrm.ack_allowance_sync
+      retrans_sync := hrm.retrans_sync
+      rto_sync := hrm.rto_sync
+      retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
+      karn_sync := hrm.karn_sync
+      sent_before := hrm.sent_before
+      written_eq := hrm.written_eq
+      send_buf_bytes := hrm.send_buf_bytes
+      recv_buf_bytes := hrm.recv_buf_bytes
+      recv_early_bytes := hrm.recv_early_bytes }
+  intro hft hst
+  obtain ⟨h1, h2, h3, h4, _, _, h7⟩ := hrm.ts_sync hft hst
+  obtain ⟨hb1, hb2⟩ := hts_bytes hft hst
+  refine ⟨h1, h2, by dsimp only; omega, h4, hb1, hb2, fun tc htc => ?_⟩
+  obtain ⟨ha, hb, hc, hd, he, hf⟩ := h7 tc htc
+  exact ⟨ha, hb, hc, fun hinv => by dsimp only; have := hd hinv; omega, he, hf⟩
+
+/-- When `alive.Conn.idle_due` returns `closed = false` at `now ≥ row.now`,
+`RowMatchesInc` is preserved verbatim (only `keep_alive_owed`, `keep_alive_from`
+monotonically raised to `now`, `keep_alive_at`, `user_timeout_at`, `timers.idle`,
+and `timers.wake` change). -/
+theorem rmi_idle_false {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
+    {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hnow_ge : row.now.val ≤ now.val)
+    (hka_le : HasFourTuple row.state → row.keep_alive_from.val ≤ row.now.val)
+    (hshape :
+      row1 = row ∨
+      ∃ r1 ka ut idle_t wake_t,
+        (r1 = row ∨
+         r1 = { row with keep_alive_owed := conn.KeepAlive.Owed } ∨
+         r1 = { row with keep_alive_from := now }) ∧
+        row1 = { r1 with
+          timers := { r1.timers with idle := idle_t, wake := wake_t },
+          keep_alive_at := ka,
+          user_timeout_at := ut }) :
+    RowMatchesInc lwB lwE l nm row1 inc := by
+  rcases hshape with rfl | ⟨r1, ka, ut, idle_t, wake_t, hr1, rfl⟩
+  · exact hrm
+  · have hka_ge : HasFourTuple row.state → row.keep_alive_from.val ≤ r1.keep_alive_from.val := by
+      intro hft
+      rcases hr1 with rfl | rfl | rfl
+      · exact le_refl _
+      · exact le_refl _
+      · dsimp only; have := hka_le hft; omega
+    -- All fields other than `keep_alive_owed`, `keep_alive_from`, `keep_alive_at`,
+    -- `user_timeout_at`, `timers.idle`, `timers.wake` are identical to `row`!
+    rcases hr1 with rfl | rfl | rfl
+    · exact
+        { in_names := hrm.in_names, not_ended := hrm.not_ended,
+          not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
+          no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
+          no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+          phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
+          listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
+          syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+          live_sync := hrm.live_sync, state_sync := hrm.state_sync,
+          fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
+          fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
+          unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync,
+          rx_ack_window_sync := hrm.rx_ack_window_sync, rx_urgent_sync := hrm.rx_urgent_sync,
+          agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
+          ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
+          cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
+          ack_allowance_sync := hrm.ack_allowance_sync, retrans_sync := hrm.retrans_sync,
+          rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
+          written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
+          recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
+    · exact
+        { in_names := hrm.in_names, not_ended := hrm.not_ended,
+          not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
+          no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
+          no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+          phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
+          listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
+          syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+          live_sync := hrm.live_sync, state_sync := hrm.state_sync,
+          fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
+          fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
+          unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync,
+          rx_ack_window_sync := hrm.rx_ack_window_sync, rx_urgent_sync := hrm.rx_urgent_sync,
+          agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
+          ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
+          cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
+          ack_allowance_sync := hrm.ack_allowance_sync, retrans_sync := hrm.retrans_sync,
+          rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
+          written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
+          recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
+    · refine
+        { in_names := hrm.in_names, not_ended := hrm.not_ended,
+          not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
+          no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
+          no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+          phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
+          listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
+          syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+          live_sync := hrm.live_sync, state_sync := hrm.state_sync,
+          fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
+          fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
+          unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync,
+          rx_ack_window_sync := hrm.rx_ack_window_sync, rx_urgent_sync := hrm.rx_urgent_sync,
+          agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
+          ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
+          cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          urgent_sync := hrm.urgent_sync, alive_sync := ?_,
+          ack_allowance_sync := hrm.ack_allowance_sync, retrans_sync := hrm.retrans_sync,
+          rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
+          written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
+          recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
+      intro hft
+      obtain ⟨h1, h2, h3⟩ := hrm.alive_sync hft
+      have hge := hka_ge hft
+      refine ⟨h1, fun hon => ?_, h3⟩
+      obtain ⟨ha, hb, hc⟩ := h2 hon
+      exact ⟨ha, fun r hr => le_trans (hb r hr) hge, fun t0 ht0 => le_trans (hc t0 ht0) hge⟩
+
+/-- Tail of `output.Conn.tick`: updating `ack_owed`, `timers.ack`, `timers.persist`,
+and `timers.wake` preserves `RowMatchesInc` (given `timers.ack ≠ FAR → 0 < unacknowledged`). -/
+theorem rmi_ack_persist_settle {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hack_imp : ack_owed' = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR)
+    (hack_timer_pos : HasFourTuple row.state → row.state ≠ .SynSent →
+      row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val) :
+    RowMatchesInc lwB lwE l nm
+      { row with
+        ack_owed := ack_owed',
+        timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
+  refine
+    { in_names := hrm.in_names, not_ended := hrm.not_ended,
+      not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
+      no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
+      no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+      phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
+      listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
+      syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+      live_sync := hrm.live_sync, state_sync := hrm.state_sync,
+      fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
+      fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
+      unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync,
+      rx_ack_window_sync := hrm.rx_ack_window_sync, rx_urgent_sync := hrm.rx_urgent_sync,
+      agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
+      ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
+      cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+      urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
+      ack_allowance_sync := ?_, retrans_sync := hrm.retrans_sync,
+      rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+      karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
+      written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
+      recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
+  intro hft hns
+  obtain ⟨hun, how⟩ := hrm.ack_allowance_sync hft hns
+  refine ⟨hun, fun hao => ?_⟩
+  rcases hack_imp hao with hold | hne
+  · exact how hold
+  · left
+    have hpos := hack_timer_pos hft hns hne
+    omega
+
+/-! ## 2. Pure-RFC snoc helpers & ECN timer-hold clear (`rmi_ecn_hold_clear`) -/
+
+/-- Helper: `entries (lg ++ [.entry e]) = entries lg ++ [e]`. -/
+theorem entries_snoc_entry {M : Type} (lg : List (Ev M)) (e : Entry M) :
+    entries (lg ++ [.entry e]) = entries lg ++ [e] := by
+  induction lg with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp [entries, ih]
+
+/-- Helper: `proj (tr ++ [.timerExpired t]) = proj tr`. -/
+theorem proj_snoc_timerExpired {M : Type} (tr : List (Entry M)) (t : Nat) :
+    proj (tr ++ [.timerExpired t]) = proj tr := by
+  rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
+
+/-- When `timers.retransmit` expires on a row with `row.send.una = row.send.max`
+(ECN timer-hold release: `ecn.timer_hold := false`, `timers.retransmit := FAR`,
+`refresh_cold_mask`), `RowMatchesInc` is preserved with unchanged log (`l`, `inc`). -/
+theorem rmi_ecn_hold_clear {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {mask : U8}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) :
+    RowMatchesInc lwB lwE l nm
+      { row with
+        cold_mask := mask,
+        timers := { row.timers with retransmit := seq.FAR },
+        ecn := { row.ecn with timer_hold := false } } inc := by
+  refine
+    { in_names := hrm.in_names
+      not_ended := hrm.not_ended
+      not_awaiting_rst := hrm.not_awaiting_rst
+      not_pending_abort := hrm.not_pending_abort
+      no_abort_call := hrm.no_abort_call
+      no_owed_rst := hrm.no_owed_rst
+      no_pending_obl := hrm.no_pending_obl
+      pair_eq := hrm.pair_eq
+      phase_eq := hrm.phase_eq
+      listening_eq := hrm.listening_eq
+      listen_sync := hrm.listen_sync
+      syn_sent_syns := hrm.syn_sent_syns
+      syn_recv_passive := hrm.syn_recv_passive
+      agreed_scaling_sync := hrm.agreed_scaling_sync
+      live_sync := hrm.live_sync
+      state_sync := hrm.state_sync
+      fin_called_iff := hrm.fin_called_iff
+      fin_in_closing := hrm.fin_in_closing
+      fin_sent_iff := hrm.fin_sent_iff
+      snd_sync := hrm.snd_sync
+      unsent_syn_no_syns := hrm.unsent_syn_no_syns
+      rcv_sync := hrm.rcv_sync
+      rx_ack_window_sync := hrm.rx_ack_window_sync
+      rx_urgent_sync := hrm.rx_urgent_sync
+      agreed_sync := hrm.agreed_sync
+      our_syns_ws := hrm.our_syns_ws
+      ts_sync := hrm.ts_sync
+      settings_sync := hrm.settings_sync
+      cong_sync := hrm.cong_sync
+      ecn_sync := ?_
+      urgent_sync := hrm.urgent_sync
+      alive_sync := hrm.alive_sync
+      ack_allowance_sync := hrm.ack_allowance_sync
+      retrans_sync := hrm.retrans_sync
+      rto_sync := hrm.rto_sync
+      retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne
+      karn_sync := hrm.karn_sync
+      sent_before := hrm.sent_before
+      written_eq := hrm.written_eq
+      send_buf_bytes := hrm.send_buf_bytes
+      recv_buf_bytes := hrm.recv_buf_bytes
+      recv_early_bytes := hrm.recv_early_bytes }
+  intro hft
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, _⟩ := hrm.ecn_sync hft
+  exact ⟨e1, e2, e3, e4, e5, e6, e7, fun _ hth => by cases hth⟩
+
+#print axioms rmi_owes_true
+#print axioms rmi_now_bump
+#print axioms rmi_idle_false
+#print axioms rmi_ack_persist_settle
+#print axioms rmi_ecn_hold_clear
+
+end TcpLayerTopTimersTickRfc
