@@ -539,6 +539,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
 
