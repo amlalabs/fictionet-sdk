@@ -58,4 +58,4 @@ package protoTcpSpec where
     `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun, `TcpProtoSpec.SendStream,
     `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog, `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall,
     `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
-    `TcpProtoSpec.TcpAuditClaudeWitnesses]
+    `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses]
