@@ -1,5 +1,6 @@
 import TcpLayerTopFrameRx
 import TcpLayerTopDataRfc
+import TcpLayerTopHandshakeSynRecvRstTrace
 
 /-! # Event classes: a reset sent, and quiet call-log events (`TcpLayerTopFrameTx`)
 
