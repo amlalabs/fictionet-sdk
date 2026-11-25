@@ -24,8 +24,9 @@ set_option linter.unusedSimpArgs false
 
 namespace IpLayerBuild
 
-/-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly. -/
-def initialWholeState : Whole.State where
+/-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
+slot count and reply ring of the host. -/
+def initialWholeState (slots ring : Nat) : Whole.State where
   paths := { routes := [], failed := [], positive := [], paths := [] }
   owed := []
   errors6 := []
@@ -33,16 +34,20 @@ def initialWholeState : Whole.State where
   sent6 := []
   sent6Frag := []
   reasm := []
+  slots := slots
+  ring := ring
 
-theorem initialWholeState_initial : initialWholeState.Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem initialWholeState_initial {slots ring : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
+    (initialWholeState slots ring).Initial :=
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hs, hr⟩
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
 theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
     (Whole.whole cfg ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    ⟨initialWholeState, Machines.Rfc.Runs.nil initialWholeState_initial, rfl, rfl, rfl⟩⟩
+    ⟨initialWholeState 1 1, Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), rfl, rfl, rfl⟩,
+    IpLayerRuns.onTimeLog_nil⟩
 
 /-! ## Helper lemmas for `Ip.build` -/
 
@@ -57,6 +62,13 @@ private theorem bind_pair_ok {α β γ : Type} {m : Result (α × β)} {a : α} 
     {f : α → β → Result γ} (hm : m = ok (a, b)) :
     (do let (x, y) ← m; f x y) = f a b := by
   rw [hm, bind_ok]; rfl
+
+private theorem usize_add_ok_val {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
+  change UScalar.add x y = ok z at h
+  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
+  split_ifs at h
+  · simp [Result.ofOption] at h; rw [← h]; simp
+  · simp [Result.ofOption] at h
 
 private theorem usize_mul_ok_val {x y z : Usize} (h : x * y = ok z) : z.val = x.val * y.val := by
   change UScalar.mul x y = ok z at h
@@ -544,11 +556,13 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (addrs4.val.map fun e => (e.address, e.«prefix»))
           (addrs6.val.map fun e => (e.address, e.«prefix»))
           groups4.val groups6.val ∧
-      IpInv mem config addrs4.val addrs6.val g4' g6' s₀ initialWholeState ∧
+      IpInv mem config addrs4.val addrs6.val g4' g6' s₀
+        (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val) ∧
       ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') [] ∧
       s₀.host.now = 0#u64 ∧
       s₀.host.want_wake = core.num.U64.MAX ∧
       0 < s₀.host.icmp.count.val ∧
+      0 < s₀.reasm.count.val ∧
       s₀.reasm.holding = s₀.reasm.count ∧
       config.reassembly_timeout_ms.val ≤ U64.max / 2 := by
   unfold Ip.build at start
@@ -631,6 +645,34 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hmb_hi : limits.message_bytes.val ≤ 65535 := by
     have : limits.message_bytes.val ≤ LENGTH_MAX.val := by scalar_tac
     rw [hlmax] at this; exact this
+  -- room to reassemble a datagram of `EMTU_R` octets, and at least one slot (RFC 1122 3.3.2)
+  have hmtu576 : (576#usize : Usize).val = 576 := rfl
+  obtain ⟨emtu, hemtu, hemtu_v⟩ : ∃ emtu : Usize,
+      (if config.mtu > 576#usize then ok config.mtu else ok 576#usize) = ok emtu ∧
+      emtu.val = max config.mtu.val 576 := by
+    by_cases hgt : config.mtu > 576#usize
+    · have : 576 < config.mtu.val := by scalar_tac
+      exact ⟨config.mtu, by simp only [hgt, ↓reduceIte], by omega⟩
+    · have : config.mtu.val ≤ 576 := by scalar_tac
+      exact ⟨576#usize, by simp only [hgt, ↓reduceIte], by rw [hmtu576]; omega⟩
+  rw [hemtu, bind_ok] at start
+  obtain ⟨lay0, hlay0, start⟩ := bind_eq_ok_elim start
+  obtain ⟨i2, hi2, start⟩ := bind_eq_ok_elim start
+  by_cases h5 : ((limits.slots = 0#usize) || (i2 < emtu)) = true
+  · simp only [h5, ↓reduceIte] at start; rw [Result.ok.injEq] at start; cases start
+  have h5f : ((limits.slots = 0#usize) || (i2 < emtu)) = false := Bool.eq_false_iff.mpr h5
+  simp only [h5f, Bool.false_eq_true, ↓reduceIte] at start
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at h5f
+  have hslots_pos : 0 < limits.slots.val := by
+    have : limits.slots.val ≠ 0 := fun e => h5f.1 (UScalar.eq_of_val_eq (by rw [e]; rfl))
+    omega
+  have hi2_val : i2.val = lay0.data_max.val + 20 := by
+    have hh20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+    have hh : v4.HEADER.val = 20 := by rw [hh20]; rfl
+    rw [usize_add_ok_val hi2, hh]
+  have hroom : max config.mtu.val 576 ≤ lay0.data_max.val + 20 := by
+    have : emtu.val ≤ i2.val := by scalar_tac
+    rw [hemtu_v, hi2_val] at this; exact this
   -- any_ip = false
   cases hany : config.any_ip with
   | true => simp only [hany, ↓reduceIte] at start; rw [Result.ok.injEq] at start; cases start
@@ -652,6 +694,11 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   -- Extract layout, fit, owed, host, reasm from `Ip.new = ok (some ip0)`
   unfold Ip.new at hnew
   obtain ⟨need, hlay, hnew⟩ := bind_eq_ok_elim hnew
+  have hlay_eq : need = lay0 := by
+    have := hlay0.symm.trans hlay
+    rw [Result.ok.injEq] at this
+    exact this.symm
+  subst hlay_eq
   obtain ⟨bfit, hfit, hnew⟩ := bind_eq_ok_elim hnew
   cases bfit with
   | false => simp only [Bool.false_eq_true, ↓reduceIte] at hnew; rw [Result.ok.injEq] at hnew; cases hnew
@@ -770,7 +817,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hreasm_all := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots need
     hneed_dm_le hneed_dm_mod ⟨ssl, hssl, hssl_len⟩
     ⟨sre, hsre, by rw [hneed_sl, ← hneed_rb]; exact hsre_len⟩
-  obtain ⟨r0, hr0_ok, _, hr0_cnt, _, hr0_hold⟩ := hreasm_all (hostOf config addrs4.val addrs6.val [] [])
+  obtain ⟨r0, hr0_ok, _, hr0_cnt, hr0_dm, hr0_hold⟩ := hreasm_all (hostOf config addrs4.val addrs6.val [] [])
   rw [howed_ok, bind_ok, hh0_ok, bind_ok, hr0_ok, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
   subst hnew
   dsimp only at start
@@ -839,6 +886,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hr6l_eq : ip4.host.routes6_len = 0#usize := hr6l4.trans (hr6l3.trans (hr6l2.trans hr6l1))
   refine ⟨g4', g6', hcfg_eq_host, ?_, (fun _ _ h => by cases h), hnow_eq, hww_eq,
     (by show 0 < ip4.host.icmp.count.val; rw [hicmp_eq]; show 0 < need.messages.val; rw [hneed_msg]; exact hmsg_pos),
+    (by show 0 < ip4.reasm.count.val; rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos),
     (by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]), hto_half⟩
   exact
     { memLaws := hlaws
@@ -861,13 +909,24 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide
       limitNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]
-      paths := pathsInv_initial config initialWholeState.paths initialWholeState_initial.1
+      paths := pathsInv_initial config (initialWholeState _ _).paths
+        (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
+          (by rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos)
+          (by rw [hicmp_eq]; show 1 ≤ need.messages.val; rw [hneed_msg]; exact hmsg_pos)).1
       sent4Atomic := fun _ h => nomatch h
       heldNone := rfl
+      holdNone := by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]
       defaults := ⟨hany, hr4l_eq, hr6l_eq⟩
+      frozen := ⟨rfl, rfl, by
+        rw [hr4_eq, hr0_dm]
+        unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf
+        dsimp only [ipv4MinReassembly]
+        omega⟩
+      sound := fun _ _ h => nomatch h
+      v4Live := fun _ _ _ _ _ h => nomatch h
       pmtu := by
         have hpm_eq : ip4.host.pmtu6 = Array.repeat 61#usize NO_PMTU6 := hpm4.trans (hpm3.trans (hpm2.trans hpm1))
-        show initialWholeState.paths.paths = IpLayerPmtu.pmtuPaths ip4.host.pmtu6.val ∧
+        show (initialWholeState ip4.reasm.count.val ip4.host.icmp.count.val).paths.paths = IpLayerPmtu.pmtuPaths ip4.host.pmtu6.val ∧
           IpLayerPmtu.TableOk config.mtu.val ip4.host.pmtu6.val
         rw [hpm_eq, Array.repeat_val]
         exact ⟨(pmtuPathsFrom_none _ 0).symm, tableOk_none _ _⟩ }
