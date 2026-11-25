@@ -172,7 +172,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
     have hacks : acksNew inc.agreed inc.proto x = false := by
       unfold acksNew; rw [hsnd]; exact lt32_self_false _
     unfold isRecoveryDeflation
-    rw [lastTrigger_of_getLast (List.getLast?_concat (entries inc.log) (.received x m)) rfl]
+    rw [lastTrigger_of_getLast (tr := entries inc.log ++ [Entry.received x m])
+      (e := Entry.received x m) (by simp) rfl]
     have htk : (entries inc.log ++ [.received x m]).take
         ((entries inc.log ++ [.received x m]).length - 1) = entries inc.log := by
       simp
@@ -247,7 +248,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
           rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
           · exact hlt
           · exfalso
-            have hlen : i < (entries inc.log ++ [.received x m]).length :=
+            have hlen : i < (entries inc.log ++ [Entry.received x m]).length :=
               (List.getElem?_eq_some_iff.mp hi).1
             have hieq : i = (entries inc.log).length := by simp at hlen; omega
             subst hieq
@@ -291,16 +292,14 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         refine ⟨by rw [hent, hsl]; exact r1, r0, fun hw => by rw [hent, hpt]; exact r2 hw, ?_⟩
         intro hadv hrep
         rw [hent, hset.2.2.2.2.2.1] at hrep
-        rcases r3 hadv hrep with hr | ⟨k, t, hst, hre, hk⟩
-        · exact Or.inl hr
-        · right
-          refine ⟨k, t, ?_, ?_, ?_⟩
-          · rw [hent]
-            exact sameStall_snoc_drop hact inc.agreed (entries inc.log) m _ k hst
-          · rw [hent, TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hst.1)]
-            exact hre
-          · rw [hent, TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hst.1]
-            exact hk
+        obtain ⟨k, t, hst, hre, hk⟩ := r3 hadv hrep
+        refine ⟨k, t, ?_, ?_, ?_⟩
+        · rw [hent]
+          exact sameStall_snoc_drop hact inc.agreed (entries inc.log) m _ k hst
+        · rw [hent, TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hst.1)]
+          exact hre
+        · rw [hent, TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hst.1]
+          exact hk
       rto_sync := fun h => by
         have hnest' : established inc.agreed (proj (entries inc.log) ++ [.received x]) = false := by
           show established inc.agreed (inc.proto ++ [.received x]) = false
