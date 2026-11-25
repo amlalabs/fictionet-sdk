@@ -739,9 +739,36 @@ private theorem abortRst_drain_owed {Secret : Type}
         | nil => rw [how] at hpa1_f; cases hpa1_f
         | cons r rest =>
           rw [how] at hlen
+          have hrem_len : ∀ (xs o' : List Reply), removeAnsweredRst tx.seg xs = some o' →
+              o'.length + 1 = xs.length := by
+            intro xs
+            induction xs with
+            | nil => intro o' h; cases h
+            | cons hd tl ih_r =>
+              intro o' h
+              cases hd with
+              | rst orig =>
+                unfold removeAnsweredRst at h
+                split at h
+                · cases h; rfl
+                · cases h1 : removeAnsweredRst tx.seg tl with
+                  | none => rw [h1] at h; cases h
+                  | some tl' =>
+                    rw [h1] at h; cases h; simp [ih_r tl' h1]
+              | ack _ | ackData | synAck =>
+                unfold removeAnsweredRst at h
+                cases h1 : removeAnsweredRst tx.seg tl with
+                | none => rw [h1] at h; cases h
+                | some tl' =>
+                  rw [h1] at h; cases h; simp [ih_r tl' h1]
           have hfl : (rest.filter (fun q => !q.isAck)).length ≤ rest.length := List.length_filter_le _ _
-          cases hr : r.isAck <;> simp only [hr, Bool.false_eq_true, ↓reduceIte] <;>
-            simp only [List.length_cons] at hlen <;> omega
+          cases hr : r.isAck <;> simp only [hr, hrst, Bool.false_eq_true, ↓reduceIte] <;>
+            cases hrm : removeAnsweredRst tx.seg (r :: rest) with
+            | none => dsimp only; simp only [List.length_cons] at hlen; omega
+            | some o' =>
+              dsimp only
+              have ho' := hrem_len (r :: rest) o' hrm
+              simp only [List.length_cons] at hlen ho'; omega
       obtain ⟨rsts2, hvf2, htr2, hnp2, hdead2, hend2, haw2, hpa2, hla2, htw2,
               htime2, hloc2, hrec2, hfresh2⟩ :=
         ih (tr ++ [Entry.sent tx more]) hlen1 htr1 hnp1 hdead1 hend1 haw1 hpa1_f hab1

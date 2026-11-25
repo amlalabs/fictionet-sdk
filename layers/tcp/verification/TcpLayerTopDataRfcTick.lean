@@ -969,7 +969,7 @@ private theorem incReopens_snoc_last_none_ev_tk {Secret : Type}
         · have := hre.1 hs net hnet
           unfold resumedOwn at this ⊢
           simp only [List.map_cons, List.map_nil] at this ⊢
-          by_cases hres : last.start = .resumed
+          by_cases hres : last.start.isResumed = true
           · simp only [hres, ↓reduceIte] at this ⊢
             rw [entries_snoc_entry, proj_snoc_none _ e hev_none]
             exact this
@@ -1019,7 +1019,7 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
     (htime : ∀ x ∈ tl, ∀ tx, x.ev.time = some tx → tx ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
     let tagPair : Option (Lookup.Pair Address) :=
       if (Ev.entry e).addressed then some last.pair else none
     RecReads cfgOf secret tolPpm cfg (tl ++ [⟨tagPair, none, .entry e⟩])
@@ -1125,7 +1125,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
     let tagPair : Option (Lookup.Pair Address) :=
       if (Ev.entry e).addressed then some last.pair else none
     let ev : HostEv Message := .conn nm ⟨tagPair, none, .entry e⟩
@@ -1366,7 +1366,7 @@ theorem hostReads_snoc_conn_timerExpired {Secret : Type}
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.timerExpired t]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.timerExpired t]) last.start.isReopened) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.timerExpired t)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.timerExpired t)] }]
@@ -1384,7 +1384,7 @@ theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.negativeAdvice t]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.negativeAdvice t]) last.start.isReopened) :
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.negativeAdvice t)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.negativeAdvice t)] }]
