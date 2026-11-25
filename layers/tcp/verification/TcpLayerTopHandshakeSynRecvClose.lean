@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvCloseStep
 import TcpLayerTopHandshakeSynRecvCloseBlocked
 import TcpLayerTopHandshakeSynRecvEndNextListen
+import TcpLayerTopHandshakeSynRecvEndNextArrive
 import TcpLayerTopCloseSpec
 
 /-! # A passive SYN-RECEIVED row's `toListen` arrival when another row listens: the `TcpTopRel` step
@@ -19,9 +20,8 @@ arrival and its `nextStart` is `.listen`; `ToListenOk` with no next log needs
 
 `arrive_toListen_close_step_rel` concludes `TcpTopRel`, `At` and `OnTime`
 after the arrival's host event, as `arrive_toListen_listen_step_rel` does for
-the return to LISTEN. The ended log's facts (`hinc1_ok`, `hinc1_closed`,
-`hinc1_syns`) are `TcpLayerTopHandshakeSynRecvEndNextArrive.endNext_inc1`'s
-three conclusions, taken from the caller as `endNextStep_listen` takes them.
+the return to LISTEN. The ended log's facts are
+`TcpLayerTopHandshakeSynRecvEndNextArrive.endNext_inc1`'s three conclusions.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -132,21 +132,10 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    -- The ended log (`endNext_inc1`'s conclusions).
-    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
-    (hinc1_closed : ∃ net, network inc.pair = some net ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries (endInc inc x m).log) inc.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries (endInc inc x m).log) inc.start.isReopened)
-    (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
-      (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
-        ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-      (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-        ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hclk' : s'.clock.val = max now.val s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
@@ -169,6 +158,9 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  obtain ⟨hinc1_ok, hinc1_closed, hinc1_syns⟩ :=
+    TcpLayerTopHandshakeSynRecvEndNextArrive.endNext_inc1 hR hRows hrel.clock_inv hslot hst
+      (Or.inl hop) hcs_nm hm hact hxt hfits hretRoute hrecv
   have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
   have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hrow2 : row2 = closedRow row rs := by
