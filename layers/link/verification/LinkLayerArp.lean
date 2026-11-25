@@ -3164,9 +3164,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 owedNs_perm := by rw [hs2_f]; exact inv1.owedNs_perm
                 nsTimes_bound := by rw [hs2_f]; exact inv1.nsTimes_bound
                 ns_unheld_le := by rw [hs2_f]; exact inv1.ns_unheld_le
-                lastAnyNs_le := by rw [hs2_f]; exact inv1.lastAnyNs_le
-                ns_unheld_le_last := by rw [hs2_f]; exact inv1.ns_unheld_le_last
-                cache_last_ns_le_last := by rw [hs2_f]; exact inv1.cache_last_ns_le_last
+                cache_spaced_le_since := by rw [hs2_f]; exact inv1.cache_spaced_le_since
                 retransChangedAt_le := by rw [hs2_f]; exact inv1.retransChangedAt_le
                 routers_nodup := by rw [hs2_f]; exact inv1.routers_nodup
                 routers_eq := by rw [hs2_f]; exact inv1.routers_eq
@@ -3328,9 +3326,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 owedNs_perm := by rw [hs2_f]; exact inv1.owedNs_perm
                 nsTimes_bound := by rw [hs2_f]; exact inv1.nsTimes_bound
                 ns_unheld_le := by rw [hs2_f]; exact inv1.ns_unheld_le
-                lastAnyNs_le := by rw [hs2_f]; exact inv1.lastAnyNs_le
-                ns_unheld_le_last := by rw [hs2_f]; exact inv1.ns_unheld_le_last
-                cache_last_ns_le_last := by rw [hs2_f]; exact inv1.cache_last_ns_le_last
+                cache_spaced_le_since := by rw [hs2_f]; exact inv1.cache_spaced_le_since
                 retransChangedAt_le := by rw [hs2_f]; exact inv1.retransChangedAt_le
                 routers_nodup := by rw [hs2_f]; exact inv1.routers_nodup
                 routers_eq := by rw [hs2_f]; exact inv1.routers_eq
@@ -3559,9 +3555,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     owedNs_perm := by rw [hs3_f]; exact hinv_s2.owedNs_perm
                     nsTimes_bound := by rw [hs3_f]; exact hinv_s2.nsTimes_bound
                     ns_unheld_le := by rw [hs3_f]; exact hinv_s2.ns_unheld_le
-                    lastAnyNs_le := by rw [hs3_f]; exact hinv_s2.lastAnyNs_le
-                    ns_unheld_le_last := by rw [hs3_f]; exact hinv_s2.ns_unheld_le_last
-                    cache_last_ns_le_last := by rw [hs3_f]; exact hinv_s2.cache_last_ns_le_last
+                    cache_spaced_le_since := by rw [hs3_f]; exact hinv_s2.cache_spaced_le_since
                     retransChangedAt_le := by rw [hs3_f]; exact hinv_s2.retransChangedAt_le
                     routers_nodup := by rw [hs3_f]; exact hinv_s2.routers_nodup
                     routers_eq := by rw [hs3_f]; exact hinv_s2.routers_eq
@@ -3802,9 +3796,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     owedNs_perm := by rw [hs3_f]; exact hinv_s2.owedNs_perm
                     nsTimes_bound := by rw [hs3_f]; exact hinv_s2.nsTimes_bound
                     ns_unheld_le := by rw [hs3_f]; exact hinv_s2.ns_unheld_le
-                    lastAnyNs_le := by rw [hs3_f]; exact hinv_s2.lastAnyNs_le
-                    ns_unheld_le_last := by rw [hs3_f]; exact hinv_s2.ns_unheld_le_last
-                    cache_last_ns_le_last := by rw [hs3_f]; exact hinv_s2.cache_last_ns_le_last
+                    cache_spaced_le_since := by rw [hs3_f]; exact hinv_s2.cache_spaced_le_since
                     retransChangedAt_le := by rw [hs3_f]; exact hinv_s2.retransChangedAt_le
                     routers_nodup := by rw [hs3_f]; exact hinv_s2.routers_nodup
                     routers_eq := by rw [hs3_f]; exact hinv_s2.routers_eq
@@ -3916,9 +3908,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 owedNs_perm := by rw [hs4_f]; exact hinv3.owedNs_perm
                 nsTimes_bound := by rw [hs4_f]; exact hinv3.nsTimes_bound
                 ns_unheld_le := by rw [hs4_f]; exact hinv3.ns_unheld_le
-                lastAnyNs_le := by rw [hs4_f]; exact hinv3.lastAnyNs_le
-                ns_unheld_le_last := by rw [hs4_f]; exact hinv3.ns_unheld_le_last
-                cache_last_ns_le_last := by rw [hs4_f]; exact hinv3.cache_last_ns_le_last
+                cache_spaced_le_since := by rw [hs4_f]; exact hinv3.cache_spaced_le_since
                 retransChangedAt_le := by rw [hs4_f]; exact hinv3.retransChangedAt_le
                 routers_nodup := by rw [hs4_f]; exact hinv3.routers_nodup
                 routers_eq := by rw [hs4_f]; exact hinv3.routers_eq
@@ -4264,9 +4254,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               owedNs_perm := by rw [hs'_f]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs'_f]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs'_f]; exact inv.ns_unheld_le
-              lastAnyNs_le := by rw [hs'_f]; exact inv.lastAnyNs_le
-              ns_unheld_le_last := by rw [hs'_f]; exact inv.ns_unheld_le_last
-              cache_last_ns_le_last := by rw [hs'_f]; exact inv.cache_last_ns_le_last
+              cache_spaced_le_since := by rw [hs'_f]; exact inv.cache_spaced_le_since
               retransChangedAt_le := by rw [hs'_f]; exact inv.retransChangedAt_le
               routers_nodup := by rw [hs'_f]; exact inv.routers_nodup
               routers_eq := by rw [hs'_f]; exact inv.routers_eq
@@ -4498,9 +4486,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               owedNs_perm := by rw [hs'_f]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs'_f]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs'_f]; exact inv.ns_unheld_le
-              lastAnyNs_le := by rw [hs'_f]; exact inv.lastAnyNs_le
-              ns_unheld_le_last := by rw [hs'_f]; exact inv.ns_unheld_le_last
-              cache_last_ns_le_last := by rw [hs'_f]; exact inv.cache_last_ns_le_last
+              cache_spaced_le_since := by rw [hs'_f]; exact inv.cache_spaced_le_since
               retransChangedAt_le := by rw [hs'_f]; exact inv.retransChangedAt_le
               routers_nodup := by rw [hs'_f]; exact inv.routers_nodup
               routers_eq := by rw [hs'_f]; exact inv.routers_eq
