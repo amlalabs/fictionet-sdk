@@ -208,6 +208,40 @@ package layerTcp where
 -- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
 @[default_target] lean_lib TcpLayerTopTimersTickTake
 
+-- Phase 4: one record's log grows (other rows, ended logs and recoverability carry over).
+@[default_target] lean_lib TcpLayerTopTimersTickLogParts
+
+-- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameLog
+
+-- Phase 4: a SYN-RECEIVED row starts its record's next log (Frame D).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameRe
+-- Phase 4: list facts for appending several events of one record (extendMany, listener and state reads).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsLists
+
+-- Phase 4: HostReads step appending several events of one record at once (a timer tick's entries).
+@[default_target] lean_lib TcpLayerTopTimersTickReads
+
+-- Phase 4: HostReads step for the quiet entries of a timer tick (toHostLog tags; IncReopens kept).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsEntries
+
+-- Phase 4: the host around a row tick (write-back, flags, the quiet arrival tick).
+@[default_target] lean_lib TcpLayerTopTimersTickHost
+-- Phase 4: refresh_cold_mask returns a row whose cold mask is sound (ColdMaskSound).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmMask
+
+-- Phase 4: tick that logs nothing, first steps (owes := true, idle_due not closing).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmIdle
+
+-- Phase 4: tick that logs nothing, end (ECN timer-hold release, ACK/persist/wake tail).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmTail
+
+-- Phase 4: a row tick that logs nothing keeps the slot facts (slotInv_tick_calm).
+@[default_target] lean_lib TcpLayerTopTimersTickCalm
+
+-- Phase 4: a row tick that logs nothing keeps TcpTopRel (tick_row_calm_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmRel
+
 -- Phase 4: protocol-log functions read by RowMatchesInc are unchanged by an RTO backoff (.cwndReduced).
 @[default_target] lean_lib TcpLayerTopTimersTickRtoRmiQuiet
 

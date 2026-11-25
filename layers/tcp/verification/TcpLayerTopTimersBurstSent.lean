@@ -694,10 +694,8 @@ theorem plan_gives_facts {B E : Type}
           simp only [Bool.false_eq_true, ↓reduceIte] at hop
           have hc2 : { c with resend := conn.Resend.First } = c := by cases c; simp_all
           rw [hc2] at hop
-          obtain ⟨p', hp, hop⟩ := bind_ok_inv hop
-          obtain rfl := Option.some.inj (ok_inj hop)
-          have hok := TcpLayerSegmentOut.plan_first_ok iR iM eR eM c p' hp
-          have hle_m : p'.seq.val ≤ c.send.max.val := by
+          have hok := TcpLayerSegmentOut.plan_first_ok iR iM eR eM c p hop
+          have hle_m : p.seq.val ≤ c.send.max.val := by
             rcases hok.2.2.2 with h1 | h1
             · rw [h1]; exact huna_max hft
             · omega
@@ -738,6 +736,9 @@ theorem plan_gives_facts {B E : Type}
             split at hop
             · cases ok_inj hop
             · obtain ⟨_, _, hop⟩ := bind_ok_inv hop
+              obtain ⟨_, _, hop⟩ := bind_ok_inv hop
+              obtain ⟨_, _, hop⟩ := bind_ok_inv hop
+              obtain ⟨_, _, hop⟩ := bind_ok_inv hop
               obtain ⟨_, _, hop⟩ := bind_ok_inv hop
               obtain ⟨_, _, hop⟩ := bind_ok_inv hop
               obtain ⟨_, _, hop⟩ := bind_ok_inv hop
