@@ -510,13 +510,13 @@ theorem hostPrefixAt_insert_non_conn (n : Nat) (A B : List (HostEv Msg)) (he : H
         · obtain ⟨P, Q, h1, h2⟩ := ih (k - 1)
           refine ⟨.conn m x :: P, Q, by simp [HostForm.hostPrefixAt, hk, h1], ?_⟩
           rcases h2 with h2 | h2
-          · exact Or.inl (by simp [HostForm.hostPrefixAt, hk, h2])
-          · exact Or.inr (by simp [HostForm.hostPrefixAt, hk, h2])
+          · exact Or.inl (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hk, h2])
+          · exact Or.inr (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hk, h2])
       · obtain ⟨P, Q, h1, h2⟩ := ih k
         refine ⟨.conn m x :: P, Q, by simp [HostForm.hostPrefixAt, hm, h1], ?_⟩
         rcases h2 with h2 | h2
-        · exact Or.inl (by simp [HostForm.hostPrefixAt, hm, h2])
-        · exact Or.inr (by simp [HostForm.hostPrefixAt, hm, h2])
+        · exact Or.inl (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hm, h2])
+        · exact Or.inr (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hm, h2])
     · have hne : ∀ m x, e ≠ .conn m x := fun m x h => hc ⟨m, x, h⟩
       obtain ⟨P, Q, h1, h2⟩ := ih k
       refine ⟨e :: P, Q, by rw [hostPrefixAt_cons_non_conn n e hne, h1]; rfl, ?_⟩
