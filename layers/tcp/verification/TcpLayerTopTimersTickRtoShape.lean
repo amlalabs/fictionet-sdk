@@ -180,6 +180,15 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   wake_eq : after.timers.wake.val = min after.timers.retransmit.val
     (min after.timers.ack.val (min after.timers.time_wait.val
       (min after.timers.persist.val after.timers.idle.val)))
+  time_wait_eq : after.timers.time_wait = row.timers.time_wait
+  rtt_config_eq : after.rtt_config = row.rtt_config
+  close_report_eq : after.reports.close = row.reports.close
+  syn_limit_eq : after.retrans.r2_syn_ms = row.retrans.r2_syn_ms
+  ack_delay_eq : after.ack_delay_ms = row.ack_delay_ms
+  challenge_eq : after.challenge = row.challenge
+  tx_base_sum_eq : after.tx_base_sum = row.tx_base_sum
+  tx_max_len_eq : after.tx_max_len = row.tx_max_len
+  reopen_eq : after.reopen = row.reopen
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -220,6 +229,26 @@ theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
   obtain ⟨g1, _⟩ := idleKept_more h
   unfold RtoR2Hit
   rw [f7, f10, g1]
+
+private theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {now : U64}
+    (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
+      conn.Conn B E) after now) (forward : row.now.val ≤ now.val) :
+    ∀ part, part ∉ backoffChangedParts → part.Same row after := by
+  intro part outside
+  rcases step with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
+  · cases part <;> simp [Part.Same, forward]
+  rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    cases part <;> simp [Part.Same, forward]
+  exact False.elim (outside (by decide))
+
+private theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {now : U64}
+    (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
+      conn.Conn B E) after now) :
+    after.ack_delay_ms = row.ack_delay_ms ∧ after.challenge = row.challenge ∧
+      after.tx_base_sum = row.tx_base_sum ∧ after.tx_max_len = row.tx_max_len := by
+  rcases step with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 section
 
@@ -322,7 +351,7 @@ theorem tick_rto_shape
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, _, f19, f20, f21⟩ :=
+  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, timeWait, f19, f20, f21⟩ :=
     idleKept_fields hk
   have sameAdvice : RtoR1Due rowI now ↔ RtoR1Due row now := by
     unfold RtoR1Due
@@ -419,6 +448,12 @@ theorem tick_rto_shape
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨idleDelay, idleChallenge, idleTxBase, idleTxMax⟩ := idle_preserves_slot_constants hk
+  have reopenEq : rowI.reopen = row.reopen := (idleKept_more hk).2.2.2.2.2.2.2.2.1
+  have closeKept : (TcpLayerTopTimersTickReturnRows.r1Reports rowI).close = row.reports.close := by
+    unfold TcpLayerTopTimersTickReturnRows.r1Reports
+    cases r1 : rowI.retrans.r1_advised <;> cases enabled : rowI.reports.enabled <;>
+      simpa only [r1, enabled] using congrArg (·.close) idleReports
   have reportsKept : TcpLayerTopTimersTickReturnRows.r1Reports rowI =
       TcpLayerTopTimersTickReturnRows.r1Reports row := by
     unfold TcpLayerTopTimersTickReturnRows.r1Reports
@@ -435,13 +470,7 @@ theorem tick_rto_shape
     · exact le_rfl
     exact Nat.le_trans a21 hle
   refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
-  have before : ∀ part, part ∉ backoffChangedParts → part.Same row rowI := by
-    intro part outside
-    rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
-    · cases part <;> simp [Part.Same, hle]
-    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      cases part <;> simp [Part.Same, hle]
-    exact False.elim (outside (by decide))
+  have before := idle_preserves_backoff_parts hk hle
   have after : row1.karn.active = false ∧
       row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
@@ -484,7 +513,8 @@ theorem tick_rto_shape
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
-          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_⟩
+          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
+          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -522,7 +552,9 @@ theorem tick_rto_shape
           fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
-          by simpa only [hrow1, rtoEq, afterRto] using wakeEq⟩
+          by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
+          congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
+          idleTxBase, idleTxMax, reopenEq⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
