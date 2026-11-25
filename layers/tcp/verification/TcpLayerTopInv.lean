@@ -873,7 +873,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   syn_una_iss_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
     (row.send.una = row.send.iss →
-      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1)
+      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing)
   ts_offset_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     let net := match row.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv

@@ -171,7 +171,7 @@ grows, and the state changes only when the ACK acknowledged our FIN, which
 our SYN precedes. -/
 theorem syn_una_iss_go {c c' : conn.Conn Bf Rn} {A : Nat}
     (hold2 :c.send.una = c.send.iss →
-      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1)
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hiss_una : c.send.iss.val ≤ c.send.una.val)
     (hfin_iss : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.iss.val < at'.val)
     (hns' : c'.state ≠ .SynSent) (hnr' : c'.state ≠ .SynReceived)
@@ -180,7 +180,7 @@ theorem syn_una_iss_go {c c' : conn.Conn Bf Rn} {A : Nat}
     (hstate' : ¬ FinAcked c c'.send.una.val → c'.state = c.state) :
     ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
     (c'.send.una = c'.send.iss →
-      c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1) := by
+      c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨ c'.state = .Closing) := by
   refine ⟨fun h => by rcases h with h | h <;> contradiction, fun h => ?_⟩
   have hv : c'.send.una.val = c'.send.iss.val := by rw [h]
   rw [huna', hiss'] at hv

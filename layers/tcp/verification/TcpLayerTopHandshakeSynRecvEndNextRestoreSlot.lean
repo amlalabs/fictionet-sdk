@@ -328,7 +328,7 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) ∧
     (((R.state = .SynSent ∨ R.state = .SynReceived) → R.send.una = R.send.iss) ∧
       (R.send.una = R.send.iss →
-        R.state = .SynSent ∨ R.state = .SynReceived ∨ R.state = .FinWait1)) ∧
+        R.state = .SynSent ∨ R.state = .SynReceived ∨ R.state = .FinWait1 ∨ R.state = .Closing)) ∧
     ((R.state = .Closed → R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
       (R.state = .Listen →
         R.send.fin = conn.Fin.None ∧ R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧
