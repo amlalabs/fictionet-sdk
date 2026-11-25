@@ -35,7 +35,7 @@ outside this wire specification, as described under Scope below.
 | --- | --- | --- |
 | IEEE 802.3 3.2.3, 3.2.6 | Address order; big-endian Length/Type; distinguish length from type | `Eth.macAt`, `Eth.header`, `Eth.decodeFor` |
 | IEEE 802.3 3.2.3 | Transmit an individual source MAC address | `Eth.isGroup`, `Eth.Encodes` |
-| IEEE 802.3 3.2.7, 3.2.8, 4.2.4.2.2 | Enforce minimum size and length consistency; allow only the specified padding | `Eth.decodeFor`, `Eth.padAllowed`, `Eth.padLengthOk`, `Eth.Encodes` |
+| IEEE 802.3 3.2.7, 3.2.8, 4.2.4.2.2; RFC 894 | Enforce length consistency; allow only the specified padding; a frame shorter than minFrameSize is discarded as a collision fragment or, without FCS, read as its octets say (RFC 894 puts the pad on the sender) | `Eth.decodeFor`, `Eth.decodeLeast`, `Eth.Receives`, `Eth.padAllowed`, `Eth.padLengthOk`, `Eth.Encodes` |
 | IEEE 802.3 3.2.7, 4.2.7.1 | A sent frame fits the sender's frame capacity: basic, Q-tagged or envelope | `Eth.FrameLimit.withoutFcs`, `Eth.EncodesFor`, `Eth.Encodes` |
 | IEEE 802.3 3.2.9, 4.2.4 | Generate and check the frame check sequence | `Eth.fcsOctets`, `Eth.decodeWithFcsFor`, `Eth.EncodesWithFcs` |
 | IEEE 802.1Q 9.2 to 9.6 | C-tag TPID, PCP, DEI, VID and octet order | `Eth.tciOf`, `Eth.tciBytes`, `Eth.header` |
@@ -201,7 +201,8 @@ The C-tag obligations are stated at these definitions:
   the frame boundary. The frames here start at the destination address, as a
   host interface hands them over (Scope above). The receive check that frames shorter
   than minFrameSize are discarded, which is what collision fragments become,
-  is kept.
+  is kept as a choice: without FCS a short frame may also be read as its
+  octets say (`Eth.Receives`), since RFC 894 puts the pad on the sender.
 * Inner encapsulation semantics of provider S-tags, further stacked tags
   and MACsec: these belong to their respective MAC clients and service
   boundaries. Their envelope frames are included up to 2000 octets with
@@ -1215,12 +1216,14 @@ instance (h len total : Nat) : Decidable (padAllowed h len total) := by
   unfold padAllowed; exact inferInstance
 
 /-- Decode a frame from destination address to pad, using a standardized
-capacity. Maximum-size enforcement is optional (IEEE 802.3 clause
-4.2.4.2.1); it does not relax length consistency or minimum-size checks.
-An outer C-tag is interpreted as IEEE 802.1Q clauses 9.3 to 9.6 specify;
-further encapsulations are MAC client data (802.3 clause 3.2.7). -/
-def decodeFor (limit : FrameLimit) (enforceLimit : Bool) (b : Bytes) : Except Error Frame :=
-  if b.length < minFrameNoFcs then .error .tooShort else
+capacity, reading only frames of at least `least` octets. Maximum-size
+enforcement is optional (IEEE 802.3 clause 4.2.4.2.1); it does not relax
+length consistency. An outer C-tag is interpreted as IEEE 802.1Q clauses
+9.3 to 9.6 specify; further encapsulations are MAC client data (802.3
+clause 3.2.7). -/
+def decodeLeast (least : Nat) (limit : FrameLimit) (enforceLimit : Bool) (b : Bytes) :
+    Except Error Frame :=
+  if b.length < least then .error .tooShort else
   let dst := macAt b 0
   let src := macAt b 6
   let outer := be16At b 12
@@ -1238,17 +1241,47 @@ def decodeFor (limit : FrameLimit) (enforceLimit : Bool) (b : Bytes) : Except Er
   else if lt < minType then .error .undefinedLengthType
   else .ok { dst, src, tag, payload := .typed lt data }
 
+/-- Decode as a MAC that discards frames shorter than minFrameSize (IEEE
+802.3 clause 4.2.4.2.2: "Anything less is presumed to be a fragment
+resulting from a collision, and is discarded by the receiver"). -/
+def decodeFor (limit : FrameLimit) (enforceLimit : Bool) (b : Bytes) : Except Error Frame :=
+  decodeLeast minFrameNoFcs limit enforceLimit b
+
+/-- The octets of a frame's header: addresses, an outer C-tag when the
+first Length/Type is the C-tag's TPID (IEEE 802.1Q clause 9.3), and the
+Length/Type. -/
+def headerSize (b : Bytes) : Nat :=
+  if be16At b 12 = tpidCTag then 18 else 14
+
 /-- Decode using the largest standardized frame capacity (IEEE 802.3
 clause 3.2.7). `Receives` also represents smaller supported capacities
 and the permitted choice not to enforce maximum receive length. -/
 def decode (b : Bytes) : Except Error Frame := decodeFor .envelope true b
 
+/-
+RFC 894, Frame Format, verbatim:
+
+   The minimum length of the data field of a packet sent over an
+   Ethernet is 46 octets.  If necessary, the data field should be padded
+   (with octets of zero) to meet the Ethernet minimum frame size.  This
+   padding is not part of the IP packet and is not included in the total
+   length field of the IP header.
+-/
 /-- Allowed receive results for whole frames without FCS, retaining the
 capacity and maximum-length enforcement choices of IEEE 802.3 clauses
 3.2.7 and 4.2.4.2.1. The undefined Length/Type range is reported locally
-as undefined, rather than assigned an invented protocol meaning (4.2.9). -/
+as undefined, rather than assigned an invented protocol meaning (4.2.9).
+
+A frame shorter than minFrameSize may be discarded as IEEE 802.3's MAC
+discards a collision fragment (`decodeFor`), or read as its octets say
+once its header is whole (`decodeLeast (headerSize b)`): RFC 894 puts the
+pad on the sender ("should be padded") and gives a receiver no rule to
+discard a short frame, and an interface with no collisions (a virtual one)
+hands such frames over. Witnesses `short_arp_read` and `short_header_refused`
+in `LinkWireFormat`. -/
 def Receives (b : Bytes) (out : Except Error Frame) : Prop :=
-  ∃ limit enforceLimit, decodeFor limit enforceLimit b = out
+  ∃ limit enforceLimit,
+    decodeFor limit enforceLimit b = out ∨ decodeLeast (headerSize b) limit enforceLimit b = out
 
 -- RFC 1122 section 2.3.3, verbatim:
 --
@@ -1482,7 +1515,10 @@ pad octets at the MAC service interface is a separate delivery choice. -/
 def decodeWithFcs (b : Bytes) : Except Error Frame := decodeWithFcsFor .envelope true b
 
 /-- The same capacity choices with the mandatory FCS check (IEEE 802.3
-clauses 3.2.9, 3.4 and 4.2.4.2.1). -/
+clauses 3.2.9, 3.4 and 4.2.4.2.1). A frame with its FCS is the one on an IEEE
+802.3 wire, whose MAC discards a frame shorter than minFrameSize before
+handing anything over (clause 4.2.4.2.2); the short reading of `Receives`
+is for the frames a host interface hands over without FCS. -/
 def ReceivesWithFcs (b : Bytes) (out : Except Error Frame) : Prop :=
   ∃ limit enforceLimit, decodeWithFcsFor limit enforceLimit b = out
 
@@ -6086,7 +6122,7 @@ may ignore (`Nd.mayIgnore`). -/
 /-- Every frame has a permitted receive result: the envelope capacity with
 the maximum enforced is one choice (IEEE 802.3 clauses 3.2.7, 4.2.4.2.1). -/
 theorem eth_receives_total (b : Bytes) : ∃ out, Eth.Receives b out :=
-  ⟨_, .envelope, true, rfl⟩
+  ⟨_, .envelope, true, Or.inl rfl⟩
 
 /-- Every ICMPv6 message has a permitted ND outcome for a well-formed
 receiver. -/

@@ -44,10 +44,7 @@ namespace LinkLayerNdBridge
 private theorem eth_receives_ok_det {b : _root_.Link.Bytes} {f1 f2 : _root_.Link.Eth.Frame}
     (h1 : _root_.Link.Eth.Receives b (.ok f1)) (h2 : _root_.Link.Eth.Receives b (.ok f2)) :
     f1 = f2 := by
-  obtain ⟨lim1, enf1, hd1⟩ := h1
-  obtain ⟨lim2, enf2, hd2⟩ := h2
-  unfold _root_.Link.Eth.decodeFor at hd1 hd2
-  split_ifs at hd1 hd2 <;> simp_all
+  exact _root_.Link.Eth.Receives.ok_unique h1 h2
 
 /-- Every `Owed` item has a valid frame length `Link.owed_len_of Mem o = ok len`. -/
 private theorem owed_len_of_ok (o : Owed) : ∃ len : Usize, Link.owed_len_of Mem o = ok len := by

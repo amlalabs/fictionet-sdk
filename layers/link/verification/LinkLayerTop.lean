@@ -296,7 +296,7 @@ theorem station_step_clock {sc : _root_.Link.Station.Config}
   | arpBad _ _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arpIgnored _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arp _ _ t _ _ =>
-    obtain ⟨-, -, -, -, hle, rfl⟩ := hs
+    obtain ⟨-, -, -, -, hle, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hs; rfl
   | send _ _ => obtain ⟨-, rfl⟩ := hs; rfl

@@ -344,8 +344,10 @@ namespace Link.Arp
 /-- RFC 826, Packet Generation and Packet Reception: address resolution
 completes when the network delivers the request and the answer. Station X
 asks for `target`, held by station Y in the same protocol on the same kind
-of hardware; Y, whatever its table and optional checks, answers; X, whatever
-its table and optional checks, then holds Y's hardware address for `target`.
+of hardware; Y, whatever its table and optional steps, answers; X, whatever
+its table and optional checks, adding the answer to the request it sent
+(`OptionalChecks.adds`: a station may decline the add only for a sender it
+did not ask for), then holds Y's hardware address for `target`.
 The premise is the delivery RFC 826 assumes ("broadcast to all stations on
 the Ethernet cable"); `resolution_premise` shows it can hold. -/
 theorem resolution_completes {X Y : Station} {pro : Nat} {xa ya target : Bytes} {p : Packet}
@@ -354,7 +356,7 @@ theorem resolution_completes {X Y : Station} {pro : Nat} {xa ya target : Bytes} 
     (yHolds : (pro, target) ∈ Y.addrs) (yFirst : Y.addrs.find? (·.1 == pro) = some (pro, ya))
     (yLen : ya.length = target.length)
     (xFirst : X.addrs.find? (·.1 == pro) = some (pro, xa)) (xLen : xa.length = target.length)
-    (chkY chkX : OptionalChecks) (tblY tblX : Table) :
+    (chkY chkX : OptionalChecks) (xAdds : chkX.adds = true) (tblY tblX : Table) :
     ∃ tblY' reply, receive Y chkY tblY p = (tblY', some reply)
       ∧ reply.toHw = X.hw
       ∧ (receive X chkX tblX reply.packet).2 = none
@@ -385,6 +387,7 @@ theorem resolution_completes {X Y : Station} {pro : Nat} {xa ya target : Bytes} 
     rw [tpa]
     split
     · rename_i hit
+      simp only [xAdds, Bool.not_true, Bool.or_false] at hit
       obtain ⟨e, he, hm⟩ := List.any_eq_true.mp hit
       refine ⟨_, List.mem_map_of_mem he, ?_⟩
       simp only [hm, ite_true]

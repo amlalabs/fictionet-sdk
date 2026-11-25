@@ -149,7 +149,7 @@ theorem Nd.EncodesInEthernet.receives {s : Nd.Sender} {cause : Nd.Cause} {body :
   obtain ⟨enc, -, -, ethEnc, packet, hbody, ⟨hdr, payload, route, hp, hl, ver, plen, hop, src, dst,
     chain, len, cd⟩, -⟩ := h
   obtain ⟨pad, -, dec⟩ := Eth.decode_of_encodes ethEnc
-  refine ⟨Eth.received r pad, packet ++ pad, ⟨.envelope, true, dec⟩, by simp [Eth.received, hbody], ?_⟩
+  refine ⟨Eth.received r pad, packet ++ pad, ⟨.envelope, true, Or.inl dec⟩, by simp [Eth.received, hbody], ?_⟩
   have b4 : be16At (packet ++ pad) 4 = payload.length := by
     rw [hp, List.append_assoc, ← plen]
     simp only [be16At]

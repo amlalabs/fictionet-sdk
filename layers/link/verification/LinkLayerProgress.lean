@@ -609,7 +609,7 @@ theorem station_step_det {sc : _root_.Link.Station.Config} {arp arp₁ arp₂ : 
   cases se with
   | bad _ _ => rw [h1.2, h2.2]
   | ip _ _ _ => rw [h1.2.2.2, h2.2.2.2]
-  | arp _ _ _ _ _ => rw [h1.2.2.2.2.2, h2.2.2.2.2.2]
+  | arp _ _ _ _ _ => rw [h1.2.2.2.2.2.2, h2.2.2.2.2.2.2]
   | arpBad _ _ _ => rw [h1.2.2.2, h2.2.2.2]
   | arpIgnored _ _ => rw [h1.2.2.2, h2.2.2.2]
   | reply _ _ =>
@@ -1260,7 +1260,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     cases se with
     | bad _ _ => rw [hs.2]
     | ip _ _ _ => rw [hs.2.2.2]
-    | arp _ _ t _ _ => rw [hs.2.2.2.2.2]
+    | arp _ _ t _ _ => rw [hs.2.2.2.2.2.2]
     | arpBad _ _ _ => rw [hs.2.2.2]
     | arpIgnored _ _ => rw [hs.2.2.2]
     | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hs; rfl

@@ -2683,7 +2683,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
     have hu16_get : ∀ x : fictionet_pz.byteorder.U16,
         fictionet_pz.byteorder.U16.get x = ok (core.num.U16.from_be_bytes x) := fun x => rfl
     dsimp only; rw [hu16_get, Std.bind_ok, hu16_get, Std.bind_ok]
-    let chk : _root_.Link.Arp.OptionalChecks := ⟨true, true⟩
+    let chk : _root_.Link.Arp.OptionalChecks := ⟨true, true, true⟩
     -- Helper when RFC 826 ignores the packet (returns `(tbl, none)` with `Merges = False`)
     have hignore : _root_.Link.Arp.receive (q.station c).st chk q.arp.tbl pkt = (q.arp.tbl, none) →
         ¬ _root_.Link.Station.Merges (q.station c).st chk pkt →
@@ -2705,7 +2705,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
       obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
       let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m } }
       have hstep : _root_.Link.Calls.Step c q (.station (.arp b f s.now.val chk pkt)) q' := by
-        refine ⟨q.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [inv.clock_eq], ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+        refine ⟨q.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [inv.clock_eq], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
         rw [hrecv]; dsimp only
         rw [hst_eq]
         simp only [Option.map_none, Option.toList_none, List.append_nil, ← inv.clock_eq]
@@ -3842,7 +3842,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, some rp) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op1, tbl2, rp, mergeSpec, tbl1]
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q' := by
-              refine ⟨q'.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+              refine ⟨q'.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
               rw [hrecv_eq]; rfl
             have hrel_item : ArpOwedRel (s3.address.val.map _root_.Link.ofWire) arpOut owedItem := by
               refine ⟨rfl, inv1.station_hrd, hinv3.station_hw, hsha_eq, ?_, hwf, hrecv_eq⟩
@@ -3954,7 +3954,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
             let q2_tbl' : _root_.Link.Calls.State := { q2_tbl with nd := { q1.nd with missedDeadline := m } }
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q2_tbl' := by
-              refine ⟨q2_tbl.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+              refine ⟨q2_tbl.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
               rw [hrecv_eq]; simp [q2_tbl, table2]
             refine ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)], q2_tbl', rfl, .snoc hruns1 hstep,
               ?_, ?_, ?_, ?_, ?_, hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h))⟩
@@ -3974,7 +3974,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
           let q1_tbl1' : _root_.Link.Calls.State := { q1_tbl1 with nd := { q1.nd with missedDeadline := m } }
           have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q1_tbl1' := by
-            refine ⟨q1_tbl1.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
+            refine ⟨q1_tbl1.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], Or.inl rfl, ?_⟩, hm, rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
             rw [hrecv_unfold]; simp [hnot_cont, q1_tbl1, table1, tbl1]
           refine ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)], q1_tbl1', rfl, .snoc hruns1 hstep,
             ?_, ?_, ?_, ?_, ?_, hinv_s2.with_missedDeadline m (fun h => hm.mpr (Or.inl h))⟩
