@@ -8,7 +8,7 @@ Before the peer's SYN was processed (`peerSyn p = none`: phases `start` and
 connection) has a fixed receive decision: no timestamp is used (timestamps
 are not in force before the handshake, RFC 7323 §3.2), the PAWS verdict is
 `outsideWindow` (`rxEffect`'s pre-handshake branch), nothing is invalidated
-or queued, no RTT sample is taken, CE is not honored, and the acceptability
+the queue is the one already held, no RTT sample is taken, CE is not honored, and the acceptability
 bit is the segment's SYN bit (`RecvOk`'s unsynchronized clause).
 
 `recvOk_preSync_np`: such a decision meets `RecvOk` given the decoded
@@ -17,7 +17,7 @@ or the silent drop of a discarded SYN).
 -/
 
 open Aeneas Aeneas.Std
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerTopHandshakeSynSentDropRow (tsState_none_of_peerSyn_none)
 open TcpLayerTopHandshakeSynSentDropSpec (crossingSynAck_false_of_peerSyn_none)
 open TcpLayerTopHandshakeSynSentOwed (phase_ne_synced_of_peerSyn_none)
@@ -50,12 +50,20 @@ theorem rxEffect_np (a : Agreed) (c : Option TsConn) {p : List Event} {x : Rx}
   have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
   simp [hps, h1]
 
-theorem receiveQueueOk_nil (a : Agreed) (p : List Event) (x : Rx) (hq : x.d.queued = []) :
+/-- A segment that is not processed keeps the receive state; its queue is the
+one already held. -/
+theorem receiveQueueOk_np (a : Agreed) (p : List Event) (x : Rx) (hne : x.d.action ≠ .process)
+    (hq : x.d.queued = ((receiveState a p).map (·.queued)).getD []) :
     ReceiveQueueOk a p x := by
-  unfold ReceiveQueueOk
-  split
-  · exact hq
-  · intro y hy; rw [hq] at hy; cases hy
+  unfold ReceiveQueueOk receiveArrival
+  have ht : x.taken = false := by
+    unfold Rx.taken
+    have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
+    simp [h1]
+  simp only [ht, Bool.not_false, ↓reduceIte]
+  cases hrs : receiveState a p with
+  | none => rw [hrs] at hq; exact hq
+  | some q => rw [hrs] at hq; intro y hy; rw [hq] at hy; exact hy
 
 theorem invalidateOk_none (a : Agreed) {p : List Event} (x : Rx) (hps : peerSyn p = none)
     (hinv : x.d.invalidate = false) : InvalidateOk a p x := by
@@ -74,9 +82,7 @@ theorem rstEchoAccepted_tcp (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) :
     rstEchoAccepted (tcpLocalConfigOf rb key) a p x = true := by
   unfold rstEchoAccepted
-  split
-  · rfl
-  · split <;> rfl
+  cases x.d.rstEcho <;> simp [tcpLocalConfigOf]
 
 /-- `RecvOk` of a segment that is not processed, before the peer's SYN. -/
 theorem recvOk_preSync_np (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event)
@@ -85,7 +91,8 @@ theorem recvOk_preSync_np (net : Network) (cfg : LocalConfig) (a : Agreed) (p : 
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
       else x.d.rstEcho = none)
     (hts : x.d.tsVal = none) (hverd : x.d.verdict = .outsideWindow)
-    (hinv : x.d.invalidate = false) (hq : x.d.queued = [])
+    (hinv : x.d.invalidate = false)
+    (hq : x.d.queued = ((receiveState a p).map (·.queued)).getD [])
     (hrtt : x.d.rttSampleTicks = none)
     (hact : if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
@@ -95,7 +102,7 @@ theorem recvOk_preSync_np (net : Network) (cfg : LocalConfig) (a : Agreed) (p : 
   have hsy := synced_false_of_peerSyn_none (a := a) hps
   unfold RecvOk
   dsimp only
-  refine ⟨hrec, hecho, ?_, ?_, invalidateOk_none a x hps hinv, receiveQueueOk_nil a p x hq,
+  refine ⟨hrec, hecho, ?_, ?_, invalidateOk_none a x hps hinv, receiveQueueOk_np a p x hne hq,
     rttmOk_none net cfg a p x hrtt, hact, ?_, ?_, ?_⟩
   · rw [isHandshakeSyn_false_of_np hps hne]
     simp only [Bool.false_eq_true, ↓reduceIte]
