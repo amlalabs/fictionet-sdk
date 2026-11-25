@@ -2340,9 +2340,33 @@ theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
         emit
     exact ⟨old, row, endSeq, present, present', cursor, rtt, timer⟩
 
+theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {i : Usize} {why : fictionet_interface_datagrams.SendRefusal}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row i)
+    (occupied : 0 < s'.built.plan.text.val ∨
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (unsent : (tcpTakes mem).LayerInst.unsent s' now why = ok s'') :
+    ∃ old row, SlotSome mem s' i old ∧ SlotSome mem s'' i row ∧ row.rtt = old.rtt ∧
+      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨_, hp | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · cases hp.symm.trans selected
+  · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
+    obtain ⟨row, present', rtt, frontier, timer⟩ :=
+      unsent_chosen_row_retransmit_armed mem laws.rows present hp ready.rto_ge occupied unsent
+    exact ⟨old, row, present, present', rtt, frontier, timer⟩
+
 #print axioms prepare_some_spec
 #print axioms prepare_row_payload_bound
 #print axioms prepare_emit_retransmit_armed
+#print axioms prepare_unsent_retransmit_armed
 #print axioms write_ok_of_built
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt

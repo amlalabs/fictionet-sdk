@@ -936,20 +936,24 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
-theorem unsent_chosen_row_burst_lt
+/-- Refusal updates the selected row through the engine loss bookkeeping
+and restores the timer-resend frontier before writing the row back. -/
+theorem unsent_chosen_row_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (at_ n : Usize) (c : conn.Conn Bf Rn)
+    (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c : conn.Conn Bf Rn)
     (hp : s.prepared = Prepared.Row at_)
-    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
-    (hat : at_.val < n.val)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
-    (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok c1 →
-      rowBurstLt (effNow s now) c c1)
     (h : Tcp.unsent_chosen mem s now = ok s'') :
-    burst mem s'' < burst mem s := by
+    ∃ (back : Option (conn.Conn Bf Rn) → Rw) (after : conn.Conn Bf Rn),
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some c, back) ∧
+      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok after ∧
+      s''.clock = effNow s now ∧
+      s''.rows = back (some { after with
+        send_cold := { after.send_cold with timer_resent_end := c.send_cold.timer_resent_end } }) ∧
+      s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
+      s''.deferred_at = s.deferred_at := by
   unfold Tcp.unsent_chosen at h
   rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
   have hp' : (stepped s now).prepared = Prepared.Row at_ := by unfold stepped; split <;> exact hp
@@ -975,6 +979,26 @@ theorem unsent_chosen_row_burst_lt
     have hdm_st : (stepped s now).deferred_mask = s.deferred_mask := by unfold stepped; split <;> rfl
     have hda_st : (stepped s now).deferred_at = s.deferred_at := by unfold stepped; split <;> rfl
     split at h <;> (obtain rfl := ok_inj h; exact ⟨hclk_st, rfl, how_st, hdm_st, hda_st⟩)
+  exact ⟨back0, c1, hmut0, hc1, hs''_fields⟩
+
+theorem unsent_chosen_row_burst_lt
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (at_ n : Usize) (c : conn.Conn Bf Rn)
+    (hp : s.prepared = Prepared.Row at_)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hat : at_.val < n.val)
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok c1 →
+      rowBurstLt (effNow s now) c c1)
+    (h : Tcp.unsent_chosen mem s now = ok s'') :
+    burst mem s'' < burst mem s := by
+  obtain ⟨back0, c1, hmut0, hc1, hs''_fields⟩ :=
+    unsent_chosen_row_spec mem hRows s s'' now at_ c hp hrow h
+  let restored : conn.Conn Bf Rn :=
+    { c1 with send_cold := { c1.send_cold with timer_resent_end := c.send_cold.timer_resent_end } }
   by_cases hgt : s.clock.val < now.val
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by
@@ -1089,6 +1113,7 @@ theorem write_chosen_row_burst_lt
 #print axioms offer_reset_burst_le
 #print axioms write_chosen_reset_burst_lt
 #print axioms unsent_chosen_reset_burst_lt
+#print axioms unsent_chosen_row_spec
 #print axioms unsent_chosen_row_burst_lt
 #print axioms rowBurstLt_timer_resent_end
 #print axioms write_chosen_row_spec
