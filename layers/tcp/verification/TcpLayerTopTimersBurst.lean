@@ -990,6 +990,66 @@ theorem unsent_chosen_row_burst_lt
       hat hrow (by rw [hs''_fields.2.1, hread1 at_]; simp)
       (fun j hj => by rw [hs''_fields.2.1, hread1 j]; simp [hj]) hrow_lt
 
+/-- The prepared row's successful write produces the output bytes, runs
+the translated sender update, and writes the returned row back. -/
+theorem write_chosen_row_spec
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8) (at_ : Usize)
+    (c : conn.Conn Bf Rn)
+    (prepared : s.prepared = Prepared.Row at_)
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (hwrite_ok : ∀ b out2, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built out = ok (b, out2) → b = true)
+    (h : Tcp.write_chosen mem s now out = ok (s', out')) :
+    ∃ (back : Option (conn.Conn Bf Rn) → Rw) (after : conn.Conn Bf Rn),
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some c, back) ∧
+      output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built out = ok (true, out') ∧
+      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok after ∧
+      s'.clock = effNow s now ∧ s'.rows = back (some after) ∧
+      s'.owed_len = s.owed_len ∧ s'.deferred_mask = s.deferred_mask ∧
+      s'.deferred_at = s.deferred_at := by
+  unfold Tcp.write_chosen at h
+  rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
+  have hp' : (stepped s now).prepared = Prepared.Row at_ := by unfold stepped; split <;> exact prepared
+  have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
+  have hbt : (stepped s now).built = s.built := by unfold stepped; split <;> rfl
+  simp only [hp', hrs] at h
+  obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
+  rw [hrow] at hrow0; obtain rfl := (ok_inj hrow0).symm
+  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨t_out, out1⟩, hbody, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  rw [hbt] at hbody
+  obtain ⟨⟨bw, out2⟩, hwr, hbody⟩ := bind_ok_inv hbody; simp only [uncurry_apply_pair] at hbody
+  have hbw : bw = true := hwrite_ok bw out2 hwr
+  subst hbw
+  simp only [↓reduceIte] at hbody
+  obtain ⟨t1, ht1, hbody⟩ := bind_ok_inv hbody
+  obtain ⟨c1, hc1, ht1⟩ := bind_ok_inv ht1
+  obtain rfl := ok_inj ht1
+  obtain ⟨ht_eq, hout⟩ := Prod.mk.inj (ok_inj hbody)
+  subst ht_eq
+  subst out1
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  have result : out' = out2 ∧ s'.clock = effNow s now ∧ s'.rows = back0 (some c1) ∧
+      s'.owed_len = s.owed_len ∧ s'.deferred_mask = s.deferred_mask ∧
+      s'.deferred_at = s.deferred_at := by
+    have hclk_st : (stepped s now).clock = effNow s now := stepped_clock s now
+    have how_st : (stepped s now).owed_len = s.owed_len := by unfold stepped; split <;> rfl
+    have hdm_st : (stepped s now).deferred_mask = s.deferred_mask := by unfold stepped; split <;> rfl
+    have hda_st : (stepped s now).deferred_at = s.deferred_at := by unfold stepped; split <;> rfl
+    split at h <;>
+      (rcases Prod.mk.inj (ok_inj h) with ⟨hs', outputEq⟩
+       subst hs'
+       exact ⟨outputEq.symm, hclk_st, rfl, how_st, hdm_st, hda_st⟩)
+  obtain ⟨rfl, fields⟩ := result
+  exact ⟨back0, c1, hmut0, hwr, hc1, fields⟩
+
 theorem write_chosen_row_burst_lt
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8) (at_ n : Usize) (c : conn.Conn Bf Rn)
@@ -1008,36 +1068,8 @@ theorem write_chosen_row_burst_lt
       rowBurstLt (effNow s now) c c1)
     (h : Tcp.write_chosen mem s now out = ok (s'', out')) :
     burst mem s'' < burst mem s := by
-  unfold Tcp.write_chosen at h
-  rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  have hp' : (stepped s now).prepared = Prepared.Row at_ := by unfold stepped; split <;> exact hp
-  have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
-  have hbt : (stepped s now).built = s.built := by unfold stepped; split <;> rfl
-  simp only [hp', hrs] at h
-  obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
-  rw [hrow] at hrow0; obtain rfl := (ok_inj hrow0).symm
-  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨t_out, out1⟩, hbody, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  rw [hbt] at hbody
-  obtain ⟨⟨bw, out2⟩, hwr, hbody⟩ := bind_ok_inv hbody; simp only [uncurry_apply_pair] at hbody
-  have hbw : bw = true := hwrite_ok bw out2 hwr
-  subst hbw
-  simp only [↓reduceIte] at hbody
-  obtain ⟨t1, ht1, hbody⟩ := bind_ok_inv hbody
-  obtain ⟨c1, hc1, ht1⟩ := bind_ok_inv ht1
-  obtain rfl := ok_inj ht1
-  obtain ⟨ht_eq, _⟩ := Prod.mk.inj (ok_inj hbody)
-  subst ht_eq
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some c1) ∧
-      s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
-      s''.deferred_at = s.deferred_at := by
-    have hclk_st : (stepped s now).clock = effNow s now := stepped_clock s now
-    have how_st : (stepped s now).owed_len = s.owed_len := by unfold stepped; split <;> rfl
-    have hdm_st : (stepped s now).deferred_mask = s.deferred_mask := by unfold stepped; split <;> rfl
-    have hda_st : (stepped s now).deferred_at = s.deferred_at := by unfold stepped; split <;> rfl
-    split at h <;> (rcases Prod.mk.inj (ok_inj h) with ⟨hs'', _⟩; subst hs''; exact ⟨hclk_st, rfl, how_st, hdm_st, hda_st⟩)
+  obtain ⟨back0, c1, hmut0, _, hc1, hs''_fields⟩ :=
+    write_chosen_row_spec mem hRows s s'' now out out' at_ c hp hrow hwrite_ok h
   by_cases hgt : s.clock.val < now.val
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by
@@ -1059,6 +1091,7 @@ theorem write_chosen_row_burst_lt
 #print axioms unsent_chosen_reset_burst_lt
 #print axioms unsent_chosen_row_burst_lt
 #print axioms rowBurstLt_timer_resent_end
+#print axioms write_chosen_row_spec
 #print axioms write_chosen_row_burst_lt
 
 end BurstDef
