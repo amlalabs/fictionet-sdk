@@ -95,3 +95,65 @@ octets that were never sent. "note" marks what the RFC allows but differs from
 Linux (a FIN held back an RTO, a slow but moving run). Failed runs print their
 frames and leave a pcap in `target/difftest/pcap/` (`difftest --read-pcap FILE`
 prints one).
+
+## Optional packetdrill adapter
+
+`cargo run -p fictionet-difftest --features packetdrill --bin packetdrill --
+fictionet FILE.pkt` parses a small declarative subset and drives the existing
+in-process `Stack` adapter. Replace `fictionet` with `smoltcp` for comparison,
+or `lwip` when the existing `lwip` feature and `LWIP_SRC` are supplied.
+The feature is off by default. No upstream command, embedded code, or shell
+setup is executed. Unsupported input reports its original line and exits with
+status 2; a failed assertion exits with status 1.
+
+The current subset covers a single IPv4 TCP connect and close,
+relative sequence numbers, exact microsecond event times, incoming TCP packets,
+and outgoing flags, sequence, ACK, window, length and options assertions. Only
+an explicit `<...>` ignores outgoing options. Checksums and the IP envelope are
+checked. Unconsumed TCP output fails the run, including output emitted before
+its expected time. Blocking connect has an explicit completion interval and
+succeeds only after the real stack reaches ESTABLISHED within it. The exact
+1000-byte write used below is supported. Other blocking calls, payload syscalls,
+multiple descriptors and kernel-specific setup are unsupported.
+Initial outgoing timestamps are normalized to script space, as upstream does.
+Timestamp echo mapping and upstream timing tolerances are unsupported; event
+times and subsequent timestamp deltas are exact.
+
+For the Google packetdrill `gtests/net/tcp/close/close-on-syn-sent.pkt` at
+`15ab46aedd01a5e664ec5cfb2b1888328cdd3901` and Linux v6.18
+`tools/testing/selftests/net/packetdrill/tcp_close_close-on-syn-sent.pkt` at
+`7d0a66e4bb9081d75c82ec4957c50034cb0ea449`, use
+`--audited-syn-close` before the paths. This is an audited port, not execution
+of the original Linux defaults. It replaces exactly one recognized defaults
+command with explicit socket settings, requires the original seven-operation
+0/100 ms timeline, and preserves every socket and packet assertion. Timestamps
+are enabled and Fictionet uses CUBIC. SYN options are explicitly wildcarded by
+the original scripts. The scripts send no payload and finish before the initial
+retransmission timeout, so congestion recovery, buffer autotuning and other
+Linux baseline settings are outside the asserted behavior. Smoltcp's adapter
+has no congestion controller. This audit does not authorize replacing defaults
+for another timeline: all other shell setup remains unsupported.
+
+`--audited-blocking-connect` additionally supports the pinned Google
+`gtests/net/tcp/blocking/blocking-connect.pkt` and Linux
+`tools/testing/selftests/net/packetdrill/tcp_blocking_blocking-connect.pkt` with
+every original assertion.
+It requires its five-operation 0/100/200 ms handshake, uses a 15 MiB receive
+capacity (the baseline receive maximum) and 256 KiB send capacity, and does not
+emulate Linux autotuning. Exact option ordering remains an assertion; a
+stack's permitted alternative option order is reported as a fixture failure,
+not automatically classified as an RFC violation.
+
+`--audited-local-close` runs the Google
+`gtests/net/tcp/close/close-local-close-then-remote-fin.pkt` and Linux
+`tools/testing/selftests/net/packetdrill/tcp_close_close-local-close-then-remote-fin.pkt`
+at the same pins. It retains all thirteen original events, including successful
+1000-byte write, exact zero-filled payload, acknowledgments and both FINs, at
+0/10 ms. The peer does not negotiate timestamps and the exchange finishes below
+the initial RTO. Buffer autotuning and congestion recovery are outside these
+assertions; the socket buffers can hold the complete write. Every expected
+packet, syscall result and timestamp remains checked.
+
+Use `syntax` as the engine to parse only, without constructing or running a
+stack. `SUPPORTED-SYNTAX` is a parser result, not execution or pass credit. Raw
+scripts containing any defaults directive remain unsupported in this mode.

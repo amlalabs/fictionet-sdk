@@ -31,6 +31,8 @@ pub mod link;
 pub mod lwip;
 pub mod monitor;
 pub mod netcases;
+#[cfg(feature = "packetdrill")]
+pub mod packetdrill;
 pub mod probe;
 pub mod run;
 pub mod scenarios;
