@@ -5991,6 +5991,25 @@ fn time_wait_pair(seed: u32, port: u16) -> (Host, Host, Network, u32) {
     (a, b, net_ba, reopen_seq)
 }
 
+#[test]
+fn fin_sent_after_time_wait_reopen_discards_saved_incarnation() {
+    let (mut a, _b, net_ba, reopen_seq) = time_wait_pair(287, 19117);
+    let syn = build_seg(&net_ba, 80, 19117, reopen_seq, 0, SYN, 4096, &[]);
+    let _ = a.take(&net_ba, &syn, Syns::Taken, 200_000);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert!(a.rows[0].reopen.from_tw && a.rows[0].reopen.saved.active);
+
+    let mut out = [0; 1600];
+    assert!(a.pull(&mut out, 200_000).is_some());
+    assert_eq!(out[13] & (SYN | ACK), SYN | ACK);
+    a.rows[0].close().unwrap();
+    assert!(a.pull(&mut out, 200_001).is_some());
+    assert_ne!(out[13] & FIN, 0);
+    assert_eq!(a.rows[0].state, State::FinWait1);
+    assert!(!a.rows[0].reopen.from_tw);
+    assert!(!a.rows[0].reopen.saved.active);
+}
+
 /// v2.2 restore_time_wait R2-R5 (Worker 2, 18:27): the TIME-WAIT row
 /// restored when the reopening SYN turns out to be an old duplicate keeps
 /// nothing of the SYN-RECEIVED incarnation in the fields TIME-WAIT reads:
