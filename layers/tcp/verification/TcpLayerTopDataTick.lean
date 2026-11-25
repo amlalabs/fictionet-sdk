@@ -451,20 +451,26 @@ theorem output_retransmit_timeout_spec {B E : Type}
   rw [hsince, bind_ok, hel, bind_ok, hr2, bind_ok]
   rw [hstep (a := pa) (by cases hpa' : c.probe_answered <;> simp [pa, hpa'])]
   refine hbind_cont
-    (P := fun x : Bool × Bool × conn.Reports => c.reports.pending = true → x.2.2.pending = true)
+    (P := fun x : U8 × Bool × Bool × conn.Reports =>
+      (x.1.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (c.reports.pending = true → x.2.2.2.pending = true))
     ?_ ?_
   · by_cases hr1 : (((since < seq.FAR) && (elapsed >= c.retrans.r1_ms)) && (¬ (zwp && pa))) = true
     · simp only [hr1, ↓reduceIte]
       cases hradv : c.retrans.r1_advised
-      · simp only [Bool.false_eq_true, ↓reduceIte]
+      · simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
         cases he : c.reports.enabled <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-        · exact ⟨(true, true, { c.reports with enabled := .Off }), rfl, fun h => h⟩
-        · exact ⟨(true, true, { c.reports with enabled := .On, r1 := true, pending := true }), rfl, fun _ => rfl⟩
+        · exact ⟨(c.cold_mask ||| conn.COLD_RX, true, true, { c.reports with enabled := .Off }), rfl,
+            or_cold_rx_deferred c.cold_mask, fun h => h⟩
+        · exact ⟨(c.cold_mask ||| conn.COLD_RX, true, true,
+            { c.reports with enabled := .On, r1 := true, pending := true }), rfl,
+            or_cold_rx_deferred c.cold_mask, fun _ => rfl⟩
       · simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
-        exact ⟨(true, true, c.reports), rfl, fun h => h⟩
+        exact ⟨(c.cold_mask, true, true, c.reports), rfl, rfl, fun h => h⟩
     · simp only [hr1, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨(c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports), rfl, fun h => h⟩
-  rintro ⟨b1, b2, r⟩ hr1_pend
+      exact ⟨(c.cold_mask, c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports), rfl, rfl,
+        fun h => h⟩
+  rintro ⟨i, b1, b2, r⟩ ⟨hdef_i, hr1_pend⟩
   simp only [uncurry_apply_pair]
   by_cases hr2_hit : ((((since < seq.FAR) && (r2 < seq.FAR)) && (elapsed >= r2)) && (¬ (zwp && pa))) = true
   · simp only [hr2_hit, ↓reduceIte]
@@ -481,6 +487,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
     have hcl_early : assemble.Runs.clear eR eM c.recv.early = ok { c.recv.early with len := 0#usize } := rfl
     have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize } := rfl
     set c0 : conn.Conn B E := { c with
+      cold_mask := i
       send := { c.send with buffer := rtx }
       recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } }
       retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }
@@ -549,6 +556,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
     rintro ⟨a, cg, b3, i_ecn, i1_pl, i2_pl, cc1⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos⟩
     simp only [uncurry_apply_pair]
     set c1 : conn.Conn B E := { c with
+      cold_mask := i
       agreed := a
       congestion := cg
       retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }
@@ -600,7 +608,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
       by rw [hs1_send], by rw [hs1_send], by rw [hs1_send], by rw [hs1_send], by rw [hself1_eq],
       by rw [hself1_eq]; exact ha_eq, by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq], rfl,
       by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq],
-      by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq], by exact hdef1,
+      by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq], hdef1.trans hdef_i,
       fun hp => by rw [hself1_eq]; exact hr1_pend hp,
       by rw [hself1_eq]; exact hcg_mss, by rw [hself1_eq]; exact hcg_rec,
       by rw [hself1_eq]; exact hcg_cw,

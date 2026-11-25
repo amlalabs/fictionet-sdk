@@ -80,7 +80,8 @@ theorem rmi_owes_true {Bf Rn : Type}
     ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
     urgent_sync := hrm.urgent_sync
     alive_sync := hrm.alive_sync
-    ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked
+    ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+    syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max
     retrans_sync := hrm.retrans_sync
     rto_sync := hrm.rto_sync
     retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
@@ -145,7 +146,8 @@ theorem rmi_now_bump {Bf Rn : Type}
       ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
-      ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked
+      ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
@@ -217,7 +219,8 @@ theorem rmi_idle_false {Bf Rn : Type}
           owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room, syn_unacked_no_text := hrm.syn_unacked_no_text,
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
-          ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked, retrans_sync := hrm.retrans_sync,
+          ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
@@ -243,7 +246,8 @@ theorem rmi_idle_false {Bf Rn : Type}
           owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room, syn_unacked_no_text := hrm.syn_unacked_no_text,
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
-          ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked, retrans_sync := hrm.retrans_sync,
+          ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
@@ -269,7 +273,8 @@ theorem rmi_idle_false {Bf Rn : Type}
           owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room, syn_unacked_no_text := hrm.syn_unacked_no_text,
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := ?_,
-          ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked, retrans_sync := hrm.retrans_sync,
+          ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
@@ -324,6 +329,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
       syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
       urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
       ack_allowance_sync := ?_, ack_timer_unacked := ?_, retrans_sync := hrm.retrans_sync,
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max,
       rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
       karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
       written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
@@ -414,7 +420,8 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
-      ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked
+      ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne

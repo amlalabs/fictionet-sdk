@@ -1467,6 +1467,13 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       ack_timer_unacked := fun _ hne_ss hack => by
         rw [hrecv]
         exact hm.ack_timer_unacked hft (hstate ▸ hne_ss) (by rwa [htimers] at hack)
+      syn_probe_unanswered := fun _ hsyn => by
+        rw [hprobe_ans]
+        rw [hsend] at hsyn
+        exact hm.syn_probe_unanswered hft hsyn
+      tw_una_max := fun htw => by
+        rw [hsend]
+        exact hm.tw_una_max (by rw [← hstate]; exact htw)
       retrans_sync := fun _ hlt => by
         have hlt0 : row.send.una.val < row.send.max.val := by rw [hsend] at hlt; exact hlt
         have hss := hm.snd_sync hft (by omega)

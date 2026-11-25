@@ -276,6 +276,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         exact hm.alive_sync h
       ack_allowance_sync := fun _ h => hnot h
       ack_timer_unacked := fun _ h => hnot h
+      syn_probe_unanswered := hm.syn_probe_unanswered
+      tw_una_max := hm.tw_una_max
       retrans_sync := fun h hlt => by
         have ho := hout hlt
         have hsl := stalledSince_snoc_drop hact inc.agreed (entries inc.log) m _ ho

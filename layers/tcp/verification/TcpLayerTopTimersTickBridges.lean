@@ -1903,6 +1903,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       alive_sync := fun hft => by rw [hproto']; exact hrm.alive_sync hft
       ack_allowance_sync := fun hft hns => by rw [hproto']; exact hrm.ack_allowance_sync hft hns
       ack_timer_unacked := hrm.ack_timer_unacked
+      syn_probe_unanswered := hrm.syn_probe_unanswered
+      tw_una_max := hrm.tw_una_max
       retrans_sync := fun _ hlt => by dsimp only at hlt; rw [huna_eq] at hlt; omega
       rto_sync := fun hft => by
         have hrto_eq : rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log) =

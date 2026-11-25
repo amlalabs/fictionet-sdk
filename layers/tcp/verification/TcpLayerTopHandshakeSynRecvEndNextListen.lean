@@ -251,6 +251,8 @@ theorem listenRow_match {Bf Rn : Type}
       alive_sync := fun h => absurd h hnft
       ack_allowance_sync := fun h => absurd h hnft
       ack_timer_unacked := fun h => absurd h hnft
+      syn_probe_unanswered := fun h => absurd h hnft
+      tw_una_max := fun h => False.elim (hnft (by rw [h]; trivial))
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft

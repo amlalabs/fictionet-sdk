@@ -2214,6 +2214,8 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         alive_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ack_allowance_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ack_timer_unacked := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        syn_probe_unanswered := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        tw_una_max := fun h => by rw [hr'_st] at h; cases h
         retrans_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rto_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         retrans_timer_ge_lastSend := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -3113,6 +3115,8 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
            by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
         ack_allowance_sync := fun _ hns => False.elim (hns hr'_st)
         ack_timer_unacked := fun _ hns => False.elim (hns hr'_st)
+        syn_probe_unanswered := fun _ _ => hr'_pa
+        tw_una_max := fun h => by rw [hr'_st] at h; cases h
         retrans_sync := fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
         rto_sync := fun _ => by
           rw [hinc_log]; dsimp only [inc]

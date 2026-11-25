@@ -691,6 +691,15 @@ structure RowMatchesInc {Bf Rn : Type}
   and every write of `unacknowledged := 0` also stops it. -/
   ack_timer_unacked : HasFourTuple row.state → row.state ≠ .SynSent →
     row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val
+  /-- While our SYN is unacknowledged no zero-window probe was answered:
+  `probe_answered := Yes` only in `zwp_acked` after a text segment was sent
+  (`retrans.probe_seen`), and no text is sent while `send.una = send.iss`. -/
+  syn_probe_unanswered : HasFourTuple row.state → row.send.una = row.send.iss →
+    row.probe_answered = conn.Answered.No
+  /-- In TIME-WAIT everything we sent is acknowledged: every entry to TIME-WAIT has our
+  FIN acknowledged or is `restore_time_wait` (`una := max`), and TIME-WAIT sends only
+  ACKs, so `send.max` does not grow. -/
+  tw_una_max : row.state = .TimeWait → row.send.una = row.send.max
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -835,6 +844,17 @@ whenever any cold TX/RX flag is active, the corresponding hot-line bit is set
 def ColdMaskSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   (coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) ∧
   (coldRx row = true → (row.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)
+
+/-- Marking `COLD_RX` (the R1 write of `retransmit_timeout`) leaves the
+`COLD_DEFERRED` bit as it was. -/
+theorem or_cold_rx_deferred (m : U8) :
+    ((m ||| conn.COLD_RX).val &&& conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) := by
+  have hor : (m ||| conn.COLD_RX).val = m.val ||| conn.COLD_RX.val := rfl
+  have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
+  have hdef : conn.COLD_DEFERRED.val = 4 := by simp [conn.COLD_DEFERRED]
+  rw [hor, hrx, hdef, Nat.and_or_distrib_right]
+  have h24 : (2 &&& 4 : Nat) = 0 := by decide
+  rw [h24, Nat.or_zero]
 
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds

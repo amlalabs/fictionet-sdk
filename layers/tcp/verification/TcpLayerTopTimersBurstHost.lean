@@ -833,7 +833,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨hiss_sv, hmax_sv, hbnd_sv, hrto_sv⟩ := hwf.reopen_tw htw_and.1 htw_and.2.1 htw_and.2.2
       obtain ⟨tws, mask, wake_t, r_tw, _, hrtw, _, _, hr_eq⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
-          { row with state := s, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+          { row with state := s, cold_mask := _, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
       have hcm_tw := restore_time_wait_coldTx iR iM eR eM _ r_tw hrtw
       rw [hrtw, bind_ok] at h
       obtain ⟨b4, _, h⟩ := bind_ok_inv h
@@ -879,7 +879,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       split at h
       · obtain ⟨rs, r_la, hrs_none, hla, hr_eq, _, hwake_la, hftw_la, _⟩ :=
           TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM
-            { row with state := s, opened := o, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+            { row with state := s, cold_mask := _, opened := o, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
         rw [hla] at h; obtain rfl := ok_inj h; subst hr_eq
         refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
           fun _ => rfl, (fun hc => by cases hc), fun _ => hwake_la,
