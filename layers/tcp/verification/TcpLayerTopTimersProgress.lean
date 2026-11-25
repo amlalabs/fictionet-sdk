@@ -257,6 +257,55 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
     let t := back (some row)
     ok (none, { s with rows := t })
 
+/-- A row that owes no output is written back with the same observations and histories. -/
+theorem offer_tail_not_owed_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s at_ row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (quiet : row.owes = false) :
+    let after := { s with rows := back (some row) }
+    offerTail mem s at_ now row back = ok (none, after) ∧
+    TcpLayerTopTimersTickFrame.SlotUpdate mem s after at_ row ∧
+    TcpTopRel mem laws config key after l h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+    RowsInv mem laws config key after cs l ∧
+    NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [] ∧
+    OnTime (tcpHostForm config.receive_bytes key) l []
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s { s with rows := back (some row) } at_ row := by
+    obtain ⟨sameCount, readback⟩ := laws.rows.2.1 s.rows at_ row back mutable row
+    refine
+      { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
+        key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
+        count := sameCount, other := ?_, at_row := ?_ }
+    · intro j different
+      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+      rw [readback]; simp only [different, ↓reduceIte]
+    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
+      rw [readback]; simp
+  obtain ⟨relation', rows', notBefore', due'⟩ :=
+    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records relation reads rows notBefore due slot update
+      (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun _ matched => matched) (fun invariant => invariant)
+  refine ⟨?_, update, relation', reads, rows', notBefore', due', ?_, ?_⟩
+  · simp only [offerTail, quiet, Bool.false_eq_true, ↓reduceIte]
+  · intro _ member
+    cases member
+  · intro recoverable
+    simpa only [List.append_nil] using recoverable
+
+#print axioms offer_tail_not_owed_records
+
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
 host metadata is untouched, and only the row at `at_` may change. -/
 theorem offer_tail_none
