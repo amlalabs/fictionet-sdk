@@ -4,6 +4,7 @@ import TcpLayerTopTimersTickHost
 import TcpLayerTopTimersTickRto
 import TcpLayerTopHandshakeSynRecvSettle
 import TcpLayerTopFrameHost
+import TcpLayerTopTimersTickEcnShape
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -365,6 +366,248 @@ theorem offer_tail_planned_nothing_spec
 
 #print axioms plan_row_nothing_spec
 #print axioms offer_tail_planned_nothing_spec
+
+/-- An ECN hold still plans a queued FIN when no unsent text remains. -/
+theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued)
+    (run : output.Conn.plan_ecn_hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) : False := by
+  unfold output.Conn.plan_ecn_hold at run
+  obtain ⟨mss, _, run⟩ := bind_ok_inv run
+  obtain ⟨room, _, run⟩ := bind_ok_inv run
+  obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
+  have zero : ¬ (0#u64 > 0#u64) := by decide
+  simp only [zero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
+  have fin : output.Conn.fin_goes mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 = ok true := by
+    simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and]
+  rw [fin, bind_ok] at run
+  simp only [↓reduceIte, lift, bind_ok] at run
+  cases ok_inj run
+
+/-- A cold planner that suppresses a queued pure FIN must be capped in Fast recovery. -/
+theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued)
+    (run : output.Conn.plan_new_cold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_new_cold at run
+  split at run
+  · exact False.elim (plan_ecn_hold_zero_fin_not_nothing mem row queued run)
+  · obtain ⟨mss, _, run⟩ := bind_ok_inv run
+    obtain ⟨room, _, run⟩ := bind_ok_inv run
+    obtain ⟨⟨recovery, inFast⟩, state, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    split at run
+    · rename_i capped
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at capped
+      have fast : inFast = true := capped.1
+      have budget : row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := capped.2
+      refine ⟨?_, budget⟩
+      cases rec : row.congestion.recovery with
+      | None =>
+        rw [rec] at state
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
+        cases fast
+      | Fast => rfl
+      | Timeout =>
+        rw [rec] at state
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
+        cases fast
+    · have zero : ¬ (0#u64 > 0#u64) := by decide
+      simp only [zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        bind_ok, uncurry_apply_pair] at run
+      have fin : output.Conn.fin_goes mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with congestion := { row.congestion with recovery := recovery } } 0#u64 0#u64 = ok true := by
+        simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and]
+      rw [fin, bind_ok] at run
+      simp only [zero, decide_false, Bool.false_or, ↓reduceIte, lift, bind_ok] at run
+      cases ok_inj run
+
+/-- A queued FIN with no buffered text can be suppressed by the new-output planner only at the Fast cap. -/
+theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (run : output.Conn.plan_new mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  obtain ⟨u, hu, uv⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  have uz : u = 0#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [uv, empty]
+    simp
+  unfold output.Conn.plan_new at run
+  simp only [hu, bind_ok, uz, ↓reduceIte, queued] at run
+  cases keep : row.keep_alive_owed
+  all_goals
+    simp only [keep, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
+    have sameRow : ({ row with send := { row.send with fin := conn.Fin.Queued }, keep_alive_owed := row.keep_alive_owed } : conn.Conn Bf Rn) = row := by rw [← queued]
+    simp only [keep] at sameRow
+    rw [sameRow] at run
+    simp only [lift, bind_ok] at run
+    split at run
+    · exact plan_new_cold_zero_fin_nothing_cap mem row queued run
+    · obtain ⟨⟨agreed, text⟩, input, run⟩ := bind_ok_inv run
+      have zero : ¬ (0#u64 > 0#u64) := by decide
+      simp only [zero, decide_false, Bool.false_eq_true, ↓reduceIte] at input
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj input)
+      simp only [uncurry_apply_pair] at run
+      simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and, bind_ok,
+        uncurry_apply_pair, zero, decide_false, Bool.false_or, ↓reduceIte, lift] at run
+      cases ok_inj run
+
+/-- The resend planner cannot hide a queued pure FIN except through the new-output Fast cap. -/
+theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (run : output.Conn.plan_owed mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_owed at run
+  obtain ⟨planned, _, run⟩ := bind_ok_inv run
+  cases planned with
+  | none => exact plan_new_empty_fin_nothing_cap mem row queued empty run
+  | some plan =>
+    obtain ⟨room, _, run⟩ := bind_ok_inv run
+    split at run <;> cases ok_inj run
+
+/-- An open planner's Nothing result with a queued pure FIN requires the Fast cap. -/
+theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (run : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_open at run
+  split at run
+  · rename_i initial
+    simp only [lift, bind_ok] at run
+    unfold output.Conn.plan_syn at run
+    simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at run
+    cases ok_inj run
+  · cases resend : row.resend with
+    | No =>
+      simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
+      exact plan_new_empty_fin_nothing_cap mem { row with resend := conn.Resend.No } queued empty run
+    | First =>
+      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+      exact plan_owed_empty_fin_nothing_cap mem { row with resend := conn.Resend.First } queued empty run
+    | Lost =>
+      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+      exact plan_owed_empty_fin_nothing_cap mem { row with resend := conn.Resend.Lost } queued empty run
+
+/-- Actual row invariants exclude a Nothing plan when a queued FIN is ready. -/
+theorem plan_nothing_excludes_queued_fin
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clock reports advice i row)
+    (active : TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (noOutstanding : row.send.una = row.send.max)
+    (nothing : planOf mem row = ok output.Planned.Nothing) : False := by
+  obtain ⟨notClosed, last, matched⟩ := active
+  by_cases listening : row.state = .Listen
+  · have finNone := (invariant.pre_sync_clean.2.1 listening).1
+    rw [queued] at finNone
+    cases finNone
+  have four : HasFourTuple row.state := by
+    cases state : row.state <;> first | exact False.elim (notClosed state) | exact False.elim (listening state) | trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := invariant.slot_wf
+  obtain ⟨_, issLe, unaNext, nextMax, _, _, _, maxWindow, _⟩ := bounds four
+  by_cases synSent : row.state = .SynSent
+  · have sameIss := (invariant.syn_una_iss_sync four).1 (Or.inl synSent)
+    have nextIss : row.send.next = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      have huna := congrArg UScalar.val noOutstanding
+      have hiss := congrArg UScalar.val sameIss
+      omega
+    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    simp only [synSent] at nothing
+    unfold output.Conn.plan_syn at nothing
+    simp only [nextIss, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+    cases ok_inj nothing
+  by_cases synReceived : row.state = .SynReceived
+  · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    simp only [synReceived] at nothing
+    unfold output.Conn.plan_syn_received at nothing
+    split at nothing
+    · rename_i initial
+      simp only [lift, bind_ok] at nothing
+      unfold output.Conn.plan_syn at nothing
+      simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+      cases ok_inj nothing
+    · simp only [queued, empty, bind_ok, uncurry_apply_pair, ↓reduceIte, lift] at nothing
+      cases ok_inj nothing
+  have finSeq : ourFinSeq inc.proto = none := (matched.fin_sent_iff four).2 (Or.inr queued)
+  by_cases timeWaitState : row.state = .TimeWait
+  · have acked := (matched.state_sync four).2.2.2
+    simp only [timeWaitState] at acked
+    simp only [ourFinAcked, finSeq] at acked
+    cases acked
+  have rowPhaseSync : rowPhase row = .synchronized := by
+    cases state : row.state <;> first
+      | exact False.elim (notClosed state)
+      | exact False.elim (listening state)
+      | exact False.elim (synSent state)
+      | exact False.elim (synReceived state)
+      | simp only [rowPhase, state]
+  have establishedHere : established inc.agreed inc.proto = true := by
+    have phaseSync := matched.phase_eq.trans rowPhaseSync
+    by_contra notEstablished
+    have noEst := Bool.eq_false_iff.mpr notEstablished
+    simp only [phase, noEst, finSeq, Option.isSome_none, Bool.and_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte] at phaseSync
+    split at phaseSync
+    · cases phaseSync
+    · split at phaseSync <;> cases phaseSync
+  have member : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
+  obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc member
+  have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched issLe noOutstanding maxWindow trace four establishedHere
+  obtain ⟨_, _, _, _, _, fastRel, _⟩ := matched.cong_sync four establishedHere
+  have openRun : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing := by
+    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    cases state : row.state <;> simp only [state] at nothing
+    all_goals first
+      | exact False.elim (notClosed state)
+      | exact False.elim (listening state)
+      | exact False.elim (synSent state)
+      | exact False.elim (synReceived state)
+      | exact False.elim (timeWaitState state)
+      | exact nothing
+  have cap := plan_open_empty_fin_nothing_cap mem row queued empty openRun
+  rcases fastRel.mp cap.1 with recovery | episode
+  · rw [clean.2.1] at recovery
+    cases recovery
+  · rw [clean.2.2] at episode
+    cases episode
+
+#print axioms plan_nothing_excludes_queued_fin
+
+#print axioms plan_owed_empty_fin_nothing_cap
+#print axioms plan_open_empty_fin_nothing_cap
+
+#print axioms plan_new_empty_fin_nothing_cap
+
+#print axioms plan_ecn_hold_zero_fin_not_nothing
+#print axioms plan_new_cold_zero_fin_nothing_cap
 
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
 host metadata is untouched, and only the row at `at_` may change. -/
