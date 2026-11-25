@@ -241,19 +241,19 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
--- Wave 2 (syncing next): IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeOpenListen
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-lean_lib TcpLayerTopHandshakeIcmpSpecs
-lean_lib TcpLayerTopHandshakeArriveIcmp
-lean_lib TcpLayerTopHandshakeArriveIcmpEnd
-lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+@[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
-lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
 -- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).

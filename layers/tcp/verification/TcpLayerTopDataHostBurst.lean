@@ -78,7 +78,8 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened)
+    (hno_listen : nextStart last.toConn ≠ .listen) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
@@ -89,7 +90,7 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
   have hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net := fun _ _ => by
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   exact hostReads_snoc_conn_nonWireReact he hhr hmem hcs_nm htime
-    (inc_ok_snoc_entry hok_last hev_ok hlast_ok)
+    (inc_ok_snoc_entry hok_last hev_ok hlast_ok) hno_listen
 
 private theorem reopens_get_last_reopened {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}

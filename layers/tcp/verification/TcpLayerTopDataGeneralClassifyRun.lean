@@ -241,7 +241,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
                   ack.val ≤ c.send.max.val
               · -- In range: the segment goes on to be processed.
                 refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
-                  ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, hg⟩
+                  ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
                 refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
                 refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
                 show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
