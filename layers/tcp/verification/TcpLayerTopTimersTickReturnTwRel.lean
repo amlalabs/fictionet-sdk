@@ -57,10 +57,15 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The arrival tick of an R2 return to TIME-WAIT.** -/
-theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -78,11 +83,21 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧
       (row1.state = .TimeWait ∨ row1.state = .Closed) ∧
-      SlotSome mem s' at_ row1 ∧ (closed = true ↔ row1.state = .Closed) := by
+      SlotSome mem s' at_ row1 ∧ (closed = true ↔ row1.state = .Closed) ∧
+      (es = TcpLayerTopTimersTickReturnListenStep.retEvs at_ row now
+          (TcpLayerTopTimersTickReturnRows.r1Fresh row) ∨
+        es = TcpLayerTopTimersTickReturnListenStep.retEvs at_ row now
+          (TcpLayerTopTimersTickReturnRows.r1Fresh row) ++
+          (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
+          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
+      ∃ cs',
+          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+          RowsInv mem laws config key s' cs' (l ++ es) ∧
+          NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
+          ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨⟨hst, hwake, hno, hrt, hmax, hr2⟩, hftw, hact⟩ := hdue
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  obtain ⟨cs0, _, hRows0, hnb0, hdue0⟩ := hRel.witness
-  have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows0 hnb0 hdue0 hslot
+  have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises hS hft
@@ -93,6 +108,9 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩
     ⟨⟨hst, hwake, hno, hrt, hmax, hr2⟩, hftw, hact⟩ hrun
   obtain ⟨kao, kaf, ka, ut, it, wt, hrI⟩ := idleKept_eq hk
+  have fresh : TcpLayerTopTimersTickReturnRows.r1Fresh rowI =
+      TcpLayerTopTimersTickReturnRows.r1Fresh row := by
+    rw [hrI]; rfl
   have hr1hit : R1Hit rowI now := by
     subst hrI
     exact r1Hit_of_r2Hit hS.retrans_limits_wf.1 hS.retrans_limits_wf.2.1
@@ -152,9 +170,10 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     have hbtl : backToListen row.state row1.state = false := by rw [hst, hfacts.2.2]; rfl
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    obtain ⟨es, hrel, hat, hown⟩ := return_tw_close_step hRel hnow hslot hmut hst hftw hmax hr2
+    obtain ⟨es, hrel, hat, hown, suffix, post⟩ := return_tw_close_step hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax hr2
       hno hk' hw hmask' hcold hd hcl1 hrt.1 hsyn_pa
-    refine ⟨es, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inr hfacts.2.2, hslot', ?_⟩
+    simp only [fresh] at suffix
+    refine ⟨es, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inr hfacts.2.2, hslot', ?_, Or.inr suffix, post⟩
     rw [hfacts.2.2]
     exact ⟨fun _ => rfl, fun _ => rfl⟩
   · -- the restored TIME-WAIT is kept
@@ -168,11 +187,41 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       rw [hst, hfacts.2.2]; rfl
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    obtain ⟨hrel, hat, hown⟩ := return_tw_keep_step hRel hnow hslot hmut hst hftw hmax hr2 hno hk'
+    obtain ⟨hrel, hat, hown, post⟩ := return_tw_keep_step hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax hr2 hno hk'
       hw hmask' hcold hrt.1 hsyn_pa
-    refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inl hfacts.2.2, hslot', ?_⟩
+    refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inl hfacts.2.2, hslot', ?_, Or.inl (by rw [fresh]), post⟩
     rw [hfacts.2.2]
     exact ⟨fun h0 => (by cases h0), fun h0 => (by cases h0)⟩
+
+
+theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now > row.now then now else row.now } now = ok row1)
+    (hdue : ReturnTimeWait row now)
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      row1.generation = row.generation ∧ row1.ends = row.ends ∧
+      (row1.state = .TimeWait ∨ row1.state = .Closed) ∧
+      SlotSome mem s' at_ row1 ∧ (closed = true ↔ row1.state = .Closed)  := by
+  obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
+  obtain ⟨es, relation, atNow, own, generation, ends, state, slot, closed, _, _⟩ :=
+    tick_return_tw_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick hsyn_pa
+  exact ⟨es, relation, atNow, own, generation, ends, state, slot, closed⟩
+
+#print axioms tick_return_tw_rel_with_reads
 
 end
 
