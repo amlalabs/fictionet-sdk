@@ -611,6 +611,26 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 -- Phase 4: a row tick that logs nothing keeps TcpTopRel (tick_row_calm_rel).
 @[default_target] lean_lib TcpLayerTopTimersTickCalmRel
 
+-- Phase 4: protocol-log functions read by RowMatchesInc are unchanged by an RTO backoff (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiQuiet
+
+-- Phase 4: endpoint-log functions read by RowMatchesInc after the entries of an RTO backoff.
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiLog
+
+-- Phase 4: congestion.timeout and cubic_timeout keep round_end and repair.
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiCc
+
+-- Phase 4: the expiry an ECN timer-hold release logs meets the RFC timer rules.
+@[default_target] lean_lib TcpLayerTopTimersTickEcnRfc
+
+-- Phase 4: the slot facts after an ECN timer-hold release (with or without a logged expiry).
+@[default_target] lean_lib TcpLayerTopTimersTickEcnSlot
+
+-- Phase 4: the run of an ECN timer-hold release (TickEcnRelease) and its bridge statements.
+@[default_target] lean_lib TcpLayerTopTimersTickEcnShape
+
+-- Phase 4: an ECN timer-hold release keeps TcpTopRel (tick_row_ecn_release_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickEcnRel
 -- Phase 4: Conn::tick when nothing is due only moves the row clock (output_tick_early_spec).
 @[default_target] lean_lib TcpLayerTopTimersTickEarly
 

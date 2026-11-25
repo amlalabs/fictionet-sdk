@@ -1,0 +1,545 @@
+import TcpLayerTopTimersTickRtoRmiQuiet
+import TcpLayerTopTimersTickShared
+import TcpProtoSpec.SendStream
+
+/-! # Phase 4 (`TcpLayerTopTimersTickRtoRmiLog`): the endpoint log after an RTO backoff
+
+An RTO backoff appends `rtoBackoffEntries t cong cr na rep` to a connection's endpoint
+log: `.timerExpired t`, then (each optional) `.congestion t c`, `.wire (.cwndReduced t)`,
+`.negativeAdvice t` and `.report t .excessiveRetransmission`. This module gives the
+value, after those entries, of every endpoint-log function `RowMatchesInc` reads:
+the application calls (`lastCall`, `sendStream`, ...) are unchanged, the
+retransmission timeout resets the duplicate-ACK count and fast recovery and ends the
+loss episode (RFC 5681 §3.1, §4.3), the RTO state is the one after the expiry
+(RFC 6298 §5.5), and the stall of the oldest outstanding position is unchanged
+(RFC 9293 §3.8.3).
+-/
+
+open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
+open TcpLayerTopTimersTickRtoRmiQuiet (cwOpt)
+open TcpLayerTopTimersUserTimeout (IsNonWireTxRx)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickRtoRmiLog
+
+section
+variable {M : Type}
+
+/-- The entries of an RTO backoff after its `.timerExpired`. -/
+def backoffRest (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) : List (Entry M) :=
+  (match cong with | some c => [Entry.congestion t c] | none => []) ++
+  (if cr then [Entry.wire (Event.cwndReduced t)] else []) ++
+  (if na then [Entry.negativeAdvice t] else []) ++
+  (if rep then [Entry.report t .excessiveRetransmission] else [])
+
+theorem rtoBackoffEntries_eq (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    (rtoBackoffEntries t cong cr na rep : List (Entry M)) =
+      Entry.timerExpired t :: backoffRest t cong cr na rep := by
+  cases cong <;> rfl
+
+theorem append_backoff_eq (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    tr ++ rtoBackoffEntries t cong cr na rep = (tr ++ [Entry.timerExpired t]) ++ backoffRest t cong cr na rep := by
+  rw [rtoBackoffEntries_eq, List.append_assoc]; rfl
+
+/-- The kinds of entry after the `.timerExpired` of an RTO backoff. -/
+def RestKind (t : Nat) (e : Entry M) : Prop :=
+  (∃ c, e = Entry.congestion t c) ∨ e = Entry.wire (Event.cwndReduced t) ∨
+    e = Entry.negativeAdvice t ∨ e = Entry.report t .excessiveRetransmission
+
+theorem restKind_of_mem {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
+    (h : e ∈ (backoffRest t cong cr na rep : List (Entry M))) : RestKind t e := by
+  unfold backoffRest at h
+  simp only [List.mem_append] at h
+  rcases h with ((h | h) | h) | h
+  · cases cong with
+    | none => simp at h
+    | some c => simp at h; exact Or.inl ⟨c, h⟩
+  · cases cr <;> simp at h; exact Or.inr (Or.inl h)
+  · cases na <;> simp at h; exact Or.inr (Or.inr (Or.inl h))
+  · cases rep <;> simp at h; exact Or.inr (Or.inr (Or.inr h))
+
+theorem mem_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
+    (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) :
+    e = Entry.timerExpired t ∨ RestKind t e := by
+  rw [rtoBackoffEntries_eq, List.mem_cons] at h
+  rcases h with h | h
+  · exact Or.inl h
+  · exact Or.inr (restKind_of_mem h)
+
+theorem restKind_nonTxRx {t : Nat} {e : Entry M} (h : RestKind t e) : IsNonWireTxRx e := by
+  rcases h with ⟨c, rfl⟩ | rfl | rfl | rfl <;>
+    exact ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ h => by cases h),
+      (fun _ h => by cases h)⟩
+
+theorem timerExpired_nonTxRx (t : Nat) : IsNonWireTxRx (Entry.timerExpired t : Entry M) :=
+  ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h), (fun _ h => by cases h),
+    (fun _ h => by cases h)⟩
+
+theorem backoff_nonTxRx {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
+    (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : IsNonWireTxRx e := by
+  rcases mem_backoff h with rfl | hk
+  · exact timerExpired_nonTxRx t
+  · exact restKind_nonTxRx hk
+
+theorem proj_snoc_rest {t : Nat} {e : Entry M} (h : RestKind t e) (q : List (Entry M)) :
+    ∃ cr, proj (q ++ [e]) = cwOpt cr t (proj q) := by
+  rw [TcpLayerTopDataRfc.proj_append]
+  rcases h with ⟨c, rfl⟩ | rfl | rfl | rfl
+  · exact ⟨false, by show _ = proj q; simp [proj, Entry.event?]⟩
+  · exact ⟨true, rfl⟩
+  · exact ⟨false, by show _ = proj q; simp [proj, Entry.event?]⟩
+  · exact ⟨false, by show _ = proj q; simp [proj, Entry.event?]⟩
+
+/-! ## 1. Folds over `prefixes` -/
+
+/-- A property of the accumulator kept by every step over the appended entries. -/
+theorem foldl_prefixes_append_inv {α β : Type} (f : β → List α × α → β) (init : β)
+    (P : β → Prop) : ∀ (ys xs : List α), P ((prefixes xs).foldl f init) →
+    (∀ ys1 e ys2, ys = ys1 ++ e :: ys2 → ∀ acc, P acc → P (f acc (xs ++ ys1, e))) →
+    P ((prefixes (xs ++ ys)).foldl f init)
+  | [], xs, h0, _ => by simpa using h0
+  | y :: ys, xs, h0, hs => by
+    have h1 : P ((prefixes (xs ++ [y])).foldl f init) := by
+      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+        List.foldl_nil]
+      have := hs [] y ys rfl _ h0
+      simpa using this
+    have h2 := foldl_prefixes_append_inv f init P ys (xs ++ [y]) h1
+      (fun ys1 e ys2 hys acc hacc => by
+        have := hs (y :: ys1) e ys2 (by rw [hys]; rfl) acc hacc
+        simpa [List.append_assoc] using this)
+    simpa [List.append_assoc] using h2
+
+theorem foldl_prefixes_append_inert {α β : Type} (f : β → List α × α → β) (init : β)
+    (xs ys : List α) (h : ∀ e ∈ ys, ∀ p acc, f acc (p, e) = acc) :
+    (prefixes (xs ++ ys)).foldl f init = (prefixes xs).foldl f init :=
+  foldl_prefixes_append_inv f init (· = (prefixes xs).foldl f init) ys xs rfl
+    (fun ys1 e ys2 hys acc hacc => by
+      rw [h e (by rw [hys]; simp) _ acc, hacc])
+
+theorem mem_of_split {α : Type} {ys ys1 ys2 : List α} {e : α} (h : ys = ys1 ++ e :: ys2) :
+    e ∈ ys := by rw [h]; simp
+
+theorem sub_of_split {α : Type} {ys ys1 ys2 : List α} {e : α} (h : ys = ys1 ++ e :: ys2) :
+    ∀ x ∈ ys1, x ∈ ys := by intro x hx; rw [h]; simp [hx]
+
+/-! ## 2. The endpoint log of the new connection log -/
+
+theorem entries_map_entry (es : List (Entry M)) : entries (es.map Ev.entry) = es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih => simp only [List.map_cons, entries, ih]
+
+theorem entries_append_map (L : List (Ev M)) (es : List (Entry M)) :
+    entries (L ++ es.map Ev.entry) = entries L ++ es := by
+  rw [TcpLayerTopRecoverable.entries_append, entries_map_entry]
+
+/-! ## 3. Application calls -/
+
+theorem filterMap_backoff {β : Type} (g : Entry M → Option β) {t : Nat}
+    {cong : Option CongestionVars} {cr na rep : Bool}
+    (hte : g (Entry.timerExpired t) = none) (hr : ∀ e, RestKind t e → g e = none) :
+    (rtoBackoffEntries t cong cr na rep : List (Entry M)).filterMap g = [] := by
+  rw [List.filterMap_eq_nil_iff]
+  intro e he
+  rcases mem_backoff he with rfl | hk
+  · exact hte
+  · exact hr e hk
+
+theorem filterMap_backoff_rev {β : Type} (g : Entry M → Option β) {t : Nat}
+    {cong : Option CongestionVars} {cr na rep : Bool}
+    (hte : g (Entry.timerExpired t) = none) (hr : ∀ e, RestKind t e → g e = none) :
+    (rtoBackoffEntries t cong cr na rep : List (Entry M)).reverse.filterMap g = [] := by
+  rw [List.filterMap_eq_nil_iff]
+  intro e he
+  rw [List.mem_reverse] at he
+  rcases mem_backoff he with rfl | hk
+  · exact hte
+  · exact hr e hk
+
+theorem lastCall_backoff {α : Type} (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) (f : UserCall → Option α) :
+    lastCall (tr ++ rtoBackoffEntries t cong cr na rep) f = lastCall tr f := by
+  unfold lastCall
+  rw [List.reverse_append, List.filterMap_append,
+    filterMap_backoff_rev _ rfl (by rintro e (⟨c, rfl⟩ | rfl | rfl | rfl) <;> rfl), List.nil_append]
+
+theorem any_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) (g : Entry M → Bool)
+    (hte : g (Entry.timerExpired t) = false) (hr : ∀ e, RestKind t e → g e = false) :
+    (tr ++ rtoBackoffEntries t cong cr na rep).any g = tr.any g := by
+  rw [List.any_append]
+  have h : (rtoBackoffEntries t cong cr na rep : List (Entry M)).any g = false := by
+    rw [List.any_eq_false]
+    intro e he
+    rcases mem_backoff he with rfl | hk
+    · simp [hte]
+    · simp [hr e hk]
+  rw [h, Bool.or_false]
+
+theorem openCall_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    (tr ++ rtoBackoffEntries t cong cr na rep).any Entry.openCall = tr.any Entry.openCall :=
+  any_backoff tr t cong cr na rep _ rfl (by rintro e (⟨c, rfl⟩ | rfl | rfl | rfl) <;> rfl)
+
+theorem abortCall_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    (tr ++ rtoBackoffEntries t cong cr na rep).any Entry.abortCall = tr.any Entry.abortCall :=
+  any_backoff tr t cong cr na rep _ rfl (by rintro e (⟨c, rfl⟩ | rfl | rfl | rfl) <;> rfl)
+
+theorem closeCall_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    (tr ++ rtoBackoffEntries t cong cr na rep).any Entry.closeCall = tr.any Entry.closeCall :=
+  any_backoff tr t cong cr na rep _ rfl (by rintro e (⟨c, rfl⟩ | rfl | rfl | rfl) <;> rfl)
+
+theorem sendStream_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    sendStream (tr ++ rtoBackoffEntries t cong cr na rep) = sendStream tr := by
+  unfold sendStream
+  rw [List.filterMap_append,
+    filterMap_backoff _ rfl (by rintro e (⟨c, rfl⟩ | rfl | rfl | rfl) <;> rfl), List.append_nil]
+
+theorem receivedStream_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    receivedStream (tr ++ rtoBackoffEntries t cong cr na rep) = receivedStream tr := by
+  unfold receivedStream
+  rw [List.filterMap_append,
+    filterMap_backoff _ rfl (by rintro e (⟨c, rfl⟩ | rfl | rfl | rfl) <;> rfl), List.append_nil]
+
+theorem written_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    written (tr ++ rtoBackoffEntries t cong cr na rep) = written tr := by
+  unfold written; rw [sendStream_backoff]
+
+theorem sentNew_append_noSent (a : Agreed) :
+    ∀ (ys tr : List (Entry M)), (∀ e ∈ ys, ∀ x m, e ≠ Entry.sent x m) →
+      sentNew a (tr ++ ys) = sentNew a tr
+  | [], tr, _ => by simp
+  | y :: ys, tr, h => by
+    have h1 : sentNew a (tr ++ [y]) = sentNew a tr := by
+      rw [TcpProtoSpec.SendStream.sentNew_snoc a tr y]
+      cases y with
+      | sent x m => exact absurd rfl (h _ (by simp) x m)
+      | _ => rfl
+    rw [show tr ++ y :: ys = (tr ++ [y]) ++ ys by simp,
+      sentNew_append_noSent a ys (tr ++ [y]) (fun e he => h e (by simp [he])), h1]
+
+theorem backoff_noSent {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :
+    ∀ e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M)), ∀ x m, e ≠ Entry.sent x m :=
+  fun _ he x m => (backoff_nonTxRx he).1 x m
+
+theorem sentNew_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    sentNew a (tr ++ rtoBackoffEntries t cong cr na rep) = sentNew a tr :=
+  sentNew_append_noSent a _ tr backoff_noSent
+
+theorem urgentEndOffset_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    urgentEndOffset (tr ++ rtoBackoffEntries t cong cr na rep) = urgentEndOffset tr := by
+  unfold urgentEndOffset
+  rw [foldl_prefixes_append_inert]
+  intro e he p acc
+  rcases mem_backoff he with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+
+/-! ## 4. Congestion state (RFC 5681 §3.1, §4.3) -/
+
+theorem congestionNow_backoff (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    congestionNow (tr ++ rtoBackoffEntries t cong cr na rep) =
+      (match cong with | some c => some c | none => congestionNow tr) := by
+  unfold congestionNow
+  rw [rtoBackoffEntries_eq]
+  cases cong <;> cases cr <;> cases na <;> cases rep <;>
+    simp [backoffRest, List.reverse_append, List.filterMap_append]
+
+theorem dupAcks_after_timer (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    ∀ ys : List (Entry M), (∀ e ∈ ys, RestKind t e) →
+      dupAcks a ((tr ++ [Entry.timerExpired t]) ++ ys) = 0 := by
+  intro ys hys
+  unfold dupAcks
+  refine foldl_prefixes_append_inv _ _ (fun n => n = 0) ys _ ?_ ?_
+  · show List.foldl _ 0 (prefixes (tr ++ [Entry.timerExpired t])) = 0
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]; rfl
+  · intro ys1 e ys2 hsplit acc hacc
+    rcases hys e (mem_of_split hsplit) with ⟨c, rfl⟩ | rfl | rfl | rfl <;> exact hacc
+
+theorem dupAcks_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    dupAcks a (tr ++ rtoBackoffEntries t cong cr na rep) = 0 := by
+  rw [append_backoff_eq]
+  exact dupAcks_after_timer a tr t _ (fun _ he => restKind_of_mem he)
+
+theorem inRecovery_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    inRecovery a (tr ++ rtoBackoffEntries t cong cr na rep) = false := by
+  rw [append_backoff_eq]
+  unfold inRecovery
+  have hrest : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), RestKind t e :=
+    fun _ he => restKind_of_mem he
+  refine foldl_prefixes_append_inv _ _ (fun r => r = false) _ _ ?_ ?_
+  · show List.foldl _ false (prefixes (tr ++ [Entry.timerExpired t])) = false
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]; rfl
+  · intro ys1 e ys2 hsplit acc hacc
+    have hd : dupAcks a ((tr ++ [Entry.timerExpired t]) ++ ys1) = 0 :=
+      dupAcks_after_timer a tr t ys1 (fun x hx => hrest x (sub_of_split hsplit x hx))
+    rcases hrest e (mem_of_split hsplit) with ⟨c, rfl⟩ | rfl | rfl | rfl
+    · show (acc || decide (3 ≤ dupAcks a ((tr ++ [Entry.timerExpired t]) ++ ys1))) = false
+      rw [hd, hacc]; rfl
+    · exact hacc
+    · exact hacc
+    · exact hacc
+
+/-- The window of data before the episode the timeout ends (RFC 5681 §4.3). -/
+def prevAfterTimeout (a : Agreed) (tr : List (Entry M)) : Option PrevLossWindow :=
+  match (lossEpisode a tr).1 with
+  | some ep => some (PrevLossWindow.mk ep.recover
+      ((sndState a (proj tr)).nxt + UInt32.ofNat (max ep.flight 1)))
+  | none => (lossEpisode a tr).2
+
+theorem lossEpisode_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong : Option CongestionVars)
+    (cr na rep : Bool) :
+    lossEpisode a (tr ++ rtoBackoffEntries t cong cr na rep) = (none, prevAfterTimeout a tr) := by
+  rw [append_backoff_eq]
+  unfold lossEpisode
+  rw [foldl_prefixes_append_inert]
+  · rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+    rfl
+  · intro e he p acc
+    rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+
+theorem rtoAfter_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    rtoAfter p a (tr ++ rtoBackoffEntries t cong cr na rep) = rtoAfter p a (tr ++ [Entry.timerExpired t]) := by
+  rw [append_backoff_eq]
+  unfold rtoAfter
+  rw [foldl_prefixes_append_inert]
+  intro e he q st
+  have hk := restKind_of_mem he
+  obtain ⟨cr', hcr⟩ := proj_snoc_rest hk q
+  have hest : established a (proj (q ++ [e])) = established a (proj q) := by
+    rw [hcr, TcpLayerTopTimersTickRtoRmiQuiet.established_cw]
+  unfold rtoStep
+  revert hest
+  rcases hk with ⟨c, rfl⟩ | rfl | rfl | rfl <;> intro hest <;> dsimp only <;>
+    simp only [hest, Bool.and_assoc, Bool.and_not_self, Bool.and_false, Bool.false_eq_true,
+      ↓reduceIte]
+
+theorem lastSend_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (y : UInt32) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    lastSend p a (tr ++ rtoBackoffEntries t cong cr na rep) y = lastSend p a tr y := by
+  unfold lastSend
+  rw [foldl_prefixes_append_inert]
+  intro e he q acc
+  rcases mem_backoff he with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+
+/-! ## 5. ECN: the reduction is in this window (RFC 3168 §6.1.2) -/
+
+theorem ite_some_of {β : Type} (b : Bool) (S : β) (acc : Option β) (h : acc = some S) :
+    (if b = true then some S else acc) = some S := by
+  cases b <;> simp [h]
+
+theorem reducedThisWindow_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    reducedThisWindow a (tr ++ rtoBackoffEntries t cong cr na rep) = true := by
+  have hlro : lastReductionOffset a (tr ++ rtoBackoffEntries t cong cr na rep) =
+      some (sentNew a tr) := by
+    rw [append_backoff_eq]
+    unfold lastReductionOffset
+    have hrest : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), RestKind t e :=
+      fun _ he => restKind_of_mem he
+    refine foldl_prefixes_append_inv _ _ (fun o => o = some (sentNew a tr)) _ _ ?_ ?_
+    · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = some (sentNew a tr)
+      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]; rfl
+    · intro ys1 e ys2 hsplit acc hacc
+      have hsn : sentNew a ((tr ++ [Entry.timerExpired t]) ++ ys1) = sentNew a tr := by
+        rw [sentNew_append_noSent a ys1 _ (fun x hx => (restKind_nonTxRx
+          (hrest x (sub_of_split hsplit x hx))).1)]
+        exact sentNew_append_noSent a [Entry.timerExpired t] tr
+          (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact fun _ _ h => by cases h)
+      rcases hrest e (mem_of_split hsplit) with ⟨c, rfl⟩ | rfl | rfl | rfl
+      · dsimp only
+        rw [hsn]
+        split
+        · exact ite_some_of _ _ _ hacc
+        · exact hacc
+      · exact congrArg some hsn
+      · exact hacc
+      · exact hacc
+  unfold reducedThisWindow
+  rw [hlro, sentNew_backoff]
+  simp
+
+/-! ## 6. The stall of the oldest outstanding position (RFC 9293 §3.8.3) -/
+
+theorem sndState_append_nonTxRx (a : Agreed) :
+    ∀ (ys tr : List (Entry M)), (∀ e ∈ ys, IsNonWireTxRx e) →
+      sndState a (proj (tr ++ ys)) = sndState a (proj tr)
+  | [], tr, _ => by simp
+  | y :: ys, tr, h => by
+    rw [show tr ++ y :: ys = (tr ++ [y]) ++ ys by simp,
+      sndState_append_nonTxRx a ys (tr ++ [y]) (fun e he => h e (by simp [he])),
+      TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a tr y (h y (by simp))]
+
+theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
+    (xs : List (Entry M)) (e : Entry M) (hnt : IsNonWireTxRx e)
+    (hnr2 : ∀ t' r, e ≠ Entry.user t' (.setR2 r))
+    (hout : outstanding (sndState a (proj xs)) y = true) :
+    thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
+    stalledSince a (xs ++ [e]) y = stalledSince a xs y ∧
+    probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y ∧
+    transmissions a (xs ++ [e]) y = transmissions a xs y ∧
+    (∀ th, reached a (xs ++ [e]) y now th = reached a xs y now th) := by
+  have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
+  have hr2_s : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
+    unfold r2Now lastCall
+    rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+    cases e with
+    | user t' c =>
+      cases c with
+      | setR2 r => exact absurd rfl (hnr2 t' r)
+      | _ => rfl
+    | _ => rfl
+  have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
+    unfold thresholds; rw [hsnd, hr2_s]
+  have hpaw_s : peerAckWindow a (proj (xs ++ [e])) = peerAckWindow a (proj xs) := by
+    unfold peerAckWindow; rw [hsnd]
+  have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
+  have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
+    unfold probeTransmissions
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
+    dsimp only; rw [hsnd, hout]
+    cases e with
+    | sent x m => exact absurd rfl (hnt.1 x m)
+    | received r m => exact absurd rfl (hnt.2.1 r m)
+    | _ => simp
+  have htx_s : transmissions a (xs ++ [e]) y = transmissions a xs y := by
+    unfold transmissions
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
+    dsimp only; rw [hsnd, hout]
+    cases e with
+    | sent x m => exact absurd rfl (hnt.1 x m)
+    | received r m => exact absurd rfl (hnt.2.1 r m)
+    | _ => simp
+  refine ⟨hth_s, hst_s, hpt_s, htx_s, fun th => ?_⟩
+  cases th with
+  | count n => unfold reached effectiveTransmissions; rw [hpaw_s, hpt_s, htx_s]
+  | elapsed ms => unfold reached; rw [hpaw_s, hpt_s, hst_s]
+
+/-- Entries that neither send nor receive nor set R2. -/
+def StallQuiet (e : Entry M) : Prop := IsNonWireTxRx e ∧ ∀ t' r, e ≠ Entry.user t' (.setR2 r)
+
+theorem stallQuiet_of_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
+    (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : StallQuiet e := by
+  refine ⟨backoff_nonTxRx h, fun t' r he => ?_⟩
+  rcases mem_backoff h with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases he
+
+theorem stall_append (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat) :
+    ∀ (ys xs : List (Entry M)), (∀ e ∈ ys, StallQuiet e) →
+      outstanding (sndState a (proj xs)) y = true →
+      thresholds cfg a (xs ++ ys) y = thresholds cfg a xs y ∧
+      stalledSince a (xs ++ ys) y = stalledSince a xs y ∧
+      probeTransmissions a (xs ++ ys) y = probeTransmissions a xs y ∧
+      (∀ th, reached a (xs ++ ys) y now th = reached a xs y now th)
+  | [], xs, _, _ => by simp
+  | e :: ys, xs, h, hout => by
+    obtain ⟨h1, h2, h3, _, h5⟩ := stall_step cfg a y now xs e (h e (by simp)).1 (h e (by simp)).2 hout
+    have hout' : outstanding (sndState a (proj (xs ++ [e]))) y = true := by
+      rw [TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e (h e (by simp)).1]; exact hout
+    obtain ⟨g1, g2, g3, g5⟩ := stall_append cfg a y now ys (xs ++ [e]) (fun x hx => h x (by simp [hx])) hout'
+    rw [show xs ++ e :: ys = (xs ++ [e]) ++ ys by simp]
+    exact ⟨g1.trans h1, g2.trans h2, g3.trans h3, fun th => (g5 th).trans (h5 th)⟩
+
+theorem sndState_take_append (a : Agreed) (tr ys : List (Entry M)) (hys : ∀ e ∈ ys, IsNonWireTxRx e)
+    (l : Nat) (hl : tr.length ≤ l) :
+    sndState a (proj ((tr ++ ys).take l)) = sndState a (proj tr) := by
+  rw [List.take_append, List.take_of_length_le hl]
+  exact sndState_append_nonTxRx a _ tr (fun e he => hys e (List.mem_of_mem_take he))
+
+/-- A stall of `y` running to the end of the log still runs to the end after entries
+that neither send nor receive. -/
+theorem sameStall_append (a : Agreed) (tr ys : List (Entry M)) (y : UInt32) (k : Nat)
+    (hys : ∀ e ∈ ys, IsNonWireTxRx e)
+    (hss : sameStall a tr y k tr.length) :
+    sameStall a (tr ++ ys) y k (tr ++ ys).length := by
+  obtain ⟨hkj, hst, hrx⟩ := hss
+  have hfull : sndState a (proj ((tr ++ ys).take (tr ++ ys).length)) = sndState a (proj tr) :=
+    sndState_take_append a tr ys hys _ (by simp)
+  have htrfull : sndState a (proj (tr.take tr.length)) = sndState a (proj tr) := by
+    rw [List.take_length]
+  refine ⟨by simp; omega, fun l hkl hlj => ?_, fun l r m hkl hlj hget => ?_⟩
+  · rw [hfull]
+    by_cases hle : l ≤ tr.length
+    · rw [List.take_append_of_le_length hle]
+      obtain ⟨h1, h2⟩ := hst l hkl hle
+      rw [htrfull] at h2
+      exact ⟨h1, h2⟩
+    · rw [sndState_take_append a tr ys hys l (by omega)]
+      obtain ⟨h1, _⟩ := hst tr.length (by omega) (le_refl _)
+      rw [htrfull] at h1
+      exact ⟨h1, rfl⟩
+  · have hlt : l < tr.length := by
+      by_contra hge
+      rw [List.getElem?_append_right (by omega)] at hget
+      have hm := List.mem_of_getElem? hget
+      exact (hys _ hm).2.1 r m rfl
+    rw [List.getElem?_append_left hlt] at hget
+    rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)]
+    exact hrx l r m hkl hlt hget
+
+/-! ## 7. LISTEN carried over a passive return (`listenCarried`) -/
+
+theorem listenCarried_append (a : Agreed) :
+    ∀ (es : List (Entry M)) (lg : List (Ev M)),
+      phase a (proj (entries lg)) ≠ .start →
+      (∀ e ∈ es, (∀ t c, e ≠ Entry.user t c) ∧
+        (∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))) →
+      listenCarried a (lg ++ es.map Ev.entry) = listenCarried a lg
+  | [], lg, _, _ => by simp
+  | e :: es, lg, hns, h => by
+    have h1 := TcpLayerTopTimersTickShared.listenCarried_snoc_nonUser_nonStart a lg e hns
+      (h e (by simp)).1 (h e (by simp)).2
+    have hns' : phase a (proj (entries (lg ++ [Ev.entry e]))) ≠ .start := by
+      rw [TcpLayerTopTimersTickRfc.entries_snoc_entry, TcpLayerTopDataRfc.proj_append]
+      unfold proj
+      simp only [List.filterMap_cons, List.filterMap_nil]
+      cases he : e.event? with
+      | none => simpa [proj] using hns
+      | some ev =>
+        rw [TcpLayerTopTimersTickShared.phase_snoc_nonTxRx a _ ev ((h e (by simp)).2 ev he)]
+        simpa [proj] using hns
+    rw [List.map_cons, show lg ++ Ev.entry e :: es.map Ev.entry = (lg ++ [Ev.entry e]) ++ es.map Ev.entry
+      by simp, listenCarried_append a es (lg ++ [Ev.entry e]) hns'
+        (fun x hx => h x (by simp [hx])), h1]
+
+theorem backoff_listenQuiet {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :
+    ∀ e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M)),
+      (∀ t c, e ≠ Entry.user t c) ∧
+        (∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) := by
+  intro e he
+  refine ⟨fun t' c h => ?_, fun ev hev => ?_⟩
+  · rcases mem_backoff he with rfl | ⟨c', rfl⟩ | rfl | rfl | rfl <;> cases h
+  · rcases mem_backoff he with rfl | ⟨c', rfl⟩ | rfl | rfl | rfl <;> simp [Entry.event?] at hev
+    subst hev
+    constructor
+    · intro x hx; cases hx
+    · intro r hr; cases hr
+
+end
+
+#print axioms lastCall_backoff
+#print axioms congestionNow_backoff
+#print axioms inRecovery_backoff
+#print axioms lossEpisode_backoff
+#print axioms rtoAfter_backoff
+#print axioms reducedThisWindow_backoff
+#print axioms stall_append
+#print axioms sameStall_append
+#print axioms listenCarried_append
+
+end TcpLayerTopTimersTickRtoRmiLog
