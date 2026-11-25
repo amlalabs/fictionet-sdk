@@ -474,7 +474,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     refine ⟨rs, hrs, hnext, hfd, (fun h => by cases h), hpf, hw1, hw2, ?_⟩
     rw [hq]; intro z hz; cases hz
   · -- cong_sync
-    unfold rowCongestionHistory
+    unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory
     rw [hP, hE]
     refine ⟨s49, s51, s52, s53, s54, s55, s56, s57, s58, ?_, ?_, ?_, ?_⟩
     · exact hiff38

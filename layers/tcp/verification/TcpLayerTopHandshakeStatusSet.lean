@@ -2267,7 +2267,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         cong_sync := fun hft hest => by
           rw [hinc'_proto] at hest
           have before := hrm.cong_sync (hst_eq ▸ hft) hest
-          unfold rowCongestionHistory at before ⊢
+          unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at before ⊢
           obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := before
           rw [hinc'_entries, hinc'_proto]
           refine ⟨by rw [congestionNow_snoc_user, hpres.congestion]; exact c1,
@@ -3255,7 +3255,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         settings_sync := by
           simpa only [hnagle, hcubic, hr2, hr1_ms, hut, hka, hrep_en, htos, hhl, hpres.opened] using hm0.settings_sync
         cong_sync := fun hft hest => by
-          simpa only [rowCongestionHistory, hpres.congestion, hpres.agreed, hpres.ends, hpres.send,
+          simpa only [rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, hpres.congestion, hpres.agreed, hpres.ends, hpres.send,
             hpres.send_cold, hwf.has_rx_ack, hwf.last_rx_ack] using hm0.cong_sync (hst_eq ▸ hft) hest
         ecn_sync := fun hft => by
           simpa only [hpres.agreed, hwf.ecn_ece, hwf.ecn_cwr, hpres.send, hwf.ecn_red, hst_eq,

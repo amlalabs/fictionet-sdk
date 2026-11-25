@@ -1855,7 +1855,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         rw [hproto'] at hest
         obtain ⟨hdup0, hir0, hle0⟩ := hcong_clean hft hest
         have previous := hrm.cong_sync hft hest
-        unfold rowCongestionHistory at previous ⊢
+        unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
         obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := previous
         have hdup' : dupAcks inc'.agreed (entries inc'.log) = 0 := by
           unfold dupAcks; rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
