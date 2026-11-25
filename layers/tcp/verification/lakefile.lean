@@ -95,6 +95,117 @@ package layerTcp where
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
 
+-- Phase 3 (close): per-function *_spec lemmas for close_row, close, abort and the row reports.
+@[default_target] lean_lib TcpLayerTopCloseSpec
+
+-- Phase 3 (close): Tcp::pull_report and Takes::pull *_spec lemmas.
+@[default_target] lean_lib TcpLayerTopClosePull
+
+-- Phase 3 (close): call-log events no host reading sees (Allowed, Finished, OnTime, Kept).
+@[default_target] lean_lib TcpLayerTopCloseLog
+
+-- Phase 3 (close): TcpTopRel across a step that moves only clocks (frame).
+@[default_target] lean_lib TcpLayerTopCloseFrame
+
+-- Phase 3 (close): CLOSE and ABORT on a name that holds no connection (call_close_stale, call_abort_stale).
+@[default_target] lean_lib TcpLayerTopCloseStale
+
+-- Phase 3 (close): the row's reports as take_report and the invariant read them.
+@[default_target] lean_lib TcpLayerTopCloseReports
+
+-- Phase 3 (close): Takes.pull draining pending upward reports (pull_core).
+@[default_target] lean_lib TcpLayerTopClosePullStep
+
+-- Phase 3 (close): pure TcpProtoSpec snoc lemmas for live CLOSE and ABORT.
+@[default_target] lean_lib TcpLayerTopCloseUserRfc
+
+-- Phase 3 (close): pure TcpProtoSpec snoc lemmas for ABORT RST and early CLOSE.
+@[default_target] lean_lib TcpLayerTopCloseUserRfc2
+
+-- Phase 3 (close): RecReads pair/address consistency and IncReopens preservation across close/abort.
+@[default_target] lean_lib TcpLayerTopCloseReopen
+
+-- Phase 3 (close): shared helpers for call_close and call_abort.
+@[default_target] lean_lib TcpLayerTopCloseHelpers
+
+-- Phase 3 (close): full HostQ.Close (stale + live, early close + synchronized FIN queue).
+@[default_target] lean_lib TcpLayerTopCloseCall
+
+-- Phase 3 (close): full HostQ.Abort (stale + live, with and without ABORT RST).
+@[default_target] lean_lib TcpLayerTopCloseAbort
+
+-- Phase 3 (close): per-function *_spec lemmas for Phase 3 arrival (TIME-WAIT reopen, dup FIN, after_ack, arrive_fin).
+@[default_target] lean_lib TcpLayerTopCloseArriveSpec
+
+-- Phase 3 (close): pure TcpProtoSpec state-transition & twAnchor lemmas for Phase 3 arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveRfc
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for synced-row arrival helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveSyncSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for ACK window/SACK/RTT/ECN helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSpec
+
+-- Phase 3 (close): *_spec lemmas for ack_of_syn and the head of arrive_ack_with.
+@[default_target] lean_lib TcpLayerTopCloseArriveAckOfSynSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for CC (NewReno/CUBIC) helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveCcSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for advance_una/duplicate helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemma for arrive_ack_with on synced states.
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for arrive_text on open states.
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpec
+
+-- Phase 3 (close): pure TcpProtoSpec FIN-arrival RFC lemmas (isDuplicateAck_fin_false, etc.).
+@[default_target] lean_lib TcpLayerTopCloseArriveOpenFinRfc
+
+-- Phase 3 (close): arrival dispatch helpers & queue-full Arrived.Untaken.
+@[default_target] lean_lib TcpLayerTopCloseArriveUntaken
+
+-- Phase 3 (close): pure TcpProtoSpec endpoint lemmas for TIME-WAIT RFC 6191 reopen.
+@[default_target] lean_lib TcpLayerTopCloseArriveReopenRfc
+
+-- Phase 3 (close): shared arrival bridge lemmas (decode, netSwap, below, TIME-WAIT clean send & tick/heard).
+@[default_target] lean_lib TcpLayerTopCloseArriveCommon
+
+-- Phase 3 (close): RFC 6191 §2 TIME-WAIT reopen arrival (arrive_phase3_reopen).
+lean_lib TcpLayerTopCloseArriveReopen
+
+-- Phase 3 (close): pure TcpProtoSpec endpoint & HostReads lemmas for non-reopen TIME-WAIT arrivals.
+lean_lib TcpLayerTopCloseArriveTwRfc
+
+-- Phase 3 (close): pure RFC helpers & total Aeneas *_spec lemmas for non-reopen TIME-WAIT arrivals.
+lean_lib TcpLayerTopCloseArriveTwSpec
+
+-- Phase 3 (close): non-reopen TIME-WAIT execution & branch classification.
+lean_lib TcpLayerTopCloseArriveTwClassify
+
+-- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
+lean_lib TcpLayerTopCloseArriveTimeWait
+
+-- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
+
+-- Phase 3 (close): the closed row and call-layer burst of the LAST-ACK -> CLOSED arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckBurst
+
+-- Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN, the host step (lastAck_close_step).
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckFinish
+
+-- Phase 3 (close): CLOSING -> TIME-WAIT on the ACK of our FIN (closing_ack_timeWait).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingTw
+
+-- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
+
+-- Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it.
+@[default_target] lean_lib TcpLayerTopCloseArriveFinAckRfc
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
@@ -115,3 +226,428 @@ package layerTcp where
 
 -- Pure TcpProtoSpec reclaim-close & finishing lemmas (shared by Phases 1-4).
 @[default_target] lean_lib TcpLayerTopHandshakeReclaim
+
+-- Phase 1 (Handshake) per-function *_spec lemmas and no-op steppers.
+@[default_target] lean_lib TcpLayerTopHandshakeSpecs
+
+-- Phase 1 (Handshake) datagram/segment/row *_spec lemmas and PathMtu/ProbeDue arrivals.
+@[default_target] lean_lib TcpLayerTopHandshakeRowSpecs
+
+-- Phase 1 (Handshake) connection-level *_spec lemmas and refusal CallObl helpers.
+@[default_target] lean_lib TcpLayerTopHandshakeConnSpecs
+
+-- Phase 1 (Handshake) host-call refusal CallObl, unmatched ICMP ArriveObl, and non-conn HostEv stepper.
+@[default_target] lean_lib TcpLayerTopHandshakeHostSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeConnOps
+@[default_target] lean_lib TcpLayerTopHandshakeArriveBase
+@[default_target] lean_lib TcpLayerTopHandshakeTrace
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeHostLog
+@[default_target] lean_lib TcpLayerTopHandshakeOnTime
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeOpenListen
+@[default_target] lean_lib TcpLayerTopHandshakeOpen
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
+@[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+@[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
+-- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
+@[default_target] lean_lib TcpLayerTopHandshakeTakeRow
+-- Phase 1: the record's logs after a bad ACK and its reset (connRstOwe).
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstLog
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstHost
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstMatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstArm
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClose
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFront
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFrontStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFrontNow
+@[default_target] lean_lib TcpLayerTopHandshakeTickTrace
+@[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
+@[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): host-step *_spec lemmas.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentTake
+-- Phase 2 Data: per-function ring buffer specs.
+@[default_target] lean_lib TcpLayerTopDataRing
+
+-- Phase 2 Data: per-function user send/receive & host_send/host_receive specs.
+@[default_target] lean_lib TcpLayerTopDataUser
+
+-- Phase 2 Data: totality + RunsInv specs for assemble.Runs.
+@[default_target] lean_lib TcpLayerTopDataRuns
+
+-- Phase 2 Data: per-function synchronized RX helper specs.
+@[default_target] lean_lib TcpLayerTopDataArriveCore
+
+-- Phase 2 Data: per-function synchronized RX text assembly & reset specs.
+@[default_target] lean_lib TcpLayerTopDataArriveText
+
+-- Phase 2 Data: per-function synchronized ACK, RTT, idle & PAWS helper specs.
+@[default_target] lean_lib TcpLayerTopDataArriveAck
+
+-- Phase 2 Data: per-function congestion timeout, idle_due, retransmit_timeout, tick & row_would_owe_reset specs.
+@[default_target] lean_lib TcpLayerTopDataTick
+
+-- Phase 2 Data: per-function SACK ingest, scoreboard queries, sack_recovery, unsent & be32 specs.
+@[default_target] lean_lib TcpLayerTopDataFast
+
+-- Phase 2 Data: frozen RFC trace snoc preservation lemmas for incoming .received x m.
+@[default_target] lean_lib TcpLayerTopDataRfcRx
+
+-- Phase 2 Data: frozen RecReads & HostReads snoc preservation for incoming .received x m.
+@[default_target] lean_lib TcpLayerTopDataRfcHostRx
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for non-wire reaction entries.
+@[default_target] lean_lib TcpLayerTopDataRfcReact
+
+-- Phase 2 Data: frozen EndpointTraceUntimed snoc preservation for non-wire reaction entries.
+@[default_target] lean_lib TcpLayerTopDataRfcReactTrace
+
+-- Phase 2 Data: frozen RFC trace snoc preservation for .lossDetected and .wire (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopDataRfcLoss
+
+-- Phase 2 Data: frozen RecReads/HostReads/EndpointTraceUntimed snoc lemmas for .lossDetected and .wire (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopDataRfcLossHost
+
+-- Phase 2 Data: frozen Kept, At, NonDecreasing, owedQueue, and hostRefused OnTime helpers.
+@[default_target] lean_lib TcpLayerTopDataKept
+
+-- Phase 2 Data: frozen protocol-level reclaim/abort reset & close lemmas.
+@[default_target] lean_lib TcpLayerTopDataReclaimCore
+
+-- Phase 2 Data: frozen endpoint-level reclaim/abort step & NoPendingEndpointObligations lemmas.
+@[default_target] lean_lib TcpLayerTopDataReclaim
+
+-- Phase 2 Data: universal EndpointFinished reclaim/abort suffix theorem.
+@[default_target] lean_lib TcpLayerTopDataEndpointFinish
+
+-- Phase 2 Data: Agreed-independence of sndState core, sentAcks, receiveState & AckDeadlinesOkCalls.
+@[default_target] lean_lib TcpLayerTopDataAgreedIndep
+
+-- Phase 2 Data: prefix protocol alignment and Recoverable ACK-deadline extraction.
+@[default_target] lean_lib TcpLayerTopDataAlign
+
+-- Phase 2 Data: universal OnTime / Recoverable host-finish constructor.
+@[default_target] lean_lib TcpLayerTopDataOnTime
+
+-- Phase 2 Data: relational TcpTopInv -> OnTime / Recoverable bridge.
+@[default_target] lean_lib TcpLayerTopDataRelOnTime
+
+-- Phase 2 Data: shared sentBefore, stream, ring, and host-step helpers for call_send / call_receive.
+@[default_target] lean_lib TcpLayerTopDataUserHelpers
+
+-- Phase 2 Data: Phase2Data.call_send (Tcp.host_call on Send).
+@[default_target] lean_lib TcpLayerTopDataSend
+
+-- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive).
+@[default_target] lean_lib TcpLayerTopDataRecv
+
+-- Phase 2 Data: per-function congestion control, handle_ece, advance_una, recovery & duplicate specs.
+@[default_target] lean_lib TcpLayerTopDataCong
+
+-- Phase 2 Data: per-function arrive_ack, arrive_open*, arrive_row_with, and Tcp.take* specs (Phase 2).
+@[default_target] lean_lib TcpLayerTopDataTake
+
+-- Phase 2 Data: arrival preparation (datagram/reading bridge, dispatch, fast checksum, clock step, controlOnly).
+@[default_target] lean_lib TcpLayerTopDataArrivePrep
+
+-- Phase 2 Data: RFC-to-row preservation core for synchronized non-FIN arrivals.
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCore
+
+-- Phase 2 Data: accepted in-order RST closing an open data row.
+@[default_target] lean_lib TcpLayerTopDataArriveRst
+
+-- Phase 2 Data: exact board-membership (`inBoard`) and ring-storage byte specs for RX assembly.
+@[default_target] lean_lib TcpLayerTopDataRunsMem
+@[default_target] lean_lib TcpLayerTopDataEarlyAbove
+
+-- Phase 2 Data: open-row no-FIN `.process` serial arithmetic & position specs.
+@[default_target] lean_lib TcpLayerTopDataProcPos
+
+-- Phase 2 Data: open-row no-FIN `.process` RFC RX/urgent bridge.
+@[default_target] lean_lib TcpLayerTopDataProcRfc
+
+-- Phase 2 Data: byte-exact `arrive.Conn.arrive_text` specs for open rows.
+@[default_target] lean_lib TcpLayerTopDataProcText
+
+-- Phase 2 Data: open-row `.process` RFC send-side, state-flag, ECN, and observer steps.
+@[default_target] lean_lib TcpLayerTopDataProcSnd
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.timerExpired` and `.negativeAdvice`.
+@[default_target] lean_lib TcpLayerTopDataRfcTick
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.wire (.closed t .timeout)` + report.
+@[default_target] lean_lib TcpLayerTopDataRfcTickClose
+
+-- Phase 2 Data: composable NoPendingEndpointObligations restoration for .process, .lossDetected, and non-closing .timerExpired bursts.
+@[default_target] lean_lib TcpLayerTopDataProcNoPend
+
+-- Phase 2 Data: pure TcpProtoSpec RecvOk, PAWS/TS, and ValidTraceUntimed bridge for synchronized open-row arrivals.
+@[default_target] lean_lib TcpLayerTopDataProcRecvOk
+
+-- Phase 2 Data: pure TcpProtoSpec observer snoc lemmas for reaction, loss, and ECN burst entries.
+@[default_target] lean_lib TcpLayerTopDataProcBurstObs
+
+-- Phase 2 Data: pure TcpProtoSpec burst-tail, lastTrigger, and CongestionStepOk helpers.
+@[default_target] lean_lib TcpLayerTopDataProcTail
+
+-- Phase 2 Data: pure TcpProtoSpec retransmission, timer, and probe observer snoc lemmas.
+@[default_target] lean_lib TcpLayerTopDataProcRetransObs
+
+-- Phase 2 Data: pure TcpProtoSpec multi-event tick-burst theorems (RTO non-close, R2 close, idle close).
+@[default_target] lean_lib TcpLayerTopDataTickBurst
+
+-- Phase 2 Data: pure TcpProtoSpec multi-event .lossDetected and .process reaction-burst theorems.
+@[default_target] lean_lib TcpLayerTopDataProcBurst
+
+-- Phase 2 Data: pure HostForm/HostCalls multi-event burst lifting (HostReads, Kept, queues, reports).
+@[default_target] lean_lib TcpLayerTopDataHostBurst
+
+-- Phase 2 Data: pure algebraic header/flags/TSopt lemmas for the speculative fused RX fast path.
+@[default_target] lean_lib TcpLayerTopDataFastAlg
+
+-- Phase 2 Data: closed-port arrival helpers (HostReads, Owed encoding/RstFormOk, HostQueueInv, find_for = none).
+@[default_target] lean_lib TcpLayerTopDataArriveClosedPort
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): before the peer SYN only resets are owed.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentOwed
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): what a dropped segment leaves unchanged.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentDropSpec
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): RowMatchesInc after a dropped segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent): Agreed independence before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a3): the congestion functions under NoProc.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedCongFns
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a3): congestion, ECN and loss rules under NoProc.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedCongRules
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): derived log state before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventCommon
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): EventOk / ValidTraceUntimed under any Agreed.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventTrace
+-- Phase 4: row planning totality, ACK non-emptiness, and Takes.pull facts.
+@[default_target] lean_lib TcpLayerTopTimersPlan
+-- Phase 4: Tcp::earliest_deferred walk and wake_step.
+@[default_target] lean_lib TcpLayerTopTimersWakeStep
+-- Phase 4: progress rank and Clauses 1–4 of Phase4Timers.progress_step.
+@[default_target] lean_lib TcpLayerTopTimersProgress
+-- Phase 4: 6-level burst metric and Clauses 5–6 foundations.
+@[default_target] lean_lib TcpLayerTopTimersBurst
+-- Phase 4: row-level burst monotonicity and strict decrease (tick, plan_row, sent).
+@[default_target] lean_lib TcpLayerTopTimersBurstRows
+-- Phase 4: PlanFacts, sent_burst_lt, and Clauses 5–6 (prepare + emit / unsent).
+@[default_target] lean_lib TcpLayerTopTimersBurstSent
+-- Phase 4: step_clock, deferred, offer_reset, and Prepared.Reset emit/unsent.
+@[default_target] lean_lib TcpLayerTopTimersReset
+-- Phase 4: BurstHost — choose_len / prepare_emit / prepare_unsent strict burst decrease.
+@[default_target] lean_lib TcpLayerTopTimersBurstHost
+-- Phase 4: Quietness after prepare = ok (none, s'), Clause 4 advance, and o = none OnTime / not Due.
+@[default_target] lean_lib TcpLayerTopTimersQuiet
+-- Phase 4: progress_step 6-clause wrapper and owes_prepare_of_owed_pos.
+@[default_target] lean_lib TcpLayerTopTimersProgressWrap
+-- Phase 4: prepare_none_finished (wake = U64.max -> Finished).
+@[default_target] lean_lib TcpLayerTopTimersFinished
+-- Phase 4: isolated user-timeout RFC lemmas (userTimeoutExpiredAt, UserTimeoutOk, TimeoutCloseOk).
+@[default_target] lean_lib TcpLayerTopTimersUserTimeout
+-- Phase 4: pure-RFC timer-close burst preservation (time_wait_due, idle_due, R2 timeout).
+@[default_target] lean_lib TcpLayerTopTimersCloseRfc
+-- Phase 4: pure-RFC .sent step equations, AckCountOk credit invariant, TsClockOk, ValidTraceUntimed snoc.
+@[default_target] lean_lib TcpLayerTopTimersSendRfc
+-- Phase 4: pure-RFC EndpointTraceUntimed + NoPendingEndpointObligations snoc for .sent x m.
+@[default_target] lean_lib TcpLayerTopTimersSendEndpoint
+-- Phase 4: pure-RFC single-step snoc for timerExpired / negativeAdvice / reportR1 / congestion / cwndReduced.
+@[default_target] lean_lib TcpLayerTopTimersAuxRfc
+-- Phase 4: row-level timer helpers (settle, refresh_cold_mask, close_row, time_wait_due, arm_idle, idle_due, check_retrans_r1_r2).
+@[default_target] lean_lib TcpLayerTopTimersTickRow
+-- Phase 4: unsent, listen_again/restore_time_wait, congestion timeouts, and RTO expiry.
+@[default_target] lean_lib TcpLayerTopTimersRtoSpecs
+-- Phase 4: output.Conn.retransmit_timeout (all four branches).
+@[default_target] lean_lib TcpLayerTopTimersRetransmit
+-- Phase 4: output.Conn.tick and tick_if_not_deferred.
+@[default_target] lean_lib TcpLayerTopTimersTickRto
+-- Phase 4: row-level emission helpers (isn_hash_total, seat_syn_iss, arm_persist, hold).
+@[default_target] lean_lib TcpLayerTopTimersEmitRow
+-- Phase 4: output.Conn.sent sub-helper specs (resent, idle_sent, after_fin_sent, sent_karn, sent_cold, sent_idle_restart, offered).
+@[default_target] lean_lib TcpLayerTopTimersEmitSent
+-- Phase 4: RowMatchesInc preservation across Conn::tick sub-steps.
+@[default_target] lean_lib TcpLayerTopTimersTickRfc
+-- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
+@[default_target] lean_lib TcpLayerTopTimersRtoRfc
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a2): Agreed independence of the RTT, RTO and retransmission rules.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttFns
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttRules
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a4): values of the log read the same for any Agreed before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserCommon
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserTimers
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a4): user-call, data and report rules and NoPendingEndpointObligations read the same for any Agreed before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserRules
+-- SYN-SENT: the Agreed values are free until the peer SYN is processed (all rule groups).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreed
+-- SYN-SENT: AgreedOk at the processed peer SYN.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedOk
+-- SYN-SENT: the endpoint log after a crossing SYN, under the Agreed it fixes.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentSynTrace
+-- SYN-SENT: RecvOk of a segment that is not processed, before the peer SYN.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentRecv
+-- SYN-SENT: the RFC 9293 3.10.7.3 branch a row with its SYN sent takes.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentClassify
+-- SYN-SENT: the step for a segment the row drops.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentDropStep
+-- SYN-SENT: the step for a reset with an acceptable ACK.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
+-- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
+@[default_target] lean_lib TcpLayerTopDataGeneralDefs
+-- Phase 2 Data: arrive_open_general_with branch spec (general path).
+@[default_target] lean_lib TcpLayerTopDataGeneralOpenBranch
+-- Phase 2 Data: ProcRowOk, the per-slot invariant clauses of a processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcRow
+-- Phase 2 Data: the receiver decision on an open row (openRx, rxVerd) against rfc/tcp.
+@[default_target] lean_lib TcpLayerTopDataGeneralRx
+-- Phase 2 Data: ActionOk / SyncedActionOk on an open synchronized row, by outcome.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxAction
+-- Phase 2 Data: the Rust arrival checks against the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxBridge
+-- Phase 2 Data: RecvOk of the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxRecv
+-- Phase 2 Data: the open-row classifier (outcomes of arrive_open_general_with with their decision).
+@[default_target] lean_lib TcpLayerTopDataGeneralClassify
+-- Phase 2 Data: classify_general_with, the outcome of an open-row arrive_open_general_with run.
+@[default_target] lean_lib TcpLayerTopDataGeneralClassifyRun
+-- Phase 2 Data: OpenEnv of an open row from RowsInv / RowMatchesInc and its log trace facts.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnv
+-- Phase 2 Data: burst facts of a .process arrival.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcEvs
+-- Phase 2 Data: the .process arrival step, host side.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcHost
+
+-- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
+@[default_target] lean_lib TcpLayerTopDataGeneralGo
+
+-- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextCases
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextListen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextListenSlot
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRel
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextResumed
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvHostReads
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvOpen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvResumed
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstEndpoint
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstObs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstObsEnd
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRfc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyRfc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassify
+-- Phase 2 Data: the log-only clauses of a processed row (go_log).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoLog
+
+-- Phase 2 Data: TcpLayerTopDataGeneralEnvTraceSyn.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnvTraceSyn
+
+-- Phase 2 Data: TcpLayerTopDataGeneralRowWith.
+@[default_target] lean_lib TcpLayerTopDataGeneralRowWith
+
+-- Phase 2 Data: TcpLayerTopDataGeneralUrgentReport.
+@[default_target] lean_lib TcpLayerTopDataGeneralUrgentReport
+
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSeq.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSeq
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckCa.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckCa
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckObs.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckObs
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSnd.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSnd
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBuf.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBuf
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReadsAppend.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReadsAppend
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReadsReopens.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReadsReopens
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReads.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReads
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoSyns.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSyns
+-- Phase 4: shared infrastructure for tick_row_rel_step (Own lists, upsertReport, HostReads snoc/reincarnate, R2/idle/ECN bridges).
+@[default_target] lean_lib TcpLayerTopTimersTickShared
+
+-- Phase 4: HostReads step for an R2 timeout in SYN-RECEIVED while another record listens (no return to LISTEN).
+@[default_target] lean_lib TcpLayerTopTimersTickListen
+
+-- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
+@[default_target] lean_lib TcpLayerTopTimersTickBridges
+
+-- Phase 4: the invariant facts of one row slot (SlotInv), read off TcpTopInv.
+@[default_target] lean_lib TcpLayerTopTimersTickSlot
+
+-- Phase 4: one row slot changed with nothing logged keeps TcpTopRel.
+@[default_target] lean_lib TcpLayerTopTimersTickFrame
+
+-- Phase 4: the row clock moves forward (slot facts across row.now := max row.now now).
+@[default_target] lean_lib TcpLayerTopTimersTickNow
+
+-- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
+@[default_target] lean_lib TcpLayerTopTimersTickTake
+
+-- Phase 4: one record's log grows (other rows, ended logs and recoverability carry over).
+@[default_target] lean_lib TcpLayerTopTimersTickLogParts
+
+-- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameLog
+
+-- Phase 2 Data: TcpLayerTopDataGeneralEnvTrace.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnvTrace
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBounds.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBounds
+-- Phase 2 Data, B2 receive side: the text stage of a processed segment (RFC 9293 3.10.7.4 sixth and seventh checks).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextSpec
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextBounds
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextZero
+
+-- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
+@[default_target] lean_lib TcpLayerTopFrameFields
+@[default_target] lean_lib TcpLayerTopFrameReads
+@[default_target] lean_lib TcpLayerTopFrame
+@[default_target] lean_lib TcpLayerTopFrameEvents
+-- The frame of the TCP invariant across a host step that changes one row slot.
+@[default_target] lean_lib TcpLayerTopFrameHost
+@[default_target] lean_lib TcpLayerTopFrameHostDue

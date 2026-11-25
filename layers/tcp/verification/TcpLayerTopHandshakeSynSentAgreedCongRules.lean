@@ -1,0 +1,124 @@
+import TcpLayerTopHandshakeSynSentAgreedCongFns
+
+/-! # Phase 1 (`Handshake`), SYN-SENT: the congestion, ECN and loss rules do not read the agreed values
+
+An active OPEN starts its endpoint log with a placeholder `Agreed`; the SYN
+exchange fixes the real one (RFC 9293 §3.10.7.3, RFC 7323 §2.2-§3.2). While no
+received segment of the log was processed (`NoProc (proj tr)`, every log before
+the peer's SYN is processed), each congestion, ECN and loss rule of rfc/tcp
+that holds with one `Agreed` holds with any other:
+
+* `CongestionRecordsOk` (RFC 5681 §§2, 3.1, 3.2, 4.3; RFC 3168 §6.1.2),
+* `CaPerRttOk` (RFC 5681 §3.1),
+* `CwndBoundOk` (RFC 5681 §§2, 3.1, 3.2; RFC 3042),
+* `EceTimerOk` (RFC 3168 §6.1.2),
+* `EcnResponseOk` (RFC 3168 §§5, 6.1.2),
+* `CwndReducedOk` (RFC 3168 §§6.1.1, 6.1.2),
+* `LossRecoveryOk` (RFC 5681 §4.3),
+* `LossDetectedOk` (RFC 5681 §§3.1, 3.2, 4.3; RFC 6298 §5; RFC 6675 §§4, 5.1).
+
+These rules read rfc/tcp's own definitions only; the RFC 6675 scoreboard
+(`TcpProtoSpec.SackRecovery`), RFC 6582 NewReno (`TcpProtoSpec.NewReno`) and RFC
+9438 CUBIC (`TcpProtoSpec.Cubic`) modules take no `Agreed`, and the rules read
+CUBIC only through `cubicOn`, which reads the user calls. `CwndBoundOk` and
+`EceTimerOk` hold outright under `NoProc`: the first constrains only segments
+sent once ESTABLISHED, which needs the peer's SYN processed, and the second
+only processed ECN-Echo ACKs.
+-/
+
+open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase TcpLayerTopHandshakeSynSentAgreedEventCommon
+  TcpLayerTopHandshakeSynSentAgreedCongFns
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynSentAgreedCongRules
+
+variable {Message : Type}
+
+/-- RFC 5681 §2: no segment is sent while ESTABLISHED before the peer's SYN is processed. -/
+theorem cwndBoundOk_noProc (a : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    CwndBoundOk a tr := by
+  unfold CwndBoundOk
+  intro pe hpe
+  rcases pe with ⟨q, e⟩
+  have hq : NoProc (proj q) := np_prefixes h hpe
+  cases e
+  case sent x m =>
+    intro _ _ hE
+    rw [established_false a hq] at hE
+    exact absurd hE Bool.false_ne_true
+  all_goals trivial
+
+theorem cwndBoundOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (_H : CwndBoundOk a tr) : CwndBoundOk a' tr :=
+  cwndBoundOk_noProc a' h
+
+/-- RFC 3168 §6.1.2: the retransmit timer rule follows a processed ECN-Echo ACK; there is none. -/
+theorem eceTimerOk_noProc (p : RtoProfile) (a : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) : EceTimerOk p a tr := by
+  unfold EceTimerOk
+  exact ⟨fun _ _ _ hi hp => absurd hp (notProc_of_getElem h hi),
+    fun _ _ _ hi hp => absurd hp (notProc_of_getElem h hi)⟩
+
+theorem eceTimerOk_agreed (p : RtoProfile) (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (_H : EceTimerOk p a tr) : EceTimerOk p a' tr :=
+  eceTimerOk_noProc p a' h
+
+theorem congestionRecordsOk_agreed (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (H : CongestionRecordsOk net a tr) : CongestionRecordsOk net a' tr := by
+  unfold CongestionRecordsOk at H ⊢
+  obtain ⟨H1, H2, H3⟩ := H
+  refine ⟨fun pe hpe => ?_, ?_, ?_⟩
+  · have hq := np_prefixes h hpe
+    simpa only [congestionStepOk_eqA a a' hq, sendMssNow_noProc net.version a a' hq] using H1 pe hpe
+  · simpa only [established_take a a' h, earliestOutstanding_take a a' h, streamSend_take a a' h,
+      resentByTimer_take a a' h, flightSize_take a a' h] using H2
+  · simpa only [acksNew_take a a' h, inRecovery_take a a' h, lossEpisode_take a a' h,
+      streamSend_take a a' h] using H3
+
+theorem caPerRttOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (H : CaPerRttOk a tr) : CaPerRttOk a' tr := by
+  unfold CaPerRttOk at H ⊢
+  simpa only [streamSend_take a a' h, sndState_take a a' h, inRecovery_take a a' h] using H
+
+theorem ecnResponseOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (H : EcnResponseOk a tr) : EcnResponseOk a' tr := by
+  unfold EcnResponseOk at H ⊢
+  simpa only [established_take a a' h, reducedThisWindow_take a a' h, streamSend_take a a' h,
+    flightSize_take a a' h] using H
+
+theorem cwndReducedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (H : CwndReducedOk a tr) : CwndReducedOk a' tr := by
+  unfold CwndReducedOk at H ⊢
+  simpa only [isRecoveryDeflation_take a a' h, established_take a a' h, newData_take a a' h,
+    isProbe_take a a' h, reducedThisWindow_take a a' h] using H
+
+theorem lossRecoveryOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (H : LossRecoveryOk a tr) : LossRecoveryOk a' tr := by
+  unfold LossRecoveryOk at H ⊢
+  simpa only [lossEpisode_take a a' h, flightSize_take a a' h, streamSend_take a a' h,
+    sndState_take a a' h, repairs_take a a' h, sendCount_take a a' h] using H
+
+theorem lossDetectedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (H : LossDetectedOk a tr) : LossDetectedOk a' tr := by
+  unfold LossDetectedOk at H ⊢
+  intro pe hpe
+  have hq := np_prefixes h hpe
+  simpa only [sndState_agreed_noProc a a' _ hq, dupAcks_eqA a a' hq, sackIsLost_eqA a a' hq,
+    lossEpisode_eqA a a' hq, acksNew_take a a' hq, rtoRecoveryPoint_eqA a a' hq] using H pe hpe
+
+/-- All eight congestion, ECN and loss rules at once: each reads the same for any two `Agreed`
+while no received segment was processed (RFC 9293 §3.10.7.3). -/
+theorem congRules_agreed (net : Network) (p : RtoProfile) (a a' : Agreed)
+    {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (H : CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk p a tr ∧
+      EcnResponseOk a tr ∧ CwndReducedOk a tr ∧ LossRecoveryOk a tr ∧ LossDetectedOk a tr) :
+    CongestionRecordsOk net a' tr ∧ CaPerRttOk a' tr ∧ CwndBoundOk a' tr ∧ EceTimerOk p a' tr ∧
+      EcnResponseOk a' tr ∧ CwndReducedOk a' tr ∧ LossRecoveryOk a' tr ∧ LossDetectedOk a' tr := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := H
+  exact ⟨congestionRecordsOk_agreed net a a' h h1, caPerRttOk_agreed a a' h h2,
+    cwndBoundOk_agreed a a' h h3, eceTimerOk_agreed p a a' h h4, ecnResponseOk_agreed a a' h h5,
+    cwndReducedOk_agreed a a' h h6, lossRecoveryOk_agreed a a' h h7, lossDetectedOk_agreed a a' h h8⟩
+
+end TcpLayerTopHandshakeSynSentAgreedCongRules

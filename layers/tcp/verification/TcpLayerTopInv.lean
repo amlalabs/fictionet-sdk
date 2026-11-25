@@ -426,6 +426,7 @@ structure RowMatchesInc {Bf Rn : Type}
       | _ => False) ∧
     (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
         (a : TcpProtoSpec.Agreed),
+      (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew →
       TcpProtoSpec.ValidTraceUntimed cfgOf secret net 0 a [] →
       (∀ l, boundToAddr row.bound = some l → net.localAddress = l) →
       EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig a (entries lc) false ∧
@@ -771,6 +772,18 @@ structure RowMatchesInc {Bf Rn : Type}
         let b := ringByteAt lwB row.recv.buffer k
         (recvOctets inc.agreed inc.proto).held.lookup (UInt32.ofNat p) = some b ∧
         (p - (row.recv.irs.val + 1), b) ∈ acceptedBytes inc.agreed inc.proto
+  /-- Every out-of-order run starts above RCV.NXT: the in-order advance drops
+  the runs it reaches, and new runs are held only above RCV.NXT. -/
+  early_above_next  : HasFourTuple row.state →
+    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      row.recv.next.val < r.1
+  /-- RCV.UP never falls below IRS + 1, and while no urgent report is
+  outstanding the peer's urgent pointer is within the data already delivered. -/
+  rx_urgent_floor   : HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
+    row.recv.irs.val + 1 ≤ row.recv.urgent.val ∧
+    (row.recv_cold.urgent_signaled = false →
+      ∀ v, rcvUpOffset inc.agreed inc.proto = some v →
+        v ≤ (receivedStream (entries inc.log)).length)
 
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
@@ -860,7 +873,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   syn_una_iss_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
     (row.send.una = row.send.iss →
-      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1)
+      row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing)
   ts_offset_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     let net := match row.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
@@ -884,7 +897,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row.state = .SynSent →
       row.recv.fin = false ∧ row.recv.buffer.len = 0#usize ∧
       row.send.max.val ≤ row.send.iss.val + 1 ∧
-      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)
+      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+      row.recv.early.len = 0#usize)
   send_max_le_buf : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     row.send.max.val ≤ textStart row + row.send.buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
@@ -1474,5 +1488,14 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
   unfold textStart at heq
   omega
+
+/-- A row in SYN-SENT holds no out-of-order text (`pre_sync_clean`). -/
+theorem synSent_early_empty_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent) :
+    row.recv.early.len = 0#usize :=
+  ((hrows.pre_sync_clean i row hslot).2.2 hst).2.2.2.2
 
 end TcpLayerTopInv

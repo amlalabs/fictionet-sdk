@@ -1,0 +1,154 @@
+import TcpLayerTopHandshakeSynSentAgreedUserCommon
+
+/-! # SYN-SENT `Agreed` independence: retransmission, loss and timer values
+
+Before the peer's SYN is processed (`NoProc`, RFC 9293 §3.10.7.3), the values
+of `rfc/tcp` that the retransmission thresholds (RFC 9293 §3.8.3), the user
+timeout (§3.10.8), zero-window probing (§3.8.6.1), Karn's rule (RFC 6298 §3)
+and loss recovery (RFC 5681 §4.3) read are the same for any two `Agreed`
+values: `acksNew`, `outstandingSegments`, `lossEpisode`, `repairs`,
+`sentOnce`, `isProbe`, `probesAnswered`, `transmissions`, `stalledSince`,
+`probeTransmissions`, `effectiveTransmissions`, `reached`, `thresholds` and
+`userTimeoutExpiredAt`. Each proof unfolds the `rfc/tcp` definition and
+rewrites its callees with `TcpLayerTopHandshakeSynSentAgreedUserCommon`.
+-/
+
+open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase TcpLayerTopHandshakeSynSentAgreedUserCommon
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynSentAgreedUserTimers
+
+variable {Message : Type}
+
+theorem filterMap_congr_mem {α β : Type} (f g : α → Option β) :
+    ∀ (l : List α), (∀ x ∈ l, f x = g x) → l.filterMap f = l.filterMap g := by
+  intro l
+  induction l with
+  | nil => intro _; rfl
+  | cons x xs ih =>
+    intro H
+    simp only [List.filterMap_cons]
+    rw [H x (by simp), ih (fun y hy => H y (by simp [hy]))]
+
+theorem proj_singleton_received (x : Rx) (m : RecvMore) :
+    proj [(Entry.received x m : Entry Message)] = [.received x] := rfl
+
+/-- The protocol log of a prefix that ends in a received segment. -/
+theorem noProc_prefix_received {q : List (Entry Message)} {x : Rx} {m : RecvMore}
+    (h : NoProc (proj (q ++ [.received x m]))) : NoProc (proj q ++ [.received x]) := by
+  rwa [proj_append, proj_singleton_received] at h
+
+theorem acksNew_noProc (a a' : Agreed) {p : List Event} {x : Rx} (h : NoProc (p ++ [.received x])) :
+    acksNew a p x = acksNew a' p x := by
+  unfold acksNew
+  rw [sndState_agreed_noProc a a' p (noProc_append_left h), sndState_agreed_noProc a a' _ h]
+
+theorem outstandingSegments_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) : outstandingSegments a tr = outstandingSegments a' tr := by
+  unfold outstandingSegments
+  simp only [sndState_agreed_noProc a a' (proj tr) h]
+  congr 2
+  refine filterMap_congr_mem _ _ _ (fun pe hm => ?_)
+  obtain ⟨q, e⟩ := pe
+  have h1 := (noProc_mem_prefixes h hm).1
+  simp only [streamSend_noProc a a' h1]
+
+theorem lossEpisode_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    lossEpisode a tr = lossEpisode a' tr := by
+  unfold lossEpisode
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
+  cases e with
+  | received _x _m =>
+    simp only [sndState_agreed_noProc a a' _ h1, sndState_agreed_noProc a a' _ h2,
+      acksNew_noProc a a' (noProc_prefix_received h2)]
+  | _ =>
+    simp only [sndState_agreed_noProc a a' _ h1, sndState_agreed_noProc a a' _ h2,
+      outstandingSegments_noProc a a' h1, streamSend_noProc a a' h1]
+
+theorem repairs_noProc (a a' : Agreed) {tr : List (Entry Message)} {x : Rx}
+    (h : NoProc (proj tr ++ [.received x])) : repairs a tr x = repairs a' tr x := by
+  unfold repairs
+  simp only [lossEpisode_noProc a a' (noProc_append_left h), sndState_agreed_noProc a a' _ h,
+    acksNew_noProc a a' h]
+
+theorem sentOnce_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (i : Nat) (s : Tx) : sentOnce a tr i s = sentOnce a' tr i s := by
+  unfold sentOnce
+  have hs : ∀ j (g : Segment), streamSend a (proj (tr.take j)) g = streamSend a' (proj (tr.take j)) g :=
+    fun j g => streamSend_noProc a a' (noProc_take h j) g
+  have ho : ∀ l, sndState a (proj (tr.take l)) = sndState a' (proj (tr.take l)) :=
+    fun l => sndState_agreed_noProc a a' _ (noProc_take h l)
+  simp only [hs, ho]
+
+theorem isProbe_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    isProbe a p s = isProbe a' p s := by
+  unfold isProbe; rw [peerAckWindow_noProc a a' h]
+
+theorem probesAnswered_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    probesAnswered a p = probesAnswered a' p := by
+  unfold probesAnswered
+  rw [peerAckWindow_noProc a a' h]
+  congr 1
+  congr 1
+  congr 1
+  refine List.filter_congr (fun pe hm => ?_)
+  obtain ⟨q, e⟩ := pe
+  have h1 := (noProc_mem_withPrefix h hm).1
+  simp only [isProbe_noProc a a' h1]
+
+theorem transmissions_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (y : UInt32) : transmissions a tr y = transmissions a' tr y := by
+  unfold transmissions
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
+  simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h2]
+
+theorem stalledSince_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (y : UInt32) : stalledSince a tr y = stalledSince a' tr y := by
+  unfold stalledSince
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
+  simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h1,
+    sndState_agreed_noProc a a' _ h2, peerAckWindow_noProc a a' h1, peerAckWindow_noProc a a' h2]
+
+theorem probeTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (y : UInt32) : probeTransmissions a tr y = probeTransmissions a' tr y := by
+  unfold probeTransmissions
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
+  simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h2,
+    peerAckWindow_noProc a a' h1, peerAckWindow_noProc a a' h2]
+
+theorem effectiveTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (y : UInt32) :
+    effectiveTransmissions a tr y = effectiveTransmissions a' tr y := by
+  unfold effectiveTransmissions
+  simp only [peerAckWindow_noProc a a' h, probeTransmissions_noProc a a' h,
+    transmissions_noProc a a' h]
+
+theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (y : UInt32) (now : Nat) (th : Threshold) : reached a tr y now th = reached a' tr y now th := by
+  cases th with
+  | count _ => simp only [reached, effectiveTransmissions_noProc a a' h]
+  | elapsed _ =>
+    simp only [reached, peerAckWindow_noProc a a' h, probeTransmissions_noProc a a' h,
+      stalledSince_noProc a a' h]
+
+theorem thresholds_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (y : UInt32) : thresholds cfg a tr y = thresholds cfg a' tr y := by
+  unfold thresholds; rw [sndState_agreed_noProc a a' _ h]
+
+theorem userTimeoutExpiredAt_noProc (a a' : Agreed) {pre : List (Entry Message)}
+    (h : NoProc (proj pre)) (t : Nat) : userTimeoutExpiredAt a pre t = userTimeoutExpiredAt a' pre t := by
+  unfold userTimeoutExpiredAt
+  simp only [probesAnswered_noProc a a' h, earliestOutstanding_noProc a a' h,
+    stalledSince_noProc a a' h]
+
+end TcpLayerTopHandshakeSynSentAgreedUserTimers

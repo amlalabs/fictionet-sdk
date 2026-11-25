@@ -691,7 +691,7 @@ private theorem optionsTolerated_exists : ∀ bs : TcpProtoSpec.Bytes,
                 exact ⟨TcpProtoSpec.decodeOption k (body.take (l.toNat - 2)) :: os,
                   .option heol hnop hill.1 hill.2 hw hos⟩
 
-private theorem decode_received_rfc_clean (network : fictionet_proto_tcp.segment.Network)
+theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (r : core.result.Result fictionet_proto_tcp.segment.Decoded fictionet_proto_tcp.segment.DecodeError)
     (hdec : fictionet_proto_tcp.segment.decode_received network bytes = ok r) :
     match r with
@@ -708,7 +708,8 @@ private theorem decode_received_rfc_clean (network : fictionet_proto_tcp.segment
             flags := TcpProtoSpec.Flags.ofNat d.fields.flags.val,
             window := UInt16.ofNat d.fields.window.val,
             checksum := UInt16.ofNat d.fields.checksum.val,
-            urgent := UInt16.ofNat d.fields.urgent.val } := by
+            urgent := UInt16.ofNat d.fields.urgent.val } ∧
+          TcpSegmentRfc.Rep d.options seg.options := by
   have hnet_eq : TcpSegmentRfc.netOf network = net⟦network⟧ := by cases network <;> rfl
   have htb_eq : TcpSegmentRfc.tb bytes.val = ⟪bytes.val⟫ := rfl
   have hlen_tb : ⟪bytes.val⟫.length = bytes.length := by simp [Slice.length]
@@ -801,144 +802,51 @@ private theorem decode_received_rfc_clean (network : fictionet_proto_tcp.segment
             simp only [↓reduceIte] at hdec
             obtain ⟨flds, hflds, hfok⟩ := TcpSegmentRfc.ok_of_spec (TcpSegmentRfc.fields_spec bytes hge20)
             rw [hflds, bind_ok] at hdec
-            obtain ⟨s_opt, _, hdec⟩ := bind_ok_inv hdec
-            obtain ⟨opts, _, hdec⟩ := bind_ok_inv hdec
+            have fixedLen : fictionet_proto_tcp.segment.FIXED_LEN.val = TcpProtoSpec.fixedHeaderLen := by
+              simp [fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.fixedHeaderLen]
+            have headerLen : hl.val = TcpProtoSpec.headerLen ⟪bytes.val⟫ := hhl_v
+            have endLe : hl.val ≤ bytes.length := by
+              rw [hhl_v, ← hlen_tb]
+              exact hge_hl
+            obtain ⟨area, areaOk, areaSlice, areaLength⟩ := ok_of_spec
+              (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+                { start := fictionet_proto_tcp.segment.FIXED_LEN, «end» := hl } bytes
+                (by
+                  change fictionet_proto_tcp.segment.FIXED_LEN.val ≤ hl.val
+                  rw [fixedLen, hhl_v]
+                  unfold TcpProtoSpec.fixedHeaderLen
+                  omega) endLe)
+            have offsetLe : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset ≤ 15 := by
+              change TcpProtoSpec.byteAt ⟪bytes.val⟫ 12 / 16 ≤ 15
+              unfold TcpProtoSpec.byteAt
+              have byteBound := UInt8.toNat_lt (⟪bytes.val⟫.getD 12 0)
+              omega
+            have areaFits : area.length ≤ 40 := by
+              change area.length = hl.val - fictionet_proto_tcp.segment.FIXED_LEN.val at areaLength
+              rw [areaLength, fixedLen, hhl_v]
+              unfold TcpProtoSpec.fixedHeaderLen
+              omega
+            obtain ⟨opts, optsOk, os, tolerated, represented⟩ :=
+              ok_of_spec (TcpSegmentRfc.options_received_spec area areaFits)
+            have areaExact : TcpSegmentRfc.tb area.val = TcpProtoSpec.optionArea ⟪bytes.val⟫ := by
+              rw [areaSlice, List.slice, TcpSegmentRfc.tb_take, TcpSegmentRfc.tb_drop,
+                TcpProtoSpec.optionArea, ← headerLen, ← htb_eq]
+              change ((TcpSegmentRfc.tb bytes.val).drop fictionet_proto_tcp.segment.FIXED_LEN.val).take
+                (hl.val - fictionet_proto_tcp.segment.FIXED_LEN.val) = _
+              rw [fixedLen]
+            rw [areaExact] at tolerated
+            rw [Slice.index_SliceIndexRangeUsizeSliceInst, areaOk, bind_ok, optsOk, bind_ok] at hdec
             obtain rfl := ok_inj hdec
-            obtain ⟨os, hos⟩ := optionsTolerated_exists (TcpProtoSpec.optionArea ⟪bytes.val⟫)
             have hckt : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = true := by
               rw [← hnet_eq, ← htb_eq]; exact hck_eq.symm
             refine ⟨{ header := TcpProtoSpec.parseHeader ⟪bytes.val⟫, options := os,
-                      data := TcpProtoSpec.payload ⟪bytes.val⟫ }, ?_, ?_⟩
+                      data := TcpProtoSpec.payload ⟪bytes.val⟫ }, ?_, ?_, represented⟩
             · refine ⟨by simp [TcpProtoSpec.fixedHeaderLen, hlen_tb]; omega,
                 by rw [← hnet_eq, hlen_tb]; exact hle_max,
-                hge5, hge_hl, hckt, rfl, rfl, hos⟩
+                hge5, hge_hl, hckt, rfl, rfl, tolerated⟩
             · simp only [TcpProtoSpec.parseHeader, ← htb_eq]
               rw [← hfok.src, ← hfok.dst, ← hfok.seq, ← hfok.ack, ← hfok.off,
                   ← hfok.res, ← hfok.flags, ← hfok.win, ← hfok.sum, ← hfok.urg]
-
-private theorem options_received_general_loop_ok (area : Slice U8) (h40 : area.length ≤ 40) :
-    ∀ (k : Nat) (summary : fictionet_proto_tcp.segment.Summary) (at' : Usize)
-      (pre : List TcpProtoSpec.TcpOption),
-      area.length - at'.val ≤ k →
-      TcpSegmentRfc.Rep summary pre →
-      TcpSegmentRfc.SackInv summary at'.val →
-      ∃ s', fictionet_proto_tcp.segment.options_received_general_loop area summary at' = ok s'
-  | 0, summary, at', _, hk, _, _ => by
-    unfold fictionet_proto_tcp.segment.options_received_general_loop
-    have hge : ¬ (at' < Slice.len area) := fun h => by
-      have : at'.val < area.length := by simpa [Slice.len_val] using h
-      omega
-    simp only [hge, ↓reduceIte]
-    exact ⟨summary, rfl⟩
-  | k + 1, summary, at', pre, hk, hrep, hinv => by
-    have h40m : 40 ≤ UScalar.max .Usize := by
-      simp [UScalar.max, UScalarTy.numBits]; rcases System.Platform.numBits_eq with e | e <;> simp [e]
-    unfold fictionet_proto_tcp.segment.options_received_general_loop
-    by_cases hlt : at' < Slice.len area
-    · simp only [hlt, ↓reduceIte]
-      have hat : at'.val < area.length := by simpa [Slice.len_val] using hlt
-      obtain ⟨kind, hkind, -⟩ := ok_of_spec (Slice.index_usize_spec area at' hat)
-      rw [hkind, bind_ok]
-      by_cases heol : kind = fictionet_proto_tcp.segment.EOL
-      · simp only [heol, ↓reduceIte]; exact ⟨summary, rfl⟩
-      · simp only [heol, ↓reduceIte]
-        by_cases hnop : kind = fictionet_proto_tcp.segment.NOP
-        · simp only [hnop, ↓reduceIte]
-          obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) (by simp; omega))
-          rw [hat1, bind_ok]
-          exact options_received_general_loop_ok area h40 k summary at1 pre
-            (by simp at hat1v; omega) hrep (by unfold TcpSegmentRfc.SackInv at *; simp at hat1v; omega)
-        · simp only [hnop, ↓reduceIte]
-          obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len area) (y := at')
-            (by rw [Slice.len_val]; omega))
-          rw [hrem, bind_ok]
-          by_cases hlt2 : rem < 2#usize
-          · simp only [hlt2, ↓reduceIte]; exact ⟨summary, rfl⟩
-          · simp only [hlt2, ↓reduceIte]
-            have hrem2 : 2 ≤ area.length - at'.val := by
-              have : ¬ rem.val < 2 := hlt2
-              rw [hremv.1, Slice.len_val] at this; omega
-            obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) (by simp; omega))
-            obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec area i3 (by simp at hi3v; omega))
-            rw [hi3, bind_ok, hi4, bind_ok]
-            simp only [lift, bind_ok]
-            have hlen_eq : (UScalar.cast .Usize i4).val = i4.val := by
-              rw [UScalar.cast_val_eq]
-              have hb : i4.val < 256 := i4.hBounds
-              have hpow : 256 ≤ 2 ^ UScalarTy.Usize.numBits := by
-                rcases System.Platform.numBits_eq with e | e <;> simp [UScalarTy.numBits, e]
-              exact Nat.mod_eq_of_lt (by omega)
-            by_cases hl2 : UScalar.cast .Usize i4 < 2#usize
-            · simp only [hl2, ↓reduceIte]; exact ⟨summary, rfl⟩
-            · simp only [hl2, ↓reduceIte]
-              have hge2 : 2 ≤ (UScalar.cast .Usize i4).val := by
-                have : ¬ (UScalar.cast .Usize i4).val < 2 := hl2
-                omega
-              by_cases hshort : rem < UScalar.cast .Usize i4
-              · simp only [hshort, ↓reduceIte]; exact ⟨summary, rfl⟩
-              · simp only [hshort, ↓reduceIte]
-                have hfit : at'.val + (UScalar.cast .Usize i4).val ≤ area.length := by
-                  have : ¬ rem.val < (UScalar.cast .Usize i4).val := hshort
-                  rw [hremv.1, Slice.len_val] at this; omega
-                obtain ⟨b, hb, hbv⟩ := ok_of_spec (TcpSegmentRfc.wrong_length_spec kind (UScalar.cast .Usize i4))
-                rw [hb, bind_ok]
-                obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := UScalar.cast .Usize i4) (by omega))
-                cases b with
-                | true =>
-                  simp only [↓reduceIte, bind_ok, hat1]
-                  exact options_received_general_loop_ok area h40 k summary at1 pre
-                    (by omega) hrep (by unfold TcpSegmentRfc.SackInv at *; omega)
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte]
-                  obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 2#usize) (by simp; omega))
-                  obtain ⟨summary1, hrec, hrep1, hinv1⟩ := ok_of_spec
-                    (TcpSegmentRfc.record_spec summary pre kind area at'.val (UScalar.cast .Usize i4).val i7 at1
-                      (by simp at hi7v; omega) hat1v hfit h40 hge2 hbv.symm hrep hinv)
-                  rw [hi7, bind_ok, hat1, bind_ok, hrec, bind_ok, bind_ok]
-                  exact options_received_general_loop_ok area h40 k summary1 at1 _
-                    (by omega) hrep1 (by rw [hat1v]; exact hinv1)
-    · simp only [hlt, ↓reduceIte]; exact ⟨summary, rfl⟩
-
-private theorem options_received_ok (area : Slice U8) (h40 : area.length ≤ 40) :
-    ∃ s', fictionet_proto_tcp.segment.options_received area = ok s' := by
-  have hgen : ∃ s', fictionet_proto_tcp.segment.options_received_general area = ok s' := by
-    unfold fictionet_proto_tcp.segment.options_received_general
-    obtain ⟨s0, hs0, hrep0, hinv0⟩ := ok_of_spec TcpSegmentRfc.absent_spec
-    rw [hs0, bind_ok]
-    exact options_received_general_loop_ok area h40 area.length s0 0#usize [] (by simp) hrep0 hinv0
-  unfold fictionet_proto_tcp.segment.options_received
-  by_cases hemp : area.length = 0
-  · simp only [core.slice.Slice.is_empty, hemp, decide_true, bind_ok, ↓reduceIte]
-    obtain ⟨s0, hs0, -⟩ := ok_of_spec TcpSegmentRfc.absent_spec
-    exact ⟨s0, hs0⟩
-  · simp only [core.slice.Slice.is_empty, hemp, decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    by_cases h12 : Slice.len area = 12#usize
-    · simp only [h12, ↓reduceIte]
-      have h12v : area.length = 12 := by
-        have := congrArg UScalar.val h12; simpa [Slice.len_val] using this
-      have h12val : area.val.length = 12 := h12v
-      obtain ⟨i1, hi1, -⟩ := ok_of_spec (TcpSegmentRfc.be16_spec area 0#usize (by simp [Slice.length, h12val]))
-      obtain ⟨i2, hi2, -⟩ := ok_of_spec (Slice.index_usize_spec area 10#usize (by simp [Slice.length, h12val]))
-      rw [hi1, bind_ok, hi2, bind_ok]
-      by_cases hfast1 : (i1 = 2058#u16) && (i2 = fictionet_proto_tcp.segment.EOL)
-      · simp only [hfast1, ↓reduceIte]
-        obtain ⟨st, hst, -⟩ := ok_of_spec (TcpSegmentRfc.be64_in_spec area 2#usize (by simp [Slice.length, h12val]))
-        obtain ⟨s0, hs0, -⟩ := ok_of_spec TcpSegmentRfc.absent_spec
-        obtain ⟨sh, hsh, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec st 32#i32 (by decide) (by decide))
-        rw [hst, bind_ok, hs0, bind_ok, hsh, bind_ok]
-        simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-      · simp only [hfast1, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨i3, hi3, -⟩ := ok_of_spec (TcpSegmentRfc.be32_spec area 0#usize (by simp [Slice.length, h12val]))
-        rw [hi3, bind_ok]
-        by_cases hfast2 : i3 = 16844810#u32
-        · simp only [hfast2, ↓reduceIte]
-          obtain ⟨st, hst, -⟩ := ok_of_spec (TcpSegmentRfc.be64_in_spec area 4#usize (by simp [Slice.length, h12val]))
-          obtain ⟨s0, hs0, -⟩ := ok_of_spec TcpSegmentRfc.absent_spec
-          obtain ⟨sh, hsh, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec st 32#i32 (by decide) (by decide))
-          rw [hst, bind_ok, hs0, bind_ok, hsh, bind_ok]
-          simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-        · simp only [hfast2, ↓reduceIte]; exact hgen
-    · simp only [h12, ↓reduceIte]; exact hgen
 
 theorem decode_received_total_rfc (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) :
     ∃ r, fictionet_proto_tcp.segment.decode_received network bytes = ok r ∧
@@ -1025,16 +933,16 @@ theorem decode_received_total_rfc (network : fictionet_proto_tcp.segment.Network
               have h40 : s_opt.length ≤ 40 := by
                 have hlen_eq : s_opt.length = hl.val - (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val := hs_opt_len
                 omega
-              obtain ⟨opts, hopts⟩ := options_received_ok s_opt h40
+              obtain ⟨opts, hopts, -, -, -⟩ := ok_of_spec (TcpSegmentRfc.options_received_spec s_opt h40)
               rw [hopts, bind_ok]
               exact ⟨_, rfl⟩
   obtain ⟨r, hr⟩ := htot
   refine ⟨r, hr, ?_⟩
-  have hcl := decode_received_rfc_clean network bytes r hr
+  have hcl := decode_received_rfc_with_options network bytes r hr
   cases r with
   | Err _ => exact hcl
   | Ok d =>
-    obtain ⟨seg, hrec, hhdr⟩ := hcl
+    obtain ⟨seg, hrec, hhdr, -⟩ := hcl
     refine ⟨seg, hrec, hhdr, ?_⟩
     have hdata := hrec.2.2.2.2.2.2.1
     have hdo : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset = d.fields.data_offset.val := by
@@ -1555,14 +1463,14 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
   (dsimp only at hsn ⊢
    subst hsn
    obtain ⟨r, hdec_r, htake⟩ := bind_ok_inv htake
-   have hdec_cl := decode_received_rfc_clean _ bytes r hdec_r
+   have hdec_cl := decode_received_rfc_with_options _ bytes r hdec_r
    cases r with
    | Err err =>
      obtain ⟨e, he_rec⟩ := hdec_cl
      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
      exact Or.inl ⟨e, e1.symm, e2.symm, he_rec⟩
    | Ok decoded =>
-     obtain ⟨seg, hseg_rec, hh⟩ := hdec_cl
+     obtain ⟨seg, hseg_rec, hh, -⟩ := hdec_cl
      obtain ⟨sg, hsg, htake⟩ := bind_ok_inv htake
      obtain ⟨-, -, gfl, -, -, -, -, -⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg hsg
      have hflags : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
