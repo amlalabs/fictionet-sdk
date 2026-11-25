@@ -207,3 +207,6 @@ package layerTcp where
 
 -- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
 @[default_target] lean_lib TcpLayerTopTimersTickTake
+
+-- Phase 4: protocol-log functions read by RowMatchesInc are unchanged by an RTO backoff (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiQuiet
