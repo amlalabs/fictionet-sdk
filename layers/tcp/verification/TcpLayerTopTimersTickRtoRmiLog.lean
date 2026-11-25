@@ -767,20 +767,18 @@ theorem maxSmssInRange_append_ge (tr suffix : List (Entry M)) (i : Nat) :
   have before := List.mem_range.mp (List.mem_filter.mp member).1
   rw [List.getElem?_append_left before]
 
-/-- The actual timeout suffix preserves the existing avoidance budget when
-that budget was present before the timeout. The Fast branch is separate. -/
-theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
+/-- The actual timeout suffix preserves the existing avoidance budget through
+all recovery states. -/
+theorem rowAvoidanceHistory_backoff {B E : Type}
     (row after : fictionet_layer_tcp.conn.Conn B E) (inc : Inc TcpLayerTopInv.Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
     (history : TcpLayerTopInv.rowAvoidanceHistory row inc)
-    (notFast : row.congestion.recovery ≠ .Fast)
     (una : after.send.una = row.send.una)
     (maximum : after.send.max = row.send.max)
     (round : after.congestion.round_end = row.congestion.round_end) :
     TcpLayerTopInv.rowAvoidanceHistory after
       (TcpLayerTopFrame.Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
   unfold TcpLayerTopInv.rowAvoidanceHistory at history ⊢
-  intro _
   simp only [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
   intro i tx more within sent stream y lower upper occupied
   have oldIndex : i < (entries inc.log).length := by
@@ -795,7 +793,7 @@ theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
     simpa only [List.take_append_of_le_length (Nat.le_of_lt oldIndex)] using stream
   rw [una] at lower
   rw [maximum] at upper
-  have bound := history notFast i tx more oldIndex oldSent oldStream y lower upper occupied
+  have bound := history i tx more oldIndex oldSent oldStream y lower upper occupied
   have sums := avoidance_sum_backoff inc.agreed (entries inc.log) t cong cr na rep i
   dsimp only at sums bound ⊢
   constructor
@@ -821,7 +819,7 @@ theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
        clear bound sums history stream occupied oldSent oldStream within sent
        split <;> split <;> simp_all)
 
-#print axioms rowAvoidanceHistory_backoff_nonFast
+#print axioms rowAvoidanceHistory_backoff
 
 #print axioms maxSmssInRange_append_ge
 
