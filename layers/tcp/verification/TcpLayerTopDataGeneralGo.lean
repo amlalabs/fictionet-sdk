@@ -14,6 +14,8 @@ import TcpLayerTopDataArrivePrep
 import TcpLayerTopFrameFields
 import TcpLayerTopDataGeneralGoAckObs
 import TcpLayerTopHandshakeSynRecvSpecs
+import TcpLayerTopDataGeneralGoAckSndRow
+import TcpLayerTopDataGeneralEnvTrace
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -2461,7 +2463,7 @@ timer clauses of `ProcRowOk`: the RTT configuration, SND.UNA and SND.NXT
 (the ACK acknowledges nothing new), the clock and the state, and the
 persist timer as it was or stopped (`arrive_ack_with` may stop it, RFC 9293
 section 3.8.6.1; `heard`, `note_timestamp`, the ECN steps, `arrive_text` and
-the final `owes` keep it). -/
+the final `owes` keep it). The send fields are those `arrive_ack_with` left. -/
 theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -2489,7 +2491,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     c'.rtt_config = c.rtt_config ∧
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
-    c'.now = c.now ∧ c'.state = .Established := by
+    c'.now = c.now ∧ c'.state = .Established ∧ c'.send = c2.send := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -2639,7 +2641,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, h6st⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, h6st, ?_⟩
   · show c6.rtt_config = _
     rw [e6.1, h54.1, h43.1, h3.1]
   · show c6.timers.persist = _ ∨ c6.timers.persist = _
@@ -2653,6 +2655,8 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [e6.2.1, h54.2.2, h43.2.2.1, h3.2.1, h2next']
   · show c6.now = _
     rw [e6.2.2, h5now]
+  · show c6.send = _
+    rw [e6.2.1, h54.2.2, h43.2.2.1, h3.2.1]
 
 end SliceTsSync
 
@@ -2709,7 +2713,7 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨hrtt, hper, huna, hnxt, hnow, hst⟩ :=
+  obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hbytes
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
@@ -3540,7 +3544,9 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 /-- `ProcRowOk` of the processed row on the same-ACK slice (`goStep_slice_take`'s
 branch with SEG.ACK = SND.UNA), from the clauses this module proves and the
 rest as named premises (`h_*`, each the clause's body for `c'`, `inc'`, `l'`).
-Proved here: `RowMatchesInc.ts_sync` (`go_slice_ts_sync`) and
+Proved here: `RowMatchesInc.ts_sync` (`go_slice_ts_sync`),
+`RowMatchesInc.snd_sync` (`go_snd_sync`, with the send shift from `HostReads`,
+`snd_shift_of_slot`) and
 `ack_timer_unacked` inside `slot_wf`'s match (`goStep_slice_ack_armed`); the
 timer clauses `persist_floor`, `persist_at_una`, `time_wait_exact`,
 `rtt_min_floor` (`goStep_slice_timers`); `active_open_syn_due` (the row
@@ -3555,6 +3561,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
@@ -3583,6 +3590,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hwin : arv.segment.header.window = UInt16.ofNat sg.window.val)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -3596,8 +3604,9 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
     (hinc' : inc' = procInc inc [Entry.received x m])
     (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
-    -- the fields of the processed row's match other than `ts_sync` and `ack_timer_unacked`
-    (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked →
+    -- the fields of the processed row's match other than `ts_sync`, `ack_timer_unacked`
+    -- and `snd_sync`
+    (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
@@ -3780,9 +3789,18 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨a1, a2⟩ := goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm hmatch0 env hrecv
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
-  obtain ⟨-, -, -, -, -, h'st⟩ := go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+  obtain ⟨-, -, -, -, -, h'st, hsend⟩ := go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
     hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
     hfin hverd hak hbytes
+  -- SND.UNA is past the ISS: an ESTABLISHED row has its SYN acknowledged.
+  have hsa : c.send.iss.val < c.send.una.val := by
+    have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
+    have hle0 := env.iss_le_una
+    by_contra hge
+    have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
+    rcases hne heq with h | h | h <;> rw [hest] at h <;> cases h
+  have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (Or.inl hest)
+    (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   subst hx hinc' hl'
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair
@@ -3798,7 +3816,12 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     · subst hf1; exact hts
     · by_cases hf2 : f = .ack_timer_unacked
       · subst hf2; exact a2
-      · exact hfields f hf1 hf2
+      · by_cases hf3 : f = .snd_sync
+        · subst hf3
+          dsimp only [Fld.holds]
+          exact TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (bufLaw laws) (runsLaw laws) env
+            hmatch0 hest hsa hshift hseg hwin hsyn hack rfl rfl hgo hsend
+        · exact hfields f hf1 hf2 hf3
   exact {
     gen_mono := h_gen_mono
     cold_mask_sound := h_cold_mask_sound

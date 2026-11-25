@@ -19,6 +19,9 @@ with nothing else:
   within RCV.NXT + RCV.WND (`rcv_sync`), so the in-window verdict and the
   effective window are the row's own.
 
+* `snd_shift_of_slot`: once our SYN is acknowledged, Snd.Wind.Shift in force
+  is the row's send shift.
+
 `ts_now` and `rcv_shift` follow from `AgreedOk` once the options of the
 handshake are settled. `RowMatchesInc.agreed_sync` settles them for a crossed
 handshake once the connection is established. The one case it leaves open is
@@ -231,6 +234,54 @@ theorem ts_now_rcv_shift_of_slot_of_crossingOffers
           rcases hst with h' | h' | h' | h' | h' | h' <;> rw [h'] at h <;> exact h.symm
         · simp only [hset, ↓reduceIte] at hws; rw [← hag_rcv, hws.1]
 
+/-- Snd.Wind.Shift in force is the row's send shift once our SYN is
+acknowledged: the connection is then established, so a crossed handshake has
+settled its options (`agreed_sync`) and `AgreedOk` fixes the shift (as
+`TcpLayerTopCloseArriveTwSpec.agreed_shifts_and_tsOk_of_settled`, which is
+outside the default build). -/
+theorem snd_shift_of_slot
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
+    (hlast : (cs (slotRecordId i row)).getLast? = some inc)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hsa : row.send.iss.val < row.send.una.val) (hum : row.send.una.val ≤ row.send.max.val) :
+    sndShiftNow inc.agreed inc.proto = row.agreed.send_shift.val := by
+  obtain ⟨hft, hnss, -⟩ := open_of hst
+  obtain ⟨net0, hvu, hsyns, hps⟩ := slot_trace hR hst hlast hm
+  have hhs : handshakeSeen inc.proto = true := by
+    unfold handshakeSeen
+    rw [hps]
+    cases h : ourSyns inc.proto with
+    | nil => exact absurd h hsyns
+    | cons _ _ => rfl
+  have hAg := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid hvu
+    (by intro h; rw [h] at hps; simp [peerSyn, rxs] at hps)
+  obtain ⟨-, -, hag_snd, -, -, hag_set⟩ := hm.agreed_sync hft hnss
+  have hest : established inc.agreed inc.proto = true := by
+    obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft (by omega)
+    unfold established
+    rw [hps, hsa', decide_eq_true hsa]
+    rfl
+  obtain ⟨hws, -⟩ := hAg.2 hhs
+  unfold sndShiftNow
+  rw [hhs, Bool.true_and]
+  by_cases hw : windowScaleSeen inc.proto = true
+  · simp only [hw, ↓reduceIte]; exact hag_snd
+  · simp only [hw, Bool.false_eq_true, ↓reduceIte]
+    cases hcs : crossingSyns inc.proto
+    · simp only [hcs, Bool.false_eq_true, ↓reduceIte] at hws
+      rcases hws with ⟨⟨-, h0⟩, -⟩ | ⟨-, ⟨ps, hps', sc, hsc, -⟩, hours⟩
+      · rw [← hag_snd, h0]
+      · exfalso
+        apply hw
+        unfold windowScaleSeen
+        rw [Bool.and_eq_true]
+        exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps', by cases h : ps.wsValues <;> simp_all⟩⟩
+    · simp only [hcs, hw, Bool.false_eq_true, ↓reduceIte] at hws
+      simp only [hag_set hest hcs, ↓reduceIte] at hws
+      rw [← hag_snd, hws.2]
+
 /-- The log facts of an open row, from the invariant and the endpoint trace,
 given `CrossingOffers` for the one case the invariant leaves open. -/
 theorem envTrace_of_slot_of_crossingOffers
@@ -257,5 +308,6 @@ theorem envTrace_of_slot_of_crossingOffers
 #print axioms eff_wnd_of_slot
 #print axioms ts_now_rcv_shift_of_slot_of_crossingOffers
 #print axioms envTrace_of_slot_of_crossingOffers
+#print axioms snd_shift_of_slot
 
 end TcpLayerTopDataGeneralEnvTrace
