@@ -884,7 +884,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row.state = .SynSent →
       row.recv.fin = false ∧ row.recv.buffer.len = 0#usize ∧
       row.send.max.val ≤ row.send.iss.val + 1 ∧
-      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)
+      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+      row.recv.early.len = 0#usize)
   send_max_le_buf : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     row.send.max.val ≤ textStart row + row.send.buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
@@ -1474,5 +1475,14 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
   unfold textStart at heq
   omega
+
+/-- A row in SYN-SENT holds no out-of-order text (`pre_sync_clean`). -/
+theorem synSent_early_empty_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent) :
+    row.recv.early.len = 0#usize :=
+  ((hrows.pre_sync_clean i row hslot).2.2 hst).2.2.2.2
 
 end TcpLayerTopInv
