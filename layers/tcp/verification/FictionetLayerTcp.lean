@@ -93,7 +93,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_record_sack_recent_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
@@ -262,7 +262,6 @@ public import FictionetLayerTcp.Groups.conn_KarnRtt_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_KarnRtt_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_KarnRtt_Insts_CoreCmpPartialEqKarnRtt_eq
 public import FictionetLayerTcp.Groups.conn_KarnRtt_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_ReportSwitch_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_ReportSwitch_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_ReportSwitch_Insts_CoreCmpPartialEqReportSwitch_eq
@@ -360,7 +359,6 @@ public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
-public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.output_find_run_covering_loop
 public import FictionetLayerTcp.Groups.output_used_contains
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
@@ -383,6 +381,7 @@ public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
+public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.output_Conn_resent
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn

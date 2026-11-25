@@ -930,7 +930,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// exceeding RTO (RFC 5681 section 4.1, RFC 9438 section 5.8).
     #[cold]
     #[inline(never)]
-    pub(crate) const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
+    const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
         let prev_cwnd = self.congestion.cwnd;
         let algo = self.cc.algorithm;
         match algo {
@@ -1090,9 +1090,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 if (self.cold_mask & COLD_TX) != 0 {
                     self.sent_cold(plan, prev_max, end, now);
                 }
-                let idle_rto = 1_000u64;
-                if sub0(now, self.last_send) > idle_rto {
-                    self.sent_idle_restart(now - self.last_send, idle_rto);
+                if sub0(now, self.last_send) > rto {
+                    self.sent_idle_restart(now - self.last_send, rto);
                 }
                 self.last_send = now;
                 if self.timers.persist != FAR {
@@ -1174,7 +1173,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.timers.persist = FAR;
             return;
         }
-        if self.timers.persist == FAR {
+        if (self.timers.persist == FAR) | reached(self.timers.persist, now) {
             self.timers.persist = now.saturating_add(self.rto_ms());
         }
     }
@@ -1284,6 +1283,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.reopen.saved.active
             {
                 self.restore_time_wait();
+                if self.time_wait_due(now) {
+                    self.reports.close = CloseReport::Normal;
+                    self.reports.pending = true;
+                    self.close_row();
+                }
                 return;
             }
             if matches!(self.state, State::SynReceived)
