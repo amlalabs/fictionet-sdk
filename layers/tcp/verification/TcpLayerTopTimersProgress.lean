@@ -815,6 +815,93 @@ theorem offer_tail_denied_spec
 
 #print axioms offer_tail_denied_spec
 
+/-- The actual held planner result is written back with no output, retaining the
+builder and host report/advice state at the selected effective clock. -/
+theorem offer_tail_held_spec
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
+    (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
+    (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held)
+    {heldRow : conn.Conn Bf Rn}
+    (holding : output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now) = ok heldRow) :
+    offerTail mem s at_ now initial back =
+      ok (none, { s with rows := back (some heldRow), clock := effNow s now }) := by
+  have planner : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+        ok (0#u8, heldRow, s.built) := by
+    unfold plan_row
+    rw [syn, bind_ok, selected, bind_ok, planned, bind_ok, holding, bind_ok]
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planner ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planner ⊢
+    rw [planner]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+
+/-- Existing hold timer facts carried through the actual no-output offer writer. -/
+theorem offer_tail_held_timers_spec
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
+    (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
+    (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held)
+    (previousFloor : row.timers.persist ≠ seq.FAR →
+      ∃ armedAt, armedAt ≤ (effNow s now).val ∧
+        min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val)
+    (rtoPositive : 1 ≤ row.rtt.rto.val) :
+    ∃ persist wake : U64,
+      output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now) =
+        ok { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } ∧
+      wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))) ∧
+      (persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ (effNow s now).val ∧
+        min (armedAt + 1) seq.FAR.val ≤ persist.val) ∧
+      (row.send.next = row.send.una ∧
+        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
+        persist ≠ seq.FAR ∨ seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧
+      offerTail mem s at_ now initial back = ok (none,
+        { s with
+          rows := back (some { row with
+            owes := false,
+            timers := { row.timers with persist := persist, wake := wake } }),
+          clock := effNow s now }) := by
+  obtain ⟨persist, wake, holding, settled, floor, armed⟩ :=
+    TcpLayerTopTimersEmitRow.hold_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
+      previousFloor rtoPositive
+  exact ⟨persist, wake, holding, settled, floor, armed,
+    offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding⟩
+
+#print axioms offer_tail_held_spec
+#print axioms offer_tail_held_timers_spec
+
 /-- `Tcp.settle_listen` changes only the rows, keeps their count and every row but the
 one at `at_`, and either leaves that row as it was or closes it with `close_row`. -/
 theorem settle_listen_facts
