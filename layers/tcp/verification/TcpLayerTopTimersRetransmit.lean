@@ -1,4 +1,5 @@
 import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopTimersTickCalmMask
 
 /-! # Phase 4 `output.Conn.retransmit_timeout` specification (`TcpLayerTopTimersRetransmit`)
 
@@ -476,7 +477,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
             ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
           sacked := { rowR1.sacked with len := 0#usize },
-          cc := { rowR1.cc with cubic := cb' } } := by
+          cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row' := by
   dsimp only at h2 ⊢
   unfold output.Conn.retransmit_timeout
   set syn : Bool := decide (row.send.una = row.send.iss)
@@ -741,10 +742,14 @@ private theorem retransmit_timeout_backoff {B E : Type}
   refine ⟨_, htail_eq,
     ⟨c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', persist', retrans',
      hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
-     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_⟩⟩
-  rw [hpers_m]
-  cases hrowM
-  rfl
+     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_, ?_⟩⟩
+  · rw [hpers_m]
+    cases hrowM
+    rfl
+  · have sound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound
+      bR bM eR eM _ _ hmask).2
+    cases hrowM
+    exact sound
 
 open Classical in
 theorem retransmit_timeout_spec {B E : Type}
@@ -868,7 +873,7 @@ theorem retransmit_timeout_spec {B E : Type}
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
               ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
             sacked := { rowR1.sacked with len := 0#usize },
-            cc := { rowR1.cc with cubic := cb' } }) := by
+            cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row') := by
   dsimp only
   by_cases h2 :
       let syn : Bool := decide (row.send.una = row.send.iss)
