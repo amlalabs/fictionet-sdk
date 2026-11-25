@@ -307,7 +307,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hprev_mem : prev ∈ cs nm := by rw [hcs_pp]; simp
   have hprev_end : ended prev.proto = true := by
     have hlk' : Linked none (((pre ++ [prev]) ++ [inc]).map Inc.toConn) := by simpa using hlk
-    exact linked_init_ended hlk' prev (by simp)
+    exact TcpLayerTopHandshakeSynRecvEndNextRows.linked_init_ended hlk' prev (by simp)
   have hno_prev : ¬ ActiveRowOwns mem laws s l nm prev := by
     rintro ⟨_, _, _, _, _, hm0⟩
     rw [hm0.not_ended] at hprev_end; cases hprev_end
