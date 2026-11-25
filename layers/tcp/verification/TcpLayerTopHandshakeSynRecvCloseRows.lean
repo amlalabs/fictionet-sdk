@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvCloseDefs
 import TcpLayerTopDataArriveText
+import TcpLayerTopDataRelOnTime
 
 /-! # A passive SYN-RECEIVED row closes at a `toListen` arrival: `RowsInv`, `NotBeforeInv`, `DueInv`
 
@@ -167,7 +168,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     · have hft : HasFourTuple row.state := by rw [H.syn_recv]; trivial
       have hfw := (hRows.slot_wf i row H.slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
       exact ⟨fun _ => by rw [H.recv_edge, H.recv_next]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        fun h => by rw [H.closed] at h; cases h, fun h => by rw [H.closed] at h; cases h⟩
+        (fun h => by rw [H.closed] at h; cases h), (fun h => by rw [H.closed] at h; cases h)⟩
     · exact hRows.pre_sync_clean i r0 hs
   · intro i r0 hs' hft0
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
@@ -195,9 +196,9 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
         by rw [H.keep_alive_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
         by rw [H.user_timeout_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.1,
         by rw [H.idle, H.keep_alive_ms, H.user_timeout_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        fun _ => ⟨H.owes, by rw [H.timers]; unfold conn.Timers.NONE; rfl, H.deferred_zero⟩,
-        fun h => by rw [H.closed] at h; cases h,
-        fun h => by rw [H.closed] at h; exact False.elim h⟩
+        (fun _ => ⟨H.owes, by rw [H.timers]; unfold conn.Timers.NONE; rfl, H.deferred_zero⟩),
+        (fun h => by rw [H.closed] at h; cases h),
+        (fun h => by rw [H.closed] at h; exact False.elim h)⟩
     · have hwf := hRows.slot_wf i r0 hs
       have hcs_eq := hslot_cs i r0 hne_i
       refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
