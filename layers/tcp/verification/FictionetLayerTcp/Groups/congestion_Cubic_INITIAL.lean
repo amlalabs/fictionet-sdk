@@ -223,26 +223,27 @@ def user.Conn.accept_syn
     if (b && b1) && b2
     then ok { self2.agreed with ecn := conn.Ecn.On }
     else ok self2.agreed
+  let i9 ← lift (core.convert.num.FromU64U16.from seg.window)
   let self3 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self2 with agreed := a }
-  let i9 ← lift (core.convert.num.FromU64U16.from seg.window)
+      coreconvertAsMutESliceRunInst
+      {
+        self2
+          with
+          state := conn.State.SynReceived,
+          agreed := a,
+          send :=
+            {
+              self2.send
+                with
+                window := i9, wl1 := self2.recv.irs, max_window := 0#u64
+            }
+      }
   let self4 ←
     arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self3
-          with
-          state := conn.State.SynReceived,
-          send :=
-            {
-              self3.send
-                with
-                window := i9, wl1 := self3.recv.irs, max_window := 0#u64
-            }
-      }
+      coreconvertAsMutESliceRunInst self3
   ok { self4 with changed := true }
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Cc}::DEFAULT]

@@ -286,6 +286,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         self.state = State::SynReceived;
+        self.refresh_cold_mask();
         self.send.next = self.send.iss;
         self.send.wl2 = CYCLE + u64::from(seg.ack);
         self.ack_owed = true;
