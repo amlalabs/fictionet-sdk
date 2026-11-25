@@ -2733,6 +2733,47 @@ fn reg_2g_m1_zwp_answered_default_settings_stays_open() {
     assert!(probes >= 8, "expected multiple probes over 600s");
 }
 
+#[test]
+fn zero_window_timeout_advances_the_recovery_point() {
+    let mut a = make_host(1, RESETS, 72);
+    let mut b = make_host(1, RESETS, 73);
+    establish_pair(&mut a, &mut b, 0, 19018, 80, 100);
+    a.rows[0].send(b"data").expect("send");
+    let mut frame = [0u8; 256];
+    a.pull(&mut frame, 110).expect("data");
+    let peer = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ack = a.rows[0].send.una + 1;
+    let window_close = build_seg(
+        &peer,
+        80,
+        19018,
+        wire(a.rows[0].recv.next),
+        wire(ack),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = a.take(&peer, &window_close, Syns::Taken, 120);
+    let before = &a.rows[0];
+    assert_eq!(before.send.window, 0);
+    assert_eq!(before.send.una, ack);
+    assert!(before.send.una < before.send.max);
+    assert!(before.congestion.recover < before.send.una);
+    let highest_sent = before.send.max - 1;
+    let cwnd = before.congestion.cwnd;
+    let ssthresh = before.congestion.ssthresh;
+    let deadline = before.timers.retransmit;
+    assert!(deadline < FAR);
+    let _ = a.pull(&mut frame, deadline);
+    let after = &a.rows[0];
+    assert_eq!(after.congestion.recover, highest_sent);
+    assert_eq!(after.congestion.cwnd, cwnd);
+    assert_eq!(after.congestion.ssthresh, ssthresh);
+}
+
 /// 2G M10: Under a zero window, R1/R2 count from `probe_since` (the first
 /// unanswered probe after the last zero-window ACK), NOT from `una_since`.
 #[test]
