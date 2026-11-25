@@ -493,3 +493,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
+
+-- Phase 2 Data: TcpLayerTopDataGeneralEnvTraceSyn.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnvTraceSyn
