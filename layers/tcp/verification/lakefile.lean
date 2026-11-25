@@ -301,3 +301,10 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent): Agreed independence before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
+
+-- SYN-SENT Agreed independence (A2): prefixes and send-side functions under NoProc.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttPrefix
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttFns
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttStall
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttRules
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedRttClose
