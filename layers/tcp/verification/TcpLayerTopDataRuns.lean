@@ -163,12 +163,14 @@ private theorem assemble_insert_total (rows : Slice assemble.Run) (len i : Usize
     (start stop : U64)
     (_hlen : len.val ≤ rows.length) (hi : i.val ≤ len.val) (hcap : rows.length < Usize.max) :
     ∃ at_ left rows', assemble.insert rows len i start stop = ok ((at_, left), rows') ∧
-      rows'.length = rows.length := by
+      rows'.length = rows.length ∧
+      (∀ idx, at_ = some idx → idx.val < left.val) ∧
+      (at_ = none → left = len) := by
   unfold assemble.insert
   have hcapv : (Slice.len rows).val = rows.length := Slice.len_val _
   by_cases hfull : len >= Slice.len rows
   · simp only [hfull, ↓reduceIte]
-    exact ⟨none, len, rows, rfl, rfl⟩
+    exact ⟨none, len, rows, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl)⟩
   · have hlt : len.val < rows.length := by
       have : ¬ (Slice.len rows).val ≤ len.val := hfull; omega
     simp only [hfull, ↓reduceIte]
@@ -204,9 +206,10 @@ private theorem assemble_insert_total (rows : Slice assemble.Run) (len i : Usize
     obtain ⟨rows2, hupd, hupd_eq⟩ := ok_of_spec (Slice.update_spec rows1 i { start := start, «end» := stop } (by omega))
     have hlen2 : rows2.length = rows1.length := by
       rw [hupd_eq]; show (rows1.set i _).val.length = rows1.val.length; rw [Slice.set_val_eq, List.length_set]
-    obtain ⟨len1, hlen1_op, -⟩ := ok_of_spec (UScalar.add_spec (x := len) (y := 1#usize) (by rw [usize_max_eq]; omega))
+    obtain ⟨len1, hlen1_op, hlen1_v⟩ := ok_of_spec (UScalar.add_spec (x := len) (y := 1#usize) (by rw [usize_max_eq]; omega))
     rw [hlp, bind_ok, hupd, bind_ok, hlen1_op, bind_ok]
-    exact ⟨some i, len1, rows2, rfl, hlen2.trans hlen1⟩
+    exact ⟨some i, len1, rows2, rfl, hlen2.trans hlen1,
+      (fun idx hidx => by cases hidx; omega), (fun h => by cases h)⟩
 
 private theorem assemble_first_from_total (rows : Slice assemble.Run) (len : Usize) (at_ : U64)
     (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
@@ -307,14 +310,16 @@ private theorem assemble_merge_from_total (rows : Slice assemble.Run) (len i : U
   simp only [hr, hhi0, hj0, hlp, hrem, bind_ok, uncurry_apply_pair]
   exact ⟨hi1, left, rows1, rfl, by omega, by omega, hlen1⟩
 
-theorem assemble_add_at_total (rows : Slice assemble.Run) (len : Usize) (start stop : U64)
+private theorem assemble_add_at_total_idx (rows : Slice assemble.Run) (len : Usize) (start stop : U64)
     (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
     ∃ at_ left rows', assemble.add_at rows len start stop = ok ((at_, left), rows') ∧
-      rows'.length = rows.length := by
+      rows'.length = rows.length ∧
+      (∀ idx, at_ = some idx → idx.val < left.val) ∧
+      (at_ = none → left = len) := by
   unfold assemble.add_at
   by_cases hge : start >= stop
   · simp only [hge, ↓reduceIte]
-    exact ⟨none, len, rows, rfl, rfl⟩
+    exact ⟨none, len, rows, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl)⟩
   · simp only [hge, ↓reduceIte]
     obtain ⟨i, hi, hi_le⟩ := assemble_first_from_total rows len start hlen hcap
     rw [hi, bind_ok]
@@ -344,7 +349,8 @@ theorem assemble_add_at_total (rows : Slice assemble.Run) (len : Usize) (start s
           simp only [hm, bind_ok, uncurry_apply_pair, hr2, bind_tc_ok]
           exact ⟨some i, left, Slice.set rows2 i { r2 with «end» := hi_out }, rfl,
             by show (Slice.set rows2 i _).val.length = rows.length
-               rw [Slice.set_val_eq, List.length_set]; exact hlen2.trans hlen1⟩
+               rw [Slice.set_val_eq, List.length_set]; exact hlen2.trans hlen1,
+            fun idx hidx => by cases hidx; exact hi_left, fun h => by cases h⟩
         · simp only [hlt_st, ↓reduceIte]
           obtain ⟨hi_out, left, rows1, hm, hi_left, hleft_le, hlen1⟩ :=
             assemble_merge_from_total rows len i stop hi_lt hlen hcap
@@ -353,7 +359,39 @@ theorem assemble_add_at_total (rows : Slice assemble.Run) (len : Usize) (start s
           simp only [hm, bind_ok, uncurry_apply_pair, hr1, bind_tc_ok]
           exact ⟨some i, left, Slice.set rows1 i { r1 with «end» := hi_out }, rfl,
             by show (Slice.set rows1 i _).val.length = rows.length
-               rw [Slice.set_val_eq, List.length_set]; exact hlen1⟩
+               rw [Slice.set_val_eq, List.length_set]; exact hlen1,
+            fun idx hidx => by cases hidx; exact hi_left, fun h => by cases h⟩
+
+theorem assemble_add_at_total (rows : Slice assemble.Run) (len : Usize) (start stop : U64)
+    (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
+    ∃ at_ left rows', assemble.add_at rows len start stop = ok ((at_, left), rows') ∧
+      rows'.length = rows.length := by
+  obtain ⟨at_, left, rows', h, hlen', -, -⟩ := assemble_add_at_total_idx rows len start stop hlen hcap
+  exact ⟨at_, left, rows', h, hlen'⟩
+
+theorem runs_add_at_idx_spec {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (start stop : U64) (lo hi : Nat)
+    (hinv : RunsInv lw r lo hi)
+    (hcap : (lw.view r.rows).length < Usize.max)
+    (hlo : lo ≤ start.val) (hhi : stop.val ≤ hi) :
+    ∃ at_ r', assemble.Runs.add_at eR eM r start stop = ok (at_, r') ∧
+      RunsInv lw r' lo hi ∧
+      (lw.view r'.rows).length = (lw.view r.rows).length ∧
+      (∀ idx, at_ = some idx → idx.val < r'.len.val) ∧
+      (at_ = none → r'.len = r.len) := by
+  unfold assemble.Runs.add_at
+  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
+  obtain ⟨at_, left, s1, hadd, hlen1, hidx_lt, hnone_len⟩ :=
+    assemble_add_at_total_idx (lw.view r.rows) r.len start stop hinv.len_le hcap
+  obtain ⟨-, hok'⟩ := TcpLayerSackInv.assemble_add_at_inv (runsInv_to_sliceRunsOk hinv) hlo hhi hadd
+  have hv : lw.view (back s1) = s1 := hback s1 hlen1
+  refine ⟨at_, { rows := back s1, len := left },
+    by simp only [hmut, hadd, bind_ok, uncurry_apply_pair], ?_, by rw [hv]; exact hlen1,
+    hidx_lt, hnone_len⟩
+  apply sliceRunsOk_to_runsInv (r := { rows := back s1, len := left })
+  rw [hv]; exact hok'
 
 theorem runs_add_at_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -365,16 +403,20 @@ theorem runs_add_at_spec {E : Type}
     ∃ at_ r', assemble.Runs.add_at eR eM r start stop = ok (at_, r') ∧
       RunsInv lw r' lo hi ∧
       (lw.view r'.rows).length = (lw.view r.rows).length := by
-  unfold assemble.Runs.add_at
-  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
-  obtain ⟨at_, left, s1, hadd, hlen1⟩ :=
-    assemble_add_at_total (lw.view r.rows) r.len start stop hinv.len_le hcap
-  obtain ⟨-, hok'⟩ := TcpLayerSackInv.assemble_add_at_inv (runsInv_to_sliceRunsOk hinv) hlo hhi hadd
-  have hv : lw.view (back s1) = s1 := hback s1 hlen1
-  refine ⟨at_, { rows := back s1, len := left },
-    by simp only [hmut, hadd, bind_ok, uncurry_apply_pair], ?_, by rw [hv]; exact hlen1⟩
-  apply sliceRunsOk_to_runsInv (r := { rows := back s1, len := left })
-  rw [hv]; exact hok'
+  obtain ⟨at_, r', h, hi', hc', -, -⟩ := runs_add_at_idx_spec lw r start stop lo hi hinv hcap hlo hhi
+  exact ⟨at_, r', h, hi', hc'⟩
+
+theorem runsInv_drop_len {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (len' : Usize) (lo hi : Nat)
+    (hinv : RunsInv lw r lo hi) (hle : len'.val ≤ r.len.val) :
+    RunsInv lw { r with len := len' } lo hi := by
+  have hok := runsInv_to_sliceRunsOk hinv
+  apply sliceRunsOk_to_runsInv (r := { r with len := len' })
+  exact ⟨Nat.le_trans hle hok.le_len,
+    fun j hj => hok.bounds j (Nat.lt_of_lt_of_le hj hle),
+    fun j hj => hok.apart j (Nat.lt_of_lt_of_le hj hle)⟩
 
 #print axioms assemble_remove_total
 #print axioms assemble_prune_below_total
