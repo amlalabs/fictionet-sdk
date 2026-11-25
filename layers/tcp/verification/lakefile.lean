@@ -628,3 +628,4 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopFrameObs
 @[default_target] lean_lib TcpLayerTopFrameLog
 @[default_target] lean_lib TcpLayerTopFrame
+@[default_target] lean_lib TcpLayerTopFrameTrans

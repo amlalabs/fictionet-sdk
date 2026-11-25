@@ -67,47 +67,60 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   cases f
   case not_ended =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact k.1 h
   case not_awaiting_rst =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact k.2.1 h
   case not_pending_abort =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact k.2.2.1 h
   case no_abort_call =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact k.2.2.2.1 h
   case no_pending_obl =>
     have k := hk .obl (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact k h
   case live_sync =>
     have k := hk .live (by decide)
     have kc := hk .calls (by decide)
-    simp only [Obs.Kept] at k kc
+    simp only [Obs.Kept, keptOf] at k kc
     dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start] at h ⊢
     intro hft
     obtain ⟨h1, h2⟩ := h hft
     exact ⟨k.2.2.2.2 h1, fun hss => by rw [kc.2.1]; exact h2 hss⟩
   case path_room =>
     have k := hk .pathRoom (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact k h
   case listen_sync =>
     have k := hk .listenLog (by decide)
-    simp only [Obs.Kept] at k
+    simp only [Obs.Kept, keptOf] at k
     exact fun hst => k (boundToAddr row.bound) (UInt16.ofNat row.ends.local_port.val) (h hst)
+  case ts_sync =>
+    have kt := hk .ts (by decide)
+    have kb := hk .bytesSent (by decide)
+    simp only [Obs.Kept, keptOf] at kt kb
+    dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
+    intro hft hs
+    obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hs
+    refine ⟨fun hss => kt.1 (p1 hss), p2, p3, fun t => by simpa only [kb] using p4 t,
+      by simpa only [kb] using p5, fun t ht => by simpa only [kb] using p6 t ht,
+      fun tc' htc' => ?_⟩
+    obtain ⟨tc, htc, e1, e2, e3, e4⟩ := kt.2 tc' htc'
+    obtain ⟨q1, q2, q3, q4, q5, q6⟩ := p7 tc htc
+    exact ⟨e1.trans q1, e2.trans q2, e3.trans q3, fun hv => q4 (by rw [← e4]; exact hv), q5, q6⟩
   case cong_sync => exact (hk .congF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case ecn_sync => exact (hk .ecnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case karn_sync => exact (hk .karnF (by decide)) _ _ _ _ _ _ lwB lwE row h
   case rcv_sync =>
     have kr := hk .rcv (by decide)
     have ks := hk .sentAcks (by decide)
-    simp only [Obs.Kept] at kr ks
+    simp only [Obs.Kept, keptOf] at kr ks
     dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
     intro hft hss
     obtain ⟨rs, hrs, hn, hfd, hfn, hpf, hs1, hs2, hq⟩ := h hft hss
@@ -122,7 +135,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have kst := hk .stall (by decide)
     have kp := hk .pfx (by decide)
     have kc := hk .calls (by decide)
-    simp only [Obs.Kept] at kst kp kc
+    simp only [Obs.Kept, keptOf] at kst kp kc
     have hsnd := hm.snd_sync
     dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
     intro hft hlt
@@ -144,7 +157,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     · rw [hs, List.getElem?_append_left hkl]; exact hkt
   all_goals
     simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
-      forall_eq, Obs.Kept, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
+      forall_eq, Obs.Kept, keptOf, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
     simpa only [Fld.holds, appendOwn_agreed, appendOwn_start, appendOwn_pair, hk] using h
 
 end
