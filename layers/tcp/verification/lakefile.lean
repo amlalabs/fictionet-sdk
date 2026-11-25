@@ -621,3 +621,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextBounds
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextZero
+
+-- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
+@[default_target] lean_lib TcpLayerTopFrameFields
+@[default_target] lean_lib TcpLayerTopFrameRow
