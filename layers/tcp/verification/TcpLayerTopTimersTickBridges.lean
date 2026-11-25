@@ -1882,7 +1882,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           (fun ep hep => by rw [hloss', hle0] at hep; cases hep),
           (by rw [hrtorec']; exact c9), (by rw [hproto']; exact c10), (by rw [hproto']; exact c11),
           (by rw [hloss']; exact c12), ?_⟩
-        intro hnf tr i s n hi hget hss y hy1 hy2 hocc
+        intro tr i s n hi hget hss y hy1 hy2 hocc
         dsimp only at hy1 hy2
         rw [huna_eq] at hy1; omega
       ecn_sync := fun hft => by

@@ -2305,13 +2305,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             apply List.filter_congr; intro k hk
             have hklt := List.mem_range.mp hk
             rw [getElem?_snoc_lt hklt, take_snoc_le _ _ (Nat.le_of_lt hklt)]
-          · intro hnf tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
+          · intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
             dsimp only [tr] at hidx hget hss
             have hlt_old : idx < (entries inc.log).length := lt_of_getElem?_snoc_ne hget (by simp)
             rw [getElem?_snoc_lt hlt_old] at hget
             rw [take_snoc_le _ _ (Nat.le_of_lt hlt_old)] at hss
             rw [hpres.send] at hy1 hy2
-            have h13 := c13 (hpres.congestion ▸ hnf) idx s0 n0 hlt_old hget hss y hy1 hy2 hocc
+            have h13 := c13 idx s0 n0 hlt_old hget hss y hy1 hy2 hocc
             have hca_eq : caSum =
                 (((List.range (entries inc.log).length).filter
                     (fun k => idx < k ∧ k ≤ (entries inc.log).length - 1)).map
