@@ -313,7 +313,7 @@ theorem encode_message_total (fixed : dhcp.Fixed) (sname file : Slice U8)
         have hgt : need > z := by
           change z.val < need.val; simp at hneedv hzv; omega
         simp only [hgt, ↓reduceIte]
-        exact ⟨_, rfl⟩
+        split <;> exact ⟨_, rfl⟩
 
 /-! ## `order_reply_options` -/
 

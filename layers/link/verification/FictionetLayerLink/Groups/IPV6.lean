@@ -262,7 +262,10 @@ def discovery.Link.emit_dad
       {
         tested
           with
-          dad := { tested.dad with sent := i1 }, deadline, last := now
+          dad := { tested.dad with sent := i1 },
+          deadline,
+          last := now,
+          refused := When.Never
       }
   let t := as_mut_back s4
   let i2 ←

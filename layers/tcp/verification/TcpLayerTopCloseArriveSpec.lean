@@ -80,7 +80,7 @@ theorem seq_lt32_spec (a b : U32) :
 /-- Pure `U64` value computed by `alive.Conn.user_timeout_deadline` in any state. -/
 def userTimeoutVal (c : conn.Conn B E) : U64 :=
   if c.user_timeout_ms = seq.FAR then seq.FAR
-  else if match c.state with | .Closed | .Listen => true | _ => false then seq.FAR
+  else if match c.state with | .Closed | .Listen | .TimeWait => true | _ => false then seq.FAR
   else if ((c.send.window = 0#u64) && (match c.probe_answered with | .Yes => true | .No => false)) &&
       (c.send.una > c.send.iss) then seq.FAR
   else if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
@@ -369,6 +369,7 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
 /-- Pure Boolean predicate matching `arrive.Conn.can_reopen_time_wait`. -/
 def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   (match c.state with | .TimeWait => true | _ => false) &&
+  decide (c.recv.buffer.len = 0#usize) &&
   decide (c.send.max.val < seq.LIMIT.val - 2 ^ 33) &&
   ((seg.flags &&& arrive.SYN) != 0#u8) &&
   !((seg.flags &&& arrive.ACK) != 0#u8) &&
@@ -391,55 +392,64 @@ theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok (canReopenTw c seg) := by
   unfold arrive.Conn.can_reopen_time_wait canReopenTw
   cases hst : c.state <;> simp [hst]
-  have hsh : (1#u64 <<< 33#i32) = ok 8589934592#u64 := rfl
-  have hlim : seq.LIMIT = 4611686018427387904#u64 := by unfold seq.LIMIT; rfl
-  have hsub : (seq.LIMIT - 8589934592#u64) = ok 4611686009837453312#u64 := by rw [hlim]; rfl
-  simp only [hsh, bind_ok, hsub]
-  by_cases hmax : (4611686009837453312#u64).val ≤ c.send.max.val
-  · have hmax' : ¬ (c.send.max.val < seq.LIMIT.val - 8589934592) := by
-      rw [hlim]; change ¬ (c.send.max.val < 4611686018427387904 - 8589934592)
-      change 4611686009837453312 ≤ c.send.max.val at hmax; omega
-    simp only [hmax, hmax', ↓reduceIte, decide_false, Bool.false_and]
-  · have hmax' : c.send.max.val < seq.LIMIT.val - 8589934592 := by
-      rw [hlim]; change c.send.max.val < 4611686018427387904 - 8589934592
-      change ¬ (4611686009837453312 ≤ c.send.max.val) at hmax; omega
-    have hmax_ge : ¬ (c.send.max ≥ 4611686009837453312#u64) := hmax
-    simp only [hmax, hmax_ge, hmax', ↓reduceIte, decide_true, Bool.true_and, arrive_has_spec, bind_ok]
-    cases hs : ((seg.flags &&& arrive.SYN) != 0#u8) <;>
-      cases ha : ((seg.flags &&& arrive.ACK) != 0#u8) <;>
-      cases hr : ((seg.flags &&& arrive.RST) != 0#u8) <;>
-      cases hf : ((seg.flags &&& arrive.FIN) != 0#u8) <;>
-      simp [hs, ha, hr, hf]
-    obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.recv.next
-    have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
-        UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
-      have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
-        rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
-      have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
-        rw [core.num.U32.wrapping_sub_val_eq, h32]
-        have h1 : (1#u32).val = 1 := rfl
-        rw [h1]
-      have hwlt : w.val < 4294967296 := by
-        have hb := w.hBounds; change w.val < 2 ^ 32 at hb; omega
-      have hsub' : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
-          (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
-        have hsz : UInt32.size = 4294967296 := rfl
-        rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
-          UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
-        change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
-        omega
-      exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub')
-    rw [hw, bind_ok, lift, bind_ok, seq_lt32_spec, hw1, bind_ok]
-    cases hstmp : c.agreed.stamps with
-    | Off =>
-      simp only [hstmp, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    | On =>
-      simp only [hstmp, bind_ok, ↓reduceIte]
-      cases hss : seg.stamps with
-      | none => rfl
-      | some p =>
-        rcases p with ⟨tsval, tse⟩
-        simp only [uncurry_apply_pair, seq_lt32_spec, bind_ok]
+  by_cases hbuf : 0 < c.recv.buffer.len.val
+  · have hbuf0 : ¬ (c.recv.buffer.len = 0#usize) := by
+      intro heq; rw [heq] at hbuf; exact absurd hbuf (by decide)
+    simp only [hbuf, ↓reduceIte, hbuf0, decide_false, Bool.false_and]
+  · have hbuf0 : c.recv.buffer.len = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      change c.recv.buffer.len.val = 0; omega
+    simp only [hbuf, ↓reduceIte]
+    simp only [hbuf0, decide_true, Bool.true_and]
+    have hsh : (1#u64 <<< 33#i32) = ok 8589934592#u64 := rfl
+    have hlim : seq.LIMIT = 4611686018427387904#u64 := by unfold seq.LIMIT; rfl
+    have hsub : (seq.LIMIT - 8589934592#u64) = ok 4611686009837453312#u64 := by rw [hlim]; rfl
+    simp only [hsh, bind_ok, hsub]
+    by_cases hmax : (4611686009837453312#u64).val ≤ c.send.max.val
+    · have hmax' : ¬ (c.send.max.val < seq.LIMIT.val - 8589934592) := by
+        rw [hlim]; change ¬ (c.send.max.val < 4611686018427387904 - 8589934592)
+        change 4611686009837453312 ≤ c.send.max.val at hmax; omega
+      simp only [hmax, hmax', ↓reduceIte, decide_false, Bool.false_and]
+    · have hmax' : c.send.max.val < seq.LIMIT.val - 8589934592 := by
+        rw [hlim]; change c.send.max.val < 4611686018427387904 - 8589934592
+        change ¬ (4611686009837453312 ≤ c.send.max.val) at hmax; omega
+      have hmax_ge : ¬ (c.send.max ≥ 4611686009837453312#u64) := hmax
+      simp only [hmax, hmax_ge, hmax', ↓reduceIte, decide_true, Bool.true_and, arrive_has_spec, bind_ok]
+      cases hs : ((seg.flags &&& arrive.SYN) != 0#u8) <;>
+        cases ha : ((seg.flags &&& arrive.ACK) != 0#u8) <;>
+        cases hr : ((seg.flags &&& arrive.RST) != 0#u8) <;>
+        cases hf : ((seg.flags &&& arrive.FIN) != 0#u8) <;>
+        simp [hs, ha, hr, hf]
+      obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.recv.next
+      have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
+          UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
+        have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+          rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+        have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
+          rw [core.num.U32.wrapping_sub_val_eq, h32]
+          have h1 : (1#u32).val = 1 := rfl
+          rw [h1]
+        have hwlt : w.val < 4294967296 := by
+          have hb := w.hBounds; change w.val < 2 ^ 32 at hb; omega
+        have hsub' : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
+          have hsz : UInt32.size = 4294967296 := rfl
+          rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
+            UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
+          change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
+          omega
+        exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub')
+      rw [hw, bind_ok, lift, bind_ok, seq_lt32_spec, hw1, bind_ok]
+      cases hstmp : c.agreed.stamps with
+      | Off =>
+        simp only [hstmp, bind_ok, Bool.false_eq_true, ↓reduceIte]
+      | On =>
+        simp only [hstmp, bind_ok, ↓reduceIte]
+        cases hss : seg.stamps with
+        | none => rfl
+        | some p =>
+          rcases p with ⟨tsval, tse⟩
+          simp only [uncurry_apply_pair, seq_lt32_spec, bind_ok]
 
 /-! ## `time_wait_again_spec` -/
 
@@ -534,7 +544,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
               (userTimeoutVal { c with state := .FinWait2 }).val ∧
             w.val = min c.timers.retransmit.val
               (min c.timers.ack.val (min c.timers.time_wait.val (min c.timers.persist.val idl.val))))) ∧
-        (c.state = .Closing → step = .Drop ∧
+        (c.state = .Closing → step = .Go ∧
           ∃ tm : conn.Timers,
             c' = { c with
               state := .TimeWait, changed := true, timers := tm,
@@ -619,7 +629,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
             (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
       · rename_i hst
         obtain ⟨tm, htw, htm1, htm2, htm3, htm4, htm5, htm6⟩ := enter_time_wait_spec iR iM eR eM c c.now
-        refine ⟨.Drop, _, ?_,
+        refine ⟨.Go, _, ?_,
           (fun h => absurd hgtv (by simpa [hfin] using h)),
           (fun _ => ⟨(fun h => by rw [hst] at h; cases h),
             (fun _ => ⟨rfl, tm, rfl, htm1, htm2, htm3, htm4, htm5, htm6⟩),

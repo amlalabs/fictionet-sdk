@@ -506,15 +506,22 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
       have hi1 := hnp6 i t hi' y hy r2 hr2 hreach hpa
       obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
-      have hltk : k < tr.length := by
-        by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
-      exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+      rcases hk with hk | ⟨hph, hpo, hk⟩
+      · have hltk : k < tr.length := by
+          by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
+        exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
+          Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)⟩
+      · have hltk : k < tr.length := by
+          by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
+        exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
+          Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hph,
+                  by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hpo,
+                  by rw [getElem?_snoc_lt hltk]; exact hk⟩⟩
   -- 13. TimeoutCloseOk
-  · intro i t hi
+  · intro i t c hc hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_wire he _)
     rw [take_snoc_of_le (Nat.le_of_lt hlti)]
-    rcases hTimeoutClose i t hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
+    rcases hTimeoutClose i t c hc hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
     · have hji := lt_of_inResponse hresp
       exact Or.inl ⟨j, te, y, r2,
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,

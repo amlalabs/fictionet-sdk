@@ -78,12 +78,15 @@ structure server.config.Config where
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.Server (M : Type _) (Clause0_Bindings : Type _)
-  (Clause0_Offers : Type _) (Clause0_Declined : Type _) where
+  (Clause0_Offers : Type _) (Clause0_Declined : Type _) (Clause0_Joined :
+  Type _) where
   now_ms : Std.U64
   bindings_len : Std.Usize
   offers_len : Std.Usize
   declined_len : Std.Usize
+  declined_outside_max : Std.Usize
   config : server.config.Config
   arenas : server.Arenas M Clause0_Bindings Clause0_Offers Clause0_Declined
+    Clause0_Joined
 
 end fictionet_engine_dhcp

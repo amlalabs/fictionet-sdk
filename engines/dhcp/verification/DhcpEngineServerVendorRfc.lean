@@ -35,17 +35,19 @@ from `Server::new`, on every configuration and every lawful memory, meets
 RFC 2132's vendor SHOULDs: every step of the run's trace (as in
 `srvRunsRfc`) that sends a reply. -/
 scoped notation "srvVendorRfc " receive:max =>
-  ∀ {M B O D : Type} (inst : server.Memory M B O D),
+  ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D),
+    Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+        inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
+    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D J),
       server.Server.new inst config arenas now restored = ok (some s0) →
-      ∀ (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      ∀ (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
         (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
@@ -79,7 +81,7 @@ scoped notation "srvVendorRfc " receive:max =>
 
 /-- `vendor_trace` for every memory is the written-out statement. -/
 theorem vendor_rfc_of : srvVendorRfc server.Server.receive := by
-  intro M B O D inst hb ho hd config arenas now restored s0 hs0 n st ticks ms done payload iface
+  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload iface
     out outcome out' h0 hcalls
   have hc : ∀ i < n, DhcpServerView.Called inst (st i)
       (if ticks i then .tick (ms i) else .recv (payload i) (iface i) (out i))
@@ -87,7 +89,7 @@ theorem vendor_rfc_of : srvVendorRfc server.Server.receive := by
     intro i hi
     have hi' := hcalls i hi
     cases hk : ticks i <;> simp only [hk] at hi' <;> exact hi'
-  have hv := DhcpServerVendorRun.vendor_trace inst ⟨hb, ho, hd⟩ config arenas now restored s0 hs0
+  have hv := DhcpServerVendorRun.vendor_trace inst ⟨hb, ho, hd, hj⟩ config arenas now restored s0 hs0
     n st _ _ h0 hc
   unfold DhcpServerView.traceOf at hv
   refine List.forall_iff_forall_mem.2 (fun r hr => ?_)

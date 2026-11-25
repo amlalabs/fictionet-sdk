@@ -140,6 +140,27 @@ package layerTcp where
 -- Phase 3 (close): pure TcpProtoSpec state-transition & twAnchor lemmas for Phase 3 arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveRfc
 
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for synced-row arrival helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveSyncSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for ACK window/SACK/RTT/ECN helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for CC (NewReno/CUBIC) helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveCcSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for advance_una/duplicate helpers.
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemma for arrive_ack_with on synced states.
+@[default_target] lean_lib TcpLayerTopCloseArriveAckSyncSpec
+
+-- Phase 3 (close): total 2H Aeneas *_spec lemmas for arrive_text on open states.
+@[default_target] lean_lib TcpLayerTopCloseArriveTextSpec
+
+-- Phase 3 (close): pure TcpProtoSpec FIN-arrival RFC lemmas (isDuplicateAck_fin_false, etc.).
+@[default_target] lean_lib TcpLayerTopCloseArriveOpenFinRfc
+
 -- Phase 3 (close): arrival dispatch helpers & queue-full Arrived.Untaken.
 @[default_target] lean_lib TcpLayerTopCloseArriveUntaken
 

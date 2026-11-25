@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Address
 public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.EdnsMode
@@ -47,11 +48,12 @@ def names.Name.ROOT : names.Name :=
     Visibility: public -/
 def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
   let a := Array.repeat S Endpoint.ZERO
-  let a1 := Array.repeat A Attempt.ZERO
-  let a2 := Array.repeat S 0#u8
-  let a3 := Array.repeat A Sent.ZERO
-  let a4 := Array.repeat S 0#u32
+  let a1 := Array.repeat S Address.ZERO
+  let a2 := Array.repeat A Attempt.ZERO
+  let a3 := Array.repeat S 0#u8
+  let a4 := Array.repeat A Sent.ZERO
   let a5 := Array.repeat S 0#u32
+  let a6 := Array.repeat S 0#u32
   ok
     {
       request :=
@@ -61,20 +63,21 @@ def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
             { «name» := names.Name.ROOT, qtype := 0#u16, qclass := 0#u16 },
           servers := a,
           server_count := 0#usize,
+          sources := a1,
           deadline := 0#u64,
           tcp_first := false,
           edns := EdnsMode.Off
         },
       current := names.Name.ROOT,
-      attempts := a1,
+      attempts := a2,
       attempt_count := 0#usize,
       removed := 0#u64,
-      round := a2,
+      round := a3,
       round_count := 0#usize,
-      sent := a3,
+      sent := a4,
       sent_count := 0#usize,
-      udp_sends := a4,
-      tcp_sends := a5,
+      udp_sends := a5,
+      tcp_sends := a6,
       next := 0#u64,
       remaining := 0#u32,
       tcp := false,

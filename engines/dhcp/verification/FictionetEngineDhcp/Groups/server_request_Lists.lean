@@ -5,8 +5,9 @@ public import FictionetProtoDhcp.Groups.dhcp_Message
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetProtoDhcp.Groups.dhcp_kind
 public import FictionetEngineDhcp.Groups.server_request_Octets
-public import FictionetEngineDhcp.Groups.server_request_REQUEST_BYTES_MAX
-public import FictionetEngineDhcp.Groups.server_request_joined
+public import FictionetEngineDhcp.Groups.server_request_REGION_BYTES
+public import FictionetEngineDhcp.Groups.server_request_CLIENT_ID_START
+public import FictionetEngineDhcp.Groups.server_request_gather
 public import FictionetEngineDhcp.Groups.server_request_chaddr
 public import FictionetEngineDhcp.Groups.server_request_Scalars
 @[expose] public section
@@ -37,71 +38,63 @@ structure server.request.Lists where
     Source: 'engines/dhcp/src/server/request.rs' -/
 def server.request.lists
   (payload : Slice Std.U8) (overload : fictionet_proto_dhcp.dhcp.Overload)
-  (scratch : Slice Std.U8) :
+  (arena : Slice Std.U8) :
   Result ((Option server.request.Lists) × (Slice Std.U8))
   := do
-  let (o, scratch1) ← server.request.joined payload overload 55#u8 scratch
+  let (o, arena1) ←
+    server.request.gather payload overload 55#u8 arena 0#usize
   match o with
-  | none => ok (none, scratch1)
+  | none => ok (none, arena1)
   | some o1 =>
-    let (o2, scratch2) ←
-      server.request.joined payload overload 60#u8 scratch1
+    let (o2, arena2) ←
+      server.request.gather payload overload 60#u8 arena1
+        server.request.REGION_BYTES
     match o2 with
-    | none => ok (none, scratch2)
+    | none => ok (none, arena2)
     | some o3 =>
-      let (o4, scratch3) ←
-        server.request.joined payload overload 61#u8 scratch2
+      let (o4, arena3) ←
+        server.request.gather payload overload 61#u8 arena2
+          server.request.CLIENT_ID_START
       match o4 with
-      | none => ok (none, scratch3)
+      | none => ok (none, arena3)
       | some o5 =>
-        ok (some { prl := o1, «class» := o3, client_id := o5 }, scratch3)
+        ok (some { prl := o1, «class» := o3, client_id := o5 }, arena3)
 
 /-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::read]:
     Source: 'engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Request.read
-  (payload : Slice Std.U8) (id_max : Std.Usize) :
-  Result (Option server.request.Request)
+  (payload : Slice Std.U8) (arena : Slice Std.U8) :
+  Result ((Option server.request.Request) × (Slice Std.U8))
   := do
-  let i := Slice.len payload
-  if i > server.request.REQUEST_BYTES_MAX
-  then ok none
-  else
-    let r ← fictionet_proto_dhcp.dhcp.decode payload
-    match r with
-    | core.result.Result.Ok m =>
-      let b ← fictionet_proto_dhcp.dhcp.Message.direction_ok m
-      if b
-      then
-        let scratch := Array.repeat 1472#usize 0#u8
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut scratch)
-        let (o, s1) ← server.request.scalars payload m.overload s
-        match o with
-        | none => ok none
-        | some s2 =>
-          let scratch1 := to_slice_mut_back s1
-          let (s3, _) ← lift (Array.to_slice_mut scratch1)
-          let (o1, _) ← server.request.lists payload m.overload s3
-          match o1 with
-          | none => ok none
-          | some l =>
-            if l.client_id.length > id_max
-            then ok none
-            else
-              let a ← server.request.chaddr payload
-              ok (some
-                {
-                  kind := m.kind,
-                  header := m.header,
-                  chaddr := a,
-                  server_id := s2.server_id,
-                  requested := s2.requested,
-                  lease := s2.lease,
-                  prl := l.prl,
-                  «class» := l.class,
-                  client_id := l.client_id
-                })
-      else ok none
-    | core.result.Result.Err _ => ok none
+  let r ← fictionet_proto_dhcp.dhcp.decode payload
+  match r with
+  | core.result.Result.Ok m =>
+    let b ← fictionet_proto_dhcp.dhcp.Message.direction_ok m
+    if b
+    then
+      let (o, arena1) ← server.request.scalars payload m.overload arena
+      match o with
+      | none => ok (none, arena1)
+      | some s =>
+        let (o1, arena2) ← server.request.lists payload m.overload arena1
+        match o1 with
+        | none => ok (none, arena2)
+        | some l =>
+          let a ← server.request.chaddr payload
+          ok (some
+            {
+              kind := m.kind,
+              header := m.header,
+              chaddr := a,
+              server_id := s.server_id,
+              requested := s.requested,
+              lease := s.lease,
+              prl := l.prl,
+              «class» := l.class,
+              client_id := l.client_id
+            }, arena2)
+    else ok (none, arena)
+  | core.result.Result.Err _ => ok (none, arena)
 
 end fictionet_engine_dhcp
