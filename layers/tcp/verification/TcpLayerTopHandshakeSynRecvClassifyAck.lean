@@ -251,6 +251,5 @@ theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
         simp only [synAckedRow, finNone, hf, hack, hlow', bind_ok, hn1', hn2, decide_false,
           Bool.or_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, hsk,
           lift, hw, hnot]
-      all_goals rfl
 
 end TcpLayerTopHandshakeSynRecvClassifyAck
