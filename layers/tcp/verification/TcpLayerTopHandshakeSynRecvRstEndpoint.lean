@@ -30,36 +30,36 @@ namespace TcpLayerTopHandshakeSynRecvRstEndpoint
 
 section facts
 
-variable (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool)
+variable (net : Network) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool)
 
 theorem streamSend_replyRst (a : Agreed) (p : List Event) :
-    streamSend a p (replyRstTx net sIn t held).seg = false := by
-  have hrst := (replyRstTx_flags net sIn t held).1
+    streamSend a p (replyRstTx net sIn t stamp held).seg = false := by
+  have hrst := (replyRstTx_flags net sIn t stamp held).1
   simp [streamSend, hrst]
 
 theorem newOctets_replyRst (a : Agreed) (p : List Event) :
-    newOctets a p (replyRstTx net sIn t held).seg = 0 := by
+    newOctets a p (replyRstTx net sIn t stamp held).seg = 0 := by
   unfold newOctets
   rw [streamSend_replyRst]
   rfl
 
 theorem newData_replyRst (a : Agreed) (p : List Event) :
-    newData a p (replyRstTx net sIn t held).seg = false := by
-  have hrst := (replyRstTx_flags net sIn t held).1
+    newData a p (replyRstTx net sIn t stamp held).seg = false := by
+  have hrst := (replyRstTx_flags net sIn t stamp held).1
   simp [newData, hrst]
 
 theorem keepAliveForm_replyRst (st : SndState) :
-    keepAliveForm st (replyRstTx net sIn t held).seg = false := by
-  have hrst := (replyRstTx_flags net sIn t held).1
+    keepAliveForm st (replyRstTx net sIn t stamp held).seg = false := by
+  have hrst := (replyRstTx_flags net sIn t stamp held).1
   simp [keepAliveForm, hrst]
 
 theorem bareAck_replyRst (a : Agreed) (p : List Event) :
-    bareAck a p (replyRstTx net sIn t held).seg = false := by
-  have hrst := (replyRstTx_flags net sIn t held).1
+    bareAck a p (replyRstTx net sIn t stamp held).seg = false := by
+  have hrst := (replyRstTx_flags net sIn t stamp held).1
   simp [bareAck, hrst]
 
 theorem retransmits_replyRst (a : Agreed) (p : List Event) (y : UInt32) :
-    retransmits a p (replyRstTx net sIn t held).seg y = false := by
+    retransmits a p (replyRstTx net sIn t stamp held).seg y = false := by
   unfold retransmits
   rw [streamSend_replyRst]
   rfl
@@ -176,7 +176,7 @@ end snoc
 caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
 `hlocAddr`) and the log's own `R1Ok` and seventh `LossRecoveryOk` rule. -/
 theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry M)) (sIn : Segment) (t : Nat) (held : UInt32 → Bool) (m : SendMore)
+    (tr : List (Entry M)) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool) (m : SendMore)
     (hR1 : R1Ok cfg a tr)
     (hLR : LossRecoveryOk a tr)
     (hloc : m.localAddress = net.localAddress)
@@ -190,17 +190,17 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfi
         m.localAddress = n.localAddress) ∧
       (∀ i y n, i < tr.length → tr[i]? = some (.received y n) →
         m.localAddress = n.localAddress)) :
-    TcpLayerTopTimersSendEndpoint.SentEndpointObl net cfg a tr (replyRstTx net sIn t held) m := by
-  have hss := streamSend_replyRst net sIn t held a
-  have hno := newOctets_replyRst net sIn t held a
-  have hnd := newData_replyRst net sIn t held a
-  have hka := keepAliveForm_replyRst net sIn t held
-  have hba := bareAck_replyRst net sIn t held a
-  have hret := retransmits_replyRst net sIn t held a
-  obtain ⟨hrst, hsyn, hackf, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t held
-  have hdata : (replyRstTx net sIn t held).seg.data = [] :=
-    (replyRstTx_fields net sIn t held).2.2.2.2.2.2.2.2
-  have hinit : (replyRstTx net sIn t held).seg.isInitialSyn = false := by
+    TcpLayerTopTimersSendEndpoint.SentEndpointObl net cfg a tr (replyRstTx net sIn t stamp held) m := by
+  have hss := streamSend_replyRst net sIn t stamp held a
+  have hno := newOctets_replyRst net sIn t stamp held a
+  have hnd := newData_replyRst net sIn t stamp held a
+  have hka := keepAliveForm_replyRst net sIn t stamp held
+  have hba := bareAck_replyRst net sIn t stamp held a
+  have hret := retransmits_replyRst net sIn t stamp held a
+  obtain ⟨hrst, hsyn, hackf, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held
+  have hdata : (replyRstTx net sIn t stamp held).seg.data = [] :=
+    (replyRstTx_fields net sIn t stamp held).2.2.2.2.2.2.2.2
+  have hinit : (replyRstTx net sIn t stamp held).seg.isInitialSyn = false := by
     simp [Segment.isInitialSyn, hsyn]
   refine
     { retxTim_new := ?_
