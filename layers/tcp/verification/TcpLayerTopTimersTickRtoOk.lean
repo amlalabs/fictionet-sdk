@@ -659,6 +659,37 @@ theorem timer_resent_range_received {row : conn.Conn Bf Rn} {l' : List (CallsEv 
   simp only [show proj (entries inc.log) = inc.proto from rfl, remaining, Bool.and_true, frontier]
   exact prior pos (una.trans start) (by rw [maxSent] at finish; exact finish)
 
+/-- The emitted sequence and length determine retransmission coverage
+on the lifted outstanding interval, including across a wire wrap. -/
+theorem retransmits_of_plan (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (x : Tx) (seqNo endSeq pos : Nat)
+    (stream : streamSend inc.agreed inc.proto x.seg = true)
+    (wireSeq : x.seg.header.seq = UInt32.ofNat seqNo)
+    (wireLen : x.seg.segLen = endSeq - seqNo)
+    (len : endSeq - seqNo < 2147483648)
+    (planLo : r.send.una.val ≤ seqNo) (planHi : seqNo ≤ r.send.max.val)
+    (start : r.send.una.val ≤ pos) (finish : pos < r.send.max.val) :
+    retransmits inc.agreed inc.proto x.seg (UInt32.ofNat pos) =
+      decide (seqNo ≤ pos ∧ pos < endSeq) := by
+  unfold retransmits occupies
+  rw [outstanding_pos_of_row hrm four issUna flight start finish, stream, wireSeq, wireLen]
+  simp only [Bool.true_and, Bool.and_true]
+  apply Bool.eq_iff_iff.mpr
+  rw [TcpLayerTopDataProcPos.inRange32_iff_nat, decide_eq_true_eq]
+  by_cases ordered : seqNo ≤ pos
+  · rw [TcpLayerTopDataProcPos.ofNat32_sub_toNat ordered (by omega)]
+    omega
+  · have reversed := TcpLayerTopDataProcPos.le32_ofNat_false
+      (a := seqNo) (b := pos) (by omega) (by omega)
+    rw [TcpLayerArrive.le32_nat, decide_eq_false_iff_not] at reversed
+    rw [UInt32.toNat_sub]
+    have beforeRing := (UInt32.ofNat seqNo).toNat_lt
+    omega
+
+#print axioms retransmits_of_plan
+
 /-- At an old outstanding position, the actual emission frontier and the
 protocol append agree when a timer resend starts at the tracked interval. -/
 theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
