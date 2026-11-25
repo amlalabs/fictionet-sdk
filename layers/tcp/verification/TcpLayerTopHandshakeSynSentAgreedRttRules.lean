@@ -218,11 +218,14 @@ theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Mess
   have H' := H pe hpe
   obtain ⟨r, e⟩ := pe
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
-  cases e <;> first | trivial | simpa only [fastRetransmit_noProc a a' h1,
-    retransmits_noProc a a' h1, lossEpisode_noProc a a' h1, episodeRetransmitted_noProc a a' h1,
-    sackIsLost_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1, dupAcks_noProc a a' h1,
-    take_lossEpisode a a' h1, take_acksNew a a' h1, take_sndState a a' h1,
-    lastSend_noProc a a' p h1, isProbe_noProc a a' h1, take_streamSend a a' h1] using H'
+  cases e <;> first
+    | trivial
+    | simpa only [fastRetransmit_noProc a a' h1, retransmits_noProc a a' h1,
+        lossEpisode_noProc a a' h1, episodeRetransmitted_noProc a a' h1,
+        sackIsLost_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
+        dupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
+        take_sndState a a' h1, lastSend_noProc a a' p h1, isProbe_noProc a a' h1,
+        take_streamSend a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", for any `Agreed`
@@ -286,8 +289,10 @@ theorem keepAliveOk_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Messa
   have H' := H pe hpe
   obtain ⟨r, e⟩ := pe
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
-  cases e <;> first | trivial | simpa only [sndState_agreed_noProc a a' (proj r) h1,
-    lastKeepAliveTime_noProc a a' h1, rtoAfter_noProc a a' cfg.rto h1] using H'
+  cases e <;> first
+    | trivial
+    | simpa only [sndState_agreed_noProc a a' (proj r) h1, lastKeepAliveTime_noProc a a' h1,
+        rtoAfter_noProc a a' cfg.rto h1] using H'
 
 /-- RFC 9293 §3.10.8: the user timeout aborts the connection and reports it,
 for any `Agreed` before a segment is processed. -/
