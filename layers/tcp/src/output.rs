@@ -16,6 +16,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
+    TimeWaitSaved,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -1165,7 +1166,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     const fn after_fin_sent(&mut self) {
         match self.state {
-            State::Established | State::SynReceived => self.state = State::FinWait1,
+            State::Established => self.state = State::FinWait1,
+            State::SynReceived => {
+                self.state = State::FinWait1;
+                if self.reopen.from_tw {
+                    self.reopen.from_tw = false;
+                    self.reopen.saved = TimeWaitSaved::NONE;
+                }
+            }
             State::CloseWait => self.state = State::LastAck,
             _ => {}
         }
