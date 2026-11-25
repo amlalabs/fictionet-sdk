@@ -1,0 +1,856 @@
+import TcpLayerTopTimersRtoSpecs
+
+/-! # Phase 4 `output.Conn.retransmit_timeout` specification (`TcpLayerTopTimersRetransmit`)
+
+All four branches: `restore_time_wait`, `listen_again`, R2 `close_row`, and the
+non-closing RTO backoff.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
+open TcpLayerTopTimersTickRow
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickRto
+
+/-! ## 4. `output.Conn.retransmit_timeout` -/
+
+/-- Branch outcome classification for `output.Conn.retransmit_timeout`. -/
+inductive RtoOutcome {B E : Type} (row : conn.Conn B E) (now : U64) where
+  /-- R2 reached on a TIME-WAIT-reopened `SynReceived`: restored to `TimeWait`. -/
+  | restoreTimeWait (row' : conn.Conn B E)
+  /-- R2 reached on a passive `SynReceived`: returned to `Listen`. -/
+  | listenAgain (row' : conn.Conn B E)
+  /-- R2 reached on any other connection: closed with `CloseReport.Aborted`. -/
+  | closeR2 (row' : conn.Conn B E)
+  /-- Non-closing RTO backoff: SACK/Karn/ECN-hold cleared, CC/RTT backed off, timer re-armed. -/
+  | backoff (row' : conn.Conn B E) (zwp : Bool) (c' : congestion.Congestion)
+      (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
+
+private theorem bind_eq_of_ok {α β : Type _} {m : Result α} {f : α → Result β} {v : α}
+    (hm : m = ok v) : (do let x ← m; f x) = f v := by
+  rw [hm, bind_ok]
+
+private theorem bind_exists_of_ok {α β : Type _} {m : Result α} {f : α → Result β}
+    {P : β → Prop} (v : α) (hm : m = ok v) (h : ∃ r, f v = ok r ∧ P r) :
+    ∃ r, (do let x ← m; f x) = ok r ∧ P r := by
+  rw [hm, bind_ok]; exact h
+
+private theorem bind_exists_of_ok_gen {α β : Type _} {m : Result α} {f : α → Result β}
+    {P : β → Prop} (v : α) (hm : m = ok v) (h : ∀ x, x = v → ∃ r, f x = ok r ∧ P r) :
+    ∃ r, (do let x ← m; f x) = ok r ∧ P r := by
+  rw [hm, bind_ok]; exact h v rfl
+
+private theorem retransmit_rto_tail {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self1 : conn.Conn B E) (una iss now : U64)
+    (huna : self1.send.una = una) (hiss : self1.send.iss = iss)
+    (hcfg : self1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
+                                 minimum := 1000#u64, maximum := some 60000#u64 })
+    (hvalid : (RttProofs.config self1.rtt_config).Valid)
+    (hbounded : (RttProofs.tcp self1.rtt).Bounded)
+    (hrto_lo : 1000 ≤ self1.rtt.rto.val) (hrto_hi : self1.rtt.rto.val ≤ 60000) :
+    let syn : Bool := decide (una = iss)
+    let next' : U64 := if syn then iss else una
+    let persist' : U64 :=
+      if (self1.send.window = 0#u64) ∧ !syn ∧
+         0 < self1.send.buffer.len.val - (next'.val - una.val)
+      then now else self1.timers.persist
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (retrans' : U64),
+      (do
+        let t ← fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt (una = iss)
+        let i3 ← if una = iss then ok self1.send.iss else ok self1.send.una
+        let i4 ← conn.Conn.unsent bR bM eR eM
+          { self1 with resend := conn.Resend.No, send := { self1.send with next := i3 }, rtt := t }
+        let t1 ←
+          if ((self1.send.window = 0#u64) && (i4 > 0#u64)) && (¬ (una = iss))
+          then ok { self1.timers with persist := now }
+          else ok self1.timers
+        let i5 ← conn.Conn.rto_ms bR bM eR eM
+          { self1 with resend := conn.Resend.No, timers := t1, send := { self1.send with next := i3 }, rtt := t }
+        let i6 ← lift (core.num.U64.saturating_add now i5)
+        ok
+          { self1 with
+            resend := conn.Resend.No,
+            timers := { t1 with retransmit := i6 },
+            send := { self1.send with next := i3 },
+            rtt := t }) =
+      ok
+        { self1 with
+          resend := conn.Resend.No,
+          timers := { self1.timers with retransmit := retrans', persist := persist' },
+          send := { self1.send with next := next' },
+          rtt := rtt' } ∧
+      (RttProofs.tcp rtt').Bounded ∧
+      rtt'.rto.val = min 60000 (2 * self1.rtt.rto.val) ∧
+      1000 ≤ rtt'.rto.val ∧ rtt'.rto.val ≤ 60000 ∧
+      rtt'.short_syn_timeout = (self1.rtt.short_syn_timeout || syn) ∧
+      retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val := by
+  dsimp only
+  set syn : Bool := decide (una = iss)
+  set next' : U64 := if syn then iss else una
+  set persist' : U64 :=
+    if (self1.send.window = 0#u64) ∧ !syn ∧
+       0 < self1.send.buffer.len.val - (next'.val - una.val)
+    then now else self1.timers.persist
+  obtain ⟨rtt', hrtt_ex, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss⟩ :=
+    rtt_expire_spec self1.rtt_config self1.rtt syn hcfg hvalid hbounded hrto_lo hrto_hi
+  have hi3 : (if una = iss then ok self1.send.iss else ok self1.send.una) = ok next' := by
+    rw [hiss, huna]
+    by_cases h1 : una = iss
+    · simp only [next', syn, h1, decide_true, ↓reduceIte]
+    · simp only [next', syn, h1, decide_false, Bool.false_eq_true, ↓reduceIte]
+  set rowUns : conn.Conn B E :=
+    { self1 with resend := conn.Resend.No, send := { self1.send with next := next' }, rtt := rtt' }
+  obtain ⟨u, hu, huv⟩ := conn_unsent_spec bR bM eR eM rowUns
+  have huv' : u.val = self1.send.buffer.len.val - (next'.val - una.val) := by
+    dsimp only [rowUns] at huv; rw [huna] at huv; exact huv
+  have ht1 :
+      (if ((decide (self1.send.window = 0#u64) && decide (u > 0#u64)) &&
+          decide (¬ (una = iss))) = true
+       then ok { self1.timers with persist := now }
+       else ok self1.timers) = ok { self1.timers with persist := persist' } := by
+    by_cases hcond : (self1.send.window = 0#u64) ∧ !syn ∧
+        0 < self1.send.buffer.len.val - (next'.val - una.val)
+    · have hcb : ((decide (self1.send.window = 0#u64) && decide (u > 0#u64)) &&
+          decide (¬ (una = iss))) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq, uscalar_gt_iff, huv']
+        have hns : una ≠ iss := by
+          intro h; have := hcond.2.1; simp only [syn, h, decide_true, Bool.not_true, Bool.false_eq_true] at this
+        exact ⟨⟨hcond.1, hcond.2.2⟩, hns⟩
+      rw [ite_eq_left hcb]; dsimp only [persist']; rw [ite_eq_left hcond]
+    · have hcb : ¬ (((decide (self1.send.window = 0#u64) && decide (u > 0#u64)) &&
+          decide (¬ (una = iss))) = true) := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq, uscalar_gt_iff, huv']
+        rintro ⟨⟨h1, h2'⟩, h3⟩
+        exact hcond ⟨h1, by simp only [syn, h3, decide_false, Bool.not_false], h2'⟩
+      rw [ite_eq_right hcb]; dsimp only [persist']; rw [ite_eq_right hcond]
+  set rowRto : conn.Conn B E :=
+    { self1 with
+      resend := conn.Resend.No,
+      timers := { self1.timers with persist := persist' },
+      send := { self1.send with next := next' },
+      rtt := rtt' }
+  obtain ⟨rto_u64, hrto_ms, hrto_ms_v⟩ := conn_rto_ms_spec bR bM eR eM rowRto
+  set retrans' := core.num.U64.saturating_add now rto_u64
+  have hretrans_v : retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val := by
+    have hfar : rtt'.rto.val ≤ seq.FAR.val := by rw [seq_FAR_nat]; omega
+    have hms_eq : rto_u64.val = rtt'.rto.val := by
+      have : rowRto.rtt = rtt' := rfl
+      rw [this] at hrto_ms_v; omega
+    rw [show retrans' = core.num.U64.saturating_add now rto_u64 from rfl, u64_sat_add_val, hms_eq]
+  refine ⟨rtt', retrans', ?_, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v⟩
+  rw [hrtt_ex, bind_ok, hi3, bind_ok, hu, bind_ok, ht1, bind_ok, hrto_ms, bind_ok]
+  simp only [lift, bind_ok]
+  rfl
+
+open Classical in
+private theorem retransmit_timeout_r2 {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (now : U64)
+    (h2 :
+      let syn : Bool := decide (row.send.una = row.send.iss)
+      let zwp : Bool := !syn && (row.send.window == 0#u64)
+      let zwpAnswered : Prop :=
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered) :
+    let syn : Bool := decide (row.send.una = row.send.iss)
+    let zwp : Bool := !syn && (row.send.window == 0#u64)
+    let zwpAnswered : Prop :=
+      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let r1Hit : Prop := since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ now.val - since.val ∧ ¬ zwpAnswered
+    let rowR1 : conn.Conn B E :=
+      if r1Hit then
+        { row with
+          retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
+          reports :=
+            match row.retrans.r1_advised, row.reports.enabled with
+            | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
+            | _, _ => row.reports }
+      else row
+    ∃ row',
+      output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
+      (row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true →
+        ∃ self1 b4,
+          arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok self1 ∧
+          conn.Conn.time_wait_due bR bM eR eM self1 now = ok b4 ∧
+          (b4 = true →
+            arrive.Conn.close_row bR bM eR eM
+              { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } } = ok row') ∧
+          (b4 = false → row' = self1)) ∧
+      (row.state = .SynReceived ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∧
+        row.opened = conn.Opened.Passive →
+        arrive.Conn.listen_again bR bM eR eM rowR1 = ok row') ∧
+      (¬ (row.state = .SynReceived ∧
+          ((row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∨
+            row.opened = conn.Opened.Passive)) →
+        ∃ rs, conn.ReopenState.NONE = ok rs ∧
+          row' = { rowR1 with
+            state := conn.State.Closed,
+            owes := match rowR1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
+            ack_owed := false,
+            changed := true,
+            keep_alive_owed := conn.KeepAlive.No,
+            cold_mask := rowR1.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+            timers := conn.Timers.NONE,
+            send := { rowR1.send with
+              buffer := { rowR1.send.buffer with start := 0#usize, len := 0#usize },
+              fin := conn.Fin.None },
+            recv := { rowR1.recv with
+              buffer := { rowR1.recv.buffer with start := 0#usize, len := 0#usize },
+              early := { rowR1.recv.early with len := 0#usize } },
+            sacked := { rowR1.sacked with len := 0#usize },
+            reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
+            keep_alive_at := seq.FAR,
+            user_timeout_at := seq.FAR,
+            reopen := rs }) := by
+  dsimp only at h2 ⊢
+  unfold output.Conn.retransmit_timeout
+  set syn : Bool := decide (row.send.una = row.send.iss)
+  set zwp : Bool := !syn && (row.send.window == 0#u64)
+  set since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  have hsince_eq : (if (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = true
+      then ok row.retrans.probe_since else ok row.retrans.una_since) = ok since := by
+    by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
+      simp [since, zwp, syn, h1, h2']
+  rw [hsince_eq, bind_ok]
+  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now since
+  rw [hel, bind_ok]
+  set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+  have hr2_eq : (if row.send.una = row.send.iss
+      then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
+    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, syn, h1]
+  rw [hr2_eq, bind_ok]
+  set pa : Bool := match row.probe_answered with | .Yes => true | .No => false
+  have hpa_iff : pa = true ↔ row.probe_answered = conn.Answered.Yes := by
+    dsimp only [pa]; cases row.probe_answered <;> simp
+  apply bind_exists_of_ok pa (by dsimp only [pa]; cases row.probe_answered <;> rfl)
+  set zwpAns : Prop :=
+    row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+  set r1Hit : Prop := since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ now.val - since.val ∧ ¬ zwpAns
+  set r2Hit : Prop := since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAns
+  set rowR1 : conn.Conn B E :=
+    if r1Hit then
+      { row with
+        retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
+        reports :=
+          match row.retrans.r1_advised, row.reports.enabled with
+          | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
+          | _, _ => row.reports }
+    else row
+  have hr1_cond_iff :
+      (((decide (since < seq.FAR) && decide (el >= row.retrans.r1_ms)) &&
+        decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+          pa) = true)) = true) ↔ r1Hit := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
+      helv, hpa_iff, r1Hit, zwpAns]
+    tauto
+  apply bind_exists_of_ok (rowR1.retrans.r1_advised, rowR1.retrans.negative_advice_owed, rowR1.reports)
+    (by
+      by_cases h1 : r1Hit
+      · have ht := hr1_cond_iff.mpr h1
+        rw [ite_eq_left ht]
+        simp only [rowR1, h1, ↓reduceIte]
+        cases ha : row.retrans.r1_advised with
+        | true => simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          cases he : row.reports.enabled with
+          | Off =>
+            simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+            congr 1; congr 1; cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
+          | On => simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      · have hf : ¬ (((decide (since < seq.FAR) && decide (el >= row.retrans.r1_ms)) &&
+            decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+              pa) = true)) = true) := fun ht => h1 (hr1_cond_iff.mp ht)
+        rw [ite_eq_right hf]
+        simp only [rowR1, h1, ↓reduceIte])
+  simp only [uncurry_apply_pair]
+  have hr2_cond_iff :
+      ((((decide (since < seq.FAR) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
+        decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+          pa) = true)) = true) ↔ r2Hit := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
+      helv, hpa_iff, r2Hit, zwpAns]
+    tauto
+  have hrowR1_eq : { row with
+      state := row.state,
+      retrans := { row.retrans with
+        r1_advised := rowR1.retrans.r1_advised,
+        negative_advice_owed := rowR1.retrans.negative_advice_owed },
+      reports := rowR1.reports } = rowR1 := by
+    dsimp only [rowR1]
+    by_cases h1 : r1Hit
+    · rw [ite_eq_left h1]
+    · rw [ite_eq_right h1]
+  have hrowR1_eq2 : { row with
+      state := row.state,
+      opened := row.opened,
+      retrans := { row.retrans with
+        r1_advised := rowR1.retrans.r1_advised,
+        negative_advice_owed := rowR1.retrans.negative_advice_owed },
+      reports := rowR1.reports } = rowR1 := by
+    dsimp only [rowR1]
+    by_cases h1 : r1Hit
+    · rw [ite_eq_left h1]
+    · rw [ite_eq_right h1]
+  have ht2 := hr2_cond_iff.mpr h2
+  rw [ite_eq_left ht2]
+  set isSynRx : Bool := match row.state with | .SynReceived => true | _ => false
+  have hisSynRx_iff : isSynRx = true ↔ row.state = conn.State.SynReceived := by
+    dsimp only [isSynRx]; cases row.state <;> simp
+  apply bind_exists_of_ok (row.state, isSynRx) (by dsimp only [isSynRx]; cases row.state <;> rfl)
+  simp only [uncurry_apply_pair]
+  by_cases hrtw : row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true
+  · have hrtw_b : ((isSynRx && row.reopen.from_tw) &&
+        row.reopen.saved.active) = true := by simp [hisSynRx_iff.mpr hrtw.1, hrtw.2.1, hrtw.2.2]
+    simp only [hrtw_b, ↓reduceIte, hrowR1_eq]
+    obtain ⟨_, _, _, self1, _, hres, _, _, _⟩ := restore_time_wait_spec bR bM eR eM rowR1
+    obtain ⟨b4, hb4, _⟩ := time_wait_due_spec bR bM eR eM self1 now
+    cases b4 with
+    | true =>
+      obtain ⟨_, row', _, hcl, _, _, _, _, _⟩ := close_row_spec bR bM eR eM
+        { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
+      refine ⟨row', by rw [hres, bind_ok, hb4, bind_ok]; simp only [↓reduceIte, hcl],
+        fun _ => ⟨self1, true, hres, hb4, fun _ => hcl, (fun h => by cases h)⟩,
+        fun h => absurd ⟨hrtw.2.1, hrtw.2.2⟩ h.2.1,
+        fun h => absurd ⟨hrtw.1, Or.inl ⟨hrtw.2.1, hrtw.2.2⟩⟩ h⟩
+    | false =>
+      refine ⟨self1, by rw [hres, bind_ok, hb4, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte],
+        fun _ => ⟨self1, false, hres, hb4, (fun h => by cases h), fun _ => rfl⟩,
+        fun h => absurd ⟨hrtw.2.1, hrtw.2.2⟩ h.2.1,
+        fun h => absurd ⟨hrtw.1, Or.inl ⟨hrtw.2.1, hrtw.2.2⟩⟩ h⟩
+  · have hrtw_b : ¬ (((isSynRx && row.reopen.from_tw) &&
+        row.reopen.saved.active) = true) := by
+      simp only [Bool.and_eq_true, hisSynRx_iff]
+      rintro ⟨⟨h1, h2'⟩, h3⟩; exact hrtw ⟨h1, h2', h3⟩
+    simp only [hrtw_b, ↓reduceIte]
+    set isPass : Bool := match row.opened with | .Passive => true | .Active => false
+    have hisPass_iff : isPass = true ↔ row.opened = conn.Opened.Passive := by
+      dsimp only [isPass]; cases row.opened <;> simp
+    apply bind_exists_of_ok isSynRx (by dsimp only [isSynRx]; cases row.state <;> rfl)
+    apply bind_exists_of_ok (row.opened, isPass) (by dsimp only [isPass]; cases row.opened <;> rfl)
+    simp only [uncurry_apply_pair]
+    by_cases hpas : row.state = .SynReceived ∧ row.opened = conn.Opened.Passive
+    · have hpas_b : (isSynRx && isPass) = true := by
+        simp [hisSynRx_iff.mpr hpas.1, hisPass_iff.mpr hpas.2]
+      simp only [hpas_b, ↓reduceIte, hrowR1_eq2]
+      obtain ⟨_, row', _, hres, _, _, _, _, _⟩ := listen_again_spec bR bM eR eM rowR1
+      exact ⟨row', hres, fun h => absurd h hrtw, fun _ => hres,
+        fun h => absurd ⟨hpas.1, Or.inr hpas.2⟩ h⟩
+    · have hpas_b : ¬ ((isSynRx && isPass) = true) := by
+        simp only [Bool.and_eq_true, hisSynRx_iff, hisPass_iff]; exact hpas
+      simp only [hpas_b, ↓reduceIte, ring.Ring.clear, assemble.Runs.clear, bind_ok]
+      set rowMid : conn.Conn B E :=
+        { rowR1 with
+          send := { rowR1.send with buffer := { rowR1.send.buffer with start := 0#usize, len := 0#usize } },
+          recv := { rowR1.recv with
+            buffer := { rowR1.recv.buffer with start := 0#usize, len := 0#usize },
+            early := { rowR1.recv.early with len := 0#usize } },
+          reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
+          sacked := { rowR1.sacked with len := 0#usize } }
+      have hmid_eq : { row with
+          state := row.state,
+          send := { row.send with buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
+          recv := { row.recv with
+            buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
+            early := { row.recv.early with len := 0#usize } },
+          opened := row.opened,
+          retrans := { row.retrans with
+            r1_advised := rowR1.retrans.r1_advised,
+            negative_advice_owed := rowR1.retrans.negative_advice_owed },
+          reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
+          sacked := { row.sacked with len := 0#usize } } = rowMid := by
+        dsimp only [rowMid, rowR1]
+        by_cases h1 : r1Hit
+        · rw [ite_eq_left h1]
+        · rw [ite_eq_right h1]
+      rw [hmid_eq]
+      obtain ⟨rs, row', hrs_eq, hcl_eq, hrow'_eq, _, _, _, _⟩ := close_row_spec bR bM eR eM rowMid
+      exact ⟨row', hcl_eq, fun h => absurd h hrtw, fun h => absurd ⟨h.1, h.2.2⟩ hpas,
+        fun _ => ⟨rs, hrs_eq, hrow'_eq⟩⟩
+
+open Classical in
+private theorem retransmit_timeout_backoff {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (now : U64)
+    (_huna : row.send.una.val ≤ row.send.max.val)
+    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hmss : row.congestion.mss.val ≤ 65535)
+    (hcfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
+                               minimum := 1000#u64, maximum := some 60000#u64 })
+    (hvalid : (RttProofs.config row.rtt_config).Valid)
+    (hbounded : (RttProofs.tcp row.rtt).Bounded)
+    (hrto_lo : 1000 ≤ row.rtt.rto.val) (hrto_hi : row.rtt.rto.val ≤ 60000)
+    (h2 : ¬ (
+      let syn : Bool := decide (row.send.una = row.send.iss)
+      let zwp : Bool := !syn && (row.send.window == 0#u64)
+      let zwpAnswered : Prop :=
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered)) :
+    let syn : Bool := decide (row.send.una = row.send.iss)
+    let zwp : Bool := !syn && (row.send.window == 0#u64)
+    let zwpAnswered : Prop :=
+      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let r1Hit : Prop := since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ now.val - since.val ∧ ¬ zwpAnswered
+    let rowR1 : conn.Conn B E :=
+      if r1Hit then
+        { row with
+          retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
+          reports :=
+            match row.retrans.r1_advised, row.reports.enabled with
+            | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
+            | _, _ => row.reports }
+      else row
+    ∃ row',
+      output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
+      ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
+        (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
+        (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (RttProofs.tcp rtt').Bounded ∧
+        rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
+        1000 ≤ rtt'.rto.val ∧ rtt'.rto.val ≤ 60000 ∧
+        rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || syn) ∧
+        next' = (if syn then row.send.iss else row.send.una) ∧
+        retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val ∧
+        (zwp = true →
+          c' = { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } ∧
+          cb' = row.cc.cubic ∧
+          cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until ∧
+          pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+        (zwp = false →
+          (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+          (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+          (row.congestion.recovery = .Fast →
+            pls'.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
+            ple'.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
+          (row.congestion.recovery ≠ .Fast →
+            pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+          (row.cc.algorithm = .Reno →
+            ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
+              fl.val = row.send.max.val - row.send.una.val ∧
+              congestion.timeout row.congestion fl row.send.max = ok c' ∧
+              cb' = row.cc.cubic) ∧
+          (row.cc.algorithm = .Cubic →
+            ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
+              fl.val = row.send.max.val - row.send.una.val ∧
+              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb'))) ∧
+        (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
+            0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
+          then now else row.timers.persist) ∧
+        row' = { rowR1 with
+          cold_mask := mask,
+          resend := conn.Resend.No,
+          timers := { rowR1.timers with persist := persist', retransmit := retrans' },
+          send := { rowR1.send with next := next' },
+          congestion := c',
+          rtt := rtt',
+          karn := { rowR1.karn with active := false },
+          ecn := { rowR1.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
+          send_cold := { rowR1.send_cold with
+            prev_loss_start := pls', prev_loss_end := ple',
+            sack_resent := 0#u64, ep_seg_budget := 0#u64,
+            ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+          sacked := { rowR1.sacked with len := 0#usize },
+          cc := { rowR1.cc with cubic := cb' } } := by
+  dsimp only at h2 ⊢
+  unfold output.Conn.retransmit_timeout
+  set syn : Bool := decide (row.send.una = row.send.iss)
+  set zwp : Bool := !syn && (row.send.window == 0#u64)
+  set since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+  have hsince_eq : (if (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = true
+      then ok row.retrans.probe_since else ok row.retrans.una_since) = ok since := by
+    by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
+      simp [since, zwp, syn, h1, h2']
+  rw [hsince_eq, bind_ok]
+  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now since
+  rw [hel, bind_ok]
+  set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+  have hr2_eq : (if row.send.una = row.send.iss
+      then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
+    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, syn, h1]
+  rw [hr2_eq, bind_ok]
+  set pa : Bool := match row.probe_answered with | .Yes => true | .No => false
+  have hpa_iff : pa = true ↔ row.probe_answered = conn.Answered.Yes := by
+    dsimp only [pa]; cases row.probe_answered <;> simp
+  apply bind_exists_of_ok pa (by dsimp only [pa]; cases row.probe_answered <;> rfl)
+  set zwpAns : Prop :=
+    row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+  set r1Hit : Prop := since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ now.val - since.val ∧ ¬ zwpAns
+  set r2Hit : Prop := since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAns
+  set rowR1 : conn.Conn B E :=
+    if r1Hit then
+      { row with
+        retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
+        reports :=
+          match row.retrans.r1_advised, row.reports.enabled with
+          | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
+          | _, _ => row.reports }
+    else row
+  have hr1_cond_iff :
+      (((decide (since < seq.FAR) && decide (el >= row.retrans.r1_ms)) &&
+        decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+          pa) = true)) = true) ↔ r1Hit := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
+      helv, hpa_iff, r1Hit, zwpAns]
+    tauto
+  apply bind_exists_of_ok (rowR1.retrans.r1_advised, rowR1.retrans.negative_advice_owed, rowR1.reports)
+    (by
+      by_cases h1 : r1Hit
+      · have ht := hr1_cond_iff.mpr h1
+        rw [ite_eq_left ht]
+        simp only [rowR1, h1, ↓reduceIte]
+        cases ha : row.retrans.r1_advised with
+        | true => simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          cases he : row.reports.enabled with
+          | Off =>
+            simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+            congr 1; congr 1; cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
+          | On => simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      · have hf : ¬ (((decide (since < seq.FAR) && decide (el >= row.retrans.r1_ms)) &&
+            decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+              pa) = true)) = true) := fun ht => h1 (hr1_cond_iff.mp ht)
+        rw [ite_eq_right hf]
+        simp only [rowR1, h1, ↓reduceIte])
+  simp only [uncurry_apply_pair]
+  have hr2_cond_iff :
+      ((((decide (since < seq.FAR) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
+        decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+          pa) = true)) = true) ↔ r2Hit := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
+      helv, hpa_iff, r2Hit, zwpAns]
+    tauto
+  have hf2 : ¬ (((((decide (since < seq.FAR) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
+      decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
+        pa) = true)) = true)) := fun ht => h2 (hr2_cond_iff.mp ht)
+  rw [ite_eq_right hf2]
+  simp only [assemble.Runs.clear, bind_ok]
+  -- Inner CC / ECN / prev_loss update branch (`zwp` vs `!zwp`).
+  have hzwp_eq : (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = zwp := by
+    by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
+      simp [zwp, syn, h1, h2']
+  obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec row.send.una row.send.max
+  have hfl_le : fl.val ≤ 1073741826 := by omega
+  obtain ⟨span, hspan, hspanv⟩ := seq_max64_spec row.send_cold.loss_flight 1#u64
+  obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ := congestion_timeout_spec row.congestion fl row.send.max hmss
+  obtain ⟨cCubic, cbCubic, hcCubic, _, _, _, _, _, _⟩ :=
+    congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max hfl_le hmss
+  set ecnOn : Bool := match row.agreed.ecn with | .On => true | .Off => false
+  set recFast : Bool := match row.congestion.recovery with | .Fast => true | _ => false
+  set c' : congestion.Congestion :=
+    if zwp then { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None }
+    else match row.cc.algorithm with | .Reno => cReno | .Cubic => cCubic
+  set cb' : congestion.Cubic :=
+    if zwp then row.cc.cubic
+    else match row.cc.algorithm with | .Reno => row.cc.cubic | .Cubic => cbCubic
+  set cwr_owed' : Bool :=
+    if zwp then row.ecn.cwr_owed else (if ecnOn then true else row.ecn.cwr_owed)
+  set red_until' : U64 :=
+    if zwp then row.ecn.reduced_until else (if ecnOn then row.send.max else row.ecn.reduced_until)
+  set pls' : U64 :=
+    if zwp then row.send_cold.prev_loss_start
+    else if recFast then core.num.U64.saturating_add row.congestion.recover 1#u64
+    else row.send_cold.prev_loss_start
+  set ple' : U64 :=
+    if zwp then row.send_cold.prev_loss_end
+    else if recFast then core.num.U64.saturating_add row.send.max span
+    else row.send_cold.prev_loss_end
+  have hcc_zwp : zwp = true →
+      c' = { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } ∧
+      cb' = row.cc.cubic ∧
+      cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until ∧
+      pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end := by
+    intro hz; simp [c', cb', cwr_owed', red_until', pls', ple', hz]
+  have hcc_nzwp : zwp = false →
+      (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+      (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+      (row.congestion.recovery = .Fast →
+        pls'.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
+        ple'.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
+      (row.congestion.recovery ≠ .Fast →
+        pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+      (row.cc.algorithm = .Reno →
+        ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
+          fl.val = row.send.max.val - row.send.una.val ∧
+          congestion.timeout row.congestion fl row.send.max = ok c' ∧
+          cb' = row.cc.cubic) ∧
+      (row.cc.algorithm = .Cubic →
+        ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
+          fl.val = row.send.max.val - row.send.una.val ∧
+          congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb')) := by
+    intro hz
+    have h1_v : (1#u64).val = 1 := rfl
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
+    · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
+    · intro hr; simp only [pls', ple', recFast, hz, hr, Bool.false_eq_true, ↓reduceIte,
+        u64_sat_add_val, hspanv, h1_v]; exact ⟨trivial, trivial⟩
+    · intro hr
+      have hrf : recFast = false := by
+        dsimp only [recFast]; cases hrec : row.congestion.recovery with
+        | Fast => exact absurd hrec hr
+        | None | Timeout => rfl
+      simp [pls', ple', hz, hrf]
+    · intro ha; exact ⟨fl, hfl, hflv, by simpa [c', hz, ha] using hcReno, by simp [cb', hz, ha]⟩
+    · intro ha; exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha] using hcCubic⟩
+  apply bind_exists_of_ok (row.agreed, c', cwr_owed', red_until', pls', ple', { row.cc with cubic := cb' })
+    (by
+      rw [hzwp_eq]
+      cases hz : zwp with
+      | true =>
+        simp only [↓reduceIte, c', cb', cwr_owed', red_until', pls', ple', hz]
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        refine Eq.trans (bind_eq_of_ok (v := (row.agreed.ecn, ecnOn)) (by dsimp only [ecnOn]; cases row.agreed.ecn <;> rfl)) ?_
+        simp only [uncurry_apply_pair]
+        have hcwr_ok : (if ecnOn = true then ok (true, row.send.max)
+            else ok (row.ecn.cwr_owed, row.ecn.reduced_until)) = ok (cwr_owed', red_until') := by
+          cases he : ecnOn <;> simp [cwr_owed', red_until', hz, he]
+        rw [hcwr_ok, bind_ok, uncurry_apply_pair]
+        refine Eq.trans (bind_eq_of_ok (v := (row.congestion.recovery, recFast))
+          (by dsimp only [recFast]; cases row.congestion.recovery <;> rfl)) ?_
+        simp only [uncurry_apply_pair]
+        have hpl_ok : (if recFast = true then do
+              let i6 ← lift (core.num.U64.saturating_add row.congestion.recover 1#u64)
+              let sp ← seq.max64 row.send_cold.loss_flight 1#u64
+              let i7 ← lift (core.num.U64.saturating_add row.send.max sp)
+              ok (i6, i7)
+            else ok (row.send_cold.prev_loss_start, row.send_cold.prev_loss_end)) =
+            ok (pls', ple') := by
+          cases hr : recFast <;> simp [pls', ple', hz, hr, lift, hspan]
+        rw [hpl_ok, bind_ok, uncurry_apply_pair, hfl, bind_ok]
+        have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
+        have hag_eq : { row.agreed with ecn := row.agreed.ecn } = row.agreed := rfl
+        cases halg : row.cc.algorithm with
+        | Reno =>
+          simp only [c', cb', hz, halg, Bool.false_eq_true, ↓reduceIte, hcong_eq, hcReno, bind_ok,
+            uncurry_apply_pair, hag_eq]
+        | Cubic =>
+          simp only [c', cb', hz, halg, Bool.false_eq_true, ↓reduceIte, hcong_eq, hcCubic, bind_ok,
+            uncurry_apply_pair, hag_eq])
+  simp only [uncurry_apply_pair]
+  set rowPreMask : conn.Conn B E :=
+    { rowR1 with
+      congestion := c',
+      karn := { rowR1.karn with active := false },
+      ecn := { rowR1.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
+      send_cold := { rowR1.send_cold with
+        prev_loss_start := pls', prev_loss_end := ple',
+        sack_resent := 0#u64, ep_seg_budget := 0#u64,
+        ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+      sacked := { rowR1.sacked with len := 0#usize },
+      cc := { rowR1.cc with cubic := cb' } }
+  have hrowR1_fields :
+      rowR1.cold_mask = row.cold_mask ∧ rowR1.rtt_config = row.rtt_config ∧
+      rowR1.rtt = row.rtt ∧ rowR1.send = row.send ∧ rowR1.timers = row.timers ∧
+      rowR1.karn = row.karn ∧ rowR1.ecn = row.ecn ∧ rowR1.send_cold = row.send_cold ∧
+      rowR1.sacked = row.sacked ∧ rowR1.cc = row.cc := by
+    dsimp only [rowR1]
+    by_cases h1 : r1Hit
+    · rw [ite_eq_left h1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [ite_eq_right h1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hpm_eq : { row with
+      agreed := row.agreed,
+      congestion := c',
+      retrans := { row.retrans with
+        r1_advised := rowR1.retrans.r1_advised,
+        negative_advice_owed := rowR1.retrans.negative_advice_owed },
+      karn := { row.karn with active := false },
+      reports := rowR1.reports,
+      ecn := { row.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
+      send_cold := { row.send_cold with
+        prev_loss_start := pls', prev_loss_end := ple',
+        sack_resent := 0#u64, ep_seg_budget := 0#u64,
+        ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+      sacked := { row.sacked with len := 0#usize },
+      cc := { row.cc with cubic := cb' } } = rowPreMask := by
+    dsimp only [rowPreMask, rowR1]
+    by_cases h1 : r1Hit
+    · rw [ite_eq_left h1]
+    · rw [ite_eq_right h1]
+  obtain ⟨mask, hmask, hcm_eq⟩ := refresh_cold_mask_spec bR bM eR eM rowPreMask
+  apply bind_exists_of_ok_gen { rowPreMask with cold_mask := mask } (by rw [hpm_eq]; exact hmask)
+  intro rowM hrowM
+  have hcm_orig : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    have hpm_cm : rowPreMask.cold_mask = row.cold_mask := hrowR1_fields.1
+    rwa [hpm_cm] at hcm_eq
+  have hcfg_m : rowM.rtt_config = row.rtt_config := (congrArg conn.Conn.rtt_config hrowM).trans hrowR1_fields.2.1
+  have hrtt_m : rowM.rtt = row.rtt := (congrArg conn.Conn.rtt hrowM).trans hrowR1_fields.2.2.1
+  have hsend_m : rowM.send = row.send := (congrArg conn.Conn.send hrowM).trans hrowR1_fields.2.2.2.1
+  have htim_m : rowM.timers = row.timers := (congrArg conn.Conn.timers hrowM).trans hrowR1_fields.2.2.2.2.1
+  obtain ⟨rtt', retrans', htail_eq, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v⟩ :=
+    retransmit_rto_tail bR bM eR eM rowM row.send.una row.send.iss now
+      (congrArg (·.una) hsend_m) (congrArg (·.iss) hsend_m)
+      (hcfg_m.trans hcfg) (by rw [hcfg_m]; exact hvalid) (by rw [hrtt_m]; exact hbounded)
+      (by rw [hrtt_m]; exact hrto_lo) (by rw [hrtt_m]; exact hrto_hi)
+  rw [hrtt_m] at hrtt_v hrtt_ss
+  set next' : U64 := if syn then row.send.iss else row.send.una
+  set persist' : U64 :=
+    if (row.send.window = 0#u64) ∧ !syn ∧
+       0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
+    then now else row.timers.persist
+  have hpers_m :
+      (if (rowM.send.window = 0#u64) ∧ !syn ∧
+          0 < rowM.send.buffer.len.val - (next'.val - row.send.una.val)
+       then now else rowM.timers.persist) = persist' := by
+    rw [hsend_m, htim_m]
+  refine ⟨_, htail_eq,
+    ⟨c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', persist', retrans',
+     hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
+     hcc_zwp, hcc_nzwp, rfl, ?_⟩⟩
+  rw [hpers_m]
+  cases hrowM
+  rfl
+
+open Classical in
+theorem retransmit_timeout_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (now : U64)
+    (_huna : row.send.una.val ≤ row.send.max.val)
+    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hmss : row.congestion.mss.val ≤ 65535)
+    (hcfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
+                               minimum := 1000#u64, maximum := some 60000#u64 })
+    (hvalid : (RttProofs.config row.rtt_config).Valid)
+    (hbounded : (RttProofs.tcp row.rtt).Bounded)
+    (hrto_lo : 1000 ≤ row.rtt.rto.val) (hrto_hi : row.rtt.rto.val ≤ 60000) :
+    let syn : Bool := decide (row.send.una = row.send.iss)
+    let zwp : Bool := !syn && (row.send.window == 0#u64)
+    let zwpAnswered : Prop :=
+      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+    let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+    let elapsed : Nat := now.val - since.val
+    let r1Hit : Prop := since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ elapsed ∧ ¬ zwpAnswered
+    let r2Hit : Prop := since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered
+    let rowR1 : conn.Conn B E :=
+      if r1Hit then
+        { row with
+          retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
+          reports :=
+            match row.retrans.r1_advised, row.reports.enabled with
+            | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
+            | _, _ => row.reports }
+      else row
+    ∃ row',
+      output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
+      (r2Hit →
+        (row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true →
+          ∃ self1 b4,
+            arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok self1 ∧
+            conn.Conn.time_wait_due bR bM eR eM self1 now = ok b4 ∧
+            (b4 = true →
+              arrive.Conn.close_row bR bM eR eM
+                { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } } = ok row') ∧
+            (b4 = false → row' = self1)) ∧
+        (row.state = .SynReceived ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∧
+          row.opened = conn.Opened.Passive →
+          arrive.Conn.listen_again bR bM eR eM rowR1 = ok row') ∧
+        (¬ (row.state = .SynReceived ∧
+            ((row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∨
+              row.opened = conn.Opened.Passive)) →
+          ∃ rs, conn.ReopenState.NONE = ok rs ∧
+            row' = { rowR1 with
+              state := conn.State.Closed,
+              owes := match rowR1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
+              ack_owed := false,
+              changed := true,
+              keep_alive_owed := conn.KeepAlive.No,
+              cold_mask := rowR1.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+              timers := conn.Timers.NONE,
+              send := { rowR1.send with
+                buffer := { rowR1.send.buffer with start := 0#usize, len := 0#usize },
+                fin := conn.Fin.None },
+              recv := { rowR1.recv with
+                buffer := { rowR1.recv.buffer with start := 0#usize, len := 0#usize },
+                early := { rowR1.recv.early with len := 0#usize } },
+              sacked := { rowR1.sacked with len := 0#usize },
+              reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
+              keep_alive_at := seq.FAR,
+              user_timeout_at := seq.FAR,
+              reopen := rs })) ∧
+      (¬ r2Hit →
+        ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
+          (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
+          (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (RttProofs.tcp rtt').Bounded ∧
+          rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
+          1000 ≤ rtt'.rto.val ∧ rtt'.rto.val ≤ 60000 ∧
+          rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || syn) ∧
+          next' = (if syn then row.send.iss else row.send.una) ∧
+          retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val ∧
+          (zwp = true →
+            c' = { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } ∧
+            cb' = row.cc.cubic ∧
+            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until ∧
+            pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+          (zwp = false →
+            (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+            (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+            (row.congestion.recovery = .Fast →
+              pls'.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
+              ple'.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
+            (row.congestion.recovery ≠ .Fast →
+              pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+            (row.cc.algorithm = .Reno →
+              ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
+                fl.val = row.send.max.val - row.send.una.val ∧
+                congestion.timeout row.congestion fl row.send.max = ok c' ∧
+                cb' = row.cc.cubic) ∧
+            (row.cc.algorithm = .Cubic →
+              ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
+                fl.val = row.send.max.val - row.send.una.val ∧
+                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb'))) ∧
+          (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
+              0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
+            then now else row.timers.persist) ∧
+          row' = { rowR1 with
+            cold_mask := mask,
+            resend := conn.Resend.No,
+            timers := { rowR1.timers with persist := persist', retransmit := retrans' },
+            send := { rowR1.send with next := next' },
+            congestion := c',
+            rtt := rtt',
+            karn := { rowR1.karn with active := false },
+            ecn := { rowR1.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
+            send_cold := { rowR1.send_cold with
+              prev_loss_start := pls', prev_loss_end := ple',
+              sack_resent := 0#u64, ep_seg_budget := 0#u64,
+              ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+            sacked := { rowR1.sacked with len := 0#usize },
+            cc := { rowR1.cc with cubic := cb' } }) := by
+  dsimp only
+  by_cases h2 :
+      let syn : Bool := decide (row.send.una = row.send.iss)
+      let zwp : Bool := !syn && (row.send.window == 0#u64)
+      let zwpAnswered : Prop :=
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
+  · obtain ⟨row', hok, hr2⟩ := retransmit_timeout_r2 bR bM eR eM row now h2
+    exact ⟨row', hok, fun _ => hr2, fun hn => absurd h2 hn⟩
+  · obtain ⟨row', hok, hbo⟩ :=
+      retransmit_timeout_backoff bR bM eR eM row now _huna hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
+    exact ⟨row', hok, fun ht => absurd ht h2, fun _ => hbo⟩
+
+#print axioms retransmit_timeout_spec
+
+end TcpLayerTopTimersTickRto
