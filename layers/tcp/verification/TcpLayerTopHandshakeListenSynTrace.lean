@@ -100,6 +100,13 @@ theorem proj_entries_take_nil {M : Type} {xs : List (Ev M)} (h : proj (entries x
   rw [hsp, entries_append_ev, proj_append_entry, List.append_eq_nil_iff] at h
   exact h.1
 
+theorem listenCarried_of_empty_protocol {M : Type} (a : Agreed) (l : List (Ev M))
+    (empty : proj (entries l) = []) : listenCarried a l = l := by
+  have start : phase a (proj (entries l)) = .start := by rw [empty]; rfl
+  unfold listenCarried startPrefix
+  rw [List.range_succ, List.filter_append]
+  simp [start]
+
 theorem proj_take_nil {M : Type} {tr : List (Entry M)} (h : proj tr = []) (k : Nat) :
     proj (tr.take k) = [] := by
   have hsp : tr = tr.take k ++ tr.drop k := (List.take_append_drop k tr).symm
@@ -1159,6 +1166,260 @@ private theorem prefixes_take_sub {α : Type} {xs : List α} {p : List α} {e : 
   obtain ⟨k, hk, hp, hget⟩ := haux [] xs h
   exact ⟨k, hk, by simpa using hp, hget⟩
 
+/-- A checked listener prefix can be interpreted with a different local
+configuration, network and agreement when its empty protocol trace is
+valid there and the endpoint timestamp policy still matches. -/
+theorem endpointTraceUntimed_and_noPending_of_listen_prefix
+    {OldSecret Secret M : Type}
+    (oldCfgOf : OldSecret → LocalConfig) (oldSecret : OldSecret)
+    (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (oldNet net : TcpProtoSpec.Network) (oldAgreed a : Agreed)
+    (cfg : EndpointConfig) (bound : conn.Bound) (tr : List (Entry M))
+    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false)
+    (emptyProto : proj tr = [])
+    (clean : ∀ e ∈ tr, ListenEntryOk bound e)
+    (valid : ValidTraceUntimed cfgOf secret net 0 a [])
+    (timestamps : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
+    (localBound : ∀ address, boundToAddr bound = some address → net.localAddress = address) :
+    EndpointTraceUntimed cfgOf secret net 0 cfg a tr false ∧
+    NoPendingEndpointObligations cfg a tr false := by
+  have allowedAt : ∀ (i : Nat) (e : Entry M), tr[i]? = some e → ListenEntryOk bound e :=
+    fun _ e present => clean e (List.mem_of_getElem? present)
+  have allowedPrefix : ∀ pe ∈ prefixes tr, ListenEntryOk bound pe.2 := by
+    intro pe member
+    obtain ⟨_, _, _, present⟩ := prefixes_take_sub member
+    exact allowedAt _ _ present
+  have emptyPrefix : ∀ pe ∈ prefixes tr, proj pe.1 = [] := by
+    intro pe member
+    obtain ⟨k, _, prefixEq, _⟩ := prefixes_take_sub member
+    rw [prefixEq]
+    exact proj_take_nil emptyProto k
+  have readPrefix : ∀ pe ∈ prefixes tr, receivedStream pe.1 = [] := by
+    intro pe member
+    obtain ⟨_, _, prefixEq, _⟩ := prefixes_take_sub member
+    apply receivedStream_nil_of_listenClean
+    rw [prefixEq]
+    exact fun e present => clean e (List.mem_of_mem_take present)
+  have noReceived : ∀ (i : Nat) (x : Rx) (m : RecvMore),
+      tr[i]? ≠ some (Entry.received x m : Entry M) := by
+    intro i x m present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noSent : ∀ (i : Nat) (x : Tx) (m : SendMore),
+      tr[i]? ≠ some (Entry.sent x m : Entry M) := by
+    intro i x m present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noRtt : ∀ (i : Nat) t r, tr[i]? ≠ some (Entry.rtt t r : Entry M) := by
+    intro i t r present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noTimer : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.timerExpired t : Entry M) := by
+    intro i t present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noWire : ∀ (i : Nat) w, tr[i]? ≠ some (Entry.wire w : Entry M) := by
+    intro i w present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noReport : ∀ (i : Nat) t r, tr[i]? ≠ some (Entry.report t r : Entry M) := by
+    intro i t r present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noIcmp : ∀ (i : Nat) t problem, tr[i]? ≠ some (Entry.icmp t problem : Entry M) := by
+    intro i t problem present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noLoss : ∀ (i : Nat) t y, tr[i]? ≠ some (Entry.lossDetected t y : Entry M) := by
+    intro i t y present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noCongestion : ∀ (i : Nat) t c, tr[i]? ≠ some (Entry.congestion t c : Entry M) := by
+    intro i t c present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noClose : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.user t .close : Entry M) := by
+    intro i t present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noRefusedActive : ∀ (i : Nat) t l b r why,
+      tr[i]? ≠ some (Entry.refused t (.openActive l b r) why : Entry M) := by
+    intro i t l b r why present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have oldCalls := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have oldRefusals := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  constructor
+  · refine ⟨checked.1, checked.2.1, checked.2.2.1, timestamps,
+      by rw [emptyProto]; exact valid,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro i j t _ present; exact absurd present (noTimer i t)
+    · intro i t r present; exact absurd present (noRtt i t r)
+    · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
+    · intro i j x m z n y _ present; exact absurd present (noSent i x m)
+    · exact ⟨fun i s n present => absurd present (noSent i s n),
+        fun i t present => absurd present (noTimer i t)⟩
+    · intro i t c _ present; exact absurd present (noWire i (.closed t c))
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · refine ⟨?_, fun i t present => absurd present (noTimer i t),
+        fun i x m _ _ _ _ _ _ j s n _ present => absurd present (noSent j s n)⟩
+      rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro i j s n x m _ present; exact absurd present (noSent i s n)
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i x m present => absurd present (noReceived i x m),
+        fun i x m present => absurd present (noReceived i x m)⟩
+    · intro i x m pc present; exact absurd present (noReceived i x m)
+    · exact ⟨fun i t c pc present => absurd present (noCongestion i t c),
+        fun i t present => absurd present (noTimer i t),
+        fun i x m pc present => absurd present (noReceived i x m),
+        fun i t present => absurd present (noWire i (.cwndReduced t))⟩
+    · intro i _
+      exact ⟨fun x m present => absurd present (noReceived i x m),
+        fun t c present => absurd present (noWire i (.closed t c))⟩
+    · intro i x m present; exact absurd present (noReceived i x m)
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro i x m present; exact absurd present (noSent i x m)
+    · intro pe member
+      have previous := oldCalls pe member
+      have allowed := allowedPrefix pe member
+      have empty := emptyPrefix pe member
+      have live : connectionLive a pe.1 false = connectionLive oldAgreed pe.1 false := by
+        simp [connectionLive, empty]
+      cases entryEq : pe.2 with
+      | user t call =>
+        rw [entryEq] at previous allowed
+        dsimp only at previous ⊢
+        rw [live]
+        simp only [empty, peerFinSeq, receiveState, withPrefix, withPrefixAux] at previous ⊢
+        cases call <;> simp [ListenEntryOk] at allowed <;> exact previous
+      | _ => trivial
+    · refine ⟨?_, fun i t c why present l b r callEq =>
+        absurd (callEq ▸ present) (noRefusedActive i t l b r why)⟩
+      intro i t call present
+      have allowed := allowedAt i _ present
+      refine ⟨?_, ?_, ?_⟩
+      · intro address addressEq
+        rcases addressEq with ⟨_, _, activeEq⟩ | passiveEq
+        · rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+        · rw [passiveEq] at allowed
+          simp only [ListenEntryOk] at allowed
+          refine ⟨localBound address allowed.symm, ?_, ?_⟩
+          · intro x m member
+            have bad := clean _ member
+            simp [ListenEntryOk] at bad
+          · intro x m member
+            have bad := clean _ member
+            simp [ListenEntryOk] at bad
+      · intro b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+      · intro address b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+    · rintro _ ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i t c present => absurd present (noReport i t (.icmp false 4 c)),
+        fun i t problem present => absurd present (noIcmp i t problem)⟩
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i t y present => absurd present (noLoss i t y),
+        fun i j s n x m e _ present => absurd present (noSent i s n),
+        fun i x m present => absurd present (noReceived i x m),
+        fun i x m present => absurd present (noReceived i x m),
+        fun i j s n x m _ _ i' _ _ present => absurd present (noSent i' s n),
+        fun i t y present => absurd present (noLoss i t y),
+        fun i s n e r present => absurd present (noSent i s n)⟩
+    · intro i j x m _ present; exact absurd present (noSent j x m)
+    · intro x m member
+      have bad := clean _ member
+      simp [ListenEntryOk] at bad
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e with
+      | user _ call => cases call <;> simp [ListenEntryOk] at allowed ⊢
+      | _ => simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro pe member abort
+      obtain ⟨e, inPrefix, calledAbort⟩ := List.any_eq_true.mp abort
+      obtain ⟨_, _, prefixEq, _⟩ := prefixes_take_sub member
+      rw [prefixEq] at inPrefix
+      have allowed := clean e (List.mem_of_mem_take inPrefix)
+      cases e with
+      | user _ call => cases call <;> simp [Entry.abortCall, ListenEntryOk] at calledAbort allowed
+      | _ => simp [Entry.abortCall, ListenEntryOk] at calledAbort allowed
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      have unread := readPrefix (p, e) member
+      cases e with
+      | user _ call =>
+        cases call with
+        | receive data =>
+          cases data with
+          | nil => simp [unread]
+          | cons _ _ => simp [ListenEntryOk] at allowed
+        | _ => trivial
+      | _ => trivial
+    · intro i t present; exact absurd present (noWire i (.closed t .abort))
+    · intro pe member
+      have previous := oldRefusals pe member
+      have allowed := allowedPrefix pe member
+      have empty := emptyPrefix pe member
+      have live : connectionLive a pe.1 false = connectionLive oldAgreed pe.1 false := by
+        simp [connectionLive, empty]
+      cases entryEq : pe.2 with
+      | refused t call reason =>
+        rw [entryEq] at previous allowed
+        dsimp only at previous ⊢
+        rw [live]
+        rw [empty] at previous ⊢
+        cases reason <;> cases call <;> simp [ListenEntryOk] at allowed <;>
+          (simp [peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
+            try exact previous)
+      | _ => trivial
+    · exact ⟨fun i t present => absurd present (noWire i (.closed t .userClose)),
+        fun i t present => absurd present (noClose i t)⟩
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i t present => absurd present (noTimer i t),
+        fun i t present => absurd present (noWire i (.closed t .timeout))⟩
+    · intro i t r present; exact absurd present (noReport i t r)
+  · exact ⟨fun i x m present => absurd present (noReceived i x m),
+      fun i t c present => absurd present (noWire i (.closed t c)),
+      fun i x m present => absurd present (noReceived i x m),
+      fun i t problem present => absurd present (noIcmp i t problem),
+      fun i t present => absurd present (noClose i t),
+      fun i t present => absurd present (noTimer i t),
+      fun i t y present => absurd present (noLoss i t y),
+      fun i x m present => absurd present (noReceived i x m),
+      fun i t y present => absurd present (noLoss i t y),
+      fun i j s n x m _ present => absurd present (noSent i s n),
+      fun i t present => absurd present (noTimer i t),
+      fun i t present => absurd present (noWire i (.closed t .timeout))⟩
+
+#print axioms endpointTraceUntimed_and_noPending_of_listen_prefix
+
 theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
@@ -1570,7 +1831,9 @@ private theorem agree_full_spec {B E : Type}
     c'.send_cold = c.send_cold ∧
     c'.probe_answered = c.probe_answered ∧
     c'.has_rx_ack_window = c.has_rx_ack_window ∧
-    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) := by
+    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
+    c'.agreed.receive_mss.val = netMaxMss c.ends.network ∧
+    c'.agreed.ecn = c.agreed.ecn := by
   unfold arrive.Conn.agree at h
   obtain ⟨⟨n, v6⟩, hv6, h⟩ := bind_ok_inv h
   have hv6_eq : n = c.ends.network ∧
@@ -1677,7 +1940,7 @@ private theorem agree_full_spec {B E : Type}
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le.1, ?_, ?_, hts_facts.2.2.2,
-    rfl, rfl, rfl, hrs_le.2⟩
+    rfl, rfl, rfl, hrs_le.2, ho_val, rfl⟩
   · refine ⟨by rw [hcg_mss]; omega, by rw [hcg_rec, hiss], by rw [hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
   · dsimp only
     rw [TcpLayerScoreboard.sat_val, hi4v, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
@@ -1849,7 +2112,10 @@ theorem accept_syn_full_spec {B E : Type}
     c'.send_cold.urgent_active = false ∧
     c'.recv.urgent = c'.recv.next ∧
     (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
-    c'.retrans.r1_ms = c.retrans.r1_ms := by
+    c'.retrans.r1_ms = c.retrans.r1_ms ∧
+    c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
+    (c'.agreed.ecn = conn.Ecn.On →
+      arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -1891,7 +2157,7 @@ theorem accept_syn_full_spec {B E : Type}
       s1.send_cold.ts_bytes = 0#u32 ∧
       s1.send_cold.ts_bytes_at = 0#u64 ∧
       s1.send_cold.urgent_active = false ∧
-      s1.retrans.r1_ms = c.retrans.r1_ms := by
+      s1.retrans.r1_ms = c.retrans.r1_ms ∧ s1.agreed.ecn = conn.Ecn.Off := by
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     have hstart_eq : start = seq.CYCLE :=
@@ -1940,12 +2206,12 @@ theorem accept_syn_full_spec {B E : Type}
       rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
       (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
       (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl⟩
+      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl⟩
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
       s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
-      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m⟩ := hs1_facts
+      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off⟩ := hs1_facts
   obtain ⟨capacity, _, h⟩ := bind_ok_inv h
   obtain ⟨shift, shiftOk, shiftBound, _⟩ := shift_for_spec capacity
   rw [shiftOk, bind_ok] at h
@@ -1971,7 +2237,7 @@ theorem accept_syn_full_spec {B E : Type}
   obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
       s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
-      s2_sc, s2_pa, s2_hraw, s2_scaling⟩ := hs2_facts
+      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -1987,6 +2253,18 @@ theorem accept_syn_full_spec {B E : Type}
   have ha_rs : a.receive_shift = s2.agreed.receive_shift := by dsimp only [a]; split <;> rfl
   have ha_st : a.stamps = s2.agreed.stamps := by dsimp only [a]; split <;> rfl
   have ha_sc : a.scaling = s2.agreed.scaling := by dsimp only [a]; split <;> rfl
+  have receiveMss : a.receive_mss = s2.agreed.receive_mss := by
+    dsimp only [a]
+    split <;> rfl
+  have negotiated (enabled : a.ecn = conn.Ecn.On) : b1 = true ∧ b2 = true := by
+    dsimp only [a] at enabled
+    split at enabled
+    · rename_i flags
+      simp only [Bool.and_eq_true] at flags
+      exact ⟨flags.1.2, flags.2⟩
+    · have ecnOff : s2.agreed.ecn = conn.Ecn.Off := s2_agreed_ecn.trans s1_ecn_off
+      rw [ecnOff] at enabled
+      cases enabled
   let i9 := core.convert.num.FromU64U16.from seg.window
   have hi9 : i9.val = seg.window.val := fromU64U16_val seg.window
   let accepted : conn.Conn B E :=
@@ -2103,6 +2381,17 @@ theorem accept_syn_full_spec {B E : Type}
     by rw [s2_sc]; exact s1_urga,
     by show s2.recv.urgent = s2.recv.next; rw [s2_rcv],
     by show a.scaling = conn.Scaling.On ↔ ws.isSome = true; rw [ha_sc]; exact s2_scaling,
-    by rw [s2_ret]; exact s1_r1m⟩
+    by rw [s2_ret]; exact s1_r1m,
+    by
+      change a.receive_mss.val + 20 ≤ 1480
+      rw [receiveMss, s2_receive_mss]
+      have bound (net : fictionet_proto_tcp.segment.Network) : netMaxMss net + 20 ≤ 1480 := by
+        cases net <;> simp [netMaxMss]
+      exact bound ends.network,
+    fun enabled => by
+      obtain ⟨ece, cwr⟩ := negotiated enabled
+      refine ⟨?_, ?_⟩
+      · rwa [ece] at hb1
+      · rwa [cwr] at hb2⟩
 
 end TcpLayerTopHandshakeListenSynTrace
