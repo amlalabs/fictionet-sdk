@@ -15,7 +15,7 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
+    Answered, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -1281,6 +1281,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.retrans.negative_advice_owed = true;
             if !self.retrans.r1_advised {
                 self.retrans.r1_advised = true;
+                // `r1_advised` is a cold receive flag: mark it here, since
+                // the R2 branches below return before `refresh_cold_mask`.
+                self.cold_mask |= COLD_RX;
                 let enabled = self.reports.enabled;
                 if matches!(enabled, crate::conn::ReportSwitch::On) {
                     self.reports.r1 = true;
