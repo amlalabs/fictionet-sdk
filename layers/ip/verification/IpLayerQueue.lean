@@ -235,6 +235,45 @@ theorem pop_into_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨⟨r1, r2⟩, hok, rfl, hlen', hwire⟩ := ok_of_spec hstep
   exact ⟨r1, r2, hok, hlen', hwire, howes', hcnt, hsz⟩
 
+/-- `Icmp.first_bytes` reads the head frame's octets in place. -/
+theorem first_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (h : Owes mem q (f :: rest)) :
+    ∃ sl, icmp.Icmp.first_bytes mem q = ok sl ∧ wire sl.val = f.bytes := by
+  obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
+  have hidx : q.start.val < ms.length := by omega
+  obtain ⟨m, hm, hmv⟩ := ok_of_spec (Slice.index_usize_spec ms q.start hidx)
+  obtain ⟨m', hm', hml, hf0⟩ := hslot 0 (by simp)
+  simp only [Nat.add_zero, Nat.mod_eq_of_lt hs,
+    List.getElem?_eq_getElem (show q.start.val < ms.val.length by simpa [Slice.length] using hidx),
+    Option.some.injEq] at hm'
+  have hmm : m = m' := by rw [hmv, ← hm']
+  subst hmm
+  simp only [List.getElem_cons_zero, Nat.add_zero, Nat.mod_eq_of_lt hs] at hf0
+  have hmul_le : (q.start.val + 1) * q.size.val ≤ q.count.val * q.size.val :=
+    Nat.mul_le_mul_right _ (by omega)
+  have hfrom_bound : q.start.val * q.size.val + q.size.val ≤ bs.length := by
+    rw [Nat.add_mul, Nat.one_mul] at hmul_le; omega
+  have hmul_max : q.start.val * q.size.val ≤ Usize.max := by
+    have : q.start.val * q.size.val ≤ q.count.val * q.size.val := Nat.mul_le_mul_right _ (by omega)
+    omega
+  have hstep : icmp.Icmp.first_bytes mem q ⦃ sl => wire sl.val = f.bytes ⦄ := by
+    unfold icmp.Icmp.first_bytes
+    simp only [hms, bind_ok, hm]
+    step as ⟨fr, hfr⟩
+    simp only [hbs, bind_ok]
+    step as ⟨en, hen⟩
+    have hle_fe : fr ≤ en := by show fr.val ≤ en.val; omega
+    have hle_eb : en.val ≤ bs.length := by omega
+    step with core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+      { start := fr, «end» := en } bs hle_fe hle_eb as ⟨sl, hslv, hsll⟩
+    rw [hf0, frameAt, hslv]
+    have heq : bs.val.slice fr.val en.val = (bs.val.drop (q.start.val * q.size.val)).take m.len.val := by
+      simp only [List.slice, hfr, hen, Nat.add_sub_cancel_left]
+    rw [heq]
+  exact ok_of_spec hstep
+
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
 theorem next_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)

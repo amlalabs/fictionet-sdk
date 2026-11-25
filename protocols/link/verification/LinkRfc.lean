@@ -11,10 +11,10 @@ import LinkNdReceive
 import LinkEthPort
 import LinkArpFrame
 
-/-! # The link codecs against `LinkProtoSpec`
+/-! # The link codecs against `LinkWireSpec`
 
 The top theorems of `protocols/link`, each stated with nothing but the
-translated Rust and the RFC spec (`rfc/link`, `LinkProtoSpec`). The map
+translated Rust and the RFC spec (`rfc/link`, `LinkWireSpec`). The map
 from a translated value to the spec's value is written out in each
 statement: an octet is `Link.ofWire` of the translated byte, a 16-bit
 field is `core.num.U16.from_be_bytes` of its two octets, a span is the

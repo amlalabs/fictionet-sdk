@@ -281,6 +281,25 @@ const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Optio
     })
 }
 
+/// Whether an interface prefix makes `remote` a directed broadcast.
+fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
+    let addresses = cx.ip_addrs();
+    let mut at = 0;
+    while at < addresses.len() {
+        let Some(cidr) = addresses.get(at) else {
+            return false;
+        };
+        if let IpAddress::Ipv4(addr) = cidr.address()
+            && cidr.prefix_len() < 31
+            && remote.to_bits() == (addr.to_bits() | !crate::wire::mask4(cidr.prefix_len()))
+        {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
 /// The address a listening row is bound to, as the wire module has it.
 const fn bound_address(bound: Bound) -> Option<IpAddress> {
     match bound {
@@ -710,6 +729,11 @@ impl<'a> Socket<'a> {
         let local = local_endpoint.into();
         if self.is_active() {
             return Err(ConnectError::InvalidState);
+        }
+        if let IpAddress::Ipv4(remote_addr) = remote.addr
+            && is_directed_broadcast(cx, remote_addr)
+        {
+            return Err(ConnectError::Unaddressable);
         }
         let source = match local.addr {
             Some(a) if a.is_unspecified() => return Err(ConnectError::Unaddressable),

@@ -5031,7 +5031,6 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
         q'.sent4 = q.sent4 ∧
         q'.sent6 = q.sent6 ∧
         q'.sent6Frag = q.sent6Frag ∧
-        q'.ipsec = q.ipsec ∧
         q'.held = none := by
   intro n
   induction n with
@@ -5039,13 +5038,13 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
     intro l q hlen hheld hrun _ _
     have hnil : q.reasm = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hlen)
     exact ⟨[], [], q, (by rw [List.append_nil]; exact hrun), (fun _ h => nomatch h), (fun _ h => nomatch h),
-      hnil, by simp, rfl, rfl, rfl, rfl, rfl, rfl, hheld⟩
+      hnil, by simp, rfl, rfl, rfl, rfl, rfl, hheld⟩
   | succ n ih =>
     intro l q hlen hheld hrun hdl hv4
     cases hqr : q.reasm with
     | nil =>
       exact ⟨[], [], q, (by rw [List.append_nil]; exact hrun), (fun _ h => nomatch h), (fun _ h => nomatch h),
-        hqr, by simp, rfl, rfl, rfl, rfl, rfl, rfl, hheld⟩
+        hqr, by simp, rfl, rfl, rfl, rfl, rfl, hheld⟩
     | cons hd rest =>
       obtain ⟨k, r⟩ := hd
       have hmem_hd : (k, r) ∈ q.reasm := by rw [hqr]; exact List.mem_cons_self
@@ -5095,11 +5094,11 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
         intro k' r' hmem' hk'
         rw [hq1] at hmem' ⊢
         exact hv4 k' r' (List.mem_of_mem_filter hmem') hk'
-      obtain ⟨ext, added, q', hrun', hio', hPadd, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩ :=
+      obtain ⟨ext, added, q', hrun', hio', hPadd, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hheld'⟩ :=
         ih (l ++ [ev]) q1 (by rw [hq1]; exact hfilt_len) (by rw [hq1]; exact hheld) hrun1 hdl1 hv4_1
       refine ⟨ev :: ext, owe ++ added, q', ?_, ?_, ?_, hreasm', ?_,
         by rw [hpaths', hq1], by rw [herr6', hq1], by rw [hs4', hq1],
-        by rw [hs6', hq1], by rw [hs6f', hq1], by rw [hipsec', hq1], hheld'⟩
+        by rw [hs6', hq1], by rw [hs6f', hq1], hheld'⟩
       · simpa only [List.append_assoc, List.cons_append, List.nil_append] using hrun'
       · intro e he
         rcases List.mem_cons.mp he with rfl | hmem
@@ -5135,13 +5134,12 @@ theorem reasm_drain_recoverable_with_owe (cfg : HostConfig) (ch : Whole.Choices)
       q'.sent4 = q.sent4 ∧
       q'.sent6 = q.sent6 ∧
       q'.sent6Frag = q.sent6Frag ∧
-      q'.ipsec = q.ipsec ∧
       q'.held = none := by
   let t' := q.reasm.foldl (fun acc e => max acc (e.2.first + timeout cfg e.1)) t
   obtain ⟨ht_le, hdl⟩ := max_deadline_ge cfg q.reasm t
-  obtain ⟨ext, added, q', hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩ :=
+  obtain ⟨ext, added, q', hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hheld'⟩ :=
     drain_reasm_aux cfg ch P t' q.reasm.length l q (le_refl _) hheld hrun hdl hv4
-  exact ⟨t', ext, added, q', ht_le, hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩
+  exact ⟨t', ext, added, q', ht_le, hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hheld'⟩
 
 /-- Silent reassembly drain: given any `Whole.State` `q` whose IPv4 reassembly entries
 are silently expirable (and arbitrary IPv6 entries) with `q.held = none`, there exists
@@ -5165,10 +5163,9 @@ theorem reasm_drain_recoverable (cfg : HostConfig) (ch : Whole.Choices)
       q'.sent4 = q.sent4 ∧
       q'.sent6 = q.sent6 ∧
       q'.sent6Frag = q.sent6Frag ∧
-      q'.ipsec = q.ipsec ∧
       q'.held = none := by
   obtain ⟨t', ext, added, q', ht_le, hrun', hio', hfalse, hreasm', howed',
-    hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩ :=
+    hpaths', herr6', hs4', hs6', hs6f', hheld'⟩ :=
     reasm_drain_recoverable_with_owe cfg ch (fun _ => False) l q t hheld hrun
       (fun k r hm hk => Or.inl (hv4 k r hm hk))
   have hnil : added = [] := by
@@ -5176,7 +5173,7 @@ theorem reasm_drain_recoverable (cfg : HostConfig) (ch : Whole.Choices)
     | nil => rfl
     | cons f _ => exact False.elim (hfalse f List.mem_cons_self)
   rw [hnil, List.append_nil] at howed'
-  exact ⟨t', ext, q', ht_le, hrun', hio', hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩
+  exact ⟨t', ext, q', ht_le, hrun', hio', hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hheld'⟩
 
 end Engine
 

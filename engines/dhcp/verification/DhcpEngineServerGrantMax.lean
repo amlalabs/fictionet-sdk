@@ -120,95 +120,88 @@ theorem rq_all (c s q : Bool) : (if (c && s) = true then 1 else 0) = rq c s q + 
 def carries (want : UInt8 → Option Dhcp.Bytes) (x : Dhcp.Message) (c : UInt8) : Bool :=
   (want c).isSome && x.opts c == want c
 
-theorem pickT_some {c : Bool} {v : Option Duration} {d : Duration} (h : pickT c v = some d) :
-    c = true ∧ v = some d := by
-  cases c
-  · simp [pickT] at h
-  · exact ⟨rfl, h⟩
+/-- What a timer's candidate says of the value the rules choose: a value
+the reply may carry is the chosen one when a rule selects one, and no rule
+selects one when the server picks it. -/
+theorem adm_want (want : Option Dhcp.Bytes) (q : Bool) (t : Option Duration)
+    (a : server.select.Timer) (hta : TimerOk want q t a) (d : Duration) (hu : Adm a (some d)) :
+    (a.selected = true ∧ a.value = some d ∧ want = some (durBytes d)) ∨
+      (a.selected = false ∧ want = none) := by
+  rcases hu with ⟨hs, hv⟩ | ⟨hf, -⟩
+  · obtain ⟨d', hv', hw⟩ := hta.sel hs
+    rw [hv, Option.some.injEq] at hv'
+    subst hv'
+    exact Or.inl ⟨hs, hv, hw⟩
+  · have hs : a.selected = false := by simp [freeB] at hf; exact hf.1
+    have hval : a.value.isSome = true := by simp [freeB] at hf; exact hf.2
+    have hu := hta.unsel hs
+    refine Or.inr ⟨hs, ?_⟩
+    cases hw : want with
+    | none => rfl
+    | some v =>
+      rw [hw] at hu
+      simp only [Option.isSome_some, ↓reduceIte] at hu
+      rw [hu] at hval; cases hval
 
 /-- The reply carries a timer's chosen value exactly when it carries the
 timer and a rule selected it. -/
 theorem timer_carries (want : UInt8 → Option Dhcp.Bytes) (mm : Dhcp.Message) (code : UInt8)
-    (c : Bool) (a : server.select.Timer) (t : Option Duration) (q : Bool)
-    (hta : TimerOk (want code) q t a) (h : mm.opts code = (pickT c a.value).map durBytes) :
-    carries want mm code = (c && a.selected) := by
+    (u : Option Duration) (a : server.select.Timer) (t : Option Duration) (q : Bool)
+    (hta : TimerOk (want code) q t a) (hu : Adm a u) (h : mm.opts code = u.map durBytes) :
+    carries want mm code = (u.isSome && a.selected) := by
   unfold carries
-  cases hs : a.selected
-  · have hu := hta.unsel hs
-    cases hw : want code with
-    | none => simp
-    | some v =>
-      rw [hw] at hu
-      simp only [Option.isSome_some, ↓reduceIte] at hu
-      rw [h, hu]
-      cases c <;> simp [pickT]
-  · obtain ⟨d, hv, hw⟩ := hta.sel hs
-    rw [h, hv, hw]
-    cases c <;> simp [pickT]
+  cases u with
+  | none =>
+    rw [h]
+    cases want code <;> simp
+  | some d =>
+    rw [h]
+    rcases adm_want (want code) q t a hta d hu with ⟨hs, -, hw⟩ | ⟨hs, hw⟩
+    · rw [hw, hs]; simp
+    · rw [hw, hs]; simp
 
-/-- A timer another reply carries is the candidate's value, and it counts
-exactly when a rule selected it. -/
+/-- A timer another reply carries is a value the reply may carry, and it
+counts exactly when a rule selected it. -/
 theorem timer_alt (want : UInt8 → Option Dhcp.Bytes) (mm m' : Dhcp.Message) (code : UInt8)
-    (c : Bool) (a : server.select.Timer) (t : Option Duration) (q : Bool)
-    (hta : TimerOk (want code) q t a) (h : mm.opts code = (pickT c a.value).map durBytes)
+    (u : Option Duration) (a : server.select.Timer) (t : Option Duration) (q : Bool)
+    (hta : TimerOk (want code) q t a) (hu : Adm a u) (h : mm.opts code = u.map durBytes)
     (hconf : ∀ v, m'.opts code = some v → v.length = 4)
     (hsel : (want code).isSome = true → m'.opts code = want code ∨ m'.opts code = none)
     (hns : (want code).isSome = false → m'.opts code = mm.opts code ∨ m'.opts code = none) :
-    (∀ x, m'.opts code = some x → ∃ d, a.value = some d ∧ x = durBytes d) ∧
-      carries want m' code = ((m'.opts code).isSome && a.selected) := by
-  have part : ∀ x, m'.opts code = some x → ∃ d, a.value = some d ∧ x = durBytes d := by
-    intro x hx
-    cases hw : want code with
-    | none =>
-      rcases hns (by simp [hw]) with ho | ho
-      · rw [hx, h] at ho
-        cases hp : pickT c a.value with
-        | none => rw [hp] at ho; cases ho
-        | some d =>
-          rw [hp, Option.map_some, Option.some.injEq] at ho
-          exact ⟨d, (pickT_some hp).2, ho⟩
-      · rw [hx] at ho; cases ho
-    | some v =>
-      rcases hsel (by simp [hw]) with ho | ho
-      · rw [hx, hw, Option.some.injEq] at ho
-        subst ho
-        have hs := hta.sel_of x hw (hconf x hx)
-        obtain ⟨d, hv, hwd⟩ := hta.sel hs
-        rw [hw, Option.some.injEq] at hwd
-        exact ⟨d, hv, hwd⟩
-      · rw [hx] at ho; cases ho
-  refine ⟨part, ?_⟩
-  unfold carries
-  cases ho : m'.opts code with
-  | none => cases want code <;> simp
-  | some x =>
-    obtain ⟨d, hv, hx⟩ := part x ho
-    cases hs : a.selected
-    · have hu := hta.unsel hs
+    ∃ v, Adm a v ∧ m'.opts code = v.map durBytes ∧
+      carries want m' code = (v.isSome && a.selected) := by
+  have part : ∃ v, Adm a v ∧ m'.opts code = v.map durBytes := by
+    cases ho : m'.opts code with
+    | none => exact ⟨none, trivial, rfl⟩
+    | some x =>
       cases hw : want code with
-      | none => simp
+      | none =>
+        rcases hns (by simp [hw]) with he | he
+        · rw [ho, h] at he
+          exact ⟨u, hu, he⟩
+        · rw [ho] at he; cases he
       | some v =>
-        rw [hw] at hu
-        simp only [Option.isSome_some, ↓reduceIte] at hu
-        rw [hu] at hv; cases hv
-    · obtain ⟨d', hv', hwd⟩ := hta.sel hs
-      rw [hv, Option.some.injEq] at hv'
-      subst hv'
-      rw [hwd, hx]
-      simp
+        rcases hsel (by simp [hw]) with he | he
+        · rw [ho, hw, Option.some.injEq] at he
+          subst he
+          have hs := hta.sel_of x hw (hconf x ho)
+          obtain ⟨d, hv, hwd⟩ := hta.sel hs
+          rw [hw, Option.some.injEq] at hwd
+          exact ⟨some d, Or.inl ⟨hs, hv⟩, by rw [hwd]; rfl⟩
+        · rw [ho] at he; cases he
+  obtain ⟨v, hv, hm⟩ := part
+  exact ⟨v, hv, hm, timer_carries want m' code v a t q hta hv hm⟩
 
-/-- The duration another reply's timer means. -/
-theorem dur_alt (m' : Dhcp.Message) (code : UInt8) (a : server.select.Timer)
-    (hk : Dhcp.kindOf code = some .duration) (hwire : WireOpt a.value)
-    (h : ∀ x, m'.opts code = some x → ∃ d, a.value = some d ∧ x = durBytes d) :
-    m'.durationOpt code = (pickT (m'.opts code).isSome a.value).map durOf := by
-  cases ho : m'.opts code with
-  | none => simp [pickT, durOpt_none m' code ho]
-  | some x =>
-    obtain ⟨d, hv, hx⟩ := h x ho
-    rw [hx] at ho
-    rw [durOpt_of m' code d hk ho (hwire d hv)]
-    simp [pickT, hv]
+/-- The duration a reply's timer means. -/
+theorem dur_alt (m' : Dhcp.Message) (code : UInt8) (a : server.select.Timer) (v : Option Duration)
+    (hk : Dhcp.kindOf code = some .duration) (hwire : WireOpt a.value) (hv : Adm a v)
+    (h : m'.opts code = v.map durBytes) :
+    m'.durationOpt code = v.map durOf := by
+  cases v with
+  | none => simp [durOpt_none m' code h]
+  | some d =>
+    rw [durOpt_of m' code d hk h (wire_adm a (some d) hwire hv d rfl)]
+    rfl
 
 theorem rule51 (s : Dhcp.ServerSend) (hs : (∃ q, s = .offer q) ∨ (∃ q, s = .ackRequest q)) :
     Dhcp.serverOptionRule s 51 = .must := by
@@ -261,18 +254,49 @@ theorem carried_split_all (want : UInt8 → Option Dhcp.Bytes) (x : Dhcp.Message
 /-- `ServerParamsMust` of an offer or acknowledgement. -/
 theorem params_must (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.Bytes)
     (s : Dhcp.ServerSend) (hs : (∃ q, s = .offer q) ∨ (∃ q, s = .ackRequest q))
-    (mm : Dhcp.Message) (lease : Duration) (a b : server.select.Timer) (c1 c2 : Bool)
+    (mm : Dhcp.Message) (lease : Duration) (a b : server.select.Timer) (u1 u2 : Option Duration)
     (t1 t2 : Option Duration)
     (hcfg : ∀ t, (want t).isSome = true → Dhcp.isConfigParam t = true)
     (hrest : ∀ t, t ≠ 58 → t ≠ 59 → Dhcp.isConfigParam t = true → mm.opts t = want t)
-    (h58 : mm.opts 58 = (pickT c1 a.value).map durBytes)
-    (h59 : mm.opts 59 = (pickT c2 b.value).map durBytes)
+    (h58 : mm.opts 58 = u1.map durBytes)
+    (h59 : mm.opts 59 = u2.map durBytes)
     (hta : TimerOk (want 58) (s.req.requests 58) t1 a)
     (htb : TimerOk (want 59) (s.req.requests 59) t2 b)
+    (hu1 : Adm a u1) (hu2 : Adm b u2)
     (h51 : mm.durationOpt 51 = some (durOf lease))
-    (hbest : ∀ x y, fitB lease a b x y = true → rankN a b x y ≤ rankN a b c1 c2) :
+    (hbest : ∀ v1 v2, Adm a v1 → Adm b v2 → timesB lease v1 v2 = true →
+      rankN a b v1.isSome v2.isSome ≤ rankN a b u1.isSome u2.isSome) :
     Dhcp.ServerParamsMust self want s mm := by
   have hr51 := rule51 s hs
+  -- a requested timer no rule selects is not carried
+  have none_of : ∀ (code : UInt8) (x : server.select.Timer) (u : Option Duration)
+      (t : Option Duration), TimerOk (want code) (s.req.requests code) t x → Adm x u →
+      want code = none → s.req.requests code = true → u = none := by
+    intro code x u t hx hu hwn hq
+    cases u with
+    | none => rfl
+    | some d =>
+      exfalso
+      rcases adm_want (want code) _ t x hx d hu with ⟨-, -, hw⟩ | ⟨hs', -⟩
+      · rw [hwn] at hw; cases hw
+      · have hv := hx.unsel hs'
+        rw [hwn, hq] at hv
+        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hv
+        rcases hu with ⟨hs2, -⟩ | ⟨hf, -⟩
+        · rw [hs'] at hs2; cases hs2
+        · simp [freeB, hv] at hf
+  -- a carried timer a rule selects carries the selected value
+  have some_of : ∀ (code : UInt8) (x : server.select.Timer) (u : Option Duration)
+      (t : Option Duration) (mmo : Option Dhcp.Bytes), TimerOk (want code) (s.req.requests code) t x →
+      Adm x u → mmo = u.map durBytes → ∀ v, want code = some v → mmo = some v ∨ mmo = none := by
+    intro code x u t mmo hx hu hm v hwv
+    cases u with
+    | none => right; exact hm
+    | some d =>
+      left
+      rcases adm_want (want code) _ t x hx d hu with ⟨-, -, hw⟩ | ⟨-, hw⟩
+      · rw [hm, ← hwv, hw]; rfl
+      · rw [hwv] at hw; cases hw
   -- the clauses, for either message
   have cl1 : ∀ c, Dhcp.isConfigParam c = true → want c = none →
       ((c ≠ 58 ∧ c ≠ 59) ∨ s.req.requests c = true) → mm.has c = false := by
@@ -280,61 +304,19 @@ theorem params_must (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.By
     by_cases e58 : c = 58
     · subst e58
       have hq : s.req.requests 58 = true := by simpa using hcond
-      have hs' : a.selected = false := by
-        cases hsa : a.selected
-        · rfl
-        · obtain ⟨d, -, hw⟩ := hta.sel hsa; rw [hwn] at hw; cases hw
-      have hu := hta.unsel hs'
-      rw [hwn, hq] at hu
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hu
-      simp [Dhcp.Message.has, h58, hu, pickT]
+      simp [Dhcp.Message.has, h58, none_of 58 a u1 t1 hta hu1 hwn hq]
     by_cases e59 : c = 59
     · subst e59
       have hq : s.req.requests 59 = true := by simpa using hcond
-      have hs' : b.selected = false := by
-        cases hsb : b.selected
-        · rfl
-        · obtain ⟨d, -, hw⟩ := htb.sel hsb; rw [hwn] at hw; cases hw
-      have hu := htb.unsel hs'
-      rw [hwn, hq] at hu
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hu
-      simp [Dhcp.Message.has, h59, hu, pickT]
+      simp [Dhcp.Message.has, h59, none_of 59 b u2 t2 htb hu2 hwn hq]
     simp [Dhcp.Message.has, hrest c e58 e59 hc, hwn]
   have cl2 : ∀ c v, Dhcp.isConfigParam c = true → want c = some v →
       mm.opts c = some v ∨ mm.opts c = none := by
     intro c v hc hwv
     by_cases e58 : c = 58
-    · subst e58
-      cases hp : pickT c1 a.value with
-      | none => right; rw [h58, hp]; rfl
-      | some d =>
-        left
-        obtain ⟨-, hv⟩ := pickT_some hp
-        cases hsa : a.selected
-        · have hu := hta.unsel hsa
-          rw [hwv] at hu
-          simp only [Option.isSome_some, ↓reduceIte] at hu
-          rw [hu] at hv; cases hv
-        · obtain ⟨d', hv', hw⟩ := hta.sel hsa
-          rw [hv, Option.some.injEq] at hv'
-          subst hv'
-          rw [h58, hp, ← hwv, hw]; rfl
+    · subst e58; exact some_of 58 a u1 t1 _ hta hu1 h58 v hwv
     by_cases e59 : c = 59
-    · subst e59
-      cases hp : pickT c2 b.value with
-      | none => right; rw [h59, hp]; rfl
-      | some d =>
-        left
-        obtain ⟨-, hv⟩ := pickT_some hp
-        cases hsb : b.selected
-        · have hu := htb.unsel hsb
-          rw [hwv] at hu
-          simp only [Option.isSome_some, ↓reduceIte] at hu
-          rw [hu] at hv; cases hv
-        · obtain ⟨d', hv', hw⟩ := htb.sel hsb
-          rw [hv, Option.some.injEq] at hv'
-          subst hv'
-          rw [h59, hp, ← hwv, hw]; rfl
+    · subst e59; exact some_of 59 b u2 t2 _ htb hu2 h59 v hwv
     left; rw [hrest c e58 e59 hc, hwv]
   -- every other reply that meets the rules carries no more
   have cl3 : ∀ m' : Dhcp.Message,
@@ -357,32 +339,22 @@ theorem params_must (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.By
     have hd51 : m'.durationOpt 51 = some (durOf lease) := by
       rw [← h51]; simp [Dhcp.Message.durationOpt, Dhcp.Message.value, h51']
     -- the timers
-    obtain ⟨p58, k58⟩ := timer_alt want mm m' 58 c1 a t1 (s.req.requests 58) hta h58
+    obtain ⟨v1, hv1, p58, k58⟩ := timer_alt want mm m' 58 u1 a t1 (s.req.requests 58) hta hu1 h58
       (conf_timer b' m' hconf 58 (Or.inl rfl))
       (fun h => hsel 58 (by simp [cfg58, h]))
       (fun h => (hns 58 (by simp [h]) (by decide)).imp id And.left)
-    obtain ⟨p59, k59⟩ := timer_alt want mm m' 59 c2 b t2 (s.req.requests 59) htb h59
+    obtain ⟨v2, hv2, p59, k59⟩ := timer_alt want mm m' 59 u2 b t2 (s.req.requests 59) htb hu2 h59
       (conf_timer b' m' hconf 59 (Or.inr rfl))
       (fun h => hsel 59 (by simp [cfg59, h]))
       (fun h => (hns 59 (by simp [h]) (by decide)).imp id And.left)
-    have hd58 := dur_alt m' 58 a rfl hta.wire p58
-    have hd59 := dur_alt m' 59 b rfl htb.wire p59
-    have hfit : fitB lease a b (m'.opts 58).isSome (m'.opts 59).isSome = true := by
-      have ht := (times_iff m' lease _ _ hd51 hd58 hd59).1 htimes
-      have e1 : ((m'.opts 58).isSome && a.value.isNone) = false := by
-        cases ho : m'.opts 58 with
-        | none => rfl
-        | some x => obtain ⟨d, hv, -⟩ := p58 x ho; simp [hv]
-      have e2 : ((m'.opts 59).isSome && b.value.isNone) = false := by
-        cases ho : m'.opts 59 with
-        | none => rfl
-        | some x => obtain ⟨d, hv, -⟩ := p59 x ho; simp [hv]
-      simp only [fitB, e1, e2, ht, Bool.not_false, Bool.and_self]
-    have hrank := hbest _ _ hfit
+    have hd58 := dur_alt m' 58 a v1 rfl hta.wire hv1 p58
+    have hd59 := dur_alt m' 59 b v2 rfl htb.wire hv2 p59
+    have ht := (times_iff m' lease _ _ hd51 hd58 hd59).1 htimes
+    have hrank := hbest v1 v2 hv1 hv2 ht
     rw [rank_eq, rank_eq] at hrank
     obtain ⟨hR, hU⟩ := rank_order _ _ _ _ _ _ _ _ _ _ _ _
-      (share_le c1 a.selected a.requested) (share_le c2 b.selected b.requested)
-      (kk_le c1) (kk_le c2) (kk_le _) (kk_le _) hrank
+      (share_le u1.isSome a.selected a.requested) (share_le u2.isSome b.selected b.requested)
+      (kk_le _) (kk_le _) (kk_le _) (kk_le _) hrank
     -- the other codes
     have hmono : ∀ g : UInt8 → Bool,
         ((Dhcp.allCodes.filter g).filter (fun c => !isT c && carries want m' c)).length ≤
@@ -404,18 +376,18 @@ theorem params_must (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.By
     rw [List.filter_true] at hall
     have hreq := hmono s.req.requests
     rw [carried_split, carried_split, carried_split_all, carried_split_all,
-      timer_carries want mm 58 c1 a t1 (s.req.requests 58) hta h58,
-      timer_carries want mm 59 c2 b t2 (s.req.requests 59) htb h59,
+      timer_carries want mm 58 u1 a t1 (s.req.requests 58) hta hu1 h58,
+      timer_carries want mm 59 u2 b t2 (s.req.requests 59) htb hu2 h59,
       k58, k59, ← hta.requested, ← htb.requested, rq_req, rq_req, rq_req, rq_req,
-      rq_all c1 a.selected a.requested, rq_all c2 b.selected b.requested,
-      rq_all (m'.opts 58).isSome a.selected a.requested,
-      rq_all (m'.opts 59).isSome b.selected b.requested]
+      rq_all u1.isSome a.selected a.requested, rq_all u2.isSome b.selected b.requested,
+      rq_all v1.isSome a.selected a.requested,
+      rq_all v2.isSome b.selected b.requested]
     constructor
     · omega
     · intro he
-      have hRe : rq (m'.opts 58).isSome a.selected a.requested +
-          rq (m'.opts 59).isSome b.selected b.requested =
-          rq c1 a.selected a.requested + rq c2 b.selected b.requested := by omega
+      have hRe : rq v1.isSome a.selected a.requested +
+          rq v2.isSome b.selected b.requested =
+          rq u1.isSome a.selected a.requested + rq u2.isSome b.selected b.requested := by omega
       have := hU hRe
       omega
   unfold Dhcp.ServerParamsMust

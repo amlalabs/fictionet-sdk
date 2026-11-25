@@ -10,7 +10,7 @@ public import FictionetEngineDhcp.Groups.server_reply_type_octet
 public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_config_param
 public import FictionetEngineDhcp.Groups.server_receive_Grant
-public import FictionetEngineDhcp.Groups.server_receive_infinite_coherent
+public import FictionetEngineDhcp.Groups.server_receive_finite_in_order
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,7 +91,8 @@ def server.receive.grant_options
       server.receive.lease_options draft1 ctx grant.lease pool
     if b1
     then
-      let (b2, draft3) ← server.reply.closing draft2 ctx.request answer
+      let (b2, draft3) ←
+        server.reply.closing draft2 ctx.request ctx.joined answer
       if b2
       then
         let (b3, draft4) ← server.select.parameters draft3 ctx

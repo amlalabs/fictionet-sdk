@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_select_Pick
 public import FictionetEngineDhcp.Groups.server_config_octets
@@ -28,29 +29,26 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/select.rs' -/
 @[rust_loop]
 def server.select.class_pick_loop
-  (s : Slice Std.U8) (s1 : Slice server.config.ClassParam) (b : Bool)
-  (i : Std.Usize) (a : Array Std.U8 255#usize) (code : Std.U8) (i1 : Std.Usize)
-  :
+  (s : Slice Std.U8) (s1 : Slice server.config.ClassParam) (code : Std.U8)
+  («class» : Slice Std.U8) (i : Std.Usize) :
   Result server.select.Pick
   := do
-  let i2 := Slice.len s1
-  if i1 < i2
+  let i1 := Slice.len s1
+  if i < i1
   then
-    let p ← Slice.index_usize s1 i1
+    let p ← Slice.index_usize s1 i
     if p.code = code
     then
       let s2 ← server.config.octets s p.class
-      let s3 ←
-        server.request.Octets.value { present := b, length := i, bytes := a }
-      let b1 ← server.table.same_octets s2 s3
-      if b1
+      let b ← server.table.same_octets s2 «class»
+      if b
       then ok (server.select.Pick.Configured p.value)
       else
-        let i3 ← i1 + 1#usize
-        server.select.class_pick_loop s s1 b i a code i3
+        let i2 ← i + 1#usize
+        server.select.class_pick_loop s s1 code «class» i2
     else
-      let i3 ← i1 + 1#usize
-      server.select.class_pick_loop s s1 b i a code i3
+      let i2 ← i + 1#usize
+      server.select.class_pick_loop s s1 code «class» i2
   else ok server.select.Pick.Nothing
 partial_fixpoint
 
@@ -58,13 +56,13 @@ partial_fixpoint
     Source: 'engines/dhcp/src/server/select.rs' -/
 def server.select.class_pick
   (config : server.config.Config) (request : server.request.Request)
-  (code : Std.U8) :
+  (joined : Slice Std.U8) (code : Std.U8) :
   Result server.select.Pick
   := do
   if request.class.present
   then
-    server.select.class_pick_loop config.values config.classes
-      request.class.present request.class.length request.class.bytes code
+    let «class» ← server.request.Octets.value request.class joined
+    server.select.class_pick_loop config.values config.classes code «class»
       0#usize
   else ok server.select.Pick.Nothing
 
