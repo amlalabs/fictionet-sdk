@@ -635,6 +635,7 @@ theorem written_le_sentNew_of_endpoint {Secret M : Type}
     | wire w =>
       simp [Entry.event?] at hpr_en; subst hpr_en
       exact False.elim (hShape _ hen)
+    | user _ uc => cases uc <;> simp [Entry.event?] at hpr_en
     | _ => simp [Entry.event?] at hpr_en
   | _ => simp [Event.tx?] at heq
 
@@ -1098,6 +1099,12 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
       have how_eq : owedReplies a (p.take n ++ [.pathProbeRequested t v u]) = owedReplies a (p.take n) := by
         unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]; rfl
       rw [hps_eq, how_eq]; exact hih
+    | closeRequested t =>
+      have hps_eq : peerSyn (p.take n ++ [.closeRequested t]) = peerSyn (p.take n) := by
+        unfold peerSyn; simp [rxs, List.filterMap_append, Event.rx?]
+      have how_eq : owedReplies a (p.take n ++ [.closeRequested t]) = owedReplies a (p.take n) := by
+        unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]; rfl
+      rw [hps_eq, how_eq]; exact hih
 
 /-- Pure `EndpointTraceUntimed` helper: when `sendStream tr = []` (`written tr = 0`),
 `ended (proj tr) = false`, and `ourFinAcked a (proj tr) = true`, `(sndState a (proj tr)).una ≠ iss0`. -/
@@ -1303,6 +1310,21 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
         have hsb' : ∀ y, sentBefore a (proj (tr.take n) ++ [w]) y = false := fun y =>
           (sentBefore_snoc_other a (proj (tr.take n)) w hw_nsent hw_nrecv y).trans (ih_sb y)
         rw [hsnd_eq]; exact ⟨ih_nxt, hsb'⟩
+      | user t uc =>
+        cases uc with
+        | close =>
+          have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) ++ [.closeRequested t] := by
+            simpa [Entry.event?] using hproj_tk
+          rw [hproj1]
+          have hsnd_eq : sndState a (proj (tr.take n) ++ [.closeRequested t]) = sndState a (proj (tr.take n)) := by
+            rw [sndState_snoc_eq]; rfl
+          have hsb' : ∀ y, sentBefore a (proj (tr.take n) ++ [.closeRequested t]) y = false := fun y =>
+            (sentBefore_snoc_other a (proj (tr.take n)) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h) y).trans (ih_sb y)
+          rw [hsnd_eq]; exact ⟨ih_nxt, hsb'⟩
+        | _ =>
+          have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) := by
+            simpa [Entry.event?] using hproj_tk
+          rw [hproj1]; exact ⟨ih_nxt, ih_sb⟩
       | _ =>
         have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) := by
           simpa [Entry.event?] using hproj_tk
@@ -1333,6 +1355,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
           obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hen
           exact ⟨k, tx1, m1, hk, hpr.1, hpr.2⟩
         | wire w => simp [Entry.event?] at hpr_en; subst hpr_en; exact False.elim (hShape _ hen)
+        | user _ uc => cases uc <;> simp [Entry.event?] at hpr_en
         | _ => simp [Entry.event?] at hpr_en
       | _ => simp [Event.tx?] at heq
     classical
@@ -1363,6 +1386,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
         | wire w =>
           simp [Entry.event?] at hpr2; subst hpr2
           exact False.elim (hShape _ (List.mem_of_getElem? hj))
+        | user _ uc => cases uc <;> simp [Entry.event?] at hpr2
         | _ => simp [Entry.event?] at hpr2
       | _ => simp [Event.tx?] at heq2
     have hfs_eq : finSeqOf tx1.seg = fs := by
@@ -1513,7 +1537,7 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
   have hrmi := hact.2.2.2
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf := hRows.slot_wf i row hslot
-  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hmax_diff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin_wf, _⟩ :=
+  obtain ⟨_, hiss_le_una, huna_le_nxt, hnxt_le_max, _, hmax_diff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin_wf, _⟩ :=
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
   have hstate := hrmi.state_sync h4t
   rw [htw] at hstate
@@ -1594,9 +1618,9 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
   have hidle_ex := hNb.idle_deadlines_exact i row hslot
   have hka_far : row.keep_alive_at = seq.FAR := by
     cases hid : row.idle with
-    | Off => exact (hidle_ex.2.1 hid).1
+    | Off => exact (hidle_ex.2.2.1 hid).1
     | On =>
-      have h1 := (hidle_ex.2.2 hid).1
+      have h1 := (hidle_ex.2.2.2 hid).1
       have hkd : keepAliveDeadline row = seq.FAR.val := by
         unfold keepAliveDeadline; simp [htw]
       exact UScalar.eq_of_val_eq (h1.trans hkd)
@@ -1607,7 +1631,7 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
     have hb := row.user_timeout_at.hBounds; change row.user_timeout_at.val < 2 ^ 64 at hb
     omega
   have hrecv_fin : row.recv.fin = true := by
-    obtain ⟨rs, _, _, _, _, hpf_eq⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
+    obtain ⟨rs, _, _, _, _, hpf_eq, _⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
     unfold timeWait at htw_proto
     have hpf_some : (peerFinSeq inc.agreed inc.proto).isSome = true :=
       (Bool.and_eq_true _ _ |>.mp htw_proto).2
@@ -1742,8 +1766,8 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
         ok (false, { c with owes := true, now := now1 }) := by
       unfold alive.Conn.idle_due
-      rw [seq_reached_eq]
-      simp only [hnot_idle, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+      cases hpa : c.probe_answered <;>
+        simp [htw, seq.sub0, seq_reached_eq, hnot_idle]
     rw [hidle_due, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq, bind_ok]
     have hnot_gt : ¬ (c.send.max > c.send.una) := by
@@ -1863,7 +1887,8 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
     (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val))
     (huna_max : row.send.una = row.send.max)
     (hka_far : row.keep_alive_at = seq.FAR)
-    (hrep_sound : row.reports.pending = true → s.reports_owed = true) :
+    (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
     ∃ row1 rows1,
       Tcp.tick_row_for_take mem s at_ now1 = ok (false, { s with rows := rows1 }) ∧
       TwPreserved row row1 now1 ∧
@@ -1937,18 +1962,31 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; exact congrArg ok (UScalar.eq_of_val_eq (by omega))
   simp only [uncurry_apply_pair, hi_res, bind_ok]
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [htp1.reports]
+  have hadv_eq : row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by rw [htp1.retrans]
   rw [seq_reached_eq, bind_ok] at hrun1 ⊢
   by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte] at hrun1 ⊢
     rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok]
-    cases hpend : row1.reports.pending with
-    | false => simp [hpend]
-    | true => have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend); simp [hpend, hs_owed]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    · simp [hpend, hadv]
+    · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_adv]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      simp [hpend, hadv, hs_owed]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_owed, hs_adv]
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at hrun1 ⊢
     rw [hrun1, bind_ok, htp1.state]; simp only [bind_ok]
-    cases hpend : row1.reports.pending with
-    | false => simp [hpend]
-    | true => have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend); simp [hpend, hs_owed]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    · simp [hpend, hadv]
+    · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_adv]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      simp [hpend, hadv, hs_owed]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [hpend, hadv, hs_owed, hs_adv]
 
 #print axioms TcpLayerTopCloseArriveCommon.decode_ok_spec_facts
 #print axioms TcpLayerTopCloseArriveCommon.below_transport_exact
