@@ -44,8 +44,7 @@ theorem stateOf_listening_some {M : Type} (cs : List (Inc M)) (k : Nat)
         · split at h
           · simp only [List.mem_singleton] at h
             subst h
-            rename_i w hw
-            exact hw
+            rfl
           · simp at h
         · split at h <;> simp at h
       · simp at h
@@ -129,13 +128,13 @@ theorem no_overlap_of_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     | true =>
       obtain ⟨hp, hb⟩ := TcpLayerTopHandshakeSynRecvSettle.awaitsOverlap_rows _ _ _ _ hov
       rw [(hlisten j r2 hj hs2 hl2 hp).1] at hb
-      cases hb
+      exact (Bool.false_ne_true (TcpLayerArrive.ok_inj hb)).elim
   · cases hov : awaitsOverlap ⟨boundToAddr r2.bound, UInt16.ofNat r2.ends.local_port.val, none⟩ aw with
     | false => rfl
     | true =>
       obtain ⟨hp, hb⟩ := TcpLayerTopHandshakeSynRecvSettle.awaitsOverlap_rows _ _ _ _ hov
       rw [(hlisten j r2 hj hs2 hl2 hp.symm).2] at hb
-      cases hb
+      exact (Bool.false_ne_true (TcpLayerArrive.ok_inj hb)).elim
 
 /-- With no LISTEN row conflicting with the SYN-RECEIVED row, no other record
 listens on an overlapping binding (`otherListenerAt` fails). -/

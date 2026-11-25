@@ -373,7 +373,8 @@ theorem aogw_ack {B E : Type}
     ∃ step c2,
       arrive.Conn.arrive_ack_with iR iM eR eM c1 sg sack sack_len = ok (step, c2) ∧
       (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
-      (step = .Go → reply = .None) := by
+      (step = .Go → reply = .None ∧
+        (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true)) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -407,20 +408,34 @@ theorem aogw_ack {B E : Type}
     obtain ⟨c5, -, h⟩ := bind_ok_inv h
     obtain ⟨c6, -, h⟩ := bind_ok_inv h
     obtain ⟨c7, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1, b10⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
+    have hclosed : b10 = true → s1 = .Closed := by
+      cases hs : c7.state <;> simp only [hs] at hs1 <;>
+        (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hs1); simp [← he, ← hb])
     split at h
-    · exact (Prod.mk.inj (ok_inj h)).1.symm
+    · rename_i hb
+      obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
+      refine ⟨hr.symm, fun hn _ => ?_⟩
+      exact (hn (by rw [← hc]; exact hclosed hb)).elim
     · obtain ⟨i1, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨fn, b11⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
+      have hqueued : fn = .Queued → b11 = false := by
+        cases hf : c7.send.fin <;> simp only [hf] at hfin <;>
+          (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hfin); simp [← he, ← hb, hf])
       obtain ⟨⟨rs, b12⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       obtain ⟨⟨ka, b13⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       split at h
-      · exact (Prod.mk.inj (ok_inj h)).1.symm
-      · exact (Prod.mk.inj (ok_inj h)).1.symm
+      · obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
+        exact ⟨hr.symm, fun _ _ => by rw [← hc]⟩
+      · rename_i hnot
+        obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨hr.symm, fun _ hq => ?_⟩
+        have hb := hqueued (by rw [← hc] at hq; exact hq)
+        simp [hb] at hnot
 
 #print axioms aogw_rst
 #print axioms aogw_missing

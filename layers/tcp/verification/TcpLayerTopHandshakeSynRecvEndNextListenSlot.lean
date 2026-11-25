@@ -237,7 +237,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     exact List.mem_append_left _ hm.in_names
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       (listenRow row rs) (listenNext inc x m) :=
-    listenRow_match hm hst hop htw x m rs hnames hawait (tcpLocalConfigOf config.receive_bytes) key net hv0
+    listenRow_match hm hst hop htw x m rs hnames hawait (tcpLocalConfigOf config.receive_bytes) key net rfl hv0
       hloc
   have htn : (listenRow row rs).timers.retransmit = seq.FAR ∧
       (listenRow row rs).timers.persist = seq.FAR ∧
@@ -253,7 +253,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop htw x m,
       follows := follows_listenNext _ hm hst hop htw x m hact,
-      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m hv0
+      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m rfl hv0
         hloc,
       reopens := ?_, d_clean := ?_, d_syns_ws := ?_, list_end := ?_, to_end := ?_,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
@@ -331,6 +331,11 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     intro _
     have hnb := TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows hR hRows hslot hst
       hlisten haw_l
-    exact ⟨⟨fun h => by cases h, fun h => absurd h hnb⟩, ⟨fun _ => hnb, fun _ => rfl⟩⟩
+    constructor
+    · constructor
+      · intro h
+        cases h
+      · exact fun h => (hnb h).elim
+    · exact ⟨fun _ => hnb, fun _ => rfl⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot
