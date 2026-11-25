@@ -247,3 +247,6 @@ package layerTcp where
 
 -- Phase 4: what a row tick promises (TickFrame, TickRowOut) and the tick with nothing due.
 @[default_target] lean_lib TcpLayerTopTimersTickRelOut
+
+-- Phase 4: a due row tick that logs nothing gives TickRowOut (tick_row_out_calm).
+@[default_target] lean_lib TcpLayerTopTimersTickRelCalm
