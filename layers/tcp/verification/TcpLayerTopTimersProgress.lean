@@ -5,6 +5,7 @@ import TcpLayerTopTimersTickRto
 import TcpLayerTopHandshakeSynRecvSettle
 import TcpLayerTopFrameHost
 import TcpLayerTopTimersTickEcnShape
+import TcpLayerTopTimersEmitRow
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -744,6 +745,75 @@ theorem offer_tail_some
       obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back hmut { row with owes := true, reset := r }
       obtain ⟨h1, _, h3, h4, _⟩ := offer_reset_facts mem hRows _ s1 at_ now (some len) h
       exact ⟨h1, by rw [h3]; exact hc1, Or.inl (h4 len rfl)⟩
+
+/-- The real offer writes a denied retransmission back without output. Existing
+report and advice flags are propagated, the builder is retained, and the host
+clock is the same effective clock used by the planner. -/
+theorem offer_tail_denied_spec
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row checked : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool) (plan : output.Plan)
+    (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
+    (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
+    (earlier : plan.seq < row.send.max)
+    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+    (denied : arrive.Conn.check_retrans_r1_r2 mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (false, checked)) :
+    let reached : Prop := row.timers.persist.val ≤ (effNow s now).val ∧
+      row.timers.persist.val < seq.FAR.val
+    ∃ wake : U64,
+      (reached → wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val)))) ∧
+      (¬ reached → wake = row.timers.wake) ∧
+      offerTail mem s at_ now initial back = ok (none,
+        { s with
+          rows := back (some { row with
+            resend := conn.Resend.No,
+            owes := false,
+            timers := { row.timers with
+              persist := if reached then seq.FAR else row.timers.persist,
+              wake := wake } }),
+          reports_owed := s.reports_owed || row.reports.pending,
+          advice_owed := s.advice_owed || row.retrans.negative_advice_owed,
+          clock := effNow s now }) := by
+  obtain ⟨wake, whenReached, whenNotReached, planner⟩ :=
+    TcpLayerTopTimersEmitRow.plan_row_denied_shape mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial row checked s.key s.built (effNow s now)
+      seats plan syn selected planned earlier occupies denied
+  refine ⟨wake, whenReached, whenNotReached, ?_⟩
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  have both : (2#u8 ||| 4#u8) = 6#u8 := by decide
+  have reportBits : (2#u8 &&& 1#u8) = 0#u8 ∧
+      ((2#u8 &&& 2#u8) != 0#u8) = true ∧ ((2#u8 &&& 4#u8) != 0#u8) = false := by decide
+  have adviceBits : (4#u8 &&& 1#u8) = 0#u8 ∧
+      ((4#u8 &&& 2#u8) != 0#u8) = false ∧ ((4#u8 &&& 4#u8) != 0#u8) = true := by decide
+  have bothBits : (6#u8 &&& 1#u8) = 0#u8 ∧
+      ((6#u8 &&& 2#u8) != 0#u8) = true ∧ ((6#u8 &&& 4#u8) != 0#u8) = true := by decide
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planner ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planner ⊢
+    rw [planner]
+    simp only [bind_ok, uncurry_apply_pair]
+    cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
+      simp [reports, advice, lift, bind_ok, both, reportBits.1, reportBits.2.1,
+        reportBits.2.2, adviceBits.1, adviceBits.2.1, adviceBits.2.2,
+        bothBits.1, bothBits.2.1, bothBits.2.2]
+
+#print axioms offer_tail_denied_spec
 
 /-- `Tcp.settle_listen` changes only the rows, keeps their count and every row but the
 one at `at_`, and either leaves that row as it was or closes it with `close_row`. -/
