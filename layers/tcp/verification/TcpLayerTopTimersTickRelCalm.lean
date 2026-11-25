@@ -1,5 +1,6 @@
 import TcpLayerTopTimersTickRelOut
 import TcpLayerTopTimersTickCalmRel
+import TcpLayerTopTimersTickCloseRow
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelCalm`): a due tick that logs nothing gives `TickRowOut`
 
@@ -23,6 +24,7 @@ open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalm
 open TcpLayerTopTimersTickCalmRel
+open TcpLayerTopTimersTickCloseRow
 open TcpLayerTopTimersTickEarly
 open TcpLayerTopTimersTickRelOut
 open TcpLayerScoreboard (ok_inj)
@@ -63,19 +65,9 @@ theorem output_tick_exists
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
     (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state) :
     ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := h.slot_wf
-  obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
-    _, a26, _⟩ := hfr hft
-  have hidle : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
-      (row.idle = conn.Idle.Off →
-        row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
-      (row.idle = conn.Idle.On →
-        row.keep_alive_at.val = keepAliveDeadline row ∧
-        row.user_timeout_at.val = userTimeoutDeadline row) := by
-    obtain ⟨e1, _, e3, e4⟩ := h.idle_deadlines_exact
-    exact ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
+  obtain ⟨iss, una, flight, mss, configEq, valid, bounded, rtoMin, rtoMax, idle⟩ := tick_premises h hft
   obtain ⟨row1, htick, _⟩ := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now
-    (fun _ => a2) (by omega) a6 a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
+    iss una flight mss configEq valid bounded rtoMin rtoMax idle
   exact ⟨row1, htick⟩
 
 /-- **A due tick that logs nothing.** -/
@@ -131,20 +123,12 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     simp only [hwake, true_or, ↓reduceIte]
     exact hrun0
   -- the row facts of the calm tick
-  obtain ⟨_, hst, hgen, hends, _⟩ :=
+  obtain ⟨_, hst, _, _, _⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
-  have hst1 : row1.state = row.state := hst
-  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick
-  rw [hst1, backToListen_same] at htick
-  simp only [Bool.false_eq_true, ↓reduceIte] at htick
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-  have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut'
-  refine ⟨[], ?_, fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil,
-    tickFrame_of_slotUpdate hup rfl rfl, fun hw _ => absurd hwake hw, row1,
-    slotSome_of_slotUpdate hup hslot, ?_, Or.inl hst1⟩
-  · rw [List.append_nil]
-    exact tick_row_calm_rel hRel hnow hslot hmut' hft hcalm hrun0
-  · rw [stateClosed_iff, hst1]
+  apply tick_row_out_of_due hslot hmut' (Or.inl hwake) hrunT (Or.inl hst) _ htick
+  refine ⟨[], ?_, fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
+  rw [List.append_nil]
+  exact tick_row_calm_rel hRel hnow hslot hmut' hft hcalm hrun0
 
 end
 

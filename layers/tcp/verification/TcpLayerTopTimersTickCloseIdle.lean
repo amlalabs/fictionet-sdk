@@ -1,6 +1,8 @@
 import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersTickBridges
+import TcpLayerTopTimersTickCloseTw
+import TcpLayerTopTimersTickRelCalm
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseIdle`): the user-timeout close of a row tick
 
@@ -34,6 +36,9 @@ open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
 open TcpLayerTopTimersTickCloseRel
 open TcpLayerTopTimersTickCloseRow
+open TcpLayerTopTimersTickCloseTw
+open TcpLayerTopTimersTickRelOut
+open TcpLayerTopTimersTickRelCalm
 open TcpLayerTopTimersCloseRfc
 open TcpLayerTopTimersTickRow (idleUtAtFar)
 open TcpLayerScoreboard (ok_inj)
@@ -219,6 +224,65 @@ theorem tick_row_idle_rel
             rw [h1] at h2; cases h2)
           hcond.1)
   exact ⟨_, hrel, hat, hown, by rw [hrow], by rw [hrow], by rw [hrow]⟩
+
+/-- A TIME-WAIT expiry or a user timeout closes the row in the arrival tick. -/
+theorem tick_row_out_close {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h)
+    (clock : s.clock = now) (slot : SlotSome mem s at_ row)
+    (closes :
+      let tw := row.state = .TimeWait ∧
+        ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+         (now = seq.FAR ∧ row.reopen.tw_at_far = true))
+      tw ∨ ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧ ¬ tw ∧
+        ((row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+          idleUtAtFar row now)))
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TickRowOut mem laws config key s l h at_ row now closed s' := by
+  obtain ⟨_, _, rows, notBefore, due⟩ := rel.witness
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
+  have live : HasFourTuple row.state := by
+    dsimp only at closes
+    rcases closes with tw | ⟨_, _, timeout | far⟩
+    · rw [tw.1]; trivial
+    · refine (inv.user_timeout_valid fun eq => ?_).2.1
+      exact (lt_irrefl _) (eq ▸ timeout.2)
+    · exact far.2.2.1
+  have dispatch : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+    dsimp only at closes
+    rcases closes with ⟨_, reached | far⟩ | ⟨wake, _, _⟩
+    · have leWait : row.timers.wake.val ≤ row.timers.time_wait.val := by
+        rw [inv.timers_wake_eq]
+        exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
+      exact Or.inl ⟨leWait.trans reached.1, lt_of_le_of_lt leWait reached.2⟩
+    · exact Or.inr far
+    · exact Or.inl wake
+  obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows at_
+  have mutableRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) := by
+    obtain ⟨_, _, _, slotRead⟩ := slot
+    rw [read] at slotRead
+    rw [readMut, ok_inj slotRead]
+  obtain ⟨row1, actual⟩ := output_tick_exists
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst now inv live
+  have run := (output_tick_bumped _ _ _ _ row now).trans actual
+  have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
+    simpa [TickRun, dispatch] using run
+  have outcome : ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
+      (l ++ es) h ∧ (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧ row1.state = .Closed := by
+    dsimp only at closes
+    rcases closes with tw | ⟨wake, notTw, timeout⟩
+    · obtain ⟨es, holds, atNow, own, _, _, state⟩ := tick_row_tw_rel rel clock slot mutableRead run tw
+      exact ⟨es, holds, atNow, own, state⟩
+    · obtain ⟨es, holds, atNow, own, _, _, state⟩ :=
+        tick_row_idle_rel rel clock slot mutableRead run wake notTw timeout
+      exact ⟨es, holds, atNow, own, state⟩
+  obtain ⟨es, holds, atNow, own, state⟩ := outcome
+  exact tick_row_out_of_due slot mutableRead dispatch step (Or.inr state) ⟨es, holds, atNow, own⟩ tick
 
 end
 

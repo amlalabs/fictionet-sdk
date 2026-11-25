@@ -94,6 +94,35 @@ theorem backToListen_same (st : conn.State) : backToListen st st = false := by
 variable {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A due tick that keeps the state or closes the row writes it back directly. -/
+theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (slot : SlotSome mem s at_ row)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (due : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1)
+    (state : row1.state = row.state ∨ row1.state = .Closed)
+    (events : ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
+      (l ++ es) h ∧ (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e))
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TickRowOut mem laws config key s l h at_ row now closed s' := by
+  have direct : backToListen row.state row1.state = false := by
+    rcases state with same | closedState
+    · rw [same, backToListen_same]
+    · rw [closedState]; cases row.state <;> rfl
+  rw [tick_row_for_take_spec mem s at_ now row row1 back read run, direct] at tick
+  simp only [Bool.false_eq_true, ↓reduceIte] at tick
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
+  obtain ⟨es, rel, atNow, own⟩ := events
+  have update := slotUpdate_raise (laws := laws) (row1 := row1) read
+  exact ⟨es, rel, atNow, own, tickFrame_of_slotUpdate update rfl rfl,
+    fun notWake notTw => (due.elim notWake notTw).elim, row1, slotSome_of_slotUpdate update slot,
+    stateClosed_iff _, state.elim Or.inl (fun isClosed => Or.inr (Or.inl isClosed))⟩
+
 /-- **The arrival tick with nothing due.** Neither the wake is reached nor TIME-WAIT is
 due: `Conn::tick` only moves the row clock, nothing is logged. -/
 theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickHost
 import TcpLayerTopTimersTickFrameLog
 import TcpLayerTopTimersTickEcnShape
+import TcpLayerTopTimersTickRelOut
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRel`): an ECN timer-hold release keeps `TcpTopRel`
 
@@ -30,6 +31,7 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopTimersTickEcnShape
+open TcpLayerTopTimersTickRelOut
 open TcpLayerTopRecoverable (extendLast csSnoc)
 open TcpLayerScoreboard (ok_inj)
 
@@ -324,6 +326,28 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         rw [hrow1]
         exact rmi_tick_tail_of (row := { r2 with timers := { r2.timers with wake := w } })
           (hrm2 r2.cold_mask (by rw [hr2eq]) w) (tick_ack_cases hack_s)
+
+/-- The ECN release case of the arrival tick, with the exact slot write-back. -/
+theorem tick_row_out_ecn_release {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (rel : TcpTopRel mem laws config key s l h)
+    (clock : s.clock = now) (slot : SlotSome mem s at_ row)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (release : TickEcnRelease row now)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
+      now = ok row1)
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TickRowOut mem laws config key s l h at_ row now closed s' := by
+  obtain ⟨events, _, _, state⟩ := tick_row_ecn_release_rel rel clock slot read release run
+  have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
+    simpa [TickRun, release.2.1] using run
+  exact tick_row_out_of_due slot read (Or.inl release.2.1) step (Or.inl state) events tick
+
 end
 
 #print axioms tick_row_ecn_release_rel
