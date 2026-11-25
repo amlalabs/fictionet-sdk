@@ -1057,11 +1057,15 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     · exact { hm with
         in_names := by have h := hm.in_names; rwa [hto] at h
         listen_sync := fun hst => by
-          have := hm.listen_sync hst; rwa [hto] at this }
+          have := hm.listen_sync hst; rwa [hto] at this
+        syn_recv_listen_carried := fun h1 h2 h3 => by
+          have := hm.syn_recv_listen_carried h1 h2 h3; rwa [hto] at this }
     · exact { hm with
         in_names := by rw [hto]; exact hm.in_names
         listen_sync := fun hst => by
-          have := hm.listen_sync hst; rwa [hto] }
+          have := hm.listen_sync hst; rwa [hto]
+        syn_recv_listen_carried := fun h1 h2 h3 => by
+          have := hm.syn_recv_listen_carried h1 h2 h3; rwa [hto] }
   have hact_iff : ∀ i row inc,
       ActiveRowInc mem laws sClk cs (l ++ [.clockTick t]) i row inc ↔
       ActiveRowInc mem laws s cs l i row inc := by
@@ -1093,6 +1097,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       pre_sync_clean := fun i row hs => hRows.pre_sync_clean i row ((hslot_iff i row).mp hs)
       send_max_le_buf := fun i row hs => hRows.send_max_le_buf i row ((hslot_iff i row).mp hs)
       reopen_no_syn_data := by rw [hto]; exact hRows.reopen_no_syn_data
+      listen_start_clean := by rw [hto]; exact hRows.listen_start_clean
       all_syns_ws := by rw [hto]; exact hRows.all_syns_ws
       slot_wf := fun i row hs => by
         have hw := hRows.slot_wf i row ((hslot_iff i row).mp hs)
@@ -1140,6 +1145,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
   have hNB' : NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)
+      persist_at_una := fun i row inc hact => hNB.persist_at_una i row inc ((hact_iff _ _ _).mp hact)
       time_wait_exact := fun i row inc hact => hNB.time_wait_exact i row inc ((hact_iff _ _ _).mp hact)
       time_wait_only := fun i row hs => hNB.time_wait_only i row ((hslot_iff i row).mp hs)
       user_timeout_valid := fun i row hs => hNB.user_timeout_valid i row ((hslot_iff i row).mp hs)
@@ -1181,6 +1187,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr (Or.inl h))
         · exact Or.inr (Or.inr (Or.inr (by rw [hsClk_val]; omega)))
+      fin_queued_ready := fun i row inc hact => hDue.fin_queued_ready i row inc ((hact_iff _ _ _).mp hact)
       unsent_progress := fun i row inc hact hft hne hpos heq => by
         rcases hDue.unsent_progress i row inc ((hact_iff _ _ _).mp hact) hft hne hpos heq with h | h | h
         · exact Or.inl h
