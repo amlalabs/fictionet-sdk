@@ -1,4 +1,5 @@
 import RfcFormLinkCalls
+import RfcTags
 import LayerRfc
 import FictionetInterfaceFrames
 import FictionetInterfacePackets
@@ -146,6 +147,57 @@ def linkReading :
     | .request _ => o = .deviceRequest
     | .refusal _ => False
 
+/-
+How each field of `linkLayerConfig` is chosen, as the tags after the
+definition record: `rfc_optional` where the RFC makes the branch optional
+(the field's docstring quotes it), `rfc_from_config` where the value is the
+one the Rust constructor builds from its configuration.
+* `vars₀`: from the configuration (`ReachableTime` is drawn from the
+  constructor's seed); the other variables are RFC 4861 section 10's
+  defaults and RFC 2464 section 2's MTU.
+* `transmits`: optional. 1 on Ethernet (the default); 0 on a bare IP medium,
+  which carries no Neighbor Discovery: RFC 4862 sections 5.1 and 5.4 below.
+* `loopback`: from the configuration (`Nd.loopback = No`: the medium does
+  not loop back the host's own multicast).
+* `timerSlack`: from the configuration (the reading's scheduling slack past
+  an RFC deadline; not an RFC value).
+* `maxAddrs4`, `maxAddrs6`: from the configuration (`ADDRESSES = 4`).
+* `maxOwedUp`: from the configuration (`OWED_UP`).
+* `supportsLifetimes`: from the configuration (false: no finite lifetime is
+  handed to the link while stateless autoconfiguration is outside the
+  claim).
+* `station.recog.active := isGroup`: optional, RFC 1112 section 7.3 below.
+-/
+/-
+RFC 4862, verbatim:
+
+5.1.  Node Configuration Variables
+
+   DupAddrDetectTransmits  The number of consecutive Neighbor
+      Solicitation messages sent while performing Duplicate Address
+      Detection on a tentative address.  A value of zero indicates that
+      Duplicate Address Detection is not performed on tentative
+      addresses.
+-/
+/-
+RFC 4862, verbatim:
+
+5.4.  Duplicate Address Detection
+
+   -  An interface whose DupAddrDetectTransmits variable is set to zero
+      does not perform Duplicate Address Detection.
+-/
+/-
+RFC 1112, verbatim:
+
+7.3. Extensions to the Local Network Service Interface
+
+   Any local network module is
+   free to ignore LeaveLocalGroup requests, and may deliver up packets
+   destined to more addresses than just those specified in
+   JoinLocalGroup requests, if it is unable to filter incoming packets
+   adequately.
+-/
 /-- `Link.Calls.Config` determined purely from the link layer's constructor
 configuration (never from `s₀`). -/
 def linkLayerConfig (address : Std.Array Std.U8 6#usize)
@@ -173,6 +225,30 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     maxAddrs6 := some 4
     maxOwedUp := some 16
     supportsLifetimes := false }
+
+attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
+  Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
+  Link.Calls.Config.maxAddrs4 Link.Calls.Config.maxAddrs6 Link.Calls.Config.maxOwedUp
+  Link.Calls.Config.supportsLifetimes
+
+/-- The reading tests each tentative address with one solicitation on
+Ethernet and runs no test on a bare IP medium, which carries no Neighbor
+Discovery. -/
+@[rfc_optional Link.Calls.Config.transmits]
+theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize) (seed : Std.U64)
+    (bareIp : Bool) (sampleFn : Std.U64 → Std.U64 → Result (Std.U64 × Std.U64))
+    (keepMs reachableBase : Std.U64) :
+    (linkLayerConfig address seed bareIp sampleFn keepMs reachableBase).transmits =
+      if bareIp then 0 else 1 := rfl
+
+/-- The reading's MAC accepts every group address, as the Rust hands up every
+frame to a group address. -/
+@[rfc_optional Link.Eth.Recognition.active]
+theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize) (seed : Std.U64)
+    (bareIp : Bool) (sampleFn : Std.U64 → Std.U64 → Result (Std.U64 × Std.U64))
+    (keepMs reachableBase : Std.U64) :
+    (linkLayerConfig address seed bareIp sampleFn keepMs reachableBase).station.recog.active =
+      Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/
 def linkSized (rq : fictionet_interface_packets.Frame U32) (n : Nat) : Prop :=

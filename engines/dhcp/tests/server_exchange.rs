@@ -39,10 +39,12 @@ impl Memory for Mem {
     type Bindings = Vec<Binding>;
     type Offers = Vec<Offer>;
     type Declined = Vec<Declined>;
+    type Joined = Vec<u8>;
 }
 
+/// The arenas `limits` need on the pools of [`pools`].
 fn arenas(limits: Limits) -> Arenas<Mem> {
-    let l = layout(&limits);
+    let l = layout(&limits, &pools()).expect("the declined rows fit");
     Arenas {
         bindings: vec![Binding::EMPTY; l.bindings],
         offers: vec![Offer::EMPTY; l.offers],
@@ -53,6 +55,7 @@ fn arenas(limits: Limits) -> Arenas<Mem> {
             };
             l.declined
         ],
+        joined: vec![0; l.joined],
     }
 }
 
@@ -920,10 +923,19 @@ fn unsound_configurations_are_refused() {
     let mut broadcast = good;
     broadcast[0].last = ip(192, 0, 2, 255);
     assert!(!make(&broadcast));
-    // A server address off the subnet.
+    // A server address no host may have (RFC 1122 section 3.2.1.3), and
+    // one a pool leases (RFC 2131 section 1.6). A server address off the
+    // pool's subnet is the server's address for a relayed subnet (RFC 2131
+    // section 4.1), and is taken.
+    let mut loopback = good;
+    loopback[0].server_address = ip(127, 0, 0, 1);
+    assert!(!make(&loopback));
+    let mut leased = good;
+    leased[1].server_address = FIRST;
+    assert!(!make(&leased));
     let mut off = good;
-    off[0].server_address = ip(10, 0, 0, 1);
-    assert!(!make(&off));
+    off[1].server_address = SERVER;
+    assert!(make(&off));
     // A zero default lease, and options that do not fit 576 octets.
     let mut cfg = config(&good);
     cfg.default_lease = Duration::Seconds(0);
@@ -975,7 +987,12 @@ fn probation_lets_a_declined_address_go() {
     cfg.decline_probation_s = Some(600);
     let mut wire = Wire::new(&cfg);
     let mut run = Run::new(config_for(HW), Draw::Middle);
-    let mut decline = run.discover();
+    // The client declines the address it was offered (section 3.1 step 4:
+    // the client and the address identify the lease).
+    let discover = run.discover();
+    let offer = wire.exchange(&run, &discover, SERVER, 0);
+    assert_eq!(header(&offer).yiaddr, FIRST);
+    let mut decline = discover;
     decline.kind = SendType::Decline;
     decline.server_id = Some(SERVER);
     decline.requested_ip = Some(FIRST);
@@ -1025,8 +1042,9 @@ fn malformed_requests_are_refused_or_ignored() {
 fn timers_sent_always_come_in_order() {
     // RFC 2131 section 4.4.5: "T1 MUST be earlier than T2". With T1 = 90 s
     // and T2 = 95 s configured on a 100 s lease and a client that requests
-    // T2 only (so no value may go out for it, section 4.3.1), T1 alone would
-    // come after the client's default T2 of 87.5 s: neither goes out.
+    // T2 only (so no value may go out for it, section 4.3.1), T1 = 90 s
+    // alone would come after the client's default T2 of 87.5 s. The server
+    // "SHOULD return T1": half the lease goes out instead.
     let mut pools = pools();
     pools[0].renewal_time = Some(Duration::Seconds(90));
     pools[0].rebinding_time = Some(Duration::Seconds(95));
@@ -1038,7 +1056,7 @@ fn timers_sent_always_come_in_order() {
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
-    assert_eq!(reply_option(&offer, 58), None);
+    assert_eq!(reply_option(&offer, 58), Some(50u32.to_be_bytes().to_vec()));
     assert_eq!(reply_option(&offer, 59), None);
     // Not requested: both go out, in order.
     let mut run = Run::new(config_for(HW2), Draw::Middle);
@@ -1046,4 +1064,364 @@ fn timers_sent_always_come_in_order() {
     let offer = wire.exchange(&run, &discover, SERVER, 0);
     assert_eq!(reply_option(&offer, 58), Some(90u32.to_be_bytes().to_vec()));
     assert_eq!(reply_option(&offer, 59), Some(95u32.to_be_bytes().to_vec()));
+}
+
+#[test]
+fn short_and_infinite_leases_carry_the_timers_they_can() {
+    // RFC 2131 section 4.4.5: "The server SHOULD return T1 and T2", and "T1
+    // MUST be earlier than T2, which, in turn, MUST be earlier than the
+    // time at which the client's lease will expire". A 1 s lease has room
+    // for T1 alone (before the client's default T2 of 0.875 s), a 2 s lease
+    // for both; an infinite lease takes infinite timers.
+    let pools = pools();
+    let mut cfg = config(&pools);
+    cfg.maximum_lease = Duration::Infinity;
+    let mut wire = Wire::new(&cfg);
+    let word = |v: u32| Some(v.to_be_bytes().to_vec());
+    for (asked, t1, t2) in [
+        (Duration::Seconds(1), word(0), None),
+        (Duration::Seconds(2), word(0), word(1)),
+        (Duration::Seconds(3), word(1), word(2)),
+        (Duration::Infinity, word(u32::MAX), word(u32::MAX)),
+    ] {
+        let mut cc = config_for(HW);
+        cc.requested_lease = Some(asked);
+        let mut run = Run::new(cc, Draw::Middle);
+        let discover = run.discover();
+        let offer = wire.exchange(&run, &discover, SERVER, 0);
+        assert_eq!(reply_option(&offer, 58), t1, "{asked:?}");
+        assert_eq!(reply_option(&offer, 59), t2, "{asked:?}");
+    }
+}
+
+/// A client's DHCPOFFER, and the DHCPREQUEST it answers it with.
+fn offered(wire: &mut Wire<'_>, run: &mut Run) -> (Vec<u8>, Send) {
+    let discover = run.discover();
+    let offer = wire.exchange(run, &discover, SERVER, 0);
+    run.receive(offer.clone());
+    let request = only(&run.drain(), SendType::Request);
+    (offer, request)
+}
+
+#[test]
+fn a_selecting_request_is_acknowledged_only_with_its_offer() {
+    // RFC 2131 section 3.1 step 4: the DHCPACK answers the DHCPOFFER the
+    // client responds to, by its 'xid' and address, with that offer's
+    // lease; a request the server holds no such offer for gets a DHCPNAK.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    let mut run = Run::new(config_for(HW), Draw::Middle);
+    let (offer, request) = offered(&mut wire, &mut run);
+    let address = header(&offer).yiaddr;
+    let mut stray = request;
+    stray.xid ^= 1;
+    assert_eq!(
+        kind(&wire.exchange(&run, &stray, SERVER, 0)),
+        dhcp::MessageType::Nak
+    );
+    let mut elsewhere = request;
+    elsewhere.requested_ip = Some(address + 1);
+    assert_eq!(
+        kind(&wire.exchange(&run, &elsewhere, SERVER, 0)),
+        dhcp::MessageType::Nak
+    );
+    let ack = wire.exchange(&run, &request, SERVER, 0);
+    assert_eq!(kind(&ack), dhcp::MessageType::Ack);
+    assert_eq!(header(&ack).yiaddr, address);
+    assert_eq!(reply_option(&ack, 51), reply_option(&offer, 51));
+    assert_eq!(reply_option(&ack, 58), reply_option(&offer, 58));
+    assert_eq!(reply_option(&ack, 59), reply_option(&offer, 59));
+    // A retransmitted request is acknowledged again while the offer is
+    // held.
+    let again = wire.exchange(&run, &request, SERVER, 0);
+    assert_eq!(kind(&again), dhcp::MessageType::Ack);
+    assert!(wire.server.tick(60_000));
+    assert_eq!(
+        kind(&wire.exchange(&run, &request, SERVER, 0)),
+        dhcp::MessageType::Nak
+    );
+}
+
+#[test]
+fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
+    // RFC 2131 section 3.1 step 4: "Any configuration parameters in the
+    // DHCPACK message SHOULD NOT conflict with those in the earlier
+    // DHCPOFFER message to which the client is responding." The offer to
+    // vendor class v1 carried option 43 = 1; the request comes with class
+    // v2, whose option 43 is 2.
+    let pools = pools();
+    let mut cfg = config(&pools);
+    let mut values = VALUES.to_vec();
+    let v2 = values.len();
+    values.extend_from_slice(b"v2");
+    values.push(2);
+    let classes = [
+        CLASSES[0],
+        ClassParam {
+            class: span(v2, 2),
+            code: 43,
+            value: span(v2 + 2, 1),
+        },
+    ];
+    cfg.values = &values;
+    cfg.classes = &classes;
+    let mut wire = Wire::new(&cfg);
+    let mut cc = config_for(HW);
+    cc.vendor_class = Some(b"v1".to_vec());
+    let mut run = Run::new(cc, Draw::Middle);
+    let (offer, request) = offered(&mut wire, &mut run);
+    assert_eq!(reply_option(&offer, 43), Some(vec![1]));
+    let mut cc2 = config_for(HW);
+    cc2.vendor_class = Some(b"v2".to_vec());
+    let other = Run::new(cc2, Draw::Middle);
+    let nak = wire.exchange(&other, &request, SERVER, 0);
+    assert_eq!(kind(&nak), dhcp::MessageType::Nak);
+    assert!(wire.server.bindings().is_empty());
+    let ack = wire.exchange(&run, &request, SERVER, 0);
+    assert_eq!(kind(&ack), dhcp::MessageType::Ack);
+    assert_eq!(reply_option(&ack, 43), Some(vec![1]));
+}
+
+#[test]
+fn an_offer_the_server_cannot_hold_is_not_sent() {
+    // RFC 2131 section 3.1 step 4: the DHCPACK needs the offer it answers,
+    // so an offer the server has no room to hold does not go out.
+    let pools = pools();
+    let cfg = config(&pools);
+    let limits = Limits {
+        offers: 1,
+        ..LIMITS
+    };
+    let mut wire = Wire {
+        server: Server::new(
+            cfg,
+            arenas(limits),
+            0,
+            Restored {
+                bindings: 0,
+                declined: 0,
+            },
+        )
+        .expect("a sound configuration"),
+        out: vec![0; REPLY_BYTES_MAX],
+    };
+    let mut a = Run::new(config_for(HW), Draw::Middle);
+    let mut b = Run::new(config_for(HW2), Draw::Middle);
+    let da = a.discover();
+    let db = b.discover();
+    let oa = wire.exchange(&a, &da, SERVER, 0);
+    assert_eq!(kind(&oa), dhcp::MessageType::Offer);
+    assert_eq!(wire.deliver(&b, &db, SERVER, 0), Outcome::Silent);
+    assert_eq!(wire.server.offers().len(), 1);
+    // The first client's own offer is replaced: it gets one again.
+    let oa = wire.exchange(&a, &da, SERVER, 0);
+    assert_eq!(kind(&oa), dhcp::MessageType::Offer);
+}
+
+/// A client message of type `kind` (RFC 2132 section 9.6) from hardware
+/// address `HW` with 'ciaddr' `ciaddr`, carrying `options` (each a code and
+/// its value; values over 255 octets are split, RFC 3396), encoded into a
+/// buffer of `room` octets.
+fn raw(kind: u8, ciaddr: u32, options: &[(u8, &[u8])], room: usize) -> Vec<u8> {
+    let mut chaddr = [0; 16];
+    chaddr[..6].copy_from_slice(&HW);
+    let fixed = dhcp::Fixed {
+        header: dhcp::Header {
+            op: 1,
+            htype: 1,
+            hlen: 6,
+            hops: 0,
+            xid: 0x1234_5678,
+            secs: 0,
+            flags: 0,
+            ciaddr,
+            yiaddr: 0,
+            siaddr: 0,
+            giaddr: 0,
+        },
+        chaddr,
+        overload: dhcp::Overload::None,
+    };
+    let mut values = vec![kind];
+    let mut entries = vec![dhcp::OptionEntry {
+        code: 53,
+        start: 0,
+        len: 1,
+    }];
+    for (code, value) in options {
+        entries.push(dhcp::OptionEntry {
+            code: *code,
+            start: values.len(),
+            len: value.len(),
+        });
+        values.extend_from_slice(value);
+    }
+    let mut out = vec![0; room];
+    let n = dhcp::encode_message(&fixed, &[], &[], &entries, &values, &mut out)
+        .expect("the message encodes");
+    out.truncate(n);
+    out
+}
+
+#[test]
+fn long_messages_and_long_options_are_read() {
+    // RFC 3396 section 7: every joined value is read whole, and every
+    // message the codec decodes. A DHCPDISCOVER of 2,000 octets whose
+    // parameter request list is 300 octets long (codes 1, 3 and 6 after
+    // 297 octets of 200) gets an offer that carries the router.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    let mut prl = vec![200; 297];
+    prl.extend_from_slice(&[1, 3, 6]);
+    let pad = vec![0x5a; 1400];
+    let bytes = raw(1, 0, &[(55, &prl), (224, &pad)], 4000);
+    assert!(bytes.len() > 1472);
+    let outcome = wire.server.receive(&bytes, SERVER, &mut wire.out);
+    let offer = wire.reply(outcome);
+    assert_eq!(
+        dhcp::decode(&offer).expect("decodes").kind,
+        dhcp::MessageType::Offer
+    );
+    assert_eq!(reply_option(&offer, 3), Some(vec![192, 0, 2, 1]));
+}
+
+#[test]
+fn a_client_identifier_longer_than_kept() {
+    // `client_id_bytes_max` is 64. RFC 2131 section 4.3.1: the server "may
+    // refuse to allocate an address to a particular client": a DHCPDISCOVER
+    // with a 65-octet identifier gets no reply and changes nothing.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    let id = vec![7; 65];
+    let discover = raw(1, 0, &[(61, &id)], 1000);
+    assert_eq!(
+        wire.server.receive(&discover, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    assert!(wire.server.offers().is_empty());
+    // Section 4.2: "DHCP servers are not required to respond to every
+    // DHCPDISCOVER and DHCPREQUEST message they receive": a DHCPREQUEST
+    // from it gets no reply and commits nothing.
+    let sid = SERVER.to_be_bytes();
+    let first = FIRST.to_be_bytes();
+    let request = raw(3, 0, &[(61, &id), (54, &sid), (50, &first)], 1000);
+    assert_eq!(
+        wire.server.receive(&request, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    assert!(wire.server.bindings().is_empty());
+    // A DHCPRELEASE from it is read in full: no binding is its, so none
+    // is released (section 4.3.4).
+    let release = raw(7, FIRST, &[(61, &id), (54, &sid)], 1000);
+    assert_eq!(
+        wire.server.receive(&release, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    // A DHCPDECLINE from it is read in full, also with a 300-octet
+    // identifier: no lease or offer is its (section 3.1 step 4: the client
+    // and the address identify the lease), so nothing is marked.
+    let long = vec![7; 300];
+    let decline = raw(4, 0, &[(61, &long), (54, &sid), (50, &first)], 1000);
+    assert_eq!(
+        wire.server.receive(&decline, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    assert!(wire.server.declined().is_empty());
+    // A DHCPINFORM is refused: its reply would carry the identifier.
+    let inform = raw(8, FIRST + 1, &[(61, &id)], 1000);
+    assert_eq!(
+        wire.server.receive(&inform, SERVER, &mut wire.out),
+        Outcome::Refused
+    );
+}
+
+#[test]
+fn every_pool_address_can_be_declined() {
+    // RFC 2131 section 4.3.3: "The server MUST mark the network address as
+    // not available". Each address is declined by the client it is offered
+    // to (section 3.1 step 4: the client and the address identify the
+    // lease), and every address of both pools is marked.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    for pool in &pools {
+        let own = pool.server_address;
+        let sid = own.to_be_bytes();
+        for a in pool.first..=pool.last {
+            let id = [9, (a >> 8) as u8, a as u8];
+            let asked = a.to_be_bytes();
+            let discover = raw(1, 0, &[(61, &id), (50, &asked)], 1000);
+            let offered = wire.server.receive(&discover, own, &mut wire.out);
+            assert_eq!(header(&wire.reply(offered)).yiaddr, a);
+            let decline = raw(4, 0, &[(61, &id), (54, &sid), (50, &asked)], 1000);
+            assert_eq!(
+                wire.server.receive(&decline, own, &mut wire.out),
+                Outcome::Declined { address: a }
+            );
+            assert!(wire.server.tick(60_000));
+        }
+    }
+    let leased: u32 = pools.iter().map(|p| p.last - p.first + 1).sum();
+    assert_eq!(wire.server.declined().len(), leased as usize);
+    // An address outside every range (here live leases restored on the
+    // subnet past the range) takes one of the `LIMITS.declined` rows, and
+    // is refused once those are in use. An address already marked keeps
+    // its row: declined again, it is marked again (its time rewritten),
+    // with every row in use.
+    let again = ip(192, 0, 2, 200);
+    let client = |n: u8| [9, 9, n];
+    let mut ar = arenas(LIMITS);
+    for n in 0..5u8 {
+        let address = if n == 4 {
+            again
+        } else {
+            ip(192, 0, 2, 100 + n)
+        };
+        let mut b = Binding::EMPTY;
+        b.key.kind = KeyKind::ClientId;
+        b.key.length = 3;
+        b.key.octets[..3].copy_from_slice(&client(n));
+        b.address = address;
+        b.expires_s = Some(3600);
+        b.state = LeaseState::Live;
+        ar.bindings[usize::from(n)] = b;
+    }
+    ar.declined[0] = Declined {
+        address: again,
+        at_s: 0,
+    };
+    let restored = Restored {
+        bindings: 5,
+        declined: 1,
+    };
+    let mut server = Server::<Mem>::new(cfg, ar, 5_000, restored).expect("sound");
+    let mut out = vec![0; REPLY_BYTES_MAX];
+    let sid = SERVER.to_be_bytes();
+    let decline = |n: u8, a: u32| {
+        raw(
+            4,
+            0,
+            &[(61, &client(n)), (54, &sid), (50, &a.to_be_bytes())],
+            1000,
+        )
+    };
+    for n in 0..3u8 {
+        let a = ip(192, 0, 2, 100 + n);
+        assert_eq!(
+            server.receive(&decline(n, a), SERVER, &mut out),
+            Outcome::Declined { address: a }
+        );
+    }
+    assert_eq!(
+        server.receive(&decline(3, ip(192, 0, 2, 103)), SERVER, &mut out),
+        Outcome::Refused
+    );
+    assert_eq!(
+        server.receive(&decline(4, again), SERVER, &mut out),
+        Outcome::Declined { address: again }
+    );
+    assert_eq!(server.declined()[0].at_s, 5);
 }

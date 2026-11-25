@@ -46,7 +46,7 @@ def Step (cfg : HostConfig) (st : HostPaths) : Ev → HostPaths → Prop
   | .advice sense k, st' => AdviceReceived cfg st sense k st'
   | .linkFailure f, st' => LinkFailureReceived st f st'
   | .raise now k pmtu, st' => PmtuRaised cfg st now k pmtu st'
-  | .forget now k, st' => PathForgotten st now k st'
+  | .forget now k, st' => PathForgotten cfg st now k st'
 
 /-- What a transport asks of IP. -/
 inductive FromTransport where

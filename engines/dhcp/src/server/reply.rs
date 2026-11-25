@@ -62,9 +62,9 @@ pub(super) fn controls(draft: &mut Draft, answer: Answer, own: u32) -> bool {
 
 /// The client identifier, unaltered (RFC 6842 section 3), and the message
 /// option: "NAK" in a DHCPNAK, "OK" otherwise (RFC 2131 Table 3).
-pub(super) fn closing(draft: &mut Draft, request: &Request, answer: Answer) -> bool {
+pub(super) fn closing(draft: &mut Draft, request: &Request, joined: &[u8], answer: Answer) -> bool {
     if request.client_id.present {
-        if !draft.push(61, request.client_id.value()) {
+        if !draft.push(61, request.client_id.value(joined)) {
             return false;
         }
     }
@@ -137,13 +137,14 @@ pub(super) fn fixed(
 pub(super) fn encode(
     config: Config<'_>,
     request: &Request,
+    joined: &[u8],
     answer: Answer,
     fixed: &dhcp::Fixed,
     draft: &mut Draft,
     out: &mut [u8],
 ) -> Option<usize> {
     let count = draft.count;
-    dhcp::order_reply_options(request.prl.value(), &mut draft.entries[..count]);
+    dhcp::order_reply_options(request.prl.value(joined), &mut draft.entries[..count]);
     let used = draft.used;
     let entries = &draft.entries[..count];
     let values = &draft.values[..used];
@@ -208,7 +209,10 @@ fn to_hardware(own: u32, request: &Request, yiaddr: u32) -> Dest {
 /// port; a local DHCPNAK broadcast; a client with an address to it; a
 /// client that set the BROADCAST bit broadcast; otherwise to the offered
 /// address at the client's hardware address, or broadcast when the lower
-/// layer cannot send there without ARP.
+/// layer cannot send there without ARP or 'chaddr' holds no six-octet
+/// hardware address ('hlen' other than 6, which an Ethernet address is):
+/// "If unicasting is not possible, the message MAY be sent as an IP
+/// broadcast".
 pub(super) fn destination(
     config: Config<'_>,
     request: &Request,
@@ -234,6 +238,9 @@ pub(super) fn destination(
         return to_client(own, request.header.ciaddr);
     }
     if request.broadcast() {
+        return broadcast(own);
+    }
+    if request.header.hlen != 6 {
         return broadcast(own);
     }
     let unicast = config.unicast;
