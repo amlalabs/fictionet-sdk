@@ -318,17 +318,17 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
     incReopens_extendLast_closeAbort hR3 hnm3 hcs3_nm hhost_le3 rfl
       (fun _ _ h0 => by dsimp only [er] at h0; cases h0) (fun _ h0 => by dsimp only [er] at h0; cases h0)
       (by rw [hincF_proto, hincC_proto]) hokF
+  have hnsF : nextStart incF.toConn = .fresh := by
+    have hp : incF.toConn.proto = (inc.proto ++ [.received x]) ++ [.closed x.t .finished] :=
+      hincF_proto
+    unfold nextStart
+    rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl
   have hR4 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       ((L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr]) cs' :=
     TcpLayerTopRecoverable.hostReads_snoc hR3 hnm3 hcs3_nm xr hhost_le3 rfl
       (tagOk_none incC.pair (.report x.t .closedNormally) rfl rfl rfl)
       rfl rfl (fun _ _ => trivial)
-      (fun _ => by
-        show nextStart incF.toConn = .fresh
-        have hp : incF.toConn.proto = (inc.proto ++ [.received x]) ++ [.closed x.t .finished] :=
-          hincF_proto
-        unfold nextStart
-        rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl)
+      (fun _ => hnsF)
       (fun p hp => by rw [stateOf_end_tcbs_empty pre incC xr.ev _ hendF] at hp; cases hp)
       hokF hreF
   have hhost_eq : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nmId) := by
@@ -536,6 +536,18 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         rw [hcr] at hnc; rw [hos, hps]; exact hws1 hnc
     · rw [hcs'_ne nm hnn] at hinc0
       exact hRows.all_syns_ws nm (hnames_sub nm hnm) inc0 hinc0 hnc
+  have hls' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
+      nextStart inc0.toConn = .listen →
+        proj (entries (startPrefix inc0.agreed inc0.log)) = [] := by
+    intro nm hnm inc0 hinc0 hns
+    by_cases hnn : nm = nmId
+    · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hinc0
+      rcases hinc0 with hpre | rfl
+      · exact hRows.listen_start_clean _ hrmi.in_names inc0
+          (by rw [hcs_eq]; exact List.mem_append_left _ hpre) hns
+      · rw [hnsF] at hns; cases hns
+    · rw [hcs'_ne nm hnn] at hinc0
+      exact hRows.listen_start_clean nm (hnames_sub nm hnm) inc0 hinc0 hns
   have hRows' : RowsInv mem laws config key s' cs' l' :=
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       gen_mono := fun j r' g hsl' hg => by
@@ -586,6 +598,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         · exact hRows.send_max_le_buf j r' hsl0 hft
       reopen_no_syn_data := hreop'
       all_syns_ws := hall_ws'
+      listen_start_clean := hls'
       slot_wf := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨hji, hsl0⟩
         · exact hclose.slot_wf cs' l'
@@ -598,6 +611,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
               AckDeadlinesOkCalls l' nm c0.agreed c0.proto ∧
               FinishedAckOkCalls l' nm c0.agreed c0.proto := fun hend hrec' =>
           closed_inc_ack_of_recoverable hR' (fun y0 m0 c1 hc1 hcar => hreop' nm hnm c1 hc1 y0 m0 hcar)
+            (hls' nm hnm)
             (hall_ws' nm hnm c0 hc0)
             (fun e he ta hta => by rw [hlat_l']; exact hClk'.host_time_le e he ta hta)
             hrec' hnm hc0 hend
@@ -650,6 +664,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
   have hNb' : NotBeforeInv mem laws s' cs' l' :=
     { rto_floor := fun j r' c0 hact' hne => hNb.rto_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
       persist_floor := fun j r' c0 hact' hne => hNb.persist_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
+      persist_at_una := fun j r' c0 hact' hne => hNb.persist_at_una j r' c0 (hact_back j r' c0 hact').2.2 hne
       time_wait_exact := fun j r' c0 hact' htw' => hNb.time_wait_exact j r' c0 (hact_back j r' c0 hact').2.2 htw'
       time_wait_only := fun j r' hsl' hne_tw => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -697,6 +712,8 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
         exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega)),
           fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+      fin_queued_ready := fun j r' c0 hact' h1 h2 h3 =>
+        hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3
       fin_queued_progress := fun j r' c0 hact' hfq =>
         (hDue.fin_queued_progress j r' c0 (hact_back j r' c0 hact').2.2 hfq).imp id
           (fun h' => h'.imp id (fun h'' => h''.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)))
