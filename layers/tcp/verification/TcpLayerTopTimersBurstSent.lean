@@ -183,8 +183,8 @@ private theorem plan_ack_facts {B E : Type}
     (c : conn.Conn B E) (pl : output.Plan)
     (hiss_una : c.send.iss.val ≤ c.send.una.val)
     (huna_max : c.send.una.val ≤ c.send.max.val)
-    (hiss_next : c.send.iss.val ≤ c.send.next.val)
-    (hnext_max : c.send.next.val ≤ c.send.max.val)
+    (_hiss_next : c.send.iss.val ≤ c.send.next.val)
+    (_hnext_max : c.send.next.val ≤ c.send.max.val)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
     PlanFacts c pl := by
   unfold output.Conn.plan_ack at h
@@ -192,11 +192,9 @@ private theorem plan_ack_facts {B E : Type}
   split at h
   · rename_i hc
     have hao : c.ack_owed = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
-    split at h
-    · obtain rfl := Option.some.inj (ok_inj h)
-      exact ⟨Or.inl hiss_una, huna_max, Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
-    · obtain rfl := Option.some.inj (ok_inj h)
-      exact ⟨Or.inl hiss_next, hnext_max, Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
+    obtain rfl := Option.some.inj (ok_inj h)
+    exact ⟨Or.inl (le_trans hiss_una huna_max), le_refl _,
+      Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
   · cases (ok_inj h)
 
 private theorem plan_syn_facts {B E : Type}
@@ -296,22 +294,16 @@ private theorem plan_persist_tail_facts {B E : Type}
           · unfold output.Conn.plan_ack at ho
             obtain ⟨_, _, ho⟩ := bind_ok_inv ho
             split at ho
-            · split at ho
-              · obtain rfl := Option.some.inj (ok_inj ho)
-                exact Or.inl (by dsimp only; rw [hc_ack.1]; exact hiss_una)
-              · obtain rfl := Option.some.inj (ok_inj ho)
-                exact Or.inl (by dsimp only; rw [hc_ack.1]; exact hiss_next)
+            · obtain rfl := Option.some.inj (ok_inj ho)
+              exact Or.inl (by dsimp only; rw [hc_ack.1]; exact le_trans hiss_una huna_max)
             · cases ok_inj ho
         · unfold output.Conn.plan_ack at ho
           obtain ⟨_, _, ho⟩ := bind_ok_inv ho
           split at ho
           · rename_i hac
             have hao : c.ack_owed = true := by rw [← hc_ack.2.1]; simp only [Bool.and_eq_true] at hac; exact hac.1
-            split at ho
-            · obtain rfl := Option.some.inj (ok_inj ho)
-              exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
-            · obtain rfl := Option.some.inj (ok_inj ho)
-              exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
+            obtain rfl := Option.some.inj (ok_inj ho)
+            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))
           · cases ok_inj ho
 
 private theorem plan_ecn_hold_facts {B E : Type}

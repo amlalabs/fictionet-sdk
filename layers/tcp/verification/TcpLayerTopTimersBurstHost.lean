@@ -485,7 +485,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
     have hrs := hRows.reopen_saved_sync i row inc hact_inc hftw
     obtain ⟨_, _, _, pre, prev, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       hiss_lt, hmax_lt,
       _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _,
@@ -825,26 +825,49 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
         simp only [Bool.and_eq_true] at htw_c
         exact ⟨hs_eq.2.mp htw_c.1.1, htw_c.1.2, htw_c.2⟩
       obtain ⟨hiss_sv, hmax_sv, hbnd_sv, hrto_sv⟩ := hwf.reopen_tw htw_and.1 htw_and.2.1 htw_and.2.2
-      have hcm_tw := restore_time_wait_coldTx iR iM eR eM _ row' h
       obtain ⟨tws, mask, wake_t, r_tw, _, hrtw, _, _, hr_eq⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
           { row with state := s, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
-      rw [hrtw] at h; obtain rfl := ok_inj h; subst hr_eq
-      refine ⟨⟨fun _ hc => absurd rfl hc, fun _ hc => absurd rfl hc, ?_, fun _ => rfl,
-        (fun hc => by cases hc), (fun hc => by cases hc), (fun hsr _ _ => by cases hsr),
-        ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
-         fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
-        fun _ => ⟨hcm_tw, hiss_sv, hiss_sv, fun _ => le_refl _, le_refl _, le_refl _, hmax_sv,
-          hcfg, hbnd_sv, hrto_sv, hmin, hka_le,
-          ⟨by simp [conn.Timers.NONE], by unfold kaDeadline; simp, by unfold utDeadline; simp,
-           fun hc _ => absurd rfl hc⟩,
-          htx, fun hns _ => absurd rfl hns.2.2⟩⟩,
-        by rintro (hc | hc) <;> cases hc⟩
-      · dsimp only
-        by_cases hfar : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
-        · simp only [hfar, ↓reduceIte, true_iff]; exact (and_eq_far_iff _ _).mp hfar
-        · simp only [hfar, ↓reduceIte, reduceCtorEq, false_iff]
-          intro hboth; exact hfar ((and_eq_far_iff _ _).mpr hboth)
+      have hcm_tw := restore_time_wait_coldTx iR iM eR eM _ r_tw hrtw
+      rw [hrtw, bind_ok] at h
+      obtain ⟨b4, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨rs, hrs, _, _⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
+        unfold arrive.Conn.close_row at h
+        rw [hrs, bind_ok] at h
+        simp only [lift, bind_ok] at h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        obtain rfl := ok_inj h
+        exact ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc,
+          (by
+            subst hr_eq; dsimp only
+            by_cases hfar : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+            · simp only [hfar, ↓reduceIte, true_iff]; exact (and_eq_far_iff _ _).mp hfar
+            · simp only [hfar, ↓reduceIte, reduceCtorEq, false_iff]
+              intro hboth; exact hfar ((and_eq_far_iff _ _).mpr hboth)),
+          fun _ => rfl,
+          fun _ => by unfold conn.Timers.NONE; rfl, (fun hc => by cases hc),
+          (fun hsr _ _ => by cases hsr),
+          ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+           fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+          fun hc => by simp [HasFourTuple] at hc⟩,
+          fun _ => rfl⟩
+      · obtain rfl := ok_inj h; subst hr_eq
+        refine ⟨⟨fun _ hc => absurd rfl hc, fun _ hc => absurd rfl hc, ?_, fun _ => rfl,
+          (fun hc => by cases hc), (fun hc => by cases hc), (fun hsr _ _ => by cases hsr),
+          ⟨by simp [conn.Timers.NONE], fun _ => ⟨rfl, rfl⟩,
+           fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
+          fun _ => ⟨hcm_tw, hiss_sv, hiss_sv, fun _ => le_refl _, le_refl _, le_refl _, hmax_sv,
+            hcfg, hbnd_sv, hrto_sv, hmin, hka_le,
+            ⟨by simp [conn.Timers.NONE], by unfold kaDeadline; simp, by unfold utDeadline; simp,
+             fun hc _ => absurd rfl hc⟩,
+            htx, fun hns _ => absurd rfl hns.2.2⟩⟩,
+          by rintro (hc | hc) <;> cases hc⟩
+        · dsimp only
+          by_cases hfar : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+          · simp only [hfar, ↓reduceIte, true_iff]; exact (and_eq_far_iff _ _).mp hfar
+          · simp only [hfar, ↓reduceIte, reduceCtorEq, false_iff]
+            intro hboth; exact hfar ((and_eq_far_iff _ _).mpr hboth)
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨o, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       split at h
@@ -1400,9 +1423,9 @@ private theorem plan_row_ready {B E : Type}
           split at ho0
           · rename_i hc
             have hao : row1.ack_owed = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
-            split at ho0 <;> obtain rfl := Option.some.inj (ok_inj ho0)
-            · exact ⟨Or.inl a2, a4', Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
-            · exact ⟨Or.inl a2', a4, Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
+            obtain rfl := Option.some.inj (ok_inj ho0)
+            exact ⟨Or.inl (le_trans a2 a4'), le_refl _,
+              Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only; unfold arrive.ACK; decide, rfl⟩)))⟩
           · cases ok_inj ho0
       · exact plan_gives_facts iR iM eR eM row1 pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
           (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, htw1⟩ hl) hp

@@ -740,9 +740,9 @@ theorem arm_persist_spec {B E : Type}
         p' = seq.FAR) ∧
       (row.send.next = row.send.una ∧
         0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
-        (row.timers.persist = seq.FAR →
+        (row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val →
           p'.val = min (now.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val) ∧
-        (row.timers.persist ≠ seq.FAR → p' = row.timers.persist)) := by
+        (row.timers.persist ≠ seq.FAR ∧ now.val < row.timers.persist.val → p' = row.timers.persist)) := by
   unfold output.Conn.arm_persist
   by_cases hne : row.send.next ≠ row.send.una
   · have hb : (row.send.next != row.send.una) = true := by simp [hne]
@@ -757,18 +757,40 @@ theorem arm_persist_spec {B E : Type}
       exact ⟨seq.FAR, by simp [hu_eq], fun _ => rfl, fun h => by omega⟩
     · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
       simp only [hu_ne, ↓reduceIte]
-      by_cases hpf : row.timers.persist = seq.FAR
-      · rw [ite_eq_left hpf]
+      rw [seq_reached_eq, bind_ok]
+      by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
+      · have hcond_b : (decide (row.timers.persist = seq.FAR) ||
+            decide (row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val)) = true := by
+          rcases hpf with hfar | hle
+          · simp [hfar]
+          · by_cases hf : row.timers.persist = seq.FAR
+            · simp [hf]
+            · have hlt_f : row.timers.persist.val < seq.FAR.val := by
+                have hb := u64_val_le_far row.timers.persist
+                have hne_v : row.timers.persist.val ≠ seq.FAR.val := fun hv => hf (UScalar.eq_of_val_eq hv)
+                omega
+              simp [hle, hlt_f]
+        rw [ite_eq_left hcond_b]
         obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
         rw [hr, bind_ok]
         simp only [lift, bind_ok]
         exact ⟨core.num.U64.saturating_add now r, rfl,
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
-          fun _ => ⟨fun _ => by rw [u64_sat_add_val, hrv], fun h => absurd hpf h⟩⟩
-      · rw [ite_eq_right hpf]
+          fun _ => ⟨fun _ => by rw [u64_sat_add_val, hrv], fun ⟨hnf, hlt⟩ => by
+            rcases hpf with hfar | hle
+            · exact absurd hfar hnf
+            · omega⟩⟩
+      · push Not at hpf
+        have hcond_f : ¬ ((decide (row.timers.persist = seq.FAR) ||
+            decide (row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val)) = true) := by
+          simp only [Bool.or_eq_true, decide_eq_true_eq]
+          rintro (h1 | ⟨h2, _⟩)
+          · exact hpf.1 h1
+          · omega
+        rw [ite_eq_right hcond_f]
         exact ⟨row.timers.persist, rfl,
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
-          fun _ => ⟨fun h => absurd h hpf, fun _ => rfl⟩⟩
+          fun _ => ⟨fun h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega, fun _ => rfl⟩⟩
 
 theorem hold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -803,12 +825,13 @@ theorem hold_spec {B E : Type}
     intro hne
     by_cases hcond : row.send.next = row.send.una ∧
         0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val)
-    · by_cases hpf : row.timers.persist = seq.FAR
+    · by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
       · have hv := (hp1_on hcond).1 hpf
         refine ⟨now.val, le_refl _, ?_⟩
         have hfar_pos : 1 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
         omega
-      · rw [(hp1_on hcond).2 hpf]; exact hprev_pers hpf
+      · push Not at hpf
+        rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
     · have hdisj : row.send.next ≠ row.send.una ∨
           row.send.buffer.len.val - (row.send.next.val - row.send.una.val) = 0 := by
         by_cases h1 : row.send.next = row.send.una
@@ -893,20 +916,22 @@ theorem hold_spec {B E : Type}
         have := u64_val_le_far p1; omega
       · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
         rw [hp2_v]
-        by_cases hpf : row.timers.persist = seq.FAR
+        by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
         · have hv := (hp1_on hcond).1 hpf
           by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val
           · exact Or.inr hsat
           · left; intro hf; rw [hf] at hv; omega
-        · left; rw [(hp1_on hcond).2 hpf]; exact hpf
+        · push Not at hpf
+          left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
     · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
       rw [hp2_v]
-      by_cases hpf : row.timers.persist = seq.FAR
+      by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
       · have hv := (hp1_on hcond).1 hpf
         by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val
         · exact Or.inr hsat
         · left; intro hf; rw [hf] at hv; omega
-      · left; rw [(hp1_on hcond).2 hpf]; exact hpf
+      · push Not at hpf
+        left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
 
 #print axioms isn_hash_total
 #print axioms isn_spec
