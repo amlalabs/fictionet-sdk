@@ -233,7 +233,10 @@ private theorem rmi_same_host {Bf Rn : Type}
     in_names := by rw [hsame]; exact hm.in_names
     listen_sync := fun hlis => by
       have ⟨h1, h2, h3⟩ := hm.listen_sync hlis
-      exact ⟨h1, h2, by rw [hsame]; exact h3⟩ }
+      exact ⟨h1, h2, by rw [hsame]; exact h3⟩
+    syn_recv_listen_carried := fun h1 h2 h3 => by
+      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2 h3
+      exact ⟨c1, c2, c3, c4, by rw [hsame]; exact c5, c6⟩ }
 
 theorem recoverable_back_of_own {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
@@ -384,6 +387,7 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       pre_sync_clean := fun i row hs => hRows.pre_sync_clean i row ((hslot_iff i row).1 hs)
       send_max_le_buf := fun i row hs => hRows.send_max_le_buf i row ((hslot_iff i row).1 hs)
       reopen_no_syn_data := fun nm hnm => by rw [hsame] at hnm; exact hRows.reopen_no_syn_data nm hnm
+      listen_start_clean := fun nm hnm => by rw [hsame] at hnm; exact hRows.listen_start_clean nm hnm
       all_syns_ws := fun nm hnm => by rw [hsame] at hnm; exact hRows.all_syns_ws nm hnm
       slot_wf := fun i row hs => by
         obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ :=
@@ -426,6 +430,7 @@ private theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
   exact
     { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_back i row inc ha)
       persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_back i row inc ha)
+      persist_at_una := fun i row inc ha => hnb.persist_at_una i row inc (hact_back i row inc ha)
       time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_back i row inc ha)
       time_wait_only := fun i row hs => hnb.time_wait_only i row ((hslot_iff i row).1 hs)
       user_timeout_valid := fun i row hs => hnb.user_timeout_valid i row ((hslot_iff i row).1 hs)
@@ -472,6 +477,7 @@ private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       fin_queued_progress := fun i row inc ha hfin =>
         (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => by omega)))
+      fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_back i row inc ha)
       unsent_progress := fun i row inc ha hft hns hbuf huna =>
         (hdue.unsent_progress i row inc (hact_back i row inc ha) hft hns hbuf huna).imp id
           (fun h => h.imp id (fun hfar => by omega))
@@ -1018,6 +1024,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.send_max_le_buf j r0 hs0 hft
       reopen_no_syn_data := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.reopen_no_syn_data nm' hnm'
+      listen_start_clean := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.listen_start_clean nm' hnm'
       all_syns_ws := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.all_syns_ws nm' hnm'
       slot_wf := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
@@ -1072,6 +1079,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       persist_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.persist_floor j r0 inc ha0 hne
+      persist_at_una := fun j r' inc ha hne => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.persist_at_una j r0 inc ha0 hne
       time_wait_exact := fun j r' inc ha htw => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.time_wait_exact j r0 inc ha0 htw
@@ -1171,6 +1181,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
               change seq.FAR.val ≤ s1.clock.val + max 1000 r0.rtt.rto.val; rw [hs1_clk]; omega)))
         · exact Or.inl (hready_defer r0)
+      fin_queued_ready := fun j r' inc ha hfin huna hbuf => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf
+        · exact hready_defer r0
       unsent_progress := fun j r' inc ha hft hns hbuf huna => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -1765,6 +1780,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         · exact False.elim hft
         · exact hRows.send_max_le_buf j r' hs0 hft
       reopen_no_syn_data := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.reopen_no_syn_data nm' hnm'
+      listen_start_clean := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.listen_start_clean nm' hnm'
       all_syns_ws := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.all_syns_ws nm' hnm'
       slot_wf := fun j r' hs' => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
@@ -1809,6 +1825,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha => hnb.rto_floor j r' inc (hact_back j r' inc ha)
       persist_floor := fun j r' inc ha => hnb.persist_floor j r' inc (hact_back j r' inc ha)
+      persist_at_una := fun j r' inc ha => hnb.persist_at_una j r' inc (hact_back j r' inc ha)
       time_wait_exact := fun j r' inc ha => hnb.time_wait_exact j r' inc (hact_back j r' inc ha)
       time_wait_only := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
@@ -1870,6 +1887,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
             change seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val; rw [h2_clk, hs1_clk]; omega)))
+      fin_queued_ready := fun j r' inc ha => hdue.fin_queued_ready j r' inc (hact_back j r' inc ha)
       unsent_progress := fun j r' inc ha hft hns hbuf huna =>
         (hdue.unsent_progress j r' inc (hact_back j r' inc ha) hft hns hbuf huna).imp id
           (fun h => h.imp id (fun hf => by
