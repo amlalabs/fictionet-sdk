@@ -421,8 +421,10 @@ private theorem incReopens_snoc_last_reset {Secret : Type}
           simp only [List.cons_append, List.nil_append] at hr hl hp ⊢
           refine ⟨fun hs net hnet => ?_, ?_⟩
           · obtain ⟨hv1, hv2, hhead, hisn, htl⟩ := hr.1 hs net hnet
-            by_cases hres : last.start = .resumed
-            · have hpair_ab : b.pair = a.pair := by
+            by_cases hres : last.start.isResumed = true
+            · obtain ⟨r_flag, hr_eq⟩ : ∃ r, last.start = .resumed r := by
+                cases hs0 : last.start <;> simp [Start.isResumed, hs0] at hres ⊢
+              have hpair_ab : b.pair = a.pair := by
                 rcases hp.1 with h1 | ⟨h1 | h1, _⟩
                 · exact h1
                 · rw [hs] at h1; cases h1
@@ -430,13 +432,13 @@ private theorem incReopens_snoc_last_reset {Secret : Type}
               have hpair_bl : last.pair = b.pair := by
                 rcases hp.2.1 with h1 | ⟨h1 | h1, _⟩
                 · exact h1
-                · rw [hres] at h1; cases h1
-                · rw [hres] at h1; cases h1
+                · rw [hr_eq] at h1; cases h1
+                · rw [hr_eq] at h1; cases h1
               have hfol_l : Follows (some a.toConn) b.toConn last.toConn := hl.2.1
               have hcar_l : last.carried = a.log.dropLast ∧ last.agreed = a.agreed := by
                 obtain ⟨_, _, hmatch⟩ := hfol_l
-                rw [show last.toConn.start = .resumed from hres] at hmatch
-                obtain ⟨b0, hb0, hcar, hag⟩ := hmatch
+                rw [show last.toConn.start = .resumed r_flag from hr_eq] at hmatch
+                obtain ⟨b0, hb0, hcar, hag, -⟩ := hmatch
                 obtain rfl := Option.some.inj hb0
                 exact ⟨hcar, hag⟩
               have hfol_b : Follows before a.toConn b.toConn := hl.1
@@ -456,7 +458,7 @@ private theorem incReopens_snoc_last_reset {Secret : Type}
                   conv_lhs => rw [hsp, entries_snoc_entry, proj_snoc_received]
                 rw [hp_sp, List.dropLast_append_of_ne_nil (List.cons_ne_nil _ _)]; simp
               have hres_eq : proj (entries (resumedOwn [last'.toConn])) = proj (entries last.own) ++ [.received x] := by
-                simp only [resumedOwn, show last'.toConn.start = .resumed from hres, ↓reduceIte]
+                simp only [resumedOwn, show last'.toConn.start.isResumed = true from hres, ↓reduceIte]
                 exact hown_eq
               simp only [List.map_cons, List.map_nil]
               rw [hres_eq]
@@ -471,12 +473,13 @@ private theorem incReopens_snoc_last_reset {Secret : Type}
               · intro last_b hglb e he
                 rcases List.mem_append.mp he with he | he
                 · have hres0 : proj (entries (resumedOwn [last.toConn])) = proj (entries last.own) := by
-                    simp only [resumedOwn, show last.toConn.start = .resumed from hres, ↓reduceIte]
+                    simp only [resumedOwn, show last.toConn.start.isResumed = true from hres, ↓reduceIte]
                   exact (htl hzb).2 last_b hglb e (by simp only [List.map_cons, List.map_nil, hres0]; exact he)
                 · simp only [List.mem_singleton] at he; subst he
                   exact ht b (by simp) last_b hglb
             · have hres_eq : resumedOwn [last'.toConn] = resumedOwn [last.toConn] := by
-                simp [resumedOwn, show last'.toConn.start ≠ .resumed from hres, show last.toConn.start ≠ .resumed from hres]
+                simp [resumedOwn, show last'.toConn.start.isResumed = false from Bool.eq_false_iff.mpr hres,
+                  show last.toConn.start.isResumed = false from Bool.eq_false_iff.mpr hres]
               simp only [List.map_cons, List.map_nil]
               rw [hres_eq]; exact hr.1 hs net hnet
           · exact ih (some a.toConn) hr.2 hl.2 hp.2 (fun prev hprev => ht prev (List.mem_cons_of_mem _ hprev))
@@ -502,8 +505,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
-    (hnot_ss : row.state ≠ .SynSent)
     (hnot_tw : row.state ≠ .TimeWait)
+    (hph_ne : phase inc.agreed inc.proto ≠ .start)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hrst : x.d.action = .reset)
@@ -539,6 +542,9 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     (howes : row'.owes = false)
     (hreset : row'.reset = row.reset)
     (hadv_row : s.advice_owed = false → row'.retrans.negative_advice_owed = false)
+    (hretrans_lim : row'.retrans.r1_ms = row.retrans.r1_ms ∧
+      row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧
+      row'.retrans.r2_ms = row.retrans.r2_ms)
     (htimers : row'.timers = conn.Timers.NONE)
     (hut_at : row'.user_timeout_at = seq.FAR)
     (hka_at : row'.keep_alive_at = seq.FAR)
@@ -656,7 +662,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     have h1' := inc_entries_time_le_of_host_le hR hclk.host_time_le hmatch0.in_names inc hinc_mem y hy
     rw [hxt]; exact Nat.le_trans h1' hnow_le_t
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log ++ [.received x m]) (inc.start == .reopened) := by
+      inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened := by
     have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed inc.proto :=
       htr0.2.2.2.2.1
     have htime_p : ∀ last0, inc.proto.getLast? = some last0 → last0.time ≤ x.t := by
@@ -711,9 +717,6 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         simp [hla, hra] at hnet
       · subst hnet; rfl
       · subst hnet; rfl
-    have hph_ne : phase inc.agreed inc.proto ≠ .start := by
-      rw [hmatch0.phase_eq]; unfold rowPhase
-      cases hs : row.state <;> first | (rw [hs] at hft; exact False.elim hft) | exact absurd hs hnot_ss | (dsimp only; decide)
     exact endpointTraceUntimed_snoc_nonProcess_open htr0 hmatch0.no_pending_obl
       hmatch0.not_ended hph_ne htime_tr0 hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
   have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
@@ -723,7 +726,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · exact hown_ok e0 he0
     · trivial
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) (inc.start == .reopened) := by
+      inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) inc.start.isReopened := by
     refine endpointTraceUntimed_snoc_nonWireReact (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) htr1
       (fun y hy => by
         rcases List.mem_append.mp hy with hy | hy
@@ -780,14 +783,11 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       · exact hown_ok e0 he0
       · trivial
       · trivial
-    · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) (inc.start == .reopened)
+    · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened
       have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t .aborted] := by
         rw [hent2]; simp
       rw [this]; exact htr2
   -- 2. `HostReads` across `ev1` then `ev2`:
-  have hph_ne : phase inc.agreed inc.proto ≠ .start := by
-    rw [hmatch0.phase_eq]; unfold rowPhase
-    cases hs : row.state <;> first | (rw [hs] at hft; exact False.elim hft) | exact absurd hs hnot_ss | (dsimp only; decide)
   have hreop1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc1]) :=
     incReopens_snoc_last_reset
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1)
@@ -1001,7 +1001,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · simp only [heq, ↓reduceIte] at hinc0
       exact hRows.reopen_no_syn_data _ hnm_l inc0 hinc0 y m0 hcar
   have hRows' : RowsInv mem laws config key s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -1024,6 +1024,24 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot
       · exact hRows.rx_shift_eq i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0
+        rw [hretrans_lim.1, hretrans_lim.2.1, hretrans_lim.2.2]
+        exact hRows.retrans_limits_wf at_ row hslot
+      · exact hRows.retrans_limits_wf i r0 hs
+    · intro i r0 hs' hft0
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+      · exact hRows.syn_una_iss_sync i r0 hs hft0
+    · intro i r0 hs' hft0
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+      · exact hRows.ts_offset_sync i r0 hs hft0
+    · intro i r0 hs' hft0
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+      · exact hRows.receive_shift_sync i r0 hs hft0
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
@@ -1112,7 +1130,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         refine ⟨hend2, ?_, closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' hnm0 hinc0 hend2⟩
         refine ⟨net, hnet, ?_, ?_, ?_, fun _ => hend2, ?_, fun _ => Or.inr hend2, fun _ => hend2,
           fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩
-        · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) (inc.start == .reopened)
+        · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened
           have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t .aborted] := by
             rw [hent2]; simp
           rw [this]; exact htr2

@@ -150,7 +150,7 @@ private theorem incReopens_snoc_last_none_ev {Secret : Type}
         · have := hre.1 hs net hnet
           unfold resumedOwn at this ⊢
           simp only [List.map_cons, List.map_nil] at this ⊢
-          by_cases hres : last.start = .resumed
+          by_cases hres : last.start.isResumed = true
           · simp only [hres, ↓reduceIte] at this ⊢
             rw [entries_snoc_entry, proj_snoc_none _ e hev_none]
             exact this
@@ -199,7 +199,7 @@ theorem recReads_snoc_last_lossDetected {Secret : Type}
     (htime : ∀ x ∈ tl, ∀ tx, x.ev.time = some tx → tx ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.lossDetected t y]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.lossDetected t y]) last.start.isReopened) :
     RecReads cfgOf secret tolPpm cfg (tl ++ [⟨none, none, .entry (.lossDetected t y)⟩])
       (init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }]) := by
   let last' : Inc Message := { last with own := last.own ++ [.entry (.lossDetected t y)] }
@@ -298,7 +298,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.lossDetected t y]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.lossDetected t y]) last.start.isReopened) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.lossDetected t y)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }]
@@ -1436,7 +1436,7 @@ private theorem incReopens_snoc_last_cwndReduced {Secret : Type}
         ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
           (last.proto ++ [.cwndReduced t]) [])
     (hresumed : ∀ pre prev, init.drop (init.length - 2) = [pre, prev] →
-      prev.start = .reopened → last.start = .resumed →
+      prev.start = .reopened → last.start.isResumed = true →
       ∀ net, network pre.pair = some net →
         ReopenOkUntimed cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
           (proj (entries last.own) ++ [.cwndReduced t])) :
@@ -1462,14 +1462,15 @@ private theorem incReopens_snoc_last_cwndReduced {Secret : Type}
         refine ⟨fun hs net hnet => ?_, ?_⟩
         · unfold resumedOwn
           simp only [List.map_cons, List.map_nil]
-          by_cases hres : last.start = .resumed
+          by_cases hres : last.start.isResumed = true
           · simp only [hres, ↓reduceIte]
             rw [entries_snoc_entry, proj_snoc_cwndReduced]
             exact hresumed a b (by simp) hs hres net hnet
-          · simp only [hres, ↓reduceIte]
+          · have hrf : last.start.isResumed = false := Bool.eq_false_iff.mpr hres
+            simp only [hrf, Bool.false_eq_true, ↓reduceIte]
             have := hre.1 hs net hnet
             unfold resumedOwn at this
-            simpa only [List.map_cons, List.map_nil, hres, ↓reduceIte] using this
+            simpa only [List.map_cons, List.map_nil, hrf, Bool.false_eq_true, ↓reduceIte] using this
         · exact ih hre.2 (fun prev hp => hreopen prev (by simpa using hp))
             (fun pre prev hdp => by simp at hdp)
       | cons c t'' =>
@@ -1492,13 +1493,13 @@ theorem recReads_snoc_last_cwndReduced {Secret : Type}
         ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
           (last.proto ++ [.cwndReduced t]) [])
     (hresumed : ∀ pre prev, init.drop (init.length - 2) = [pre, prev] →
-      prev.start = .reopened → last.start = .resumed →
+      prev.start = .reopened → last.start.isResumed = true →
       ∀ net, network pre.pair = some net →
         ReopenOkUntimed cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
           (proj (entries last.own) ++ [.cwndReduced t]))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened) :
     RecReads cfgOf secret tolPpm cfg (tl ++ [⟨none, none, .entry (.wire (.cwndReduced t))⟩])
       (init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]) := by
   let last' : Inc Message := { last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }
@@ -1597,13 +1598,13 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
         ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
           (last.proto ++ [.cwndReduced t]) [])
     (hresumed : ∀ pre prev, init.drop (init.length - 2) = [pre, prev] →
-      prev.start = .reopened → last.start = .resumed →
+      prev.start = .reopened → last.start.isResumed = true →
       ∀ net, network pre.pair = some net →
         ReopenOkUntimed cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
           (proj (entries last.own) ++ [.cwndReduced t]))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) (last.start == .reopened)) :
+        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.wire (.cwndReduced t))⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
