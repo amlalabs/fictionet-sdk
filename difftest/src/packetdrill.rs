@@ -50,7 +50,9 @@ struct Packet {
 
 #[derive(Debug, Clone)]
 enum Action {
-    Socket,
+    Socket { nonblocking: bool },
+    ReuseAddress,
+    GetFlags { nonblocking: bool },
     Nonblocking,
     Connect,
     BlockingConnect(i64),
@@ -236,7 +238,15 @@ fn action(text: &str, line: usize) -> Result<Action, Diagnostic> {
         return Ok(Action::Outgoing(packet(p, line)?));
     }
     match text {
-        "socket(..., SOCK_STREAM, IPPROTO_TCP) = 3" => Ok(Action::Socket),
+        "socket(..., SOCK_STREAM, IPPROTO_TCP) = 3" => Ok(Action::Socket { nonblocking: false }),
+        "socket(..., SOCK_STREAM|SOCK_NONBLOCK, IPPROTO_TCP) = 3" => {
+            Ok(Action::Socket { nonblocking: true })
+        }
+        "setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0" => Ok(Action::ReuseAddress),
+        "fcntl(3, F_GETFL) = 0x2 (flags O_RDWR)" => Ok(Action::GetFlags { nonblocking: false }),
+        "fcntl(3, F_GETFL) = 0x802 (flags O_RDWR|O_NONBLOCK)" => {
+            Ok(Action::GetFlags { nonblocking: true })
+        }
         "fcntl(3, F_SETFL, O_RDWR|O_NONBLOCK) = 0" => Ok(Action::Nonblocking),
         "connect(3, ..., ...) = -1 EINPROGRESS (Operation now in progress)" => Ok(Action::Connect),
         "write(3, ..., 1000) = 1000" => Ok(Action::Write),
@@ -366,7 +376,7 @@ fn audited_close_events(events: &[Event]) -> Result<(), Diagnostic> {
     match events {
         [
             Event {
-                action: Action::Socket,
+                action: Action::Socket { nonblocking: false },
                 ..
             },
             Event {
@@ -420,7 +430,7 @@ pub fn audited_blocking_connect(source: &str) -> Result<Script, Diagnostic> {
     let mut script = audited_defaults(source)?;
     match script.events.as_slice() {
         [socket, connect, syn, reply, ack]
-            if matches!(socket.action, Action::Socket)
+            if matches!(socket.action, Action::Socket { nonblocking: false })
                 && matches!(connect.action, Action::BlockingConnect(200_000))
                 && matches!(&syn.action, Action::Outgoing(p) if p.flags == flag::SYN && p.length == 0)
                 && matches!(&reply.action, Action::Incoming(p) if p.flags == flag::SYN | flag::ACK && p.length == 0)
@@ -451,7 +461,7 @@ pub fn audited_local_close(source: &str) -> Result<Script, Diagnostic> {
     if events.len() != 13
         || events[0].time_us != 0
         || events[1..].iter().any(|event| event.time_us != 10_000)
-        || !matches!(events[0].action, Action::Socket)
+        || !matches!(events[0].action, Action::Socket { nonblocking: false })
         || !matches!(events[1].action, Action::BlockingConnect(11_000))
         || !matches!(events[5].action, Action::Write)
         || !matches!(events[8].action, Action::Close)
@@ -723,12 +733,23 @@ impl Runner<'_> {
             ));
         }
         match &event.action {
-            Action::Socket => {
+            Action::Socket { nonblocking } => {
                 if self.created {
                     return Err(problem(event.line, "multiple sockets are unsupported"));
                 }
                 self.created = true;
+                self.nonblocking = *nonblocking;
                 self.socket = Some(self.subject.tcp_socket(&self.options));
+            }
+            Action::ReuseAddress => {
+                // The one client socket has an exclusive local endpoint.
+                self.socket(event.line)?;
+            }
+            Action::GetFlags { nonblocking } => {
+                self.socket(event.line)?;
+                if self.nonblocking != *nonblocking {
+                    return Err(problem(event.line, "F_GETFL flags differ from the socket"));
+                }
             }
             Action::Nonblocking => {
                 self.socket(event.line)?;
