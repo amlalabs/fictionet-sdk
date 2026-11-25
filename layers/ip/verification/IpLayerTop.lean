@@ -1,4 +1,5 @@
 import IpLayerBuild
+import IpLayerDropTo
 import IpLayerPads
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
@@ -285,6 +286,8 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
     | outTooBig _ _ =>
       obtain ⟨_, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
+    | linkUnreachable _ =>
+      intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
     | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
       obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
@@ -349,6 +352,7 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     rw [hqr]; exact hinv6
   | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | linkUnreachable _ => rw [hstep]; exact hinv6
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
 
@@ -2204,7 +2208,36 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
           (fun h => by cases h), (fun _ h => by cases h)⟩⟩
         rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
-    | Address r_ | Unreachable u_ | Parameters p_ =>
+    | Unreachable u_ =>
+      obtain ⟨s', hunr, hnow', hinv'⟩ :=
+        IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop
+      have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
+          q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
+        rw [ipAddrOf_eq]; rfl
+      have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+          (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))
+          { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } := by
+        show _ = _
+        exact congrArg (fun o => ({ q with owed := o } : Whole.State)) hfil
+      have hrun' := Machines.Rfc.Runs.snoc hrun hstep
+      have harr : m.arrive s now (.Unreachable u_) = ok (.Done, s') := by
+        change (do
+          let s1 ← Ip.unreachable mem s u_.next_hop
+          ok (fictionet_core.layer.Arrival.Done, s1)) = _
+        rw [hunr, bind_tc_ok]
+      refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)],
+        fun _ => ⟨_, hrun', hinv', hinv6, ?_, ?_⟩,
+        (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
+        (onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q _ hrun hinv hrun' hinv' _
+            (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
+        (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+      · exact kept_step hrun' hkept
+          (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+      · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
+    | Address r_ | Parameters p_ =>
       let f' : StackBoundary.LinkFailure :=
         { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] }
       have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkFailure f') q :=
