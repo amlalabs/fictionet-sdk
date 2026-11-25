@@ -1091,26 +1091,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ack_owed = true;
             return Step::Drop;
         }
-        if matches!(self.state, State::SynReceived) {
-            if self.send.una < ack {
-                // A CLOSE queued in SYN-RECEIVED is processed now (RFC 9293
-                // section 3.10.4): FIN-WAIT-1.
-                self.state = if matches!(self.send.fin, Fin::None) {
-                    State::Established
-                } else {
-                    State::FinWait1
-                };
-                self.changed = true;
-                self.send.window = u64::from(seg.window) << self.agreed.send_shift;
-                if self.send.window > self.send.max_window {
-                    self.send.max_window = self.send.window;
-                }
-                self.send.wl1 = lift_seq(self.recv.next, seg.seq);
-                self.send.wl2 = ack;
-            } else {
-                return Step::Reset(Reply::Reset(seg.ack));
-            }
+        let syn_received = matches!(self.state, State::SynReceived);
+        if syn_received & (ack <= self.send.una) {
+            return Step::Reset(Reply::Reset(seg.ack));
         }
+        // The ACK of our SYN, in SYN-RECEIVED or in the state a CLOSE in
+        // SYN-RECEIVED left (FIN-WAIT-1, then CLOSING, CLOSE-WAIT or LAST-ACK).
+        if (syn_received | (self.send.una == self.send.iss)) & (self.send.una < ack) {
+            self.ack_of_syn(seg.seq, seg.window, ack);
+        }
+        self.accept_ack(seg, sack, sack_len, ack)
+    }
+
+    /// The rest of the fifth check, for an ACK that passed RFC 5961 section
+    /// 5.2 and the SYN-RECEIVED check: MAX.SND.WND, SACK blocks, ECN-Echo,
+    /// SND.UNA, the send window, and the states' own steps.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlined into arrive_ack_with, as arrive_ack_with is into its callers"
+    )]
+    #[inline(always)]
+    fn accept_ack(&mut self, seg: &Seg, sack: &[SackBlock; 4], sack_len: u8, ack: u64) -> Step {
         // MAX.SND.WND: "the largest window that the local sender has ever
         // received from its peer" (RFC 5961 section 5.2), from every ACK
         // processed, newer than the last window update or not.
@@ -1149,6 +1150,32 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arm_idle();
         }
         self.after_ack()
+    }
+
+    /// The ACK that acknowledges our SYN (RFC 9293 section 3.10.7.4,
+    /// SYN-RECEIVED): in SYN-RECEIVED the row moves to ESTABLISHED, or to
+    /// FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4). In every state
+    /// the window is taken from this segment, whatever SND.WL1 and SND.WL2
+    /// hold: SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
+    #[cold]
+    #[inline(never)]
+    const fn ack_of_syn(&mut self, seg_seq: u32, window: u16, ack: u64) {
+        if matches!(self.state, State::SynReceived) {
+            self.state = if matches!(self.send.fin, Fin::None) {
+                State::Established
+            } else {
+                State::FinWait1
+            };
+            self.changed = true;
+        }
+        self.send.window = (window as u64) << self.agreed.send_shift;
+        if self.send.window > self.send.max_window {
+            self.send.max_window = self.send.window;
+        }
+        self.send.wl1 = lift_seq(self.recv.next, seg_seq);
+        self.send.wl2 = ack;
+        // The cold mask covers a zero send window.
+        self.refresh_cold_mask();
     }
 
     /// The states' own steps after an ACK (section 3.10.7.4, fifth check):

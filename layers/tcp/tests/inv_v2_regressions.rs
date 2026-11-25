@@ -6060,3 +6060,39 @@ fn reg_v22_r6_time_wait_owing_ack_does_not_reopen() {
         "no reopen while an ACK is owed"
     );
 }
+
+/// RFC 9293 section 3.10.7.4, SYN-RECEIVED: the ACK that acknowledges our SYN
+/// sets SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK. A CLOSE in
+/// SYN-RECEIVED moves the row to FIN-WAIT-1 before that ACK (section 3.10.4),
+/// and the window must still be taken from it, even when an earlier ACK of
+/// nothing carried a later sequence number.
+#[test]
+fn reg_fin_wait1_ack_of_syn_takes_window() {
+    let mut b = make_host(2, RESETS, 2);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    let net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let irs: u32 = 1000;
+    let syn = build_seg(&net, 10000, 80, irs, 0, SYN, 4000, &[]);
+    let _ = b.take(&net, &syn, Syns::Taken, 10);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    b.rows[0].close().expect("close");
+    let mut out = vec![0u8; 1600];
+    while b.pull(&mut out, 10).is_some() {}
+    assert_eq!(b.rows[0].state, State::FinWait1);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.iss);
+    let iss = wire(b.rows[0].send.iss);
+    // An ACK of nothing new (SEG.ACK = SND.UNA = ISS) with SEG.SEQ = IRS + 6.
+    let a1 = build_seg(&net, 10000, 80, irs + 6, iss, ACK, 3000, &[]);
+    let _ = b.take(&net, &a1, Syns::Taken, 11);
+    assert_eq!(b.rows[0].send.window, 3000);
+    // The ACK of our SYN, with the older SEG.SEQ = IRS + 1 and window 500.
+    let a2 = build_seg(&net, 10000, 80, irs + 1, iss.wrapping_add(1), ACK, 500, &[]);
+    let _ = b.take(&net, &a2, Syns::Taken, 12);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.iss + 1);
+    assert_eq!(b.rows[0].send.wl1, CYCLE + u64::from(irs) + 1);
+    assert_eq!(b.rows[0].send.wl2, b.rows[0].send.iss + 1);
+    assert_eq!(b.rows[0].send.window, 500);
+}

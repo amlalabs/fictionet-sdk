@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_SackBlock
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
-public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -18,6 +17,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
@@ -110,6 +110,146 @@ def arrive.Conn.ingest_sack_blocks
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self1
 
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_ack]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.accept_ack
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
+  (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
+  (sack_len : Std.U8) (ack : Std.U64) :
+  Result (arrive.Step × (conn.Conn B E))
+  := do
+  let i ← lift (core.convert.num.FromU64U16.from seg.window)
+  let offered ← i <<< self.agreed.send_shift
+  let i1 ←
+    if offered > self.send.max_window
+    then ok offered
+    else ok self.send.max_window
+  let (s, b) ←
+    match self.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+  if b
+  then
+    ok (arrive.Step.Go,
+      {
+        self
+          with
+          state := s,
+          has_rx_ack_window := true,
+          last_rx_ack_window := seg.window,
+          send := { self.send with max_window := i1 }
+      })
+  else
+    let (s1, b1) ←
+      match self.agreed.sack with
+      | conn.Sack.Off => ok (conn.Sack.Off, false)
+      | conn.Sack.On => ok (conn.Sack.On, true)
+    let self1 ←
+      if (sack_len > 0#u8) && b1
+      then
+        arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              state := s,
+              agreed := { self.agreed with sack := s1 },
+              send := { self.send with max_window := i1 }
+          } sack sack_len
+      else
+        ok
+          {
+            self
+              with
+              state := s,
+              agreed := { self.agreed with sack := s1 },
+              send := { self.send with max_window := i1 }
+          }
+    let (e, b2) ←
+      match self1.agreed.ecn with
+      | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+      | conn.Ecn.On => ok (conn.Ecn.On, true)
+    let b3 ← arrive.has seg.flags arrive.ECE
+    let self2 ←
+      if b2 && b3
+      then
+        arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self1 with agreed := { self1.agreed with ecn := e } }
+      else ok { self1 with agreed := { self1.agreed with ecn := e } }
+    let self3 ←
+      if (self2.send.una < ack) && (ack <= self2.send.max)
+      then
+        arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self2 ack seg.stamps (b2 && b3)
+      else
+        do
+        let b4 ← arrive.has seg.flags arrive.FIN
+        if (((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b4)) &&
+          (self2.send.max > self2.send.una)
+        then
+          arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3)
+        else ok self2
+    let self4 ←
+      if (self2.send.una <= ack) && (ack <= self3.send.max)
+      then
+        do
+        let i2 ← seq.lift_seq self3.recv.next seg.seq
+        arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self3
+              with
+              has_rx_ack_window := true, last_rx_ack_window := seg.window
+          } i2 ack seg.window
+      else
+        ok
+          {
+            self3
+              with
+              has_rx_ack_window := true, last_rx_ack_window := seg.window
+          }
+    let self5 ←
+      if (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
+      then
+        alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self4
+      else ok self4
+    let b4 ←
+      alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self5
+    let self6 ←
+      if b4
+      then
+        alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self5
+      else ok self5
+    arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self6
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_ack_with]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.arrive_ack_with
@@ -127,7 +267,7 @@ def arrive.Conn.arrive_ack_with
   if (ack < low) || (ack > self.send.max)
   then ok (arrive.Step.Drop, { self with ack_owed := true })
   else
-    let (s, b) ←
+    let (s, syn_received) ←
       match self.state with
       | conn.State.Closed => ok (conn.State.Closed, false)
       | conn.State.Listen => ok (conn.State.Listen, false)
@@ -140,312 +280,22 @@ def arrive.Conn.arrive_ack_with
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    if b
+    if syn_received && (ack <= self.send.una)
     then
-      if self.send.una < ack
-      then
-        let (f, b1) ←
-          match self.send.fin with
-          | conn.Fin.None => ok (conn.Fin.None, true)
-          | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-          | conn.Fin.Sent _ => ok (self.send.fin, false)
-        let s1 ←
-          if b1
-          then ok conn.State.Established
-          else ok conn.State.FinWait1
-        let i ← lift (core.convert.num.FromU64U16.from seg.window)
-        let i1 ← i <<< self.agreed.send_shift
-        let i2 ←
-          if i1 > self.send.max_window
-          then ok i1
-          else ok self.send.max_window
-        let i3 ← seq.lift_seq self.recv.next seg.seq
-        let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
-        let offered ← i4 <<< self.agreed.send_shift
-        let i5 ← if offered > i2
-                   then ok offered
-                   else ok i2
-        let b2 ←
-          match s1 with
-          | conn.State.Closed => ok false
-          | conn.State.Listen => ok false
-          | conn.State.SynSent => ok false
-          | conn.State.SynReceived => ok false
-          | conn.State.Established => ok false
-          | conn.State.FinWait1 => ok false
-          | conn.State.FinWait2 => ok false
-          | conn.State.CloseWait => ok false
-          | conn.State.Closing => ok false
-          | conn.State.LastAck => ok false
-          | conn.State.TimeWait => ok true
-        if b2
-        then
-          ok (arrive.Step.Go,
-            {
-              self
-                with
-                state := s1,
-                changed := true,
-                has_rx_ack_window := true,
-                last_rx_ack_window := seg.window,
-                send :=
-                  {
-                    self.send
-                      with
-                      window := i1,
-                      wl1 := i3,
-                      wl2 := ack,
-                      max_window := i5,
-                      fin := f
-                  }
-            })
-        else
-          let (s2, b3) ←
-            match self.agreed.sack with
-            | conn.Sack.Off => ok (conn.Sack.Off, false)
-            | conn.Sack.On => ok (conn.Sack.On, true)
-          let self1 ←
-            if (sack_len > 0#u8) && b3
-            then
-              arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self
-                    with
-                    state := s1,
-                    changed := true,
-                    agreed := { self.agreed with sack := s2 },
-                    send :=
-                      {
-                        self.send
-                          with
-                          window := i1,
-                          wl1 := i3,
-                          wl2 := ack,
-                          max_window := i5,
-                          fin := f
-                      }
-                } sack sack_len
-            else
-              ok
-                {
-                  self
-                    with
-                    state := s1,
-                    changed := true,
-                    agreed := { self.agreed with sack := s2 },
-                    send :=
-                      {
-                        self.send
-                          with
-                          window := i1,
-                          wl1 := i3,
-                          wl2 := ack,
-                          max_window := i5,
-                          fin := f
-                      }
-                }
-          let (e, b4) ←
-            match self1.agreed.ecn with
-            | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-            | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let b5 ← arrive.has seg.flags arrive.ECE
-          let self2 ←
-            if b4 && b5
-            then
-              arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                { self1 with agreed := { self1.agreed with ecn := e } }
-            else ok { self1 with agreed := { self1.agreed with ecn := e } }
-          let self3 ←
-            if (self2.send.una < ack) && (ack <= self2.send.max)
-            then
-              arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self2 ack seg.stamps (b4 && b5)
-            else
-              do
-              let b6 ← arrive.has seg.flags arrive.FIN
-              if (((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b6))
-                && (self2.send.max > self2.send.una)
-              then
-                arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self2 seg.window (b4 && b5)
-              else ok self2
-          let self4 ←
-            if (self2.send.una <= ack) && (ack <= self3.send.max)
-            then
-              do
-              let i6 ← seq.lift_seq self3.recv.next seg.seq
-              arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self3
-                    with
-                    has_rx_ack_window := true, last_rx_ack_window := seg.window
-                } i6 ack seg.window
-            else
-              ok
-                {
-                  self3
-                    with
-                    has_rx_ack_window := true, last_rx_ack_window := seg.window
-                }
-          let self5 ←
-            if (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
-            then
-              alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self4
-            else ok self4
-          let b6 ←
-            alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self5
-          let self6 ←
-            if b6
-            then
-              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self5
-            else ok self5
-          arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self6
-      else
-        ok (arrive.Step.Reset (arrive.Reply.Reset seg.ack),
-          { self with state := s })
+      ok (arrive.Step.Reset (arrive.Reply.Reset seg.ack),
+        { self with state := s })
     else
-      let i ← lift (core.convert.num.FromU64U16.from seg.window)
-      let offered ← i <<< self.agreed.send_shift
-      let i1 ←
-        if offered > self.send.max_window
-        then ok offered
-        else ok self.send.max_window
-      let b1 ←
-        match s with
-        | conn.State.Closed => ok false
-        | conn.State.Listen => ok false
-        | conn.State.SynSent => ok false
-        | conn.State.SynReceived => ok false
-        | conn.State.Established => ok false
-        | conn.State.FinWait1 => ok false
-        | conn.State.FinWait2 => ok false
-        | conn.State.CloseWait => ok false
-        | conn.State.Closing => ok false
-        | conn.State.LastAck => ok false
-        | conn.State.TimeWait => ok true
-      if b1
-      then
-        ok (arrive.Step.Go,
-          {
-            self
-              with
-              state := s,
-              has_rx_ack_window := true,
-              last_rx_ack_window := seg.window,
-              send := { self.send with max_window := i1 }
-          })
-      else
-        let (s1, b2) ←
-          match self.agreed.sack with
-          | conn.Sack.Off => ok (conn.Sack.Off, false)
-          | conn.Sack.On => ok (conn.Sack.On, true)
-        let self1 ←
-          if (sack_len > 0#u8) && b2
-          then
-            arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  state := s,
-                  agreed := { self.agreed with sack := s1 },
-                  send := { self.send with max_window := i1 }
-              } sack sack_len
-          else
-            ok
-              {
-                self
-                  with
-                  state := s,
-                  agreed := { self.agreed with sack := s1 },
-                  send := { self.send with max_window := i1 }
-              }
-        let (e, b3) ←
-          match self1.agreed.ecn with
-          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-          | conn.Ecn.On => ok (conn.Ecn.On, true)
-        let b4 ← arrive.has seg.flags arrive.ECE
-        let self2 ←
-          if b3 && b4
-          then
-            arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self1 with agreed := { self1.agreed with ecn := e } }
-          else ok { self1 with agreed := { self1.agreed with ecn := e } }
-        let self3 ←
-          if (self2.send.una < ack) && (ack <= self2.send.max)
-          then
-            arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self2 ack seg.stamps (b3 && b4)
-          else
-            do
-            let b5 ← arrive.has seg.flags arrive.FIN
-            if (((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b5)) &&
-              (self2.send.max > self2.send.una)
-            then
-              arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self2 seg.window (b3 && b4)
-            else ok self2
-        let self4 ←
-          if (self2.send.una <= ack) && (ack <= self3.send.max)
-          then
-            do
-            let i2 ← seq.lift_seq self3.recv.next seg.seq
-            arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self3
-                  with
-                  has_rx_ack_window := true, last_rx_ack_window := seg.window
-              } i2 ack seg.window
-          else
-            ok
-              {
-                self3
-                  with
-                  has_rx_ack_window := true, last_rx_ack_window := seg.window
-              }
-        let self5 ←
-          if (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
-          then
-            alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self4
-          else ok self4
-        let b5 ←
-          alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+      let self1 ←
+        if (syn_received || (self.send.una = self.send.iss)) && (self.send.una
+          < ack)
+        then
+          arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self5
-        let self6 ←
-          if b5
-          then
-            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self5
-          else ok self5
-        arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self6
+            coreconvertAsMutESliceRunInst { self with state := s } seg.seq
+            seg.window ack
+        else ok { self with state := s }
+      arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1 seg sack sack_len ack
 
 end fictionet_layer_tcp
