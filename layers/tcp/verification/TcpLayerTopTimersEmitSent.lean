@@ -184,15 +184,31 @@ theorem after_fin_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
-    output.Conn.after_fin_sent bR bM eR eM row =
-      ok { row with state := match row.state with
-        | .SynReceived | .Established => conn.State.FinWait1
-        | .CloseWait => conn.State.LastAck
-        | s => s } := by
+    ∃ saved, conn.TimeWaitSaved.NONE = ok saved ∧
+      output.Conn.after_fin_sent bR bM eR eM row =
+        ok { row with
+          state := match row.state with
+            | .SynReceived | .Established => conn.State.FinWait1
+            | .CloseWait => conn.State.LastAck
+            | s => s
+          reopen := match row.state with
+            | .SynReceived => if row.reopen.from_tw then
+                { row.reopen with saved, from_tw := false }
+              else row.reopen
+            | _ => row.reopen } := by
+  obtain ⟨saved, cleared⟩ := timeWaitSaved_none_total
+  refine ⟨saved, cleared, ?_⟩
   unfold output.Conn.after_fin_sent
-  have hst : ∀ s, row.state = s → { row with state := s } = row := by
-    intro s hs; cases row; dsimp only at hs; rw [hs]
-  cases hs : row.state <;> first | rfl | exact congrArg ok (hst _ hs).symm
+  have unchanged : ∀ s, row.state = s → { row with state := s, reopen := row.reopen } = row := by
+    intro s hs
+    cases row
+    dsimp only at hs
+    rw [hs]
+  cases hst : row.state <;> simp only [hst]
+  all_goals first
+    | exact congrArg ok (unchanged _ hst).symm
+    | cases htw : row.reopen.from_tw <;> simp [htw, cleared]
+
 
 open Classical in
 theorem sent_karn_spec {B E : Type}
