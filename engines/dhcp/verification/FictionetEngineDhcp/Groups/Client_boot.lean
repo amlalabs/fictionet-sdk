@@ -7,6 +7,7 @@ public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,7 +47,8 @@ def Client.boot
   | none => ok self1
   | some l =>
     let b ← times_ok l.t1 l.t2 l.expires
-    if b && (¬ self1.reboot_rejected)
+    let b1 ← host_address l.server
+    if (b && b1) && (¬ self1.reboot_rejected)
     then
       ok
         {
