@@ -1,0 +1,549 @@
+import IpLayerWire
+
+/-! # Facts about runs of `Whole.Step` that need no Rust
+
+* `Runs` inversion, the reassembly table of a run stays key-distinct, a finished slot is the held one
+  (`SpecInv`), and the reassembly table (with `held`) of a run is determined by its log (`runs_det`).
+* `OnTimeLog` of a log one event longer (`onTimeLog_snoc`), of a longer log (`onTimeLog_append`), and of a
+  shorter one (`onTimeLog_prefix`).
+* `Overdue` reads only the reassembly table. -/
+
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+
+set_option autoImplicit false
+
+namespace IpLayerReassemble
+
+theorem pairwise_unique_val {α β : Type} {l : List (α × β)}
+    (hpw : l.Pairwise (fun a b => a.1 ≠ b.1)) {k : α} {v1 v2 : β}
+    (h1 : (k, v1) ∈ l) (h2 : (k, v2) ∈ l) : v1 = v2 := by
+  induction l with
+  | nil => cases h1
+  | cons x xs ih =>
+    rw [List.pairwise_cons] at hpw
+    rcases List.mem_cons.mp h1 with rfl | h1'
+    · rcases List.mem_cons.mp h2 with h2eq | h2'
+      · exact (Prod.mk.inj h2eq).2.symm
+      · exact absurd rfl (hpw.1 (k, v2) h2')
+    · rcases List.mem_cons.mp h2 with rfl | h2'
+      · exact absurd rfl (hpw.1 (k, v1) h1')
+      · exact ih hpw.2 h1' h2'
+
+theorem pairwise_filter {α β : Type} [DecidableEq α] {l : List (α × β)}
+    (hpw : l.Pairwise (fun a b => a.1 ≠ b.1)) (k : α) :
+    (l.filter (fun e => decide (e.1 ≠ k))).Pairwise (fun a b => a.1 ≠ b.1) :=
+  hpw.filter _
+
+theorem pairwise_append_fresh {α β : Type} {l : List (α × β)}
+    (hpw : l.Pairwise (fun a b => a.1 ≠ b.1)) (k : α) (v : β)
+    (hfresh : ∀ v', (k, v') ∉ l) :
+    (l ++ [(k, v)]).Pairwise (fun a b => a.1 ≠ b.1) := by
+  rw [List.pairwise_append]
+  refine ⟨hpw, List.pairwise_singleton _ _, ?_⟩
+  intro a ha b hb
+  simp only [List.mem_singleton] at hb
+  subst hb
+  intro heq
+  have haeq : a = (k, a.2) := Prod.ext heq rfl
+  rw [haeq] at ha
+  exact hfresh a.2 ha
+
+end IpLayerReassemble
+
+namespace IpLayerRuns
+
+open IpLayerReassemble
+
+/-- A run of the whole-host spec. -/
+abbrev Runs (cfg : HostConfig) (ch : Whole.Choices) (l : List Whole.Ev) (q : Whole.State) : Prop :=
+  Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) l q
+
+variable {cfg : HostConfig} {ch : Whole.Choices}
+
+theorem runs_nil_inv {q : Whole.State} (h : Runs cfg ch [] q) : Whole.State.Initial q := by
+  have key : ∀ L q', Runs cfg ch L q' → L = [] → Whole.State.Initial q' := by
+    intro L q' h
+    cases h with
+    | nil hi => intro _; exact hi
+    | @snoc log q0 q1 e0 h0 hs => intro hL; exact absurd hL (by simp)
+  exact key [] q h rfl
+
+theorem runs_snoc_inv {l : List Whole.Ev} {e : Whole.Ev} {q' : Whole.State}
+    (h : Runs cfg ch (l ++ [e]) q') : ∃ q, Runs cfg ch l q ∧ Whole.Step cfg ch q e q' := by
+  have key : ∀ L q', Runs cfg ch L q' → ∀ l e, L = l ++ [e] →
+      ∃ q, Runs cfg ch l q ∧ Whole.Step cfg ch q e q' := by
+    intro L q' h
+    cases h with
+    | nil hi => intro l e hL; exact absurd hL.symm (by simp)
+    | @snoc log q0 q1 e0 h0 hs =>
+      intro l e hL
+      obtain ⟨hl, he⟩ := List.append_inj' hL.symm (by simp)
+      have he' : e = e0 := by simpa using he
+      subst hl; subst he'
+      exact ⟨q0, h0, hs⟩
+  exact key _ q' h l e rfl
+
+/-- The events that change what the reassembly table holds or what is held. -/
+def TouchesReasm : Whole.Ev → Prop
+  | .frag4 .. | .completeReasm4 .. | .completeReasmIcmp4 .. | .dropReasm4 .. | .expireReasm4 ..
+  | .frag6 .. | .completeReasm6 .. | .completeReasmIcmp6 .. | .completeReasmReject6 ..
+  | .dropReasm6 .. | .releaseHeld .. | .expireReasm6 .. => True
+  | _ => False
+
+/-- Every other event keeps the reassembly table and what is held. -/
+theorem step_frame {q q' : Whole.State} {e : Whole.Ev}
+    (hs : Whole.Step cfg ch q e q') (hne : ¬ TouchesReasm e) :
+    q'.reasm = q.reasm ∧ q'.held = q.held := by
+  cases e <;> try exact absurd trivial hne
+  all_goals
+    simp only [Whole.Step, Whole.State.owe] at hs
+    aesop
+
+/-- The key a removal event ends. -/
+def removes : Whole.Ev → Option Key
+  | .completeReasm4 k _ _ _ => some k
+  | .completeReasmIcmp4 _ k _ _ _ _ _ => some k
+  | .dropReasm4 k => some k
+  | .expireReasm4 _ k _ => some k
+  | .completeReasm6 k _ _ _ => some k
+  | .completeReasmIcmp6 _ k _ _ _ _ _ => some k
+  | .completeReasmReject6 _ k _ _ _ _ => some k
+  | .dropReasm6 k => some k
+  | .releaseHeld _ k => some k
+  | .expireReasm6 _ k _ => some k
+  | _ => none
+
+theorem step_remove {q q' : Whole.State} {e : Whole.Ev} {k : Key}
+    (hs : Whole.Step cfg ch q e q') (hk : removes e = some k) :
+    q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ k)) ∧
+      q'.held = (if q.held = some k then none else q.held) ∧ ∃ r, (k, r) ∈ q.reasm := by
+  cases e <;> simp only [removes, reduceCtorEq, Option.some.injEq] at hk
+  all_goals
+    subst hk
+    simp only [Whole.Step] at hs
+    repeat' (obtain ⟨_, hs⟩ := hs)
+    refine ⟨?_, ?_, _, by assumption⟩
+    all_goals first | rfl | simp_all
+
+/-- The three IPv4 events that end a reassembly by taking the datagram out of it are the same from a state with
+nothing held and from the one where that reassembly is the held one: `held` only ever ends up cleared. -/
+theorem step_completeReasm4_held {q q' : Whole.State} {k : Key} {full link out}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasm4 k full link out) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasm4 k full link out) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_completeReasmIcmp4_held {q q' : Whole.State} {k : Key} {now full link out act owe}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasmIcmp4 now k full link out act owe) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasmIcmp4 now k full link out act owe) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_dropReasm4_held {q q' : Whole.State} {k : Key}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.dropReasm4 k) q') :
+    Whole.Step cfg ch { q with held := some k } (.dropReasm4 k) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_completeReasm6_held {q q' : Whole.State} {k : Key} {full group out}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasm6 k full group out) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasm6 k full group out) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_completeReasmIcmp6_held {q q' : Whole.State} {k : Key} {now full group out act owe}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasmIcmp6 now k full group out act owe) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasmIcmp6 now k full group out act owe) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_completeReasmReject6_held {q q' : Whole.State} {k : Key} {now full group e owe}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasmReject6 now k full group e owe) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasmReject6 now k full group e owe) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step, Whole.State.owe] at hs ⊢
+  simpa using hs
+
+theorem step_dropReasm6_held {q q' : Whole.State} {k : Key}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.dropReasm6 k) q') :
+    Whole.Step cfg ch { q with held := some k } (.dropReasm6 k) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem touches_cases (e : Whole.Ev) (ht : TouchesReasm e) :
+    (∃ k, removes e = some k) ∨ (∃ now p link, e = .frag4 now p link) ∨
+      (∃ now p g pos fld, e = .frag6 now p g pos fld) := by
+  cases e <;> simp_all [TouchesReasm, removes]
+
+/-- Along a run, the keys of the reassembly table are distinct, and a finished slot is the held one. -/
+def SpecInv (q : Whole.State) : Prop :=
+  q.reasm.Pairwise (fun a b => a.1 ≠ b.1) ∧
+    ∀ k r n z, (k, r) ∈ q.reasm → Finished r n z → q.held = some k
+
+theorem specInv_init {q : Whole.State} (h : Whole.State.Initial q) : SpecInv q := by
+  obtain ⟨_, _, _, _, _, _, hr, _, _, _⟩ := h
+  unfold SpecInv
+  rw [hr]
+  exact ⟨List.Pairwise.nil, fun k r n z hm => by simp at hm⟩
+
+theorem specInv_frame {q q' : Whole.State} (hinv : SpecInv q)
+    (hr : q'.reasm = q.reasm) (hh : q'.held = q.held) : SpecInv q' := by
+  rw [SpecInv, hr, hh]; exact hinv
+
+theorem specInv_frag {q q' : Whole.State} (hinv : SpecInv q) (hheld : q.held = none)
+    (k : Key) (r' : Reassembly)
+    (hq : ((¬ ∃ n z, Finished r' n z) ∧
+            q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r')] }) ∨
+          ((∃ n z, Finished r' n z) ∧
+            q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r')],
+                          held := some k })) :
+    SpecInv q' := by
+  have hrest : ∀ x ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)), ∀ n z, ¬ Finished x.2 n z := by
+    intro x hx n z hf
+    have := hinv.2 x.1 x.2 n z (List.mem_filter.mp hx).1 hf
+    rw [hheld] at this
+    simp at this
+  have hpw : (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r')]).Pairwise
+      (fun a b => a.1 ≠ b.1) :=
+    pairwise_append_fresh (pairwise_filter hinv.1 k) k r' (fun v hv => by
+      have := (List.mem_filter.mp hv).2
+      simp at this)
+  rcases hq with ⟨hun, rfl⟩ | ⟨hfin, rfl⟩
+  · refine ⟨hpw, ?_⟩
+    intro k' r'' n z hm hf
+    rcases List.mem_append.mp hm with h1 | h1
+    · exact absurd hf (hrest _ h1 n z)
+    · simp only [List.mem_singleton, Prod.mk.injEq] at h1
+      obtain ⟨rfl, rfl⟩ := h1
+      exact absurd ⟨n, z, hf⟩ hun
+  · refine ⟨hpw, ?_⟩
+    intro k' r'' n z hm hf
+    rcases List.mem_append.mp hm with h1 | h1
+    · exact absurd hf (hrest _ h1 n z)
+    · simp only [List.mem_singleton, Prod.mk.injEq] at h1
+      obtain ⟨rfl, rfl⟩ := h1
+      rfl
+
+theorem specInv_remove {q q' : Whole.State} (hinv : SpecInv q) (k : Key)
+    (hr : q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ k)))
+    (hh : q'.held = (if q.held = some k then none else q.held)) : SpecInv q' := by
+  refine ⟨by rw [hr]; exact pairwise_filter hinv.1 k, ?_⟩
+  intro k' r n z hm hf
+  rw [hr] at hm
+  have hm' := List.mem_filter.mp hm
+  have hne : k' ≠ k := by simpa using hm'.2
+  have := hinv.2 k' r n z hm'.1 hf
+  rw [hh, this]
+  simp [hne]
+
+theorem specInv_step {q q' : Whole.State} {e : Whole.Ev}
+    (hinv : SpecInv q) (hs : Whole.Step cfg ch q e q') : SpecInv q' := by
+  by_cases ht : TouchesReasm e
+  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+    · obtain ⟨h1, h2, _⟩ := step_remove hs hk
+      exact specInv_remove hinv k h1 h2
+    · obtain ⟨hheld, _, _, _, _, _, r', _, hq⟩ := hs
+      exact specInv_frag hinv hheld _ r' hq
+    · obtain ⟨hheld, _, _, _, _, r', _, hq⟩ := hs
+      exact specInv_frag hinv hheld _ r' hq
+  · obtain ⟨h1, h2⟩ := step_frame hs ht
+    exact specInv_frame hinv h1 h2
+
+theorem specInv_of_runs {l : List Whole.Ev} {q : Whole.State} (h : Runs cfg ch l q) : SpecInv q := by
+  induction h with
+  | nil hi => exact specInv_init hi
+  | snoc _ hs ih => exact specInv_step ih hs
+
+/-! ## The table of a run is determined by its log -/
+
+theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
+    (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
+    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held)
+    (h1 : Whole.Step cfg ch q1 e q1') (h2 : Whole.Step cfg ch q2 e q2') :
+    q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held := by
+  by_cases ht : TouchesReasm e
+  · rcases touches_cases e ht with ⟨k, hk⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+    · obtain ⟨a1, a2, _⟩ := step_remove h1 hk
+      obtain ⟨b1, b2, _⟩ := step_remove h2 hk
+      refine ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
+    · obtain ⟨hh1, _, _, _, _, _, r1, hr1, hq1⟩ := h1
+      obtain ⟨hh2, _, _, _, _, _, r2, hr2, hq2⟩ := h2
+      have hr : r1 = r2 := by
+        rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, e1⟩ <;>
+          rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, e2⟩
+        · rw [e1, e2]
+        · exact absurd (by rw [hreasm]; exact hm2) (hn1 r')
+        · exact absurd (by rw [← hreasm]; exact hm1) (hn2 r)
+        · have := pairwise_unique_val hpw hm1 (by rw [hreasm]; exact hm2)
+          subst this
+          rw [e1, e2]
+      subst hr
+      rcases hq1 with ⟨hn1, rfl⟩ | ⟨hf1, rfl⟩ <;> rcases hq2 with ⟨hn2, rfl⟩ | ⟨hf2, rfl⟩
+      · exact ⟨by simp only [hreasm], hheld⟩
+      · exact absurd hf2 hn1
+      · exact absurd hf1 hn2
+      · exact ⟨by simp only [hreasm], rfl⟩
+    · obtain ⟨hh1, _, _, _, _, r1, hr1, hq1⟩ := h1
+      obtain ⟨hh2, _, _, _, _, r2, hr2, hq2⟩ := h2
+      have hr : r1 = r2 := by
+        rcases hr1 with ⟨hn1, e1⟩ | ⟨r, hm1, ht1, hb1⟩ <;>
+          rcases hr2 with ⟨hn2, e2⟩ | ⟨r', hm2, ht2, hb2⟩
+        · rw [e1, e2]
+        · exact absurd (by rw [hreasm]; exact hm2) (hn1 r')
+        · exact absurd (by rw [← hreasm]; exact hm1) (hn2 r)
+        · have := pairwise_unique_val hpw hm1 (by rw [hreasm]; exact hm2)
+          subst this
+          rcases hb1 with ⟨hbad1, e1⟩ | ⟨hbad1, e1⟩ <;> rcases hb2 with ⟨hbad2, e2⟩ | ⟨hbad2, e2⟩
+          · rw [e1, e2]
+          · exact absurd hbad1 hbad2
+          · exact absurd hbad2 hbad1
+          · rw [e1, e2]
+      subst hr
+      rcases hq1 with ⟨hn1, rfl⟩ | ⟨hf1, rfl⟩ <;> rcases hq2 with ⟨hn2, rfl⟩ | ⟨hf2, rfl⟩
+      · exact ⟨by simp only [hreasm], hheld⟩
+      · exact absurd hf2 hn1
+      · exact absurd hf1 hn2
+      · exact ⟨by simp only [hreasm], rfl⟩
+  · obtain ⟨a1, a2⟩ := step_frame h1 ht
+    obtain ⟨b1, b2⟩ := step_frame h2 ht
+    exact ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
+
+theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs cfg ch l q →
+    ∀ q', Runs cfg ch l q' → q.reasm = q'.reasm ∧ q.held = q'.held := by
+  intro l q h
+  induction h with
+  | nil hi =>
+    intro q' h'
+    obtain ⟨_, _, _, _, _, _, hr, hh, _, _⟩ := hi
+    obtain ⟨_, _, _, _, _, _, hr', hh', _, _⟩ := runs_nil_inv h'
+    exact ⟨by rw [hr, hr'], by rw [hh, hh']⟩
+  | snoc hprev hstep ih =>
+    intro q' h'
+    obtain ⟨q2, hr2, hs2⟩ := runs_snoc_inv h'
+    obtain ⟨h1, h2⟩ := ih q2 hr2
+    exact step_det (specInv_of_runs hprev).1 h1 h2 hstep hs2
+
+/-- The reassembly table and the held key of a run are determined by its log. -/
+theorem runs_det {l : List Whole.Ev} {q q' : Whole.State}
+    (h : Runs cfg ch l q) (h' : Runs cfg ch l q') : q.reasm = q'.reasm ∧ q.held = q'.held :=
+  runs_det_aux h q' h'
+
+/-! ## `OnTimeLog` and `Overdue` -/
+
+theorem overdue_congr {q q' : Whole.State} {t : Nat} (h : q.reasm = q'.reasm) :
+    q.Overdue cfg t → q'.Overdue cfg t := by
+  unfold Whole.State.Overdue
+  rw [h]
+  exact id
+
+/-- A log of a run is on time when each timed event, run from the state before it, finds no overdue slot. -/
+theorem onTimeLog_snoc {l : List Whole.Ev} {e : Whole.Ev} {q : Whole.State}
+    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l) (hrun : Runs cfg ch l q)
+    (hod : ∀ t, (Whole.whole cfg ch).time e = some t → ¬ q.Overdue cfg t) :
+    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ [e]) := by
+  intro pre e' post q' t hl hrun' ht
+  rcases List.eq_nil_or_concat post with rfl | ⟨post', e2, rfl⟩
+  · obtain ⟨hpre, he⟩ := List.append_inj' (by simpa using hl : l ++ [e] = pre ++ [e']) (by simp)
+    subst hpre
+    have he' : e = e' := by simpa using he
+    subst he'
+    intro hov
+    exact hod t ht (overdue_congr (runs_det hrun' hrun).1 hov)
+  · have hl' : l = pre ++ e' :: post' := by
+      have : l ++ [e] = (pre ++ e' :: post') ++ [e2] := by simpa using hl
+      exact (List.append_inj' this (by simp)).1
+    exact hlog pre e' post' q' t hl' hrun' ht
+
+theorem onTimeLog_prefix {l ext : List Whole.Ev}
+    (h : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ ext)) :
+    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l := by
+  intro pre e post q t hl hrun ht
+  exact h pre e (post ++ ext) q t (by rw [hl]; simp) hrun ht
+
+theorem onTimeLog_nil :
+    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time [] := by
+  intro pre e post q t hl
+  exact absurd hl (by simp)
+
+/-- Extending a log on time by events none of which meets an overdue slot keeps it on time. -/
+theorem onTimeLog_extend {l ext : List Whole.Ev}
+    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l)
+    (hext : ∀ pre e post, ext = pre ++ e :: post → ∀ q', Runs cfg ch (l ++ pre) q' →
+      ∀ t, (Whole.whole cfg ch).time e = some t → ¬ q'.Overdue cfg t) :
+    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ ext) := by
+  intro pre e post q' t hl hrun' ht
+  rcases List.append_eq_append_iff.mp hl with ⟨a', hpre, hex⟩ | ⟨c', hl', hrest⟩
+  · exact hext a' e post hex q' (by rw [← hpre]; exact hrun') t ht
+  · cases c' with
+    | nil =>
+      simp only [List.append_nil] at hl'
+      subst hl'
+      simp only [List.nil_append] at hrest
+      exact hext [] e post hrest.symm q' (by simpa using hrun') t ht
+    | cons e'' c'' =>
+      simp only [List.cons_append, List.cons.injEq] at hrest
+      obtain ⟨rfl, hpost⟩ := hrest
+      exact hlog pre e c'' q' t (by simpa using hl') hrun' ht
+
+/-! ## Overdue slots stay -/
+
+theorem frag_overdue {q q' : Whole.State} {k0 k : Key} {r r' : Reassembly} {now : Nat}
+    (hr' : r'.first = now ∨ ∃ r0, (k0, r0) ∈ q.reasm ∧ now < r0.first + timeout cfg k0 ∧
+      r'.first = r0.first)
+    (hq' : q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ k0)) ++ [(k0, r')])
+    (hmem : (k, r) ∈ q'.reasm) (hun : ¬ ∃ n z, Finished r n z)
+    (hlate : r.first + timeout cfg k < now) : q.Overdue cfg now := by
+  rw [hq'] at hmem
+  rcases List.mem_append.mp hmem with h1 | h1
+  · exact ⟨k, r, (List.mem_filter.mp h1).1, hun, hlate⟩
+  · simp only [List.mem_singleton, Prod.mk.injEq] at h1
+    obtain ⟨rfl, rfl⟩ := h1
+    rcases hr' with h | ⟨r0, _, hlt, h⟩
+    · omega
+    · omega
+
+/-- A step at time `t` or untimed: a slot overdue at `t` afterwards was overdue before. -/
+theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
+    (hs : Whole.Step cfg ch q e q')
+    (ht : (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    q'.Overdue cfg t → q.Overdue cfg t := by
+  rintro ⟨k, r, hm, hun, hlate⟩
+  by_cases htouch : TouchesReasm e
+  · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+    · obtain ⟨h1, _, _⟩ := step_remove hs hk0
+      rw [h1] at hm
+      exact ⟨k, r, (List.mem_filter.mp hm).1, hun, hlate⟩
+    · have hnow : now = t := by
+        rcases ht with h | h
+        · simp [Whole.whole, Machines.Rfc.ofSteps] at h
+        · simp [Whole.whole, Machines.Rfc.ofSteps] at h
+          omega
+      subst hnow
+      obtain ⟨hheld, _, _, _, _, _, r', hr', hq⟩ := hs
+      rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
+      · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
+        rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, rfl⟩
+        · exact Or.inl rfl
+        · exact Or.inr ⟨r0, hm0, ht0, rfl⟩
+    · have hnow : now = t := by
+        rcases ht with h | h
+        · simp [Whole.whole, Machines.Rfc.ofSteps] at h
+        · simp [Whole.whole, Machines.Rfc.ofSteps] at h
+          omega
+      subst hnow
+      obtain ⟨hheld, _, _, _, _, r', hr', hq⟩ := hs
+      rcases hq with ⟨_, hq⟩ | ⟨_, hq⟩ <;>
+      · refine frag_overdue ?_ (by rw [hq]) hm hun hlate
+        rcases hr' with ⟨_, rfl⟩ | ⟨r0, hm0, ht0, hb⟩
+        · exact Or.inl rfl
+        · rcases hb with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact Or.inr ⟨r0, hm0, ht0, rfl⟩
+  · obtain ⟨h1, _⟩ := step_frame hs htouch
+    rw [h1] at hm
+    exact ⟨k, r, hm, hun, hlate⟩
+
+/-- No untimed drop applies to a slot: the reasons `dropReasm4` and `dropReasm6` give besides a finished slot. -/
+def Sound (r : Reassembly) : Prop :=
+  (∃ code, ReassemblyEcn r.fragments code) ∧
+  (∀ g ∈ r.fragments, ∀ n, r.last = some n → g.finish ≤ n) ∧
+  (∀ f ∈ r.fragments, f.more = false → ∀ g ∈ r.fragments, g.finish ≤ f.finish)
+
+/-- A slot that is unfinished and sound, and overdue at `t`, stays through every step that is untimed or
+timed at `t` or later with no overdue slot before it. -/
+theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reassembly} {t : Nat}
+    (hinv : SpecInv q) (hs : Whole.Step cfg ch q e q')
+    (hmem : (k, r) ∈ q.reasm) (hun : ¬ ∃ n z, Finished r n z) (hsound : Sound r)
+    (hlate : r.first + timeout cfg k < t)
+    (hfrom : ∀ te, (Whole.whole cfg ch).time e = some te → t ≤ te)
+    (hnot : ∀ te, (Whole.whole cfg ch).time e = some te → ¬ q.Overdue cfg te) :
+    (k, r) ∈ q'.reasm := by
+  have htime : (Whole.whole cfg ch).time e = none := by
+    cases hte : (Whole.whole cfg ch).time e with
+    | none => rfl
+    | some te => exact absurd ⟨k, r, hmem, hun, by have := hfrom te hte; omega⟩ (hnot te hte)
+  by_cases htouch : TouchesReasm e
+  · rcases touches_cases e htouch with ⟨k0, hk0⟩ | ⟨now, p, link, rfl⟩ | ⟨now, p, g, pos, fld, rfl⟩
+    · by_cases hk : k0 = k
+      · subst hk
+        exfalso
+        cases e with
+        | completeReasm4 k0' full link out =>
+          simp only [removes, Option.some.injEq] at hk0
+          subst hk0
+          obtain ⟨r0, n, z, body, code, hm0, -, hfin, -⟩ := hs
+          have := pairwise_unique_val hinv.1 hmem hm0
+          subst this
+          exact hun ⟨n, z, hfin⟩
+        | completeReasm6 k0' full group out =>
+          simp only [removes, Option.some.injEq] at hk0
+          subst hk0
+          obtain ⟨r0, n, z, body, code, hm0, -, -, -, hfin, -⟩ := hs
+          have := pairwise_unique_val hinv.1 hmem hm0
+          subst this
+          exact hun ⟨n, z, hfin⟩
+        | dropReasm4 k0' =>
+          simp only [removes, Option.some.injEq] at hk0
+          subst hk0
+          obtain ⟨r0, hm0, -, hd, -⟩ := hs
+          have := pairwise_unique_val hinv.1 hmem hm0
+          subst this
+          rcases hd with ⟨n, z, hf, -⟩ | hne | ⟨g, hg, n, hn, hlt⟩ | ⟨f, hf, hmore, g, hg, hlt⟩
+          · exact hun ⟨n, z, hf⟩
+          · exact hne hsound.1
+          · have := hsound.2.1 g hg n hn
+            omega
+          · have := hsound.2.2 f hf hmore g hg
+            omega
+        | dropReasm6 k0' =>
+          simp only [removes, Option.some.injEq] at hk0
+          subst hk0
+          obtain ⟨r0, hm0, -, hd, -⟩ := hs
+          have := pairwise_unique_val hinv.1 hmem hm0
+          subst this
+          rcases hd with ⟨n, z, hf, -⟩ | hne | ⟨f, hf, hmore, g, hg, hlt⟩
+          · exact hun ⟨n, z, hf⟩
+          · exact hne hsound.1
+          · have := hsound.2.2 f hf hmore g hg
+            omega
+        | releaseHeld now0 k0' => simp [Whole.whole, Machines.Rfc.ofSteps] at htime
+        | _ => simp [removes, Whole.whole, Machines.Rfc.ofSteps] at hk0 htime
+      · rw [(step_remove hs hk0).1]
+        exact List.mem_filter.mpr ⟨hmem, by simp [Ne.symm hk]⟩
+    · simp [Whole.whole, Machines.Rfc.ofSteps] at htime
+    · simp [Whole.whole, Machines.Rfc.ofSteps] at htime
+  · rw [(step_frame hs htouch).1]
+    exact hmem
+
+/-- Events untimed or timed at `c`, run from a state with no slot overdue at `c`, keep the log on time and
+leave no slot overdue at `c`. -/
+theorem onTime_extend {c : Nat} {l es : List Whole.Ev} {q0 q : Whole.State}
+    (hrun0 : Runs cfg ch l q0) (hrun : Runs cfg ch (l ++ es) q)
+    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l) (hno : ¬ q0.Overdue cfg c)
+    (hes : ∀ e ∈ es, (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some c) :
+    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ es) ∧ ¬ q.Overdue cfg c := by
+  induction es using List.reverseRecOn generalizing q with
+  | nil =>
+    rw [List.append_nil] at hrun
+    exact ⟨by rwa [List.append_nil], fun h => hno (overdue_congr (runs_det hrun hrun0).1 h)⟩
+  | append_singleton es0 e ih =>
+    rw [← List.append_assoc] at hrun
+    obtain ⟨q1, h1, hs1⟩ := runs_snoc_inv hrun
+    obtain ⟨hlog1, hno1⟩ := ih h1 (fun e' he' => hes e' (List.mem_append_left _ he'))
+    have he := hes e (List.mem_append_right _ (List.mem_singleton_self e))
+    refine ⟨?_, fun h => hno1 (overdue_mono hs1 he h)⟩
+    rw [← List.append_assoc]
+    refine onTimeLog_snoc hlog1 h1 ?_
+    intro t ht
+    rcases he with he | he
+    · rw [he] at ht
+      cases ht
+    · rw [he, Option.some.injEq] at ht
+      subst ht
+      exact hno1
+
+end IpLayerRuns
