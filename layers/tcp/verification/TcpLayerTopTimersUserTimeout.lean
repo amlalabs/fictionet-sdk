@@ -305,7 +305,7 @@ theorem userTimeoutExpiredAt_unpack {M : Type}
         simp only [decide_eq_true_eq] at h2
         exact ⟨ms, y, f, rfl, rfl, hf, h2⟩
 
-private theorem outstanding_of_earliestOutstanding {a : Agreed} {p : List Event} {y : UInt32}
+theorem outstanding_of_earliestOutstanding {a : Agreed} {p : List Event} {y : UInt32}
     (hy : earliestOutstanding a p = some y) :
     outstanding (sndState a p) y = true := by
   unfold earliestOutstanding at hy

@@ -1876,7 +1876,7 @@ private theorem tick_quiet_timers {B E : Type}
                   obtain ⟨_, _, _, hrto_sv⟩ := hwf_now.burst.reopen_tw htw_and.1 htw_and.2.1 htw_and.2.2
                   obtain ⟨_, _, _, r_tw, _, hrtw, _, _, hr_eq⟩ :=
                     TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
-                      { self1 with state := s_rt, retrans := { self1.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+                      { self1 with state := s_rt, cold_mask := _, retrans := { self1.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
                   rw [hrtw, bind_ok] at hself2
                   obtain ⟨b4_tw, hb4_tw, hself2⟩ := bind_ok_inv hself2
                   obtain ⟨b4_sp, hb4_sp, hb4_iff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec iR iM eR eM r_tw now
@@ -1905,7 +1905,7 @@ private theorem tick_quiet_timers {B E : Type}
                   split at hself2
                   · obtain ⟨_, _, _, hla, hr_eq, _, _, _, _⟩ :=
                       TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM
-                        { self1 with state := s_rt, opened := o_rt, retrans := { self1.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+                        { self1 with state := s_rt, cold_mask := _, opened := o_rt, retrans := { self1.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
                     rw [hla] at hself2; obtain rfl := ok_inj hself2; subst hr_eq
                     exact Or.inl ⟨rfl, Or.inr ⟨rfl, hidle_basic.2.2.2.1⟩⟩
                   · obtain ⟨_, _, hself2⟩ := bind_ok_inv hself2

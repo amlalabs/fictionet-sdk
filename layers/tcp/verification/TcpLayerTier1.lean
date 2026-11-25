@@ -465,7 +465,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not, hb_iff]
     exact ⟨fun ⟨⟨hs, hw⟩, hp⟩ => ⟨hw, hp, hs⟩, fun ⟨hw, hp, hs⟩ => ⟨⟨hs, hw⟩, hp⟩⟩
-  obtain ⟨⟨b1, b2, rep⟩, hr1_eq, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, b1, b2, rep⟩, hr1_eq, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have hr1_post :
       (since.val < seq.FAR.val ∧ c.retrans.r1_ms.val ≤ now.val - since.val ∧
@@ -477,25 +477,25 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     have hlt_since : since < seq.FAR := hsince_lt
     have hge_r1 : el ≥ c.retrans.r1_ms := by show c.retrans.r1_ms.val ≤ el.val; rw [hel_val]; exact hel_r1
     split at hr1_eq
-    · obtain ⟨⟨b3', r1'⟩, hinner, hr1_eq⟩ := bind_ok_inv hr1_eq
-      have hpair := ok_inj hr1_eq
+    · obtain ⟨⟨_, b3', r1'⟩, hinner, hr1_eq⟩ := bind_ok_inv hr1_eq
+      have hpair := (Prod.mk.inj (ok_inj hr1_eq)).2
       have hb1 : b1 = b3' := (Prod.mk.inj hpair).1.symm
       have hb2 : b2 = true := (Prod.mk.inj (Prod.mk.inj hpair).2).1.symm
       have hrep_eq : rep = r1' := (Prod.mk.inj (Prod.mk.inj hpair).2).2.symm
       subst hb1; subst hb2; subst hrep_eq
       cases hadv : c.retrans.r1_advised
-      · simp only [hadv, Bool.false_eq_true, ↓reduceIte] at hinner
+      · simp only [hadv, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hinner
         cases henab : c.reports.enabled
         · rw [henab] at hinner
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hinner
-          have hp2 := ok_inj hinner
+          have hp2 := (Prod.mk.inj (ok_inj hinner)).2
           exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun _ hOn => by cases hOn⟩
         · rw [henab] at hinner
           simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at hinner
-          have hp2 := ok_inj hinner
+          have hp2 := (Prod.mk.inj (ok_inj hinner)).2
           exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun _ _ => by rw [← (Prod.mk.inj hp2).2]; exact ⟨rfl, rfl⟩⟩
       · simp only [hadv, ↓reduceIte] at hinner
-        have hp2 := ok_inj hinner
+        have hp2 := (Prod.mk.inj (ok_inj hinner)).2
         exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun hf => by cases hf⟩
     · rename_i hno_r1
       exfalso; apply hno_r1

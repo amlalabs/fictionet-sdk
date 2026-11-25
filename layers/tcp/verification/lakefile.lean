@@ -271,3 +271,6 @@ package layerTcp where
 
 -- Phase 4: a due row tick that logs nothing gives TickRowOut (tick_row_out_calm).
 @[default_target] lean_lib TcpLayerTopTimersTickRelCalm
+
+-- Phase 4: negative advice alone before the R2 close keeps the trace and the close condition.
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2Rfc
