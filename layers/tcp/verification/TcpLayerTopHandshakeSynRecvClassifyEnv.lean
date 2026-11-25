@@ -185,14 +185,16 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.ack = true)
       (hact : ∀ ceHon q samp,
         ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
-      (hstep : ∃ (ack w mw wl1 : U64) (step : arrive.Step) (c2 : conn.Conn B E),
+      (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn B E),
         seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
         c.send.una.val - c.send.max_window.val ≤ ack.val ∧
         w.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
         mw.val = max c.send.max_window.val w.val ∧
         seq.lift_seq c.recv.next sg.seq = ok wl1 ∧
-        arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack) sg sack sack_len =
+        (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        ColdMaskSound (synAckedRow c w mw wl1 ack cm) ∧
+        arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len =
           ok (step, c2) ∧
         (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
           c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
@@ -233,14 +235,15 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
 
 theorem openRowWf_synAcked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} (hwf : OpenRowWf lwB lwE { c with state := .Established })
-    (w mw wl1 wl2 : U64) (hw : w.val ≤ 1073725440) (hmw : mw.val ≤ 1073725440) :
-    OpenRowWf lwB lwE (synAckedRow c w mw wl1 wl2) :=
+    (w mw wl1 wl2 : U64) (cm : U8) (hw : w.val ≤ 1073725440) (hmw : mw.val ≤ 1073725440)
+    (hcms : ColdMaskSound (synAckedRow c w mw wl1 wl2 cm)) :
+    OpenRowWf lwB lwE (synAckedRow c w mw wl1 wl2 cm) :=
   { open_state := by
-      rcases synAckedRow_state c w mw wl1 wl2 with h | h <;> rw [h] <;> exact True.intro
+      rcases synAckedRow_state c w mw wl1 wl2 cm with h | h <;> rw [h] <;> exact True.intro
     wf_tx := hwf.wf_tx
     wf_rx := hwf.wf_rx
     sack_inv := hwf.sack_inv
-    sack_sync := hwf.sack_sync
+    sack_sync := TcpLayerTopDataTake.sackColdSync_of_coldMaskSound hcms
     sack_cap := hwf.sack_cap
     early_cap := hwf.early_cap
     early_inv := hwf.early_inv

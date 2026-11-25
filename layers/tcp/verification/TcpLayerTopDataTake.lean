@@ -1642,7 +1642,7 @@ private def ArriveAckOpenPost {B E : Type}
         (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
    c'.timers = c.timers)
 
-private theorem sackColdSync_of_coldMaskSound {B E : Type} {c : conn.Conn B E}
+theorem sackColdSync_of_coldMaskSound {B E : Type} {c : conn.Conn B E}
     (hcm : ColdMaskSound c) : SackColdSync c := by
   intro hz
   by_cases h0 : c.sacked.len.val = 0

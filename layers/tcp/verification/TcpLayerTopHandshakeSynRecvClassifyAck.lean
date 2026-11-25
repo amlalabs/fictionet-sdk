@@ -154,16 +154,18 @@ def finNone : conn.Fin → Bool
 /-- The row `arrive_ack_with` makes of a `SYN-RECEIVED` row whose ACK passes
 SND.UNA (RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE):
 ESTABLISHED, or FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4); the
-send window `w`, MAX.SND.WND `mw`, SND.WL1 `wl1` and SND.WL2 `wl2` taken. -/
-def synAckedRow (c : conn.Conn B E) (w mw wl1 wl2 : U64) : conn.Conn B E :=
+send window `w`, MAX.SND.WND `mw`, SND.WL1 `wl1` and SND.WL2 `wl2` taken, and the cold
+mask `cm` refreshed. -/
+def synAckedRow (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) : conn.Conn B E :=
   { c with
     state := if finNone c.send.fin then .Established else .FinWait1,
     changed := true,
+    cold_mask := cm,
     send := { c.send with window := w, wl1 := wl1, wl2 := wl2, max_window := mw } }
 
-theorem synAckedRow_state (c : conn.Conn B E) (w mw wl1 wl2 : U64) :
-    (synAckedRow c w mw wl1 wl2).state = .Established ∨
-      (synAckedRow c w mw wl1 wl2).state = .FinWait1 := by
+theorem synAckedRow_state (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) :
+    (synAckedRow c w mw wl1 wl2 cm).state = .Established ∨
+      (synAckedRow c w mw wl1 wl2 cm).state = .FinWait1 := by
   unfold synAckedRow
   cases finNone c.send.fin
   · exact Or.inr rfl
@@ -185,12 +187,14 @@ theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
           ok (.Reset (.Reset sg.ack), c)) ∧
       (c.send.una.val - c.send.max_window.val ≤ ack.val → ack.val ≤ c.send.max.val →
         c.send.una.val < ack.val →
-        ∃ w mw wl1 : U64,
+        ∃ (w mw wl1 : U64) (cm : U8),
           w.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
           mw.val = max c.send.max_window.val w.val ∧
           seq.lift_seq c.recv.next sg.seq = ok wl1 ∧
+          (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          TcpLayerTopInv.ColdMaskSound (synAckedRow c w mw wl1 ack cm) ∧
           arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
-            arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack) sg sack sack_len) := by
+            arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len) := by
   obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec c.send.una sg.ack hU2)
   obtain ⟨low, hlow, hlowv⟩ := ok_of_spec (sub0_spec c.send.una c.send.max_window)
   refine ⟨ack, hack, fun hout => ?_, fun hin1 hin2 hle => ?_, fun hin1 hin2 hlt => ?_⟩
@@ -207,49 +211,30 @@ theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
       have h1 : ¬ (ack < low) := fun h => by have : ack.val < low.val := h; omega
       have h2 : ¬ (ack > c.send.max) := fun h => by have : c.send.max.val < ack.val := h; omega
       simp [h1, h2]
-    have hnl : ¬ (c.send.una < ack) := fun h => by have : c.send.una.val < ack.val := h; omega
     unfold arrive.Conn.arrive_ack_with
     rw [hack, bind_ok, hlow, bind_ok]
-    simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hnl,
-      state_self c hst]
-  · have hw_lt : sg.window.val < 65536 := by
-      have hb := sg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
-    have hcast_w : (core.convert.num.FromU64U16.from sg.window).val = sg.window.val := by
-      change (UScalar.cast .U64 sg.window).val = sg.window.val
-      rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
-    obtain ⟨w, hw, hwv, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec (x := core.convert.num.FromU64U16.from sg.window)
-        (y := c.agreed.send_shift) (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
-    have hw_eq : w.val = sg.window.val * 2 ^ c.agreed.send_shift.val := by
-      rw [hwv, hcast_w, Nat.shiftLeft_eq]
-      have hpow : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-      exact Nat.mod_eq_of_lt (by rw [UScalar.size_def]; simp [UScalarTy.numBits]; nlinarith)
-    set mw : U64 := if w > c.send.max_window then w else c.send.max_window with hmw_def
-    have hmw_ok : (if w > c.send.max_window then ok w else ok c.send.max_window : Result U64) =
-        ok mw := by
-      rw [hmw_def]; split <;> rfl
-    have hmw_val : mw.val = max c.send.max_window.val w.val := by
-      rw [hmw_def]; split
-      · rename_i h; have : c.send.max_window.val < w.val := h; omega
-      · rename_i h; have : ¬ (c.send.max_window.val < w.val) := h; omega
-    have hnot : ¬ (w > mw) := fun h => by have : mw.val < w.val := h; omega
+    have hle' : ack ≤ c.send.una := hle
+    simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hle',
+      decide_true, Bool.and_self, state_self c hst]
+  · obtain ⟨w, hw, hw_eq⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec sg.window c.agreed.send_shift hsh
     obtain ⟨wl1, hwl1, -⟩ := ok_of_spec (lift_seq_spec c.recv.next sg.seq hR2)
-    obtain ⟨low', hlow', hlowv'⟩ := ok_of_spec (sub0_spec c.send.una mw)
-    refine ⟨w, mw, wl1, hw_eq, hmw_val, hwl1, ?_⟩
-    have hn1 : ¬ (ack < low) := fun h => by have : ack.val < low.val := h; omega
-    have hn2 : ¬ (ack > c.send.max) := fun h => by have : c.send.max.val < ack.val := h; omega
-    have hn1' : ¬ (ack < low') := fun h => by have : ack.val < low'.val := h; omega
-    have hul : c.send.una < ack := hlt
-    cases hf : c.send.fin <;> cases hsk : c.agreed.sack <;>
-    · conv_lhs =>
-        unfold arrive.Conn.arrive_ack_with
-        simp only [hack, hlow, bind_ok, hn1, hn2, decide_false, Bool.or_false, Bool.false_or,
-          Bool.false_eq_true, ↓reduceIte, hst, uncurry_apply_pair, hul, hf, hsk, lift, hw, hmw_ok,
-          hwl1, hnot]
-      conv_rhs =>
-        unfold arrive.Conn.arrive_ack_with
-        simp only [synAckedRow, finNone, hf, hack, hlow', bind_ok, hn1', hn2, decide_false,
-          Bool.or_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, hsk,
-          lift, hw, hnot]
+    obtain ⟨cm, hdef, hsound, heq⟩ :=
+      TcpLayerTopHandshakeSynRecvSpecs.arrive_ack_with_syn_recv_advancing_reduce iR iM eR eM c sg
+        sack sack_len ack wl1 w hst hack hwl1 hw hlt hin2
+    have hrow : synAckedRow c w (if w > c.send.max_window then w else c.send.max_window) wl1 ack cm =
+        { c with
+          state := match c.send.fin with | .None => .Established | _ => .FinWait1
+          changed := true
+          cold_mask := cm
+          send := { c.send with
+            window := w, max_window := if w > c.send.max_window then w else c.send.max_window,
+            wl1 := wl1, wl2 := ack } } := by
+      unfold synAckedRow finNone
+      cases hf : c.send.fin <;> rfl
+    refine ⟨w, if w > c.send.max_window then w else c.send.max_window, wl1, cm, hw_eq,
+      TcpLayerTopCloseArriveAckOfSynSpec.max_if_val w c.send.max_window, hwl1, hdef, ?_, ?_⟩
+    · rw [hrow]; exact hsound
+    · rw [hrow]; exact heq
 
 end TcpLayerTopHandshakeSynRecvClassifyAck

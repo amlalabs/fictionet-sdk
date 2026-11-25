@@ -170,9 +170,9 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     by_cases hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
     · by_cases hpast : c.send.una.val < ack.val
       · -- Past SND.UNA: ESTABLISHED (or FIN-WAIT-1), the segment goes on.
-        obtain ⟨w, mw, wl1, hwv, hmwv, hwl1, heq⟩ := hproc hrange.1 hrange.2 hpast
+        obtain ⟨w, mw, wl1, cm, hwv, hmwv, hwl1, hdef, hcms, heq⟩ := hproc hrange.1 hrange.2 hpast
         refine Outcome.process ⟨hv1, hv2⟩ ⟨hrs, has⟩ (fun ceHon q samp => ?_)
-          ⟨ack, w, mw, wl1, step, c2, hack_l, hpast, hrange.2, hrange.1, hwv, hmwv, hwl1,
+          ⟨ack, w, mw, wl1, cm, step, c2, hack_l, hpast, hrange.2, hrange.1, hwv, hmwv, hwl1, hdef, hcms,
             by rw [← heq]; exact hstep, hng, fun hs => (hg hs).1⟩
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
