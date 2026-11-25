@@ -295,7 +295,7 @@ where
 /// record. A unit the lower layer holds goes to the upper layer off this
 /// path ([`held_through`]); one the upper layer holds is the caller's to
 /// hand on.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn arrive_through<'a, L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -364,7 +364,7 @@ where
 /// A refusal by the upper layer is the lower layer's to answer. A record
 /// the upper layer would hold has no layer above to go to here, and is let
 /// go, as [`held_through`] lets go one held in turn.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn pull_through<'a, L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -398,7 +398,7 @@ where
 ///
 /// The least output is the larger of the lower layer's and the upper
 /// layer's behind the lower header.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn header_through<L, U>(
     lower: &L,
     upper: &U,
@@ -439,7 +439,7 @@ where
 /// output, if that made one, goes instead. When it never can, the upper
 /// layer drops that output (`unsent`), and the lower layer's own goes
 /// instead, if it has one.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn prepare_through<L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -486,7 +486,7 @@ where
 
 /// The lower layer's own output, after it was told what the upper layer
 /// waits for.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn prepare_lower<L: Layer, R>(
     lower: &mut L,
     pending: &mut Pending<R>,
@@ -504,7 +504,7 @@ fn prepare_lower<L: Layer, R>(
 /// Writes the output `prepare_through` chose into `out`: the lower
 /// layer's own, or the upper layer's unit behind the lower layer's header,
 /// then that header, then zero octets to the end of `out`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn emit_through<L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -536,7 +536,7 @@ pub fn emit_through<L, U>(
 
 /// The output `prepare_through` chose can never go: the layer whose output
 /// it is drops it, for `why`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn unsent_through<L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -557,7 +557,7 @@ pub fn unsent_through<L, U>(
 
 /// The output `prepare_through` chose cannot go yet: the layer whose output
 /// it is is told (`deferred`).
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn deferred_through<L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -577,7 +577,7 @@ pub fn deferred_through<L, U>(
 
 /// Writes the headers of two layers for `request` into the front of `out`:
 /// the upper layer's behind the lower layer's, then the lower layer's.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn wrap_through<L, U>(
     lower: &mut L,
     upper: &mut U,
@@ -608,12 +608,12 @@ where
     type Requested = L::Requested;
     type Unsendable = L::Unsendable;
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn header(&self, request: &U::Request) -> Sending<L::Requested, L::Unsendable> {
         header_through(&self.lower, &self.upper, request)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn want(&mut self, now: u64, request: &U::Request) {
         match self.upper.header(request) {
             Sending::Now(inner) => self.lower.want(now, &inner.requested),
@@ -622,12 +622,12 @@ where
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn prepare(&mut self, now: u64) -> Option<Header<L::Requested>> {
         prepare_through(&mut self.lower, &mut self.upper, &mut self.pending, now)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         emit_through(
             &mut self.lower,
@@ -638,7 +638,7 @@ where
         );
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn unsent(&mut self, now: u64, why: L::Unsendable) {
         unsent_through(
             &mut self.lower,
@@ -649,22 +649,22 @@ where
         );
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn deferred(&mut self, now: u64) {
         deferred_through(&mut self.lower, &mut self.upper, &mut self.pending, now);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn unblocked(&mut self) {
         self.upper.unblocked();
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &U::Request, out: &mut [u8]) {
         wrap_through(&mut self.lower, &mut self.upper, now, request, out);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn wake(&self) -> u64 {
         let a = self.lower.wake();
         let b = self.upper.wake();
@@ -699,14 +699,14 @@ where
     type Refusal = <L as Takes<'a>>::Refusal;
     type UpperRefusal = <U as Takes<'a>>::UpperRefusal;
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(&mut self, now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
         arrive_through(&mut self.lower, &mut self.upper, now, below)
     }
 
     /// A refusal from above the chain: the upper layer handed the record
     /// up, and answers it.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn refused(&mut self, now: u64, why: Self::UpperRefusal) {
         self.upper.refused(now, why);
     }
@@ -719,7 +719,7 @@ where
         self.upper.held_refused(why)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<Self::Above> {
         pull_through(&mut self.lower, &mut self.upper, now)
     }
@@ -835,7 +835,7 @@ where
     type Requested = A::Requested;
     type Unsendable = A::Unsendable;
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn header(&self, request: &Self::Request) -> Sending<A::Requested, A::Unsendable> {
         match request {
             Either::First(r) => self.first.header(r),
@@ -843,14 +843,14 @@ where
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn want(&mut self, now: u64, request: &Self::Request) {
         match request {
             Either::First(r) => self.first.want(now, r),
             Either::Second(r) => self.second.want(now, r),
         }
     }
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn prepare(&mut self, now: u64) -> Option<Header<A::Requested>> {
         let first_go = matches!(self.turn, Turn::First);
         if first_go {
@@ -873,7 +873,7 @@ where
         None
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         let first_go = matches!(self.turn, Turn::First);
         if first_go {
@@ -887,7 +887,7 @@ where
 
     /// The output `prepare` answered can never go: the layer whose turn it
     /// was drops it, and the turn passes as after `emit`.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn unsent(&mut self, now: u64, why: A::Unsendable) {
         let first_go = matches!(self.turn, Turn::First);
         if first_go {
@@ -901,7 +901,7 @@ where
 
     /// The output `prepare` answered cannot go yet: the layer whose turn it
     /// was is told (`deferred`), and the turn passes as after `emit`.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn deferred(&mut self, now: u64) {
         let first_go = matches!(self.turn, Turn::First);
         if first_go {
@@ -913,13 +913,13 @@ where
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn unblocked(&mut self) {
         self.first.unblocked();
         self.second.unblocked();
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &Self::Request, out: &mut [u8]) {
         match request {
             Either::First(r) => self.first.wrap(now, r, out),
@@ -927,7 +927,7 @@ where
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn wake(&self) -> u64 {
         let a = self.first.wake();
         let b = self.second.wake();
@@ -978,7 +978,7 @@ where
     type Refusal = PairRefusal<<A as Takes<'a>>::Below, <A as Takes<'a>>::Refusal>;
     type UpperRefusal = Either<<A as Takes<'a>>::UpperRefusal, <B as Takes<'a>>::UpperRefusal>;
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(&mut self, now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
         let number = below.protocol();
         if number == self.first_number {
@@ -1008,7 +1008,7 @@ where
 
     /// A refusal from above the pair: the layer that handed the record up
     /// answers it.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn refused(&mut self, now: u64, why: Self::UpperRefusal) {
         match why {
             Either::First(w) => self.first.refused(now, w),
@@ -1037,7 +1037,7 @@ where
     }
 
     /// The first layer's record owed up, else the second's.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<Self::Above> {
         match self.first.pull(now) {
             Pulled::Up(a) => Pulled::Up(Either::First(a)),

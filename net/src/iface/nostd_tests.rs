@@ -9,11 +9,15 @@ use crate::iface::{
 use crate::phy::{FixedLoopback, Medium};
 #[cfg(feature = "socket-dhcpv4")]
 use crate::socket::dhcpv4;
-use crate::socket::{Socket, dns, tcp, udp};
+#[cfg(feature = "socket-dns")]
+use crate::socket::dns;
+use crate::socket::{Socket, tcp, udp};
 use crate::time::{Duration, Instant};
+#[cfg(feature = "socket-dns")]
+use crate::wire::DnsQueryType;
 use crate::wire::{
-    DnsQueryType, EthernetAddress, EthernetProtocol, HardwareAddress, IpAddress, IpCidr,
-    IpProtocol, IpVersion, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
+    EthernetAddress, EthernetProtocol, HardwareAddress, IpAddress, IpCidr, IpProtocol, IpVersion,
+    Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
 };
 
 #[test]
@@ -294,18 +298,22 @@ fn socket_enum_size_stays_bounded_by_tcp() {
             "dhcpv4::Socket ({dhcp_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
         );
     }
-    let dns_sz = size_of::<dns::Socket<'_>>();
+    #[cfg(feature = "socket-dns")]
+    {
+        let dns_sz = size_of::<dns::Socket<'_>>();
+        assert!(
+            dns_sz <= tcp_sz,
+            "dns::Socket ({dns_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
+        );
+    }
     let enum_sz = size_of::<Socket<'_>>();
     let storage_sz = size_of::<SocketStorage<'_>>();
-    assert!(
-        dns_sz <= tcp_sz,
-        "dns::Socket ({dns_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
-    );
     assert!(udp_sz <= tcp_sz);
     assert!(enum_sz <= tcp_sz + 16);
     assert!(storage_sz <= tcp_sz + 16);
 }
 
+#[cfg(feature = "socket-dns")]
 #[test]
 fn nostd_dns_fixed_slice_query_and_reply() {
     let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);

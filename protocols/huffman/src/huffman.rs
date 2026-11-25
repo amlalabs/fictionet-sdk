@@ -42,14 +42,14 @@ const FAIL: u16 = 0xffff;
 
 /// The row for `state` and the nibble `nibble` (below 16): the next state in
 /// bits 0 to 7 and the completed symbol, if any, in bits 8 to 15; or `FAIL`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn row(state: u8, nibble: u8) -> u16 {
     let word = DECODE[(state as usize) << 2 | (nibble >> 2) as usize];
     (word >> ((nibble & 3) << 4)) as u16
 }
 
 /// 1 when a row (not `FAIL`) completed a symbol: its state is below 15.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn emits(row: u16) -> usize {
     1 - (((row & 255) as usize + 241) >> 8)
 }
@@ -78,7 +78,7 @@ fn padding(state: u8) -> Result<(), Error> {
     Err(Error::PaddingTooLong)
 }
 
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn short_len(plain: &[u8]) -> usize {
     let mut bits = 0usize;
     let mut i = 0usize;
@@ -105,7 +105,7 @@ fn long_len(plain: &[u8]) -> usize {
 }
 
 /// The encoded octet count, saturated only when that count exceeds `usize`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn encoded_len(plain: &[u8]) -> usize {
     if plain.is_empty() {
         return 0;
@@ -291,7 +291,7 @@ pub fn decoded_len(coded: &[u8]) -> Result<usize, Error> {
 
 /// One nibble of [`decode_into`] from `state`, with `put` symbols written:
 /// the state reached, `put` counting the symbol it completed, if any.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn put_nibble(state: u8, nibble: u8, to: &mut [u8], put: &mut usize) -> Result<u8, Refusal> {
     let reached = row(state, nibble);
     if reached == FAIL {
@@ -315,7 +315,7 @@ pub struct Encode<'a> {
 }
 
 impl<'a> Encode<'a> {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn new(plain: &'a [u8]) -> Self {
         Self {
             rest: plain,
@@ -327,7 +327,7 @@ impl<'a> Encode<'a> {
 
 impl Encode<'_> {
     /// Emits complete words, keeping fewer than thirty-two bits pending.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn words(&mut self, out: &mut [u8]) -> usize {
         if out.len() < 4 {
             return 0;
@@ -364,7 +364,7 @@ impl Encode<'_> {
         written
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn fill(&mut self) {
         while self.bits < 8 {
             if self.rest.is_empty() {
@@ -378,7 +378,7 @@ impl Encode<'_> {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn octets(&mut self, out: &mut [u8], start: usize) -> (usize, bool) {
         let mut written = start;
         while written < out.len() {
@@ -399,7 +399,7 @@ impl Encode<'_> {
     }
 }
 impl Emit for Encode<'_> {
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         if self.rest.is_empty() & (self.bits == 0) {
             return (0, true);

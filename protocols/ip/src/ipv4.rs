@@ -97,7 +97,7 @@ const fn be32(p: &[u8], at: usize) -> u32 {
 
 /// The fields of the header of `header_len` octets at the front of `p`,
 /// whose Total Length is `total_len`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 const fn fields(p: &[u8], header_len: usize, total_len: usize) -> Header {
     let flags = be16(p, 6);
     Header {
@@ -120,7 +120,7 @@ const fn fields(p: &[u8], header_len: usize, total_len: usize) -> Header {
 /// Whether the options of the header of `header_len` octets at the front of
 /// `p` pass the IPv4 options check in `direction`: a header of twenty
 /// octets has none.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn options_ok(p: &[u8], header_len: usize, direction: Direction) -> bool {
     if header_len <= HEADER_MIN {
         return true;
@@ -185,7 +185,7 @@ fn decode_other(p: &[u8], first: u8, direction: Direction) -> Result<Header, Err
 /// Length at least the header and there, the options.
 // Inlined across crates: the header it gives is then read in registers
 // where the caller uses it, not returned through memory.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn decode(p: &[u8], direction: Direction) -> Result<Header, Error> {
     if p.len() < HEADER_MIN {
         return Err(Error::Truncated);
@@ -255,13 +255,13 @@ fn put16(out: &mut [u8], at: usize, value: u16) {
 }
 
 /// Writes `value` big-endian from `at` of `out`, which holds it.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn put32(out: &mut [u8], at: usize, value: u32) {
     out[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
 
 /// Writes `value` big-endian from `at` of `out`, which holds it.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn put64(out: &mut [u8], at: usize, value: u64) {
     out[at..at + 8].copy_from_slice(&value.to_be_bytes());
 }
@@ -273,7 +273,7 @@ fn put64(out: &mut [u8], at: usize, value: u64) {
 /// addresses and the header checksum (RFC 791 3.1). Gives `false`, and
 /// writes nothing, when `out` is shorter than the header or longer than
 /// Total Length can say.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub fn write(out: &mut [u8], header: &Outgoing) -> bool {
     if out.len() < HEADER_MIN {
         return false;

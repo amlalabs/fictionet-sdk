@@ -250,7 +250,7 @@ impl Choice {
         quote! {
             #tag_impl {
                 /// The tag number of this value's arm.
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 #[must_use]
                 pub const fn tag(&self) -> #num {
                     match self { #(#tags)* }
@@ -259,11 +259,11 @@ impl Choice {
             #impl_lt ::fictionet_pz::Choice<#lt, #n> for #ty {
                 type Tag = #tag_ty;
                 type Error = #err;
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn short() -> #err {
                     #short
                 }
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn arm(tag: #tag_ty, rest: &#lt [u8]) -> ::core::result::Result<(Self, &#lt [u8]), #err> {
                     match #value {
                         #(#arms)*
@@ -273,7 +273,7 @@ impl Choice {
             }
             #impl_lt ::fictionet_pz::Read<#lt> for #ty {
                 type Error = #err;
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn read(source: &#lt [u8]) -> ::core::result::Result<(Self, &#lt [u8]), #err> {
                     ::fictionet_pz::choose::<#n, Self>(source)
                 }

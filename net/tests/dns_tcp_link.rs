@@ -6,6 +6,7 @@
 //! receive ring and however many reads the framing buffer needs. Each
 //! query frame goes out whole and once, however little room the client's
 //! send buffer has.
+#![cfg(feature = "socket-dns")]
 #![allow(
     missing_docs,
     clippy::pedantic,

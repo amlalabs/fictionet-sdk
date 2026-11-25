@@ -458,7 +458,7 @@ impl Layout {
         quote! {
             impl #name {
                 /// The struct the `N` octets `a` give, field by field at fixed offsets.
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 #[must_use]
                 pub fn pz_read(a: &[u8; #size]) -> Self {
                     Self { #(#inits),* }
@@ -467,21 +467,21 @@ impl Layout {
                 #checked
             }
             impl ::fictionet_pz::FromWire<#size> for #name {
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn from_wire(octets: [u8; #size]) -> Self {
                     Self::pz_read(&octets)
                 }
             }
             impl ::fictionet_pz::FromBytes for #name {
                 const SIZE: usize = #size;
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn read_from_prefix(source: &[u8]) -> ::core::result::Result<(Self, &[u8]), ::fictionet_pz::SizeError> {
                     match ::fictionet_pz::split::<#size>(source) {
                         ::core::option::Option::Some((a, rest)) => ::core::result::Result::Ok((Self::pz_read(a), rest)),
                         ::core::option::Option::None => ::core::result::Result::Err(::fictionet_pz::SizeError),
                     }
                 }
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn ref_from_prefix(source: &[u8]) -> ::core::result::Result<(::fictionet_pz::Ref<&[u8], Self>, &[u8]), ::fictionet_pz::SizeError> {
                     match <Self as ::fictionet_pz::FromBytes>::read_from_prefix(source) {
                         ::core::result::Result::Ok((v, rest)) => ::core::result::Result::Ok((::fictionet_pz::Ref::from_parts(v, &source[..#size]), rest)),
@@ -531,7 +531,7 @@ impl Layout {
             /// # Errors
             ///
             /// The error of the first check that fails.
-            #[inline(always)]
+            #[cfg_attr(not(feature = "small"), inline(always))]
             pub const fn validate(&self) -> ::core::result::Result<(), #error> {
                 #(#tests)*
                 ::core::result::Result::Ok(())
@@ -543,7 +543,7 @@ impl Layout {
             ///
             /// The short error when `source` is shorter than the struct,
             /// else the first check that fails.
-            #[inline(always)]
+            #[cfg_attr(not(feature = "small"), inline(always))]
             pub fn parse(source: &[u8]) -> ::core::result::Result<(Self, &[u8]), #error> {
                 match ::fictionet_pz::split::<#size>(source) {
                     ::core::option::Option::Some((a, rest)) => {
@@ -575,7 +575,7 @@ impl Layout {
         quote! {
             impl #name {
                 /// The octets of `self`, field by field at fixed offsets.
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 #[must_use]
                 pub fn pz_write(&self) -> [u8; #size] {
                     #(#lets)*
@@ -583,18 +583,18 @@ impl Layout {
                 }
             }
             impl ::fictionet_pz::IntoWire<#size> for #name {
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn to_wire(&self) -> [u8; #size] {
                     self.pz_write()
                 }
             }
             impl ::fictionet_pz::IntoBytes for #name {
                 type Bytes = [u8; #size];
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn as_bytes(&self) -> [u8; #size] {
                     self.pz_write()
                 }
-                #[inline(always)]
+                #[cfg_attr(not(feature = "small"), inline(always))]
                 fn write_to_prefix(&self, dst: &mut [u8]) -> ::core::result::Result<(), ::fictionet_pz::SizeError> {
                     if dst.len() < #size {
                         return ::core::result::Result::Err(::fictionet_pz::SizeError);
@@ -703,13 +703,13 @@ fn bit_accessors(f: &Field) -> TokenStream {
         };
         quote! {
             #[doc = #doc]
-            #[inline(always)]
+            #[cfg_attr(not(feature = "small"), inline(always))]
             #[must_use]
             pub const fn #get(&self) -> #ty {
                 #read
             }
             #[doc = #sdoc]
-            #[inline(always)]
+            #[cfg_attr(not(feature = "small"), inline(always))]
             pub const fn #set(&mut self, v: #ty) {
                 self.#word.set_bits(#shift, #mask_lit, #widen);
             }

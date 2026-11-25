@@ -10,6 +10,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-proto-link/small"]
+
 [dependencies]
 fictionet-core = { path = "../../core" }
 fictionet-interface-frames = { path = "../../interfaces/frames" }

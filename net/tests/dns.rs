@@ -1,6 +1,7 @@
 //! Integration and unit tests for `fictionet_net::socket::dns`, driving the
 //! formally verified `fictionet_engine_dns` and `fictionet_proto_dns` stack
 //! through `Interface::poll` over IPv4 and IPv6.
+#![cfg(feature = "socket-dns")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;

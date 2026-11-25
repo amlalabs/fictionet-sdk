@@ -10,5 +10,9 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-core/small"]
+
 [dependencies]
 fictionet-core = { path = "../../core" }

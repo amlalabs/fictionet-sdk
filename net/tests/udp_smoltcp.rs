@@ -474,6 +474,7 @@ fn test_socket_set_iterate_remove_readd() {
             Any::Udp(s) => s.bind(53).unwrap(),
             #[cfg(feature = "socket-dhcpv4")]
             Any::Dhcpv4(_) => {}
+            #[cfg(feature = "socket-dns")]
             Any::Dns(_) => {}
         }
     }

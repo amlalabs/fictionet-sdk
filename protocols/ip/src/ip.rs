@@ -482,7 +482,7 @@ impl Ipv6 {
     /// # Errors
     ///
     /// `Length` when the flow label does not fit its 20 bits.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn new(
         traffic_class: u8,
         flow_label: u32,

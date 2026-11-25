@@ -238,7 +238,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             enabled: ecn_on,
             ..EcnState::OFF
         };
-        self.cc.cubic = crate::congestion::Cubic::INITIAL;
+        #[cfg(feature = "cubic")]
+        {
+            self.cc.cubic = crate::congestion::Cubic::INITIAL;
+        }
         self.rtt_config = TcpConfig::default();
         self.rtt = Estimator::new(&self.rtt_config);
         self.congestion = Congestion::opened(

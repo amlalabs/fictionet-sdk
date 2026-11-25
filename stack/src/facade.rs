@@ -21,7 +21,7 @@ pub const MAX_INSTANT_MICROS: i64 = 9_223_372_036_854_775_000;
     clippy::inline_always,
     reason = "single-point clock conversion stays inline in poll entry points"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub const fn micros_to_ms(micros: i64) -> u64 {
     if micros < 0 {
         0
@@ -60,7 +60,7 @@ pub struct ClampedTime {
     clippy::inline_always,
     reason = "single-point clock clamp stays inline in poll entry points"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 pub const fn clamp_micros(prev_micros: i64, last_now_ms: u64, raw_micros: i64) -> ClampedTime {
     let raw_ms = micros_to_ms(raw_micros);
     if raw_ms > last_now_ms {
@@ -272,7 +272,7 @@ impl SlotBounds {
         clippy::inline_always,
         reason = "hot-path UDP span check in egress_loop"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn udp_span(&self) -> usize {
         self.udp_end.saturating_sub(self.udp_start)
     }
@@ -283,7 +283,7 @@ impl SlotBounds {
         clippy::inline_always,
         reason = "hot-path layout check in UDP dispatch"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn is_udp_reverse(&self) -> bool {
         let layout = self.udp_layout;
         matches!(layout, UdpLayout::Reverse)

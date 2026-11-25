@@ -689,6 +689,7 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
         w.b.rows[0].set_timestamps(true);
         knobs.push("ts");
     }
+    #[cfg(feature = "cubic")]
     if rng.below(2) == 0 {
         w.a.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
         w.b.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
