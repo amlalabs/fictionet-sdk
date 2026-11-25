@@ -220,8 +220,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2]
     refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_⟩
-    intro hntw'
-    intro i x0 m0 hi hpr hece hmay hred c hc hcw hnote
+    intro hntw' i x0 m0 hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < (entries inc.log).length :=
       lt_of_snoc2 hi
         (fun h => by injection h with hx _; subst hx; exact hne hpr)
