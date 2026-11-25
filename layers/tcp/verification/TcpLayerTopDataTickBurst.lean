@@ -91,7 +91,13 @@ theorem eventOk_cwndReduced_of_open {Secret : Type}
 
 private theorem entry_event?_time {e : Entry Message} {ev : Event} (h : e.event? = some ev) :
     ev.time = e.time := by
-  cases e <;> simp [Entry.event?] at h <;> subst h <;> rfl
+  cases e with
+  | wire _ | sent _ _ | received _ _ => simp [Entry.event?] at h; subst h; rfl
+  | user _ uc =>
+    cases uc with
+    | close => simp [Entry.event?] at h; subst h; rfl
+    | _ => simp [Entry.event?] at h
+  | _ => simp [Entry.event?] at h
 
 theorem proj_time_le_of_all {tr : List (Entry Message)} {t : Nat}
     (htime : ∀ x ∈ tr, x.time ≤ t) :
