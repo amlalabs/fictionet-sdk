@@ -461,3 +461,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedOk
 -- SYN-SENT: the endpoint log after a crossing SYN, under the Agreed it fixes.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSynTrace
+-- SYN-SENT: RecvOk of a segment that is not processed, before the peer SYN.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentRecv
+-- SYN-SENT: the RFC 9293 3.10.7.3 branch a row with its SYN sent takes.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentClassify
