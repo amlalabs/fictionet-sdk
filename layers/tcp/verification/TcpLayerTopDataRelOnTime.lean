@@ -238,6 +238,7 @@ theorem closed_inc_ended_timed_of_rowsInv {M Bf Rn Rw Ow : Type}
     (hreop_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
       ∀ y m, inc.carried = [.entry (.received y m)] →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)
     (hend : ended inc.proto = true) :
     (tcpHostForm config.receive_bytes key).Recoverable l
@@ -249,7 +250,7 @@ theorem closed_inc_ended_timed_of_rowsInv {M Bf Rn Rw Ow : Type}
     rw [← hclock.clock_eq]
     exact inc_proto_time_le_of_host_le hreads hclock.host_time_le hnm inc hinc
   exact closed_inc_ackDeadlines_and_finished_of_recoverable hrec hreads hnm hinc hend
-    (hreop_clean nm hnm) hle
+    (hreop_clean nm hnm) (hlisten_clean nm hnm) hle
 
 /-! ## Master `recoverable_of_tcpTopInv_step` & `onTime_snoc_dataUser_step` -/
 
@@ -342,7 +343,7 @@ theorem recoverable_of_tcpTopInv_step {M Bf Rn Rw Ow : Type}
         have h2 := h1 e he
         rw [hclock.clock_eq] at h2; omega
       obtain ⟨hd0, hfr0⟩ := ackDeadlines_and_fresh_of_recoverable hrec hreads hnm_l
-        (hcs_eq.symm.trans hsplit) hact.2.2.2.not_ended (hrows.reopen_no_syn_data _ hnm_l) hproto_le_l
+        (hcs_eq.symm.trans hsplit) hact.2.2.2.not_ended (hrows.reopen_no_syn_data _ hnm_l) (hrows.listen_start_clean _ hnm_l) hproto_le_l
       refine ⟨ackDeadlinesOkCalls_mono hsub hd0, fun idx r hi hn hle => ?_⟩
       rcases hfr0 idx r hi hn hle with h1 | hdef
       · exact Or.inl h1
@@ -434,7 +435,7 @@ theorem onTime_snoc_dataUser_step {M Bf Rn Rw Ow : Type}
         rw [hclock.clock_eq] at h2
         exact Nat.le_trans h2 hle_l
       obtain ⟨hd0, hfr0⟩ := ackDeadlines_and_fresh_of_recoverable hrec hreads hnm0
-        hcs_nm0 hlast_live (hrows.reopen_no_syn_data nm0 hnm0) hproto_le_l
+        hcs_nm0 hlast_live (hrows.reopen_no_syn_data nm0 hnm0) (hrows.listen_start_clean nm0 hnm0) hproto_le_l
       rw [hnm_eq, hproto_last']
       refine ⟨ackDeadlinesOkCalls_mono hsub hd0, fun idx rx hi hn hle => ?_⟩
       rcases hfr0 idx rx hi hn hle with h1 | hdef
