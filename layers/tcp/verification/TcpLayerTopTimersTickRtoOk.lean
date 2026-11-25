@@ -7,6 +7,9 @@ import TcpLayerTopTimersTickReturnEvents
 import TcpLayerTopTimersTickRelOut
 import TcpLayerTopTimersTickFrameLog
 import TcpLayerTopTimersTickEcnShape
+import TcpLayerTopDataProcPos
+import TcpLayerTopDataProcRetransObs
+import TcpLayerTopTimersEmitSent
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
@@ -47,6 +50,29 @@ def ResentByTimerSync {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
   established inc.agreed inc.proto = true →
     resentByTimer inc.agreed (entries inc.log) =
       decide (r.send.una < r.send_cold.timer_resent_end)
+
+/-- The lifted outstanding interval agrees with the retransmission log at
+every position that can become SND.UNA on a later acknowledgment. -/
+def TimerResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
+    (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
+      decide (pos < row.send_cold.timer_resent_end.val)
+
+/-- A timeout changes neither the range nor the evidence for any emitted resend. -/
+theorem timer_resent_range_backoff {Bf Rn : Type} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (range : TimerResentRange r inc)
+    (una : row.send.una = r.send.una) (maxSent : row.send.max = r.send.max)
+    (endResent : row.send_cold.timer_resent_end = r.send_cold.timer_resent_end)
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    TimerResentRange row (TcpLayerTopFrame.Inc.appendOwn inc
+      ((rtoBackoffEntries t cong cr na rep : List (Entry Msg)).map Ev.entry)) := by
+  intro pos start finish
+  rw [una] at start
+  rw [maxSent] at finish
+  simp only [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries,
+    TcpLayerTopTimersTickRtoRmiLog.entries_map_entry,
+    TcpLayerTopTimersTickRtoRmiLog.timerResentPosition_backoff, endResent]
+  exact range pos start finish
 
 /-- A backoff retains the earlier resend evidence when it keeps SND.UNA and
 the emitted frontier. The expiry itself records no transmission. -/
@@ -523,6 +549,106 @@ theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFou
   rw [h1, h2, h3]
   simp only [Option.isSome_some, ↓reduceIte, UInt32.toNat_sub, UInt32.toNat_ofNat', Nat.reducePow]
   omega
+
+/-- The per-position relation supplies the repeated-timeout test whenever
+there is outstanding sequence space. -/
+theorem resent_by_timer_of_range (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
+    (outstanding : r.send.una.val < r.send.max.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (range : TimerResentRange r inc) : ResentByTimerSync r inc := by
+  intro _
+  obtain ⟨iss, una, maxSent, _⟩ := hrm.snd_sync four (by omega)
+  have different : UInt32.ofNat r.send.una.val ≠ UInt32.ofNat r.send.max.val := by
+    intro same
+    have width := TcpLayerTopDataProcPos.ofNat32_sub_toNat
+      (Nat.le_of_lt outstanding) (by omega : r.send.max.val - r.send.una.val < 4294967296)
+    rw [← same] at width
+    simp at width
+    omega
+  have first : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
+    unfold earliestOutstanding
+    dsimp only
+    rw [iss, una, maxSent]
+    simp [different]
+  unfold resentByTimer
+  rw [show proj (entries inc.log) = inc.proto from rfl, first]
+  exact range r.send.una.val le_rfl outstanding
+
+/-- A current lifted position remains outstanding in the canonical send
+state, including when the outstanding interval crosses wire zero. -/
+theorem outstanding_pos_of_row (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (four : HasFourTuple r.state) (issUna : r.send.iss.val ≤ r.send.una.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    {pos : Nat} (start : r.send.una.val ≤ pos) (finish : pos < r.send.max.val) :
+    TcpProtoSpec.outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos) = true := by
+  obtain ⟨iss, una, maxSent, _⟩ := hrm.snd_sync four (by omega)
+  unfold TcpProtoSpec.outstanding
+  rw [iss, una, maxSent]
+  simp only [Option.isSome_some, Bool.true_and]
+  rw [TcpLayerTopDataProcPos.inRange32_iff_nat, TcpLayerTopDataProcPos.ofNat32_sub_toNat start (by omega),
+    TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega)]
+  omega
+
+/-- An ACK can only narrow the tracked interval. The retained positions
+keep the same recorded timer resends on the actual receive extension. -/
+theorem timer_resent_range_received {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)}
+    {after : Inc Msg} (rx : Rx) (more : RecvMore)
+    (prior : TimerResentRange r inc)
+    (una : r.send.una.val ≤ row.send.una.val) (maxSent : row.send.max = r.send.max)
+    (frontier : row.send_cold.timer_resent_end = r.send_cold.timer_resent_end)
+    (log : entries after.log = entries inc.log ++ [.received rx more])
+    (settings : after.agreed = inc.agreed)
+    (four : HasFourTuple row.state) (issUna : row.send.iss.val ≤ row.send.una.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (matched : RowMatchesInc lwB lwE l' nm row after) : TimerResentRange row after := by
+  have afterProto : after.proto = inc.proto ++ [.received rx] := by
+    change proj (entries after.log) = _
+    rw [log, TcpLayerTopDataRfcRx.proj_snoc_received]
+    rfl
+  intro pos start finish
+  have remaining := outstanding_pos_of_row matched four issUna flight start finish
+  rw [settings, afterProto] at remaining
+  change (timerResentPosition after.agreed (entries after.log) (UInt32.ofNat pos)).2 = _
+  rw [settings, log, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+  simp only [show proj (entries inc.log) = inc.proto from rfl, remaining, Bool.and_true, frontier]
+  exact prior pos (una.trans start) (by rw [maxSent] at finish; exact finish)
+
+/-- At an old outstanding position, the actual emission frontier and the
+protocol append agree when a timer resend starts at the tracked interval. -/
+theorem timer_resent_position_sent (a : Agreed) (tr : List (Entry Msg))
+    (x : Tx) (more : SendMore) (cold : conn.SendCold) (una seqNo prevMax endSeq window : U64)
+    (synFlags : U8) (inTimeout : Bool) (pos : Nat)
+    (afterEnd : Nat)
+    (emitted : afterEnd = TcpLayerTopTimersEmitSent.timerResentEndAfter cold
+      una seqNo prevMax endSeq window synFlags inTimeout)
+    (start : una.val ≤ pos) (finish : pos < prevMax.val)
+    (old : (timerResentPosition a tr (UInt32.ofNat pos)).2 =
+      decide (pos < cold.timer_resent_end.val))
+    (active : (timerResentPosition a tr (UInt32.ofNat pos)).1 = inTimeout)
+    (cover : retransmits a (proj tr) x.seg (UInt32.ofNat pos) =
+      decide (seqNo.val ≤ pos ∧ pos < endSeq.val))
+    (permitted : (!((peerAckWindow a (proj tr)).any fun (_, w) => w == 0) || x.seg.header.flags.syn) =
+      decide (0 < window.val ∨ synFlags ≠ 0#u8))
+    (adjacent : inTimeout = true → 0 < window.val ∨ synFlags ≠ 0#u8 →
+      seqNo.val ≤ pos → pos < endSeq.val → seqNo.val ≤ max una.val cold.timer_resent_end.val) :
+    (timerResentPosition a (tr ++ [.sent x more]) (UInt32.ofNat pos)).2 =
+      decide (pos < afterEnd) := by
+  have next := TcpLayerTopTimersEmitSent.timerResentEndAfter_covers cold una seqNo prevMax endSeq
+    window synFlags inTimeout pos start finish
+  rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
+  dsimp only
+  rw [active, old, cover, permitted, emitted]
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  rw [next]
+  constructor
+  · rintro (kept | ⟨⟨on, leftEdge, rightEdge⟩, allow⟩)
+    · exact Or.inl kept
+    · exact Or.inr ⟨on, by omega, by omega, allow, adjacent on allow leftEdge rightEdge, leftEdge, rightEdge⟩
+  · rintro (kept | ⟨on, _, _, allow, _, leftEdge, rightEdge⟩)
+    · exact Or.inl kept
+    · exact Or.inr ⟨⟨on, leftEdge, rightEdge⟩, allow⟩
 
 /-- **The congestion entry of an RTO backoff** meets the congestion rules: cwnd is one
 SMSS, ssthresh is held on a repeated timeout and is the loss threshold otherwise. -/
@@ -1745,7 +1871,12 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 end
 
+#print axioms timer_resent_range_backoff
 #print axioms flightSize_of_row
+#print axioms resent_by_timer_of_range
+#print axioms outstanding_pos_of_row
+#print axioms timer_resent_range_received
+#print axioms timer_resent_position_sent
 #print axioms rto_cong_cond
 #print axioms rto_cwnd_valid
 #print axioms rto_backoff_ok
