@@ -2394,14 +2394,20 @@ fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
     let after_idle = 10 + 10_000;
     let mut out = [0u8; 1500];
     let emitted = a.pull(&mut out, after_idle);
-    assert!(emitted.is_some(), "should emit segment after idle");
+    let (elen, enet) = emitted.expect("should emit segment after idle");
     assert!(
         a.rows[0].congestion.cwnd < prev_cwnd,
         "idle restart should lower cwnd"
     );
+    let dec = segment::decode(&enet, &out[..elen]).expect("decode restart segment");
+    assert_ne!(
+        dec.fields.flags & 0x80,
+        0,
+        "#223/#377: idle restart lowering cwnd with Ecn::On must set CWR on the emitted segment"
+    );
     assert!(
-        a.rows[0].ecn.cwr_owed,
-        "#223: idle restart lowering cwnd with Ecn::On must set ecn.cwr_owed"
+        !a.rows[0].ecn.cwr_owed,
+        "#223/#377: cwr_owed should be cleared after CWR is emitted on the restart segment"
     );
 
     // Part 2: keep_alive_at due with owed-reset ring full must NOT cause Untaken.
@@ -5174,5 +5180,240 @@ fn reg_2h_c6_close_wait_receive_after_close_returns_unread_data() {
         ans2,
         TcpHostAnswer::Refused(TcpError::ConnectionClosing),
         "C6: drained CLOSE-WAIT RECEIVE must return ConnectionClosing"
+    );
+}
+
+/// v2.1 D1 (RFC 9293 §3.10.7.4): A pure ACK sent when the peer's advertised
+/// window is zero after a probe advanced `send.max` past `send.una` MUST carry
+/// `SEG.SEQ = SND.NXT` (`send.max`), not `send.una`.
+#[test]
+fn reg_v21_d1_zero_window_pure_ack_uses_snd_nxt() {
+    let mut a = make_host(1, RESETS, 240);
+    let mut b = make_host(1, RESETS, 241);
+    establish_pair(&mut a, &mut b, 0, 19070, 80, 10);
+
+    // Send 10 bytes from A so send.max > send.una, then peer advertises window 0
+    // with an out-of-window segment triggering an owed pure ACK on A.
+    let _ = a.rows[0].send(b"0123456789").unwrap();
+    let mut out = [0u8; 1500];
+    assert!(a.pull(&mut out, 20).is_some());
+    assert!(a.rows[0].send.max > a.rows[0].send.una);
+
+    // Force peer window to zero while data is unacked and owe a pure ACK.
+    a.rows[0].send.window = 0;
+    a.rows[0].ack_owed = true;
+    a.rows[0].owes = true;
+    let expected_nxt = wire(a.rows[0].send.max);
+    let emitted = a.pull(&mut out, 25).expect("pure ACK should be emitted");
+    let net_ab = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let dec = segment::decode(&net_ab, &out[..emitted.0]).unwrap();
+    assert_eq!(dec.fields.flags & (SYN | FIN | 0x04), 0);
+    assert_ne!(dec.fields.flags & ACK, 0);
+    assert_eq!(
+        dec.fields.sequence, expected_nxt,
+        "D1: zero-window pure ACK must use SND.NXT (send.max), not send.una"
+    );
+}
+
+/// v2.1 D2 (RFC 9293 §3.10.7.4): A pure ACK sent after an RTO pulled
+/// `send.next` back below `send.max` (when no retransmission is being sent)
+/// MUST carry `SEG.SEQ = SND.NXT` (`send.max`), not `send.next`.
+#[test]
+fn reg_v21_d2_after_rto_pure_ack_uses_snd_nxt() {
+    let mut a = make_host(1, RESETS, 242);
+    let mut b = make_host(1, RESETS, 243);
+    establish_pair(&mut a, &mut b, 0, 19071, 80, 10);
+
+    // Send 10 bytes so send.max = una + 10.
+    let _ = a.rows[0].send(b"abcdefghij").unwrap();
+    let mut out = [0u8; 1500];
+    assert!(a.pull(&mut out, 20).is_some());
+    let expected_nxt = wire(a.rows[0].send.max);
+
+    // Simulate post-RTO state where send.next < send.max, cwnd/window blocks
+    // data retransmission (window == 0 and persist not due), and a pure ACK is owed.
+    a.rows[0].send.next = a.rows[0].send.una;
+    a.rows[0].send.window = 0;
+    a.rows[0].timers.persist = FAR;
+    a.rows[0].ack_owed = true;
+    a.rows[0].owes = true;
+
+    let emitted = a.pull(&mut out, 25).expect("pure ACK should be emitted");
+    let net_ab = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let dec = segment::decode(&net_ab, &out[..emitted.0]).unwrap();
+    assert_eq!(dec.fields.flags & (SYN | FIN | 0x04), 0);
+    assert_ne!(dec.fields.flags & ACK, 0);
+    assert_eq!(
+        dec.fields.sequence, expected_nxt,
+        "D2: after-RTO pure ACK must use SND.NXT (send.max), not send.next"
+    );
+}
+
+/// v2.1 (`#367` / `[CLAUDE]` 14:12:18 Verdict #1): An in-window ACK completing
+/// `CLOSING -> TIME-WAIT` with a newer `TSval` MUST update `ts_recent` via
+/// `note_timestamp` (because `after_ack` returns `Step::Go` in `State::Closing`).
+#[test]
+fn reg_v21_closing_after_ack_updates_ts_recent() {
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, Timestamps};
+
+    let mut a = make_host(1, RESETS, 244);
+    let mut b = make_host(1, RESETS, 245);
+    establish_pair(&mut a, &mut b, 0, 19072, 80, 10);
+    a.rows[0].agreed.stamps = fictionet_layer_tcp::Stamps::On;
+    a.rows[0].ts_recent = b.rows[0].send_cold.ts_offset;
+    a.rows[0].recv_cold.ts_recent_at = 10;
+    a.rows[0].refresh_cold_mask();
+    b.rows[0].agreed.stamps = fictionet_layer_tcp::Stamps::On;
+    b.rows[0].ts_recent = a.rows[0].send_cold.ts_offset;
+    b.rows[0].recv_cold.ts_recent_at = 10;
+    b.rows[0].refresh_cold_mask();
+
+    // Simultaneous close -> A enters State::Closing.
+    a.rows[0].close().unwrap();
+    b.rows[0].close().unwrap();
+    let mut out_a = [0u8; 1500];
+    let mut out_b = [0u8; 1500];
+    let ea = a.pull(&mut out_a, 20).expect("A FIN");
+    let eb = b.pull(&mut out_b, 20).expect("B FIN");
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let net_ab = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    assert_eq!(
+        a.take(&net_ba, &out_b[..eb.0], Syns::Taken, 25),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(
+        b.take(&net_ab, &out_a[..ea.0], Syns::Taken, 25),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(a.rows[0].state, State::Closing);
+    // Let A emit its ACK for B's FIN so A's last_ack_sent == recv.next
+    // (RFC 7323 §4.3 requires SEG.SEQ <= Last.ACK.sent to update TS.Recent).
+    assert!(a.pull(&mut out_a, 26).is_some());
+    assert_eq!(a.rows[0].last_ack_sent, a.rows[0].recv.next);
+
+    let old_ts = a.rows[0].ts_recent;
+    let new_ts = old_ts.wrapping_add(500);
+    let ack_out = Outgoing {
+        source_port: 80,
+        destination_port: 19072,
+        sequence: wire(a.rows[0].recv.next),
+        acknowledgment: wire(a.rows[0].send.max),
+        flags: ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: new_ts,
+                echo: 0,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let mut ack_buf = [0u8; 64];
+    let ack_len = segment::header_len(&net_ba, &ack_out, 0, 0).expect("header_len");
+    assert!(segment::write(
+        &net_ba,
+        &ack_out,
+        &[],
+        ack_len,
+        &mut ack_buf[..ack_len]
+    ));
+    assert_eq!(
+        a.take(&net_ba, &ack_buf[..ack_len], Syns::Taken, 30),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(
+        a.rows[0].ts_recent, new_ts,
+        "CLOSING -> TIME-WAIT ACK must still run note_timestamp and advance ts_recent"
+    );
+}
+
+/// v2.1 `#377` (RFC 5681 §4.1 + RFC 3168 §6.1.2): `sent_idle_restart` MUST
+/// run BEFORE `row.plan()` in `plan_row` using `rtt_config.minimum` so that:
+/// (1) when `flight >= RW` (`5*MSS >= 4*MSS`) after >1s idle, `plan_row` lowers
+///     `cwnd` to `RW` first and does NOT transmit a new segment above `cwnd`,
+/// (2) when `flight < RW` with ECN on, `CWR` is placed on the restart segment itself.
+#[test]
+fn reg_v21_377_idle_restart_before_plan_and_cwr() {
+    use fictionet_layer_tcp::Ecn;
+
+    let mut a = make_host(1, RESETS, 246);
+    let mut b = make_host(1, RESETS, 247);
+    establish_pair(&mut a, &mut b, 0, 19073, 80, 10);
+
+    // Part 1: cwnd = 10*MSS, 5*MSS in flight, >1000ms idle with unsent data.
+    a.rows[0].agreed.send_mss = 100;
+    a.rows[0].congestion.mss = 100;
+    let mss = 100u64;
+    let iw = 4 * mss;
+    a.rows[0].agreed.ecn = Ecn::On;
+    a.rows[0].ecn.cwr_owed = false;
+    a.rows[0].congestion.cwnd = 10 * mss;
+    a.rows[0].send.window = 20 * mss;
+    let payload = vec![0x55u8; (6 * mss) as usize];
+    assert_eq!(a.rows[0].send(&payload).unwrap(), (6 * mss) as usize);
+    // Pretend 5*MSS are already in flight (sent at t=10), 1*MSS unsent.
+    a.rows[0].send.next = a.rows[0].send.una + 5 * mss;
+    a.rows[0].send.max = a.rows[0].send.una + 5 * mss;
+    a.rows[0].last_send = 10;
+    a.rows[0].timers.retransmit = 1500;
+    a.rows[0].owes = true;
+
+    let mut out = [0u8; 1600];
+    // At t = 1200 (idle 1190 > 1000 = rtt_config.minimum, before RTO at 1500):
+    // idle restart MUST lower cwnd to IW (<= 4*MSS) BEFORE plan(), so since
+    // flight = 5*MSS >= IW, NO new data segment may be emitted!
+    let emitted = a.pull(&mut out, 1200);
+    assert!(
+        emitted.is_none(),
+        "#377: idle restart must run before plan() so 5*MSS flight does not emit above RW={iw}"
+    );
+    assert!(
+        a.rows[0].congestion.cwnd <= iw,
+        "#377: cwnd must be lowered to <= RW ({iw}), got {}",
+        a.rows[0].congestion.cwnd
+    );
+    assert!(
+        a.rows[0].ecn.cwr_owed,
+        "#377: ECN idle restart lowering cwnd without sending data must leave cwr_owed=true"
+    );
+
+    // Part 2: when flight == 0 and idle > 1000ms with Ecn::On, CWR MUST be on
+    // the restart segment itself (RFC 3168 §6.1.2).
+    let mut c = make_host(1, RESETS, 248);
+    let mut d = make_host(1, RESETS, 249);
+    establish_pair(&mut c, &mut d, 0, 19074, 80, 10);
+    c.rows[0].agreed.ecn = Ecn::On;
+    c.rows[0].ecn.cwr_owed = false;
+    c.rows[0].congestion.cwnd = 10 * c.rows[0].congestion.mss;
+    c.rows[0].last_send = 10;
+    let _ = c.rows[0].send(b"restart-cwr").unwrap();
+    let seg = c.pull(&mut out, 1200).expect("restart segment should emit");
+    let net_ab = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let dec = segment::decode(&net_ab, &out[..seg.0]).unwrap();
+    assert_ne!(
+        dec.fields.flags & 0x80,
+        0,
+        "#377: CWR must be set on the idle-restart data segment itself"
+    );
+    assert!(
+        !c.rows[0].ecn.cwr_owed,
+        "#377: cwr_owed must be cleared after CWR is emitted on the restart segment"
     );
 }

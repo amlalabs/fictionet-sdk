@@ -2486,6 +2486,12 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
+    if !matches!(row.state, State::Closed | State::Listen | State::TimeWait)
+        && (row.send.una > row.send.iss)
+        && (sub0(now, row.last_send) > 1_000)
+    {
+        row.sent_idle_restart(sub0(now, row.last_send), 1_000);
+    }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {

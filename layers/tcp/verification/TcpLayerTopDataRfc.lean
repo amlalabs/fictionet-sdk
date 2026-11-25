@@ -1374,7 +1374,7 @@ private theorem incReopens_snoc_last {Secret : Type}
         · have := hre.1 hs net hnet
           unfold resumedOwn at this ⊢
           simp only [List.map_cons, List.map_nil] at this ⊢
-          by_cases hres : last.start = .resumed
+          by_cases hres : last.start.isResumed = true
           · simp only [hres, ↓reduceIte] at this ⊢
             rw [entries_snoc_entry, proj_snoc_none _ e (isDataUserEntry_event?_none he)]
             exact this

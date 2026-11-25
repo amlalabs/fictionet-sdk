@@ -25,10 +25,10 @@ public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
-public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -272,13 +272,13 @@ def output.Conn.sent
             else ok self5
           let i67 ← seq.sub0 now self6.last_send
           let self7 ←
-            if i67 > rto
+            if i67 > 1000#u64
             then
               do
               let i68 ← now - self6.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6 i68 rto
+                coreconvertAsMutESliceRunInst self6 i68 1000#u64
             else ok self6
           let (i68, b14) ←
             if self7.timers.persist != seq.FAR

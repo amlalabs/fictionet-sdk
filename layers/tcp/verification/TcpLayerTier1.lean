@@ -2080,6 +2080,35 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     have hi_lt : iss1.val < 4294967296 := by scalar_tac
     omega
   have hrow'_iss : row'.send.iss = row1.send.iss := by
+    obtain ⟨⟨s_st, b1_st⟩, hs_st, h_plan⟩ := bind_ok_inv h_plan
+    have hrow2_iss_eq : ∀ row2,
+        (if b1_st = true then ok { row1 with state := s_st }
+         else if row1.send.una > row1.send.iss then do
+           let i ← seq.sub0 now row1.last_send
+           if i > 1000#u64 then
+             output.Conn.sent_idle_restart iR iM eR eM { row1 with state := s_st } i 1000#u64
+           else ok { row1 with state := s_st }
+         else ok { row1 with state := s_st }) = ok row2 →
+        row2.send.iss = row1.send.iss := by
+      intro row2 hr2
+      split at hr2
+      · rw [← ok_inj hr2]
+      · split at hr2
+        · obtain ⟨i, -, hr2⟩ := bind_ok_inv hr2
+          split at hr2
+          · unfold output.Conn.sent_idle_restart at hr2
+            obtain ⟨⟨c_i, _⟩, -, hr2⟩ := bind_ok_inv hr2
+            obtain ⟨⟨_, b_e⟩, -, hr2⟩ := bind_ok_inv hr2
+            simp only [uncurry_apply_pair] at hr2
+            split at hr2
+            · obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
+              rw [hmask] at hr2; rw [← ok_inj hr2]
+            · rw [← ok_inj hr2]
+          · rw [← ok_inj hr2]
+        · rw [← ok_inj hr2]
+    obtain ⟨row1b, hrow1b_eq, h_plan⟩ := bind_ok_inv h_plan
+    have h1b_iss : row1b.send.iss = row1.send.iss := hrow2_iss_eq row1b hrow1b_eq
+    rw [← h1b_iss]
     obtain ⟨p, _, h_plan⟩ := bind_ok_inv h_plan
     cases p with
     | Segment pl =>
@@ -2089,7 +2118,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
         split at h_plan
         · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
           simp only [uncurry_apply_pair] at h_plan
-          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1 row2 now allow hchk
+          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1b row2 now allow hchk
           obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           split at h_plan
@@ -2141,7 +2170,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM eR eM { row1 with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM { row1b with owes := false } row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
