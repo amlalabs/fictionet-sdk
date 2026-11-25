@@ -174,6 +174,18 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
     (∀ s1 ∈ TcpProtoSpec.peerSyns d.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns d.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+  -- The host's listener rules after the step.
+  list_end : ∀ aw ∈ (stateOf (init ++ [endInc inc x m, d])
+      ((subLog (slotRecordId at_ row) (toHostLog l)).length + 1)
+      (awaitsAt (slotRecordId at_ row) (toHostLog l ++
+        [.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩]))).listening,
+    ∀ nm', nm' ≠ slotRecordId at_ row → ∀ aw' ∈ (recordAt cs (toHostLog l) nm').listening,
+      awaitsOverlap aw aw' = false ∧ awaitsOverlap aw' aw = false
+  to_end : nextStart (endInc inc x m).toConn = .listen →
+    (d.start = .fresh ↔ ∃ aw, awaitsAt (slotRecordId at_ row) (toHostLog l) = some aw ∧
+      otherListenerAt cs (toHostLog l) (slotRecordId at_ row) aw) ∧
+    (d.start = .listen ↔ ¬ ∃ aw, awaitsAt (slotRecordId at_ row) (toHostLog l) = some aw ∧
+      otherListenerAt cs (toHostLog l) (slotRecordId at_ row) aw)
   -- The host state after.
   clk : s'.clock.val = max now.val s.clock.val
   owed : s'.owed = s.owed

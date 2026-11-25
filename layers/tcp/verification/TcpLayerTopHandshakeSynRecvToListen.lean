@@ -232,18 +232,19 @@ theorem incOk_listenNext {Bf Rn : Type}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
     (hnet : network inc.pair = some net) (x : Rx) (m : RecvMore)
-    (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed []) :
+    (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
+    (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     (listenNext inc x m).Ok cfgOf secret 0 tcpEndpointConfig := by
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
-  obtain ⟨-, -, -, -, -, hetu⟩ := hf
+  obtain ⟨-, -, -, -, -, -, hetu⟩ := hf
   refine ⟨net, hnet, fun e he => by simp [listenNext] at he, ?_⟩
   have hc := listenNext_carried hm hst x m
   have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
     show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
     rw [hc, List.append_nil]
   rw [hlog]
-  exact (hetu Secret cfgOf secret net inc.agreed hv0).1
+  exact (hetu Secret cfgOf secret net inc.agreed hv0 hloc).1
 
 /-- The ended log and its `listenNext` follow each other, for a passive
 SYN-RECEIVED (`syn_recv_listen_carried`: not reopened from TIME-WAIT). -/

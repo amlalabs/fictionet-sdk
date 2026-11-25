@@ -158,8 +158,9 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
     show ta ≤ max now.val ((tcpHostForm config.receive_bytes key).latest l)
     rw [← hclk.clock_eq]; omega
   refine hostReads_snoc_end_next hR nm ⟨some inc.pair, none, .entry (.received x m)⟩ init inc d
-    hnm H.cs_nm H.d_own H.follows H.d_pair (fun h => by rw [H.d_not_ended] at h; cases h)
+    hnm H.cs_nm H.d_own H.follows H.d_pair H.d_not_ended
     H.reopens ?_ H.inc1_ok H.d_ok ?_ (fun t la h => by cases h) ?_ ?_ (fun t l b r p h => by cases h)
+    H.list_end H.to_end
   · unfold TagOk Fits
     refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩
     intro lp rp la h
@@ -382,6 +383,14 @@ theorem endNext_matchOther (H : EndNextStep mem laws config key s s' cs l now at
       refine ⟨h1, h2, h3, ?_, h5, by rw [hsub_eq]; exact h6⟩
       rw [endNext_toHostLog,
         TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen (slotRecordId i r0) (slotRecordId at_ row) _ _ rfl]
-      exact h4 }
+      exact h4
+    syn_recv_listen_carried := fun hs hop htw => by
+      have h := hm0.syn_recv_listen_carried hs hop htw
+      dsimp only at h ⊢
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+      refine ⟨h1, h2, h3, h4, ?_, h6, h7⟩
+      rw [endNext_toHostLog,
+        TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen (slotRecordId i r0) (slotRecordId at_ row) _ _ rfl]
+      exact h5 }
 
 end TcpLayerTopHandshakeSynRecvEndNextHost

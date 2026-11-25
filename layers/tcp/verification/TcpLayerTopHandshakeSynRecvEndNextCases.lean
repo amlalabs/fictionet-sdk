@@ -167,14 +167,10 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow row rs)))
     (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
-    -- Open items (board, Worker 2, 18:05 and 18:15 / 18:27).
+    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
-    (hawait : awaitsAt (slotRecordId at_ row)
-        (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])) =
-      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
-    (hnres : inc.start.isResumed = false) :
+      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -185,7 +181,7 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     hxt hfits hretRoute hrecv
   have H := endNextStep_listen rs hR hRows hrel.clock_inv hslot hst hop htw hcs_nm hm hact hxt hfits
     hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother hat hrs
-    hlisten hawait hnres
+    hlisten
   exact endNext_step_rel H hrel hR hRows hNB hDue hb
     (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
 
