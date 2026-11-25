@@ -478,6 +478,69 @@ theorem recordAt_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List 
   unfold HostForm.recordAt
   rw [subLog_insert_non_conn nm pre post he hnc, awaitsAt_insert_non_conn nm pre post he hnc]
 
+private theorem hostPrefixAt_cons_non_conn (n : Nat) (e : HostEv Msg) (he : ∀ m x, e ≠ .conn m x)
+    (L : List (HostEv Msg)) (k : Nat) :
+    HostForm.hostPrefixAt n (e :: L) k = e :: HostForm.hostPrefixAt n L k := by
+  cases e with
+  | conn m x => exact absurd rfl (he m x)
+  | _ => rfl
+
+/-- The host prefix before a record's `k`-th event, with a host event that is
+no `.conn` inserted into the log: the same prefix, or the same prefix with
+that event inserted in the same place. -/
+theorem hostPrefixAt_insert_non_conn (n : Nat) (A B : List (HostEv Msg)) (he : HostEv Msg)
+    (hnc : ∀ nm x, he ≠ .conn nm x) (k : Nat) :
+    ∃ P Q, HostForm.hostPrefixAt n (A ++ B) k = P ++ Q ∧
+      (HostForm.hostPrefixAt n (A ++ [he] ++ B) k = P ++ Q ∨
+        HostForm.hostPrefixAt n (A ++ [he] ++ B) k = P ++ [he] ++ Q) := by
+  induction A generalizing k with
+  | nil =>
+    refine ⟨[], HostForm.hostPrefixAt n B k, by simp, Or.inr ?_⟩
+    simp only [List.nil_append, List.singleton_append]
+    exact hostPrefixAt_cons_non_conn n he hnc B k
+  | cons e A ih =>
+    simp only [List.cons_append]
+    by_cases hc : ∃ m x, e = .conn m x
+    · obtain ⟨m, x, rfl⟩ := hc
+      by_cases hm : m = n
+      · subst hm
+        by_cases hk : k ≤ 1
+        · exact ⟨[], [], by simp [HostForm.hostPrefixAt, hk],
+            Or.inl (by simp [HostForm.hostPrefixAt, hk])⟩
+        · obtain ⟨P, Q, h1, h2⟩ := ih (k - 1)
+          refine ⟨.conn m x :: P, Q, by simp [HostForm.hostPrefixAt, hk, h1], ?_⟩
+          rcases h2 with h2 | h2
+          · exact Or.inl (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hk, h2])
+          · exact Or.inr (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hk, h2])
+      · obtain ⟨P, Q, h1, h2⟩ := ih k
+        refine ⟨.conn m x :: P, Q, by simp [HostForm.hostPrefixAt, hm, h1], ?_⟩
+        rcases h2 with h2 | h2
+        · exact Or.inl (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hm, h2])
+        · exact Or.inr (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hm, h2])
+    · have hne : ∀ m x, e ≠ .conn m x := fun m x h => hc ⟨m, x, h⟩
+      obtain ⟨P, Q, h1, h2⟩ := ih k
+      refine ⟨e :: P, Q, by rw [hostPrefixAt_cons_non_conn n e hne, h1]; rfl, ?_⟩
+      rw [hostPrefixAt_cons_non_conn n e hne]
+      rcases h2 with h2 | h2
+      · exact Or.inl (by rw [h2]; rfl)
+      · exact Or.inr (by rw [h2]; rfl)
+
+/-- `ToListenOk`'s blocked condition does not see a host event that is no `.conn`. -/
+theorem blocked_insert_iff (A B : List (HostEv Msg)) (he : HostEv Msg)
+    (hnc : ∀ nm x, he ≠ .conn nm x) (cs : Nat → List (Inc Msg)) (n k : Nat) :
+    ((∃ aw, HostForm.awaitsAt n (HostForm.hostPrefixAt n (A ++ [he] ++ B) k) = some aw ∧
+        HostForm.otherListenerAt cs (HostForm.hostPrefixAt n (A ++ [he] ++ B) k) n aw) ↔
+      (∃ aw, HostForm.awaitsAt n (HostForm.hostPrefixAt n (A ++ B) k) = some aw ∧
+        HostForm.otherListenerAt cs (HostForm.hostPrefixAt n (A ++ B) k) n aw)) := by
+  obtain ⟨P, Q, h1, h2⟩ := hostPrefixAt_insert_non_conn n A B he hnc k
+  rw [h1]
+  rcases h2 with h2 | h2
+  · rw [h2]
+  · rw [h2]
+    unfold HostForm.otherListenerAt
+    simp only [awaitsAt_insert_non_conn n P Q he hnc, names_insert_non_conn P Q he hnc,
+      recordAt_insert_non_conn cs P Q he hnc]
+
 theorem held_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) :
     HostForm.held cs (pre ++ [he] ++ post) = HostForm.held cs (pre ++ post) := by
@@ -628,9 +691,9 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ [he] ++ post) cs' := by
     intro post cs' hreads_p hpost_ge
-    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩ := hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩ := hreads_p
     have hpre_len := (toHostLog l).length
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [names_insert_non_conn _ post he hnc] at hnm
       rw [subLog_insert_non_conn nm _ post he hnc]
       exact hrec nm hnm
@@ -648,7 +711,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           rw [List.getElem?_append_left hlt1, List.getElem?_append_right (Nat.le_refl _)] at hi
           simp at hi; subst hi
           rw [List.take_append_of_le_length (by simp), List.take_left]
-          exact hevok post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩
+          exact hevok post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩
         · have hgt : (toHostLog l).length + 1 ≤ i := by omega
           have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
           rw [List.getElem?_append_right (by omega)] at hi
@@ -721,7 +784,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
             rw [List.getElem?_append_left hlt1, List.getElem?_append_right (Nat.le_refl _)] at hi
             simp at hi
             rw [List.take_append_of_le_length (by simp), List.take_left]
-            exact hport_in_use t0 aw la hi post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩
+            exact hport_in_use t0 aw la hi post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩
           · have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
             rw [List.getElem?_append_right (by omega), hlen1] at hi
             have hi' : (toHostLog l ++ post)[i - 1]? = some (.refused t0 aw la .portInUse) := by
@@ -796,6 +859,34 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           rw [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2] at hp
           rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm', ← htake2]
           exact hact_open (i - 1) nm x t0 la b0 r0 p hi' hx hp nm' hne
+    · intro i nm₁ nm₂ aw1 aw2 hne
+      by_cases hle : i ≤ (toHostLog l).length
+      · rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length hle]
+        have := hlisU i nm₁ nm₂ aw1 aw2 hne
+        rwa [List.take_append_of_le_length hle] at this
+      · have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
+        have htake1 : (toHostLog l ++ [he] ++ post).take i =
+            toHostLog l ++ [he] ++ post.take (i - ((toHostLog l).length + 1)) := by
+          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
+        have htake2 : (toHostLog l ++ post).take (i - 1) =
+            toHostLog l ++ post.take (i - ((toHostLog l).length + 1)) := by
+          rw [List.take_append, List.take_of_length_le (by omega)]
+          have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
+          rw [this]
+        rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
+          recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2]
+        exact hlisU (i - 1) nm₁ nm₂ aw1 aw2 hne
+    · intro n hn idx c hget hend hns
+      rw [names_insert_non_conn _ post he hnc] at hn
+      have h0 := htoL n hn idx c hget hend hns
+      dsimp only at h0 ⊢
+      have hbe := blocked_insert_iff (toHostLog l) post he hnc cs' n
+        (((cs' n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0)
+      cases h2 : (cs' n)[idx + 1]? with
+      | none => rw [h2] at h0; exact hbe.mpr h0
+      | some d =>
+        rw [h2] at h0
+        exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
     · rw [List.pairwise_append] at hpw
       rw [List.pairwise_append, List.pairwise_append]
       refine ⟨⟨hpw.1, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩,
@@ -848,9 +939,9 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ post) cs' := by
     intro post cs' hreads_p
-    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩ := hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩ := hreads_p
     have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [← names_insert_non_conn _ post he hnc] at hnm
       rw [← subLog_insert_non_conn nm _ post he hnc]
       exact hrec nm hnm
@@ -982,6 +1073,34 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           rwa [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2]
         have h0 := hact_open (i + 1) nm x t0 la b0 r0 p hi' hx hp' nm' hne
         rwa [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm', ← htake2] at h0
+    · intro i nm₁ nm₂ aw1 aw2 hne
+      by_cases hle : i ≤ (toHostLog l).length
+      · have h0 := hlisU i nm₁ nm₂ aw1 aw2 hne
+        rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length hle] at h0
+        rwa [List.take_append_of_le_length hle]
+      · have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
+            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
+          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+          rw [this]
+        have htake2 : (toHostLog l ++ post).take i =
+            toHostLog l ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega)]
+        have h0 := hlisU (i + 1) nm₁ nm₂ aw1 aw2 hne
+        rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
+          recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2] at h0
+        exact h0
+    · intro n hn idx c hget hend hns
+      rw [← names_insert_non_conn _ post he hnc] at hn
+      have h0 := htoL n hn idx c hget hend hns
+      dsimp only at h0 ⊢
+      have hbe := blocked_insert_iff (toHostLog l) post he hnc cs' n
+        (((cs' n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0)
+      cases h2 : (cs' n)[idx + 1]? with
+      | none => rw [h2] at h0; exact hbe.mp h0
+      | some d =>
+        rw [h2] at h0
+        exact ⟨h0.1.trans hbe, h0.2.trans (not_congr hbe)⟩
     · rw [List.pairwise_append, List.pairwise_append] at hpw
       rw [List.pairwise_append]
       exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
@@ -1072,7 +1191,10 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
           exact h4
         · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc]
-          exact h6 }
+          exact h6
+      syn_recv_listen_carried := fun h1 h2 h3 => by
+        rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
+        exact hrm.syn_recv_listen_carried h1 h2 h3 }
   have hrow_match_mpr : ∀ nm row inc,
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := fun nm row inc hrm =>
@@ -1084,7 +1206,11 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h4
           exact h4
         · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc] at h6
-          exact h6 }
+          exact h6
+      syn_recv_listen_carried := fun h1 h2 h3 => by
+        have h := hrm.syn_recv_listen_carried h1 h2 h3
+        rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h
+        exact h }
   have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [.host he]) i row inc →
       ActiveRowInc mem laws s cs l i row inc := by
     rintro i row inc ⟨h1, h2, h3, h4⟩
@@ -1140,6 +1266,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           pre_sync_clean := hrows.pre_sync_clean
           send_max_le_buf := hrows.send_max_le_buf
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])
+          listen_start_clean := fun nm hnm => hrows.listen_start_clean nm (by rwa [← hnames])
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
@@ -1171,6 +1298,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
+          persist_at_una := fun i row inc ha => hnb.persist_at_una i row inc (hact_mp i row inc ha)
           time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_mp i row inc ha)
           time_wait_only := hnb.time_wait_only
           user_timeout_valid := hnb.user_timeout_valid
@@ -1208,6 +1336,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hfq =>
             (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
               (fun h1 => h1.imp id (fun h2 => h2.imp id (fun hle => by dsimp only [s']; omega)))
