@@ -174,12 +174,11 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
     unfold isRecoveryDeflation
     rw [lastTrigger_of_getLast (tr := entries inc.log ++ [Entry.received x m])
       (e := Entry.received x m) (by simp) rfl]
-    have htk : (entries inc.log ++ [.received x m]).take
-        ((entries inc.log ++ [.received x m]).length - 1) = entries inc.log := by
+    have htk : (entries inc.log ++ [Entry.received x m]).take
+        ((entries inc.log ++ [Entry.received x m]).length - 1) = entries inc.log := by
       simp
-    simp only [htk]
-    show (_ && acksNew inc.agreed inc.proto x && _) = false
-    rw [hacks]; simp
+    rw [htk, show proj (entries inc.log) = inc.proto from rfl, hacks]
+    simp
   refine
     { in_names := by
         rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
