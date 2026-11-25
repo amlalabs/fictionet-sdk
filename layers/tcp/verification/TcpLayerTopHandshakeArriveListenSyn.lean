@@ -1195,7 +1195,16 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          fun hu _ => by rw [h2_urg] at hu; cases hu,
          fun k hk => by rw [h1_rbl] at hk; exact absurd hk (Nat.not_lt_zero _)⟩
       recv_early_bytes := fun _ _ r0 hr0 => by
-        simp [TcpLayerSackInv.boardOf, h1_el] at hr0 }
+        simp [TcpLayerSackInv.boardOf, h1_el] at hr0
+      early_above_next := fun _ r0 hr0 => by
+        simp [TcpLayerSackInv.boardOf, h1_el] at hr0
+      rx_urgent_floor := fun _ _ _ => by
+        dsimp only [inc']
+        rw [hproto']
+        have hru : rcvUpOffset agreed' [.received rx] = none := by
+          simp [rcvUpOffset, withPrefix, withPrefixAux, hest_f]
+        rw [hru]
+        exact ⟨by rw [h2_rurg, h1_rnxt, h1_irs], fun _ _ h => by cases h⟩ }
 
 /-! ## Part 4: `Kept`, `ClockInv`, `HostQueueInv`, `HostReads`, `At`, and `OnTime` -/
 

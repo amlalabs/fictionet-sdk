@@ -2231,6 +2231,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         rx_urgent_sync := fun hft hns hrf => by
           rw [hinc'_proto, hinc'_entries, receivedStream_snoc_status_or_setting _ t uc huc, hpres.recv, hpres.recv_cold]
           exact hrm.rx_urgent_sync (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
+        early_above_next := fun hft => by
+          rw [hpres.recv]; exact hrm.early_above_next (hst_eq ▸ hft)
+        rx_urgent_floor := fun hft hns hrf => by
+          rw [hinc'_proto, hinc'_entries, receivedStream_snoc_status_or_setting _ t uc huc, hpres.recv, hpres.recv_cold]
+          exact hrm.rx_urgent_floor (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
         agreed_sync := fun hft hns => by
           rw [hpres.agreed, hpres.ends, hinc'_proto]; exact hrm.agreed_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         our_syns_ws := by rw [hinc'_proto]; exact hrm.our_syns_ws
@@ -3220,6 +3225,9 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         rx_ack_window_sync := fun hft => by rw [hwf.has_rx_ack, hwf.last_rx_ack]; exact hm0.rx_ack_window_sync (hst_eq ▸ hft)
         rx_urgent_sync := fun hft hns hrf => by
           rw [hpres.recv, hpres.recv_cold]; exact hm0.rx_urgent_sync (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
+        early_above_next := fun hft => by rw [hpres.recv]; exact hm0.early_above_next (hst_eq ▸ hft)
+        rx_urgent_floor := fun hft hns hrf => by
+          rw [hpres.recv, hpres.recv_cold]; exact hm0.rx_urgent_floor (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
         agreed_sync := fun hft hns => by rw [hpres.agreed, hpres.ends]; exact hm0.agreed_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         ts_sync := fun hft hon => by
           obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := hm0.ts_sync (hst_eq ▸ hft) (hpres.agreed ▸ hon)

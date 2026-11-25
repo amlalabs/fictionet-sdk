@@ -771,6 +771,18 @@ structure RowMatchesInc {Bf Rn : Type}
         let b := ringByteAt lwB row.recv.buffer k
         (recvOctets inc.agreed inc.proto).held.lookup (UInt32.ofNat p) = some b ∧
         (p - (row.recv.irs.val + 1), b) ∈ acceptedBytes inc.agreed inc.proto
+  /-- Every out-of-order run starts above RCV.NXT: the in-order advance drops
+  the runs it reaches, and new runs are held only above RCV.NXT. -/
+  early_above_next  : HasFourTuple row.state →
+    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      row.recv.next.val < r.1
+  /-- RCV.UP never falls below IRS + 1, and while no urgent report is
+  outstanding the peer's urgent pointer is within the data already delivered. -/
+  rx_urgent_floor   : HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
+    row.recv.irs.val + 1 ≤ row.recv.urgent.val ∧
+    (row.recv_cold.urgent_signaled = false →
+      ∀ v, rcvUpOffset inc.agreed inc.proto = some v →
+        v ≤ (receivedStream (entries inc.log)).length)
 
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
