@@ -25,7 +25,7 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.congestion_Congestion_opened
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
@@ -297,24 +297,29 @@ def arrive.Conn.arrive_syn_sent
               ok (arrive.Reply.None, self6)
             else ok (arrive.Reply.None, self5)
           else
+            let self4 ←
+              conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self3
+                    with
+                    state := conn.State.SynReceived,
+                    send :=
+                      {
+                        self3.send
+                          with
+                          window := i3, wl1 := self3.recv.irs, max_window := i3
+                      }
+                }
             let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
             let i5 ← seq.CYCLE + i4
             ok (arrive.Reply.None,
               {
-                self3
+                self4
                   with
-                  state := conn.State.SynReceived,
                   ack_owed := true,
-                  send :=
-                    {
-                      self3.send
-                        with
-                        next := self3.send.iss,
-                        window := i3,
-                        wl1 := self3.recv.irs,
-                        wl2 := i5,
-                        max_window := i3
-                    }
+                  send := { self4.send with next := self4.send.iss, wl2 := i5 }
               })
         else ok (arrive.Reply.None, { self with owes := true })
   else
@@ -366,24 +371,29 @@ def arrive.Conn.arrive_syn_sent
             coreconvertAsMutESliceRunInst
             { self2 with agreed := a, ecn := { self2.ecn with enabled := e } }
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
+        let self4 ←
+          conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self3
+                with
+                state := conn.State.SynReceived,
+                send :=
+                  {
+                    self3.send
+                      with
+                      window := i3, wl1 := self3.recv.irs, max_window := i3
+                  }
+            }
         let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
         let i5 ← seq.CYCLE + i4
         ok (arrive.Reply.None,
           {
-            self3
+            self4
               with
-              state := conn.State.SynReceived,
               ack_owed := true,
-              send :=
-                {
-                  self3.send
-                    with
-                    next := self3.send.iss,
-                    window := i3,
-                    wl1 := self3.recv.irs,
-                    wl2 := i5,
-                    max_window := i3
-                }
+              send := { self4.send with next := self4.send.iss, wl2 := i5 }
           })
       else ok (arrive.Reply.None, { self with owes := true })
 

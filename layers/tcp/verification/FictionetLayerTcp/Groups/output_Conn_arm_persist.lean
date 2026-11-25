@@ -5,6 +5,7 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,7 +44,8 @@ def output.Conn.arm_persist
     if i = 0#u64
     then ok { self with timers := { self.timers with persist := seq.FAR } }
     else
-      if self.timers.persist = seq.FAR
+      let b ← seq.reached self.timers.persist now
+      if (self.timers.persist = seq.FAR) || b
       then
         let i1 ←
           conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst

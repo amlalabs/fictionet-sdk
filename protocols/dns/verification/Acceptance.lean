@@ -910,7 +910,7 @@ within the limits and meets the rules, is refused. -/
   Dns.ClientSessionIdle => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineIdle.close_if_idle_rfc
   Dns.EdnsFallbackRecommended => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.edns_fallback_rfc
+    -- engines/dns/verification/Acceptance.lean: DnsEngineTakeReply.take_reply_rfc
   Dns.Pairwise₂ => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineReply.question_fits_one_rfc
   Dns.PortExclusionsUnavailable => not covered
@@ -928,7 +928,7 @@ within the limits and meets the rules, is refused. -/
   Dns.StandardQuestionOverflow => not covered
     -- engines/dns/verification/Acceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.TcReplyHandling => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.classify_header_tc_rfc
+    -- engines/dns/verification/Acceptance.lean: DnsEngineTakeReply.take_reply_rfc
   Dns.UdpReplyAddressing => not covered
     -- engines/dns/verification/Acceptance.lean: DnsResponderUdp.udp_reply_rfc
   Dns.UdpRequestFits => not covered
