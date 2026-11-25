@@ -127,7 +127,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return FAR;
         }
         let st = self.state;
-        if matches!(st, State::Closed | State::Listen) {
+        if matches!(st, State::Closed | State::Listen | State::TimeWait) {
             return FAR;
         }
         let synchronized = self.send.una > self.send.iss;
@@ -232,6 +232,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.retrans.probe_seen {
             self.probe_answered = Answered::Yes;
         }
+        self.retrans.una_since = self.now;
+        self.outstanding_since = self.now;
         if self.retrans.probe_since != FAR {
             self.retrans.probe_since = FAR;
             self.retrans.r1_advised = false;
@@ -242,13 +244,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Whether the idle timer expired by `now` and deleted the connection
     /// for the user timeout.
     pub(crate) const fn idle_due(&mut self, now: u64) -> bool {
-        if !reached(self.timers.idle, now) {
+        let synchronized = self.send.una > self.send.iss;
+        let answered = self.probe_answered;
+        let zwp_answered =
+            (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized;
+        let ut_at_far = (now == FAR)
+            & (self.user_timeout_ms < FAR)
+            & !matches!(self.state, State::Closed | State::Listen | State::TimeWait)
+            & !zwp_answered
+            & (self.send.max > self.send.una)
+            & (crate::seq::sub0(now, self.outstanding_since) >= self.user_timeout_ms);
+        let ut_due = reached(self.user_timeout_at, now) | ut_at_far;
+        if !reached(self.timers.idle, now) && !ut_due {
             return false;
         }
-        if reached(self.user_timeout_at, now) {
-            let synchronized = self.send.una > self.send.iss;
-            let answered = self.probe_answered;
-            if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
+        if ut_due {
+            if zwp_answered {
                 self.outstanding_since = now;
             } else {
                 self.reports.close = if self.send.max > self.send.una {

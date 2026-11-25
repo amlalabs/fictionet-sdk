@@ -768,6 +768,7 @@ fn test_time_wait_no_window_update() {
         }],
     );
     assert_eq!(s.recv_slice(&mut [0; 32]), Ok(4));
+    assert_eq!(s.recv_slice(&mut [0; 32]), Err(RecvError::Finished));
     recv_nothing(&mut s, 0);
 }
 
@@ -1439,7 +1440,9 @@ fn test_rx_close_fin_in_fin_wait_1() {
             ..data(0, b"abc")
         },
     );
-    assert_eq!(s.state(), State::CloseWait);
+    // RFC 9293 §3.10.7.4 (C1) + §3.6 (U4): FIN in FIN-WAIT-1 enters CLOSING;
+    // already-received bytes drain first, then RECEIVE returns connection closing.
+    assert_eq!(s.state(), State::Closing);
     s.recv(|d| {
         assert_eq!(d, b"abc");
         (3, ())
@@ -1708,12 +1711,13 @@ fn test_nagle_works_with_reduced_payload_from_options() {
             ..ack(0, 256)
         },
     );
+    let off = s.conn.send_cold.ts_offset;
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
         0,
         &[Repr {
-            timestamp: Some((0, 8)),
+            timestamp: Some((off, 8)),
             ..text(0, b"abcdef")
         }],
     );
@@ -1722,7 +1726,7 @@ fn test_nagle_works_with_reduced_payload_from_options() {
         &mut s,
         0,
         &[Repr {
-            timestamp: Some((0, 8)),
+            timestamp: Some((off, 8)),
             ..text(6, &[0; 52])
         }],
     );
@@ -1821,19 +1825,20 @@ fn test_tsval_established_connection() {
             ..ack(0, 256)
         },
     );
+    let off = s.conn.send_cold.ts_offset;
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
         1,
         &[Repr {
-            timestamp: Some((1, 8)),
+            timestamp: Some((off.wrapping_add(1), 8)),
             ..text(0, b"abcdef")
         }],
     );
     s.send(
         2,
         &Repr {
-            timestamp: Some((500, 1)),
+            timestamp: Some((500, off.wrapping_add(1))),
             ..ack(6, 256)
         },
     );
@@ -1843,7 +1848,7 @@ fn test_tsval_established_connection() {
         &mut s,
         3,
         &[Repr {
-            timestamp: Some((3, 500)),
+            timestamp: Some((off.wrapping_add(3), 500)),
             ..text(6, b"foobar")
         }],
     );

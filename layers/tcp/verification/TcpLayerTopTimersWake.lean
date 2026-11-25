@@ -105,7 +105,7 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := hp
-  rcases hr : row.reset with _ | ⟨e, sq, tos, hl⟩
+  rcases hr : row.reset with _ | ⟨e, sq, tos, hl, ts_p, ts_v, ts_e⟩
   · -- no reset owed: hot iff the plan is not `Nothing`
     have hwith : ({ row with reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
       rw [← hr]
@@ -147,20 +147,20 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
       · have hw' : ¬ row.timers.wake < w := hw
         simp [hlt, hrow, howes, hr, hp'', hp3, hat1, hw, hw']
   · -- a reset owed: always hot
-    have hwith : ({ row with reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = row := by
+    have hwith : ({ row with reset := conn.Reset.Owed e sq tos hl ts_p ts_v ts_e } : conn.Conn Bf Rn) = row := by
       rw [← hr]
     have hp'' : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        ({ row with reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = ok p := by
+        ({ row with reset := conn.Reset.Owed e sq tos hl ts_p ts_v ts_e } : conn.Conn Bf Rn) = ok p := by
       rw [hwith]; exact hp'
     have hp3 : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = ok p := by
-      have : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl } : conn.Conn Bf Rn) = row := by
+        ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl ts_p ts_v ts_e } : conn.Conn Bf Rn) = ok p := by
+      have : ({ row with owes := true, reset := conn.Reset.Owed e sq tos hl ts_p ts_v ts_e } : conn.Conn Bf Rn) = row := by
         rw [← howes, ← hr]
       rw [this]; exact hp'
     have hhot : Hot row p := ⟨howes, Or.inl (by rw [hr]; exact fun h => by cases h)⟩

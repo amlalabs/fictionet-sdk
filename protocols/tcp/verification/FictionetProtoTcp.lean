@@ -26,6 +26,9 @@ public import FictionetProtoTcp.Groups.segment_wrong_length
 public import FictionetProtoTcp.Groups.segment_be16_in
 public import FictionetProtoTcp.Groups.segment_be64_in
 public import FictionetProtoTcp.Groups.segment_zeros_loop
+public import FictionetProtoTcp.Groups.segment_options_received_general_loop
+public import FictionetProtoTcp.Groups.segment_decode
+public import FictionetProtoTcp.Groups.segment_decode_received
 public import FictionetProtoTcp.Groups.segment_Header
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_put16

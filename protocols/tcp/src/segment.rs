@@ -441,6 +441,71 @@ fn options_general(area: &[u8]) -> Result<Summary, DecodeError> {
     Ok(summary)
 }
 
+/// Tolerant option-area summary for received segments
+/// (`TcpProtoSpec.OptionsTolerated`).
+///
+/// Stops at EOL without rejecting non-zero padding, skips known options with
+/// a wrong length, and stops reading options on an unframeable length (RFC
+/// 9293 section 3.1 MUST-7 / MUST-69).
+#[inline]
+#[must_use]
+pub fn options_received(area: &[u8]) -> Summary {
+    if area.is_empty() {
+        return Summary::absent();
+    }
+    if area.len() == 12 {
+        if (be16(area, 0) == 0x080a) & (area[10] == EOL) {
+            let stamps = be64_in(area, 2);
+            let mut summary = Summary::absent();
+            summary.timestamps = Some(Timestamps {
+                value: (stamps >> 32) as u32,
+                echo: stamps as u32,
+            });
+            return summary;
+        }
+        if be32(area, 0) == 0x0101_080a {
+            let stamps = be64_in(area, 4);
+            let mut summary = Summary::absent();
+            summary.timestamps = Some(Timestamps {
+                value: (stamps >> 32) as u32,
+                echo: stamps as u32,
+            });
+            return summary;
+        }
+    }
+    options_received_general(area)
+}
+
+/// General tolerant TLV walk for received option areas (`OptionsTolerated`).
+#[cold]
+#[inline(never)]
+fn options_received_general(area: &[u8]) -> Summary {
+    let mut summary = Summary::absent();
+    let mut at = 0;
+    while at < area.len() {
+        let kind = area[at];
+        if kind == EOL {
+            return summary;
+        }
+        if kind == NOP {
+            at += 1;
+        } else {
+            if area.len() - at < 2 {
+                return summary;
+            }
+            let length = area[at + 1] as usize;
+            if length < 2 || area.len() - at < length {
+                return summary;
+            }
+            if !wrong_length(kind, length) {
+                record(&mut summary, kind, area, at + 2, at + length);
+            }
+            at += length;
+        }
+    }
+    summary
+}
+
 /// Decodes the octets of one segment over `network` (`TcpProtoSpec.decode`).
 ///
 /// # Errors
@@ -471,6 +536,36 @@ pub fn decode(network: &Network, bytes: &[u8]) -> Result<Decoded, DecodeError> {
         Ok(options) => Ok(Decoded { fields, options }),
         Err(error) => Err(error),
     }
+}
+
+/// Decodes a received segment over `network` (`TcpProtoSpec.Received`,
+/// tolerating option-area anomalies per `OptionsTolerated`).
+///
+/// # Errors
+///
+/// Length, Data Offset, or checksum errors (RFC 9293 MUST-3).
+#[inline]
+pub fn decode_received(network: &Network, bytes: &[u8]) -> Result<Decoded, DecodeError> {
+    if bytes.len() < FIXED_LEN {
+        return Err(DecodeError::TooShort);
+    }
+    if max_segment_len(network) < bytes.len() {
+        return Err(DecodeError::TooLong);
+    }
+    let data_offset = bytes[12] >> 4;
+    if data_offset < 5 {
+        return Err(DecodeError::DataOffsetTooSmall);
+    }
+    let header_len = 4 * (data_offset as usize);
+    if bytes.len() < header_len {
+        return Err(DecodeError::DataOffsetBeyondSegment);
+    }
+    if !checksum_ok(network, bytes) {
+        return Err(DecodeError::BadChecksum);
+    }
+    let fields = fields(bytes);
+    let options = options_received(&bytes[FIXED_LEN..header_len]);
+    Ok(Decoded { fields, options })
 }
 
 /// A header and option area to send: the octets before the payload.
