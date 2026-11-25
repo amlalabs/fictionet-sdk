@@ -90,7 +90,7 @@ theorem resumedNext_ack {l l' : List (CallsEv Msg)} {nm t : Nat} (prev inc : Inc
         rw [hys, Uniq.entries_append, Uniq.proj_append]; simp [entries, proj, Entry.event?]
       have h1 : prev.proto = proj (entries prev.log) := rfl
       rw [h1, this] at h0; simp at h0
-    rw [hp_def, List.getLast?_eq_getLast hne]
+    rw [hp_def, List.getLast?_eq_some_getLast hne, Option.getD_some]
     exact (List.dropLast_append_getLast hne).symm
   have hget : ∀ {k : Nat}, k < p.length → prev.proto[k]? = p[k]? := by
     intro k hk; rw [hsplit]; exact List.getElem?_append_left hk
