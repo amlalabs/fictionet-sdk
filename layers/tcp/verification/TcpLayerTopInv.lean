@@ -378,7 +378,7 @@ def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) :
           fun k => match tr[k]?, congestionNow (tr.take k) with
             | some (.congestion _ c), some pc =>
               if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                 inRecovery inc.agreed (tr.take k) = false
+                 caGrowth inc.agreed (tr.take k) = true
               then c.cwnd - pc.cwnd else 0
             | _, _ => 0).sum
         (row.congestion.round_end.val ≤ y → caSum = 0) ∧

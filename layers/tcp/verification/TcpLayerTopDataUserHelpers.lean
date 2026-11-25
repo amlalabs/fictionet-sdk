@@ -1922,7 +1922,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
               fun k => match tr'[k]?, congestionNow (tr'.take k) with
                 | some (.congestion _ c), some pc =>
                   if cubicOn (tr'.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                     inRecovery last'.agreed (tr'.take k) = false
+                     caGrowth last'.agreed (tr'.take k) = true
                   then c.cwnd - pc.cwnd else 0
                 | _, _ => 0).sum
             (row'.congestion.round_end.val ≤ y → caSum = 0) ∧
@@ -2083,14 +2083,14 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
             fun k => match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
               | some (.congestion _ c), some pc =>
                 if cubicOn ((tr ++ [e]).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery last.agreed ((tr ++ [e]).take k) = false
+                   caGrowth last.agreed ((tr ++ [e]).take k) = true
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0).sum =
           (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
             fun k => match tr[k]?, congestionNow (tr.take k) with
               | some (.congestion _ c), some pc =>
                 if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery last.agreed (tr.take k) = false
+                   caGrowth last.agreed (tr.take k) = true
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0).sum := by
         rw [List.length_append, List.length_singleton, Nat.add_sub_cancel, List.range_succ,
@@ -2098,7 +2098,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         have hlast0 : (match (tr ++ [e])[tr.length]?, congestionNow ((tr ++ [e]).take tr.length) with
             | some (.congestion _ c), some pc =>
               if cubicOn ((tr ++ [e]).take tr.length) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                 inRecovery last.agreed ((tr ++ [e]).take tr.length) = false
+                 caGrowth last.agreed ((tr ++ [e]).take tr.length) = true
               then c.cwnd - pc.cwnd else 0
             | _, _ => 0) = 0 := by
           simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]

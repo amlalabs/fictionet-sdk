@@ -38,11 +38,11 @@ most what counting them at `ssthresh ≤ cwnd` gives. -/
 private theorem ca_term_mono (o : Option (Entry Msg)) (q : Option CongestionVars) (b1 b2 : Bool) :
     (match o, q with
      | some (.congestion _ c), some pc =>
-       if b1 = false ∧ pc.ssthresh < pc.cwnd ∧ b2 = false then c.cwnd - pc.cwnd else 0
+       if b1 = false ∧ pc.ssthresh < pc.cwnd ∧ b2 = true then c.cwnd - pc.cwnd else 0
      | _, _ => 0) ≤
     (match o, q with
      | some (.congestion _ c), some pc =>
-       if b1 = false ∧ pc.ssthresh ≤ pc.cwnd ∧ b2 = false then c.cwnd - pc.cwnd else 0
+       if b1 = false ∧ pc.ssthresh ≤ pc.cwnd ∧ b2 = true then c.cwnd - pc.cwnd else 0
      | _, _ => 0) := by
   cases o with
   | none => exact Nat.le_refl 0
@@ -52,8 +52,8 @@ private theorem ca_term_mono (o : Option (Entry Msg)) (q : Option CongestionVars
     | some pc =>
       cases e with
       | congestion t c =>
-        show (if b1 = false ∧ pc.ssthresh < pc.cwnd ∧ b2 = false then c.cwnd - pc.cwnd else 0) ≤
-          (if b1 = false ∧ pc.ssthresh ≤ pc.cwnd ∧ b2 = false then c.cwnd - pc.cwnd else 0)
+        show (if b1 = false ∧ pc.ssthresh < pc.cwnd ∧ b2 = true then c.cwnd - pc.cwnd else 0) ≤
+          (if b1 = false ∧ pc.ssthresh ≤ pc.cwnd ∧ b2 = true then c.cwnd - pc.cwnd else 0)
         split
         · rename_i h1
           split
@@ -86,7 +86,7 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc =>
           if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧
-            inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+            caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1) := by
   intro tr a i s n hi hs hss hy
   obtain ⟨y, hocc, hout, -⟩ := hy
@@ -111,13 +111,13 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
       match tr[k]?, congestionNow (tr.take k) with
       | some (.congestion _ c), some pc =>
         if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧
-          inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+          caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
       | _, _ => 0)
     (g := fun k =>
       match tr[k]?, congestionNow (tr.take k) with
       | some (.congestion _ c), some pc =>
         if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-          inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+          caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
       | _, _ => 0)
     (fun k _ => ca_term_mono _ _ _ _)
   rw [hfilt] at hle_sum

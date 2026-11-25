@@ -175,7 +175,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       (((List.range (tr.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
         | some (Entry.congestion _ c0), some pc =>
-          if cubicOn ((tr ++ [e]).take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a ((tr ++ [e]).take k) = false then c0.cwnd - pc.cwnd else 0
+          if cubicOn ((tr ++ [e]).take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a ((tr ++ [e]).take k) = true then c0.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange (tr ++ [e]) i tr.length)
     (hcong_lrec4 : ∀ t c, e = .congestion t c →
       ∀ i x m, i < tr.length → tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
