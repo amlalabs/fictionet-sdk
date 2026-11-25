@@ -524,6 +524,62 @@ theorem sameStall_append (a : Agreed) (tr ys : List (Entry M)) (y : UInt32) (k :
     rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)]
     exact hrx l r m hkl hlt hget
 
+/-- A report appended at the timer records the same outstanding position
+whose stall had reached the delivery threshold. -/
+theorem report_stall_backoff (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
+    (y : UInt32) (t : Nat) (cong : Option CongestionVars) (cr na : Bool)
+    (out : outstanding (sndState a (proj tr)) y = true)
+    (hit : reached a tr y t (thresholds cfg a tr y).1 = true) :
+    let after := tr ++ rtoBackoffEntries t cong cr na true
+    ∃ k, sameStall a after y k after.length ∧
+      reached a (after.take k) y t (thresholds cfg a (after.take k) y).1 = true ∧
+      after[k]? = some (.report t .excessiveRetransmission) := by
+  dsimp only
+  let suffix : List (Entry M) := rtoBackoffEntries t cong cr na false
+  let before := tr ++ suffix
+  let report : Entry M := .report t .excessiveRetransmission
+  have split : tr ++ rtoBackoffEntries t cong cr na true = before ++ [report] := by
+    simp [before, suffix, report, rtoBackoffEntries_eq, backoffRest, List.append_assoc]
+  rw [split]
+  have takeBefore : (before ++ [report]).take before.length = before := List.take_left' rfl
+  have entry : (before ++ [report])[before.length]? = some report := by
+    rw [List.getElem?_append_right (le_refl _), Nat.sub_self]
+    rfl
+  have quiet : ∀ e ∈ suffix, StallQuiet e := fun _ mem => stallQuiet_of_backoff mem
+  have unchanged : sndState a (proj before) = sndState a (proj tr) :=
+    sndState_append_nonTxRx a suffix tr (fun e mem => (quiet e mem).1)
+  have sndReport : sndState a (proj (before ++ [report])) = sndState a (proj before) := by
+    apply sndState_append_nonTxRx
+    intro e mem
+    rw [List.mem_singleton] at mem
+    subst e
+    have inBackoff : report ∈ (rtoBackoffEntries t cong cr na true : List (Entry M)) := by
+      rw [rtoBackoffEntries_eq]
+      simp [backoffRest, report]
+    exact backoff_nonTxRx inBackoff
+  obtain ⟨threshold, _, _, reaches⟩ := stall_append cfg a y t suffix tr quiet out
+  refine ⟨before.length, ⟨by simp, ?_, ?_⟩, ?_, entry⟩
+  · intro l hlo hhi
+    have length : (before ++ [report]).length = before.length + 1 := by simp
+    rw [List.take_length, sndReport]
+    by_cases atReport : l = before.length
+    · rw [atReport, takeBefore, unchanged]
+      exact ⟨out, rfl⟩
+    · have atEnd : l = (before ++ [report]).length := by omega
+      rw [atEnd, List.take_length, sndReport, unchanged]
+      exact ⟨out, rfl⟩
+  · intro l rx more hlo hhi received _ _
+    have atReport : l = before.length := by
+      simp only [List.length_append, List.length_singleton] at hhi
+      omega
+    rw [atReport, entry] at received
+    change some (Entry.report t .excessiveRetransmission) = some (.received rx more) at received
+    cases received
+  · rw [takeBefore]
+    change reached a (tr ++ suffix) y t (thresholds cfg a (tr ++ suffix) y).1 = true
+    rw [threshold, reaches]
+    exact hit
+
 /-! ## 7. LISTEN carried over a passive return (`listenCarried`) -/
 
 theorem listenCarried_append (a : Agreed) :
@@ -572,6 +628,7 @@ end
 #print axioms reducedThisWindow_backoff
 #print axioms stall_append
 #print axioms sameStall_append
+#print axioms report_stall_backoff
 #print axioms listenCarried_append
 
 end TcpLayerTopTimersTickRtoRmiLog

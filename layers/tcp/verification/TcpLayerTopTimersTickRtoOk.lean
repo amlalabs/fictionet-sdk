@@ -244,6 +244,28 @@ theorem ack_allowance_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv M
   · exact oldOwed pending
   · exact Or.inl (le_trans (hrm.ack_timer_unacked four nonsyn finite) allowance)
 
+/-- A timeout keeps an owed ACK and puts an owed SYN,ACK back at ISS. -/
+theorem owed_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
+    (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
+    (issUna : r.send.iss.val ≤ r.send.una.val) (unaNext : r.send.una.val ≤ r.send.next.val)
+    (keepOwed : r.ack_owed = true → row.ack_owed = true)
+    (next : row.send.next = (if r.send.una = r.send.iss then r.send.iss else r.send.una))
+    (before : Fld.owed_sync.holds lwB lwE l' nm r inc') :
+    Fld.owed_sync.holds lwB lwE l' nm row inc' := by
+  have state : row.state = r.state := unchanged .state (by decide)
+  have recvNext : row.recv.next = r.recv.next := unchanged .recvNext (by decide)
+  have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
+  simp only [Fld.holds, state, recvNext, iss]
+  intro four reply member
+  rcases before four reply member with ⟨n, received, ack, seq⟩ | ⟨data, ack⟩ | ⟨syn, oldNext⟩
+  · exact Or.inl ⟨n, received, keepOwed ack, seq⟩
+  · exact Or.inr (Or.inl ⟨data, keepOwed ack⟩)
+  · have synUna : r.send.una = r.send.iss := by
+      apply UScalar.eq_of_val_eq
+      rw [oldNext] at unaNext
+      exact Nat.le_antisymm unaNext issUna
+    exact Or.inr (Or.inr ⟨syn, by rw [next, ite_eq_left synUna]⟩)
+
 /-- The timeout deactivates sampling and leaves an expiry after every
 earlier original send that still covers outstanding data. -/
 theorem karn_sync_backoff {row : conn.Conn Bf Rn}
@@ -295,6 +317,116 @@ theorem retrans_timer_ge_lastSend_backoff {row : conn.Conn Bf Rn} {now : U64}
   intro four _ outstanding t0 r0 sent
   exact le_trans (hrm.retrans_timer_ge_lastSend four before outstanding t0 r0 sent)
     (Nat.cast_le.mpr advance)
+
+/-- The backed-off estimator follows the RFC fold at the expiry, using the
+earlier samples to determine whether an unacknowledged SYN had a short RTO. -/
+theorem rto_sync_backoff {row : conn.Conn Bf Rn}
+    (hrm : RowMatchesInc lwB lwE l nm r inc) (state : Part.state.Same r row)
+    (bounds : HasFourTuple r.state → RowBounds r) (outstanding : r.send.una.val < r.send.max.val)
+    (samples : RttSamplesOk inc.agreed (entries inc.log))
+    (deadline : row.rtt.rto.val = min 60000 (2 * r.rtt.rto.val))
+    (syn : row.rtt.short_syn_timeout =
+      (r.rtt.short_syn_timeout || decide (r.send.una = r.send.iss)))
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    Fld.rto_sync.holds lwB lwE l nm row
+      (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
+  have sameState : row.state = r.state := state
+  simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
+    rtoAfter_backoff, sameState]
+  intro four
+  obtain ⟨issUna, _, flight⟩ := bounds four
+  obtain ⟨iss, _, _, acked, _⟩ := hrm.snd_sync four (by omega)
+  have outstandingSeq :=
+    TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna (by omega) flight
+  have present : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true := by
+    change (earliestOutstanding inc.agreed inc.proto).isSome = true
+    rw [outstandingSeq]
+    simp [outstanding]
+  have waiting : decide (r.send.una = r.send.iss) =
+      awaitingSynAck inc.agreed (proj (entries inc.log)) := by
+    change _ = ((sndState inc.agreed inc.proto).iss.isSome &&
+      !(sndState inc.agreed inc.proto).synAcked)
+    rw [iss, acked]
+    by_cases same : r.send.una = r.send.iss
+    · simp [same]
+    · have advances : r.send.iss.val < r.send.una.val := by
+        have different : r.send.una.val ≠ r.send.iss.val := fun eq =>
+          same (UScalar.eq_of_val_eq eq)
+        omega
+      simp [same, advances]
+  exact TcpLayerTopTimersTickRto.rtt_expire_preserves_rto_sync inc.agreed (entries inc.log)
+    t r.rtt row.rtt (decide (r.send.una = r.send.iss)) present waiting
+    (hrm.rto_sync four).1 (hrm.rto_sync four).2 deadline syn
+    (TcpLayerTopTimersTickRto.rtoAfter_short_syn_condition tcpEndpointConfig.rto inc.agreed
+      (entries inc.log) (by decide) samples)
+
+/-- The timeout clears pacing and records a congestion signal on an
+ECN-marked connection when the window is open. -/
+theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
+    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (state : Part.state.Same r row) (agreed : Part.agreed.Same r row)
+    (echo : row.ecn.ece_owed = r.ecn.ece_owed)
+    (keepsCwr : r.ecn.cwr_owed = true → row.ecn.cwr_owed = true)
+    (zeroWindow : rtoZwp r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
+    (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
+    (hold : row.ecn.timer_hold = false)
+    (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
+    let cr := !rtoZwp r && ectEver inc.proto
+    Fld.ecn_sync.holds lwB lwE l nm row
+      (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
+  dsimp only
+  set cr := !rtoZwp r && ectEver inc.proto
+  set es : List (Entry Msg) := rtoBackoffEntries t cong cr na rep with esDef
+  have hentries : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
+    rw [appendOwn_entries, entries_map_entry]
+  have hproto : (Inc.appendOwn inc (es.map Ev.entry)).proto = cwOpt cr t inc.proto := by
+    change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
+    rw [hentries]
+    exact proj_backoff (entries inc.log) t cong cr na rep
+  have sameState : row.state = r.state := state
+  have sameAgreed : row.agreed = r.agreed := agreed
+  simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
+    ecnRequired_cw, eceOn_cw, sameState, sameAgreed, echo]
+  intro four
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _⟩ := hrm.ecn_sync four
+  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_⟩
+  · intro after
+    cases sent : cr with
+    | false =>
+      rw [sent, cwrPending_cw_false] at after
+      exact keepsCwr (pending after)
+    | true =>
+      have h : (!rtoZwp r) = true ∧ ectEver inc.proto = true := by
+        simpa only [cr, Bool.and_eq_true] using sent
+      exact openWindow (by simpa using h.1) (seen h.2)
+  · intro after marked
+    cases sent : cr with
+    | false =>
+      have zero : rtoZwp r = true := by
+        cases h : rtoZwp r <;> simp [cr, h, marked] at sent ⊢
+      rw [zeroWindow zero] at after
+      rw [cwrPending_cw_false]
+      exact request after marked
+    | true =>
+      exact cwrPending_cr _ _ _
+  · exact fun _ => reducedThisWindow_backoff _ _ _ _ _ _ _
+  · intro _ active
+    rw [hold] at active
+    cases active
+  · intro _ i x more received _ _ _ _ _ _ _ noExpiry
+    have old : i < (entries inc.log).length := by
+      by_contra after
+      have found : es[i - (entries inc.log).length]? = some (.received x more) := by
+        simpa only [List.getElem?_append_right (Nat.le_of_not_gt after)] using received
+      exact (backoff_nonTxRx (List.mem_of_getElem? found)).2.1 x more rfl
+    have expiryInLog : (entries inc.log).length < (entries inc.log ++ es).length := by
+      rw [esDef, rtoBackoffEntries_eq]
+      simp
+    have expiry : (entries inc.log ++ es)[(entries inc.log).length]? =
+        some (.timerExpired t) := by
+      rw [List.getElem?_append_right (le_refl _), Nat.sub_self, esDef, rtoBackoffEntries_eq]
+      rfl
+    exact False.elim (noExpiry _ old expiryInLog _ expiry)
 
 /-- FlightSize (RFC 5681 §2) of the protocol log is SND.MAX - SND.UNA of the row. -/
 theorem flightSize_of_row (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
@@ -397,10 +529,11 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hsyn_no_pa : SynNoProbeAnswered r inc)
     (hresent : ResentByTimerSync r inc)
     (hnr2 : ¬ RtoR2Hit r now)
-    (hcw : c'.cwnd = r.congestion.mss) (hmss : c'.mss = r.congestion.mss)
-    (hss : c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
-      else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
-        r.congestion.mss.val))
+    (hcong : rtoZwp r = false → established inc.agreed inc.proto = true →
+      c'.cwnd = r.congestion.mss ∧ c'.mss = r.congestion.mss ∧
+      c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+        else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
+          r.congestion.mss.val))
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig ∧
@@ -421,9 +554,10 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       split at hc
       · rename_i hcond
         cases hc
-        have hest : established inc.agreed inc.proto = true := by
-          simp only [Bool.and_eq_true] at hcond
-          exact hcond.2
+        simp only [Bool.and_eq_true] at hcond
+        have hest := hcond.2
+        have hz : rtoZwp r = false := by simpa using hcond.1
+        obtain ⟨hcw, hmss, hss⟩ := hcong hz hest
         exact rto_cong_cond c' hrm hft hiss hlt hdiff hest hcw hmss hss hresent
       · cases hc)
     (fun hrep => by
@@ -459,7 +593,10 @@ end
 #print axioms ack_timer_unacked_backoff
 #print axioms alive_sync_backoff
 #print axioms ack_allowance_sync_backoff
+#print axioms owed_sync_backoff
 #print axioms karn_sync_backoff
 #print axioms retrans_timer_ge_lastSend_backoff
+#print axioms rto_sync_backoff
+#print axioms ecn_sync_backoff
 
 end TcpLayerTopTimersTickRtoOk

@@ -225,44 +225,44 @@ def output.Conn.retransmit_timeout
     let r1 ←
       assemble.Runs.clear coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self.sacked
-    let (a, c, b3, i1, i2, i3, c1) ←
+    let (r3, b3) ←
+      match self.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    let (i1, i2) ←
+      if b3
+      then
+        do
+        let i3 ←
+          lift (core.num.U64.saturating_add self.congestion.recover 1#u64)
+        let span ← seq.max64 self.send_cold.loss_flight 1#u64
+        let i4 ← lift (core.num.U64.saturating_add self.send.max span)
+        ok (i3, i4)
+      else ok (self.send_cold.prev_loss_start, self.send_cold.prev_loss_end)
+    let (a, c, b4, i3, c1) ←
       if (¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)
       then
+        do
+        let i4 ← seq.sub0 self.send.max 1#u64
         ok (self.agreed,
           {
             self.congestion
               with
-              duplicate_acks := 0#u64, recovery := congestion.Recovery.None
-          }, self.ecn.cwr_owed, self.ecn.reduced_until,
-          self.send_cold.prev_loss_start, self.send_cold.prev_loss_end,
-          self.cc)
+              duplicate_acks := 0#u64,
+              recovery := congestion.Recovery.None,
+              recover := i4
+          }, self.ecn.cwr_owed, self.ecn.reduced_until, self.cc)
       else
         do
-        let (e, b4) ←
+        let (e, b5) ←
           match self.agreed.ecn with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
           | conn.Ecn.On => ok (conn.Ecn.On, true)
-        let (b5, i4) ←
-          if b4
+        let (b6, i4) ←
+          if b5
           then ok (true, self.send.max)
           else ok (self.ecn.cwr_owed, self.ecn.reduced_until)
-        let (r3, b6) ←
-          match self.congestion.recovery with
-          | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-          | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-          | congestion.Recovery.Timeout =>
-            ok (congestion.Recovery.Timeout, false)
-        let (i5, i6) ←
-          if b6
-          then
-            do
-            let i7 ←
-              lift (core.num.U64.saturating_add self.congestion.recover 1#u64)
-            let span ← seq.max64 self.send_cold.loss_flight 1#u64
-            let i8 ← lift (core.num.U64.saturating_add self.send.max span)
-            ok (i7, i8)
-          else
-            ok (self.send_cold.prev_loss_start, self.send_cold.prev_loss_end)
         let flight ← congestion.flight self.send.una self.send.max
         let (c2, c3) ←
           match self.cc.algorithm with
@@ -276,7 +276,7 @@ def output.Conn.retransmit_timeout
             congestion.cubic_timeout { self.congestion with recovery := r3 }
               self.cc.cubic flight self.send.max (self.send.una <
               self.send_cold.timer_resent_end)
-        ok ({ self.agreed with ecn := e }, c2, b5, i4, i5, i6,
+        ok ({ self.agreed with ecn := e }, c2, b6, i4,
           { self.cc with cubic := c3 })
     let self1 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -297,14 +297,14 @@ def output.Conn.retransmit_timeout
               {
                 self.ecn
                   with
-                  cwr_owed := b3, reduced_until := i1, timer_hold := false
+                  cwr_owed := b4, reduced_until := i3, timer_hold := false
               },
             send_cold :=
               {
                 self.send_cold
                   with
-                  prev_loss_start := i2,
-                  prev_loss_end := i3,
+                  prev_loss_start := i1,
+                  prev_loss_end := i2,
                   sack_resent := 0#u64,
                   ep_seg_budget := 0#u64,
                   ep_seg_sent := 0#u64,

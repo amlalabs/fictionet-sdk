@@ -635,7 +635,9 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) :=
       fun hp => hcond (hcond_iff.mpr hp)
     obtain ⟨r1, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _, _, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hself1_eq

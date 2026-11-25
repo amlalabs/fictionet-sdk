@@ -205,8 +205,8 @@ pub const fn loss_threshold(flight: u64, mss: u64) -> u64 {
 /// The third starts fast recovery when `una` covers more than `recover`:
 /// `recover` becomes `next - 1`, ssthresh equation 4 and cwnd ssthresh plus
 /// three segments; each later one inflates cwnd by one segment. A third
-/// that does not cover `recover` does not enter fast retransmit
-/// ([`held`]). Answers the new state and whether the first unacknowledged
+/// that does not cover `recover` does not enter fast retransmit.
+/// Answers the new state and whether the first unacknowledged
 /// segment is to be sent again now (fast retransmit).
 #[cold]
 #[inline(never)]
@@ -594,7 +594,7 @@ const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cub
 /// RFC 9438 sections 4.2-4.5, 4.10 and 5.8: CUBIC update on a new ACK.
 ///
 /// Acknowledges `acked` octets, up to `ack`, at `now` with smoothed RTT
-/// `rtt_ms`. In fast recovery the ACK is full or partial ([`recovery_ack`],
+/// `rtt_ms`. In fast recovery the ACK is full or partial (`recovery_ack`,
 /// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not increased and `epoch_active`
 /// resets so application-limited periods are excluded from `t` (section 4.2).
 #[cfg(feature = "cubic")]

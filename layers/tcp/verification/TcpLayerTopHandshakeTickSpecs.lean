@@ -836,22 +836,23 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         · exact hr1_step
         · simp only [uncurry_apply_pair, hr2, Bool.false_eq_true, ↓reduceIte]
           unfold assemble.Runs.clear; simp only [bind_ok]
-          apply bind_ok_congr (a := (c.agreed, cg1, cwr1, red1, sc1, sc2, { c.cc with cubic := cb1 }))
+          apply bind_ok_congr (a := (c.congestion.recovery, isFast c.congestion.recovery))
+          · cases c.congestion.recovery <;> rfl
+          simp only [uncurry_apply_pair]
+          apply bind_ok_congr (a := (sc1, sc2))
+          · exact hsc_eq
+          simp only [uncurry_apply_pair]
+          apply bind_ok_congr (a := (c.agreed, cg1, cwr1, red1, { c.cc with cubic := cb1 }))
           · apply bind_ok_congr (a := (c.agreed.ecn, ecnOn c.agreed.ecn))
             · cases c.agreed.ecn <;> rfl
             · simp only [uncurry_apply_pair]
               apply bind_ok_congr (a := (cwr1, red1))
               · cases h : c.agreed.ecn <;> simp [cwr1, red1, ecnOn, h]
               · simp only [uncurry_apply_pair]
-                apply bind_ok_congr (a := (c.congestion.recovery, isFast c.congestion.recovery))
-                · cases c.congestion.recovery <;> rfl
+                rw [hfl_eq, bind_ok]
+                apply bind_ok_congr (a := (cg1, cb1))
+                · cases halg : c.cc.algorithm <;> simpa [halg, huna_eq] using hcg_eq
                 · simp only [uncurry_apply_pair]
-                  rw [hsc_eq, bind_ok]
-                  simp only [uncurry_apply_pair]
-                  rw [hfl_eq, bind_ok]
-                  apply bind_ok_congr (a := (cg1, cb1))
-                  · cases halg : c.cc.algorithm <;> simpa [halg, huna_eq] using hcg_eq
-                  · simp only [uncurry_apply_pair]
           · simp only [uncurry_apply_pair, bind_ok]
             have hpre_eq :
                 ({ c with
