@@ -174,6 +174,9 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
     (∀ s1 ∈ TcpProtoSpec.peerSyns d.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns d.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+  start_clean : TcpProtoSpec.nextStart (endInc inc x m).toConn = .listen →
+    TcpProtoSpec.proj (TcpProtoSpec.entries
+      (TcpProtoSpec.startPrefix (endInc inc x m).agreed (endInc inc x m).log)) = []
   -- The host's listener rules after the step.
   list_end : ∀ aw ∈ (stateOf (init ++ [endInc inc x m, d])
       ((subLog (slotRecordId at_ row) (toHostLog l)).length + 1)
@@ -265,6 +268,9 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   persist_floor : row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
+  persist_at_una : row'.timers.persist ≠ seq.FAR → row'.send.next = row'.send.una
+  fin_ready : row'.send.fin = conn.Fin.Queued → row'.send.una = row'.send.max →
+    row'.send.buffer.len = 0#usize → RowReadyOrDeferred row'
   time_wait_exact : row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
