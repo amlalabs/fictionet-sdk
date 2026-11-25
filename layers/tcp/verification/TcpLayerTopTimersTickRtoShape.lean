@@ -126,6 +126,9 @@ theorem tick_rto_shape
         timers := { r2.timers with ack := at', persist := pt', wake := wt' } } ∧
       row1.karn.active = false ∧
       row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
+      row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
+      row1.rtt.short_syn_timeout =
+        (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧
       (row.ack_owed = true → row1.ack_owed = true) ∧
       (row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
@@ -194,7 +197,8 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnext, hretrans, _, _, _, afterRto⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hbackoffRto, _, _, hshort, hnext, hretrans,
+    _, _, _, _, afterRto⟩ :=
     backoff noR2AfterIdle
   have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
   have ackSettled : (at' = seq.FAR ∨ at' = row2.timers.ack) ∧
@@ -224,6 +228,9 @@ theorem tick_rto_shape
     exact False.elim (outside (by decide))
   have after : row1.karn.active = false ∧
       row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
+      row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
+      row1.rtt.short_syn_timeout =
+        (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
       (row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack) ∧
       (row.ack_owed = true → row1.ack_owed = true) ∧
       (row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
@@ -242,7 +249,9 @@ theorem tick_rto_shape
       simp only [r1Due] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      · simpa only [f20] using hbackoffRto
+      · simpa only [f20, f10] using hshort
       · exact ackSettled.1.imp id (fun timer => timer.trans f16)
       · exact fun owed => ackSettled.2.1 (f13.trans owed)
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
@@ -258,7 +267,9 @@ theorem tick_rto_shape
       simp only [r1Due, ↓reduceIte] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      · simpa only [f20] using hbackoffRto
+      · simpa only [f20, f10] using hshort
       · exact ackSettled.1.imp id (fun timer => timer.trans f16)
       · exact fun owed => ackSettled.2.1 (f13.trans owed)
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
@@ -266,8 +277,9 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
-  obtain ⟨karn, deadline, ackTimer, ackOwed, ackCause, next, aliveAfter, frame⟩ := after
-  exact ⟨karn, deadline, ackTimer, ackOwed, ackCause, next, aliveAfter ▸ aliveBefore, fun part outside =>
+  obtain ⟨karn, deadline, rtoValue, shortSyn, ackTimer, ackOwed, ackCause, next, aliveAfter, frame⟩ := after
+  exact ⟨karn, deadline, rtoValue, shortSyn, ackTimer, ackOwed, ackCause, next,
+    aliveAfter ▸ aliveBefore, fun part outside =>
     part.same_trans (before part outside) (frame part outside)⟩
 
 end

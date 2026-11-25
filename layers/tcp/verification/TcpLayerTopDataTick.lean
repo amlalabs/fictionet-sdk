@@ -434,6 +434,24 @@ theorem output_retransmit_timeout_spec {B E : Type}
   · simp only [hr2_hit, Bool.false_eq_true, ↓reduceIte]
     have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize } := rfl
     rw [hcl_sack, bind_ok]
+    rw [hstep (a := (c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false))
+      (by cases c.congestion.recovery <;> rfl)]
+    simp only [uncurry_apply_pair]
+    have hprev : ∃ start stop,
+        (if (match c.congestion.recovery with | .Fast => true | _ => false) = true then do
+          let start ← lift (core.num.U64.saturating_add c.congestion.recover 1#u64)
+          let span ← seq.max64 c.send_cold.loss_flight 1#u64
+          let stop ← lift (core.num.U64.saturating_add c.send.max span)
+          ok (start, stop)
+         else ok (c.send_cold.prev_loss_start, c.send_cold.prev_loss_end)) = ok (start, stop) := by
+      cases c.congestion.recovery <;> simp only [Bool.false_eq_true, ↓reduceIte]
+      · exact ⟨_, _, rfl⟩
+      · obtain ⟨span, hspan, -⟩ := max64_spec c.send_cold.loss_flight 1#u64
+        simp only [lift, hspan, bind_ok]; exact ⟨_, _, rfl⟩
+      · exact ⟨_, _, rfl⟩
+    obtain ⟨prevStart, prevEnd, hprev_eq⟩ := hprev
+    rw [hstep hprev_eq]
+    simp only [uncurry_apply_pair]
     refine hbind_cont
       (P := fun x =>
         x.1 = c.agreed ∧
@@ -445,9 +463,13 @@ theorem output_retransmit_timeout_spec {B E : Type}
       ?_ ?_
     · by_cases hz : zwp = true
       · simp only [hz, ↓reduceIte]
-        exact ⟨(c.agreed, { c.congestion with duplicate_acks := 0#u64, recovery := .None },
-          c.ecn.cwr_owed, c.ecn.reduced_until, c.send_cold.prev_loss_start, c.send_cold.prev_loss_end, c.cc),
-          rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩⟩
+        obtain ⟨recover, hrecover, hrecover_val⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec c.send.max 1#u64
+        rw [hrecover, bind_ok]
+        exact ⟨(c.agreed, { c.congestion with
+          duplicate_acks := 0#u64
+          recovery := .None
+          recover := recover }, c.ecn.cwr_owed, c.ecn.reduced_until, c.cc),
+          rfl, rfl, rfl, Or.inr hrecover_val, Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩⟩
       · simp only [hz, Bool.false_eq_true, ↓reduceIte]
         rw [hstep (a := (c.agreed.ecn, match c.agreed.ecn with | .On => true | .Off => false))
           (by cases c.agreed.ecn <;> rfl)]
@@ -455,24 +477,6 @@ theorem output_retransmit_timeout_spec {B E : Type}
         set b5 := if (match c.agreed.ecn with | .On => true | .Off => false) = true then true else c.ecn.cwr_owed
         set i3 := if (match c.agreed.ecn with | .On => true | .Off => false) = true then c.send.max else c.ecn.reduced_until
         rw [hstep (a := (b5, i3)) (by cases h : c.agreed.ecn <;> simp [b5, i3, h])]
-        simp only [uncurry_apply_pair]
-        rw [hstep (a := (c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false))
-          (by cases c.congestion.recovery <;> rfl)]
-        simp only [uncurry_apply_pair]
-        have hprev : ∃ i4 i5,
-            (if (match c.congestion.recovery with | .Fast => true | _ => false) = true then do
-              let i6 ← lift (core.num.U64.saturating_add c.congestion.recover 1#u64)
-              let span ← seq.max64 c.send_cold.loss_flight 1#u64
-              let i7 ← lift (core.num.U64.saturating_add c.send.max span)
-              ok (i6, i7)
-             else ok (c.send_cold.prev_loss_start, c.send_cold.prev_loss_end)) = ok (i4, i5) := by
-          cases c.congestion.recovery <;> simp only [Bool.false_eq_true, ↓reduceIte]
-          · exact ⟨_, _, rfl⟩
-          · obtain ⟨sp, hsp, -⟩ := max64_spec c.send_cold.loss_flight 1#u64
-            simp only [lift, hsp, bind_ok]; exact ⟨_, _, rfl⟩
-          · exact ⟨_, _, rfl⟩
-        obtain ⟨i4, i5, hprev_eq⟩ := hprev
-        rw [hstep hprev_eq]
         simp only [uncurry_apply_pair]
         obtain ⟨fl, hfl, -⟩ := congestion_flight_spec c.send.una c.send.max
         rw [hfl, bind_ok]
@@ -486,7 +490,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
           dsimp only [resent] at hcg
           erw [hcg]; simp only [bind_ok, uncurry_apply_pair]
           exact ⟨_, rfl, rfl, hm, Or.inr hrec, Or.inl hcw, fun hm_pos _ hss => ⟨by rw [hcw]; exact hm_pos, hss_pos hm_pos hss⟩⟩
-    rintro ⟨a, cg, b3, i_ecn, i1_pl, i2_pl, cc1⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos⟩
+    rintro ⟨a, cg, b3, i_ecn, cc1⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos⟩
     simp only [uncurry_apply_pair]
     set c1 : conn.Conn B E := { c with
       cold_mask := i
@@ -497,7 +501,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
       reports := r
       ecn := { c.ecn with cwr_owed := b3, reduced_until := i_ecn, timer_hold := false }
       send_cold := { c.send_cold with
-        prev_loss_start := i1_pl, prev_loss_end := i2_pl,
+        prev_loss_start := prevStart, prev_loss_end := prevEnd,
         sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, ep_round_end := 0#u64 }
       sacked := { c.sacked with len := 0#usize }
       cc := cc1 }
