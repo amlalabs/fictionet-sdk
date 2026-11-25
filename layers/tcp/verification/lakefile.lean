@@ -361,3 +361,6 @@ package layerTcp where
 
 -- Phase 2 Data: ActionOk / SyncedActionOk on an open synchronized row, by outcome.
 @[default_target] lean_lib TcpLayerTopDataGeneralRxAction
+
+-- Phase 2 Data: the Rust arrival checks against the open-row decision.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxBridge
