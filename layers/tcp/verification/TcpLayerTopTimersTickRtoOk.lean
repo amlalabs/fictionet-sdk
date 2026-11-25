@@ -1937,10 +1937,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
-    (range : TimerResentRange r inc)
-    (history : r.congestion.recovery = .Fast → established inc.agreed inc.proto = true →
-      rowAvoidanceHistory row
-        (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry))) :
+    (range : TimerResentRange r inc) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
     TimerResentRange row (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)) ∧
     TimerResendCursor row := by
@@ -1984,12 +1981,10 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (saved_flight_from_log matched valid four opened fast) fast
   have historyAfter : established inc.agreed inc.proto = true → rowAvoidanceHistory row after := by
     intro opened
-    by_cases fast : r.congestion.recovery = .Fast
-    · exact history fast opened
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
-      exact rowAvoidanceHistory_backoff_nonFast r row inc s.clock.val (rtoCong inc r row.congestion)
-        (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
-        prior.2 fast (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
+    exact rowAvoidanceHistory_backoff r row inc s.clock.val (rtoCong inc r row.congestion)
+      (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
+      prior.2 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent episodeSpan historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
