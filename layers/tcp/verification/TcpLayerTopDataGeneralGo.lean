@@ -71,8 +71,8 @@ goes:
   `persist_at_una`, `time_wait_exact`, `rtt_min_floor`);
 * ACK arming: `text_taken_arm`, `take_text_arm`, `arrive_text_arm`,
   `go_slice_arm`, `goStep_slice_ack_armed` (`ack_deadline_armed` and
-  `ack_timer_unacked`). They take one fact of the ACK check, that
-  `arrive_ack_with` leaves the delayed-ACK timer (`hack_timer`);
+  `ack_timer_unacked`; `arrive_ack_with` leaves the delayed-ACK timer by
+  `arrive_ack_with_sync_total_persist_spec`);
 * `goStep_slice_procRowOk`: `ProcRowOk` from those, with every other clause
   a named premise.
 -/
@@ -3157,8 +3157,8 @@ section 4.2): for the row `c'` it leaves from `c`, an ACK `c` owed is owed
 and flagged in `owes`; the delayed-ACK timer is `c`'s or, when `c`'s was not
 running, newly armed at `now + ack_delay_ms`; a running timer still has an
 unacknowledged segment; and when RCV.NXT moved, an ACK is owed and flagged,
-or the timer was newly armed. `hack_timer` is the one fact of the ACK check
-this takes: `arrive_ack_with` leaves the delayed-ACK timer as it was. -/
+or the timer was newly armed. `arrive_ack_with` leaves the delayed-ACK timer
+as it was (`arrive_ack_with_sync_total_persist_spec`). -/
 theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -3181,8 +3181,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hack_timer : c2.timers.ack = c.timers.ack) :
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.state = .Established ∧
     (c'.ack_owed = true → c'.owes = true) ∧
     (c.ack_owed = true → c'.ack_owed = true) ∧
@@ -3237,8 +3236,8 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', -, hout, hin2⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+  obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, hackk, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_persist_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -3247,6 +3246,8 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   rw [hgo] at hstep'
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst hs1 hs2
+  have hack_timer : c2.timers.ack = c.timers.ack :=
+    hackk (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn
     have h1 := (hout (by omega)).1
@@ -3362,8 +3363,7 @@ for the row `c'` the run leaves and the record's new last log with the
 arrival. The arrival's own entry: when it moves RCV.NXT (`needsAck`),
 `arrive_text` owes the ACK or arms the timer at `now + ack_delay_ms`
 (`go_slice_arm`), and `ack_delay_ms ≤ 200` (`RowsInv.slot_wf`). The older
-entries keep the deadline `DueInv` gave them. `hack_timer` is the ACK
-check's fact `go_slice_arm` takes. -/
+entries keep the deadline `DueInv` gave them. -/
 theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -3402,8 +3402,7 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
-    (m : RecvMore)
-    (hack_timer : c2.timers.ack = c.timers.ack) :
+    (m : RecvMore) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp
     let inc' := procInc inc [Entry.received x m]
@@ -3428,7 +3427,6 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨a0, a1, a2, a3, a4, a5⟩ :=
     go_slice_arm (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
-      hack_timer
   -- RCV.NXT after the text stage, against the log with the arrival.
   obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
@@ -3546,8 +3544,8 @@ Proved here: `RowMatchesInc.ts_sync` (`go_slice_ts_sync`) and
 `ack_timer_unacked` inside `slot_wf`'s match (`goStep_slice_ack_armed`); the
 timer clauses `persist_floor`, `persist_at_una`, `time_wait_exact`,
 `rtt_min_floor` (`goStep_slice_timers`); `active_open_syn_due` (the row
-stays ESTABLISHED); `ack_deadline_armed` (`goStep_slice_ack_armed`, which
-takes `hack_timer`). `hfields` is every other field of the processed row's
+stays ESTABLISHED); `ack_deadline_armed` (`goStep_slice_ack_armed`).
+`hfields` is every other field of the processed row's
 match, and `h_slot_wf` is the rest of `slot_wf` given that match. -/
 theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3598,8 +3596,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
     (hinc' : inc' = procInc inc [Entry.received x m])
     (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
-    -- the ACK check leaves the delayed-ACK timer (`go_slice_arm`)
-    (hack_timer : c2.timers.ack = c.timers.ack)
     -- the fields of the processed row's match other than `ts_sync` and `ack_timer_unacked`
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
@@ -3783,7 +3779,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp m
   obtain ⟨a1, a2⟩ := goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm hmatch0 env hrecv
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
-    m hack_timer
+    m
   obtain ⟨-, -, -, -, -, h'st⟩ := go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
     hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
     hfin hverd hak hbytes
