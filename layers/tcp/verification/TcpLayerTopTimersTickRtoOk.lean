@@ -18,6 +18,7 @@ import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopTimersTickCloseR2
 import TcpLayerTopTimersTickReturnOut
 import TcpLayerTopTimersReset
+import TcpLayerTopTimersProgress
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -2300,7 +2301,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
 
 
 /-- The event suffix and incarnation histories after a due row iteration. -/
-private def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
+def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) : Prop :=
@@ -2312,7 +2313,13 @@ private def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
         (toHostLog (l ++ es)) cs' ∧
       RowsInv mem laws config key s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
-      ∀ n, n ≠ changed → cs' n = cs n
+      (∀ n, n ≠ changed → cs' n = cs n) ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l es clock.val clock.val
+
+private theorem onTime_no_events (l : List (CallsEv Msg)) (t : Nat) :
+    Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l [] t t := by
+  intro recoverable
+  simpa only [List.append_nil] using recoverable
 
 /-- The actual tick alternatives in source order. Only ordinary backoff
 uses the input resend range. A saved TIME-WAIT return reads its path
@@ -2338,7 +2345,7 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨out, kept, newRows, newNotBefore, newDue⟩ :=
       TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records rel reads rows notBefore dueBefore
         rfl present due calm tick
-    refine ⟨out, [], ?_, ?_, ?_, cs, ?_, ?_, ?_, ?_, fun _ _ => rfl⟩
+    refine ⟨out, [], ?_, ?_, ?_, cs, ?_, ?_, ?_, ?_, (fun _ _ => rfl), onTime_no_events l _⟩
     · simpa only [List.append_nil] using kept
     · intro _ found
       cases found
@@ -2361,13 +2368,13 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     s.clock inv four
   by_cases tw : TcpLayerTopTimersTickReturnRun.TwDue r s.clock
-  · exact TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_reads
+  · exact TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
       reads rows notBefore dueBefore rel rfl present (Or.inl tw) tick
   · have wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val :=
       due.resolve_right tw
     by_cases idle : (r.user_timeout_at.val ≤ s.clock.val ∧ r.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar r s.clock
-    · exact TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_reads
+    · exact TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         reads rows notBefore dueBefore rel rfl present (Or.inr ⟨wake, tw, idle⟩) tick
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r s.clock :=
         ⟨fun x => idle (Or.inl x), fun x => idle (Or.inr x)⟩
@@ -2380,18 +2387,18 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
                 ⟨synReceived, wake, noIdle, retransmit, outstanding, hit⟩
               by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.active = true
               · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
-                  TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_reads
+                  TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing
                     rel reads rows notBefore dueBefore rfl present ⟨returnDue, saved⟩ tick
                 exact ⟨out, es, kept, atNow, own, records⟩
               · by_cases passive : r.opened = conn.Opened.Passive
                 · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
-                    TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_reads
+                    TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
                       rel reads rows notBefore dueBefore rfl present ⟨returnDue, saved, passive⟩ tick
                   exact ⟨out, es, kept, atNow, own, records⟩
-                · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_reads
+                · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
                     reads rows notBefore dueBefore rel rfl present wake noIdle retransmit outstanding hit
                     (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive) tick
-            · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_reads
+            · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
                 reads rows notBefore dueBefore rel rfl present wake noIdle retransmit outstanding hit
                 (by rintro ⟨same, _⟩; exact synReceived same) tick
           · have branch : TickRtoBackoff r s.clock :=
@@ -2400,20 +2407,24 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
             obtain ⟨init, last⟩ := List.getLast?_eq_some_iff.mp latest
-            obtain ⟨out, _, _, _, kept, atNow, own, _, _, records⟩ :=
-              tick_row_out_backoff rel reads rows notBefore dueBefore present mutable last
-                branch run tick (range branch init inc last)
-            exact ⟨out, _, kept, atNow, own, records⟩
+            obtain ⟨out, _, _, _, kept, atNow, own, _, timed, cs', postReads,
+              postRows, postNotBefore, postDue, otherRecords⟩ :=
+                tick_row_out_backoff rel reads rows notBefore dueBefore present mutable last
+                  branch run tick (range branch init inc last)
+            exact ⟨out, _, kept, atNow, own, cs', postReads, postRows,
+              postNotBefore, postDue, otherRecords, timed⟩
         · by_cases held : r.ecn.timer_hold = true
           · have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               r s.clock).trans run
-            obtain ⟨out, es, kept, atNow, own, _, _, records⟩ :=
-              TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
-                rel reads rows notBefore dueBefore rfl present mutable
-                ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩ bumped tick
-            exact ⟨out, es, kept, atNow, own, records⟩
+            obtain ⟨out, es, kept, atNow, own, timed, _, cs', postReads,
+              postRows, postNotBefore, postDue, otherRecords⟩ :=
+                TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
+                  rel reads rows notBefore dueBefore rfl present mutable
+                  ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩ bumped tick
+            exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
+              postNotBefore, postDue, otherRecords, timed⟩
           · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wf⟩ := inv.slot_wf
             have bounds := wf four
@@ -2442,6 +2453,38 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
   by_cases due : TcpLayerTopTimersTickEarly.TickDue r s.clock
   · exact (tick_row_due_records rel reads rows notBefore dueBefore present tick due range).1
   · exact TcpLayerTopTimersTickRelOut.tick_row_out_not_due rel rfl present due tick
+
+/-- A due nondeferred offer hands the planner the row and histories from the
+same checked tick writeback. -/
+theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {r : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r)
+    (wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val)
+    (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (range : TickRtoBackoff r s.clock → ∀ init inc,
+      cs (slotRecordId i r) = init ++ [inc] → TimerResentRange r inc) :
+    ∃ ticked planned back,
+      Tcp.offer_after_tick mem s i now s.clock =
+        TcpLayerTopTimersProgress.offerTail mem ticked i now planned back ∧
+      TickRowRecords laws config key ticked cs l h (slotRecordId i r) s.clock := by
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
+  obtain ⟨_, _, _, ticked, native, read, tick, _⟩ :=
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present (Or.inl wake)
+  obtain ⟨out, records⟩ :=
+    tick_row_due_records rel reads rows notBefore dueBefore present tick (Or.inl wake) range
+  obtain ⟨_, _, _, _, _, _, planned, plannedSlot, _, _⟩ := out
+  obtain ⟨_, _, _, observed⟩ := plannedSlot
+  obtain ⟨_, back, again, mutable⟩ := laws.rows.1 ticked.rows i
+  rw [observed] at again
+  cases TcpLayerScoreboard.ok_inj again
+  exact ⟨ticked, planned, back,
+    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read wake ready native
+      tick mutable, records⟩
 
 private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -2518,7 +2561,8 @@ theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
   exact ⟨next, row, after, advance, loop,
     (tick_row_out_backoff rel reads rows notBefore dueBefore present read last branch native tick range).2⟩
 
-/-- A completed public loop owns its event suffix at the host clock. -/
+/-- A completed loop owns its event suffix and preserves recoverability at
+the host clock. -/
 def TickLoopResult (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (h : List LayerEv) (count i : Usize) : Prop :=
@@ -2529,6 +2573,7 @@ def TickLoopResult (laws : TcpStorageLaws mem) (config : memory.Config)
     TcpTopRel mem laws config key after (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key).At s.clock.val es ∧
     (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+    Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l es s.clock.val s.clock.val ∧
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' ∧
     RowsInv mem laws config key after cs' (l ++ es) ∧
@@ -2566,6 +2611,8 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
           (kept : TcpTopRel mem laws config key middle (l ++ events) h)
           (atNow : (tcpHostForm config.receive_bytes key).At s.clock.val events)
           (own : ∀ e ∈ events, (tcpHostForm config.receive_bytes key).Own e)
+          (timed : Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l events
+            s.clock.val s.clock.val)
           (readsMiddle : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (toHostLog (l ++ events)) histories)
           (rowsMiddle : RowsInv mem laws config key middle histories (l ++ events))
@@ -2575,17 +2622,19 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
             ∀ init inc, histories (slotRecordId j row) = init ++ [inc] → TimerResentRange row inc) :
           TickLoopResult laws config key s l h count i := by
         obtain ⟨after, more, cs', run, finalClock, finalCount, finalRel, finalAt, finalOwn,
-          finalReads, finalRows, finalNotBefore, finalDue⟩ :=
+          finalTimed, finalReads, finalRows, finalNotBefore, finalDue⟩ :=
             ih _ less (s := middle) (cs := histories) (l := l ++ events) (i := next)
               kept readsMiddle rowsMiddle notBeforeMiddle dueMiddle countMiddle later rfl
-        rw [clock] at run finalAt
+        rw [clock] at run finalAt finalTimed
         refine ⟨after, events ++ more, cs', step.trans run, finalClock.trans clock, finalCount,
-          ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simpa only [List.append_assoc] using finalRel
         · intro e member
           exact (List.mem_append.1 member).elim (atNow e) (finalAt e)
         · intro e member
           exact (List.mem_append.1 member).elim (own e) (finalOwn e)
+        · intro recoverable
+          simpa only [List.append_assoc] using finalTimed (timed recoverable)
         · simpa only [List.append_assoc] using finalReads
         · simpa only [List.append_assoc] using finalRows
         · simpa only [List.append_assoc] using finalNotBefore
@@ -2601,7 +2650,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
       | none =>
         apply continueWith s [] cs (TcpLayerTopTimersTickHost.tick_loop_step_empty laws s s.clock
           count i next back inside readMut advance) rfl counted
-          (by simpa only [List.append_nil] using rel) nilAt nilOwn
+          (by simpa only [List.append_nil] using rel) nilAt nilOwn (onTime_no_events l _)
           (by simpa only [List.append_nil] using reads)
           (by simpa only [List.append_nil] using rows)
           (by simpa only [List.append_nil] using notBefore)
@@ -2616,12 +2665,12 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
             tick_loop_due_run inv present counted due
           have sameNext : next' = next := TcpLayerScoreboard.ok_inj (advance'.symm.trans advance)
           subst next'
-          obtain ⟨out, events, kept, atNow, own, cs', reads', rows', notBefore', due', records⟩ :=
+          obtain ⟨out, events, kept, atNow, own, cs', reads', rows', notBefore', due', records, timed⟩ :=
             tick_row_due_records rel reads rows notBefore dueBefore present tick due
               (ranges i row (Nat.le_refl _) present)
           obtain ⟨_, _, _, _, frame, _⟩ := out
           apply continueWith middle events cs' iteration frame.clock (frame.count.trans counted)
-            kept atNow own reads' rows' notBefore' due'
+            kept atNow own timed reads' rows' notBefore' due'
           intro j later lo found branch init inc latest
           have distinct : j ≠ i := fun eq => by subst j; omega
           have idNe : slotRecordId j later ≠ slotRecordId i row :=
@@ -2634,7 +2683,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
               present inside advance due readMut
           apply continueWith { s with rows := back (some row) } [] cs iteration frame.clock
             (frame.count.trans counted) (by simpa only [List.append_nil] using kept) nilAt nilOwn
-            (by simpa only [List.append_nil] using reads)
+            (onTime_no_events l _) (by simpa only [List.append_nil] using reads)
             (by simpa only [List.append_nil] using rows')
             (by simpa only [List.append_nil] using notBefore')
             (by simpa only [List.append_nil] using due')
@@ -2646,7 +2695,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
           rw [frame.clock] at branch
           exact ranges j later (by omega) old branch
     · refine ⟨s, [], cs, TcpLayerTopTimersTickHost.tick_loop_done mem s s.clock count i inside,
-        rfl, counted, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        rfl, counted, ?_, ?_, ?_, onTime_no_events l _, ?_, ?_, ?_, ?_⟩
       · simpa only [List.append_nil] using rel
       · intro _ found
         cases found
@@ -2679,8 +2728,8 @@ theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
   · exact tick_loop_records rel reads rows notBefore due counted
       (fun j row _ present branch => ranges j row present branch)
 
-/-- The actual public tick advances the clock and produces the event suffix
-of its entire row loop under the original record histories. -/
+/-- The public tick composes the actual clock step and row loop. The
+combined event suffix preserves recoverability at the effective clock. -/
 theorem tick_records {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
@@ -2698,6 +2747,7 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
       TcpTopRel mem laws config key after (l ++ clockEvents ++ events) h ∧
       (tcpHostForm config.receive_bytes key).At t (clockEvents ++ events) ∧
       (∀ e ∈ clockEvents ++ events, (tcpHostForm config.receive_bytes key).Own e) ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) t t ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ clockEvents ++ events)) cs' ∧
       RowsInv mem laws config key after cs' (l ++ clockEvents ++ events) ∧
@@ -2705,14 +2755,14 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
       DueInv mem laws after cs' (l ++ clockEvents ++ events) := by
   dsimp only
   obtain ⟨step, sameRows, clock, effective, kept, nextReads, nextRows,
-    nextNotBefore, nextDue, clockAt, _⟩ :=
+    nextNotBefore, nextDue, clockAt, clockTimed⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows notBefore due
   obtain ⟨count, counted, _⟩ := rows.count_ok
   have countClocked : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
       (TcpLayerTopTimersChosen.stepped s now).rows = ok count := by
     rw [sameRows]
     exact counted
-  obtain ⟨eq, after, events, cs', run, afterClock, _, related, eventsAt, own, finalReads,
+  obtain ⟨eq, after, events, cs', run, afterClock, _, related, eventsAt, own, eventsTimed, finalReads,
     finalRows, finalNotBefore, finalDue⟩ :=
       tick_records_at_clocked step clock kept nextReads nextRows nextNotBefore nextDue countClocked
         (by
@@ -2722,8 +2772,8 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
           rw [sameRows] at slot
           exact ranges i row slot backoff)
   have clockValue := congrArg (fun c : U64 => c.val) clock
-  rw [clockValue, effective] at eventsAt
-  refine ⟨after, events, cs', eq.trans run, ?_, related, ?_, ?_,
+  rw [clockValue, effective] at eventsAt eventsTimed
+  refine ⟨after, events, cs', eq.trans run, ?_, related, ?_, ?_, ?_,
     finalReads, finalRows, finalNotBefore, finalDue⟩
   · rw [afterClock, clockValue, effective]
   · intro e found
@@ -2735,10 +2785,13 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
         exact ⟨rfl, rfl⟩
       · cases clockEvent
     · exact own e event
+  · intro recoverable
+    simpa only [List.append_assoc] using eventsTimed (clockTimed recoverable)
 
 #print axioms tick_records
 #print axioms tick_records_at_clocked
 #print axioms tick_loop_records
+#print axioms offer_after_tick_records
 
 #print axioms tick_loop_backoff_step
 
