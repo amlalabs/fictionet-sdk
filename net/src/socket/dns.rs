@@ -1660,10 +1660,9 @@ const fn push_decoded_record(
 
 /// Extracts matching A / AAAA addresses from a verified decoded reply,
 /// following in-packet CNAME aliases up to [`MAX_CNAME_HOPS`]. None when
-/// the aliases loop: a chain that goes on past as many CNAME records as
-/// the answer holds meets one of them twice (RFC 1034 section 3.6.2:
-/// "CNAME chains should be followed and CNAME loops signalled as an
-/// error").
+/// the chain needs one more alias than that, as every loop does (RFC 1034
+/// section 3.6.2: "CNAME chains should be followed and CNAME loops
+/// signalled as an error").
 fn extract_addresses(
     msg: &Reply<'_>,
     payload: &[u8],
@@ -1674,11 +1673,12 @@ fn extract_addresses(
     let mut result = QueryResult::new();
     let answer_count = (msg.answers as usize).min(MAX_RECORDS);
 
-    // First resolve any in-packet CNAME chain cleanly (even if out of order).
+    // First resolve any in-packet CNAME chain cleanly (even if out of order):
+    // the chain ends at a name with no alias; a name with an alias after
+    // MAX_CNAME_HOPS of them (a longer chain, or a loop) gives no result.
     let mut hops = 0;
-    let mut chain_ended = false;
-    while (hops < MAX_CNAME_HOPS) & (hops <= answer_count) {
-        let mut followed = false;
+    loop {
+        let mut alias = None;
         let mut i = 0;
         while i < answer_count {
             let rec = msg.records[i];
@@ -1688,20 +1688,19 @@ fn extract_addresses(
                 && let Some(next_name) =
                     expand_wire_name(payload, rec.data_start as usize, rec.data_end as usize)
             {
-                target = next_name;
-                followed = true;
+                alias = Some(next_name);
                 break;
             }
             i += 1;
         }
-        if !followed {
-            chain_ended = true;
+        let Some(next_name) = alias else {
             break;
+        };
+        if hops == MAX_CNAME_HOPS {
+            return None;
         }
+        target = next_name;
         hops += 1;
-    }
-    if !chain_ended {
-        return None;
     }
 
     // Collect matching A or AAAA records for the resolved target name.
