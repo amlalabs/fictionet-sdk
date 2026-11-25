@@ -68,7 +68,7 @@ theorem tick_row_for_take_quiet_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
   cases hs : row.state with
   | Closed => exact absurd hs hst
   | _ =>
-    simp only [bind_ok, uncurry_apply_pair, hif, hrch, htw', Bool.false_eq_true, ↓reduceIte,
+    simp only [hs, bind_ok, uncurry_apply_pair, hif, hrch, htw', Bool.false_eq_true, ↓reduceIte,
       Bool.and_false, Bool.false_and, Bool.true_and]
     cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
       simp
@@ -137,11 +137,6 @@ private theorem seg_stamps_none (sg : arrive.Seg) (h : sg.stamps = none) :
 private theorem seg_stamps_some (sg : arrive.Seg) (p : U32 × U32) (h : sg.stamps = some p) :
     ({ sg with stamps := some p } : arrive.Seg) = sg := by
   cases sg; cases h; rfl
-
-private theorem if_reported {M Bf Rn Rw Ow : Type} (b : Bool) (x : Tcp M Bf Rn Rw Ow) :
-    (if b = true then (ok { x with reports_owed := true } : Result (Tcp M Bf Rn Rw Ow)) else ok x) =
-      ok { x with reports_owed := b || x.reports_owed } := by
-  cases b <;> rfl
 
 private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
     (h : r.state = st) : ({ r with state := st } : conn.Conn B E) = r := by
@@ -265,21 +260,26 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
             | rw [hs3.2 (fun hh => by
                 obtain ⟨h1, h2⟩ := hh
                 first
-                | (rw [hs2] at h1; cases h1)
-                | (rw [hs] at h2; cases h2))]
+                | (rw [hs2] at h1; exact absurd h1 (by decide))
+                | (rw [hs] at h2; exact absurd h2 (by decide)))]
           all_goals
-            rw [if_reported, bind_ok]
             cases r1 with
             | None =>
               refine ⟨fun _ => ?_, fun s4 hne _ => absurd rfl hne⟩
-              simp only [bind_ok, ↓reduceIte]
+              cases hpend : row'.reports.pending <;>
+                simp only [hpend, bind_ok, ↓reduceIte, Bool.false_eq_true, Bool.true_or,
+                  Bool.false_or] <;> rfl
             | Reset q =>
               refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
-              simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
-              rw [howe, bind_ok]
+              cases hpend : row'.reports.pending <;>
+                simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+                simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
+                erw [howe, bind_ok]
             | ResetAck q =>
               refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
-              simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
-              rw [howe, bind_ok]
+              cases hpend : row'.reports.pending <;>
+                simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+                simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
+                erw [howe, bind_ok]
 
 end TcpLayerTopHandshakeSynRecvTake
