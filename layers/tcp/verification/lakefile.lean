@@ -459,3 +459,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreed
 -- SYN-SENT: AgreedOk at the processed peer SYN.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedOk
+-- SYN-SENT: the endpoint log after a crossing SYN, under the Agreed it fixes.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentSynTrace
