@@ -39,3 +39,37 @@ fn settings_rows_do_not_depend_on_the_thread_count() {
         assert_eq!(one, show(threads), "{threads} threads");
     }
 }
+
+/// lwIP keeps state in file statics `lwip_init` does not reset (its TCP timer
+/// count, ephemeral port, IP id): a run on lwIP must not see the runs before
+/// it.
+#[cfg(feature = "lwip")]
+#[test]
+fn an_lwip_run_does_not_depend_on_the_runs_before_it() {
+    use fictionet_difftest::{scenarios, suite};
+    let options = Options {
+        only: None,
+        seeds: 1,
+        ..options("")
+    };
+    let all = scenarios::all();
+    let rows = suite::wanted(&options, &all);
+    let row = |name: &str| {
+        *rows
+            .iter()
+            .find(|(_, s)| s.name == name)
+            .unwrap_or_else(|| panic!("no scenario {name}"))
+    };
+    let target = row("bulk-in-loss");
+    for pairing in [Pairing::LwipOurs, Pairing::OursLwip] {
+        let alone = format!("{:#?}", suite::run_sim(pairing, &options, &[target]));
+        for before in ["duplex-reorder", "bulk-out-loss", "half-close-peer-first"] {
+            let cells = suite::run_sim(pairing, &options, &[row(before), target]);
+            assert_eq!(
+                alone,
+                format!("{:#?}", &cells[1..]),
+                "{pairing:?} after {before}"
+            );
+        }
+    }
+}
