@@ -53,7 +53,7 @@ with ACK, verdict `.accept`, on a row with `recv.fin = false`):
   same-ACK slice, every clause of `ProcOut` proved except `ProcRowOk` of the
   processed row, which they take. `goStep_slice_take` proves the ports of the
   extended log and the dispatch to the row's TCB from the invariant. The inputs `GoStep` does not carry (the CE
-  mark read back, the segment's octets in `bytes`, the run table's capacity,
+  mark read back, the segment's octets in `bytes`,
   the pair's network, ports and dispatch, the IP layer's `RecvMore`) are named
   hypotheses.
 -/
@@ -729,7 +729,6 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hcap : (lwE.view c.recv.early.rows).length < Usize.max)
     (hrecv : Received net bts (.accept arv.segment)) (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hce : ce = true → arv.ce = true)
@@ -849,7 +848,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (by show rxVerd c arv.segment = .accept; exact hverd) rfl
       (by show rxRcvNxt c = _; rw [h5recv]; rfl)
       (by show rxRcvWnd c = _; rw [h5recv]; rfl) rfl env.peer_syn hestL
-      (by rw [h5recv]; exact hwf) (by rw [h5recv]; exact hruns) (by rw [h5recv]; exact hcap)
+      (by rw [h5recv]; exact hwf) (by rw [h5recv]; exact hruns)
       (by rw [h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le)
       (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hnot) hrcv5 hbuf5 hearly5 hc6
@@ -942,7 +941,7 @@ processed decision, with the CE mark taken when ECN is on and the
 out-of-order positions the text stage leaves), the text stage's receive-side
 clauses, and the end of the run (`aogw_go_tail`). The slot's row facts come
 from `RowsInv`; the branch is `hest`, `hrfin`, `hfin` and `hverd`; `hce_back`,
-`hbytes`, `hdata` and `hcap` are what `Tcp.take` furnishes and `GoStep` does
+`hbytes` and `hdata` are what `Tcp.take` furnishes and `GoStep` does
 not carry. -/
 theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -976,7 +975,6 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hcap : ((runsLaw laws).view c.recv.early.rows).length < Usize.max)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -1007,7 +1005,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨c5, c6, h6, hk, hx, -, hcl, hncl⟩ :=
     go_slice_recv config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hcap hrecv hseg hdisc hce hce_back
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
       hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hrfin hfin hverd
       hbytes hdata samp hsamp
   exact ⟨c5, c6, h6, hk, hx, hcl, hncl⟩
@@ -1190,7 +1188,7 @@ with the record's new last log `procInc inc [.received x m]` (no reaction,
 no report) meets every clause of `ProcOut` but two, which it takes: the
 per-slot clauses of the row (`ProcRowOk`) and the record's ACK deadlines
 (`acks`). The branch is `hest`, `hrfin`, `hfin`, `hverd`, `hurg` and `hak`;
-`hce_back`, `hbytes`, `hdata`, `hcap`, `hnet`, `hports`, `hlocal`, `hret`,
+`hce_back`, `hbytes`, `hdata`, `hnet`, `hports`, `hlocal`, `hret`,
 `hfits` and `hdispatch` are what `Tcp.take` furnishes and `GoStep` does not
 carry. -/
 theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -1232,7 +1230,6 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hcap : ((runsLaw laws).view c.recv.early.rows).length < Usize.max)
     (hnet : network inc.pair = some net)
     (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
@@ -1271,7 +1268,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, hx, hcl, hncl⟩ :=
     goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest
-      hrfin hfin hverd hce_back hbytes hdata hcap samp hsamp
+      hrfin hfin hverd hce_back hbytes hdata samp hsamp
   refine ⟨c5, c6, h6, hk, ?_⟩
   intro x inc' t l'
   have hrecvx := hx.1
@@ -1500,7 +1497,6 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hcap : ((runsLaw laws).view c.recv.early.rows).length < Usize.max)
     (hnet : network inc.pair = some net)
     (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
@@ -1535,7 +1531,7 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
-  obtain ⟨c5, c6, h6, hk, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hcap hnet m hlocal hret samp hsamp hports hfits hdispatch
+  obtain ⟨c5, c6, h6, hk, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch
   refine ⟨c5, c6, h6, hk, ?_⟩
   intro x inc' t l'
   exact ⟨hx.1, fun hok => hx.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
@@ -1639,7 +1635,6 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hcap : ((runsLaw laws).view c.recv.early.rows).length < Usize.max)
     (hnet : network inc.pair = some net)
     (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
@@ -1684,7 +1679,7 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     · rw [h0] at hdisc; cases hdisc
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hact (by rw [hest]; trivial) arv hnd
-  exact goStep_slice_fresh hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hcap hnet m hlocal hret samp hsamp (fun q => hports q) hfits hdispatch hfresh
+  exact goStep_slice_fresh hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hnet m hlocal hret samp hsamp (fun q => hports q) hfits hdispatch hfresh
 
 end SliceTake
 
