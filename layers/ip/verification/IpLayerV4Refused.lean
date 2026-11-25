@@ -166,7 +166,7 @@ theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
         owedOk := hinv.owedOk, limit := hinv.limit, limit4 := htok4',
         limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
+        sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
     have hrep_lim : v4.report mem s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) =
         if allowed then do
           let i1 ← h.header_len + 8#usize
@@ -799,7 +799,7 @@ theorem v4_expirable_of_zero
           simp [hv4]
         have hok_f : OwedFrameOk c e4 e6 g4 g6 redir f := by
           unfold OwedFrameOk; simp only [f, hnot6, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨by omega, trivial, fun _ => ⟨out, hmean_o, hdf_o, hmf_o, hfo_o⟩, hfh_all⟩
+          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o, hdf_o, hmf_o, hfo_o⟩, hv4_b⟩, hfh_all⟩
         obtain ⟨hnb_s, hlt14_s, hne0_s, hne127_s⟩ := local4_facts c e4 e6 g4 g6 hok e_src.address hloc_s
         have hsrc_ok : ¬ v4IsThisNetwork src.bv ∧ ¬ v4IsLoopback src.bv := by
           constructor

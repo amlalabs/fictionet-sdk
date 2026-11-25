@@ -1,4 +1,5 @@
 import WirePrelude
+import UdpTunnelExtSpec
 
 /-
 UDP wire specification, written from the RFC text alone.
@@ -39,7 +40,7 @@ still apply.
 | 6936 4 item 8 | An enabled port does not log a datagram only for its zero checksum | `ZeroChecksumError`, `Receive` |
 | 6936 4 item 10 | Act on an ICMPv6 message about a zero-checksum packet only after checking that the packet came from this node | `IcmpQuote`, `IcmpQuote.Originated`, `IcmpActAllowed` |
 | 6936 5 item 1 | Enable zero checksums only for a specific port or port range, at the sending and the receiving endpoint of a flow | `TunnelEnable` (`specific`), `TunnelPorts`, `SendCtx.tunnelPorts`, `SendCtx.receiverTunnelPorts`, `RecvCtx.tunnelPorts`, `MayOmitChecksum` |
-| 6936 5 items 3, 4, 5 | The tunnel protocol adds integrity checks where corruption can rise, carries a CRC for non-IP payloads, and accumulates no incorrect state from corrupt headers | `TunnelAssessment`, `TunnelRequirements`, `TunnelMode.requirements` |
+| 6936 5 items 3, 4, 5 | The tunnel protocol adds integrity checks where corruption can rise, carries a CRC for non-IP payloads, and accumulates no incorrect state from corrupt headers | `TunnelAssessment`, `TunnelRequirements` (optional: `UdpTunnelExtSpec`, a rule on the tunnel protocol), `TunnelMode.requirements` |
 | 8085 3.4.1 | The tunnel application checks the source and destination IPv6 addresses of a zero-checksum packet and discards on failure; one deployed in the general Internet can fall back to checksums | `TunnelMode.addressesValid`, `ZeroChecksumAddressesValid`, `RecvError.zeroChecksumAddresses`, `AcceptAllowed`, `TunnelRequirements` |
 
 SHOULD and RECOMMENDED index. Each is stated beside the mandatory rule
@@ -50,7 +51,7 @@ it refines.
 | 8200 8.1; 6936 4 item 8 | Log the discard of an IPv6 zero checksum on a port not enabled for it | `ReceiveRecommended`, `Outcome.reject` (`zeroChecksumLogged`) |
 | 6936 4 item 9 | Identify zero-checksum discards apart from the standard log | `ReceiveRecommended`, `Outcome.reject` (`logged`) |
 | 6936 4 item 2 | By default, no port sends zero checksums | `noTunnelPorts`, `SendCtx.tunnelPorts` |
-| 6936 5 items 2, 6, 7 | The transported protocol has an integrity mechanism and sends keepalives with a zero checksum, and with a calculated one where it can fall back | `TunnelRecommendations` |
+| 6936 5 items 2, 6, 7 | The transported protocol has an integrity mechanism and sends keepalives with a zero checksum, and with a calculated one where it can fall back | `TunnelRecommendations` (optional: `UdpTunnelExtSpec`, a rule on the tunnel protocol) |
 | 8085 5.1 | Do not send from source port zero | `EncodesRecommended` |
 
 Sources:
@@ -504,92 +505,6 @@ assumed to be the port to which a reply should be addressed in the
 absence of any other information. If not used, a value of zero is
 inserted" (RFC 768). -/
 def replyPort (srcPort : Nat) : Option Nat := if srcPort = 0 then none else some srcPort
-
-/-! ## Tunnel application contract (RFC 6936 section 5)
-
-These are facts about a particular tunnel protocol and its deployment,
-supplied by that protocol's specification, not decisions made by UDP.
-In particular, the RFC does not define a numerical meaning of a
-significant increase in corruption. A proof about UDP is conditional on
-this assessment, just as it is conditional on the IP-layer addresses.
-No statement here establishes these facts about an implementation.
--/
-
-/-- The two payload kinds for a tunnel; non-tunnel applications cannot
-enable the exception in RFC 8200 8.1. RFC 6936 section 5 distinguishes
-IP packets (item 3) from non-IP packets (item 5). -/
-inductive TunnelPayload where
-  | ip
-  | nonIp
-  deriving DecidableEq
-
-/-- Application/deployment facts required by RFC 6936 section 5,
-items 3 through 5. Each fact must be justified by the identified
-tunnel's own specification and deployment assessment. They must not be
-chosen after observing a UDP outcome to justify it. -/
-structure TunnelAssessment where
-  protocol : String
-  payload : TunnelPayload
-  significantCorruptionIncreaseCanOccur : Bool
-  /-- For IP, additional protection beyond reliance on the inner packet;
-  for non-IP, a CRC or other integrity mechanism, including one already
-  present in the payload (RFC 6936 section 5, items 3 and 5). -/
-  additionalIntegrityVerification : Bool
-  nonIpDesignedForUnprotectedDelivery : Bool
-  headerCorruptionAccumulatesIncorrectState : Bool
-  /-- The protocol has control feedback (RFC 6936 section 5, items 6
-  and 7). -/
-  controlFeedback : Bool
-  /-- The protocol can fall back to UDP with a calculated checksum
-  (RFC 6936 section 5, item 7; RFC 8085 3.4.1). -/
-  canFallBackToChecksum : Bool
-  /-- Its keepalive messages include datagrams with a zero checksum
-  (RFC 6936 section 5, items 6 and 7). -/
-  keepalivesWithZeroChecksum : Bool
-  /-- Its keepalive messages include datagrams with a calculated checksum
-  (RFC 6936 section 5, item 7). -/
-  keepalivesWithChecksum : Bool
-  /-- The application may be deployed in the general Internet (RFC 8085
-  3.4.1). -/
-  deployedInGeneralInternet : Bool
-
-/-- The mandatory application conditions for tunnel zero-checksum use.
-* RFC 6936 section 5, item 4: "MUST be designed so that corruption of any
-  header information does not result in accumulation of incorrect state".
-* Item 3: an IP tunnel "MAY rely on the inner packet integrity checks,
-  provided that the tunnel protocol will not significantly increase the
-  rate of corruption"; if it can, it "MUST provide an additional integrity
-  verification mechanism".
-* Item 5: a non-IP payload "MUST have a CRC or other mechanism for
-  checking packet integrity, unless the non-IP packet is specifically
-  designed for transmission over a lower layer that does not provide a
-  packet integrity guarantee" (RFC 6936 section 5, item 5).
-* RFC 8085 3.4.1: "applications that may be deployed in the general
-  Internet MUST provide a mechanism to safely fall back to using a
-  checksum".
-The truth of the assessment remains an explicit higher-layer obligation. -/
-def TunnelRequirements (t : TunnelAssessment) : Prop :=
-  t.headerCorruptionAccumulatesIncorrectState = false ∧
-  (t.deployedInGeneralInternet = true → t.canFallBackToChecksum = true) ∧
-  match t.payload with
-  | .ip => t.significantCorruptionIncreaseCanOccur = true →
-      t.additionalIntegrityVerification = true
-  | .nonIp => t.additionalIntegrityVerification = true ∨
-      t.nonIpDesignedForUnprotectedDelivery = true
-
-/-- The recommendations for tunnel zero-checksum use.
-* RFC 6936 section 5, item 2: "An integrity mechanism is always
-  RECOMMENDED at the transported protocol layer".
-* Item 6: with control feedback, "transported protocols SHOULD send
-  keepalive messages with a zero UDP checksum".
-* Item 7: where the protocol can fall back to a calculated checksum,
-  "keepalive messages SHOULD include both UDP datagrams with a checksum
-  and datagrams with a zero UDP checksum". -/
-def TunnelRecommendations (t : TunnelAssessment) : Prop :=
-  t.additionalIntegrityVerification = true ∧
-  (t.controlFeedback = true → t.keepalivesWithZeroChecksum = true) ∧
-  (t.controlFeedback = true → t.canFallBackToChecksum = true →
-    t.keepalivesWithZeroChecksum = true ∧ t.keepalivesWithChecksum = true)
 
 /-- A tunnel mode carries the mandatory application contract, rather
 than a global bypass of checksum validation (RFC 8200 8.1; RFC 6936

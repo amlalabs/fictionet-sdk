@@ -2,6 +2,7 @@
 //! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
+use fictionet_core::Stream;
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_stack::facade::micros_to_ms;
 
@@ -17,22 +18,47 @@ pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 #[non_exhaustive]
 pub struct Config {
     /// The seed of the interface's secrets: IP's identification stream,
-    /// and, for the socket set it first polls, TCP's keys of initial
-    /// sequence numbers and ephemeral ports (RFC 6528, RFC 6056).
+    /// the keys of TCP's initial sequence numbers and ephemeral ports (RFC
+    /// 6528, RFC 6056), and the key of DNS query IDs and source ports (RFC
+    /// 5452 section 9.2). Each host needs its own, kept secret: two hosts
+    /// with one seed send the same IDs and ports.
     pub random_seed: u64,
     /// The hardware address.
     pub hardware_addr: HardwareAddress,
 }
 
 impl Config {
-    /// Settings with `hardware_addr` and a seed of zero.
+    /// Settings with `hardware_addr` and a seed from the operating system's
+    /// randomness, so no two hosts share one by default (RFC 5452 section
+    /// 9.2: "Use an unpredictable source port", "Use an unpredictable query
+    /// ID"). Without `std` there is no such source: use
+    /// [`Config::with_seed`].
+    #[cfg(feature = "std")]
     #[must_use]
-    pub const fn new(hardware_addr: HardwareAddress) -> Self {
+    pub fn new(hardware_addr: HardwareAddress) -> Self {
+        Self::with_seed(hardware_addr, os_seed())
+    }
+
+    /// Settings with `hardware_addr` and the seed `random_seed`, which the
+    /// caller draws from its platform's randomness.
+    #[must_use]
+    pub const fn with_seed(hardware_addr: HardwareAddress, random_seed: u64) -> Self {
         Self {
-            random_seed: 0,
+            random_seed,
             hardware_addr,
         }
     }
+}
+
+/// 64 bits from the operating system's randomness: a hash under the keys
+/// `std` draws from the operating system for each thread, moved on for each
+/// call.
+#[cfg(feature = "std")]
+fn os_seed() -> u64 {
+    use core::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish()
 }
 
 /// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
@@ -215,6 +241,28 @@ pub struct Context {
     pub(crate) tcp_key: [u8; 32],
     /// The state of the random stream of ephemeral ports (RFC 6056).
     pub(crate) draw: u64,
+    /// The `ChaCha20` keystream DNS query IDs and source ports are drawn
+    /// from (RFC 5452 section 9.2), keyed by [`dns_key`].
+    pub(crate) dns_stream: Stream,
+}
+
+/// The key of the DNS keystream: the seed's octets, then a label that sets
+/// it apart from TCP's key of the same seed.
+pub const fn dns_key(seed: u64) -> [u8; 32] {
+    let label = *b"dns query id and port.";
+    let mut key = [0; 32];
+    let octets = seed.to_le_bytes();
+    let mut at = 0;
+    while at < 8 {
+        key[at] = octets[at];
+        at += 1;
+    }
+    let mut at = 0;
+    while at < label.len() {
+        key[8 + at] = label[at];
+        at += 1;
+    }
+    key
 }
 
 impl Context {
@@ -300,16 +348,25 @@ impl Context {
         }
     }
 
-    /// The next value of the interface's random stream, drawn from its
-    /// seed (xorshift64*).
-    pub(crate) const fn rand_u32(&mut self) -> u32 {
-        fictionet_stack::next_random(&mut self.draw)
-    }
-
     /// An ephemeral port for an active open that names none (RFC 6056
     /// section 3.3.1).
     pub(crate) const fn ephemeral_port(&mut self) -> u16 {
         fictionet_stack::ephemeral_port(&mut self.draw)
+    }
+
+    /// A DNS query ID, uniform over 0 to 65535, and a source port, uniform
+    /// over 1024 to 65535 (RFC 5452 section 9.2: "Use an unpredictable
+    /// query ID for outgoing queries, utilizing the full range available
+    /// (0-65535)", "Use an unpredictable source port"), from the `ChaCha20`
+    /// keystream of the interface's seed. None when the keystream has
+    /// ended.
+    pub(crate) fn dns_draw(&mut self) -> Option<(u16, u16)> {
+        if !self.dns_stream.can_draw(64) {
+            return None;
+        }
+        let id = self.dns_stream.random_below(0x1_0000) as u16;
+        let port = 1024 + self.dns_stream.random_below(64512) as u16;
+        Some((id, port))
     }
 }
 

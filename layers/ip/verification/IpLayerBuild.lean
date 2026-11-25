@@ -1,4 +1,4 @@
-import IpLayerExpire
+import IpLayerPrepare
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
@@ -24,8 +24,9 @@ set_option linter.unusedSimpArgs false
 
 namespace IpLayerBuild
 
-/-- Concrete initial `Whole.State` with empty paths, queues, histories, reassembly, and IPsec. -/
-def initialWholeState : Whole.State where
+/-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
+slot count and reply ring of the host. -/
+def initialWholeState (slots ring : Nat) : Whole.State where
   paths := { routes := [], failed := [], positive := [], paths := [] }
   owed := []
   errors6 := []
@@ -33,17 +34,20 @@ def initialWholeState : Whole.State where
   sent6 := []
   sent6Frag := []
   reasm := []
-  ipsec := []
+  slots := slots
+  ring := ring
 
-theorem initialWholeState_initial : initialWholeState.Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem initialWholeState_initial {slots ring : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
+    (initialWholeState slots ring).Initial :=
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hs, hr⟩
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
 theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
     (Whole.whole cfg ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    ⟨initialWholeState, Machines.Rfc.Runs.nil initialWholeState_initial, rfl, rfl, rfl⟩⟩
+    ⟨initialWholeState 1 1, Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), rfl, rfl, rfl⟩,
+    IpLayerRuns.onTimeLog_nil⟩
 
 /-! ## Helper lemmas for `Ip.build` -/
 
@@ -58,6 +62,13 @@ private theorem bind_pair_ok {α β γ : Type} {m : Result (α × β)} {a : α} 
     {f : α → β → Result γ} (hm : m = ok (a, b)) :
     (do let (x, y) ← m; f x y) = f a b := by
   rw [hm, bind_ok]; rfl
+
+private theorem usize_add_ok_val {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
+  change UScalar.add x y = ok z at h
+  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
+  split_ifs at h
+  · simp [Result.ofOption] at h; rw [← h]; simp
+  · simp [Result.ofOption] at h
 
 private theorem usize_mul_ok_val {x y z : Usize} (h : x * y = ok z) : z.val = x.val * y.val := by
   change UScalar.mul x y = ok z at h
@@ -119,6 +130,21 @@ private theorem slice_fill_len {α : Type} (inst : core.clone.Clone α)
     (core.slice.Slice.fill.spec inst s v (by rw [hclone v, WP.spec_ok]))
   exact ⟨s', hs', hl⟩
 
+/-- Entries that learned nothing (`NO_PMTU6`) stand for no path records. -/
+private theorem pmtuPathsFrom_none : ∀ (n j : Nat),
+    IpLayerPmtu.pmtuPathsFrom j (List.replicate n NO_PMTU6) = []
+  | 0, _ => rfl
+  | n + 1, j => by
+    have ih := pmtuPathsFrom_none n (j + 1)
+    simp only [List.replicate_succ, IpLayerPmtu.pmtuPathsFrom, ih, List.append_nil]
+    simp [IpLayerPmtu.entryOf, NO_PMTU6]
+
+/-- Entries that learned nothing bound nothing. -/
+private theorem tableOk_none (mtu n : Nat) : IpLayerPmtu.TableOk mtu (List.replicate n NO_PMTU6) := by
+  intro e he hne
+  rw [(List.mem_replicate.mp he).2] at hne
+  exact (hne (by simp [NO_PMTU6])).elim
+
 private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem) (addrs4 : Slice Cidr4) :
@@ -134,7 +160,7 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ip'.host.limit = ip.host.limit ∧ ip'.host.limit4 = ip.host.limit4 ∧
         ip'.host.icmp = ip.host.icmp ∧
         ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
-        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.pmtu6 = ip.host.pmtu6 ∧
         ip'.host.groups4_len = ip.host.groups4_len ∧ ip'.host.groups6_len = ip.host.groups6_len ∧
         ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups6 = ip.host.groups6 ∧
         (ok' = true → ok1 = true ∧
@@ -146,7 +172,7 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hnot : ¬ (a4 < Slice.len addrs4) := by scalar_tac
     have hdrop : addrs4.val.drop a4.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
     refine ⟨ip, ok1, by rw [Ip.build_loop0]; simp [hnot], rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => ⟨h, ?_⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => ⟨h, ?_⟩⟩
     rw [hdrop, List.append_nil]; exact haddr4
   | fuel + 1, ip, ok1, a4, acc4, hfuel, hle, haddr4 => by
     by_cases hcond : ((a4 < Slice.len addrs4) && ok1) = true
@@ -154,7 +180,7 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨hlt_s, hok1⟩ := hcond
       have hlt : a4.val < addrs4.length := by scalar_tac
       obtain ⟨cidr, hidx, hcidr⟩ := ok_of_spec (Slice.index_usize_spec addrs4 a4 hlt)
-      obtain ⟨b, h', hadd, hc, hv6, hv6l, _, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l, hnow, hww,
+      obtain ⟨b, h', hadd, hc, hv6, hv6l, _, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l, hnow, hww, hpm,
         _, _, hg4l, hg6l, hg4, hg6, hpost⟩ := host_add4_spec mem hlaws ip.host acc4 cidr haddr4
       obtain ⟨a41, ha41, ha41v⟩ := ok_of_spec
         (Usize.add_spec (x := a4) (y := 1#usize) (by have := addrs4.property; scalar_tac))
@@ -177,12 +203,12 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           change (if ((a41 < Slice.len addrs4) && false) = true then _ else _) = _
           simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨{ ip with host := h' }, false, hrun, rfl, hc, hv6, hv6l, hlim, hlim4, hicmp,
-          hr4l, hr6l, hnow, hww, hg4l, hg6l, hg4, hg6, fun hc => Bool.noConfusion hc⟩
+          hr4l, hr6l, hnow, hww, hpm, hg4l, hg6l, hg4, hg6, fun hc => Bool.noConfusion hc⟩
       | true =>
         have hok2_t : ok2 = true := by simp [ok2, hb, hok1]
         have haddr4' := hpost hb
         obtain ⟨ip', ok', hloop, hr', hc', hv6', hv6l', hlim', hlim4', hicmp', hr4l', hr6l',
-          hnow', hww', hg4l', hg6l', hg4', hg6', hpost'⟩ :=
+          hnow', hww', hpm', hg4l', hg6l', hg4', hg6', hpost'⟩ :=
           build_loop0_spec mem hlaws addrs4 fuel { ip with host := h' } ok2 a41 (acc4 ++ [cidr])
             (by omega) (by omega) haddr4'
         have hrun : Ip.build_loop0 mem addrs4 ip ok1 a4 = ok (ip', ok') := by
@@ -194,7 +220,7 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hok2_ok, bind_ok, ha41, bind_ok, hloop]
         refine ⟨ip', ok', hrun, hr', hc'.trans hc, hv6'.trans hv6, hv6l'.trans hv6l,
           hlim'.trans hlim, hlim4'.trans hlim4, hicmp'.trans hicmp,
-          hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww,
+          hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww, hpm'.trans hpm,
           hg4l'.trans hg4l, hg6l'.trans hg6l, hg4'.trans hg4, hg6'.trans hg6, fun hok' => ?_⟩
         obtain ⟨_, hfin⟩ := hpost' hok'
         refine ⟨hok1, ?_⟩
@@ -208,7 +234,7 @@ private theorem build_loop0_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨ip, ok1, by
         rw [Ip.build_loop0]
         simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hok1 => ⟨hok1, ?_⟩⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hok1 => ⟨hok1, ?_⟩⟩
       have hnot : ¬ (a4 < Slice.len addrs4) := fun hlt => hcond (by simp [hlt, hok1])
       have hge : addrs4.length ≤ a4.val := by scalar_tac
       have hdrop : addrs4.val.drop a4.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
@@ -229,7 +255,7 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ip'.host.limit = ip.host.limit ∧ ip'.host.limit4 = ip.host.limit4 ∧
         ip'.host.icmp = ip.host.icmp ∧
         ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
-        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.pmtu6 = ip.host.pmtu6 ∧
         ip'.host.groups4_len = ip.host.groups4_len ∧ ip'.host.groups6_len = ip.host.groups6_len ∧
         ip'.host.groups4 = ip.host.groups4 ∧ ip'.host.groups6 = ip.host.groups6 ∧
         (ok' = true → ok1 = true ∧
@@ -241,7 +267,7 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hnot : ¬ (a6 < Slice.len addrs6) := by scalar_tac
     have hdrop : addrs6.val.drop a6.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
     refine ⟨ip, ok1, by rw [Ip.build_loop1]; simp [hnot], rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => ⟨h, ?_⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => ⟨h, ?_⟩⟩
     rw [hdrop, List.append_nil]; exact haddr6
   | fuel + 1, ip, ok1, a6, acc6, hfuel, hle, haddr6 => by
     by_cases hcond : ((a6 < Slice.len addrs6) && ok1) = true
@@ -249,7 +275,7 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨hlt_s, hok1⟩ := hcond
       have hlt : a6.val < addrs6.length := by scalar_tac
       obtain ⟨cidr, hidx, hcidr⟩ := ok_of_spec (Slice.index_usize_spec addrs6 a6 hlt)
-      obtain ⟨b, h', hadd, hc, hv4, hv4l, _, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l, hnow, hww,
+      obtain ⟨b, h', hadd, hc, hv4, hv4l, _, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l, hnow, hww, hpm,
         _, _, hg4l, hg6l, hg4, hg6, hpost⟩ := host_add6_spec mem hlaws ip.host acc6 cidr haddr6
       obtain ⟨a61, ha61, ha61v⟩ := ok_of_spec
         (Usize.add_spec (x := a6) (y := 1#usize) (by have := addrs6.property; scalar_tac))
@@ -272,12 +298,12 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           change (if ((a61 < Slice.len addrs6) && false) = true then _ else _) = _
           simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨{ ip with host := h' }, false, hrun, rfl, hc, hv4, hv4l, hlim, hlim4, hicmp,
-          hr4l, hr6l, hnow, hww, hg4l, hg6l, hg4, hg6, fun hc => Bool.noConfusion hc⟩
+          hr4l, hr6l, hnow, hww, hpm, hg4l, hg6l, hg4, hg6, fun hc => Bool.noConfusion hc⟩
       | true =>
         have hok2_t : ok2 = true := by simp [ok2, hb, hok1]
         have haddr6' := hpost hb
         obtain ⟨ip', ok', hloop, hr', hc', hv4', hv4l', hlim', hlim4', hicmp', hr4l', hr6l',
-          hnow', hww', hg4l', hg6l', hg4', hg6', hpost'⟩ :=
+          hnow', hww', hpm', hg4l', hg6l', hg4', hg6', hpost'⟩ :=
           build_loop1_spec mem hlaws addrs6 fuel { ip with host := h' } ok2 a61 (acc6 ++ [cidr])
             (by omega) (by omega) haddr6'
         have hrun : Ip.build_loop1 mem addrs6 ip ok1 a6 = ok (ip', ok') := by
@@ -289,7 +315,7 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hok2_ok, bind_ok, ha61, bind_ok, hloop]
         refine ⟨ip', ok', hrun, hr', hc'.trans hc, hv4'.trans hv4, hv4l'.trans hv4l,
           hlim'.trans hlim, hlim4'.trans hlim4, hicmp'.trans hicmp,
-          hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww,
+          hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww, hpm'.trans hpm,
           hg4l'.trans hg4l, hg6l'.trans hg6l, hg4'.trans hg4, hg6'.trans hg6, fun hok' => ?_⟩
         obtain ⟨_, hfin⟩ := hpost' hok'
         refine ⟨hok1, ?_⟩
@@ -303,7 +329,7 @@ private theorem build_loop1_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨ip, ok1, by
         rw [Ip.build_loop1]
         simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hok1 => ⟨hok1, ?_⟩⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hok1 => ⟨hok1, ?_⟩⟩
       have hnot : ¬ (a6 < Slice.len addrs6) := fun hlt => hcond (by simp [hlt, hok1])
       have hge : addrs6.length ≤ a6.val := by scalar_tac
       have hdrop : addrs6.val.drop a6.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
@@ -325,7 +351,7 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ip'.host.limit = ip.host.limit ∧ ip'.host.limit4 = ip.host.limit4 ∧
         ip'.host.icmp = ip.host.icmp ∧
         ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
-        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.pmtu6 = ip.host.pmtu6 ∧
         ip'.host.groups6_len = ip.host.groups6_len ∧ ip'.host.groups6 = ip.host.groups6 ∧
         ip'.host.groups4_len.val ≤ 8 ∧
         (ok' = true → ok1 = true ∧
@@ -337,7 +363,7 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hnot : ¬ (g4i < Slice.len groups4) := by scalar_tac
     have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
     refine ⟨ip, ok1, by rw [Ip.build_loop2]; simp [hnot], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg4le, fun h => ⟨h, ?_, ?_⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg4le, fun h => ⟨h, ?_, ?_⟩⟩
     · rw [hdrop]; intro _ hm; cases hm
     · rw [hdrop, List.append_nil]; exact hmem
   | fuel + 1, ip, ok1, g4i, acc4, hfuel, hle, hg4le, hmem => by
@@ -347,7 +373,7 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hlt : g4i.val < groups4.length := by scalar_tac
       obtain ⟨grp, hidx, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups4 g4i hlt)
       obtain ⟨b, h', hjoin, hc, hv4, hv4l, hv6, hv6l, _, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l,
-        hnow, hww, _, _, hg6l, hg6, hg4le', hpost⟩ :=
+        hnow, hww, hpm, _, _, hg6l, hg6, hg4le', hpost⟩ :=
         host_join_group4_spec mem ip.host acc4 grp hg4le hmem
       obtain ⟨g41, hg41, hg41v⟩ := ok_of_spec
         (Usize.add_spec (x := g4i) (y := 1#usize) (by have := groups4.property; scalar_tac))
@@ -370,11 +396,11 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           change (if ((g41 < Slice.len groups4) && false) = true then _ else _) = _
           simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨{ ip with host := h' }, false, hrun, rfl, hc, hv4, hv4l, hv6, hv6l, hlim, hlim4,
-          hicmp, hr4l, hr6l, hnow, hww, hg6l, hg6, hg4le', fun hc => Bool.noConfusion hc⟩
+          hicmp, hr4l, hr6l, hnow, hww, hpm, hg6l, hg6, hg4le', fun hc => Bool.noConfusion hc⟩
       | true =>
         obtain ⟨hgd, hgne, hmem'⟩ := hpost hb
         obtain ⟨ip', ok', hloop, hr', hc', hv4', hv4l', hv6', hv6l', hlim', hlim4', hicmp',
-          hr4l', hr6l', hnow', hww', hg6l', hg6', hg4le'', hpost'⟩ :=
+          hr4l', hr6l', hnow', hww', hpm', hg6l', hg6', hg4le'', hpost'⟩ :=
           build_loop2_spec mem groups4 fuel { ip with host := h' } ok2 g41 (acc4 ++ [grp])
             (by omega) (by omega) hg4le' hmem'
         have hrun : Ip.build_loop2 mem groups4 ip ok1 g4i = ok (ip', ok') := by
@@ -386,7 +412,7 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hok2_ok, bind_ok, hg41, bind_ok, hloop]
         refine ⟨ip', ok', hrun, hr', hc'.trans hc, hv4'.trans hv4, hv4l'.trans hv4l,
           hv6'.trans hv6, hv6l'.trans hv6l, hlim'.trans hlim, hlim4'.trans hlim4,
-          hicmp'.trans hicmp, hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww,
+          hicmp'.trans hicmp, hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww, hpm'.trans hpm,
           hg6l'.trans hg6l, hg6'.trans hg6, hg4le'', fun hok' => ?_⟩
         obtain ⟨_, hrest_ok, hfin⟩ := hpost' hok'
         have hcons : grp :: groups4.val.drop g41.val = groups4.val.drop g4i.val := by
@@ -401,7 +427,7 @@ private theorem build_loop2_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨ip, ok1, by
         rw [Ip.build_loop2]
         simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg4le, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg4le, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
       · have hnot : ¬ (g4i < Slice.len groups4) := fun hlt => hcond (by simp [hlt, hok1])
         have hge : groups4.length ≤ g4i.val := by scalar_tac
         have hdrop : groups4.val.drop g4i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
@@ -427,7 +453,7 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ip'.host.limit = ip.host.limit ∧ ip'.host.limit4 = ip.host.limit4 ∧
         ip'.host.icmp = ip.host.icmp ∧
         ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
-        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.now = ip.host.now ∧ ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.pmtu6 = ip.host.pmtu6 ∧
         ip'.host.groups4_len = ip.host.groups4_len ∧ ip'.host.groups4 = ip.host.groups4 ∧
         ip'.host.groups6_len.val ≤ 8 ∧
         (ok' = true → ok1 = true ∧
@@ -439,7 +465,7 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hnot : ¬ (g6i < Slice.len groups6) := by scalar_tac
     have hdrop : groups6.val.drop g6i.val = [] := List.drop_eq_nil_iff.mpr (by rw [heq])
     refine ⟨ip, ok1, by rw [Ip.build_loop3]; simp [hnot], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg6le, fun h => ⟨h, ?_, ?_⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg6le, fun h => ⟨h, ?_, ?_⟩⟩
     · rw [hdrop]; intro _ hm; cases hm
     · rw [hdrop, List.append_nil]; exact hmem
   | fuel + 1, ip, ok1, g6i, acc6, hfuel, hle, hg6le, hmem => by
@@ -449,7 +475,7 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hlt : g6i.val < groups6.length := by scalar_tac
       obtain ⟨grp, hidx, hgrp⟩ := ok_of_spec (Slice.index_usize_spec groups6 g6i hlt)
       obtain ⟨b, h', hjoin, hc, hv4, hv4l, hv6, hv6l, _, _, _, hlim, hlim4, hicmp, _, hr4l, hr6l,
-        hnow, hww, _, _, hg4l, hg4, hg6le', hpost⟩ :=
+        hnow, hww, hpm, _, _, hg4l, hg4, hg6le', hpost⟩ :=
         host_join_group6_spec mem ip.host acc6 grp hg6le hmem
       obtain ⟨g61, hg61, hg61v⟩ := ok_of_spec
         (Usize.add_spec (x := g6i) (y := 1#usize) (by have := groups6.property; scalar_tac))
@@ -472,11 +498,11 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           change (if ((g61 < Slice.len groups6) && false) = true then _ else _) = _
           simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨{ ip with host := h' }, false, hrun, rfl, hc, hv4, hv4l, hv6, hv6l, hlim, hlim4,
-          hicmp, hr4l, hr6l, hnow, hww, hg4l, hg4, hg6le', fun hc => Bool.noConfusion hc⟩
+          hicmp, hr4l, hr6l, hnow, hww, hpm, hg4l, hg4, hg6le', fun hc => Bool.noConfusion hc⟩
       | true =>
         obtain ⟨hff, hsc2, hgne, hmem'⟩ := hpost hb
         obtain ⟨ip', ok', hloop, hr', hc', hv4', hv4l', hv6', hv6l', hlim', hlim4', hicmp',
-          hr4l', hr6l', hnow', hww', hg4l', hg4', hg6le'', hpost'⟩ :=
+          hr4l', hr6l', hnow', hww', hpm', hg4l', hg4', hg6le'', hpost'⟩ :=
           build_loop3_spec mem groups6 fuel { ip with host := h' } ok2 g61 (acc6 ++ [grp])
             (by omega) (by omega) hg6le' hmem'
         have hrun : Ip.build_loop3 mem groups6 ip ok1 g6i = ok (ip', ok') := by
@@ -488,7 +514,7 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hok2_ok, bind_ok, hg61, bind_ok, hloop]
         refine ⟨ip', ok', hrun, hr', hc'.trans hc, hv4'.trans hv4, hv4l'.trans hv4l,
           hv6'.trans hv6, hv6l'.trans hv6l, hlim'.trans hlim, hlim4'.trans hlim4,
-          hicmp'.trans hicmp, hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww,
+          hicmp'.trans hicmp, hr4l'.trans hr4l, hr6l'.trans hr6l, hnow'.trans hnow, hww'.trans hww, hpm'.trans hpm,
           hg4l'.trans hg4l, hg4'.trans hg4, hg6le'', fun hok' => ?_⟩
         obtain ⟨_, hrest_ok, hfin⟩ := hpost' hok'
         have hcons : grp :: groups6.val.drop g61.val = groups6.val.drop g6i.val := by
@@ -503,7 +529,7 @@ private theorem build_loop3_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨ip, ok1, by
         rw [Ip.build_loop3]
         simp only [hcf, Bool.false_eq_true, ↓reduceIte], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg6le, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hg6le, fun hok1 => ⟨hok1, ?_, ?_⟩⟩
       · have hnot : ¬ (g6i < Slice.len groups6) := fun hlt => hcond (by simp [hlt, hok1])
         have hge : groups6.length ≤ g6i.val := by scalar_tac
         have hdrop : groups6.val.drop g6i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
@@ -530,11 +556,13 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (addrs4.val.map fun e => (e.address, e.«prefix»))
           (addrs6.val.map fun e => (e.address, e.«prefix»))
           groups4.val groups6.val ∧
-      IpInv mem config addrs4.val addrs6.val g4' g6' s₀ initialWholeState ∧
+      IpInv mem config addrs4.val addrs6.val g4' g6' s₀
+        (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val) ∧
       ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') [] ∧
       s₀.host.now = 0#u64 ∧
       s₀.host.want_wake = core.num.U64.MAX ∧
       0 < s₀.host.icmp.count.val ∧
+      0 < s₀.reasm.count.val ∧
       s₀.reasm.holding = s₀.reasm.count ∧
       config.reassembly_timeout_ms.val ≤ U64.max / 2 := by
   unfold Ip.build at start
@@ -617,6 +645,34 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hmb_hi : limits.message_bytes.val ≤ 65535 := by
     have : limits.message_bytes.val ≤ LENGTH_MAX.val := by scalar_tac
     rw [hlmax] at this; exact this
+  -- room to reassemble a datagram of `EMTU_R` octets, and at least one slot (RFC 1122 3.3.2)
+  have hmtu576 : (576#usize : Usize).val = 576 := rfl
+  obtain ⟨emtu, hemtu, hemtu_v⟩ : ∃ emtu : Usize,
+      (if config.mtu > 576#usize then ok config.mtu else ok 576#usize) = ok emtu ∧
+      emtu.val = max config.mtu.val 576 := by
+    by_cases hgt : config.mtu > 576#usize
+    · have : 576 < config.mtu.val := by scalar_tac
+      exact ⟨config.mtu, by simp only [hgt, ↓reduceIte], by omega⟩
+    · have : config.mtu.val ≤ 576 := by scalar_tac
+      exact ⟨576#usize, by simp only [hgt, ↓reduceIte], by rw [hmtu576]; omega⟩
+  rw [hemtu, bind_ok] at start
+  obtain ⟨lay0, hlay0, start⟩ := bind_eq_ok_elim start
+  obtain ⟨i2, hi2, start⟩ := bind_eq_ok_elim start
+  by_cases h5 : ((limits.slots = 0#usize) || (i2 < emtu)) = true
+  · simp only [h5, ↓reduceIte] at start; rw [Result.ok.injEq] at start; cases start
+  have h5f : ((limits.slots = 0#usize) || (i2 < emtu)) = false := Bool.eq_false_iff.mpr h5
+  simp only [h5f, Bool.false_eq_true, ↓reduceIte] at start
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at h5f
+  have hslots_pos : 0 < limits.slots.val := by
+    have : limits.slots.val ≠ 0 := fun e => h5f.1 (UScalar.eq_of_val_eq (by rw [e]; rfl))
+    omega
+  have hi2_val : i2.val = lay0.data_max.val + 20 := by
+    have hh20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+    have hh : v4.HEADER.val = 20 := by rw [hh20]; rfl
+    rw [usize_add_ok_val hi2, hh]
+  have hroom : max config.mtu.val 576 ≤ lay0.data_max.val + 20 := by
+    have : emtu.val ≤ i2.val := by scalar_tac
+    rw [hemtu_v, hi2_val] at this; exact this
   -- any_ip = false
   cases hany : config.any_ip with
   | true => simp only [hany, ↓reduceIte] at start; rw [Result.ok.injEq] at start; cases start
@@ -638,6 +694,11 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   -- Extract layout, fit, owed, host, reasm from `Ip.new = ok (some ip0)`
   unfold Ip.new at hnew
   obtain ⟨need, hlay, hnew⟩ := bind_eq_ok_elim hnew
+  have hlay_eq : need = lay0 := by
+    have := hlay0.symm.trans hlay
+    rw [Result.ok.injEq] at this
+    exact this.symm
+  subst hlay_eq
   obtain ⟨bfit, hfit, hnew⟩ := bind_eq_ok_elim hnew
   cases bfit with
   | false => simp only [Bool.false_eq_true, ↓reduceIte] at hnew; rw [Result.ok.injEq] at hnew; cases hnew
@@ -745,7 +806,8 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       redirect4_set := false, redirect4_gw := 0#u32,
       groups4_len := 0#usize, groups6_len := 0#usize,
       groups4 := Array.repeat 8#usize multicast.NO_GROUP4,
-      groups6 := Array.repeat 8#usize multicast.NO_GROUP6 }
+      groups6 := Array.repeat 8#usize multicast.NO_GROUP6,
+      pmtu6 := Array.repeat 61#usize NO_PMTU6 }
   have hh0_ok : Host.new mem config arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed0 = ok h0 := by
     unfold Host.new
     rw [hlim_new, bind_ok, hp0_ok, bind_ok, bind_pair_ok hmut4, hfill4, bind_ok,
@@ -755,29 +817,29 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hreasm_all := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots need
     hneed_dm_le hneed_dm_mod ⟨ssl, hssl, hssl_len⟩
     ⟨sre, hsre, by rw [hneed_sl, ← hneed_rb]; exact hsre_len⟩
-  obtain ⟨r0, hr0_ok, _, hr0_cnt, _, hr0_hold⟩ := hreasm_all (hostOf config addrs4.val addrs6.val [] [])
+  obtain ⟨r0, hr0_ok, _, hr0_cnt, hr0_dm, hr0_hold⟩ := hreasm_all (hostOf config addrs4.val addrs6.val [] [])
   rw [howed_ok, bind_ok, hh0_ok, bind_ok, hr0_ok, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
   subst hnew
   dsimp only at start
   -- Run the 4 build loops!
-  obtain ⟨ip1, ok1, hl0, hr1, hc1, hv6_1, hv6l_1, hlim1, hlim4_1, hicmp1, hr4l1, hr6l1, hnow1, hww1,
+  obtain ⟨ip1, ok1, hl0, hr1, hc1, hv6_1, hv6l_1, hlim1, hlim4_1, hicmp1, hr4l1, hr6l1, hnow1, hww1, hpm1,
     hg4l1, hg6l1, hg4_1, hg6_1, hpost0⟩ :=
     build_loop0_spec mem hlaws addrs4 addrs4.length { host := h0, reasm := r0 } true 0#usize []
       (by simp) (by simp) ⟨sa4', hback4 sa4' hsa4'_len, by simp [h0], by simp [h0]⟩
   rw [bind_pair_ok hl0] at start
-  obtain ⟨ip2, ok2, hl1, hr2, hc2, hv4_2, hv4l_2, hlim2, hlim4_2, hicmp2, hr4l2, hr6l2, hnow2, hww2,
+  obtain ⟨ip2, ok2, hl1, hr2, hc2, hv4_2, hv4l_2, hlim2, hlim4_2, hicmp2, hr4l2, hr6l2, hnow2, hww2, hpm2,
     hg4l2, hg6l2, hg4_2, hg6_2, hpost1⟩ :=
     build_loop1_spec mem hlaws addrs6 addrs6.length ip1 ok1 0#usize []
       (by simp) (by simp) ⟨sa6', by rw [hv6_1]; exact hback6 sa6' hsa6'_len,
         by rw [hv6l_1]; simp [h0], by rw [hv6l_1]; simp [h0]⟩
   rw [bind_pair_ok hl1] at start
   obtain ⟨ip3, ok3, hl2, hr3, hc3, hv4_3, hv4l_3, hv6_3, hv6l_3, hlim3, hlim4_3, hicmp3, hr4l3, hr6l3,
-    hnow3, hww3, hg6l3, hg6_3, hg4le3, hpost2⟩ :=
+    hnow3, hww3, hpm3, hg6l3, hg6_3, hg4le3, hpost2⟩ :=
     build_loop2_spec mem groups4 groups4.length ip2 ok2 0#usize []
       (by simp) (by simp) (by rw [hg4l2, hg4l1]; simp [h0]) (by rw [hg4l2, hg4l1]; simp [h0])
   rw [bind_pair_ok hl2] at start
   obtain ⟨ip4, ok4, hl3, hr4, hc4, hv4_4, hv4l_4, hv6_4, hv6l_4, hlim4_f, hlim44_f, hicmp4, hr4l4, hr6l4,
-    hnow4, hww4, hg4l4, hg4_4, hg6le4, hpost3⟩ :=
+    hnow4, hww4, hpm4, hg4l4, hg4_4, hg6le4, hpost3⟩ :=
     build_loop3_spec mem groups6 groups6.length ip3 ok3 0#usize []
       (by simp) (by simp) (by rw [hg6l3, hg6l2, hg6l1]; simp [h0]) (by rw [hg6l3, hg6l2, hg6l1]; simp [h0])
   rw [bind_pair_ok hl3] at start
@@ -824,6 +886,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hr6l_eq : ip4.host.routes6_len = 0#usize := hr6l4.trans (hr6l3.trans (hr6l2.trans hr6l1))
   refine ⟨g4', g6', hcfg_eq_host, ?_, (fun _ _ h => by cases h), hnow_eq, hww_eq,
     (by show 0 < ip4.host.icmp.count.val; rw [hicmp_eq]; show 0 < need.messages.val; rw [hneed_msg]; exact hmsg_pos),
+    (by show 0 < ip4.reasm.count.val; rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos),
     (by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]), hto_half⟩
   exact
     { memLaws := hlaws
@@ -846,10 +909,26 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide
       limitNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]
-      paths := pathsInv_initial config initialWholeState.paths initialWholeState_initial.1
+      paths := pathsInv_initial config (initialWholeState _ _).paths
+        (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
+          (by rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos)
+          (by rw [hicmp_eq]; show 1 ≤ need.messages.val; rw [hneed_msg]; exact hmsg_pos)).1
       sent4Atomic := fun _ h => nomatch h
-      noIpsec := rfl
       heldNone := rfl
-      defaults := ⟨hany, hr4l_eq, hr6l_eq⟩ }
+      holdNone := by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]
+      defaults := ⟨hany, hr4l_eq, hr6l_eq⟩
+      frozen := ⟨rfl, rfl, by
+        rw [hr4_eq, hr0_dm]
+        unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf
+        dsimp only [ipv4MinReassembly]
+        omega⟩
+      sound := fun _ _ h => nomatch h
+      v4Live := fun _ _ _ _ _ h => nomatch h
+      pmtu := by
+        have hpm_eq : ip4.host.pmtu6 = Array.repeat 61#usize NO_PMTU6 := hpm4.trans (hpm3.trans (hpm2.trans hpm1))
+        show (initialWholeState ip4.reasm.count.val ip4.host.icmp.count.val).paths.paths = IpLayerPmtu.pmtuPaths ip4.host.pmtu6.val ∧
+          IpLayerPmtu.TableOk config.mtu.val ip4.host.pmtu6.val
+        rw [hpm_eq, Array.repeat_val]
+        exact ⟨(pmtuPathsFrom_none _ 0).symm, tableOk_none _ _⟩ }
 
 end IpLayerBuild

@@ -11,7 +11,7 @@ the checksum. It gives the fixed part and the options the parser delivers,
 or `none` where the parser refuses.
 
 `LinkNdReceive` proves the translated parser decides `ndModel`. This file
-proves what `ndModel` means against `LinkProtoSpec`: what it accepts is a
+proves what `ndModel` means against `LinkWireSpec`: what it accepts is a
 valid message (`Link.Nd.Valid`) with no unusable option, delivered as
 `Link.Nd.Receives` allows (`model_some`), and what it refuses is either
 invalid or has an unusable option (`model_complete`). -/

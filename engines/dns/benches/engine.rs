@@ -50,6 +50,7 @@ fn lookup(handle: u64, servers: usize) -> Lookup<SERVERS> {
             endpoint(56, 53),
         ],
         server_count: servers,
+        sources: [fictionet_engine_dns::Address::ZERO; SERVERS],
         deadline: u64::MAX,
         tcp_first: false,
         edns: EdnsMode::Optional,

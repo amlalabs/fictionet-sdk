@@ -28,6 +28,20 @@ package engineDns where
 -- (RFC 1035 4.1.1, 7.3; RFC 2181 9; RFC 5452 9.1; RFC 6891 6.1.3, 6.2.2, 6.2.3; RFC 7766 7).
 @[default_target] lean_lib DnsEngineReply
 
+-- Which lookup a reply answers: QR, OPCODE, ID, route, size, deadline and
+-- question (RFC 1035 4.1.1, 7.3; RFC 5452 9.1; RFC 7766 7).
+@[default_target] lean_lib DnsEngineReplyLookup
+
+-- The reply step, one spec per function: the lookup rewrites, the server
+-- removal, the RTT sample and the decision (RFC 1035 7.2, 7.3; RFC 2181 9;
+-- RFC 6891 6.2.2).
+@[default_target] lean_lib DnsEngineTakeReplyRetry
+@[default_target] lean_lib DnsEngineTakeReplyHeader
+@[default_target] lean_lib DnsEngineTakeReplyFault
+@[default_target] lean_lib DnsEngineTakeReplyRtt
+@[default_target] lean_lib DnsEngineTakeReplyServer
+@[default_target] lean_lib DnsEngineTakeReply
+
 -- Server selection, pruning, RTT sampling, port/ID freshness and work bounds
 -- against DnsProtoSpec and DnsResolver (RFC 1034 5.2.3; RFC 1035 7.1-7.3;
 -- RFC 1123 6.1.3.3; RFC 5452 9.2; RFC 6891 6.2.5; RFC 7766 6.2.1).
@@ -36,6 +50,28 @@ package engineDns where
 -- Idle connection closing against DnsProtoSpec (RFC 7766 6.2.3).
 @[default_target] lean_lib DnsEngineIdle
 
+-- A cancelled lookup: it leaves the lookup list and its queued outputs leave
+-- the output queue, the others stay in order.
+@[default_target] lean_lib DnsEngineCancel
+
 -- The responder's name tests and QTYPE selection against DnsProtoSpec
 -- (RFC 1035 3.2.3; RFC 6672 3.2).
 @[default_target] lean_lib DnsResponderNames
+
+-- The arenas the responder's theorems assume: `AsRef` and `AsMut` as arrays,
+-- `Vec` and slices have them.
+@[default_target] lean_lib DnsResponderArena
+
+-- Where the responder sends a UDP reply, against DnsProtoSpec (RFC 2181 4.1, 4.2).
+@[default_target] lean_lib DnsResponderUdp
+
+-- How the responder reads a query: the codec's reader loop (RFC 1035 4.1).
+@[default_target] lean_lib DnsResponderRead
+
+-- The responder's header-only error replies: their encoding and RCODE (RFC 1035 4.1.1, RFC 6891 6.1.3).
+@[default_target] lean_lib DnsResponderError
+
+-- A standard query with more than one question gets FORMERR, against DnsProtoSpec (RFC 9619 4).
+@[default_target] lean_lib DnsResponderOverflow
+-- The client's query octets against DnsProtoSpec (RFC 1035 4.1, 4.1.1, 4.2.1; RFC 6891 6.1.2).
+@[default_target] lean_lib DnsQueryWire

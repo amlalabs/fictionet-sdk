@@ -22,8 +22,10 @@ use fictionet_engine_dns::responder::{
 };
 use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
-use fictionet_net::socket::dns::{DnsQuery, GetQueryResultError, Socket as DnsSocket};
-use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, Polled};
+use fictionet_net::socket::dns::{
+    DnsQuery, GetQueryResultError, Socket as DnsSocket, TCP_SENDS_MIN,
+};
+use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, FRAME_MAX, Polled};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{DnsQueryType, HardwareAddress, IpAddress, IpCidr};
@@ -228,22 +230,17 @@ impl World {
         t.set_ack_delay(None);
         t.listen(53).unwrap();
         let tcp_h = sh.add(t);
-        let conns: &'static mut [Connection<'static>] = Box::leak(Box::new([Connection {
-            handle: tcp_h,
-            stream: leak(65537),
-            held: 0,
-        }]));
+        let conns: &'static mut [Connection<'static>] = Box::leak(Box::new([Connection::new(
+            tcp_h,
+            leak(FRAME_MAX),
+            leak(FRAME_MAX),
+        )
+        .unwrap()]));
         let (responder, z) = responder();
-        let server = DnsServer {
-            responder,
-            port: 53,
-            udp: udp_h,
-            tcp: conns,
-        };
+        let server = DnsServer::new(responder, 53, udp_h, conns);
         let buffers = Buffers {
             datagram: leak(65535),
             reply: leak(65535),
-            frames: leak(65537),
         };
         let w = World {
             client,
@@ -268,9 +265,13 @@ impl World {
             let now = Instant::from_millis(self.now);
             self.client.poll(now, &mut self.dc, &mut self.sc);
             self.host.poll(now, &mut self.dh, &mut self.sh);
-            if let Polled::Missing { length } =
-                self.server.poll(&mut self.sh, &mut self.buffers, self.ask)
-            {
+            if let Polled::Missing { length } = self.server.poll(
+                now,
+                self.host.ip_addrs(),
+                &mut self.sh,
+                &mut self.buffers,
+                self.ask,
+            ) {
                 let missing = self.buffers.reply[..length].to_vec();
                 self.missing.push(missing.clone());
                 self.server
@@ -367,11 +368,11 @@ fn a_client_resolves_through_the_server() {
     assert_eq!(alias, www, "the CNAME chain is followed");
     assert_eq!(
         resolve(&mut w, dns, "nothing.example"),
-        Err(GetQueryResultError::Failed)
+        Err(GetQueryResultError::NoSuchName)
     );
     assert_eq!(
         resolve(&mut w, dns, "dns.google"),
-        Err(GetQueryResultError::Failed)
+        Err(GetQueryResultError::NoSuchName)
     );
 
     // Place on ask: the server hands the name over, the caller adds it.
@@ -447,4 +448,31 @@ fn blocked_referral_and_truncation_then_tcp() {
     assert_eq!(be16(r, 0), 4);
     assert_eq!(be16(r, 2) & 0x0200, 0, "no TC over TCP");
     assert_eq!(be16(r, 6), 60);
+}
+
+/// RFC 2181 section 9 and RFC 7766 section 5: 60 addresses do not fit the
+/// 1232 octets the client offers; the truncated UDP reply sends the lookup
+/// over TCP to the same server, which answers it whole.
+#[test]
+fn a_truncated_answer_is_fetched_over_tcp() {
+    let (mut w, _) = World::new();
+    let mut t = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 65535]),
+        tcp::SocketBuffer::new(vec![0; 4096]),
+    );
+    t.set_ack_delay(None);
+    let link = w.sc.add(t);
+    let mut dns = DnsSocket::new(
+        &[IpAddress::v4(10, 0, 0, 2)],
+        (0..4).map(|_| None::<DnsQuery>).collect::<Vec<_>>(),
+    );
+    dns.set_tcp(link, vec![0; FRAME_MAX], vec![0; TCP_SENDS_MIN])
+        .unwrap();
+    let dns = w.sc.add(dns);
+    let got = resolve(&mut w, dns, "big.example").expect("the answer over TCP");
+    assert_eq!(got.len(), 4, "as many addresses as a result holds");
+    assert!(
+        got.iter()
+            .all(|a| matches!(a, IpAddress::Ipv4(v) if v.octets()[..3] == [10, 1, 0]))
+    );
 }

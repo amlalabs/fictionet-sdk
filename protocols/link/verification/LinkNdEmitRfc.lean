@@ -3,7 +3,7 @@ import LinkNdFixed
 /-! # The octets `fixed::emit` writes, read as RFC 4861 reads them
 
 `LinkNdFixed.emit_spec` says `ndp::fixed::emit` writes `wireOf checksum
-header`. This file reads those octets with `LinkProtoSpec`'s readers: the
+header`. This file reads those octets with `LinkWireSpec`'s readers: the
 type octet names the header's kind, Code is zero, the Checksum field holds
 the checksum, every reserved field is zero (`Link.Nd.fixedReservedZero`),
 and `Link.Nd.bodyOf` reads back the header's fields. -/
@@ -13,7 +13,7 @@ open fictionet_proto_link
 
 namespace LinkNdEmitRfc
 
-/-- The kind of a header, as `LinkProtoSpec` names it. -/
+/-- The kind of a header, as `LinkWireSpec` names it. -/
 def kindOf : ndp.Header → Link.Nd.Kind
   | .RouterSolicitation => .routerSolicitation
   | .RouterAdvertisement .. => .routerAdvertisement

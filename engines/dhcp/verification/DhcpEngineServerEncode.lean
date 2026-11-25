@@ -49,8 +49,8 @@ def fileOf (c : server.config.Config) : server.reply.Answer → Slice U8
   | _ => c.boot_file
 
 /-- The parameter request list as the spec reads it (`Message.prl`). -/
-def prlOf (r : server.request.Request) : Option Dhcp.Bytes :=
-  if r.prl.present then some (octs (r.prl.bytes.val.take r.prl.length.val)) else none
+def prlOf (r : server.request.Request) (j : List U8) : Option Dhcp.Bytes :=
+  if r.prl.present then some (octs (DhcpServerStep.valueOf j r.prl)) else none
 
 private theorem slice_take {α : Type} (l : List α) (u p q : Nat) (h : q ≤ u) :
     (l.take u).slice p q = l.slice p q := by
@@ -125,9 +125,9 @@ def withPrl (p : Dhcp.Bytes) : Dhcp.Message :=
   { Dhcp.Examples.discoverMessage with opts := fun c => if c = 55 then some p else none }
 
 /-- The facts of one encoding, from `DhcpOrder.reply_encode_sound`. -/
-theorem encode_facts (r : server.request.Request) (fx : dhcp.Fixed) (sn fl : Slice U8)
+theorem encode_facts (r : server.request.Request) (j : List U8) (fx : dhcp.Fixed) (sn fl : Slice U8)
     (d : server.select.Draft) (hd : DraftOk d)
-    (ps : Slice U8) (hps : ps.val = r.prl.bytes.val.take r.prl.length.val)
+    (ps : Slice U8) (hps : ps.val = DhcpServerStep.valueOf j r.prl)
     (s1 e' : Slice dhcp.OptionEntry) (hs1 : s1.val = d.entries.val.take d.count.val)
     (hord : dhcp.order_reply_options ps s1 = ok e')
     (v' : Slice U8) (hv' : v'.val = d.values.val.take d.used.val)
@@ -137,7 +137,7 @@ theorem encode_facts (r : server.request.Request) (fx : dhcp.Fixed) (sn fl : Sli
     let b := octs (out'.val.take n.val)
     let m := replyMsg fx sn fl (itemsOf d)
     n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧ Dhcp.Conforms b m ∧
-    ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
+    ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r j →
       (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
       Dhcp.ServerBytesMust s b ∧ Dhcp.ServerOrderMust s m b := by
   intro b m
@@ -173,7 +173,7 @@ theorem encode_facts (r : server.request.Request) (fx : dhcp.Fixed) (sn fl : Sli
       split at hl
       · rw [Option.some.injEq] at hl
         subst hl
-        have hw' : DhcpDecode.wire ps = octs (r.prl.bytes.val.take r.prl.length.val) := by
+        have hw' : DhcpDecode.wire ps = octs (DhcpServerStep.valueOf j r.prl) := by
           rw [← hps]; rfl
         rw [hw'] at hinreq
         exact absurd (by rw [hb]; exact hinreq) hnot
@@ -181,25 +181,27 @@ theorem encode_facts (r : server.request.Request) (fx : dhcp.Fixed) (sn fl : Sli
 
 /-- `reply::encode`: a reply it encodes is a `Conforms` encoding of the
 draft's message, within 548 octets, and meets the byte and order MUSTs. -/
-theorem encode_spec (c : server.config.Config) (r : server.request.Request)
+theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
     (n : Usize) (d' : server.select.Draft) (out' : Slice U8)
     (hd : DraftOk d) (hnd : ((itemsOf d).map Prod.fst).Nodup)
-    (hout : 548 ≤ out.val.length) (hprl : r.prl.length.val ≤ 255) (hov : fx.overload = .None)
-    (h : server.reply.encode c r answer fx d out = ok (some n, d', out')) :
+    (hout : 548 ≤ out.val.length) (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
+    (hov : fx.overload = .None)
+    (h : server.reply.encode c r j answer fx d out = ok (some n, d', out')) :
     let b := octs (out'.val.take n.val)
     let m := replyMsg fx (snameOf c answer) (fileOf c answer) (itemsOf d)
     n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧ Dhcp.Conforms b m ∧
-    ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
+    (∀ s : Dhcp.ServerSend, s.req.prl = prlOf r j.val →
       (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
-      Dhcp.ServerBytesMust s b ∧ Dhcp.ServerOrderMust s m b := by
+      Dhcp.ServerBytesMust s b ∧ Dhcp.ServerOrderMust s m b) ∧
+    out'.val.length = out.val.length := by
   have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d
   have hvl := values_length d
   unfold server.reply.encode at h
-  obtain ⟨ps, hps, hpsv⟩ := value_spec r.prl hprl
+  obtain ⟨ps, hps, hpsv⟩ := value_spec r.prl j hprl
   rw [hps, bind_ok] at h
   obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
     (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }
@@ -251,10 +253,11 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request)
       out' = back1 w2 →
       n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧
         Dhcp.Conforms (octs (out'.val.take n.val)) (replyMsg fx sn fl (itemsOf d)) ∧
-        ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
+        (∀ s : Dhcp.ServerSend, s.req.prl = prlOf r j.val →
           (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
           Dhcp.ServerBytesMust s (octs (out'.val.take n.val)) ∧
-          Dhcp.ServerOrderMust s (replyMsg fx sn fl (itemsOf d)) (octs (out'.val.take n.val)) := by
+          Dhcp.ServerOrderMust s (replyMsg fx sn fl (itemsOf d)) (octs (out'.val.take n.val))) ∧
+        out'.val.length = out.val.length := by
     intro sn fl w2 henc hout'
     obtain ⟨hl2, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
     have h548 : w2.val.length = 548 := by rw [hl2, hwl]
@@ -262,11 +265,15 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request)
     have happ : out'.val = w2.val ++ out.val.drop 548 := by
       rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
       simp [h548]
-    exact encode_facts r fx sn fl d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n hov henc
+    have hf := encode_facts r j.val fx sn fl d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n
+      hov henc
       (by rw [happ, List.take_append_of_le_length (by
             obtain ⟨-, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
             rw [h548]; rw [hwl] at hlim; omega)])
       (by rw [happ]; simp)
+    refine ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2, ?_⟩
+    rw [happ, List.length_append, h548, List.length_drop]
+    omega
   cases answer <;>
   · simp only [snameOf, fileOf, lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at h ⊢
     obtain ⟨⟨w1, e1⟩, hin, h⟩ := DhcpEncode.bind_eq_ok h

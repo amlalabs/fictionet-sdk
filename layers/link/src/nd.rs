@@ -693,6 +693,9 @@ pub struct Own {
     pub deadline: u64,
     /// When its last solicitation went.
     pub last: u64,
+    /// When the layer below last refused one of its solicitations since the
+    /// last one sent: the next goes `RetransTimer` after it.
+    pub refused: When,
 }
 
 /// No address.
@@ -706,6 +709,7 @@ pub const NO_OWN: Own = Own {
     },
     deadline: u64::MAX,
     last: 0,
+    refused: When::Never,
 };
 
 /// One Neighbor Cache place: the neighbour (zero for an empty place), its
@@ -725,8 +729,12 @@ pub struct Neighbour6 {
     pub sent: u8,
     /// Solicitation owed for this neighbour, emitted on demand.
     pub want_ns: Solicit,
-    /// When the last solicitation for this neighbour went.
-    pub last_ns: When,
+    /// The time this neighbour's next solicitation is spaced from (RFC 4861
+    /// section 7.3.3): when its last solicitation went, or, for an entry
+    /// created since, `Nd::ns_unheld` at its creation, which is no earlier
+    /// than any solicitation to the same address from an entry evicted or
+    /// deleted before.
+    pub ns_spaced_from: When,
 }
 
 /// An empty Neighbor Cache place.
@@ -741,7 +749,7 @@ pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
     deadline: u64::MAX,
     sent: 0,
     want_ns: Solicit::Nothing,
-    last_ns: When::Never,
+    ns_spaced_from: When::Never,
 };
 
 /// One Default Router List entry: the router and when its lifetime ends.
@@ -962,8 +970,9 @@ pub struct Nd<M: Memory> {
     pub rs_delay: u64,
     /// When the last Router Solicitation went.
     pub last_rs: When,
-    /// Latest send time of any evicted neighbour's solicitation (RFC 4861
-    /// section 7.3.3 spacing across cache eviction).
+    /// The latest spacing base of any evicted or deleted neighbour: a new
+    /// entry's solicitations are spaced from it (RFC 4861 section 7.3.3
+    /// spacing across cache eviction).
     pub ns_unheld: When,
     /// The place the next new destination takes when none is empty: old
     /// entries are collected in turn (RFC 4861 section 5.3).

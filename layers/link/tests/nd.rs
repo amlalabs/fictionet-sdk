@@ -263,6 +263,38 @@ fn a_new_address_is_tested_then_assigned() {
 }
 
 #[test]
+fn a_refused_solicitation_is_not_counted_and_goes_again_a_retrans_timer_later() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    assert!(l.prepare(0).is_some(), "the test's solicitation is ready");
+    l.unsent(0, SendRefusal::LocalNetwork);
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "RFC 4862 5.4.2: an address is assigned only after its solicitations were sent"
+    );
+    assert!(
+        not_rs(drain(&mut l, 999)).is_empty(),
+        "not again before RetransTimer"
+    );
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "the refused solicitation did not count as sent"
+    );
+    let sent = not_rs(drain(&mut l, 1000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].target, Some(ME));
+    assert_eq!(sent[0].source, 0);
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    assert!(not_rs(drain(&mut l, 1999)).is_empty());
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    drain(&mut l, 2000);
+    assert!(
+        l.nd.own_in(ME, OwnState::Assigned),
+        "assigned RetransTimer after the solicitation actually sent"
+    );
+}
+
+#[test]
 fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
     let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);
@@ -518,6 +550,89 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
     }
     assert_eq!(probes, 3, "MAX_UNICAST_SOLICIT");
     assert_eq!(l.nd.entry(YOU), None);
+}
+
+#[test]
+fn a_reachable_entry_past_reachable_time_ages_before_a_send() {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    drain(&mut l, 3000);
+    let f = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    let t = 3000 + l.nd.reachable_ms;
+    // IP's datagram at the deadline: the link's prepare runs first, so the
+    // entry is STALE (RFC 4861 7.3.3) when the datagram goes, and the send
+    // moves it to DELAY.
+    drain(&mut l, t);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Stale));
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Delay));
+}
+
+/// A link with `YOU` confirmed REACHABLE at time 3000 by a solicited
+/// Neighbor Advertisement.
+fn reachable_you() -> Link<Arrays> {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    drain(&mut l, 3000);
+    let f = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    l
+}
+
+#[test]
+fn a_reachable_entry_past_reachable_time_is_stale_to_a_send_without_a_prepare() {
+    let mut l = reachable_you();
+    // RFC 4861 7.3.3: the change from REACHABLE to STALE may wait for the
+    // send. No prepare or drain runs between the confirmation and the wrap.
+    let t = 3000 + l.nd.reachable_ms + 10;
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Delay));
+}
+
+#[test]
+fn a_reachable_entry_within_reachable_time_stays_reachable_through_a_send() {
+    let mut l = reachable_you();
+    let t = 3000 + l.nd.reachable_ms - 1;
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+}
+
+#[test]
+fn a_reachable_next_hop_waits_when_a_send_could_fill_the_last_active_place() {
+    let mut l = reachable_you();
+    // Seven places active (INCOMPLETE) beside the REACHABLE one: a send that
+    // finds the REACHABLE entry aged would make the eighth place active.
+    for i in 10u128..17 {
+        let addr = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        l.want(3000, &hop(addr));
+    }
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    assert_eq!(l.nd.active_count(), 7);
+    assert!(matches!(l.header(&hop(YOU)), Sending::Later));
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
 }
 
 #[test]
@@ -1080,4 +1195,99 @@ fn stale_to_delay_preserves_evictable_cache_slot() {
     // promote it to DELAY (which would make 8/8 cache slots active).
     assert!(matches!(l.header(&hop(eighth)), Sending::Later));
     assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
+}
+
+/// A neighbour solicited at 3100 and then made STALE by an unsolicited
+/// advertisement.
+const GONE: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_000b;
+/// A neighbour first wanted at 3300.
+const LATER: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_000c;
+
+/// The targets of the Neighbor Solicitations among `frames`.
+fn solicited(frames: Vec<Vec<u8>>) -> Vec<u128> {
+    not_rs(frames)
+        .iter()
+        .filter(|s| s.kind == 135)
+        .filter_map(|s| s.target)
+        .collect()
+}
+
+/// `YOU` solicited at 3000, `GONE` solicited at 3100 and STALE at 3150,
+/// six more STALE neighbours filling the cache at 3200, and `LATER`
+/// wanted at 3300, which takes `GONE`'s place: `GONE`'s entry, whose
+/// last solicitation went at 3100, is evicted after `YOU`'s went.
+fn gone_evicted() -> Link<Arrays> {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    assert_eq!(solicited(drain(&mut l, 3000)), vec![YOU]);
+    l.want(3100, &hop(GONE));
+    assert_eq!(solicited(drain(&mut l, 3100)), vec![GONE]);
+    let f = icmp6(
+        OURS,
+        OTHER,
+        GONE,
+        ME,
+        255,
+        &na(false, false, true, GONE, Some(OTHER)),
+    );
+    l.arrive(3150, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(GONE).map(|e| e.reach), Some(Reach::Stale));
+    for i in 0x10u128..0x16 {
+        let source = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        let f = icmp6(OURS, PEER, source, ME, 255, &ns(ME, Some(PEER)));
+        l.arrive(3200, Wire { bytes: &f });
+        assert_eq!(l.nd.entry(source).map(|e| e.reach), Some(Reach::Stale));
+    }
+    drain(&mut l, 3200);
+    l.want(3300, &hop(LATER));
+    assert_eq!(l.nd.entry(GONE), None, "the STALE entry made room");
+    assert_eq!(l.nd.entry(LATER).map(|e| e.reach), Some(Reach::Incomplete));
+    l
+}
+
+#[test]
+fn a_retransmission_is_not_put_off_by_another_neighbours_eviction() {
+    // RFC 4861 7.2.2: retransmit "approximately every RetransTimer
+    // milliseconds". `YOU`'s last went at 3000; the eviction of `GONE`,
+    // whose last went at 3100, does not move `YOU`'s next to 4100.
+    let mut l = gone_evicted();
+    assert!(solicited(drain(&mut l, 3999)).is_empty());
+    assert_eq!(solicited(drain(&mut l, 4000)), vec![YOU]);
+}
+
+#[test]
+fn a_recreated_entry_waits_retrans_timer_after_its_addresss_last_solicitation() {
+    // RFC 4861 7.3.3: "A node MUST NOT send Neighbor Solicitations to the
+    // same neighbor more frequently than once every RetransTimer
+    // milliseconds." `GONE`'s last went at 3100, before its entry was
+    // evicted; a new entry for it solicits no sooner than 4100.
+    let mut l = gone_evicted();
+    l.want(3400, &hop(GONE));
+    assert_eq!(l.nd.entry(GONE).map(|e| e.reach), Some(Reach::Incomplete));
+    for t in [3400, 3500, 4000] {
+        assert!(!solicited(drain(&mut l, t)).contains(&GONE), "at {t}");
+    }
+    assert!(solicited(drain(&mut l, 4100)).contains(&GONE));
+}
+
+#[test]
+fn a_recreated_entry_waits_for_a_retrans_timer_raised_after_the_eviction() {
+    // RFC 4861 7.3.3, with RetransTimer raised to 5000 after `GONE`'s
+    // entry was evicted: `GONE`'s next solicitation waits until 8100.
+    let mut l = gone_evicted();
+    let f = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 0, 0, 5000, None, None),
+    );
+    l.arrive(3350, Wire { bytes: &f });
+    l.want(3400, &hop(GONE));
+    assert_eq!(l.nd.entry(GONE).map(|e| e.reach), Some(Reach::Incomplete));
+    for t in [3400, 4100, 8099] {
+        assert!(!solicited(drain(&mut l, t)).contains(&GONE), "at {t}");
+    }
+    assert!(solicited(drain(&mut l, 8100)).contains(&GONE));
 }
