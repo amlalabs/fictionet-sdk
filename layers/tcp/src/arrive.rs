@@ -431,6 +431,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send_cold = saved.send_cold;
         self.probe_answered = saved.probe_answered;
         self.rtt = saved.rtt;
+        self.karn = crate::conn::KarnRtt::OFF;
         self.ts_recent = saved.ts_recent;
         self.recv_cold.ts_recent_at = saved.ts_recent_at;
         self.agreed = saved.agreed;

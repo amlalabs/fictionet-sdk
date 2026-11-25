@@ -199,20 +199,24 @@ def user.Conn.accept_syn
       coreconvertAsMutESliceRunInst
       { self with owes := true, now, ends, tx_base_sum := i4, tx_max_len := i5
       }
-  let i6 ← lift (core.convert.num.FromU64U32.from seg.seq)
-  let i7 ← seq.CYCLE + i6
-  let i8 ← i7 + 1#u64
+  let i6 ←
+    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self1.recv.buffer
+  let shift ← output.shift_for i6
+  let i7 ← lift (core.convert.num.FromU64U32.from seg.seq)
+  let i8 ← seq.CYCLE + i7
+  let i9 ← i8 + 1#u64
   let self2 ←
     arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
       {
         self1
           with
-          last_ack_sent := i8,
+          last_ack_sent := i9,
           recv :=
-            { self1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
-          recv_cold := { self1.recv_cold with consumed := i8 }
-      } mss window_scale seg.stamps sack_permitted self1.agreed.receive_shift
+            { self1.recv with next := i9, edge := i9, irs := i8, urgent := i9 },
+          recv_cold := { self1.recv_cold with consumed := i9 }
+      } mss window_scale seg.stamps sack_permitted shift
   let b ←
     match self2.ecn.enabled with
     | conn.Ecn.Off => ok false
@@ -223,7 +227,7 @@ def user.Conn.accept_syn
     if (b && b1) && b2
     then ok { self2.agreed with ecn := conn.Ecn.On }
     else ok self2.agreed
-  let i9 ← lift (core.convert.num.FromU64U16.from seg.window)
+  let i10 ← lift (core.convert.num.FromU64U16.from seg.window)
   let self3 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -237,7 +241,7 @@ def user.Conn.accept_syn
             {
               self2.send
                 with
-                window := i9, wl1 := self2.recv.irs, max_window := 0#u64
+                window := i10, wl1 := self2.recv.irs, max_window := 0#u64
             }
       }
   let self4 ←
