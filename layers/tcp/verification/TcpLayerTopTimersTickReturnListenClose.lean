@@ -67,7 +67,7 @@ abbrev closedOf (R : conn.Conn Bf Rn) (rs2 : conn.ReopenState) : conn.Conn Bf Rn
     reopen := rs2 }
 
 /-- **An R2 return to LISTEN that `settle_listen` closes.** -/
-theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back back2 : Option (conn.Conn Bf Rn) → Rw} {rs rs2 : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -106,7 +106,9 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      OnTime (tcpHostForm config.receive_bytes key) l
+        (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
   set nm := slotRecordId at_ row with hnm_def
   set p := endsToPair row.ends with hp_def
@@ -149,11 +151,20 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hrpr := TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 (A := rI) (B := row2) rfl
   have hpend := TcpLayerTopTimersTickReturnEvents.pending_r1 (A := rI) (B := row2) rfl
     (hp2 at_ row hslot)
-  refine (fun framed => ⟨framed.1,
-    TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
-    by simpa only [and_true] using framed.2⟩)
-    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (recordsFit := fun _ => True) hRel hslot hup raiseFlags_ro
+  refine (fun framed => by
+    obtain ⟨postRel, postCs, postReads, postRows, postNb, postDue, sameOther, timing⟩ := framed
+    exact ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ htime,
+      (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
+      postCs, postReads, postRows, postNb, postDue, sameOther,
+      timing postRel.clock_inv postRel.host_queue postRows⟩)
+    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (recordsFit := fun postCs =>
+      ClockInv mem laws config.receive_bytes key
+        (raiseFlags R { s with rows := back2 (some row2) }) (l ++ retEvs at_ row now fresh) →
+      HostQueueInv mem laws (raiseFlags R { s with rows := back2 (some row2) })
+        (l ++ retEvs at_ row now fresh) →
+      RowsInv mem laws config key (raiseFlags R { s with rows := back2 (some row2) })
+        postCs (l ++ retEvs at_ row now fresh) →
+      OnTime (tcpHostForm config.receive_bytes key) l (retEvs at_ row now fresh) t t) hRel hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl (by rw [hst]; exact fun h0 => by cases h0) (Or.inr rfl)
     (fun h0 => absurd rfl h0) hhost hxopen (by rw [hnow]; exact hxtime) hsilent
     (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows hnb hdueBefore ?_)
@@ -165,7 +176,7 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   obtain ⟨a1, a2, _, _, _, _, a7, _, _, _, _, _, _, _, _, _⟩ := hold.slot_wf
   -- another record listens on an overlapping bound: the record closes
-  have hnb := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict hR hRows hconf haw_l
+  have notBlocked := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict hR hRows hconf haw_l
   have hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc]) := by
     have h0 := (hR.1 nm hnm).2.2.2.1
     rw [hcs] at h0; exact h0
@@ -179,7 +190,7 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         rw [endInc_eq]
         exact TcpLayerTopTimersTickShared.nextStart_toListenTimeout_listen
           (c := extendMany inc ((retEntries t fresh).map Ev.entry)) hnreop,
-      by simp [retAll], hnb⟩)
+      by simp [retAll], notBlocked⟩)
     hokE hre
   -- the CLOSED row's slot facts
   have hcmR : ColdMaskSound R :=
@@ -192,7 +203,7 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         hc rfl rfl (le_refl _) hrs2.1 rfl rfl rfl rfl rfl))
   refine ⟨csAppend cs nm pre inc ((retAll t fresh).map Ev.entry),
     endInc inc (retEntries t fresh) t, ?_, fun n hn => by simp only [csAppend]; exact ite_eq_right hn, ?_, hfE.1, hfE.2.1,
-    hfE.2.2, ?_, fun _ => hclE, (fun h0 => absurd rfl h0), trivial⟩
+    hfE.2.2, ?_, fun _ => hclE, (fun h0 => absurd rfl h0), ?_⟩
   · rw [toHostLog_append, hhost]; exact hR'
   · intro c hc
     have hc' : c ∈ pre ++ [extendMany inc ((retAll t fresh).map Ev.entry)] := by
@@ -210,6 +221,101 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred R rs) hrs2.2 rfl rfl rfl
+
+  · intro postClock postQueue postRows
+    have activeBefore : ActiveRowInc mem laws s cs l at_ row inc := by
+      refine ⟨hslot, ?_, ?_, hm⟩
+      · rw [hst]; intro impossible; cases impossible
+      · rw [hcs]; simp
+    have namesKept : ∀ n, n ∈ names (toHostLog (l ++ retEvs at_ row now fresh)) →
+        n ∈ names (toHostLog l) := by
+      intro n named
+      rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append, List.mem_append] at named
+      rcases named with old | added
+      · exact old
+      · obtain rfl := TcpLayerTopTimersTickFrameLog.names_conns added
+        exact hm.in_names
+    have activeBack : ∀ j actual current, ActiveRowInc mem laws
+        (raiseFlags R { s with rows := back2 (some row2) })
+        (csAppend cs nm pre inc ((retAll t fresh).map Ev.entry))
+        (l ++ retEvs at_ row now fresh) j actual current →
+        j ≠ at_ ∧ slotRecordId j actual ≠ slotRecordId at_ row ∧
+          ActiveRowInc mem laws s cs l j actual current := by
+      intro j actual current active
+      rcases (slot_cases hup hslot j actual).mp active.1 with ⟨rfl, rfl⟩ | ⟨different, oldSlot⟩
+      · exact False.elim (active.2.1 rfl)
+      · have otherId : slotRecordId j actual ≠ nm :=
+          fun same => different (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff same)
+        have lastBefore : (cs (slotRecordId j actual)).getLast? = some current := by
+          simpa only [csAppend, ite_eq_right otherId] using active.2.2.1
+        exact ⟨different, otherId, oldSlot, active.2.1, lastBefore,
+          TcpLayerTopTimersTickNow.rmi_last_of_slot
+            (slotInv_of_invs hci hRel.host_queue hRows hnb hdueBefore oldSlot)
+            active.2.1 lastBefore⟩
+    apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step
+      (inc' := endInc inc (retEntries t fresh) t) hci hR hRows postClock postQueue
+      (by rw [toHostLog_append, hhost]; exact hR') postRows
+      (by rw [hnow]) (by show s.clock.val ≤ t; rw [hnow]) activeBefore hcs
+      (by simp only [csAppend, ← hnm_def, ↓reduceIte]; rfl)
+      (fun n different => by simp only [hnm_def, csAppend, ite_eq_right different]) namesKept rfl
+      (fun j actual current active => Or.inr (activeBack j actual current active))
+    right
+    refine ⟨[.closed t .toListenTimeout], ?_, ?_, ?_, by simp, hclE.1⟩
+    · exact TcpLayerTopTimersTickReturnEnded.proto_endInc inc t
+        (TcpLayerTopTimersTickReturnEnded.proj_retEntries t fresh)
+    · intro e member rx eq
+      obtain rfl := List.mem_singleton.mp member
+      cases eq
+    · intro e member
+      obtain rfl := List.mem_singleton.mp member
+      rfl
+
+theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
+    {back back2 : Option (conn.Conn Bf Rn) → Rw} {rs rs2 : conn.ReopenState} {cm : U8}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive)
+    (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.active = true))
+    (hmax : row.send.una.val < row.send.max.val)
+    (hr2 : R2Hit row now)
+    (hno : IdleNoClose row now)
+    (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
+    (hrs2 : rs2.from_tw = false ∧ rs2.tw_at_far = false)
+    (hcold : ColdMaskSound (listenOf rowI rs cm))
+    (hconf : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ row.ends.local_port
+      row.bound)
+    (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some (listenOf rowI rs cm)))
+      at_ = ok (some (listenOf rowI rs cm), back2))
+    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    TcpTopRel mem laws config key
+        (raiseFlags (listenOf rowI rs cm)
+          { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
+        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+      ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  obtain ⟨postRel, atNow, owned, postCs, postReads, postRows, postNb, postDue, sameOther, _⟩ :=
+    return_listen_close_step_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop
+      hnotw hmax hr2 hno hk hrs2 hcold hconf hmut2 hrt hsyn_pa
+  exact ⟨postRel, atNow, owned, postCs, postReads, postRows, postNb, postDue, sameOther⟩
+
+#print axioms return_listen_close_step_with_timing
 
 #print axioms return_listen_close_step
 
