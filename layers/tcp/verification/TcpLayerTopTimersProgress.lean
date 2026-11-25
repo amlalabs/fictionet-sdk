@@ -7,6 +7,7 @@ import TcpLayerTopFrameHost
 import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopTimersEmitRow
 import TcpLayerTopCloseArriveCommon
+import TcpLayerTopHandshakeSynSentDropRow
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -399,18 +400,31 @@ theorem offer_tail_planned_nothing_spec
 #print axioms plan_row_nothing_spec
 #print axioms offer_tail_planned_nothing_spec
 
-/-- The planner and the last incarnation agree that a non-SYN-SENT row
-whose plan is Nothing has no reply left to send. -/
+/-- The planner and the last incarnation agree that a row whose plan is
+Nothing has no reply left to send. -/
 theorem plan_nothing_no_reply
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (h : SlotInv laws config key cs l clk ro ao i row)
     (active : ActiveAt laws cs l i row inc)
-    (notSynSent : row.state ≠ .SynSent)
     (nothing : planOf mem row = ok .Nothing) :
     owedReplies inc.agreed inc.proto = [] := by
-  obtain ⟨notClosed, _, matchInc⟩ := active
+  obtain ⟨notClosed, last, matchInc⟩ := active
+  rcases Classical.em (row.state = .SynSent) with syn | notSynSent
+  · have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent syn matchInc
+    have member := List.mem_of_getLast? last
+    obtain ⟨net, _, _, trace⟩ :=
+      (reads.1 (slotRecordId i row) matchInc.in_names).2.2.2.2.2.2.2.2 inc member
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace.2.2.2.2.1
+    cases replies : owedReplies inc.agreed inc.proto with
+    | nil => rfl
+    | cons reply rest =>
+      have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
+      obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
+        net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto events noPeer reply inReplies
+      exact (matchInc.no_owed_rst reset inReplies).elim
   rcases Classical.em (row.state = .Listen) with listen | notListen
   · rw [(matchInc.listen_sync listen).2.2.1]
     rfl
@@ -723,9 +737,6 @@ theorem slotInv_planned_nothing
     (h : SlotInv laws config key cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
-    (replies : ∀ inc, ActiveAt laws cs l i row inc → row.state = .SynSent →
-      owedReplies inc.agreed inc.proto ≠ [] →
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (rto : row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
@@ -786,10 +797,8 @@ theorem slotInv_planned_nothing
       idle_deadlines_exact := h.idle_deadlines_exact
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
-      owed_conn_replies := fun inc ha owed => by
-        by_cases syn : row.state = .SynSent
-        · exact deferredReady (replies inc (hback inc ha) syn owed)
-        · exact (owed (plan_nothing_no_reply mem h (hback inc ha) syn nothing)).elim
+      owed_conn_replies := fun inc ha owed =>
+        (owed (plan_nothing_no_reply mem reads h (hback inc ha) nothing)).elim
       active_open_syn_due := fun _ _ hs hn => (synQuiet (Or.inl hs) hn).elim
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨closed, listen, syn, armed⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
@@ -871,9 +880,6 @@ theorem offer_tail_planned_nothing_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (nothing : planOf mem row = ok .Nothing)
-    (replies : ∀ inc, ActiveAt laws cs l i row inc → row.state = .SynSent →
-      owedReplies inc.agreed inc.proto ≠ [] →
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (rto : row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
@@ -892,7 +898,7 @@ theorem offer_tail_planned_nothing_records
     TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records relation reads rows notBefore due slot update
       (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ matched => TcpLayerTopFrameHost.rowMatchesInc_owes false matched)
-      (fun invariant => slotInv_planned_nothing mem reads invariant noReset nothing replies rto
+      (fun invariant => slotInv_planned_nothing mem reads invariant noReset nothing rto
         (fun _ active tw => (TcpLayerTopCloseArriveCommon.timeWait_send_clean
           reads rows notBefore ⟨slot, active⟩ tw).2.2.1))
   refine ⟨?_, relation', rows', notBefore', due', ?_, ?_⟩
