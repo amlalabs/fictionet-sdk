@@ -502,10 +502,17 @@ private theorem reopen_syn_isSyn_and_verdict {net : Network} {cfg : LocalConfig}
       unfold ActionOk at hact_ok
       have hph : phase a [] = .start := rfl
       simp only [hph, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hact_ok
-      have his : y.seg.isInitialSyn = true := hact_ok.1
-      unfold Segment.isInitialSyn at his
       unfold Segment.isSyn
-      exact (Bool.and_eq_true _ _ |>.mp his).1
+      by_cases hack : y.seg.header.flags.ack = true
+      · simp only [hack, ↓reduceIte] at hact_ok
+        cases hrf : y.seg.header.flags.rst <;> (simp only [hrf, Bool.false_eq_true, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok)
+      · simp only [hack, ↓reduceIte] at hact_ok
+        by_cases hrst : y.seg.header.flags.rst = true
+        · simp only [hrst, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok
+        · simp only [hrst, ↓reduceIte] at hact_ok
+          by_cases hsyn_f : y.seg.header.flags.syn = true
+          · exact hsyn_f
+          · simp only [hsyn_f, ↓reduceIte] at hact_ok; rw [hact] at hact_ok; cases hact_ok
   have hver : y.d.verdict = .accept := by
     have hv := hro.2.2.2.1
     rcases hv with hv1 | ⟨_, hmts⟩
@@ -1039,14 +1046,53 @@ private theorem reopen_action_process {net : Network} {cfg : LocalConfig}
     · rfl
     · simp only [hb, ↓reduceIte] at hact
       rw [hreop] at hact; cases hact
+  have hchal_ne : ∀ (act : RxAction), act = .reopen → ¬ ChallengeOk cfg act := by
+    intro act ha hc; rcases hc with h | ⟨_, h⟩ <;> (rw [ha] at h; cases h)
+  have hsync_ne : ∀ (act : RxAction), act = .reopen → ¬ SyncedActionOk cfg aOld old x act := by
+    intro act ha hs
+    subst ha
+    unfold SyncedActionOk ackAction at hs
+    dsimp only at hs
+    split_ifs at hs <;> simp_all [ChallengeOk]
+  have hflags : x.seg.header.flags.syn = true ∧ x.seg.header.flags.ack = false ∧ x.seg.header.flags.rst = false := by
+    have hact := hrec_old.2.2.2.2.2.2.2.1
+    simp only [hnd, Bool.false_eq_true, ↓reduceIte] at hact
+    unfold ActionOk at hact
+    dsimp only at hact
+    by_cases h0 : (phase aOld old != .start && x.seg.header.flags.rst && !rstEchoAccepted cfg aOld old x) = true
+    · simp only [h0, ↓reduceIte] at hact; rw [hreop] at hact; cases hact
+    · simp only [h0, ↓reduceIte] at hact
+      cases hph : phase aOld old with
+      | start =>
+        simp only [hph] at hact
+        split_ifs at hact <;> (rw [hreop] at hact; cases hact)
+      | synSent =>
+        simp only [hph] at hact
+        split_ifs at hact <;> (rw [hreop] at hact; cases hact)
+      | synReceived | synchronized =>
+        simp only [hph] at hact
+        rcases hact with ⟨_, his, hrst, _⟩ | hr
+        · unfold Segment.isInitialSyn at his
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at his
+          exact ⟨his.1, his.2, hrst⟩
+        · exfalso
+          rw [hreop] at hr
+          split_ifs at hr <;>
+            first
+            | exact hsync_ne _ rfl hr
+            | (rcases hr with h1 | ⟨_, _, _, _, h2⟩ | ⟨_, _, _, h3⟩
+               · exact absurd h1 (by decide)
+               · exact hchal_ne _ rfl h2
+               · exact hsync_ne _ rfl h3)
   have hseg : y.seg = x.seg := by unfold Rx.seg; rw [harr]
   have hact_new := hrec_new.2.2.2.2.2.2.2.1
   rw [harr, hseg, hnd] at hact_new
-  simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase, established, sndState,
-    withPrefix, withPrefixAux, List.foldl_nil, SndState.init, peerSyn, rxs, ourSyns, txs,
-    List.filterMap_nil, List.find?_nil, Option.isSome_none, List.isEmpty_nil,
-    Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false] at hact_new
-  exact hact_new.2.2
+  simp only [Bool.false_eq_true, ↓reduceIte] at hact_new
+  unfold ActionOk at hact_new
+  have hph0 : phase aNew [] = .start := rfl
+  simp only [hph0, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+    hseg, hflags.1, hflags.2.1, hflags.2.2] at hact_new
+  exact hact_new
 
 private theorem startPrefix_proj_eq_take (a : Agreed) (l : List (Ev Message)) :
     ∃ k, k ≤ (proj (entries l)).length ∧
@@ -1206,18 +1252,49 @@ private theorem listenCarried_protoEquiv (a₁ a₂ : Agreed) {l₁ l₂ : List 
   exact startPrefix_protoEquiv a₁ a₂ heq
 
 private theorem nextStart_eq_of_protoEquiv {c₁ c₂ : Inc Message}
-    (hs : c₁.start = c₂.start) (heq : ProtoEquiv c₁.proto c₂.proto) :
-    nextStart c₁.toConn = nextStart c₂.toConn := by
+    {b₁ b₂ : Option (Inc Message)}
+    (hs : c₁.start = c₂.start)
+    (hb : b₁.map (fun b => b.start.isReopened) = b₂.map (fun b => b.start.isReopened))
+    (heq : ProtoEquiv c₁.proto c₂.proto) :
+    nextStart c₁.toConn (b₁.map Inc.toConn) = nextStart c₂.toConn (b₂.map Inc.toConn) := by
   unfold nextStart
-  rcases heq with h | ⟨y₁, y₂, tail, h1, h2, _, _, _, hd1, hd2, _, _⟩
-  · change c₁.toConn.proto = c₂.toConn.proto at h
-    rw [h, hs]
-  · change c₁.toConn.proto = .received y₁ :: tail at h1
-    change c₂.toConn.proto = .received y₂ :: tail at h2
-    rw [h1, h2]
-    cases tail with
-    | nil => simp [hd1, hd2]
-    | cons e rest => simp [hs]
+  cases b₁ <;> cases b₂ <;> simp only [Option.map_none, Option.map_some, reduceCtorEq] at hb ⊢
+  · rcases heq with h | ⟨y₁, y₂, tail, h1, h2, _, _, _, hd1, hd2, _, _⟩
+    · change c₁.toConn.proto = c₂.toConn.proto at h
+      simp only [h, hs]
+    · change c₁.toConn.proto = .received y₁ :: tail at h1
+      change c₂.toConn.proto = .received y₂ :: tail at h2
+      rw [h1, h2]
+      cases tail with
+      | nil => simp [hd1, hd2]
+      | cons e rest => simp [hs]
+  · simp only [Option.some.injEq] at hb
+    rcases heq with h | ⟨y₁, y₂, tail, h1, h2, _, _, _, hd1, hd2, _, _⟩
+    · change c₁.toConn.proto = c₂.toConn.proto at h
+      simp only [h, hs, hb]
+    · change c₁.toConn.proto = .received y₁ :: tail at h1
+      change c₂.toConn.proto = .received y₂ :: tail at h2
+      rw [h1, h2]
+      cases tail with
+      | nil => simp [hd1, hd2]
+      | cons e rest => simp [hs, hb]
+
+private theorem nextStart_fresh_iff (c : Conn Message) (b : Option (Conn Message)) :
+    nextStart c b = .fresh ↔ nextStart c none = .fresh := by
+  unfold nextStart
+  cases c.proto.getLast? with
+  | none => rfl
+  | some ev =>
+    cases ev with
+    | received x =>
+      by_cases h1 : x.d.action = .toListen
+      · simp only [h1, ↓reduceIte]
+        by_cases h2 : c.start = .reopened <;> simp [h2]
+      · simp only [h1, ↓reduceIte]
+    | closed _ cause =>
+      cases cause <;> try rfl
+      by_cases h2 : c.start = .reopened <;> simp [h2]
+    | _ => rfl
 
 private theorem flatten_prefix_split {α : Type} {a b c d : List α}
     (h : a ++ b = c ++ d) :
@@ -1264,7 +1341,8 @@ private theorem align_incarnations {Secret : Type}
       (∀ c ∈ cs₂, c.Ok cfgOf secret tolPpm cfg) →
       (∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false) →
-      (∀ p₁ p₂, b₁ = some p₁ → b₂ = some p₂ →
+      (b₁.map (fun b => b.start.isReopened) = b₂.map (fun b => b.start.isReopened) ∧
+       ∀ p₁ p₂, b₁ = some p₁ → b₂ = some p₂ →
         ProtoEquiv p₁.proto p₂.proto ∧
         (∀ c₁ r₁ c₂ r₂, cs₁ = c₁ :: r₁ → cs₂ = c₂ :: r₂ → c₁.start = .reopened →
           (∃ x₁ m₁, p₁.log.getLast? = some (.entry (.received x₁ m₁))) ∧
@@ -1336,7 +1414,7 @@ private theorem align_incarnations {Secret : Type}
               | cons e₂ r₂'' =>
                 simp only [List.map_cons, Superseded] at hsup
                 have hfol : Follows (b₂.map Inc.toConn) c₂.toConn d₂.toConn := hlink₂.1
-                have hns_reop : nextStart c₂.toConn = .reopened := by
+                have hns_reop : nextStart c₂.toConn (b₂.map Inc.toConn) = .reopened := by
                   rw [← hfol.2.1]; exact hsup.1
                 unfold nextStart at hns_reop
                 cases hgl : c₂.toConn.proto.getLast? with
@@ -1469,7 +1547,8 @@ private theorem align_incarnations {Secret : Type}
           rw [proto_eq_car_append_own c₁, proto_eq_car_append_own c₂, hown_eq]
           exact hcar.append_right (proj (entries c₁.own))
         have hend_c₂ : ended c₂.proto = true := by rw [← hpeq_c.ended_eq]; exact hend_c₁
-        have hns_eq : nextStart c₁.toConn = nextStart c₂.toConn := nextStart_eq_of_protoEquiv hstart hpeq_c
+        have hns_eq : nextStart c₁.toConn (b₁.map Inc.toConn) = nextStart c₂.toConn (b₂.map Inc.toConn) :=
+          nextStart_eq_of_protoEquiv hstart hb.1 hpeq_c
         rw [hown_eq] at hflat
         have hflat' : (r₂.map fun c => proj (entries c.own)).flatten =
             ((d₁ :: r₁').map fun c => proj (entries c.own)).flatten ++ extra :=
@@ -1486,7 +1565,8 @@ private theorem align_incarnations {Secret : Type}
           -- `c₂` is the last element of `cs₂`, so `nextStart c₂ = .fresh`, hence `d₁.start = .fresh`,
           -- `d₁.carried = []`, and `proj (entries d₁.own) = []`, so `d₁.proto = []`, `r₁' = []`, `last₁ = d₁`!
           have hfresh₂ : nextStart c₂.toConn = .fresh := hlast₂ c₂ rfl hend_c₂
-          have hd₁_start : d₁.start = .fresh := by rw [hlink₁.1.2.1, hns_eq, hfresh₂]
+          have hd₁_start : d₁.start = .fresh := by
+            rw [hlink₁.1.2.1, hns_eq, nextStart_fresh_iff]; exact hfresh₂
           have hd₁_car : d₁.carried = [] := by
             have hf := hlink₁.1.2.2; rw [hd₁_start] at hf; exact hf
           simp only [List.map_nil, List.flatten_nil, List.map_cons, List.flatten_cons] at hflat'
@@ -1524,10 +1604,10 @@ private theorem align_incarnations {Secret : Type}
               rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
               rw [hf₁, hf₂]
               exact listenCarried_protoEquiv c₁.agreed c₂.agreed hpeq_c
-            | resumed =>
+            | resumed _ =>
               rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-              obtain ⟨b1c, hb1c, hcar1, _⟩ := hf₁
-              obtain ⟨b2c, hb2c, hcar2, _⟩ := hf₂
+              obtain ⟨b1c, hb1c, hcar1, _, _⟩ := hf₁
+              obtain ⟨b2c, hb2c, hcar2, _, _⟩ := hf₂
               cases b₁ with
               | none => simp at hb1c
               | some p₁ =>
@@ -1536,7 +1616,7 @@ private theorem align_incarnations {Secret : Type}
                 | some p₂ =>
                   simp only [Option.map_some, Option.some.injEq] at hb1c hb2c
                   subst hb1c; subst hb2c
-                  obtain ⟨hp_eq, hreop_last⟩ := hb p₁ p₂ rfl rfl
+                  obtain ⟨hp_eq, hreop_last⟩ := hb.2 p₁ p₂ rfl rfl
                   have hc₁_reop : c₁.start = .reopened := by
                     have hns₁ := hlink₁.1.2.1; rw [hds] at hns₁
                     unfold nextStart at hns₁
@@ -1651,7 +1731,7 @@ private theorem align_incarnations {Secret : Type}
             (fun c hc => hok₁ c (List.mem_cons_of_mem _ hc))
             (fun c hc => hok₂ c (List.mem_cons_of_mem _ hc))
             (fun c hc => hreop_clean c (List.mem_cons_of_mem _ hc))
-            (fun p₁ p₂ h1 h2 => by
+            ⟨by simp [hstart], fun p₁ p₂ h1 h2 => by
               cases h1; cases h2
               refine ⟨hpeq_c, fun a₁ b₁' a₂ b₂' ha₁ ha₂ hreop => ?_⟩
               cases ha₁; cases ha₂
@@ -1659,7 +1739,7 @@ private theorem align_incarnations {Secret : Type}
               have hf₂ := hlink₂.1.2.2; rw [← hd_start, hreop] at hf₂
               obtain ⟨x₁, _, m₁, hgl₁, _⟩ := hf₁
               obtain ⟨x₂, _, m₂, hgl₂, _⟩ := hf₂
-              exact ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩)
+              exact ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩⟩
             (List.cons_ne_nil _ _)
             (fun a₁ b₁' a₂ b₂' h1 h2 => by cases h1; cases h2; exact ⟨hd_start, hd_car⟩)
             hflat' hextra init' last₁ hinit' hend₁
@@ -1769,7 +1849,7 @@ theorem recReads_prefix_proto_align {Secret : Type}
     · simp [Entry.event?] at hev
   exact align_incarnations cs₁ cs₂ none none (proj (entries (slog₂.map Tagged.ev)))
     hlink₁ hlink₂ hreop₁ hreop₂ hlast₂ hok₁ hok₂ hreop_clean
-    (fun _ _ h => by cases h)
+    ⟨rfl, fun _ _ h => by cases h⟩
     (by rw [hne₂]; exact List.cons_ne_nil _ _)
     (fun a₁ b₁' a₂ b₂' ha₁ ha₂ => by
       rw [hne₁] at ha₁; rw [hne₂] at ha₂; cases ha₁; cases ha₂
@@ -2099,7 +2179,8 @@ private theorem align_ended_incarnations {Secret : Type}
       (∀ c ∈ cs₂, c.Ok cfgOf secret tolPpm cfg) →
       (∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false) →
-      (∀ p₁ p₂, b₁ = some p₁ → b₂ = some p₂ →
+      (b₁.map (fun b => b.start.isReopened) = b₂.map (fun b => b.start.isReopened) ∧
+       ∀ p₁ p₂, b₁ = some p₁ → b₂ = some p₂ →
         ProtoEquiv p₁.proto p₂.proto ∧
         ∀ a₁ r₁ a₂ r₂, cs₁ = a₁ :: r₁ → cs₂ = a₂ :: r₂ → a₁.start = .reopened →
           (∃ x₁ m₁, p₁.log.getLast? = some (.entry (.received x₁ m₁))) ∧
@@ -2181,7 +2262,8 @@ private theorem align_ended_incarnations {Secret : Type}
             rw [proto_eq_car_append_own c₁, proto_eq_car_append_own c₂, hown_eq]
             exact hcar.append_right (proj (entries c₁.own))
           have hend_c₂ : ended c₂.proto = true := by rw [← hpeq_c.ended_eq]; exact hend_c₁
-          have hns_eq : nextStart c₁.toConn = nextStart c₂.toConn := nextStart_eq_of_protoEquiv hstart hpeq_c
+          have hns_eq : nextStart c₁.toConn (b₁.map Inc.toConn) = nextStart c₂.toConn (b₂.map Inc.toConn) :=
+            nextStart_eq_of_protoEquiv hstart hb.1 hpeq_c
           rw [hown_eq] at hflat
           have hflat' : (r₂.map fun c => proj (entries c.own)).flatten =
               ((d₁ :: r₁').map fun c => proj (entries c.own)).flatten ++ extra :=
@@ -2189,7 +2271,8 @@ private theorem align_ended_incarnations {Secret : Type}
           cases r₂ with
           | nil =>
             have hfresh₂ : nextStart c₂.toConn = .fresh := hlast₂ c₂ rfl hend_c₂
-            have hd₁_start : d₁.start = .fresh := by rw [hlink₁.1.2.1, hns_eq, hfresh₂]
+            have hd₁_start : d₁.start = .fresh := by
+              rw [hlink₁.1.2.1, hns_eq, nextStart_fresh_iff]; exact hfresh₂
             have hd₁_car : d₁.carried = [] := by
               have hf := hlink₁.1.2.2; rw [hd₁_start] at hf; exact hf
             simp only [List.map_nil, List.flatten_nil, List.map_cons, List.flatten_cons] at hflat'
@@ -2220,10 +2303,10 @@ private theorem align_ended_incarnations {Secret : Type}
                 rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
                 rw [hf₁, hf₂]
                 exact listenCarried_protoEquiv c₁.agreed c₂.agreed hpeq_c
-              | resumed =>
+              | resumed _ =>
                 rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
-                obtain ⟨b1c, hb1c, hcar1, _⟩ := hf₁
-                obtain ⟨b2c, hb2c, hcar2, _⟩ := hf₂
+                obtain ⟨b1c, hb1c, hcar1, _, _⟩ := hf₁
+                obtain ⟨b2c, hb2c, hcar2, _, _⟩ := hf₂
                 cases b₁ with
                 | none => simp at hb1c
                 | some p₁ =>
@@ -2232,7 +2315,7 @@ private theorem align_ended_incarnations {Secret : Type}
                   | some p₂ =>
                     simp only [Option.map_some, Option.some.injEq] at hb1c hb2c
                     subst hb1c; subst hb2c
-                    obtain ⟨hp_eq, hreop_last⟩ := hb p₁ p₂ rfl rfl
+                    obtain ⟨hp_eq, hreop_last⟩ := hb.2 p₁ p₂ rfl rfl
                     have hc₁_reop : c₁.start = .reopened := by
                       have hns₁ := hlink₁.1.2.1; rw [hds] at hns₁
                       unfold nextStart at hns₁
@@ -2343,7 +2426,7 @@ private theorem align_ended_incarnations {Secret : Type}
               (fun c hc => hok₁ c (List.mem_cons_of_mem _ hc))
               (fun c hc => hok₂ c (List.mem_cons_of_mem _ hc))
               (fun c hc => hreop_clean c (List.mem_cons_of_mem _ hc))
-              (fun p₁ p₂ h1 h2 => by
+              ⟨by simp [hstart], fun p₁ p₂ h1 h2 => by
                 cases h1; cases h2
                 refine ⟨hpeq_c, fun a₁ b₁' a₂ b₂' ha₁ ha₂ hreop => ?_⟩
                 cases ha₁; cases ha₂
@@ -2351,7 +2434,7 @@ private theorem align_ended_incarnations {Secret : Type}
                 have hf₂ := hlink₂.1.2.2; rw [← hd_start, hreop] at hf₂
                 obtain ⟨x₁, _, m₁, hgl₁, _⟩ := hf₁
                 obtain ⟨x₂, _, m₂, hgl₂, _⟩ := hf₂
-                exact ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩)
+                exact ⟨⟨x₁, m₁, hgl₁⟩, ⟨x₂, m₂, hgl₂⟩⟩⟩
               (List.cons_ne_nil _ _)
               (fun a₁ b₁' a₂ b₂' h1 h2 => by cases h1; cases h2; exact ⟨hd_start, hd_car⟩)
               hflat' hextra targ htarg_r hend_t
@@ -2550,7 +2633,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
   obtain ⟨c₂, hc₂_mem, hpeq⟩ := align_ended_incarnations (cs_l nm) (cs_fin nm) none none
     (proj (entries ((subLog nm (toHostLog ext)).map Tagged.ev)))
     hlink₁ hlink₂ hreop₁ hreop₂ hlast₂ hok₁ hok₂ hreop_clean
-    (fun _ _ h => by cases h)
+    ⟨rfl, fun _ _ h => by cases h⟩
     (by rw [hne₂]; exact List.cons_ne_nil _ _)
     (fun a₁ b₁' a₂ b₂' ha₁ ha₂ => by
       rw [hne₁] at ha₁; rw [hne₂] at ha₂; cases ha₁; cases ha₂
