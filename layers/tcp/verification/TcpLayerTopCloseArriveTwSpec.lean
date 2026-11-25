@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveTwRfc
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopDataGeneralEnvTraceSyn
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # Phase 3 (close): pure RFC helpers and total Aeneas `*_spec` lemmas for non-reopen `TIME-WAIT` arrivals
 
@@ -17,7 +18,7 @@ import TcpLayerTopDataGeneralEnvTraceSyn
    * `ackAction_tw_iff`: aligns `arrive_ack`'s `ack < low || ack > max` check in `TimeWait`
      (`una = max`) with `TcpProtoSpec.ackAction true false`.
 2. Total named-projection Aeneas `*_spec` lemmas for non-reopen `TimeWait` arrivals:
-   * `ingest_sack_tw_spec`, `note_rx_ack_window_spec`, `note_timestamp_spec`,
+   * `note_timestamp_spec`,
      `owe_challenge_ack_spec`, `paws_rejects_fields_spec`, `paws_rejects_spec`,
      `reset_tw_spec`, `arrive_reset_tw_spec`, `arrive_ack_tw_spec`, `arrive_text_tw_spec`,
      `arrive_open_eq_general_of_tw`, `arrive_open_general_tw_spec`, `arrive_open_with_tw_spec`.
@@ -671,85 +672,6 @@ theorem ts_idle_limit_ms_spec :
   subst hd_eq
   rw [ha, bind_ok, hb, bind_ok, hc, bind_ok, hd]
 
-private theorem ingest_sack_loop_tw_spec (c : conn.Conn B E)
-    (a : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (limit i : Usize)
-    (hlim_le : limit.val ≤ 4) (hi_le : i.val ≤ limit.val)
-    (huna_max : c.send.una = c.send.max) (huna_lim : c.send.una.val < seq.LIMIT.val) :
-    arrive.Conn.ingest_sack_loop eR eM c a limit i = ok c := by
-  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  have h4v : (4#usize).val = 4 := rfl
-  have h1v : (1#usize).val = 1 := rfl
-  have husize_max : 4 ≤ UScalar.max UScalarTy.Usize := by
-    rw [UScalar.max_def]; rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-  have hstep : ∀ k (j : Usize), limit.val - j.val = k → j.val ≤ limit.val →
-      arrive.Conn.ingest_sack_loop eR eM c a limit j = ok c := by
-    intro k
-    induction k with
-    | zero =>
-      intro j hk hle
-      rw [arrive.Conn.ingest_sack_loop]
-      have hnot : ¬ (j < limit) := by intro hlt; have : j.val < limit.val := hlt; omega
-      simp [hnot]
-    | succ k' ih =>
-      intro j hk hle
-      rw [arrive.Conn.ingest_sack_loop]
-      have hlt : j < limit := by scalar_tac
-      simp only [hlt, ↓reduceIte]
-      have hj_lt : j.val < a.val.length := by have := a.property; omega
-      have hblk : Array.index_usize a j = ok a.val[j.val] := by
-        unfold Array.index_usize
-        simp [List.getElem?_eq_getElem hj_lt]
-      obtain ⟨left, hleft, _⟩ := ok_of_spec (lift_seq_spec c.send.una (a.val[j.val]).left (by omega))
-      obtain ⟨right, hright, _⟩ := ok_of_spec (lift_seq_spec c.send.una (a.val[j.val]).right (by omega))
-      have hcond : (((left > c.send.una) && (left < right)) && (right <= c.send.max)) = false := by
-        rw [huna_max]
-        by_cases h1 : left > c.send.max
-        · by_cases h2 : left < right
-          · have h3 : ¬ (right <= c.send.max) := by
-              intro hle'; have : left.val > c.send.max.val := h1
-              have : left.val < right.val := h2
-              have : right.val ≤ c.send.max.val := hle'; omega
-            simp [h1, h2, h3]
-          · simp [h1, h2]
-        · simp [h1]
-      obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
-        (UScalar.add_spec (x := j) (y := 1#usize) (by omega))
-      simp only [hblk, bind_ok, hleft, hright, hcond, Bool.false_eq_true, ↓reduceIte, hj1]
-      exact ih j1 (by omega) (by omega)
-  exact hstep (limit.val - i.val) i rfl hi_le
-
-theorem ingest_sack_tw_spec (c : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded)
-    (huna_max : c.send.una = c.send.max) (huna_lim : c.send.una.val < seq.LIMIT.val) :
-    ∃ cm : U8, arrive.Conn.ingest_sack iR iM eR eM c decoded = ok { c with cold_mask := cm } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c with cold_mask := cm } := by
-  unfold arrive.Conn.ingest_sack
-  set count := UScalar.cast .Usize decoded.options.sack_len
-  set limit := if count <= 4#usize then count else 4#usize
-  have hlim_le : limit.val ≤ 4 := by
-    dsimp only [limit]
-    split
-    · rename_i h; have : count.val ≤ (4#usize).val := h; exact this
-    · rfl
-  have hloop := ingest_sack_loop_tw_spec eR eM c decoded.options.sack limit 0#usize
-    hlim_le (Nat.zero_le _) huna_max huna_lim
-  obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c
-  refine ⟨cm, ?_, hdef, hsound⟩
-  simp only [lift, bind_ok]
-  have hlim_eq : (if count <= 4#usize then ok count else ok 4#usize) = ok limit := by
-    dsimp only [limit]; split <;> rfl
-  rw [hlim_eq, bind_ok, hloop, bind_ok, hcm]
-
-theorem note_rx_ack_window_spec (c : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.note_rx_ack_window iR iM eR eM c seg =
-      ok (if ((seg.flags &&& arrive.ACK) != 0#u8) then
-            { c with has_rx_ack_window := true, last_rx_ack_window := seg.window }
-          else c) := by
-  unfold arrive.Conn.note_rx_ack_window
-  rw [arrive_has_spec, bind_ok]
-  split <;> rfl
-
 theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.note_timestamp iR iM eR eM c seg = ok c' ∧
@@ -781,31 +703,9 @@ theorem owe_challenge_ack_spec (c : conn.Conn B E) :
         c' = { c with ack_owed := if sent then true else c.ack_owed, challenge := ch } ∧
         ch.limit = c.challenge.limit ∧
         (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val) := by
-  unfold conn.Conn.owe_challenge_ack
-  obtain ⟨diff, hdiff, _⟩ := seq_sub0_spec c.now c.challenge.window_ms
-  simp only [hdiff, bind_ok]
-  set i1 := if (c.challenge.count = 0#u32) || (diff >= 1000#u64) then c.now else c.challenge.window_ms
-  set i2 := if (c.challenge.count = 0#u32) || (diff >= 1000#u64) then 0#u32 else c.challenge.count
-  have hpair : (if (c.challenge.count = 0#u32) || (diff >= 1000#u64)
-      then ok (c.now, 0#u32) else ok (c.challenge.window_ms, c.challenge.count)) = ok (i1, i2) := by
-    dsimp only [i1, i2]; split <;> rfl
-  rw [hpair, bind_ok]
-  by_cases hlt : i2 < c.challenge.limit
-  · have hltv : i2.val < c.challenge.limit.val := hlt
-    have hmax : c.challenge.limit.val ≤ UScalar.max UScalarTy.U32 := by
-      have hb : c.challenge.limit.val < 2 ^ UScalarTy.U32.numBits := c.challenge.limit.hBounds
-      rw [UScalar.max_def]; simp [UScalarTy.numBits] at hb ⊢; omega
-    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
-      (UScalar.add_spec (x := i2) (y := 1#u32) (by have h1 : (1#u32).val = 1 := rfl; omega))
-    refine ⟨{ c with ack_owed := true, challenge := { c.challenge with window_ms := i1, count := i3 } },
-      ?_, true, { c.challenge with window_ms := i1, count := i3 }, rfl, rfl, fun _ => by
-        have h1 : (1#u32).val = 1 := rfl; dsimp only; omega⟩
-    simp only [uncurry_apply_pair, hlt, ↓reduceIte, hi3, bind_ok]
-  · refine ⟨{ c with challenge := { c.challenge with window_ms := i1, count := i2 } },
-      ?_, false, { c.challenge with window_ms := i1, count := i2 }, rfl, rfl, fun hle => by
-        have h0 : (0#u32).val = 0 := rfl
-        dsimp only [i2]; split <;> omega⟩
-    simp only [uncurry_apply_pair, hlt, ↓reduceIte]
+  obtain ⟨c', h, sent, ch, hc, hl, _, hle⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
+  exact ⟨c', h, sent, ch, hc, hl, hle⟩
 
 theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
     (stamps : Option (U32 × U32)) :
@@ -1082,47 +982,16 @@ theorem arrive_text_tw_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slic
           tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
           tm.wake = tm.time_wait) ∧
       (((seg.flags &&& arrive.FIN) != 0#u8) = false → c' = c) := by
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
-  have heta : { c with state := conn.State.TimeWait } = c := by rw [← hstate]
-  have hnot_lim : ¬ (c.recv.next >= seq.LIMIT) := by
-    intro h; have : c.recv.next.val ≥ seq.LIMIT.val := h; omega
-  cases hfin : ((seg.flags &&& arrive.FIN) != 0#u8)
-  · refine ⟨c, ?_, (fun h => by cases h), (fun _ => rfl)⟩
-    unfold arrive.Conn.arrive_text
-    rw [hstate]
-    simp only [bind_ok, uncurry_apply_pair, hpos, arrive_has_spec, hfin, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte, heta, hnot_lim]
-  · obtain ⟨c', haf, hrf_t, _⟩ := arrive_fin_spec iR iM eR eM c hrx_lim
-    obtain ⟨tm, hc', htm1, htm2, htm3, htm4, htm5, htm6⟩ := (hrf_t hrfin).1 hstate
-    have hnot_lim' : ¬ (c'.recv.next >= seq.LIMIT) := by rw [hc']; exact hnot_lim
-    refine ⟨c', ?_, (fun _ => ⟨tm, hc', htm1, htm2, htm3, htm4, htm5, htm6⟩), (fun h => by cases h)⟩
-    unfold arrive.Conn.arrive_text
-    rw [hstate]
-    simp only [bind_ok, uncurry_apply_pair, hpos, arrive_has_spec, hfin, Bool.and_false, Bool.false_and,
-      Bool.and_true, Bool.false_eq_true, ↓reduceIte, heta, hrfin, Bool.true_or, haf, hnot_lim']
+  obtain ⟨c', h, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_text_no_data_spec iR iM eR eM
+    c seg bytes (Or.inr (Or.inr (Or.inr hstate))) hrfin hrx_lim
+  exact ⟨c', h, fun hfin => (hon hfin).1 hstate, hoff⟩
 
 theorem arrive_open_eq_general_of_tw (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hstate : c.state = conn.State.TimeWait) :
     arrive.Conn.arrive_open iR iM eR eM c seg bytes =
       arrive.Conn.arrive_open_general iR iM eR eM c seg bytes := by
-  unfold arrive.Conn.arrive_open
-  rw [hstate]
-  simp only [bind_ok, uncurry_apply_pair, lift]
-  have hwire : ∃ w : U32, seq.wire c.recv.next = ok w := by
-    unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-  obtain ⟨w, hw⟩ := hwire
-  rw [hw, bind_ok]
-  have heta : ∀ (fi : conn.Fin) (id_ : conn.Idle), c.send.fin = fi → c.idle = id_ →
-      ({ c with
-        state := conn.State.TimeWait,
-        idle := id_,
-        send := { c.send with fin := fi } } : conn.Conn B E) = c := by
-    intro fi id_ hfi hid_; rw [← hstate, ← hfi, ← hid_]
-  cases hf : c.send.fin <;> cases hi : c.idle <;> (
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_and]
-    rw [heta _ _ hf hi, paws_rejects_fields_spec, bind_ok]
-    simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte])
+  exact TcpLayerTopCloseArriveSyncSpec.arrive_open_eq_general_of_phase3 iR iM eR eM c seg bytes
+    (Or.inl (by rw [hstate]; intro h; cases h))
 
 theorem segment_length_spec_tw (seg : arrive.Seg) (htext : seg.text.val ≤ 65535) :
     ∃ len : U64, arrive.segment_length seg = ok len ∧
