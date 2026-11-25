@@ -325,7 +325,11 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
         · rw [toHostLog_append, awaitsAt_append_quiet hquiet]; exact h4
         · rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append,
             subLog_of_quiet_ne hquiet hne_n, List.append_nil]
-          exact h6 }
+          exact h6
+      syn_recv_listen_carried := fun received passive restored => by
+        have carried := hm0.syn_recv_listen_carried received passive restored
+        rw [toHostLog_append, awaitsAt_append_quiet hquiet]
+        exact carried }
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
   have hrec_nm := hR.1 nm hmatch0.in_names
   have hgl_at : (cs' (slotRecordId at_ row')).getLast? = some inc' := by
