@@ -207,3 +207,6 @@ package layerTcp where
 
 -- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
 @[default_target] lean_lib TcpLayerTopTimersTickTake
+
+-- Phase 4: one record's log grows (other rows, ended logs and recoverability carry over).
+@[default_target] lean_lib TcpLayerTopTimersTickLogParts
