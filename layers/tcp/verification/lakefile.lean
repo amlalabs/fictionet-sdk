@@ -256,3 +256,9 @@ package layerTcp where
 
 -- Phase 4: the slot facts after an ECN timer-hold release (with or without a logged expiry).
 @[default_target] lean_lib TcpLayerTopTimersTickEcnSlot
+
+-- Phase 4: the run of an ECN timer-hold release (TickEcnRelease) and its bridge statements.
+@[default_target] lean_lib TcpLayerTopTimersTickEcnShape
+
+-- Phase 4: an ECN timer-hold release keeps TcpTopRel (tick_row_ecn_release_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickEcnRel
