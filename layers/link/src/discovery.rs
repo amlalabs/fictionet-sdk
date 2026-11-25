@@ -265,8 +265,8 @@ impl<M: Memory> Link<M> {
         let mut at = 0;
         while at < own_len {
             let own = self.nd.own.as_ref()[at];
-            if matches!(own.state, OwnState::Tentative) & (own.dad.sent > 0) {
-                self.nd.own.as_mut()[at].deadline = active_at(own.last.saturating_add(retrans_ms));
+            if matches!(own.state, OwnState::Tentative) {
+                self.nd.own.as_mut()[at].deadline = dad_deadline(own, retrans_ms);
             }
             at += 1;
         }
@@ -632,6 +632,15 @@ impl<M: Memory> Link<M> {
         let at = self.nd.place(address);
         if at == self.nd.cache_len() {
             return;
+        }
+        let n = self.nd.cache.as_ref()[at];
+        // RFC 4861 section 7.3.3: "When ReachableTime milliseconds have
+        // passed since receipt of the last reachability confirmation for a
+        // neighbor, the Neighbor Cache entry's state changes from REACHABLE
+        // to STALE." A send later than the prepare that would have run the
+        // entry's timer runs it first, so the send finds the entry STALE.
+        if matches!(n.entry.reach, Reach::Reachable) & matches!(n.want_ns, Solicit::Nothing) {
+            self.neighbour_timer(now, n);
         }
         let en = self.nd.cache.as_ref()[at].entry;
         if !matches!(en.reach, Reach::Stale) {
@@ -1074,14 +1083,18 @@ impl<M: Memory> Link<M> {
     }
 
     /// The first tentative address whose DAD solicitation is ready at `now`,
-    /// or `own_len`.
-    fn ready_dad(&self, now: u64) -> usize {
+    /// or `own_len`: one with a solicitation left to send, at once when
+    /// installed, else `RetransTimer` after the last one sent, and
+    /// `RetransTimer` after the last one the layer below refused.
+    pub(crate) fn ready_dad(&self, now: u64) -> usize {
         let transmits = u32::from(self.nd.dad_transmits);
+        let retrans_ms = self.nd.retrans_ms;
         let owned = self.nd.owned();
         let mut at = 0;
         while at < owned.len() {
             let own = owned[at];
-            let ready = (own.dad.sent == 0) | crate::elapsed(now, own.last, self.nd.retrans_ms);
+            let spaced = (own.dad.sent == 0) | crate::elapsed(now, own.last, retrans_ms);
+            let ready = spaced & crate::when_elapsed(own.refused, now, retrans_ms);
             if matches!(own.state, OwnState::Tentative) & (own.dad.sent < transmits) & ready {
                 return at;
             }
@@ -1181,6 +1194,19 @@ impl<M: Memory> Link<M> {
         let tested = &mut self.nd.own.as_mut()[at];
         tested.dad.sent += 1;
         tested.last = now;
+        tested.refused = When::Never;
+        tested.deadline = deadline;
+        self.due = self.next_due();
+    }
+
+    /// The layer below refused the DAD solicitation for `self.nd.own[at]`:
+    /// none went, so none is counted (RFC 4862 section 5.4.2: the test
+    /// sends `DupAddrDetectTransmits` solicitations), and the next try is
+    /// `RetransTimer` later.
+    pub(crate) fn dad_refused(&mut self, now: u64, at: usize) {
+        let deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+        let tested = &mut self.nd.own.as_mut()[at];
+        tested.refused = When::At(now);
         tested.deadline = deadline;
         self.due = self.next_due();
     }
@@ -1291,6 +1317,23 @@ impl<M: Memory> Link<M> {
             r += 1;
         }
         due
+    }
+}
+
+/// When the test of the tentative address `own` next acts with
+/// `RetransTimer` `retrans_ms`: `RetransTimer` after a solicitation refused
+/// since the last one sent, else `RetransTimer` after the last one sent;
+/// before any, its deadline as installed.
+const fn dad_deadline(own: Own, retrans_ms: u64) -> u64 {
+    match own.refused {
+        When::At(t) => active_at(t.saturating_add(retrans_ms)),
+        When::Never => {
+            if own.dad.sent == 0 {
+                own.deadline
+            } else {
+                active_at(own.last.saturating_add(retrans_ms))
+            }
+        }
     }
 }
 

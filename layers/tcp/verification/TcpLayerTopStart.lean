@@ -315,8 +315,12 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
+  obtain ⟨rs, hrs, h⟩ := bind_ok_inv h
   obtain ⟨rk, hrk, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
+  unfold conn.ReopenState.NONE at hrs
+  obtain ⟨_, _, hrs⟩ := bind_ok_inv hrs
+  obtain rfl := ok_inj hrs
   have hcg_rec : cg.recovery = congestion.Recovery.None := by
     unfold congestion.Congestion.new at hcg
     obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
@@ -337,10 +341,10 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain rfl := ok_inj hrk
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.ReopenState.NONE], rfl, rfl, rfl, rfl, ?_⟩
+    rfl, rfl, rfl, rfl, rfl, ?_⟩
   constructor <;> intro hcm <;>
     simp [coldTx, coldRx, hcg_rec, conn.EcnState.OFF, conn.SendCold.EMPTY, conn.Cc.DEFAULT,
-      conn.ReopenState.NONE, conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
+      conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
 
 private theorem reset_rows_loop_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -599,7 +603,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
-                    fun i row _ _ _ _ hslot hrst => by
+                    fun i row _ _ _ _ _ _ _ hslot hrst => by
                       have hr := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                       rw [hr] at hrst; cases hrst⟩
                   deferred_rows_sync := by

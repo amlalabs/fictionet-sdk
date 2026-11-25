@@ -31,6 +31,9 @@ structure Owed where
   flags : Std.U8
   tos : Std.U8
   hop_limit : Option Std.U8
+  ts_present : Bool
+  ts_val : Std.U32
+  ts_ecr : Std.U32
 
 /-- [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Owed}::clone]:
     Source: 'layers/tcp/src/lib.rs'
@@ -59,8 +62,10 @@ def Owed.Insts.CoreCmpPartialEqOwed.eq
   (self : Owed) (other : Owed) : Result Bool := do
   let b ← conn.Ends.Insts.CoreCmpPartialEqEnds.eq self.ends other.ends
   let b1 ← conn.opt_u8_eq self.hop_limit other.hop_limit
-  ok (((((b && (self.seq = other.seq)) && (self.ack = other.ack)) &&
-    (self.flags = other.flags)) && (self.tos = other.tos)) && b1)
+  ok ((((((((b && (self.seq = other.seq)) && (self.ack = other.ack)) &&
+    (self.flags = other.flags)) && (self.tos = other.tos)) && b1) &&
+    (self.ts_present = other.ts_present)) && (self.ts_val = other.ts_val)) &&
+    (self.ts_ecr = other.ts_ecr))
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Owed> for fictionet_layer_tcp::Owed}]
     Source: 'layers/tcp/src/lib.rs' -/

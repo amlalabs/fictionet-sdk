@@ -54,6 +54,12 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
     | none => exact ⟨_, rfl⟩
     | some a =>
       simp only
+      obtain ⟨ob, hob, -⟩ := DhcpServerOwns.owns_spec laws hinv hreq hkf iface a
+      rw [hob, bind_ok]
+      cases ob
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        exact ⟨_, rfl⟩
+      simp only [↓reduceIte]
       obtain ⟨row, hrow, hrowl⟩ := client_row_lt inst laws hinv hreq hkf iface
       obtain ⟨ns, hns, -⟩ := now_s_spec inst s
       obtain ⟨sd, backd, hsdref, hsdmut, hviewd, -⟩ := lawful_view laws.declined s.arenas.declined

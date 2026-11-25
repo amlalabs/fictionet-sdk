@@ -10,9 +10,9 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_step_clock
-public import FictionetLayerTcp.Groups.Tcp_owe_with
+public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.output_Built_length
-public import FictionetLayerTcp.Groups.seat_syn_iss
+public import FictionetLayerTcp.Groups.output_Conn_plan_syn
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -60,7 +60,7 @@ def Tcp.offer_reset
       | conn.Reset.None =>
         let t := row_mut_back o
         ok (none, { self1 with rows := t })
-      | conn.Reset.Owed ends seq tos hop_limit =>
+      | conn.Reset.Owed ends seq tos hop_limit ts_present ts_val ts_ecr =>
         let (s1, b) ←
           match row.state with
           | conn.State.Closed => ok (conn.State.Closed, true)
@@ -81,10 +81,19 @@ def Tcp.offer_reset
           row_mut_back (some
             { row with state := s1, owes := b1, reset := conn.Reset.None })
         let self2 ←
-          Tcp.owe_with memoryMemoryInst { self1 with rows := t } ends
-            (arrive.Reply.Reset seq) tos hop_limit
-        ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-          { self2 with prepared := Prepared.Reset })
+          Tcp.owe_with_ts memoryMemoryInst { self1 with rows := t } ends
+            (arrive.Reply.Reset seq) tos hop_limit ts_present ts_val ts_ecr
+        let s2 ←
+          memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+            self2.owed
+        let o1 ← Slice.index_usize s2 self2.owed_start
+        if o1.ts_present
+        then
+          let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
+          ok (some i1, { self2 with prepared := Prepared.Reset })
+        else
+          ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+            { self2 with prepared := Prepared.Reset })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::offer]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -133,7 +142,7 @@ def Tcp.offer
       let (r, b2) ←
         match row1.reset with
         | conn.Reset.None => ok (conn.Reset.None, true)
-        | conn.Reset.Owed _ _ _ _ => ok (row1.reset, false)
+        | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row1.reset, false)
       if b2
       then
         let (i, eff) ←

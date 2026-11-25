@@ -6,6 +6,7 @@ import DhcpEngineServerTotalCheck
 import DhcpEngineServerShouldCheck
 import DhcpEngineServerVendorCheck
 import DhcpEngineServerSendCheck
+import DhcpEngineServerBothCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -487,7 +488,7 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 13124235619349064908)
+  (pin := 18331500352987361959)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -503,7 +504,7 @@ returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 8167285758642166579)
+  (pin := 1155369309562682341)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -520,7 +521,7 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (witness := DhcpServerShouldCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 13469665099386840424)
+  (pin := 666005139849512805)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -538,7 +539,25 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 10297962177365462931)
+  (pin := 10941155531719944344)
+
+/-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
+kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
+written (both timers in every DHCPOFFER and every DHCPACK to a DHCPREQUEST,
+`Dhcp.TimersBoth`) wherever it can hold: whenever a reply that differs only
+in its unrequested timers and in content the server MAY leave out meets
+every MUST and carries both (`Dhcp.TimersBothPossible`). It follows from
+`server_send_should_rfc` by `Dhcp.run_send_should_timers_both`. Its witness
+is the server one; `DhcpServerBothCheck.refutes_timers` shows that a
+`receive` answering with an hour's offer that carries no T1 and no T2, where
+the same offer with both meets every MUST, breaks the statement on the
+one-call run from the server `Server::new` makes. -/
+
+#rfc_acceptance DhcpEngineRfc.server_send_both_rfc
+  (witness := DhcpServerCheck.witness)
+  (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
+  (refutes := DhcpServerBothCheck.refutes_timers)
+  (pin := 9219117317313500481)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -556,7 +575,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 12663765422090154748)
+  (pin := 11589556458000027124)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
@@ -622,6 +641,9 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerSendShould => DhcpEngineRfc.server_send_should_rfc
   Dhcp.TimersReturned => DhcpEngineRfc.server_send_should_rfc
   Dhcp.ServerRunSendShould => DhcpEngineRfc.server_send_should_rfc
+  Dhcp.TimersBoth => DhcpEngineRfc.server_send_both_rfc
+  Dhcp.TimersBothPossible => DhcpEngineRfc.server_send_both_rfc
+  Dhcp.ServerRunTimersBoth => DhcpEngineRfc.server_send_both_rfc
   Dhcp.PreferenceOrderShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.StaticRouteOrderShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.VendorReplyShould => DhcpEngineRfc.server_vendor_rfc
@@ -661,6 +683,10 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerEncodeMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerRequestOk => not covered
   Dhcp.ServerStepShould => not covered
+  Dhcp.InitRebootNakShould => not covered
+  Dhcp.SelectingExpiryShould => not covered
+  Dhcp.Binding.ownedElsewhere => not covered
+  Dhcp.ServerDb.holds => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.selectableOffer => not covered
   Dhcp.ClientState.LeaseOf => not covered
   Dhcp.ClientState.fallbackDestOk => not covered

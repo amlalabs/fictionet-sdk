@@ -136,6 +136,10 @@ theorem pools_sound_loop_true (pools : Slice server.config.Pool) :
       | true => simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨b2, -, h⟩ := bind_eq_ok.1 h
+        cases b2
+        case true => simp at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨i1, hi1, hv⟩ := succ_of i (Slice.len pools) hlt
         rw [hi1, bind_ok] at h
         by_cases hki : k = i.val

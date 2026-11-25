@@ -18850,6 +18850,41 @@ def IdleTimerResetRecommended (buffer segment : Bytes) (reset : Bool) : Prop :=
   reset = (!(deframe (buffer ++ segment)).1.isEmpty)
 
 /- RFC text (verbatim):
+RFC 7766 6.2.3:
+  To mitigate the risk of unintentional server overload, it is
+  RECOMMENDED that the default server application-level idle period be
+  on the order of seconds, but no particular value is specified.
+
+RFC 7766 6.2.4:
+  Under normal operation DNS clients typically initiate connection
+  closing on idle connections; however, DNS servers can close the
+  connection if the idle timeout set by local policy is exceeded.
+
+RFC 1035 4.2.2:
+  - If the server needs to close a dormant connection to reclaim
+    resources, it should wait until the connection has been idle
+    for a period on the order of two minutes.  In particular, the
+    server should allow the SOA and AXFR request sequence (which
+    begins a refresh operation) to be made on a single connection.
+    Since the server would be unable to answer queries anyway, a
+    unilateral close or reset may be used instead of a graceful
+    close.
+-/
+/-- The server has an application-level idle period, `idle` milliseconds
+("it is RECOMMENDED that the default server application-level idle period
+be on the order of seconds, but no particular value is specified", RFC 7766
+6.2.3), and a connection that has received no whole DNS message for that
+long is no longer open: the server closes it ("DNS servers can close the
+connection if the idle timeout set by local policy is exceeded", RFC 7766
+6.2.4; "a unilateral close or reset may be used", RFC 1035 4.2.2).
+`last` is when the connection last received a whole message, or opened
+(`IdleTimerResetRecommended` says when the timer restarts), `now` the
+time, and `connOpen` whether the server still holds the connection open
+then. -/
+def ServerIdleTimeoutRecommended (idle last now : Nat) (connOpen : Bool) : Prop :=
+  last + idle ≤ now → connOpen = false
+
+/- RFC text (verbatim):
 RFC 7766 6.2.1.1:
   Due to the historical use of TCP primarily for zone transfer and
   truncated responses, no existing RFC discusses the idea of pipelining

@@ -58,6 +58,12 @@ def ipMask6 (k : Nat) : BitVec 128 :=
 def ipDirected (addr : U32) (pfx : U8) : BitVec 32 :=
   (addr.bv &&& ipMask4 pfx.val) ||| ~~~(ipMask4 pfx.val)
 
+/-- The local representation of an IPv6 path `layers/ip` keeps its PMTU under
+(RFC 8201 5.2): the Path MTU entry its destination picks, `destination % 61`
+(`fictionet_layer_ip.pmtu6_slot`). -/
+def ipPmtuPath6 (k : PathKey) : PathKey :=
+  ⟨true, [], [UInt8.ofNat (beNat k.destination 0 16 % 61)], 0⟩
+
 /-- The `rfc/ip` `HostConfig` read off the IP layer's configuration parameters,
 initial IPv4/IPv6 CIDR address lists, and initial dynamic multicast groups. -/
 def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
@@ -90,7 +96,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   gateways4 := if gateway4 = 0#u32 then [] else [natBytes 4 gateway4.val]
   gateways6 := if gateway6 = 0#u128 then [] else [natBytes 16 gateway6.val]
   mtu4 := mtu.val
-  mtu6 := min mtu.val ipv6MinMtu
+  mtu6 := mtu.val
   emtu4 := max ipv4MinReassembly mtu.val
   emtu6 := max ipv6MinReassembly mtu.val
   timeout4 := max 1 reasmMs.val
@@ -99,7 +105,8 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   defaultHopLimit := hopLimit.val
   unreachable6 := true
   discover4 := false
-  discover6 := false
+  discover6 := true
+  pmtuPath6 := ipPmtuPath6
 
 /-- The host choices fixed by `layers/ip`. -/
 def ipHostChoices : Whole.Choices where

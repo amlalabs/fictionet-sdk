@@ -268,15 +268,20 @@ theorem bindings_sound_loop_ok (config : server.config.Config) (rows : Slice ser
       | false => simp at h
       | true =>
         simp only [↓reduceIte] at h
-        obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
-          (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-        have h1 : (1#usize).val = 1 := rfl
-        rw [hi4, bind_ok] at h
-        rcases Nat.lt_or_eq_of_le hik with hlt' | heq
-        · exact ih i4 (by omega) h k hk (by omega)
-        · have hki : k = i := UScalar.eq_of_val_eq heq.symm
-          subst hki
-          exact ⟨hb, hb1⟩
+        obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
+        cases b3 with
+        | false => simp at h
+        | true =>
+          simp only [↓reduceIte] at h
+          obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
+            (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+          have h1 : (1#usize).val = 1 := rfl
+          rw [hi4, bind_ok] at h
+          rcases Nat.lt_or_eq_of_le hik with hlt' | heq
+          · exact ih i4 (by omega) h k hk (by omega)
+          · have hki : k = i := UScalar.eq_of_val_eq heq.symm
+            subst hki
+            exact ⟨hb, hb1⟩
 
 theorem usize_exists (k : Nat) (len : Usize) (h : k < len.val) : ∃ u : Usize, u.val = k :=
   ⟨UScalar.ofNatCore k (by have := len.hmax; omega), UScalar.ofNatCore_val_eq _⟩

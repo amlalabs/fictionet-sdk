@@ -4,9 +4,6 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Header
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.server_config_KeyKind
-public import FictionetEngineDhcp.Groups.server_Key
-public import FictionetEngineDhcp.Groups.server_Key_EMPTY
 public import FictionetEngineDhcp.Groups.server_request_Address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,59 +42,11 @@ structure server.request.Request where
   «class» : server.request.Octets
   client_id : server.request.Octets
 
-/-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Octets}::value]:
+/-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::identified]:
     Source: 'engines/dhcp/src/server/request.rs'
     Visibility: public -/
-def server.request.Octets.value
-  (self : server.request.Octets) (joined : Slice Std.U8) :
-  Result (Slice Std.U8)
-  := do
-  let i ← self.start + self.length
-  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-    Std.U8) joined { start := self.start, «end» := i }
-
-/-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::key]:
-    Source: 'engines/dhcp/src/server/request.rs'
-    Visibility: public -/
-def server.request.Request.key
-  (self : server.request.Request) (joined : Slice Std.U8) :
-  Result server.Key
-  := do
-  if self.client_id.present
-  then
-    let (s, index_mut_back) ←
-      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-        server.Key.EMPTY.octets { «end» := self.client_id.length }
-    let s1 ← server.request.Octets.value self.client_id joined
-    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let a := index_mut_back s2
-    ok
-      {
-        server.Key.EMPTY
-          with
-          kind := server.config.KeyKind.ClientId,
-          length := self.client_id.length,
-          octets := a
-      }
-  else
-    let hlen ← lift (UScalar.cast .Usize self.header.hlen)
-    let (s, index_mut_back) ←
-      core.array.Array.index_mut (core.ops.index.IndexMutSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-        server.Key.EMPTY.octets { «end» := hlen }
-    let s1 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.chaddr
-        { «end» := hlen }
-    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-    let a := index_mut_back s2
-    ok
-      {
-        kind := server.config.KeyKind.Hardware,
-        htype := self.header.htype,
-        length := hlen,
-        octets := a
-      }
+def server.request.Request.identified
+  (self : server.request.Request) : Result Bool := do
+  ok (self.client_id.present || (self.header.hlen != 0#u8))
 
 end fictionet_engine_dhcp

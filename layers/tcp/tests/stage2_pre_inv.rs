@@ -276,11 +276,19 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
     // A is now in TIME-WAIT with 5 unread bytes buffered.
     assert_eq!(a.rows[0].state, State::TimeWait);
     assert_eq!(a.rows[0].recv.buffer.len, 5);
-    // Conn::receive() MUST remain Ready (smoltcp / StreamOver half-close preserved!).
+    // U4 Option A (RFC 9293 §3.6, §3.10.3): both Conn::receive() and
+    // Tcp::host_call deliver unread buffered octets in TIME-WAIT before
+    // signaling Closing/ConnectionClosing once drained.
     assert_eq!(a.rows[0].receive(), Receive::Ready);
-    // Tcp::host_call Receive MUST refuse with ConnectionClosing (RFC 9293 §3.10.3).
     assert_eq!(
         a.host_call(50, TcpHostCall::Receive { name: an }, &[], &mut scratch),
+        TcpHostAnswer::Received(5)
+    );
+    assert_eq!(&scratch[..5], b"hello");
+    assert_eq!(a.rows[0].recv.buffer.len, 0);
+    assert_eq!(a.rows[0].receive(), Receive::Closing);
+    assert_eq!(
+        a.host_call(51, TcpHostCall::Receive { name: an }, &[], &mut scratch),
         TcpHostAnswer::Refused(TcpError::ConnectionClosing)
     );
 }
