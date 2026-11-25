@@ -642,13 +642,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
 @[default_target] lean_lib TcpLayerTopFrameFields
-@[default_target] lean_lib TcpLayerTopFrameRow
-@[default_target] lean_lib TcpLayerTopFrameObs
-@[default_target] lean_lib TcpLayerTopFrameLog
+@[default_target] lean_lib TcpLayerTopFrameReads
 @[default_target] lean_lib TcpLayerTopFrame
-@[default_target] lean_lib TcpLayerTopFrameTrans
-@[default_target] lean_lib TcpLayerTopFrameRx
-@[default_target] lean_lib TcpLayerTopFrameTx
+@[default_target] lean_lib TcpLayerTopFrameEvents
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostRows
