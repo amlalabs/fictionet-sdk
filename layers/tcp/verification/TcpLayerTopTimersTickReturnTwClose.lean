@@ -51,6 +51,11 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {back : Option (conn.Conn Bf Rn) → Rw} {cm : U8} {tws : conn.TimeWaitSaved} {mask : U8}
     {w : U64}
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -76,8 +81,17 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) := by
-  obtain ⟨hrel1, hat1, hown1⟩ := return_tw_keep_step hRel hnow hslot hmut hst hftw hmax hr2 hno
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      es = retEvs at_ row now (r1Fresh rowI) ++
+        (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
+          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
+      ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧ DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  obtain ⟨hrel1, hat1, hown1, cs1, hR1, hRows1, hnb1, hdueBefore1, other1⟩ :=
+    return_tw_keep_step hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax hr2 hno
     hk hw hmask hcold hrt hsyn_pa
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
   set rI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
@@ -94,8 +108,7 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     at_
   obtain rfl : o = some (twOf rI cm tws mask w) := ok_inj (hrd1.symm.trans hup1.at_row)
   -- its tick computes the same `close_row`
-  obtain ⟨cs1, _, hRows1, hnb1, hdue1'⟩ := hrel1.witness
-  have hS1 := slotInv_of_invs hrel1.clock_inv hrel1.host_queue hRows1 hnb1 hdue1' hslot1
+  have hS1 := slotInv_of_invs hrel1.clock_inv hrel1.host_queue hRows1 hnb1 hdueBefore1 hslot1
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises hS1 trivial
   have hspec := TcpLayerTopTimersTickRto.output_tick_spec
@@ -128,8 +141,9 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       now = ok row1 := by
     rw [output_tick_bumped]; exact htick'
   -- the expiry of the restored TIME-WAIT
-  obtain ⟨es2, hrel2, hat2, hown2, _, _, _⟩ :=
-    TcpLayerTopTimersTickCloseTw.tick_row_tw_rel hrel1 hnow hslot1 hmut1 hrun1 hdue1
+  obtain ⟨es2, hrel2, hat2, hown2, _, _, _, suffix2, cs2, hR2, hRows2, hnb2, hdueBefore2, other2⟩ :=
+    TcpLayerTopTimersTickCloseTw.tick_row_tw_rel_with_reads hrel1 hR1 hRows1 hnb1 hdueBefore1
+      hnow hslot1 hmut1 hrun1 hdue1
   -- the reports and advice the deleted row still owes
   obtain ⟨rs, row'', _, hcl', hrow'', _⟩ := TcpLayerTopTimersTickRow.close_row_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -174,17 +188,28 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have haoB : (raiseFlags row1
       ({ s with rows := back (some row1) } : Tcp M Bf Rn Rw Ow)).advice_owed = true := by
     simp only [raiseFlags, hadv1, Bool.true_or]
-  have hrel3 := rel_of_slot_update hrel2 hslotA hupAB (fun _ => hroB) (fun _ => haoB) rfl rfl rfl
+  have framed3 := rel_of_slot_update_with_records hrel2 hR2 hRows2 hnb2 hdueBefore2 hslotA hupAB (fun _ => hroB) (fun _ => haoB) rfl rfl rfl
     rfl rfl rfl rfl rfl (fun _ hm => hm)
-    (fun _ _ _ hS => slotInv_host hS rfl (fun _ => hroB) (fun _ => haoB))
-  refine ⟨retEvs at_ row now (r1Fresh rI) ++ es2, by rw [← List.append_assoc]; exact hrel3,
-    fun e he => ?_, fun e he => ?_⟩
+    (fun hS => slotInv_host hS rfl (fun _ => hroB) (fun _ => haoB))
+  refine ⟨retEvs at_ row now (r1Fresh rI) ++ es2,
+    by rw [← List.append_assoc]; exact framed3.1,
+    (fun e he => ?_), (fun e he => ?_), ?_, ?_⟩
   · rcases List.mem_append.1 he with he | he
     · exact hat1 e he
     · exact hat2 e he
   · rcases List.mem_append.1 he with he | he
     · exact hown1 e he
     · exact hown2 e he
+
+  · rw [suffix2]
+    rfl
+  · refine ⟨cs2, ?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [List.append_assoc] using hR2
+    · simpa only [List.append_assoc] using framed3.2.1
+    · simpa only [List.append_assoc] using framed3.2.2.1
+    · simpa only [List.append_assoc] using framed3.2.2.2
+    · intro n different
+      exact (other2 n different).trans (other1 n different)
 
 end
 
