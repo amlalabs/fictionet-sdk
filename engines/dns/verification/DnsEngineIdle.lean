@@ -54,7 +54,7 @@ def routeIsTcp (r : Route) (key : Std.U64) : Bool :=
 /-- Whether a queued output refers to TCP connection `key`. -/
 def queuedUsesTcp (q : Queued) (key : Std.U64) : Bool :=
   match q with
-  | .Query r _ _ _ => routeIsTcp r key
+  | .Query _ r _ _ _ => routeIsTcp r key
   | _ => false
 
 /-- Queued outputs referencing TCP connection `key`. -/
@@ -373,7 +373,7 @@ theorem close_if_idle_rfc {L S A C Q P X : Std.Usize}
       let key := (self.connections.val[at_.val]'(by rw [self.connections.property]; exact hltC)).key
       let qOnKey := outXs.filter fun q =>
         match q with
-        | .Query (.Tcp k) _ _ _ => decide (k = key)
+        | .Query _ (.Tcp k) _ _ _ => decide (k = key)
         | _ => false
       let tOnKey := ((List.range self.lookups.count.val).filterMap fun i =>
         if hi : i < self.lookups.order.val.length then
@@ -432,7 +432,7 @@ theorem close_if_idle_rfc {L S A C Q P X : Std.Usize}
             table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test Queued.uses Route.is_tcp
             queuedUsesTcp routeIsTcp
           cases q with
-          | Query r _ _ _ => cases r <;> rfl
+          | Query _ r _ _ _ => cases r <;> rfl
           | _ => rfl)
         self.output outXs hOut
       obtain ⟨⟨b2, qO'⟩, hqO', hout'⟩ := bind_eq_ok hout'
@@ -451,14 +451,14 @@ theorem close_if_idle_rfc {L S A C Q P X : Std.Usize}
         slots_any_onTcp_false self.lookups key hlcnt hacnt hbL
       have hOutNil' : (outXs.filter fun q =>
           match q with
-          | .Query (.Tcp k) _ _ _ => decide (k = key)
+          | .Query _ (.Tcp k) _ _ _ => decide (k = key)
           | _ => false) = [] := by
         have heq : (fun q : Queued =>
             match q with
-            | .Query (.Tcp k) _ _ _ => decide (k = key)
+            | .Query _ (.Tcp k) _ _ _ => decide (k = key)
             | _ => false) = (fun q => queuedUsesTcp q key) := by
           funext q; cases q with
-          | Query r _ _ _ => cases r <;> rfl
+          | Query _ r _ _ _ => cases r <;> rfl
           | _ => rfl
         rw [heq]; exact hOutNil
       have heqR : ∀ r : Route, (match r with | .Tcp k => decide (k = key) | .Udp _ _ => false) =

@@ -65,7 +65,7 @@ in `rfc/texts/rfc8200.txt`, then the rfc/ rules that state it, `missing`, or
   "The Option Type identifiers are internally encoded such that their highest-order 2 bits specify the action that must be taken if the processing IPv6 node does not recognize the Option Type:" => stated FictionetSpec.Ip.Ipv6HasError FictionetSpec.Ip.Ipv6ReceiverContract FictionetSpec.Ip.Ipv6Error.AllowedReport FictionetSpec.Ip.Icmp6RejectionReport
 
 #rfc_requirement "RFC 8200" "§4.2 s15"
-  "When an Authentication header is present in the packet, for any option whose data may change en route, its entire Option Data field must be treated as zero-valued octets when computing or verifying the packet's authenticating value." => stated FictionetSpec.Ip.Host.IpsecServiceContract.ah_zeroes_mutable FictionetSpec.Ip.Host.IpsecServiceContract.ah_seals_send_form
+  "When an Authentication header is present in the packet, for any option whose data may change en route, its entire Option Data field must be treated as zero-valued octets when computing or verifying the packet's authenticating value." => not_applicable "RFC 8200 §4.2: applies only 'when computing or verifying the packet's authenticating value' of an Authentication header; this host implements no IPsec (no AH processing, RFC 4302), so it never computes or verifies one and discards AH packets as having no Security Association"
 
 #rfc_requirement "RFC 8200" "§4.2 s21"
   "The alignment requirement of an option is specified using the notation xn+y, meaning the Option Type must appear at an integer multiple of x octets from the start of the header, plus y octets." => stated FictionetSpec.Ip.Ipv6Encodes FictionetSpec.Ip.Ipv6HasError

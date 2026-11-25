@@ -78,9 +78,12 @@ def server.reply.destination
           if b2
           then server.reply.broadcast own
           else
-            match config.unicast with
-            | server.config.Unicast.Possible =>
-              server.reply.to_hardware own request yiaddr
-            | server.config.Unicast.Impossible => server.reply.broadcast own
+            if request.header.hlen != 6#u8
+            then server.reply.broadcast own
+            else
+              match config.unicast with
+              | server.config.Unicast.Possible =>
+                server.reply.to_hardware own request yiaddr
+              | server.config.Unicast.Impossible => server.reply.broadcast own
 
 end fictionet_engine_dhcp

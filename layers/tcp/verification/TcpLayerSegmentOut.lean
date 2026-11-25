@@ -176,11 +176,8 @@ theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
   unfold output.Conn.plan_ack at h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
   split at h
-  · split at h
-    · obtain rfl := Option.some.inj (ok_inj h)
-      exact Or.inr (Or.inr (Or.inl ⟨le_refl _, Nat.zero_le _, Nat.zero_le _, Or.inl rfl⟩))
-    · obtain rfl := Option.some.inj (ok_inj h)
-      exact Or.inl ⟨rfl, Or.inl rfl⟩
+  · obtain rfl := Option.some.inj (ok_inj h)
+    exact Or.inr (Or.inl ⟨rfl, rfl⟩)
   · simp at h
 
 theorem max64_val (a b v : U64) (h : seq.max64 a b = ok v) : v.val = max a.val b.val := by

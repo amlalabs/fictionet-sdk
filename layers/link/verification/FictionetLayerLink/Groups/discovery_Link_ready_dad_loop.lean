@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.elapsed
+public import FictionetLayerLink.Groups.when_elapsed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,25 +28,27 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.ready_dad_loop
-  (i : Std.U64) (now : Std.U64) (transmits : Std.U32) (owned : Slice nd.Own)
-  («at» : Std.Usize) :
+  (now : Std.U64) (transmits : Std.U32) (retrans_ms : Std.U64)
+  (owned : Slice nd.Own) («at» : Std.Usize) :
   Result Std.Usize
   := do
-  let i1 := Slice.len owned
-  if «at» < i1
+  let i := Slice.len owned
+  if «at» < i
   then
     let own ← Slice.index_usize owned «at»
-    let b ← elapsed now own.last i
-    let b1 ←
+    let b ← elapsed now own.last retrans_ms
+    let b1 ← when_elapsed own.refused now retrans_ms
+    let b2 ←
       match own.state with
       | nd.OwnState.Tentative => ok true
       | nd.OwnState.Assigned => ok false
       | nd.OwnState.Duplicate => ok false
-    if (b1 && (own.dad.sent < transmits)) && ((own.dad.sent = 0#u32) || b)
+    if (b2 && (own.dad.sent < transmits)) && (((own.dad.sent = 0#u32) || b) &&
+      b1)
     then ok «at»
     else
       let at1 ← «at» + 1#usize
-      discovery.Link.ready_dad_loop i now transmits owned at1
+      discovery.Link.ready_dad_loop now transmits retrans_ms owned at1
   else ok (Slice.len owned)
 partial_fixpoint
 
@@ -64,6 +67,6 @@ def discovery.Link.ready_dad
   let transmits ←
     lift (core.convert.num.FromU32U8.from self.nd.dad_transmits)
   let owned ← nd.Nd.owned memoryMemoryInst self.nd
-  discovery.Link.ready_dad_loop self.nd.retrans_ms now transmits owned 0#usize
+  discovery.Link.ready_dad_loop now transmits self.nd.retrans_ms owned 0#usize
 
 end fictionet_layer_link

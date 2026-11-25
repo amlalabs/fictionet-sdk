@@ -213,6 +213,27 @@ def ServerDb.mayGive (db : ServerDb) (now : Nat) (k : ClientKey) (a : IPv4) : Pr
   ¬ db.unavailable a ∧ ∀ k', k' ≠ k → ∀ b, db.active now k' = some b → b.addr ≠ a
 
 /- RFC text (verbatim):
+RFC 2131 3.1:
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+
+RFC 2131 4.3.1:
+  While not required for correct operation of DHCP, the server SHOULD
+  NOT reuse the selected network address before the client responds to
+  the server's DHCPOFFER message.  The server may choose to record the
+  address as offered to the client.
+-/
+/-- The address `a` is `k`'s at `now`: its current lease, or on record as
+offered to it. A message from `k` that names `a` refers to `k`'s own lease
+(§3.1 step 4: the client identity and the assigned address "are used by
+both the client and server to identify a lease referred to in any DHCP
+messages"). -/
+def ServerDb.holds (db : ServerDb) (now : Nat) (k : ClientKey) (a : IPv4) : Prop :=
+  (∃ b, db.active now k = some b ∧ b.addr = a) ∨ db.offered a = some k
+
+/- RFC text (verbatim):
 RFC 2131 4.3.1:
   o The client's previous address as recorded in the client's (now
     expired or released) binding, if that address is in the server's
@@ -679,8 +700,11 @@ the binding for the client to persistent storage"): the acknowledged
 address is on the client's subnet (in the pool or already held by this
 client's active binding) and may be given to the client, the new binding
 holds it unexpired, the lease sent is at most the one committed (§3.3),
-and an extension of a lease named by 'ciaddr' needs "local administrative
-authority" (§4.3.2). -/
+and an extension needs "local administrative authority" (§4.3.2): without
+it for the acknowledged address, a lease the client holds of it keeps its
+expiry, and a DHCPREQUEST that answers no DHCPOFFER (INIT-REBOOT, RENEWING,
+REBINDING: no 'server identifier') is acknowledged only for an address
+the client holds. -/
 def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : IPv4)
     (req m : Message) : Prop :=
   let k := cfg.key req rxIface
@@ -693,7 +717,11 @@ def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : I
     (∃ d, m.durationOpt 51 = some d ∧ durLe d (relTo now b'.expiry) = true) ∧
     (∀ c v, isConfigParam c = true → m.opts c = some v → b'.params c = some v) ∧
     (req.ciaddr ≠ 0 → ¬ cfg.authority req.ciaddr →
-      ∃ b, db.active now k = some b ∧ b.addr = req.ciaddr ∧ b.expiry = b'.expiry)) ∧
+      ∃ b, db.active now k = some b ∧ b.addr = req.ciaddr ∧ b.expiry = b'.expiry) ∧
+    (¬ cfg.authority m.yiaddr →
+      ∀ b, db.active now k = some b → b.addr = m.yiaddr → b'.expiry = b.expiry) ∧
+    (req.has 54 = false → ¬ cfg.authority m.yiaddr →
+      ∃ b, db.active now k = some b ∧ b.addr = m.yiaddr)) ∧
   db'.unavailable = db.unavailable ∧
   db'.declinedAt = db.declinedAt ∧
   -- RFC 2131 section 4.3.4 recommends retaining initialization history;
@@ -877,19 +905,25 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
   | .bootRequest, some .decline =>
     -- §4.1, Table 5, §4.3.3, §4.4.4: DHCPDECLINE is broadcast with option 54
     -- naming the issuing server; only that server marks the address not
-    -- available and releases any matching binding.
+    -- available and releases any matching binding. The address is "the
+    -- suggested network address" of §4.3.3: the client's own lease or
+    -- offer (§3.1 step 4, `ServerDb.holds`). A DHCPDECLINE of an address
+    -- that is not the client's refers to no lease of the client's, and
+    -- changes nothing.
     reply = none ∧
     match req.serverId with
     | some sid =>
       (self sid →
-        (∀ a, db'.unavailable a ↔ (db.unavailable a ∨ req.requestedIp = some a)) ∧
-        (∀ a, db'.declinedAt a = if req.requestedIp = some a then some now else db.declinedAt a) ∧
-        (match db.binding k with
-         | none => db'.binding k = none
-         | some b => if req.requestedIp = some b.addr then
-             db'.binding k = none ∨ db'.binding k = some { b with released := true }
-           else db'.binding k = some b) ∧
-        (∀ k', k' ≠ k → db'.binding k' = db.binding k')) ∧
+        ((∃ a, req.requestedIp = some a ∧ db.holds now k a) →
+          (∀ a, db'.unavailable a ↔ (db.unavailable a ∨ req.requestedIp = some a)) ∧
+          (∀ a, db'.declinedAt a = if req.requestedIp = some a then some now else db.declinedAt a) ∧
+          (match db.binding k with
+           | none => db'.binding k = none
+           | some b => if req.requestedIp = some b.addr then
+               db'.binding k = none ∨ db'.binding k = some { b with released := true }
+             else db'.binding k = some b) ∧
+          (∀ k', k' ≠ k → db'.binding k' = db.binding k')) ∧
+        (¬ (∃ a, req.requestedIp = some a ∧ db.holds now k a) → db.sameLeases db')) ∧
       (¬ self sid → db.sameLeases db')
     | none => db.sameLeases db'
   | .bootRequest, some .release =>
@@ -1279,6 +1313,129 @@ def ServerRunOk (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRu
   (∀ r ∈ run, ServerRunStepOk self cfg r)
 
 /- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+
+RFC 2131 4.3.2:
+  If the DHCPREQUEST message contains a 'server identifier' option,
+  the message is in response to a DHCPOFFER message.  Otherwise, the
+  message is a request to verify or extend an existing lease.
+-/
+/-- The DHCPOFFER a DHCPREQUEST with 'xid' `x` from the client the server
+identifies as `k` responds to, in a run: the latest DHCPOFFER the run sends to
+that client with that 'xid' (Table 3: the DHCPOFFER carries the 'xid' of
+the DHCPDISCOVER, and the client's DHCPREQUEST in response to it carries
+the same). -/
+def offerTo (cfg : ServerConfig) (run : List ServerRunStep) (k : ClientKey) (x : UInt32) :
+    Option Message :=
+  (run.filterMap fun r => match r.ev with
+    | .recv rxIface req (some (.offer _, m, _, _)) =>
+      if cfg.key req rxIface = k ∧ m.xid = x then some m else none
+    | _ => none).getLast?
+
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.3.2:
+  If the DHCPREQUEST message contains a 'server identifier' option,
+  the message is in response to a DHCPOFFER message.  Otherwise, the
+  message is a request to verify or extend an existing lease.
+-/
+/-- `ServerSendShould` on every reply of a server run: the selection `want`
+is the §4.3.1 one of `ServerReplyOk`, and the DHCPOFFER a DHCPACK must not
+conflict with is, for a DHCPREQUEST carrying a 'server identifier' ("in
+response to a DHCPOFFER message", §4.3.2), the one the run sent earlier to
+that client with the request's 'xid' (`offerTo`). `self` is the server's
+own addresses, as in `ServerRunOk`. -/
+def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
+    Prop :=
+  ∀ i (h : i < run.length), match run[i].ev with
+    | .recv rxIface req (some x) =>
+      ∀ want, cfg.SelectOk
+          (match x.1 with
+           | .ackInform _ => none
+           | _ => run[i].db.binding (cfg.key req rxIface))
+          (netOf req rxIface) req want →
+        ServerSendShould self want x.1
+          (if req.has 54 = true then offerTo cfg (run.take i) (cfg.key req rxIface) req.xid
+           else none) x.2.1
+    | _ => True
+
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+-/
+/-- §4.4.5 "The server SHOULD return T1 and T2" as `ServerSendShould` first
+stated it, on every reply of a server run where it can hold: every DHCPOFFER
+and every DHCPACK to a DHCPREQUEST carries T1 and T2 (`TimersBoth`) whenever
+a reply that differs from it only in its unrequested timers and in content
+the server MAY leave out meets every MUST and carries both
+(`TimersBothPossible`), under the §4.3.1 selection `want` of `ServerReplyOk`.
+`run_send_should_timers_both` derives it from `ServerRunSendShould`. -/
+def ServerRunTimersBoth (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
+    Prop :=
+  ∀ i (h : i < run.length), match run[i].ev with
+    | .recv rxIface req (some x) =>
+      ∀ want, cfg.SelectOk
+          (match x.1 with
+           | .ackInform _ => none
+           | _ => run[i].db.binding (cfg.key req rxIface))
+          (netOf req rxIface) req want →
+        TimersBothPossible self want x.1 x.2.1 →
+        match x.1 with
+        | .offer _ | .ackRequest _ => TimersBoth x.2.1
+        | _ => True
+    | _ => True
+
+/-- A run that meets `ServerRunSendShould` returns both timers wherever a
+reply can carry them. -/
+theorem run_send_should_timers_both {self : IPv4 → Prop} {cfg : ServerConfig}
+    {run : List ServerRunStep} (h : ServerRunSendShould self cfg run) :
+    ServerRunTimersBoth self cfg run := by
+  intro i hi
+  have hs := h i hi
+  revert hs
+  split
+  next rxIface req x _ =>
+    intro hs want hsel hp
+    have h' := hs want hsel
+    rcases x with ⟨s, m, rest⟩
+    cases s with
+    | offer _ => exact send_should_timers_both h' (Or.inl rfl) hp
+    | ackRequest _ => exact send_should_timers_both h' (Or.inr rfl) hp
+    | ackInform _ => trivial
+    | nak _ => trivial
+  · intro _
+    trivial
+
+/- RFC text (verbatim):
 RFC 2131 4.2:
   A DHCP server needs to use some unique identifier to associate a
   client with its lease.  The client MAY choose to explicitly provide
@@ -1381,8 +1538,24 @@ RFC 2131 4.3.1:
     addresses; the address is selected based on the subnet from which
     the message was received (if 'giaddr' is 0) or on the address of
     the relay agent that forwarded the message ('giaddr' when not 0).
+
+RFC 2131 2.2:
+   allocation mechanism (the collection of DHCP servers) guarantees not
+   to reallocate that address within the requested time and attempts to
+   return the same network address each time the client requests an
+   address.
+
+   In some environments it will be necessary to reassign network
+   addresses due to exhaustion of available addresses.  In such
+   environments, the allocation mechanism will reuse addresses whose
+   lease has expired.
 -/
-/-- RFC 2131 §4.3.1: "If an address is available, the new address
+/-- A new address is one no binding records while such an address is
+available: RFC 2131 §2.2, the servers attempt "to return the same network
+address each time the client requests an address", and "will reuse
+addresses whose lease has expired" when "it will be necessary to reassign
+network addresses due to exhaustion of available addresses". Before that,
+RFC 2131 §4.3.1: "If an address is available, the new address
 SHOULD be chosen as follows:
 
    o The client's current address as recorded in the client's current
@@ -1408,7 +1581,100 @@ def OfferAddrShould (cfg : ServerConfig) (db : ServerDb) (now : Nat) (net : IPv4
   (∀ b, db.active now k = some b → a = b.addr) ∧
   (db.active now k = none → ∀ p, db.previous now k = some p → usable p → a = p) ∧
   (db.active now k = none → prevUnusable → ∀ r, req.requestedIp = some r → usable r → a = r) ∧
-  (db.active now k = none → prevUnusable → reqUnusable → cfg.pool (cfg.subnetOf net) a)
+  (db.active now k = none → prevUnusable → reqUnusable → cfg.pool (cfg.subnetOf net) a) ∧
+  (db.active now k = none → prevUnusable → reqUnusable →
+    (∃ p, usable p ∧ ∀ k' b, db.binding k' = some b → b.addr ≠ p) →
+    ∀ k' b, db.binding k' = some b → b.addr ≠ a)
+
+/- RFC text (verbatim):
+RFC 2131 3.2:
+      If the client's request is invalid (e.g., the client has moved
+      to a new subnet), servers SHOULD respond with a DHCPNAK message to
+      the client. Servers SHOULD NOT respond if their information is not
+      guaranteed to be accurate.  For example, a server that identifies a
+      request for an expired binding that is owned by another server SHOULD
+      NOT respond with a DHCPNAK unless the servers are using an explicit
+      mechanism to maintain coherency among the servers.
+
+RFC 2131 4.3.2:
+      The DHCPREQUEST from a REBINDING client is intended to accommodate
+      sites that have multiple DHCP servers and a mechanism for
+      maintaining consistency among leases managed by multiple servers.
+      A DHCP server MAY extend a client's lease only if it has local
+      administrative authority to do so.
+-/
+/-- §3.2's "expired binding that is owned by another server": a lease the
+client did not release, past its expiry, of an address the server has no
+"local administrative authority" over (§4.3.2), so another mechanism owns
+it and the server's information on it "is not guaranteed to be accurate". -/
+def Binding.ownedElsewhere (b : Binding) (cfg : ServerConfig) (now : Nat) : Prop :=
+  b.released = false ∧ ltT (some now) b.expiry = false ∧ ¬ cfg.authority b.addr
+
+/- RFC text (verbatim):
+RFC 2131 4.3.2:
+      'server identifier' MUST NOT be filled in, 'requested IP address'
+      option MUST be filled in with client's notion of its previously
+      assigned address. 'ciaddr' MUST be zero. The client is seeking to
+      verify a previously allocated, cached configuration. Server SHOULD
+      send a DHCPNAK message to the client if the 'requested IP address'
+      is incorrect, or is on the wrong network.
+
+      If the network is correct, then the DHCP server should check if
+      the client's notion of its IP address is correct. If not, then the
+      server SHOULD send a DHCPNAK message to the client. If the DHCP
+      server has no record of this client, then it MUST remain silent,
+      and MAY output a warning to the network administrator. This
+      behavior is necessary for peaceful coexistence of non-
+      communicating DHCP servers on the same wire.
+
+RFC 2131 3.2:
+      If the client's request is invalid (e.g., the client has moved
+      to a new subnet), servers SHOULD respond with a DHCPNAK message to
+      the client. Servers SHOULD NOT respond if their information is not
+      guaranteed to be accurate.  For example, a server that identifies a
+      request for an expired binding that is owned by another server SHOULD
+      NOT respond with a DHCPNAK unless the servers are using an explicit
+      mechanism to maintain coherency among the servers.
+-/
+/-- §4.3.2 on an INIT-REBOOT DHCPREQUEST: a DHCPNAK when the requested
+address "is on the wrong network", or when the server's record of the
+client says "the client's notion of its IP address" is not correct: the
+binding holds another address, or the address is no longer one the client
+may have (another client's lease or marked not available, `mayGive`; or
+outside the pool once the client's own lease of it is over). The record is
+not one to act on when it is an expired binding "owned by another server"
+(§3.2, `Binding.ownedElsewhere`). -/
+def InitRebootNakShould (cfg : ServerConfig) (now : Nat) (rxIface : IPv4) (db : ServerDb)
+    (req : Message) (reply : Option (ServerSend × Message)) : Prop :=
+  let k := cfg.key req rxIface
+  let net := netOf req rxIface
+  req.isInitRebootRequest = true → ∀ r, req.requestedIp = some r →
+    (¬ cfg.onSubnet net r ∨ ∃ b, db.binding k = some b ∧ ¬ b.ownedElsewhere cfg now ∧
+      (b.addr ≠ r ∨ ¬ db.mayGive now k r ∨
+        ¬ (cfg.pool (cfg.subnetOf net) r ∨ db.active now k = some b))) →
+    ∃ m, reply = some (.nak req, m)
+
+/- RFC text (verbatim):
+RFC 2131 4.3.1:
+  o IF the client has not requested a specific lease in the
+    DHCPDISCOVER message and the client already has an assigned network
+    address, the server returns the lease expiration time previously
+    assigned to that address (note that the client must explicitly
+    request a specific lease to extend the expiration time on a
+    previously assigned address), ELSE
+-/
+/-- §4.3.1 on the DHCPACK that completes a client's DHCPDISCOVER (a
+DHCPREQUEST with a 'server identifier'): when the client asks for no lease
+and already holds the acknowledged address, the binding keeps "the lease
+expiration time previously assigned to that address", since "the client
+must explicitly request a specific lease to extend the expiration time on a
+previously assigned address". -/
+def SelectingExpiryShould (cfg : ServerConfig) (now : Nat) (rxIface : IPv4) (db : ServerDb)
+    (req : Message) (reply : Option (ServerSend × Message)) (db' : ServerDb) : Prop :=
+  let k := cfg.key req rxIface
+  ∀ m b b', reply = some (.ackRequest req, m) → req.has 54 = true →
+    req.durationOpt 51 = none → db.active now k = some b → b.addr = m.yiaddr →
+    db'.binding k = some b' → b'.expiry = b.expiry
 
 /- RFC text (verbatim):
 RFC 2131 3.1:
@@ -1518,16 +1784,32 @@ RFC 2131 4.4.5:
   set by the network administrator.  The server SHOULD return T1 and
   T2, and their values SHOULD be adjusted from their original values to
   take account of the time remaining on the lease.
+
+RFC 2131 4.3.1:
+  o IF the client has not requested a specific lease in the
+    DHCPDISCOVER message and the client already has an assigned network
+    address, the server returns the lease expiration time previously
+    assigned to that address (note that the client must explicitly
+    request a specific lease to extend the expiration time on a
+    previously assigned address), ELSE
 -/
 /-- RFC 2131 SHOULDs on a server step: `rxDst` is the actual received IP
 destination, distinguishing routed unicast from local broadcast.
 The address choice of §4.3.1; T1 and
 T2 "adjusted from their original values to take account of the time
 remaining on the lease" (§4.4.5): they name the same moments as the
-binding's; a NAK when the selected server "is unable to satisfy the
-DHCPREQUEST" (§3.1 step 4); for INIT-REBOOT a NAK when the client "is on
-the wrong net" or "the client's notion of its IP address" is not correct
-(§4.3.2); for RENEWING "should return a DHCPACK message regardless"
+binding's; the DHCPACK to a SELECTING request that asks for no lease
+keeps the expiry of the client's current lease of the address, since "the
+client must explicitly request a specific lease to extend the expiration
+time on a previously assigned address" (§4.3.1); a NAK when the selected
+server "is unable to satisfy the DHCPREQUEST" (§3.1 step 4); for
+INIT-REBOOT a NAK when the client "is on the wrong net" or "the client's
+notion of its IP address" is not correct (§4.3.2): the binding holds
+another address, or the address is no longer one the client may have
+(another client's lease, marked not available, or outside the pool once
+the client's lease is over), unless the binding is an expired one "owned
+by another server" (§3.2, `Binding.ownedElsewhere`); for RENEWING "should
+return a DHCPACK message regardless"
 (§4.3.2); for REBINDING "SHOULD check 'ciaddr' for correctness before
 replying" (§4.3.2); the 'server identifier' "the IP address the server
 is using for communication on that subnet" (giaddr zero) or "an address
@@ -1553,11 +1835,10 @@ def ServerStepShould (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rx
     m.durationOpt 58 = some (relTo now b.t1) ∧ m.durationOpt 59 = some (relTo now b.t2)) ∧
   (∀ m b', reply = some (.ackRequest req, m) → db'.binding k = some b' →
     m.durationOpt 58 = some (relTo now b'.t1) ∧ m.durationOpt 59 = some (relTo now b'.t2)) ∧
+  SelectingExpiryShould cfg now rxIface db req reply db' ∧
   (∀ sid r, req.msgType = some .request → req.serverId = some sid → self sid →
     req.requestedIp = some r → ¬ db.mayGive now k r → ∃ m, reply = some (.nak req, m)) ∧
-  (req.isInitRebootRequest = true → ∀ r, req.requestedIp = some r →
-    (¬ cfg.onSubnet net r ∨ ∃ b, db.binding k = some b ∧ b.addr ≠ r) →
-    ∃ m, reply = some (.nak req, m)) ∧
+  InitRebootNakShould cfg now rxIface db req reply ∧
   (req.msgType = some .request → req.has 54 = false → req.ciaddr ≠ 0 →
     (∃ b, db.active now k = some b ∧ b.addr = req.ciaddr) →
     ∃ m, reply = some (.ackRequest req, m)) ∧
