@@ -14,7 +14,9 @@ layer, as they are; nothing here restates a rule.
 * **Below** are the octets of a frame as the medium carries it, without FCS
   (`interfaces/frames::Wire`; IEEE 802.3 clause 3.1.1). They are decoded as
   `Eth.Receives` says: one that does not decode (`Eth.Error`, a frame shorter
-  than minFrameSize among them) is discarded (`bad`).
+  than its header among them) is discarded (`bad`). One shorter than
+  minFrameSize may be discarded so too, or read as its octets say: RFC 894
+  puts the pad on the sender.
 * A decoded frame that carries no ARP packet goes to IP as `Eth.HandsUp` says
   (`ip`): only a frame the station's MAC recognizes, as IPv4 or IPv6.
 * A decoded frame the station recognizes that carries an ARP packet (RFC 894
@@ -157,8 +159,17 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .bad b e, q' => Eth.Receives b (.error e) ∧ q' = q
   | .ip b f out, q' => Eth.Receives b (.ok f) ∧ Arp.ofFrame f = none ∧ HandsUp c.recog f out ∧
       q' = q
+  /-
+  RFC 826's add of a sender not yet in the table may be declined
+  (`Arp.OptionalChecks.adds`), but not for a sender the station asked for:
+  the answer to its own request is what resolution waits on (RFC 826,
+  Packet Generation: "If it finds the pair, it gives the corresponding
+  48.bit Ethernet address back to the caller"). Witnesses
+  `decline_unasked_allowed` and `decline_asked_refused`.
+  -/
   | .arp b f t chk p, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
       chk.hln = true ∧ Arp.ofFrame f = some (.ok p) ∧ q.clock ≤ t ∧
+      (chk.adds = true ∨ ∀ a ∈ q.asked, a.1 ≠ p.spa) ∧
       q' = { q with
         table := stamp (Merges c.st chk p) p t q.table (Arp.receive c.st chk q.tbl p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
@@ -193,6 +204,30 @@ def Step (c : Config) (q : State) : Ev → State → Prop
      An implementation of the Address Resolution Protocol (ARP)
      [LINK:2] MUST provide a mechanism to flush out-of-date cache
      entries.
+  -/
+  /-
+  RFC 894, Address Mappings, verbatim:
+
+     Broadcast Address
+
+        The broadcast Internet address (the address on that network with a
+        host part of all binary ones) should be mapped to the broadcast
+        Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
+  -/
+  /-
+  `SendsIpv4` takes the broadcast addresses as its `isBroadcast`; this rule
+  passes none, so only 255.255.255.255 maps to FF-FF-FF-FF-FF-FF, and a
+  next hop that is the broadcast address of an attached subnet (192.0.2.255
+  on 192.0.2.0/24) can only be resolved by ARP. That is stricter than RFC
+  894. The link cannot tell such a next hop: IP installs an IPv4 address
+  without its prefix (`Address4Request.install`, `interfaces/packets`), and
+  IP's send (`StackBoundary.Frame`) carries the next hop alone, which IP sets
+  to the destination for an on-link destination. Following RFC 894 needs one
+  of two changes across the IP and link boundary: the prefix length in the
+  install request, so this rule passes `isBroadcast p := p = 255.255.255.255
+  ∨ p` is the broadcast address of an installed address and prefix; or a
+  broadcast mark on `StackBoundary.Frame`, set by IP from its own prefixes
+  (IP already classifies directed broadcasts on receive).
   -/
   | .send f w, q' => SendsIpv4 c.st (q.fresh c.timeout) f (.frame w) ∧ q' = q
   | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
@@ -254,7 +289,7 @@ def requestDecoded : Frame :=
   ⟨broadcast, xMac, none, .typed etherTypeArp (requestWire ++ List.replicate 18 0)⟩
 
 /-- Both optional length checks. -/
-def checks : Arp.OptionalChecks := ⟨true, true⟩
+def checks : Arp.OptionalChecks := ⟨true, true, true⟩
 
 /-- The reply's frame: to X, from Y, type 0806. -/
 def replyRequest : Request := ⟨xMac, yMac, none, .typed etherTypeArp (Arp.bytes arpReply)⟩
@@ -287,7 +322,7 @@ def afterTook : State :=
     [], 0⟩
 
 theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
-  refine ⟨⟨.envelope, false, request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, ?_⟩
+  refine ⟨⟨.envelope, false, Or.inl request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, Or.inl rfl, ?_⟩
   · exact .inr (.inr (.inl rfl))
   · show afterTook = { (⟨[], [], [], 0⟩ : State) with
         table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
@@ -348,7 +383,7 @@ send the reply. -/
 theorem took_not_finished : ¬ (rfc y).Finished [took] := by
   rintro ⟨q, run, owed, -⟩
   have s := runs_single run
-  obtain ⟨-, -, -, -, -, rfl⟩ := s
+  obtain ⟨-, -, -, -, -, -, rfl⟩ := s
   simp only [show y.st = yStation from rfl, State.tbl, List.map_nil, receive_request] at owed
   simp at owed
 
@@ -361,6 +396,94 @@ theorem answered_finished : (rfc y).Finished [took, answered] := by
   subst hea
   split <;> simp [y]
 
+/-! ### Declining RFC 826's add
+
+Y may take X's request without adding X when Y never asked for X
+(`decline_unasked_allowed`); the reply is owed all the same. Once Y has
+asked for X, the add is not Y's to decline (`decline_asked_refused`). -/
+
+/-- Both optional length checks, the add declined. -/
+def declines : Arp.OptionalChecks := ⟨true, true, false⟩
+
+theorem receive_declined :
+    Arp.receive yStation declines [] arpRequest = ([], some ⟨xMac.toList, arpReply⟩) := by
+  decide
+
+theorem decline_unasked_allowed :
+    ∃ q', Step y ⟨[], [], [], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
+      q'.table = [] ∧ q'.owed.length = 1 := by
+  refine ⟨_, ⟨⟨.envelope, false, Or.inl request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
+    request_packet, Nat.le_refl _, Or.inr (fun _ h => by cases h), rfl⟩, ?_, ?_⟩ <;>
+  simp [show y.st = yStation from rfl, State.tbl, receive_declined, stamp]
+
+theorem decline_asked_refused (q' : State) :
+    ¬ Step y ⟨[], [], [(xIp, 0)], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' := by
+  rintro ⟨-, -, -, -, -, h, -⟩
+  rcases h with h | h
+  · exact Bool.noConfusion h
+  · exact h _ (List.mem_singleton_self _) rfl
+
+/-! ### A frame shorter than minFrameSize
+
+X's request in a 42-octet frame, unpadded: RFC 894 puts the pad on the
+sender, so Y takes it and owes the reply (`short_request_taken`). The
+octets do not decode as a MAC that discards collision fragments reads them
+(`short_not_minimum`), which is the other reading `Eth.Receives` allows. -/
+
+/-- X's request, broadcast, unpadded: 42 octets. -/
+def shortFrame : Bytes := broadcast.toList ++ xMac.toList ++ [8, 6] ++ requestWire
+
+/-- That frame, read as its octets say. -/
+def shortDecoded : Frame := ⟨broadcast, xMac, none, .typed etherTypeArp requestWire⟩
+
+set_option maxRecDepth 4096 in
+theorem short_decodes :
+    Eth.decodeLeast (Eth.headerSize shortFrame) .envelope false shortFrame = .ok shortDecoded := by
+  rfl
+
+theorem short_not_minimum (limit : FrameLimit) (enforce : Bool) :
+    Eth.decodeFor limit enforce shortFrame = .error .tooShort := by
+  rfl
+
+theorem short_request_taken :
+    ∃ q', Step y ⟨[], [], [], 0⟩ (.arp shortFrame shortDecoded 0 checks arpRequest) q' ∧
+      q'.owed.length = 1 := by
+  refine ⟨_, ⟨⟨.envelope, false, Or.inr short_decodes⟩, .inr (.inr (.inl rfl)), rfl,
+    rfl, Nat.le_refl _, Or.inl rfl, rfl⟩, ?_⟩
+  simp [show y.st = yStation from rfl, State.tbl, receive_request]
+
+/-! ### A tagged frame
+
+X's request with a C-tag of VID 42: its type field is 8100, not RFC 826's
+0806, so it carries no ARP packet for Y (`tagged_request_not_arp`) and goes
+nowhere (`tagged_request_dropped`). -/
+
+/-- X's request on VLAN 42, padded to the 64 octets of a tagged frame. -/
+def taggedFrame : Bytes :=
+  broadcast.toList ++ xMac.toList ++ [0x81, 0, 0, 42] ++ [8, 6] ++ requestWire ++ List.replicate 18 0
+
+/-- That frame, decoded. -/
+def taggedDecoded : Frame :=
+  ⟨broadcast, xMac, some (tciOf 0 42), .typed etherTypeArp (requestWire ++ List.replicate 18 0)⟩
+
+set_option maxRecDepth 4096 in
+theorem tagged_decodes : Eth.decodeFor .envelope false taggedFrame = .ok taggedDecoded := by
+  rfl
+
+theorem tagged_no_arp : Arp.ofFrame taggedDecoded = none := by
+  simp [Arp.ofFrame, taggedDecoded]
+
+theorem tagged_request_not_arp (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Packet) (q' : State) :
+    ¬ Step y ⟨[], [], [], 0⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
+  rintro ⟨-, -, -, h, -⟩
+  rw [tagged_no_arp] at h
+  cases h
+
+theorem tagged_request_dropped :
+    Step y ⟨[], [], [], 0⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0⟩ :=
+  ⟨⟨.envelope, false, Or.inl tagged_decodes⟩, tagged_no_arp,
+    by unfold HandsUp; simp [taggedDecoded], rfl⟩
+
 end Checks
 
 end Station
@@ -369,3 +492,9 @@ end Link
 #print axioms Link.Station.Checks.took_allowed
 #print axioms Link.Station.Checks.took_not_finished
 #print axioms Link.Station.Checks.answered_finished
+#print axioms Link.Station.Checks.decline_unasked_allowed
+#print axioms Link.Station.Checks.decline_asked_refused
+#print axioms Link.Station.Checks.short_not_minimum
+#print axioms Link.Station.Checks.short_request_taken
+#print axioms Link.Station.Checks.tagged_request_not_arp
+#print axioms Link.Station.Checks.tagged_request_dropped

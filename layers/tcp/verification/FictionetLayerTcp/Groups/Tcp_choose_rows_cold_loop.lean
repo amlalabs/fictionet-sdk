@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_offer_reset
+public import FictionetLayerTcp.Groups.tick_if_not_deferred
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

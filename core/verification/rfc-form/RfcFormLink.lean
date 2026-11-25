@@ -104,9 +104,10 @@ def handUpClient (f : Frame) : Option (StackBoundary.IpInput Bytes) :=
     | none => none
 
 /-- What the engine sends IP for a frame: nothing for one its MAC does
-not recognize, nor for a multicast IPv4 packet the station sent. -/
+not recognize, nor for a tagged frame, nor for a multicast IPv4 packet the
+station sent. -/
 def handUp (rec : Recognition) (f : Frame) : Option (StackBoundary.IpInput Bytes) :=
-  if rec.Recognizes f.dst ∧ ¬ OwnMulticast rec f then handUpClient f else none
+  if rec.Recognizes f.dst ∧ f.tag = none ∧ ¬ OwnMulticast rec f then handUpClient f else none
 
 theorem handUpClient_allowed (f : Frame) : HandsUpClient f (handUpClient f) := by
   unfold HandsUpClient handUpClient
@@ -125,7 +126,7 @@ theorem handUpClient_allowed (f : Frame) : HandsUpClient f (handUpClient f) := b
 
 theorem handUp_allowed (rec : Recognition) (f : Frame) : HandsUp rec f (handUp rec f) := by
   unfold HandsUp handUp
-  by_cases h : rec.Recognizes f.dst ∧ ¬ OwnMulticast rec f
+  by_cases h : rec.Recognizes f.dst ∧ f.tag = none ∧ ¬ OwnMulticast rec f
   · simp only [h]
     exact handUpClient_allowed f
   · simp [h]

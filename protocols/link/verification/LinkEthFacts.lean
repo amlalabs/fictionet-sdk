@@ -15,7 +15,7 @@ theorem untagged (b : Link.Bytes) (hs : 60 ≤ b.length) (hl : b.length ≤ 1996
     (ht : Link.be16At b 12 ≠ 0x8100) :
     Link.Eth.decode b = (client b 14 (Link.be16At b 12)).map
       (fun p => ⟨Link.Eth.macAt b 0, Link.Eth.macAt b 6, none, p⟩) := by
-  unfold Link.Eth.decode Link.Eth.decodeFor client
+  unfold Link.Eth.decode Link.Eth.decodeFor Link.Eth.decodeLeast client
   simp only [Link.Eth.minFrameNoFcs, Link.Eth.tpidCTag, ht, ↓reduceIte,
     show ¬b.length < 60 by omega, show ¬b.length > 1996 by omega,
     Link.Eth.FrameLimit.withoutFcs, true_and, Option.map_none,
@@ -29,7 +29,7 @@ theorem tagged (b : Link.Bytes) (hs : 60 ≤ b.length) (hl : b.length ≤ 1996)
       if tag.vid.val = Link.Eth.reservedVid then .error .reservedVid
       else (client b 18 (Link.be16At b 16)).map
         (fun p => ⟨Link.Eth.macAt b 0, Link.Eth.macAt b 6, some tag, p⟩) := by
-  unfold Link.Eth.decode Link.Eth.decodeFor client
+  unfold Link.Eth.decode Link.Eth.decodeFor Link.Eth.decodeLeast client
   simp only [Link.Eth.minFrameNoFcs, Link.Eth.tpidCTag, ht, ↓reduceIte,
     show ¬b.length < 60 by omega, show ¬b.length > 1996 by omega,
     Link.Eth.FrameLimit.withoutFcs, true_and, Option.map_some,

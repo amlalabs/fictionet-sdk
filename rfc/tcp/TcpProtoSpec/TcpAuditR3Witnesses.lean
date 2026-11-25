@@ -3213,33 +3213,47 @@ theorem v21_owed_rst_unmatched_neg :
   revert h3
   decide +kernel
 
-/-! ### v2.1 D3 `ReplyOk (.ack n)` piggybacked data/PSH/FIN (RFC 1122 §4.2.3.2 / RFC 9293 §3.8.6.3) -/
+/-! ### v2.1 D3 + v2.2 D4/D5 `ReplyOk (.ack n)` (RFC 1122 §4.2.3.2 / RFC 9293 §3.8.6.3) -/
 
 private def v21EstabPre : List Event :=
   [.sent (mkTx 0 5000 0 fSyn),
    .received (mkRx 10 1000 5001 fSynAck 0),
    .sent (mkTx 10 5001 1001 fAck)]
 
+private def v22RetransPre : List Event :=
+  v21EstabPre ++
+  [.sent (mkTx 20 5001 1001 (fAck + 8) (data := [65, 66, 67, 68]))]
+
 private def v21PiggyAckSeg : Segment :=
   mkSeg lp rp 5001 1001 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
 
-private def v21BadSeqAckSeg : Segment :=
-  mkSeg lp rp 5000 1001 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+private def v22RetransAckSeg : Segment :=
+  mkSeg lp rp 5001 1001 (fAck + 8) (window := 4096) (data := [65, 66, 67, 68])
+
+private def v22KeepAliveAckSeg : Segment :=
+  mkSeg lp rp 5000 1001 fAck (window := 4096)
 
 private def v21StaleAckSeg : Segment :=
   mkSeg lp rp 5001 1000 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
 
-/-- **v2.1 D3 Positive:** `ReplyOk (.ack 1001)` accepts an ACK segment carrying
-piggybacked data, PSH, and FIN with `seq = SND.NXT` and `ack ≥ 1001`. -/
+private def v22BareRstSeg : Segment :=
+  mkSeg lp rp 5001 0 fRst (window := 0)
+
+/-- **v2.1 D3 + v2.2 D4/D5 Positive:** `ReplyOk (.ack 1001)` accepts a piggybacked
+data/PSH/FIN segment, a retransmission (`SEG.SEQ = SND.UNA < SND.NXT`), and a
+keep-alive probe (`SEG.SEQ = SND.NXT - 1`), all carrying `ACK`, `ack ≥ 1001`,
+and `SYN = RST = false`. -/
 theorem v21_reply_ack_piggyback_pos :
-    ReplyOk agreed v21EstabPre v21PiggyAckSeg (.ack 1001) := by
+    ReplyOk agreed v21EstabPre v21PiggyAckSeg (.ack 1001) ∧
+    ReplyOk agreed v22RetransPre v22RetransAckSeg (.ack 1001) ∧
+    ReplyOk agreed v21EstabPre v22KeepAliveAckSeg (.ack 1001) := by
   decide +kernel
 
-/-- **v2.1 D3 Negative:** `ReplyOk (.ack 1001)` rejects wrong `SEG.SEQ ≠ SND.NXT`
-and rejects stale `SEG.ACK < 1001`. -/
+/-- **v2.2 D4/D5 Negative:** `ReplyOk (.ack 1001)` rejects stale `SEG.ACK < 1001`
+and rejects a bare `<RST>`. -/
 theorem v21_reply_ack_bad_seq_ack_neg :
-    ¬ ReplyOk agreed v21EstabPre v21BadSeqAckSeg (.ack 1001) ∧
-    ¬ ReplyOk agreed v21EstabPre v21StaleAckSeg (.ack 1001) := by
+    ¬ ReplyOk agreed v21EstabPre v21StaleAckSeg (.ack 1001) ∧
+    ¬ ReplyOk agreed v21EstabPre v22BareRstSeg (.ack 1001) := by
   decide +kernel
 
 #print axioms v21_start_action_pos

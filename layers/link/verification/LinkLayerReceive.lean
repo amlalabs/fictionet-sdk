@@ -1,4 +1,5 @@
 import LinkLayerState
+import LinkLayerOptions
 import LinkNdControl
 import CodecMeaning.DriverWork
 
@@ -326,15 +327,16 @@ theorem extChain_empty_inv {pkt icmp raw hdrs : _root_.Link.Bytes} {first : Bool
        (next = 0 → first = true) ∧
        h0.length = 8 * (_root_.Link.byteAt h0 1 + 1) ∧
        (next = 43 → _root_.Link.byteAt h0 3 = 0) ∧
+       (next ≠ 43 → _root_.Link.Nd.optionsSkip (h0.drop 2) = true) ∧
        _root_.Link.Nd.ExtensionChain {} pkt icmp false false (_root_.Link.byteAt h0 0) rest hdrs' 0 none)) := by
   induction h with
   | upper _ => exact ⟨rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
-  | options _ kind h0 rest hdrs' extra' route' hkind hhop hsize htail ih =>
+  | options _ kind h0 rest hdrs' extra' route' hkind hhop hsize hskip htail ih =>
     obtain ⟨he, hr, _⟩ := ih
     subst he; subst hr
     exact ⟨rfl, rfl, Or.inr ⟨h0, rest, hdrs', rfl, rfl,
       by rcases hkind with rfl | rfl <;> simp, hhop, hsize,
-      by rcases hkind with rfl | rfl <;> simp, htail⟩⟩
+      by rcases hkind with rfl | rfl <;> simp, fun _ => hskip rfl, htail⟩⟩
   | routing _ h0 rest hdrs' extra' route' here hsize hrcv hdest htail ih =>
     obtain ⟨he, hr, _⟩ := ih
     subst he; subst hr
@@ -342,7 +344,7 @@ theorem extChain_empty_inv {pkt icmp raw hdrs : _root_.Link.Bytes} {first : Bool
     simp only [hseg, ↓reduceIte] at hdest
     subst hdest
     exact ⟨rfl, rfl, Or.inr ⟨h0, rest, hdrs', rfl, rfl, Or.inr (Or.inr rfl),
-      by simp, hsize, fun _ => hseg, htail⟩⟩
+      by simp, hsize, fun _ => hseg, fun h => absurd rfl h, htail⟩⟩
   | authentication _ _ _ _ _ _ _ _ _ _ hauth _ _ =>
     simp at hauth
   | esp _ _ _ _ _ _ _ hauth _ _ _ _ =>
@@ -446,83 +448,66 @@ theorem skip_spec (p : Slice U8) (end' : Usize) (next : U8) (at' : Usize)
           scalar_tac
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hshort)]
         have hle_len : length.val ≤ end'.val - at'.val := by scalar_tac
-        obtain ⟨i5, hi5, hi5v⟩ := LinkStationSend.ok_of_spec
-          (Usize.add_spec (x := at') (y := 3#usize) (by scalar_tac))
-        have hi5v' : i5.val = at'.val + 3 := by simpa using hi5v
-        have hidx5 : Slice.index_usize p i5 = ok (p.val.getD (at'.val + 3) 0#u8) := by
-          have hlt : at'.val + 3 < p.val.length := by omega
+        have hidx0 : Slice.index_usize p at' = ok (p.val.getD at'.val 0#u8) := by
+          have hlt : at'.val < p.val.length := by omega
           rw [LinkStationSend.getD_eq _ _ _ hlt]
-          simp [Slice.index_usize, Slice.getElem?_Usize_eq, hi5v', hlt]
-        rw [hi5, Std.bind_ok, hidx5, Std.bind_ok]
-        by_cases hseg : next = 43#u8 ∧ p.val.getD (at'.val + 3) 0#u8 ≠ 0#u8
-        · have hcond : (decide (next = 43#u8) && (p.val.getD (at'.val + 3) 0#u8 != 0#u8)) = true := by
-            rw [hseg.1]; simp only [decide_true, Bool.true_and, bne_iff_ne, ne_eq]; exact hseg.2
-          rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-          refine ⟨59#u8, at', rfl, Or.inl ⟨rfl, rfl, fun pkt icmp hdrs extra route hc => ?_⟩⟩
-          obtain ⟨-, -, h | ⟨h0, rest, _, hwire, _, _, _, hsize, hrt, _⟩⟩ := extChain_empty_inv hc
-          · rw [hseg.1] at h; simp at h
-          · have h3eq : _root_.Link.byteAt h0 3 = (p.val.getD (at'.val + 3) 0#u8).val := by
-              have hh0_gt : 3 < h0.length := by omega
-              have hba : _root_.Link.byteAt (wireSlice p at'.val end'.val) 3 = _root_.Link.byteAt h0 3 := by
-                rw [hwire]
-                simp [_root_.Link.byteAt, List.getD_eq_getElem?_getD, List.getElem?_append_left hh0_gt]
-              rw [← hba, wireSlice_byteAt p at'.val end'.val 3 (by omega) hend]
-            have hz := hrt (by rw [hseg.1]; rfl)
-            rw [h3eq] at hz
-            exact hseg.2 (UScalar.eq_of_val_eq hz)
-        · have hcond : (decide (next = 43#u8) && (p.val.getD (at'.val + 3) 0#u8 != 0#u8)) = false := by
-            by_cases hn : next = 43#u8
-            · have h0 : p.val.getD (at'.val + 3) 0#u8 = 0#u8 := by
-                by_contra hne; exact hseg ⟨hn, hne⟩
-              rw [hn, h0]; rfl
-            · simp [hn]
-          rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [hcond]; decide))]
-          have hidx0 : Slice.index_usize p at' = ok (p.val.getD at'.val 0#u8) := by
-            have hlt : at'.val < p.val.length := by omega
-            rw [LinkStationSend.getD_eq _ _ _ hlt]
-            simp [Slice.index_usize, Slice.getElem?_Usize_eq, hlt]
-          obtain ⟨i8, hi8, hi8v⟩ := LinkStationSend.ok_of_spec
-            (Usize.add_spec (x := at') (y := length) (by scalar_tac))
-          have hi8v' : i8.val = at'.val + length.val := by simpa using hi8v
-          rw [hidx0, Std.bind_ok, hi8, Std.bind_ok]
-          refine ⟨p.val.getD at'.val 0#u8, i8, rfl, Or.inr ?_⟩
-          have hhop_ok : next = 0#u8 → at'.val = 40 := by
-            intro hn
-            have : at' = 40#usize := by by_contra hne; exact hhop ⟨hn, hne⟩
-            rw [this]; rfl
-          have hseg_ok : next = 43#u8 → p.val.getD (at'.val + 3) 0#u8 = 0#u8 := by
-            intro hn; by_contra hne; exact hseg ⟨hn, hne⟩
-          have hlen_nat' : length.val = 8 * ((p.val.getD (at'.val + 1) 0#u8).val + 1) := hlen_nat
-          refine ⟨by omega, by omega, by omega, rfl, hhop_ok, hseg_ok, fun pkt icmp hdrs => ?_⟩
-          have hws_split := wireSlice_split p at'.val i8.val end'.val (by omega) (by omega)
-          have hh0_len : (wireSlice p at'.val i8.val).length =
-              8 * (_root_.Link.byteAt (wireSlice p at'.val i8.val) 1 + 1) := by
-            rw [wireSlice_length p at'.val i8.val (by omega) (by omega),
-              wireSlice_byteAt p at'.val i8.val 1 (by omega) (by omega)]
-            omega
-          have hh0_b0 : _root_.Link.byteAt (wireSlice p at'.val i8.val) 0 =
-              (p.val.getD at'.val 0#u8).val := by
-            simpa using wireSlice_byteAt p at'.val i8.val 0 (by omega) (by omega)
-          have hh0_b3 : _root_.Link.byteAt (wireSlice p at'.val i8.val) 3 =
-              (p.val.getD (at'.val + 3) 0#u8).val := by
-            exact wireSlice_byteAt p at'.val i8.val 3 (by omega) (by omega)
+          simp [Slice.index_usize, Slice.getElem?_Usize_eq, hlt]
+        obtain ⟨i8, hi8, hi8v⟩ := LinkStationSend.ok_of_spec
+          (Usize.add_spec (x := at') (y := length) (by scalar_tac))
+        have hi8v' : i8.val = at'.val + length.val := by simpa using hi8v
+        have hhop_ok : next = 0#u8 → at'.val = 40 := by
+          intro hn
+          have : at' = 40#usize := by by_contra hne; exact hhop ⟨hn, hne⟩
+          rw [this]; rfl
+        have hlen_nat' : length.val = 8 * ((p.val.getD (at'.val + 1) 0#u8).val + 1) := hlen_nat
+        have hws_split := wireSlice_split p at'.val i8.val end'.val (by omega) (by omega)
+        have hh0_len : (wireSlice p at'.val i8.val).length =
+            8 * (_root_.Link.byteAt (wireSlice p at'.val i8.val) 1 + 1) := by
+          rw [wireSlice_length p at'.val i8.val (by omega) (by omega),
+            wireSlice_byteAt p at'.val i8.val 1 (by omega) (by omega)]
+          omega
+        have hh0_b0 : _root_.Link.byteAt (wireSlice p at'.val i8.val) 0 =
+            (p.val.getD at'.val 0#u8).val := by
+          simpa using wireSlice_byteAt p at'.val i8.val 0 (by omega) (by omega)
+        have hh0_b3 : _root_.Link.byteAt (wireSlice p at'.val i8.val) 3 =
+            (p.val.getD (at'.val + 3) 0#u8).val := by
+          exact wireSlice_byteAt p at'.val i8.val 3 (by omega) (by omega)
+        have hopts : (wireSlice p at'.val i8.val).drop 2 =
+            LinkLayerOptions.octets p (at'.val + 2) i8.val :=
+          LinkLayerOptions.octets_drop p at'.val i8.val 2
+        -- Any chain from here starts with this header, of `length` octets.
+        have hdecomp : ∀ {h0 rest : _root_.Link.Bytes}, wireSlice p at'.val end'.val = h0 ++ rest →
+            h0.length = 8 * (_root_.Link.byteAt h0 1 + 1) →
+            h0 = wireSlice p at'.val i8.val ∧ rest = wireSlice p i8.val end'.val := by
+          intro h0 rest hwire hsize
+          have h1eq : _root_.Link.byteAt h0 1 = b1.val := by
+            have hl := congrArg List.length hwire
+            rw [wireSlice_length p at'.val end'.val hle hend, List.length_append] at hl
+            have hh0_gt : 1 < h0.length := by omega
+            have hba : _root_.Link.byteAt (wireSlice p at'.val end'.val) 1 = _root_.Link.byteAt h0 1 := by
+              rw [hwire]
+              simp [_root_.Link.byteAt, List.getD_eq_getElem?_getD, List.getElem?_append_left hh0_gt]
+            rw [← hba, wireSlice_byteAt p at'.val end'.val 1 (by omega) hend]
+          have hlen_eq : h0.length = (wireSlice p at'.val i8.val).length := by
+            rw [wireSlice_length p at'.val i8.val (by omega) (by omega), hsize, h1eq]; omega
+          rw [hws_split] at hwire
+          have hpair := List.append_inj hwire hlen_eq.symm
+          exact ⟨hpair.1.symm, hpair.2.symm⟩
+        -- With its own check passed, the header is passed both ways.
+        have hpass_iff : (next = 43#u8 → p.val.getD (at'.val + 3) 0#u8 = 0#u8) →
+            (next ≠ 43#u8 → _root_.Link.Nd.optionsSkip (wireSlice p at'.val i8.val |>.drop 2) = true) →
+            ∀ pkt icmp hdrs,
+              (_root_.Link.Nd.ExtensionChain {} pkt icmp false (decide (at'.val = 40)) next.val
+                (wireSlice p at'.val end'.val) (wireSlice p at'.val i8.val ++ hdrs) 0 none ↔
+               _root_.Link.Nd.ExtensionChain {} pkt icmp false false (p.val.getD at'.val 0#u8).val
+                (wireSlice p i8.val end'.val) hdrs 0 none) := by
+          intro hseg_ok hopt_ok pkt icmp hdrs
           constructor
           · intro hc
-            obtain ⟨-, -, h | ⟨h0, rest, hdrs', hwire, hhdr, _, _, hsize, _, htail⟩⟩ :=
+            obtain ⟨-, -, h | ⟨h0, rest, hdrs', hwire, hhdr, _, _, hsize, _, _, htail⟩⟩ :=
               extChain_empty_inv hc
             · rcases hpass with rfl | rfl | rfl <;> simp at h
-            · have h1eq : _root_.Link.byteAt h0 1 = b1.val := by
-                have hh0_gt : 1 < h0.length := by omega
-                have hba : _root_.Link.byteAt (wireSlice p at'.val end'.val) 1 = _root_.Link.byteAt h0 1 := by
-                  rw [hwire]
-                  simp [_root_.Link.byteAt, List.getD_eq_getElem?_getD, List.getElem?_append_left hh0_gt]
-                rw [← hba, wireSlice_byteAt p at'.val end'.val 1 (by omega) hend]
-              have hlen_eq : h0.length = (wireSlice p at'.val i8.val).length := by
-                rw [wireSlice_length p at'.val i8.val (by omega) (by omega), hsize, h1eq]; omega
-              rw [hws_split] at hwire
-              have hpair := List.append_inj hwire hlen_eq.symm
-              have h0eq : h0 = wireSlice p at'.val i8.val := hpair.1.symm
-              have hreq : rest = wireSlice p i8.val end'.val := hpair.2.symm
+            · obtain ⟨h0eq, hreq⟩ := hdecomp hwire hsize
               subst h0eq; subst hreq
               have hh' : hdrs' = hdrs := List.append_cancel_left hhdr.symm
               subst hh'
@@ -532,15 +517,69 @@ theorem skip_spec (p : Slice U8) (end' : Usize) (next : U8) (at' : Usize)
             rcases hpass with rfl | rfl | rfl
             · exact _root_.Link.Nd.ExtensionChain.options (decide (at'.val = 40)) 0
                 (wireSlice p at'.val i8.val) (wireSlice p i8.val end'.val) hdrs 0 none
-                (Or.inl rfl) (fun _ => by simp [hhop_ok rfl]) hh0_len (by rw [hh0_b0]; exact htail)
+                (Or.inl rfl) (fun _ => by simp [hhop_ok rfl]) hh0_len
+                (fun _ => hopt_ok (by decide)) (by rw [hh0_b0]; exact htail)
             · exact _root_.Link.Nd.ExtensionChain.options (decide (at'.val = 40)) 60
                 (wireSlice p at'.val i8.val) (wireSlice p i8.val end'.val) hdrs 0 none
-                (Or.inr rfl) (by simp) hh0_len (by rw [hh0_b0]; exact htail)
+                (Or.inr rfl) (by simp) hh0_len
+                (fun _ => hopt_ok (by decide)) (by rw [hh0_b0]; exact htail)
             · have h3z : _root_.Link.byteAt (wireSlice p at'.val i8.val) 3 = 0 := by
                 rw [hh0_b3, hseg_ok rfl]; rfl
               simpa [h3z] using _root_.Link.Nd.ExtensionChain.routing (decide (at'.val = 40))
                 (wireSlice p at'.val i8.val) (wireSlice p i8.val end'.val) hdrs 0 none none
                 hh0_len (fun _ => h3z) (by simp [h3z]) (by rw [hh0_b0]; exact htail)
+        have hpassed : (next = 43#u8 → p.val.getD (at'.val + 3) 0#u8 = 0#u8) →
+            (next ≠ 43#u8 → _root_.Link.Nd.optionsSkip (wireSlice p at'.val i8.val |>.drop 2) = true) →
+            (at'.val + 8 ≤ i8.val ∧ i8.val ≤ end'.val ∧
+              i8.val = at'.val + 8 * ((p.val.getD (at'.val + 1) 0#u8).val + 1) ∧
+              p.val.getD at'.val 0#u8 = p.val.getD at'.val 0#u8 ∧
+              (next = 0#u8 → at'.val = 40) ∧
+              (next = 43#u8 → p.val.getD (at'.val + 3) 0#u8 = 0#u8) ∧
+              ∀ pkt icmp hdrs,
+                (_root_.Link.Nd.ExtensionChain {} pkt icmp false (decide (at'.val = 40)) next.val
+                  (wireSlice p at'.val end'.val) (wireSlice p at'.val i8.val ++ hdrs) 0 none ↔
+                 _root_.Link.Nd.ExtensionChain {} pkt icmp false false (p.val.getD at'.val 0#u8).val
+                  (wireSlice p i8.val end'.val) hdrs 0 none)) := fun hs ho =>
+          ⟨by omega, by omega, by omega, rfl, hhop_ok, hs, hpass_iff hs ho⟩
+        by_cases hrt : next = 43#u8
+        · rw [ite_eq_left_of_eq_true _ _ (eq_true (by simpa [ndwire.ROUTING] using hrt))]
+          obtain ⟨i5, hi5, hi5v⟩ := LinkStationSend.ok_of_spec
+            (Usize.add_spec (x := at') (y := 3#usize) (by scalar_tac))
+          have hi5v' : i5.val = at'.val + 3 := by simpa using hi5v
+          have hidx5 : Slice.index_usize p i5 = ok (p.val.getD (at'.val + 3) 0#u8) := by
+            have hlt : at'.val + 3 < p.val.length := by omega
+            rw [LinkStationSend.getD_eq _ _ _ hlt]
+            simp [Slice.index_usize, Slice.getElem?_Usize_eq, hi5v', hlt]
+          rw [hi5, Std.bind_ok, hidx5, Std.bind_ok]
+          by_cases hseg : p.val.getD (at'.val + 3) 0#u8 = 0#u8
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [hseg]; decide)), hidx0, Std.bind_ok, hi8, Std.bind_ok]
+            exact ⟨_, _, rfl, Or.inr (hpassed (fun _ => hseg) (fun h => absurd hrt h))⟩
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true (by simpa using hseg))]
+            refine ⟨59#u8, at', rfl, Or.inl ⟨rfl, rfl, fun pkt icmp hdrs extra route hc => ?_⟩⟩
+            obtain ⟨-, -, h | ⟨h0, rest, _, hwire, _, _, _, hsize, hrt0, _⟩⟩ := extChain_empty_inv hc
+            · rw [hrt] at h; simp at h
+            · obtain ⟨h0eq, -⟩ := hdecomp hwire hsize
+              subst h0eq
+              have hz := hrt0 (by rw [hrt]; rfl)
+              rw [hh0_b3] at hz
+              exact hseg (UScalar.eq_of_val_eq hz)
+        · rw [ite_eq_right_of_eq_false _ _ (eq_false (by simpa [ndwire.ROUTING] using hrt))]
+          obtain ⟨i5, hi5, hi5v⟩ := LinkStationSend.ok_of_spec
+            (Usize.add_spec (x := at') (y := 2#usize) (by scalar_tac))
+          have hi5v' : i5.val = at'.val + 2 := by simpa using hi5v
+          rw [hi5, Std.bind_ok, hi8, Std.bind_ok,
+            LinkLayerOptions.options_skip_spec p i5 i8 (by omega) (by omega), Std.bind_ok, hi5v',
+            ← hopts]
+          by_cases hskip : _root_.Link.Nd.optionsSkip ((wireSlice p at'.val i8.val).drop 2) = true
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true hskip), hidx0, Std.bind_ok]
+            exact ⟨_, _, rfl, Or.inr (hpassed (fun h => absurd h hrt) (fun _ => hskip))⟩
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false hskip)]
+            refine ⟨59#u8, at', rfl, Or.inl ⟨rfl, rfl, fun pkt icmp hdrs extra route hc => ?_⟩⟩
+            obtain ⟨-, -, h | ⟨h0, rest, _, hwire, _, _, _, hsize, _, hopt, _⟩⟩ := extChain_empty_inv hc
+            · rcases hpass with rfl | rfl | rfl <;> simp at h
+            · obtain ⟨h0eq, -⟩ := hdecomp hwire hsize
+              subst h0eq
+              exact hskip (hopt (fun h => hrt (UScalar.eq_of_val_eq h)))
 
 theorem envelope_loop_spec (p : Slice U8) (end' : Usize) (hend : end'.val ≤ p.val.length) :
     ∀ (m : Nat) (next : U8) (at' : Usize),
@@ -584,7 +623,7 @@ theorem envelope_loop_spec (p : Slice U8) (end' : Usize) (hend : end'.val ≤ p.
         rw [wireSlice_split p at'.val a1.val a.val (by omega) ha_ge]
         exact (hiff pkt (wireSlice p a.val end'.val) (wireSlice p a1.val a.val)).mpr htail
       · intro pkt icmp hdrs extra route hc
-        obtain ⟨he, hr, h | ⟨h0, rest, hdrs', hwire, hhdr, _, _, hsize, _, htail⟩⟩ :=
+        obtain ⟨he, hr, h | ⟨h0, rest, hdrs', hwire, hhdr, _, _, hsize, _, _, htail⟩⟩ :=
           extChain_empty_inv hc
         · rcases hpass with rfl | rfl | rfl <;> simp at h
         · subst he; subst hr
