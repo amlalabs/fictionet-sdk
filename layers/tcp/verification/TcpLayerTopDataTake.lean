@@ -1,5 +1,6 @@
 import TcpLayerTopDataCong
 import TcpLayerArrive
+import TcpLayerTopCloseArriveAckOfSynSpec
 
 /-! # Per-function `*_spec` lemmas for Phase 2 synchronized arrival (`arrive_ack`, `arrive_open*`, `arrive_row_with`, `Tcp.take*`)
 
@@ -1861,56 +1862,18 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
       (by rw [htw4, hc3zeq, hc3eq]; exact htwtm2) (by rw [hper4, hc3zeq, hc3eq]; exact hpertm2)
       (Or.inl (by show t4.wake.val = _; rw [hrt4, hack4, htw4, hper4]; exact hwake4))
 
-theorem arrive_ack_with_open_spec {B E : Type}
+private theorem accept_ack_open_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (hwf : OpenRowWf lwB lwE c) :
-    ∃ st c', arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sack_len = ok (st, c') ∧
-      (st = .Go ∨ st = .Drop) ∧
-      OpenRowWf lwB lwE c' ∧
-      (lwB.view c'.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length ∧
-      (lwB.view c'.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧
-      (lwE.view c'.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
-      (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
-      c'.recv = c.recv ∧
-      c'.agreed = c.agreed ∧
-      c'.reset = c.reset ∧
-      c'.owes = c.owes ∧
-      c'.generation = c.generation ∧
-      c'.ends = c.ends ∧
-      c'.now = c.now ∧
-      c'.reports = c.reports ∧
-      c'.ts_recent = c.ts_recent ∧
-      c'.last_ack_sent = c.last_ack_sent ∧
-      (c'.state = c.state ∨ (c.state = .FinWait1 ∧ c'.state = .FinWait2)) ∧
-      (c.ack_owed = true → c'.ack_owed = true) ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      c'.timers.ack = c.timers.ack ∧
-      c'.timers.time_wait = c.timers.time_wait ∧
-      c'.timers.persist = c.timers.persist ∧
-      (c'.timers.wake.val =
-        min c'.timers.retransmit.val
-          (min c'.timers.ack.val
-            (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
-       c'.timers = c.timers) := by
-  change ∃ st c', arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sack_len = ok (st, c') ∧ ArriveAckOpenPost lwB lwE c st c'
-  unfold arrive.Conn.arrive_ack_with
-  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
-  have huna_lt : c.send.una.val < 2 ^ 62 := by have := hwf.send_una_nxt; have := hwf.send_nxt_max; have := hwf.send_max_lim; omega
-  obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack huna_lt)
-  obtain ⟨low, hlow, -⟩ := ok_of_spec (sub0_spec c.send.una c.send.max_window)
-  rw [hack, bind_ok, hlow, bind_ok]
-  by_cases hbad : ((ack < low) || (ack > c.send.max)) = true
-  · simp only [hbad, ↓reduceIte]
-    exact ⟨.Drop, { c with ack_owed := true }, rfl, Or.inr rfl,
-      openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
-      fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
-  · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
+    ∃ st c', arrive.Conn.accept_ack bR bM eR eM c seg sack sack_len ack = ok (st, c') ∧
+      ArriveAckOpenPost lwB lwE c st c' := by
+    unfold arrive.Conn.accept_ack
+    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+    have huna_lt : c.send.una.val < 2 ^ 62 := by have := hwf.send_una_nxt; have := hwf.send_nxt_max; have := hwf.send_max_lim; omega
     obtain ⟨offered, hoff, hoffv, -⟩ := ok_of_spec
       (UScalar.ShiftLeft_spec (core.convert.num.FromU64U16.from seg.window) c.agreed.send_shift
         (UScalar.size .U64) (by simp only [UScalarTy.numBits]; have := hwf.send_shift; omega) rfl)
@@ -2189,6 +2152,118 @@ theorem arrive_ack_with_open_spec {B E : Type}
                 htsr2 hlas2 hrttcfg2 hrttb2 hcg2 htxc2 hdef2 hacktm2 htwtm2 hpertm2 hidletm2 hwaketm2
             · simp only [hadv, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
               exact hdup_or_noop c1 _ hc1eq' hinv1 hcap1 hcg1 hdef1 hsync1 hack1 htw1 hper1 hidle1 hwake1))
+
+theorem arrive_ack_with_open_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hwf : OpenRowWf lwB lwE c) :
+    ∃ st c', arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sack_len = ok (st, c') ∧
+      (st = .Go ∨ st = .Drop) ∧
+      OpenRowWf lwB lwE c' ∧
+      (lwB.view c'.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length ∧
+      (lwB.view c'.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧
+      (lwE.view c'.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
+      (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+      c'.recv = c.recv ∧
+      c'.agreed = c.agreed ∧
+      c'.reset = c.reset ∧
+      c'.owes = c.owes ∧
+      c'.generation = c.generation ∧
+      c'.ends = c.ends ∧
+      c'.now = c.now ∧
+      c'.reports = c.reports ∧
+      c'.ts_recent = c.ts_recent ∧
+      c'.last_ack_sent = c.last_ack_sent ∧
+      (c'.state = c.state ∨ (c.state = .FinWait1 ∧ c'.state = .FinWait2)) ∧
+      (c.ack_owed = true → c'.ack_owed = true) ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      c'.timers.ack = c.timers.ack ∧
+      c'.timers.time_wait = c.timers.time_wait ∧
+      c'.timers.persist = c.timers.persist ∧
+      (c'.timers.wake.val =
+        min c'.timers.retransmit.val
+          (min c'.timers.ack.val
+            (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+       c'.timers = c.timers) := by
+  change ∃ st c', arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sack_len = ok (st, c') ∧ ArriveAckOpenPost lwB lwE c st c'
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+  have huna_lt : c.send.una.val < 2 ^ 62 := by have := hwf.send_una_nxt; have := hwf.send_nxt_max; have := hwf.send_max_lim; omega
+  obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack huna_lt)
+  obtain ⟨low, hlow, -⟩ := ok_of_spec (sub0_spec c.send.una c.send.max_window)
+  by_cases hbad : ((ack < low) || (ack > c.send.max)) = true
+  · unfold arrive.Conn.arrive_ack_with
+    rw [hack, bind_ok, hlow, bind_ok]
+    simp only [hbad, ↓reduceIte]
+    exact ⟨.Drop, { c with ack_owed := true }, rfl, Or.inr rfl,
+      openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
+      fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+  · have hin : ((ack < low) || (ack > c.send.max)) = false := Bool.eq_false_iff.mpr hbad
+    obtain ⟨hkeep, htake⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec bR bM eR eM c seg sack sack_len
+        ack low hack hlow hin (open_ne_synr hwf.open_state)
+    by_cases hsyn : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+    · -- The ACK of our SYN: `ack_of_syn` takes the window first.
+      obtain ⟨pos, hpos, -⟩ := ok_of_spec
+        (lift_seq_spec c.recv.next seg.seq (by have := hwf.recv_nxt_lim; omega))
+      obtain ⟨wnd, hwnd, hwndv⟩ :=
+        TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hwf.send_shift
+      obtain ⟨cm, -, hdef1, hcms1, hrun⟩ := htake hsyn wnd pos hpos hwnd
+      have hmwv := TcpLayerTopCloseArriveAckOfSynSpec.max_if_val wnd c.send.max_window
+      have hwnd_le : wnd.val ≤ 1073725440 := by
+        have hw16 : seg.window.val < 65536 := by have := seg.window.hBounds; simpa using this
+        have hpow : 2 ^ c.agreed.send_shift.val ≤ 16384 := by
+          have := Nat.pow_le_pow_right (n := 2) (by decide) hwf.send_shift; omega
+        have hmul : seg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 16384 :=
+          Nat.mul_le_mul (by omega) hpow
+        omega
+      have hwf1 : OpenRowWf lwB lwE
+          { c with
+            cold_mask := cm
+            send := { c.send with
+              window := wnd, wl1 := pos, wl2 := ack,
+              max_window := if wnd > c.send.max_window then wnd else c.send.max_window } } :=
+        { open_state := hwf.open_state
+          wf_tx := hwf.wf_tx
+          wf_rx := hwf.wf_rx
+          sack_inv := hwf.sack_inv
+          sack_sync := sackColdSync_of_coldMaskSound hcms1
+          sack_cap := hwf.sack_cap
+          early_cap := hwf.early_cap
+          early_inv := hwf.early_inv
+          send_cycle := hwf.send_cycle
+          send_iss_una := hwf.send_iss_una
+          send_una_nxt := hwf.send_una_nxt
+          send_nxt_max := hwf.send_nxt_max
+          send_max_lim := hwf.send_max_lim
+          send_span := hwf.send_span
+          send_win := by show wnd.val ≤ 1073741824; omega
+          send_max_win := by
+            show (if wnd > c.send.max_window then wnd else c.send.max_window).val ≤ 1073725440
+            have := hwf.send_max_win; omega
+          send_shift := hwf.send_shift
+          recv_shift := hwf.recv_shift
+          recv_cycle := hwf.recv_cycle
+          recv_irs_nxt := hwf.recv_irs_nxt
+          recv_nxt_edge := hwf.recv_nxt_edge
+          recv_win := hwf.recv_win
+          recv_nxt_lim := hwf.recv_nxt_lim
+          rtt_cfg := hwf.rtt_cfg
+          rtt_b := hwf.rtt_b
+          cong_wf := hwf.cong_wf
+          tx_cache := hwf.tx_cache }
+      obtain ⟨st, c', hacc, hpost⟩ := accept_ack_open_spec lwB lwE _ seg sack sack_len ack hwf1
+      refine ⟨st, c', hrun.trans hacc, ?_⟩
+      obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
+        a19, rest⟩ := hpost
+      exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
+        a19.trans hdef1, rest⟩
+    · obtain ⟨st, c', hacc, hpost⟩ := accept_ack_open_spec lwB lwE c seg sack sack_len ack hwf
+      exact ⟨st, c', (hkeep hsyn).trans hacc, hpost⟩
 
 /-! ## `arrive.Conn.arrive_open_general_with`, `arrive_open_general`, `arrive_open`, `arrive_open_with`, `arrive_row_with` -/
 

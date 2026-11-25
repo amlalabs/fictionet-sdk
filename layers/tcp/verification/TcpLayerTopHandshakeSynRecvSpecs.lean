@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeTickSpecs
+import TcpLayerTopCloseArriveAckOfSynSpec
 
 /-! # Phase 1 (`Handshake`) per-function `*_spec` lemmas for `SYN-RECEIVED` arrival
 
@@ -751,9 +752,11 @@ theorem after_ack_syn_recv_spec {B E : Type}
     · rw [hfq]
     · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ← hfq]
 
-/-- The advancing SYN-RECEIVED prefix changes only the handshake state and
-window observations before the synchronized ACK continuation. The supplied
-equations are the actual scalar operations performed by that prefix. -/
+/-- The advancing SYN-RECEIVED prefix changes only the handshake state, the
+window observations and the cold mask before the synchronized ACK continuation.
+The supplied equations are the actual scalar operations performed by that
+prefix; the cold mask is the one `ack_of_syn` refreshes, which keeps the
+deferred bit and is sound. -/
 theorem arrive_ack_with_syn_recv_advancing_reduce {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -771,8 +774,11 @@ theorem arrive_ack_with_syn_recv_advancing_reduce {B E : Type}
         state := match c.send.fin with | .None => .Established | _ => .FinWait1
         changed := true
         send := { c.send with window := offered, max_window := maximum, wl1 := position, wl2 := ack } }
-    arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sackLen =
-      arrive.Conn.arrive_ack_with bR bM eR eM updated seg sack sackLen := by
+    ∃ mask : U8,
+      (mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { updated with cold_mask := mask } ∧
+      arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sackLen =
+        arrive.Conn.arrive_ack_with bR bM eR eM { updated with cold_mask := mask } seg sack sackLen := by
   intro maximum updated
   obtain ⟨oldLow, oldLowRead, oldLowValue⟩ := sub0_spec c.send.una c.send.max_window
   obtain ⟨newLow, newLowRead, newLowValue⟩ := sub0_spec c.send.una maximum
@@ -782,22 +788,33 @@ theorem arrive_ack_with_syn_recv_advancing_reduce {B E : Type}
   have newRange : ((ack < newLow) || (ack > c.send.max)) = false := by
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
     constructor <;> scalar_tac
-  have maximumRead : (if offered > c.send.max_window then ok offered else ok c.send.max_window) =
-      ok maximum := by
-    dsimp only [maximum]
-    split <;> rfl
   have bounded : offered.val ≤ maximum.val := by
     dsimp only [maximum]
     split <;> scalar_tac
-  have maximumAgain : (if offered > maximum then ok offered else ok maximum) = ok maximum := by
-    have notLarger : ¬ offered > maximum := by scalar_tac
-    simp only [notLarger, ↓reduceIte]
-  have advance : c.send.una < ack := advancing
-  unfold arrive.Conn.arrive_ack_with
-  cases fin : c.send.fin <;>
-    simp only [updated, state, fin, ackRead, oldLowRead, newLowRead, bind_ok,
-      oldRange, newRange, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair,
-      advance, lift, windowRead, maximumRead, positionRead, maximumAgain]
+  have notLarger : ¬ offered > maximum := by scalar_tac
+  obtain ⟨mw, mask, hmw, refreshed, keeps, sound, run⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec bR bM eR eM c seg sack
+      sackLen ack oldLow offered position ackRead oldLowRead oldRange state advancing positionRead
+      windowRead
+  subst hmw
+  refine ⟨mask, keeps, sound, ?_⟩
+  have notSynRecv : ({ updated with cold_mask := mask } : conn.Conn B E).state ≠ .SynReceived := by
+    show (match c.send.fin with | .None => conn.State.Established | _ => .FinWait1) ≠ _
+    cases c.send.fin <;> intro h <;> cases h
+  obtain ⟨keep, take⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec bR bM eR eM
+      { updated with cold_mask := mask } seg sack sackLen ack newLow ackRead newLowRead newRange
+      notSynRecv
+  by_cases synUnacked : c.send.una = c.send.iss
+  · obtain ⟨mask', refreshed', -, -, run'⟩ :=
+      take ⟨synUnacked, advancing⟩ offered position positionRead windowRead
+    have again := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec bR bM eR eM
+      updated mask refreshed
+    simp only [updated, notLarger, ↓reduceIte] at refreshed' run'
+    have e := Result.ok_injective (refreshed'.symm.trans again)
+    exact run.trans (run'.trans
+      (congrArg (fun x => arrive.Conn.accept_ack bR bM eR eM x seg sack sackLen ack) e)).symm
+  · exact run.trans (keep (fun h => synUnacked h.1)).symm
 
 #print axioms arrive_ack_with_syn_recv_advancing_reduce
 
@@ -813,14 +830,18 @@ theorem arrive_ack_with_syn_recv_go_advances {B E : Type}
     (called : arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sackLen = ok (.Go, final)) :
     c.send.una.val < ack.val := by
   by_contra notAdvancing
-  have stopped : ¬ c.send.una < ack := notAdvancing
+  have stopped : ack ≤ c.send.una := by
+    have : ¬ (c.send.una.val < ack.val) := notAdvancing
+    show ack.val ≤ c.send.una.val
+    omega
   obtain ⟨low, lowRead, lowValue⟩ := sub0_spec c.send.una c.send.max_window
   unfold arrive.Conn.arrive_ack_with at called
   rw [ackRead, bind_ok, lowRead, bind_ok] at called
   split at called
   · have impossible := (Prod.mk.inj (ok_inj called)).1
     cases impossible
-  · simp only [state, bind_ok, uncurry_apply_pair, stopped, ↓reduceIte] at called
+  · simp only [state, bind_ok, uncurry_apply_pair, stopped, decide_true, Bool.and_self,
+      Bool.true_and, ↓reduceIte] at called
     have impossible := (Prod.mk.inj (ok_inj called)).1
     cases impossible
 

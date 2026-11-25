@@ -146,6 +146,9 @@ package layerTcp where
 -- Phase 3 (close): total 2H Aeneas *_spec lemmas for ACK window/SACK/RTT/ECN helpers.
 @[default_target] lean_lib TcpLayerTopCloseArriveAckSpec
 
+-- Phase 3 (close): *_spec lemmas for ack_of_syn and the head of arrive_ack_with.
+@[default_target] lean_lib TcpLayerTopCloseArriveAckOfSynSpec
+
 -- Phase 3 (close): total 2H Aeneas *_spec lemmas for CC (NewReno/CUBIC) helpers.
 @[default_target] lean_lib TcpLayerTopCloseArriveCcSpec
 

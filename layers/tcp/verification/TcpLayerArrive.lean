@@ -796,6 +796,44 @@ theorem handle_ece_frame (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM
       obtain ⟨a1, a2, a3⟩ := refresh_cold_mask_frame iR iM eR eM _ _ h
       exact ⟨a1, a2, a3⟩
 
+/-- `ack_of_syn` keeps the receiving side; it moves SYN-RECEIVED to
+ESTABLISHED or FIN-WAIT-1 and keeps every other state. -/
+theorem ack_of_syn_frame (x d : conn.Conn B E) (q : U32) (w : U16) (a : U64)
+    (h : arrive.Conn.ack_of_syn iR iM eR eM x q w a = ok d) :
+    d.recv = x.recv ∧
+      (x.state = .SynReceived → d.state = .Established ∨ d.state = .FinWait1) ∧
+      (x.state ≠ .SynReceived → d.state = x.state) := by
+  unfold arrive.Conn.ack_of_syn at h
+  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
+  try simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨s1, b1, s2⟩, h1, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair, lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨a1, a2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ h
+  refine ⟨a1, fun hsr => ?_, fun hsr => ?_⟩
+  · rw [hsr] at hsb
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hsb)
+    simp only [↓reduceIte] at h1
+    obtain ⟨⟨f, b2⟩, -, h1⟩ := bind_ok_inv h1
+    try simp only [uncurry_apply_pair] at h1
+    obtain ⟨s3, hs3, h1⟩ := bind_ok_inv h1
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h1)
+    rw [a2]
+    split at hs3
+    · exact Or.inl (ok_inj hs3).symm
+    · exact Or.inr (ok_inj hs3).symm
+  · have hb : s = x.state ∧ b = false := by
+      cases hx : x.state <;> rw [hx] at hsb <;>
+        first
+        | exact absurd hx hsr
+        | exact ⟨(Prod.mk.inj (ok_inj hsb)).1.symm, (Prod.mk.inj (ok_inj hsb)).2.symm⟩
+    obtain ⟨rfl, rfl⟩ := hb
+    simp only [Bool.false_eq_true, ↓reduceIte] at h1
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h1)
+    exact a2
+
 theorem arm_idle_frame (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
   unfold alive.Conn.arm_idle at h
@@ -1075,7 +1113,9 @@ theorem arrive_ack_reset (x : conn.Conn B E) (sg : arrive.Seg)
   have hn : ¬ (x.send.una < p) := by
     rw [← hpv] at hin hout
     intro hlt; exact hout ⟨hlt, hin.2⟩
-  simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hn]
+  have hle : p ≤ x.send.una := by scalar_tac
+  simp only [hc, Bool.false_eq_true, ↓reduceIte, hst, bind_ok, uncurry_apply_pair, hle,
+    decide_true, Bool.true_and]
   cases h : x
   simp only [h] at hst ⊢
   subst hst
@@ -1214,67 +1254,91 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
   rw [hp, bind_ok] at h
   obtain ⟨lo, hlo, hlov⟩ := ok_of_spec (sub0_spec x.send.una x.send.max_window)
   rw [hlo, bind_ok] at h
-  rcases hst with hs | hs | hs | hs
-  · obtain ⟨a1, a2⟩ := hsr hs
-    rw [← hpv] at a1 a2
-    have hc2 : (decide (p < lo) || decide (p > x.send.max)) = false := by
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
-    have hlt : x.send.una < p := by scalar_tac
-    simp only [hc2, Bool.false_eq_true, ↓reduceIte, hs, bind_ok, uncurry_apply_pair, hlt] at h
-    obtain ⟨⟨f, b1⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-    have hs1v : s1 = .Established ∨ s1 = .FinWait1 ∨ s1 = .FinWait2 := by
-      split at hs1
-      · exact Or.inl (ok_inj hs1).symm
-      · exact Or.inr (Or.inl (ok_inj hs1).symm)
-    simp only [lift, bind_ok] at h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
-    obtain ⟨i2, -, h⟩ := bind_ok_inv h
-    obtain ⟨i3, -, h⟩ := bind_ok_inv h
-    obtain ⟨off, -, h⟩ := bind_ok_inv h
-    obtain ⟨i5, -, h⟩ := bind_ok_inv h
-    obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-    have hb2f := not_time_wait s1 b2 hb2 hs1v
-    simp only [hb2f, Bool.false_eq_true, ↓reduceIte] at h
-    have h0gt : ¬ (0#u8 > 0#u8) := by decide
-    obtain ⟨⟨s2, b3⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, decide_eq_false h0gt, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-    obtain ⟨⟨e0, b4⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨b5, -, h⟩ := bind_ok_inv h
-    obtain ⟨y0, hy0, h⟩ := bind_ok_inv h
-    have hy0f : y0.recv = x.recv ∧ (y0.state = .Established ∨ y0.state = .FinWait1 ∨ y0.state = .FinWait2) := by
-      split at hy0
-      · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
-        exact ⟨a, by rw [b]; exact hs1v⟩
-      · rw [← ok_inj hy0]; exact ⟨rfl, hs1v⟩
-    refine ack_tail_go iR iM eR eM x sg p st x1 _ ?_ _ h
-    intro y hy
-    obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) y hy
-    exact ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
-  all_goals
-    have hne : x.state ≠ .SynReceived := by rw [hs]; simp
-    obtain ⟨a1, a2⟩ := hsy hne
-    rw [← hpv] at a1 a2
-    have hc2 : (decide (p < lo) || decide (p > x.send.max)) = false := by
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
-    simp only [hc2, Bool.false_eq_true, ↓reduceIte, hs, bind_ok, uncurry_apply_pair, lift] at h
-    obtain ⟨off, -, h⟩ := bind_ok_inv h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
-    have h0gt : ¬ (0#u8 > 0#u8) := by decide
-    obtain ⟨⟨s1, b2⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair, decide_eq_false h0gt, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-    obtain ⟨⟨e0, b3⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨b4, -, h⟩ := bind_ok_inv h
-    obtain ⟨y0, hy0, h⟩ := bind_ok_inv h
-    have hy0f : y0.recv = x.recv ∧ (y0.state = .Established ∨ y0.state = .FinWait1 ∨ y0.state = .FinWait2) := by
-      split at hy0
-      · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
-        exact ⟨a, by rw [b]; simp [hs]⟩
-      · rw [← ok_inj hy0]; exact ⟨rfl, by simp [hs]⟩
-    refine ack_tail_go iR iM eR eM x sg p st x1 _ ?_ _ h
-    intro y hy
-    obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b3 && b4) y hy
-    exact ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
+  have hin : x.send.una.val - x.send.max_window.val ≤ p.val ∧ p.val ≤ x.send.max.val := by
+    rw [hpv]
+    by_cases hs : x.state = .SynReceived
+    · obtain ⟨a1, a2⟩ := hsr hs; exact ⟨by omega, a2⟩
+    · exact hsy hs
+  have hc2 : (decide (p < lo) || decide (p > x.send.max)) = false := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; constructor <;> scalar_tac
+  simp only [hc2, Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨⟨s, sr⟩, hssr, h⟩ := bind_ok_inv h
+  have hsv : s = x.state ∧ (x.state = .SynReceived → sr = true) ∧
+      (x.state ≠ .SynReceived → sr = false) := by
+    cases hx : x.state <;> rw [hx] at hssr <;>
+      refine ⟨(Prod.mk.inj (ok_inj hssr)).1.symm, fun e => ?_, fun e => ?_⟩ <;>
+      first
+      | exact (Prod.mk.inj (ok_inj hssr)).2.symm
+      | cases e
+      | exact absurd rfl e
+  obtain ⟨rfl, hsrt, hsrf⟩ := hsv
+  try simp only [uncurry_apply_pair] at h
+  have hnreset : ¬ ((sr && decide (p ≤ x.send.una)) = true) := by
+    intro hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    by_cases hs : x.state = .SynReceived
+    · obtain ⟨a1, -⟩ := hsr hs
+      rw [← hpv] at a1
+      have : x.send.una.val < p.val := a1
+      have : p.val ≤ x.send.una.val := hc.2
+      omega
+    · rw [hsrf hs] at hc; exact Bool.false_ne_true hc.1
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hnreset)] at h
+  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+  have f1 : y1.recv = x.recv ∧
+      (y1.state = .Established ∨ y1.state = .FinWait1 ∨ y1.state = .FinWait2) := by
+    split at hy1
+    · obtain ⟨a, b, c⟩ := ack_of_syn_frame iR iM eR eM _ _ _ _ _ hy1
+      refine ⟨a, ?_⟩
+      by_cases hs : x.state = .SynReceived
+      · rcases b hs with e | e
+        · exact Or.inl e
+        · exact Or.inr (Or.inl e)
+      · rw [c hs]
+        rcases hst with e | e | e | e
+        · exact absurd e hs
+        · exact Or.inl e
+        · exact Or.inr (Or.inl e)
+        · exact Or.inr (Or.inr e)
+    · rename_i hnot
+      rw [← ok_inj hy1]
+      refine ⟨rfl, ?_⟩
+      rcases hst with e | e | e | e
+      · exfalso
+        apply hnot
+        obtain ⟨a1, -⟩ := hsr e
+        rw [← hpv] at a1
+        have hlt : x.send.una < p := a1
+        simp only [hsrt e, Bool.true_or, Bool.true_and, decide_eq_true_eq]
+        exact hlt
+      · exact Or.inl e
+      · exact Or.inr (Or.inl e)
+      · exact Or.inr (Or.inr e)
+  unfold arrive.Conn.accept_ack at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨off, -, h⟩ := bind_ok_inv h
+  obtain ⟨i1, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s1, b2⟩, hb2, h⟩ := bind_ok_inv h
+  have hs1b : s1 = y1.state ∧ b2 = false := by
+    rcases f1.2 with e | e | e <;> rw [e] at hb2 ⊢ <;>
+      exact ⟨(Prod.mk.inj (ok_inj hb2)).1.symm, (Prod.mk.inj (ok_inj hb2)).2.symm⟩
+  obtain ⟨rfl, rfl⟩ := hs1b
+  have h0gt : ¬ (0#u8 > 0#u8) := by decide
+  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+  obtain ⟨⟨s2, b3⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair, decide_eq_false h0gt, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+  obtain ⟨⟨e0, b4⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨b5, -, h⟩ := bind_ok_inv h
+  obtain ⟨y0, hy0, h⟩ := bind_ok_inv h
+  have hy0f : y0.recv = x.recv ∧ (y0.state = .Established ∨ y0.state = .FinWait1 ∨ y0.state = .FinWait2) := by
+    split at hy0
+    · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
+      exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
+    · rw [← ok_inj hy0]; exact f1
+  refine ack_tail_go iR iM eR eM x sg p st x1 _ ?_ _ h
+  intro y hy
+  obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) y hy
+  exact ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
 
 end ackcheck
 
