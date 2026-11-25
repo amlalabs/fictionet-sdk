@@ -143,7 +143,7 @@ impl Script {
     /// RFC 9293 section 3.1 sets no option order; this mode lets a script run
     /// past a layout difference while every option value is still checked.
     #[must_use]
-    pub fn with_any_option_order(mut self) -> Self {
+    pub const fn with_any_option_order(mut self) -> Self {
         self.layout = OptionLayout::AnyOrder;
         self.options.rx_bytes = 15 * 1024 * 1024;
         self.options.tx_bytes = 256 * 1024;
@@ -930,15 +930,11 @@ impl Runner<'_> {
         self.remote_isn.unwrap_or(PEER_ISN)
     }
 
-    fn outgoing(&mut self, expected: &Packet, line: usize) -> Result<(), Diagnostic> {
-        let (sent_us, frame, mut actual) = self
-            .output
-            .pop_front()
-            .ok_or_else(|| problem(line, "expected TCP packet was not emitted"))?;
+    fn join_offload(&mut self, actual: &mut Tcp, sent_us: i64, length: usize) {
         // Linux scripts run over a segmentation-offload device and assert one
         // packet longer than the MSS. The segments a stack emits at the same
         // instant, contiguous and with the same ACK, stand for that packet.
-        while actual.payload.len() < expected.length {
+        while actual.payload.len() < length {
             let Some((next_us, _, next)) = self.output.front() else {
                 break;
             };
@@ -956,6 +952,14 @@ impl Runner<'_> {
             actual.flags |= next.flags;
             actual.payload.extend(next.payload);
         }
+    }
+
+    fn outgoing(&mut self, expected: &Packet, line: usize) -> Result<(), Diagnostic> {
+        let (sent_us, frame, mut actual) = self
+            .output
+            .pop_front()
+            .ok_or_else(|| problem(line, "expected TCP packet was not emitted"))?;
+        self.join_offload(&mut actual, sent_us, expected.length);
         if sent_us != self.now_us {
             return Err(problem(
                 line,
@@ -988,10 +992,8 @@ impl Runner<'_> {
             return Err(problem(
                 line,
                 format!(
-                    "TCP flags/sequence/ports/length mismatch: relative seq {} ack {} length {}: {actual:?}",
-                    actual.seq.wrapping_sub(isn),
-                    actual.ack.wrapping_sub(remote),
-                    actual.payload.len()
+                    "TCP flags/sequence/ports/length mismatch: {}",
+                    describe(&actual, isn, remote)
                 ),
             ));
         }
@@ -1002,7 +1004,10 @@ impl Runner<'_> {
         {
             return Err(problem(
                 line,
-                format!("TCP ACK/window mismatch: {actual:?}"),
+                format!(
+                    "TCP ACK/window mismatch: {}",
+                    describe(&actual, isn, remote)
+                ),
             ));
         }
         if let Some(options) = &expected.options {
@@ -1117,7 +1122,7 @@ impl Runner<'_> {
         self.poll(self.now_us, line)
     }
 
-    fn take_binding(&mut self) {
+    const fn take_binding(&mut self) {
         if let Binding::Pending(_) = self.binding {
             self.binding = Binding::Used;
         }
@@ -1245,7 +1250,7 @@ impl Runner<'_> {
         }
     }
 
-    fn socket_error(&mut self, line: usize) -> Result<(), Diagnostic> {
+    fn socket_error(&self, line: usize) -> Result<(), Diagnostic> {
         // The stack interface has no error query; a pending error shows as a
         // connection the stack closed.
         let socket = self.socket(3, line)?;
@@ -1315,6 +1320,21 @@ impl Runner<'_> {
     fn socket(&self, fd: i32, line: usize) -> Result<usize, Diagnostic> {
         Ok(self.descriptor(fd, line)?.socket)
     }
+}
+
+/// An emitted segment in the script's relative numbers, without its payload.
+fn describe(actual: &Tcp, isn: u32, remote: u32) -> String {
+    format!(
+        "flags {:#04x} ports {}>{} seq {} ack {} win {} length {} options {:?}",
+        actual.flags,
+        actual.sport,
+        actual.dport,
+        actual.seq.wrapping_sub(isn),
+        actual.ack.wrapping_sub(remote),
+        actual.window,
+        actual.payload.len(),
+        actual.options
+    )
 }
 
 const fn slot(fd: i32) -> usize {
