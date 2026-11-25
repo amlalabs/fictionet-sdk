@@ -1,4 +1,4 @@
-import TcpLayerTopHandshakeSynSentAgreedBase
+import TcpLayerTopHandshakeSynSentAgreedEventCommon
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the congestion functions do not read the agreed values
 
@@ -16,7 +16,7 @@ Each lemma is stated for one log with `NoProc` (for a protocol log) or
 prefix `tr.take k` of an endpoint log, the shape the rules read.
 -/
 
-open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase
+open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase TcpLayerTopHandshakeSynSentAgreedEventCommon
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -26,14 +26,6 @@ namespace TcpLayerTopHandshakeSynSentAgreedCongFns
 variable {Message : Type}
 
 /-! ## Prefixes of a log with `NoProc` -/
-
-theorem foldl_congr_mem {α β : Type} :
-    ∀ {l : List α} {f g : β → α → β}, (∀ x ∈ l, ∀ b, f b x = g b x) → ∀ b, l.foldl f b = l.foldl g b
-  | [], _, _, _, _ => rfl
-  | x :: t, f, g, h, b => by
-    simp only [List.foldl_cons]
-    rw [h x (by simp) b]
-    exact foldl_congr_mem (l := t) (f := f) (g := g) (fun y hy c => h y (by simp [hy]) c) _
 
 theorem map_congr_mem {α β : Type} :
     ∀ {l : List α} {f g : α → β}, (∀ x ∈ l, f x = g x) → l.map f = l.map g
@@ -71,21 +63,6 @@ theorem prefixes_mem {α : Type} {l : List α} {pe : List α × α} (h : pe ∈ 
     ∃ r, pe.1 ++ pe.2 :: r = l := by
   simpa using prefixesAux_mem [] l pe h
 
-theorem withPrefixAux_mem :
-    ∀ (acc l : List Event) (pe : List Event × Event), pe ∈ withPrefixAux acc l →
-      ∃ r, pe.1 ++ pe.2 :: r = acc ++ l
-  | _, [], _, h => by simp [withPrefixAux] at h
-  | acc, e :: l, pe, h => by
-    simp only [withPrefixAux, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨l, rfl⟩
-    · obtain ⟨r, hr⟩ := withPrefixAux_mem (acc ++ [e]) l pe h
-      exact ⟨r, by rw [hr]; simp⟩
-
-theorem withPrefix_mem {l : List Event} {pe : List Event × Event} (h : pe ∈ withPrefix l) :
-    ∃ r, pe.1 ++ pe.2 :: r = l := by
-  simpa using withPrefixAux_mem [] l pe h
-
 theorem proj_app (q r : List (Entry Message)) : proj (q ++ r) = proj q ++ proj r := by
   simp only [proj, List.filterMap_append]
 
@@ -109,17 +86,6 @@ theorem np_prefixes_snoc {tr : List (Entry Message)} {pe : List (Entry Message) 
   obtain ⟨r, hr⟩ := prefixes_mem hpe
   exact np_prefix h ⟨r, by rw [← hr]; simp⟩
 
-theorem np_withPrefix {p : List Event} {pe : List Event × Event} (h : NoProc p)
-    (hpe : pe ∈ withPrefix p) : NoProc pe.1 := by
-  obtain ⟨r, rfl⟩ := withPrefix_mem hpe
-  exact noProc_append_left h
-
-theorem np_withPrefix_snoc {p : List Event} {pe : List Event × Event} (h : NoProc p)
-    (hpe : pe ∈ withPrefix p) : NoProc (pe.1 ++ [pe.2]) := by
-  obtain ⟨r, hr⟩ := withPrefix_mem hpe
-  have h' : NoProc ((pe.1 ++ [pe.2]) ++ r) := by rw [← hr] at h; simpa using h
-  exact noProc_append_left h'
-
 /-- A received entry of an endpoint log with `NoProc` was not processed. -/
 theorem notProc_of_mem {tr : List (Entry Message)} (h : NoProc (proj tr)) {x : Rx} {m : RecvMore}
     (hm : Entry.received x m ∈ tr) : x.d.action ≠ .process :=
@@ -132,9 +98,6 @@ theorem notProc_of_getElem {tr : List (Entry Message)} (h : NoProc (proj tr)) {i
   notProc_of_mem h (List.mem_of_getElem? hi)
 
 /-! ## Functions of the protocol log -/
-
-theorem established_false (a : Agreed) {p : List Event} (h : NoProc p) : established a p = false := by
-  unfold established; simp [peerSyn_none_of_noProc h]
 
 theorem sndStep_eqA (a a' : Agreed) (pe : List Event × Event) (h : NoProc pe.1) (st : SndState) :
     sndStep a st pe = sndStep a' st pe := by
@@ -166,10 +129,6 @@ theorem flightSize_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) :
     flightSize a p = flightSize a' p := by
   simp only [flightSize, sndState_agreed_noProc a a' p h]
 
-theorem peerAckWindow_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    peerAckWindow a p = peerAckWindow a' p := by
-  simp only [peerAckWindow, sndState_agreed_noProc a a' p h]
-
 theorem isDuplicateAck_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     isDuplicateAck a p x = isDuplicateAck a' p x := by
   simp only [isDuplicateAck, sndState_agreed_noProc a a' p h]
@@ -178,42 +137,16 @@ theorem acksNew_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     acksNew a p x = acksNew a' p x := by
   simp only [acksNew, sndState_agreed_noProc a a' p h, sndState_snoc_eqA a a' h]
 
-theorem isProbe_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
-    isProbe a p s = isProbe a' p s := by
-  simp only [isProbe, peerAckWindow_eqA a a' h]
-
-theorem sentOctets_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    sentOctets a p = sentOctets a' p := by
-  unfold sentOctets
-  apply foldl_congr_mem
-  intro pe hpe held
-  have hq := np_withPrefix h hpe
-  have hqe := np_withPrefix_snoc h hpe
-  simp only [sndState_agreed_noProc a a' _ hq, sndState_agreed_noProc a a' _ hqe,
-    peerAckWindow_eqA a a' hq]
-
-theorem sentBefore_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
-    sentBefore a p y = sentBefore a' p y := by
-  simp only [sentBefore, sentOctets_eqA a a' h]
-
-theorem sendCount_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
-    sendCount a p y = sendCount a' p y := by
-  simp only [sendCount, sentOctets_eqA a a' h]
-
-theorem newData_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
-    newData a p s = newData a' p s := by
-  simp only [newData, sndState_agreed_noProc a a' p h, sentBefore_eqA a a' h]
-
 theorem newOctets_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
     newOctets a p s = newOctets a' p s := by
-  simp only [newOctets, streamSend_eqA a a' h, sentBefore_eqA a a' h]
+  simp only [newOctets, streamSend_eqA a a' h, sentBefore_agreed a a' h]
 
 theorem ackedStreamOffset_eqA (a a' : Agreed) {p : List Event} (h : NoProc p) :
     ackedStreamOffset a p = ackedStreamOffset a' p := by
   unfold ackedStreamOffset
   apply foldl_congr_mem
-  intro pe hpe acc
-  have hq := np_withPrefix h hpe
+  intro acc pe hpe
+  have hq := noProc_fst_of_mem_withPrefix h hpe
   simp only [sndState_agreed_noProc a a' _ hq, sndStep_eqA a a' pe hq]
 
 /-! ## Functions of the endpoint log -/
@@ -226,14 +159,14 @@ include h
 theorem dupAcks_eqA : dupAcks a tr = dupAcks a' tr := by
   unfold dupAcks
   apply foldl_congr_mem
-  intro pe hpe n
+  intro n pe hpe
   have hq := np_prefixes h hpe
   simp only [acksNew_eqA a a' hq, isDuplicateAck_eqA a a' hq]
 
 theorem inRecovery_eqA : inRecovery a tr = inRecovery a' tr := by
   unfold inRecovery
   apply foldl_congr_mem
-  intro pe hpe r
+  intro r pe hpe
   have hq := np_prefixes h hpe
   simp only [acksNew_eqA a a' hq, dupAcks_eqA a a' hq]
 
@@ -248,7 +181,7 @@ theorem outstandingSegments_eqA : outstandingSegments a tr = outstandingSegments
 theorem lossEpisode_eqA : lossEpisode a tr = lossEpisode a' tr := by
   unfold lossEpisode
   apply foldl_congr_mem
-  intro pe hpe acc
+  intro acc pe hpe
   have hq := np_prefixes h hpe
   have hqe := np_prefixes_snoc h hpe
   simp only [sndState_agreed_noProc a a' _ hq, sndState_agreed_noProc a a' _ hqe,
@@ -279,7 +212,7 @@ theorem sackIsLost_eqA (y : UInt32) : sackIsLost a tr y = sackIsLost a' tr y := 
 theorem rtoRecoveryPoint_eqA : rtoRecoveryPoint a tr = rtoRecoveryPoint a' tr := by
   unfold rtoRecoveryPoint
   apply foldl_congr_mem
-  intro pe hpe acc
+  intro acc pe hpe
   have hq := np_prefixes h hpe
   have hqe := np_prefixes_snoc h hpe
   simp only [earliestOutstanding_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
@@ -297,7 +230,7 @@ theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   unfold limitedSent
   refine congrArg Prod.snd ?_
   apply foldl_congr_mem
-  intro pe hpe acc
+  intro acc pe hpe
   have hq := np_prefixes h hpe
   simp only [acksNew_eqA a a' hq, isDuplicateAck_eqA a a' hq, newOctets_eqA a a' hq]
 
@@ -305,7 +238,7 @@ theorem firstTransmissionIdx_eqA (y : UInt32) :
     firstTransmissionIdx a tr y = firstTransmissionIdx a' tr y := by
   unfold firstTransmissionIdx
   apply foldl_congr_mem
-  intro pe hpe acc
+  intro acc pe hpe
   have hq := np_prefixes h hpe
   have hqe := np_prefixes_snoc h hpe
   simp only [streamSend_eqA a a' hq, sndState_agreed_noProc a a' _ hqe]
@@ -351,15 +284,15 @@ theorem acksNew_take (k : Nat) (x : Rx) :
 
 theorem newData_take (k : Nat) (s : Segment) :
     newData a (proj (tr.take k)) s = newData a' (proj (tr.take k)) s :=
-  newData_eqA a a' (np_take h k) s
+  newData_agreed a a' (np_take h k) s
 
 theorem isProbe_take (k : Nat) (s : Segment) :
     isProbe a (proj (tr.take k)) s = isProbe a' (proj (tr.take k)) s :=
-  isProbe_eqA a a' (np_take h k) s
+  isProbe_agreed a a' (np_take h k) s
 
 theorem sendCount_take (k : Nat) (y : UInt32) :
     sendCount a (proj (tr.take k)) y = sendCount a' (proj (tr.take k)) y :=
-  sendCount_eqA a a' (np_take h k) y
+  sendCount_agreed a a' (np_take h k) y
 
 theorem newOctets_take (k : Nat) (s : Segment) :
     newOctets a (proj (tr.take k)) s = newOctets a' (proj (tr.take k)) s :=
@@ -401,7 +334,7 @@ theorem isRecoveryDeflation_eqA : isRecoveryDeflation a tr = isRecoveryDeflation
 theorem lastReductionOffset_eqA : lastReductionOffset a tr = lastReductionOffset a' tr := by
   unfold lastReductionOffset
   apply foldl_congr_mem
-  intro pe hpe acc
+  intro acc pe hpe
   have hq := np_prefixes h hpe
   simp only [sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq]
 

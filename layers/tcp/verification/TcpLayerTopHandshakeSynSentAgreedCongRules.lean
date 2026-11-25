@@ -44,10 +44,9 @@ theorem cwndBoundOk_noProc (a : Agreed) {tr : List (Entry Message)} (h : NoProc 
   have hq : NoProc (proj q) := np_prefixes h hpe
   cases e
   case sent x m =>
-    intro p st _ _ hE
-    have h0 : established a p = false := established_false a hq
-    rw [h0] at hE
-    exact absurd hE (by decide)
+    intro _ _ hE
+    rw [established_false a hq] at hE
+    exact absurd hE Bool.false_ne_true
   all_goals trivial
 
 theorem cwndBoundOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
