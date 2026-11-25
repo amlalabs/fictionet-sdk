@@ -20,7 +20,7 @@ flags raised keeps `TcpTopRel` with the log grown by the return's events (Frame 
 `TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate`), all at the host clock and all the
 host's own.
 
-Named premises: `hsyn_pa` and `R2Open`, as in `TcpLayerTopTimersTickReturnListenStep`, and
+Named premises: `hsyn_pa`, as in `TcpLayerTopTimersTickReturnListenStep`, and
 `hpath`, the path MTU events of the TIME-WAIT log (`RowMatchesInc.path_room` of the row before
 the reopening SYN, which `reopen_saved_sync` does not carry; the same premise
 `TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.endNextStep_restore` takes).
@@ -44,7 +44,6 @@ open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq)
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
   retEntries_time proj_retEntries proto_endInc)
-open TcpLayerTopTimersTickReturnRfc (R2Open)
 open TcpLayerTopTimersTickReturnListenStep (retEvs)
 open TcpLayerTopTimersTickReturnTwSlot (twOf)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext)
@@ -79,9 +78,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     (hno : IdleNoClose row now)
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ pre prev inc net y my,
       cs (slotRecordId at_ row) = pre ++ [prev, inc] ∧
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc ∧
@@ -126,7 +123,6 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
   have huna_iss : row.send.una = row.send.iss := (hold.syn_una_iss_sync hft).1 (Or.inr hst)
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
-  obtain ⟨o2, o3⟩ := hr2open inc hm
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h0 => by cases h0
   have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hsyn_pa
   have o4 := TcpLayerTopTimersTickReturnRfc.ece_ok_of_retransmit_due now hm hft hntw hrt
@@ -137,7 +133,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
     fun fresh => ?_⟩
   obtain ⟨htr', hno', hret', hact'⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
     hm hst ((hm.syn_recv_passive hst).2 (Or.inr hftw)) huna_iss hmax b6
-    (Nat.le_trans b22 hle) (b29.imp id (fun h0 => Nat.le_trans h0 hle)) hl1 hl2 hl3 o1 o2 o3
+    (Nat.le_trans b22 hle) (b29.imp id (fun h0 => Nat.le_trans h0 hle)) hl1 hl2 hl3 o1
     hut_false o4 hr2 htr0 htimes
   exact TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
     (p := endsToPair row.ends) hR hnm hcs' (hRows.reopen_no_syn_data _ hnm)
@@ -169,8 +165,6 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc)
     (hpath : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
@@ -231,7 +225,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩⟩
   intro cs hR hRows hold
   obtain ⟨pre, prev, inc, net, y, my, hcs, hm, hnet, htr0, hreop, hsv, hlastp, hph, hend⟩ :=
-    tw_record hR hRows hold hnow hlat hhost_t hst hftw hmax hr2 hno hrt hsyn_pa hr2open
+    tw_record hR hRows hold hnow hlat hhost_t hst hftw hmax hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   have hcs' : cs nm = (pre ++ [prev]) ++ [inc] := by rw [hcs]; simp

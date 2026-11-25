@@ -84,11 +84,13 @@ private theorem r2_step_inv {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : 
     | sent x m => exact absurd rfl (hnt.1 x m)
     | received r m => exact absurd rfl (hnt.2.1 r m)
     | _ => simp
+  have hregime : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
+    simp only [zeroWindowRegime, hsnd, hpaw]
   refine ⟨hth, htx, fun th => ?_⟩
   unfold reached
   cases th with
-  | count n => unfold effectiveTransmissions; rw [hpaw, hpt, htx]
-  | elapsed ms => rw [hpaw, hpt, hst]
+  | count n => unfold effectiveTransmissions; rw [hregime, hpt, htx]
+  | elapsed ms => rw [hregime, hpt, hst]
 
 private theorem r2_negAdv_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)

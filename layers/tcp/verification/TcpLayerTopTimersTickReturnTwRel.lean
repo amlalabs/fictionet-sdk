@@ -15,8 +15,7 @@ deletion `toListenTimeout`) and, for the immediate close, the TIME-WAIT expiry's
 the host clock and all the host's own. The slot holds the TIME-WAIT row (`closed = false`) or
 the CLOSED row (`closed = true`).
 
-Named premises: `hsyn_pa` and `R2Open` (`hsyn_zwp_agree`, `hsyn_tx_ge`), as
-`TcpLayerTopTimersTickCloseR2.tick_row_r2_rel` names them, and `hpath`, the path MTU events of
+Named premises: `hsyn_pa`, derived by the public row-output wrapper, and `hpath`, the path MTU events of
 the TIME-WAIT log, as `TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.endNextStep_restore` takes
 them (`reopen_saved_sync` does not carry `path_room`).
 -/
@@ -32,7 +31,6 @@ open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Hit_of_r2Hit idleKept_eq)
-open TcpLayerTopTimersTickReturnRfc (R2Open)
 open TcpLayerTopTimersTickReturnTwSlot (twOf)
 open TcpLayerTopTimersTickReturnTwStep (return_tw_keep_step)
 open TcpLayerTopTimersTickReturnTwClose (return_tw_close_step)
@@ -76,8 +74,6 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc)
     (hpath : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
@@ -165,7 +161,7 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨es, hrel, hat, hown⟩ := return_tw_close_step hRel hnow hslot hmut hst hftw hmax hr2
-      hno hk' hw hmask' hcold hd hcl1 hrt.1 hsyn_pa hr2open hpath
+      hno hk' hw hmask' hcold hd hcl1 hrt.1 hsyn_pa hpath
     refine ⟨es, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inr hfacts.2.2, hslot', ?_⟩
     rw [hfacts.2.2]
     exact ⟨fun _ => rfl, fun _ => rfl⟩
@@ -181,7 +177,7 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨hrel, hat, hown⟩ := return_tw_keep_step hRel hnow hslot hmut hst hftw hmax hr2 hno hk'
-      hw hmask' hcold hrt.1 hsyn_pa hr2open hpath
+      hw hmask' hcold hrt.1 hsyn_pa hpath
     refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inl hfacts.2.2, hslot', ?_⟩
     rw [hfacts.2.2]
     exact ⟨fun h0 => (by cases h0), fun h0 => (by cases h0)⟩

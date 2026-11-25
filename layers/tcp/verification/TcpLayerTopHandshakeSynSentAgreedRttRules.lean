@@ -57,7 +57,7 @@ theorem stalledSince_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y 
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
   have h2 : NoProc (proj (r ++ [e])) := noProc_pe h hpe
   cases e <;> simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
-    sndState_agreed_noProc a a' _ h2, peerAckWindow_noProc a a' h1, peerAckWindow_noProc a a' h2]
+    sndState_agreed_noProc a a' _ h2, zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2]
 
 theorem probeTransmissions_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :
     probeTransmissions a q y = probeTransmissions a' q y := by
@@ -68,17 +68,17 @@ theorem probeTransmissions_noProc {q : List (Entry Message)} (h : NoProc (proj q
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
   have h2 : NoProc (proj (r ++ [e])) := noProc_pe h hpe
   cases e <;> simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h2,
-    peerAckWindow_noProc a a' h1, peerAckWindow_noProc a a' h2]
+    zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2]
 
 theorem effectiveTransmissions_noProc {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) : effectiveTransmissions a q y = effectiveTransmissions a' q y := by
   unfold effectiveTransmissions
-  rw [peerAckWindow_noProc a a' h, probeTransmissions_noProc a a' h, transmissions_noProc a a' h]
+  rw [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h, transmissions_noProc a a' h]
 
 theorem reached_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) (now : Nat)
     (th : Threshold) : reached a q y now th = reached a' q y now th := by
   cases th <;> simp only [reached, effectiveTransmissions_noProc a a' h,
-    peerAckWindow_noProc a a' h, probeTransmissions_noProc a a' h, stalledSince_noProc a a' h]
+    zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h, stalledSince_noProc a a' h]
 
 theorem thresholds_noProc (cfg : EndpointConfig) {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) : thresholds cfg a q y = thresholds cfg a' q y := by

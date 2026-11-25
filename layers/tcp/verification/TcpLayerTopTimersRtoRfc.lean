@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRfc
+import TcpProtoSpec.SendStream
 
 /-! # Phase 4 RTO R2-close & backoff-burst RFC proofs (`TcpLayerTopTimersRtoRfc`)
 
@@ -146,11 +147,7 @@ theorem reached_of_row {Bf Rn : Type}
     (hmax : row.send.una.val < row.send.max.val)
     (huna_since_le : row.retrans.una_since.val ≤ now.val)
     (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
-    (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
-    (hsyn_zwp_agree : row.send.una = row.send.iss →
-      peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-        some row.retrans.una_since.val) :
+    (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
     let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
@@ -176,39 +173,17 @@ theorem reached_of_row {Bf Rn : Type}
   dsimp only
   rw [hproto]
   by_cases hsyn : row.send.una = row.send.iss
-  · simp only [hsyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    cases hpaw : peerAckWindow inc.agreed inc.proto with
-    | none =>
-      rw [← hsyn, hrs.1]
-      simp only [Option.any_some]
-      exact haux row.retrans.una_since huna_since_le
-    | some pw =>
-      cases pw with
-      | mk fst snd =>
-        cases hw0 : snd with
-        | zero =>
-          have hpaw0 : peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) := by
-            rw [hw0] at hpaw
-            rw [hpaw]
-            unfold peerAckWindow at hpaw
-            cases hw : (sndState inc.agreed inc.proto).wnd with
-            | none => rw [hw] at hpaw; cases hpaw
-            | some w =>
-              rw [hw] at hpaw; simp only [Option.map_some, Option.some.injEq] at hpaw
-              have hfst : fst = UInt32.ofNat row.send.una.val :=
-                (congrArg Prod.fst hpaw).symm.trans hss.2.1
-              rw [hfst]
-          rw [← hsyn, hsyn_zwp_agree hsyn hpaw0]
-          simp only [Option.any_some]
-          exact haux row.retrans.una_since huna_since_le
-        | succ k =>
-          rw [← hsyn, hrs.1]
-          simp only [Option.any_some]
-          exact haux row.retrans.una_since huna_since_le
+  · have hsa_f := hsyn_acked.mpr hsyn
+    simp only [zeroWindowRegime, hsa_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      hsyn, decide_true, Bool.not_true]
+    rw [← hsyn, hrs.1]
+    simp only [Option.any_some]
+    exact haux row.retrans.una_since huna_since_le
   · have hsa_t : (sndState inc.agreed inc.proto).synAcked = true := by
       cases hs : (sndState inc.agreed inc.proto).synAcked with
       | true => rfl
       | false => exact absurd (hsyn_acked.mp hs) hsyn
+    simp only [zeroWindowRegime, hsa_t, Bool.true_and]
     have hwnd_some := sndState_wnd_isSome_of_synAcked inc.agreed inc.proto hsa_t
     cases hw : (sndState inc.agreed inc.proto).wnd with
     | none => rw [hw] at hwnd_some; cases hwnd_some
@@ -244,6 +219,25 @@ theorem reached_of_row {Bf Rn : Type}
           simp only [hrs.1, Option.any_some]
           exact haux row.retrans.una_since huna_since_le
 
+/-- The unacknowledged SYN's source stall clock is its first transmission. -/
+theorem first_transmission_eq_una_since_of_syn {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hmax : row.send.una.val < row.send.max.val) (hsyn : row.send.una = row.send.iss) :
+    (transmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
+      some row.retrans.una_since.val := by
+  have hss := hrm.snd_sync hft (by rw [← hsyn]; exact hmax)
+  have hsa : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := by
+    change (sndState inc.agreed inc.proto).synAcked = false
+    rw [hss.2.2.2.1, hsyn]
+    simp
+  exact (TcpProtoSpec.SendStream.stalledSince_eq_transmissions_of_syn_unacked
+    inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) hsa).symm.trans
+      (hrm.retrans_sync hft hmax).1
+
 /-! ## 3. Branch 3 (R2 close) RFC justification -/
 
 theorem r2_timeout_close_rfc {Bf Rn : Type}
@@ -265,13 +259,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     (hr2_gt : row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
-    (hsyn_zwp_agree : row.send.una = row.send.iss →
-      peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
-        some row.retrans.una_since.val)
-    (hsyn_tx_ge : row.send.una = row.send.iss →
-      ∀ f, (transmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = some f →
-        f ≤ row.retrans.una_since.val)
+
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
       x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
@@ -323,7 +311,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
   rw [ite_eq_left hmax] at heo
   have hth := thresholds_of_row hrm hft hiss hmax hr1 hr2s hr2_gt hsyn_acked
   have hreach := reached_of_row now r2.val hr2_pos hrm hft hnot_tw hiss hmax huna_since_le
-    hprobe_since_le hsyn_acked hsyn_zwp_agree
+    hprobe_since_le hsyn_acked
   refine ⟨UInt32.ofNat row.send.una.val, .elapsed r2.val, hpa_f, heo, ?_, ?_, ?_⟩
   · rw [hth]
     change (Threshold.elapsed row.retrans.r1_ms.val,
@@ -336,7 +324,8 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     have hnsyn : (sndState inc.agreed inc.proto).synAcked = false := by
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at haw; exact haw.2
     have hsyn_eq : row.send.una = row.send.iss := hsyn_acked.mp hnsyn
-    have hf_le := hsyn_tx_ge hsyn_eq f hf
+    rw [first_transmission_eq_una_since_of_syn hrm hft hmax hsyn_eq] at hf
+    have hf_le : f ≤ row.retrans.una_since.val := by cases hf; exact Nat.le_refl _
     have hr2_val : r2.val = 180000 := by
       simp [r2, syn, hsyn_eq, hr2s]
     have hsince_eq : (if (!syn && (row.send.window == 0#u64)) = true
@@ -608,12 +597,15 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         | sent x m => exact absurd rfl (hnt.1 x m)
         | received r m => exact absurd rfl (hnt.2.1 r m)
         | _ => simp
+      have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) =
+          zeroWindowRegime a (proj xs) := by
+        simp only [zeroWindowRegime, hsnd, hpaw_s]
       have hreach_s : reached a (xs ++ [e]) y t (thresholds cfg a xs y).1 =
           reached a xs y t (thresholds cfg a xs y).1 := by
         unfold reached
         cases (thresholds cfg a xs y).1 with
-        | count n => unfold effectiveTransmissions; rw [hpaw_s, hpt_s, htx_s]
-        | elapsed ms => rw [hpaw_s, hpt_s, hst_s]
+        | count n => unfold effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
+        | elapsed ms => rw [hregime_s, hpt_s, hst_s]
       exact ⟨hout', hpa_s, hth_s, hreach_s⟩
     have hinv_list : ∀ (ys : List (Entry M)) (xs : List (Entry M)),
         (∀ e ∈ ys, TcpLayerTopTimersUserTimeout.IsNonWireTxRx e ∧ ∀ t' r, e ≠ .user t' (.setR2 r)) →
@@ -651,3 +643,5 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
 #print axioms rto_backoff_burst_rfc
 
 end TcpLayerTopTimersRtoRfc
+
+#print axioms TcpLayerTopTimersRtoRfc.first_transmission_eq_una_since_of_syn

@@ -38,7 +38,6 @@ open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq)
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close)
-open TcpLayerTopTimersTickReturnRfc (R2Open)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs listen_record)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 
@@ -90,9 +89,7 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       at_ = ok (some (listenOf rowI rs cm), back2))
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key
         (raiseFlags (listenOf rowI rs cm)
           { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
@@ -150,7 +147,7 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   intro cs hR hRows hold
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, _, _, haw_l, _, hend⟩ :=
     listen_record hR hRows hold hnow hlat hhost_t
-      hst hop hnotw hmax hr2 hno hrt hsyn_pa hr2open
+      hst hop hnotw hmax hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   obtain ⟨a1, a2, _, _, _, _, a7, _, _, _, _, _, _, _, _, _⟩ := hold.slot_wf

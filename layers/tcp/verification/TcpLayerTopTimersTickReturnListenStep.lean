@@ -24,8 +24,8 @@ host's own.
 `listen_record`: the record's last log, the LISTEN log it carries back, and the log the
 return ends, shared by the keep and the close step (`TcpLayerTopTimersTickReturnListenClose`).
 
-Named premises, as `TcpLayerTopTimersTickCloseR2.tick_row_r2_rel` names them: `hsyn_pa` and
-`R2Open` (premises of `r2_timeout_close_rfc` with no invariant source yet). The R1 marks'
+The unanswered-probe premise is `hsyn_pa`; SYN transmission chronology is derived from the
+row relation. The R1 marks'
 cold mask is taken with its soundness for the LISTEN row (`hcold`), which `retransmit_timeout`'s
 COLD_RX mark gives.
 -/
@@ -49,7 +49,6 @@ open TcpLayerTopTimersTickReturnReads (endInc csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
   retEntries_time proj_retEntries)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
-open TcpLayerTopTimersTickReturnRfc (R2Open)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 
 set_option autoImplicit false
@@ -94,9 +93,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (hno : IdleNoClose row now)
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ pre inc net,
       cs (slotRecordId at_ row) = pre ++ [inc] ∧
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc ∧
@@ -139,7 +136,6 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
   have huna_iss : row.send.una = row.send.iss := (hold.syn_una_iss_sync hft).1 (Or.inr hst)
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
-  obtain ⟨o2, o3⟩ := hr2open inc hm
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h0 => by cases h0
   have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hsyn_pa
   have o4 := TcpLayerTopTimersTickReturnRfc.ece_ok_of_retransmit_due now hm hft hntw hrt
@@ -150,7 +146,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     fun fresh => ?_⟩
   obtain ⟨htr', hno', hret', hact'⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
     hm hst ((hm.syn_recv_passive hst).2 (Or.inl hop)) huna_iss hmax b6
-    (Nat.le_trans b22 hle) (b29.imp id (fun h0 => Nat.le_trans h0 hle)) hl1 hl2 hl3 o1 o2 o3
+    (Nat.le_trans b22 hle) (b29.imp id (fun h0 => Nat.le_trans h0 hle)) hl1 hl2 hl3 o1
     hut_false o4 hr2 htr0 htimes
   exact TcpLayerTopTimersTickReturnEnded.ended_record (config := config)
     (p := endsToPair row.ends) hR hnm hcs (hRows.reopen_no_syn_data _ hnm)
@@ -180,9 +176,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (hr2open : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      R2Open row inc) :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
         (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
@@ -224,7 +218,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩⟩
   intro cs hR hRows hold
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, hlistens, hprojlc, haw_l, hph, hend⟩ :=
-    listen_record hR hRows hold hnow hlat hhost_t hst hop hnotw hmax hr2 hno hrt hsyn_pa hr2open
+    listen_record hR hRows hold hnow hlat hhost_t hst hop hnotw hmax hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hF⟩ := hold.slot_wf
