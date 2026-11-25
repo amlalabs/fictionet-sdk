@@ -198,7 +198,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
         wl1 = UInt32.ofNat row.send.wl1.val ∧
         wl2 = UInt32.ofNat row.send.wl2.val ∧
-        wnd = row.send.window.val)
+        st.effWnd = row.send.window.val)
   | .unsent_syn_no_syns => HasFourTuple row.state → row.send.max.val = row.send.iss.val →
     TcpProtoSpec.ourSyns inc.proto = []
   | .rcv_sync => HasFourTuple row.state → row.state ≠ .SynSent →

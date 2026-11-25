@@ -487,6 +487,8 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopTimersEmitSent
 -- Phase 4: RowMatchesInc preservation across Conn::tick sub-steps.
 @[default_target] lean_lib TcpLayerTopTimersTickRfc
+-- The effective send width: the lifted interval where the 32-bit form is exact.
+@[default_target] lean_lib TcpLayerTopAdoptedWidth
 -- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
 @[default_target] lean_lib TcpLayerTopTimersRtoRfc
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a2): Agreed independence of the RTT, RTO and retransmission rules.
