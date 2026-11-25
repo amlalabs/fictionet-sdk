@@ -217,7 +217,9 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
   obtain ⟨hnreop, _, _, _, hall, _, _⟩ := hf
-  obtain ⟨net, hnet, _, _⟩ := id hinc1_closed
+  obtain ⟨net, hnet, hetu1, _⟩ := id hinc1_closed
+  have hv0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed [] :=
+    validTraceUntimed_nil _ _ _ _ _ hetu1.2.2.2.2.1
   have hrec := hR.1 nm hm.in_names
   rw [hcs_nm] at hrec
   have hnames : nm ∈ names (toHostLog (l ++ [endEv nm inc.pair x m])) := by
@@ -225,7 +227,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     exact List.mem_append_left _ hm.in_names
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       (listenRow row rs) (listenNext inc x m) :=
-    listenRow_match hm hst hop htw x m rs hnames hawait
+    listenRow_match hm hst hop htw x m rs hnames hawait (tcpLocalConfigOf config.receive_bytes) key net hv0
   have htn : (listenRow row rs).timers.retransmit = seq.FAR ∧
       (listenRow row rs).timers.persist = seq.FAR ∧
       (listenRow row rs).timers.time_wait = seq.FAR ∧
@@ -240,7 +242,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop htw x m,
       follows := follows_listenNext _ hm hst hop htw x m hact,
-      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m,
+      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m hv0,
       reopens := ?_, d_clean := ?_, d_syns_ws := ?_,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,

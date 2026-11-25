@@ -214,7 +214,17 @@ def SavedTw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       TcpProtoSpec.ttlNow tcpEndpointConfig pTr =
         (match sv.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
       TcpProtoSpec.openedPassively pTr =
-        (match sv.opened with | .Passive => true | .Active => false)
+        (match sv.opened with | .Passive => true | .Active => false) ∧
+      (let net := match row.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+       sv.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
+          (UInt16.ofNat row.ends.remote_port.val)) % 4294967296) ∧
+      sv.agreed.receive_shift.val =
+        (match sv.agreed.scaling with
+         | .On => tcpShiftFor config.receive_bytes.val
+         | .Off => 0)
 
 theorem savedTw_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -271,6 +281,7 @@ def restoredRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (tws : conn.TimeWaitSaved
     keep_alive_at := seq.FAR,
     user_timeout_at := seq.FAR,
     retrans := { row.retrans with r2_ms := sv.r2_ms },
+    karn := conn.KarnRtt.OFF,
     tos := sv.tos,
     hop_limit := sv.hop_limit,
     reports := { row.reports with enabled := sv.reports_enabled },
@@ -316,7 +327,6 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       ∀ s1 ∈ TcpProtoSpec.ourSyns prev.proto.dropLast, ∀ s2 ∈ TcpProtoSpec.ourSyns prev.proto.dropLast,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     -- Facts of the row `restore_time_wait` does not set yet (board, Worker 2, 18:05 and 18:27).
-    (hkarn : row.karn.active = false)
     (hunack : row.recv.unacknowledged.val ≤ (ackAllowance prev.agreed prev.proto.dropLast).1 ∧
       ((ackAllowance prev.agreed prev.proto.dropLast).2 = true → row.recv.unacknowledged = 0#u8))
     (halive : (restoredRow row tws mask w).probes_unanswered.val ≤
@@ -327,10 +337,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         (∀ r ∈ (rxs prev.proto.dropLast).filter (fun r => r.d.action == .process),
           r.t ≤ (restoredRow row tws mask w).keep_alive_from.val) ∧
         (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 →
-          t0 ≤ (restoredRow row tws mask w).keep_alive_from.val)))
-    (hlastsend : (∀ t0, ((txs prev.proto.dropLast).filter (!·.seg.data.isEmpty)).getLast?.map (·.t) =
-        some t0 → (restoredRow row tws mask w).last_send.val = t0) ∧
-      isRecoveryDeflation prev.agreed (entries prev.log.dropLast) = false) :
+          t0 ≤ (restoredRow row tws mask w).keep_alive_from.val))) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (restoredRow row tws mask w)
       (resumedNext prev inc) := by
   unfold SavedTw at hsv
@@ -339,7 +346,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35, s36, s37, s38, s39,
     s40, s41, s42, s43, s44, s45, s46, s47, s48, s49, s50, s51, s52, s53, s54, s55, s56, s57, s58,
     s59, s60, s61, s62, s63, s64, s65, s66, s67, s68, s69, s70, s71, s72, s73, s74, s75, s76, s77,
-    s78, s79, s80, s81, s82, s83, s84⟩ := hsv
+    s78, s79, s80, s81, s82, s83, s84, _, _⟩ := hsv
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
   have hE : entries (resumedNext prev inc).log = entries prev.log.dropLast := by
     show entries (prev.log.dropLast ++ []) = _
@@ -394,7 +401,6 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         exact ⟨s74, s75, s76, hr1, s78, s79, s80, s81, s82, s83, s84⟩
       cong_sync := fun _ _ => ?_
       ecn_sync := fun _ => ?_
-      last_send_sync := fun _ => by rw [hP, hE]; exact hlastsend
       owed_sync := fun _ => by rw [hP, hA, howed]; intro r hr; cases hr
       receive_mss_ok := hmss
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
@@ -407,7 +413,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rto_sync := fun _ => by rw [hE]; exact ⟨s72, s73⟩
       retrans_timer_ge_lastSend := fun _ h => by
         exfalso; apply h; show conn.Timers.NONE.retransmit = seq.FAR; unfold conn.Timers.NONE; rfl
-      karn_sync := fun _ => ⟨fun h => by simp [R, restoredRow, hkarn] at h,
+      karn_sync := fun _ => ⟨fun h => by simp [R, restoredRow, conn.KarnRtt.OFF] at h,
         fun _ _ i s n _ _ _ _ y hy1 hy2 => absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)⟩
       sent_before := fun _ y hy1 hy2 => ?_
       written_eq := fun _ => ?_

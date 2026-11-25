@@ -208,6 +208,19 @@ theorem listenNext_not_ended {Bf Rn : Type}
   rw [listenNext_proto hm hst hop htw x m]
   rfl
 
+/-- The empty log meets the untimed rules for the agreed values of any log that does. -/
+theorem validTraceUntimed_nil {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network) (tolPpm : Nat) (a : Agreed) {tr : List Event}
+    (hv : ValidTraceUntimed cfgOf secret net tolPpm a tr) :
+    ValidTraceUntimed cfgOf secret net tolPpm a [] := by
+  obtain ⟨_, h2, h3, h4, h5, h6, _⟩ := hv
+  refine ⟨by simp [ConnectionPortsOk], h2, h3,
+    fun cap hc => ⟨by simp [sndState, withPrefix, withPrefixAux, SndState.init], (h4 cap hc).2⟩,
+    h5, h6, trivial, by simp [txs], by simp [ourSyns, txs],
+    ⟨fun k => by simp [acksSpent, rxs, withPrefix, withPrefixAux],
+      fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩,
+    fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩
+
 /-- The next log is correct for its pair (`Inc.Ok`): what it carries is the
 LISTEN log `RowMatchesInc.syn_recv_listen_carried` keeps. -/
 theorem incOk_listenNext {Bf Rn : Type}
@@ -218,18 +231,19 @@ theorem incOk_listenNext {Bf Rn : Type}
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
-    (hnet : network inc.pair = some net) (x : Rx) (m : RecvMore) :
+    (hnet : network inc.pair = some net) (x : Rx) (m : RecvMore)
+    (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed []) :
     (listenNext inc x m).Ok cfgOf secret 0 tcpEndpointConfig := by
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
-  obtain ⟨-, -, -, -, -, hetu, -⟩ := hf
+  obtain ⟨-, -, -, -, -, hetu⟩ := hf
   refine ⟨net, hnet, fun e he => by simp [listenNext] at he, ?_⟩
   have hc := listenNext_carried hm hst x m
   have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
     show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
     rw [hc, List.append_nil]
   rw [hlog]
-  exact hetu Secret cfgOf secret net hnet
+  exact (hetu Secret cfgOf secret net inc.agreed hv0).1
 
 /-- The ended log and its `listenNext` follow each other, for a passive
 SYN-RECEIVED (`syn_recv_listen_carried`: not reopened from TIME-WAIT). -/

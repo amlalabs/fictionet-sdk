@@ -168,6 +168,7 @@ private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}
       | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
       | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
       | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) :
     e.abortCall = false := by
@@ -187,11 +188,14 @@ theorem listenRow_match {Bf Rn : Type}
     (x : Rx) (m : RecvMore) (rs : conn.ReopenState)
     (hnames : nm ∈ names (toHostLog l'))
     (hawait : awaitsAt nm (toHostLog l') =
-      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩) :
+      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
+    {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed []) :
     RowMatchesInc lwB lwE l' nm (listenRow row rs) (listenNext inc x m) := by
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
-  obtain ⟨hnreop, hlistens, hlistening, hproj, hall, _, hnp⟩ := hf
+  obtain ⟨hnreop, hlistens, hlistening, hproj, hall, hboth⟩ := hf
+  have hnp := (hboth Secret cfgOf secret net inc.agreed hv0).2
   have hproto := listenNext_proto hm hst hop htw x m
   have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
     show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
@@ -235,7 +239,6 @@ theorem listenRow_match {Bf Rn : Type}
       settings_sync := ?_
       cong_sync := fun h => absurd h hnft
       ecn_sync := fun h => absurd h hnft
-      last_send_sync := fun h => absurd h hnft
       owed_sync := fun h => absurd h hnft
       receive_mss_ok := hm.receive_mss_ok
       syn_ack_peer_sync := fun h => absurd h hnft

@@ -222,7 +222,11 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (tcpTsOffset key net (UInt16.ofNat row'.ends.local_port.val)
         (UInt16.ofNat row'.ends.remote_port.val)) % 4294967296
   receive_shift : HasFourTuple row'.state →
-    row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val
+    row'.agreed.receive_shift.val =
+      (match row'.state, row'.agreed.scaling with
+       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+       | _, .On => tcpShiftFor config.receive_bytes.val
+       | _, .Off => 0)
   pre_sync : (row'.state = .Closed →
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
     (row'.state = .Listen →
