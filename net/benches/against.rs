@@ -21,6 +21,11 @@
 //!
 //! Every call is checked to allocate nothing on either stack once the
 //! first has run.
+//!
+//! With the `bench-lwip` feature, lwIP 2.1.3 runs the same program too
+//! (`benches/lwip/bench.c`, its raw API with `NO_SYS=1`): one lwIP with the
+//! two ends as two interfaces, as lwIP keeps its state in globals. lwIP has
+//! no setting for no delayed ACK; its server asks for each ACK at once.
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
@@ -304,13 +309,56 @@ macro_rules! program {
 program!(smol, smoltcp);
 program!(ours, fictionet_net);
 
+#[cfg(not(feature = "bench-lwip"))]
 const STACKS: [&str; 2] = ["smoltcp", "fictionet"];
+
+#[cfg(feature = "bench-lwip")]
+const STACKS: [&str; 3] = ["smoltcp", "fictionet", "lwip"];
+
+/// lwIP 2.1.3's program, in C (`benches/lwip/bench.c`).
+#[cfg(feature = "bench-lwip")]
+#[allow(
+    unsafe_code,
+    reason = "calls into lwIP's C program: plain values, no pointers"
+)]
+mod lwip {
+    unsafe extern "C" {
+        fn lwip_bench_new(n: i32, ethernet: i32) -> i32;
+        fn lwip_bench_segment(len: usize) -> usize;
+        fn lwip_bench_datagram() -> usize;
+    }
+
+    /// Opens lwIP's two ends with `n` connections; lwIP holds them.
+    pub fn open(n: usize, ethernet: bool) {
+        // SAFETY: plain values; lwIP is driven from this thread only.
+        let r = unsafe { lwip_bench_new(n as i32, i32::from(ethernet)) };
+        assert_eq!(r, 0, "lwIP: every connection open");
+    }
+
+    /// One write of `len` octets on the next connection, carried to the end.
+    pub fn segment(len: usize) -> usize {
+        // SAFETY: plain values.
+        unsafe { lwip_bench_segment(len) }
+    }
+
+    /// One 64-octet datagram, read.
+    pub fn datagram() -> usize {
+        // SAFETY: no arguments.
+        unsafe { lwip_bench_datagram() }
+    }
+}
 
 fn tcp_row(bencher: Bencher<'_, '_>, stack: &str, row: &str, n: usize, len: usize, ethernet: bool) {
     let bench = Bench::new(bencher)
         .case(format!("{row} {stack}"))
         .items(1)
         .steady_state();
+    #[cfg(feature = "bench-lwip")]
+    if stack == "lwip" {
+        lwip::open(n, ethernet);
+        bench.run(|| assert_eq!(lwip::segment(len), len));
+        return;
+    }
     if stack == "smoltcp" {
         let medium = if ethernet {
             smoltcp::phy::Medium::Ethernet
@@ -356,6 +404,12 @@ fn udp(bencher: Bencher<'_, '_>, stack: &str) {
         .case(format!("udp {stack}"))
         .items(1)
         .steady_state();
+    #[cfg(feature = "bench-lwip")]
+    if stack == "lwip" {
+        lwip::open(1, false);
+        bench.run(|| assert_eq!(lwip::datagram(), 64));
+        return;
+    }
     if stack == "smoltcp" {
         let mut world = smol::World::new(1, smoltcp::phy::Medium::Ip);
         bench.run(|| assert_eq!(world.datagram(), 64));
