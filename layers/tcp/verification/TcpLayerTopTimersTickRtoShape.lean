@@ -56,6 +56,15 @@ def RtoR1Due {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = conn.Answered.Yes)
 
+/-- An expiry clears ECN pacing and leaves the received ECE signal intact.
+Outside zero-window probing, an ECN connection owes CWR. -/
+def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
+  let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
+  row'.ecn.ece_owed = row.ecn.ece_owed ∧ row'.ecn.timer_hold = false ∧
+    row'.ecn.cwr_owed =
+      (if zwp then row.ecn.cwr_owed else
+        match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true)
+
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
 def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
@@ -146,6 +155,7 @@ theorem tick_rto_shape
       (row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
       row1.send.next = (if row.send.una = row.send.iss then row.send.iss else row.send.una) ∧
       row.keep_alive_from.val ≤ row1.keep_alive_from.val ∧
+      EcnBackoff row row1 ∧
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
   obtain ⟨htw, hw, hno, hrt, hlt, noR2⟩ := hbr
@@ -193,7 +203,7 @@ theorem tick_rto_shape
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, f13, _, f15, f16, _, _, f19, f20, f21⟩ :=
+  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, _, _, f19, f20, f21⟩ :=
     idleKept_fields hk
   have sameAdvice : RtoR1Due rowI now ↔ RtoR1Due row now := by
     unfold RtoR1Due
@@ -212,9 +222,24 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hbackoffRto, _, _, hshort, hnext, hretrans,
-    _, _, _, _, afterRto⟩ :=
+  obtain ⟨_, _, _, _, cwr, _, _, _, _, _, _, _, _, hbackoffRto, _, _, hshort, hnext, hretrans,
+    _, zeroWindow, openWindow, _, afterRto⟩ :=
     backoff noR2AfterIdle
+  let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
+  have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
+  have cwrAfter : cwr = (if zwp then row.ecn.cwr_owed else
+      match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) := by
+    cases hzwp : zwp with
+    | false =>
+      have actual := openWindow (by simpa only [f10, zwp] using hzwp)
+      cases setting : row.agreed.ecn
+      · have off : rowI.agreed.ecn = .Off := by rw [ecnSame, setting]
+        exact (actual.2.1 off).1.trans (congrArg (·.cwr_owed) f12)
+      · have on : rowI.agreed.ecn = .On := by rw [ecnSame, setting]
+        exact (actual.1 on).1
+    | true =>
+      have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
+      exact actual.2.2.2.1.trans (congrArg (·.cwr_owed) f12)
   have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
   have ackSettled : (at' = seq.FAR ∨ at' = row2.timers.ack) ∧
       (row2.ack_owed = true → a' = true) ∧
@@ -254,6 +279,7 @@ theorem tick_rto_shape
       (row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) ∧
       row1.send.next = (if row.send.una = row.send.iss then row.send.iss else row.send.una) ∧
       rowI.keep_alive_from = row1.keep_alive_from ∧
+      EcnBackoff row row1 ∧
       ∀ part, part ∉ backoffChangedParts → part.Same rowI row1 := by
     dsimp only at afterRto
     by_cases advice : RtoR1Due rowI now
@@ -263,7 +289,7 @@ theorem tick_rto_shape
       simp only [advice] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -274,6 +300,7 @@ theorem tick_rto_shape
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
+      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       intro part outside
       cases part <;> simp [Part.Same] <;>
         first
@@ -286,7 +313,7 @@ theorem tick_rto_shape
       simp only [advice, ↓reduceIte] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -297,12 +324,13 @@ theorem tick_rto_shape
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
+      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
   obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
-    ackCause, next, aliveAfter, frame⟩ := after
+    ackCause, next, aliveAfter, ecn, frame⟩ := after
   exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,
-    aliveAfter ▸ aliveBefore, fun part outside =>
+    aliveAfter ▸ aliveBefore, ecn, fun part outside =>
     part.same_trans (before part outside) (frame part outside)⟩
 
 end
