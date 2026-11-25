@@ -143,7 +143,7 @@ theorem state_flags_snoc_quiet (hrs : receiveState a (p ++ [.sent x]) = receiveS
     ourFinAcked a (p ++ [.sent x]) = ourFinAcked a p := by
   have h1 := activeClose_snoc_quiet a p x hq
   have h2 := ourFinAcked_snoc_quiet a p x hq
-  have h3 := peerFinSeq_snoc_quiet a p x hq hrs
+  have h3 := peerFinSeq_snoc_quiet a p x hrs
   have h4 := ourFinSeq_snoc_quiet p x hq
   refine ⟨?_, ?_, ?_, h2⟩
   · unfold timeWait; rw [h1, h2, h3]
@@ -267,9 +267,10 @@ theorem recvOctets_snoc_quiet (hrs : receiveState a (p ++ [.sent x]) = receiveSt
       List.filter_eq_self.mpr hsub
     rw [hf]
 
+omit hq in
 theorem peerOctets_snoc_quiet (hrs : receiveState a (p ++ [.sent x]) = receiveState a p) :
     peerOctets a (p ++ [.sent x]) = peerOctets a p := by
-  unfold peerOctets; rw [recvOctets_snoc_quiet a p x hq hrs]
+  unfold peerOctets; rw [recvOctets_snoc_quiet a p x hrs]
 
 end quiet
 
