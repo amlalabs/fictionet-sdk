@@ -632,7 +632,8 @@ theorem hostReads_snoc_end_next {Secret M : Type}
           rw [hci] at hget
           cases hget
           have htake : (init ++ [inc', d]).take (init.length + 1) = init ++ [inc'] := by
-            simp
+            rw [show init ++ [inc', d] = (init ++ [inc']) ++ [d] by simp]
+            exact List.take_left' (by simp)
           have hk : ((init ++ [inc', d]).take (init.length + 1)).foldl
               (fun acc x => acc + x.own.length) 0 = (subLog nm log).length + 1 := by
             rw [htake, foldl_own_length_eq, Nat.zero_add]

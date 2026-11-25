@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvEndNextDefs
 import TcpLayerTopHandshakeSynRecvEndNextListen
+import TcpLayerTopHandshakeSynRecvListenRules
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 
@@ -200,23 +201,25 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow row rs)))
     (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
-    -- Facts the invariant does not keep yet (board, Worker 2, 18:05 and 19:05).
+    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
-    (hawait : awaitsAt (slotRecordId at_ row)
-        (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])) =
-      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
-    (hnres : inc.start.isResumed = false) :
+      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
     EndNextStep mem laws config key s s' cs l now at_ row (listenRow row rs) init inc x m
       (listenNext inc x m) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnft : ¬ HasFourTuple (listenRow row rs).state := id
   have hproto := listenNext_proto hm hst hop htw x m
+  have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
-  obtain ⟨hnreop, _, _, _, hall, _⟩ := hf
+  obtain ⟨hnreop, _, _, _, haw_l, hall, _⟩ := hf
+  have hawait : awaitsAt nm (toHostLog (l ++ [endEv nm inc.pair x m])) =
+      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
+    rw [toHostLog_append]
+    exact (TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open nm (toHostLog l)
+      ⟨some inc.pair, none, .entry (.received x m)⟩ rfl).trans haw_l
   obtain ⟨net, hnet, hetu1, _⟩ := id hinc1_closed
   have hv0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed [] :=
     validTraceUntimed_nil _ _ _ _ _ hetu1.2.2.2.2.1
@@ -243,7 +246,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop htw x m,
       follows := follows_listenNext _ hm hst hop htw x m hact,
       d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m hv0,
-      reopens := ?_, d_clean := ?_, d_syns_ws := ?_,
+      reopens := ?_, d_clean := ?_, d_syns_ws := ?_, list_end := ?_, to_end := ?_,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
@@ -289,5 +292,17 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     exact (hall _ hmem).elim
   · rw [hproto]; intro _; exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
       fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
+  · -- The next log listens on the row's binding, which no other record's overlaps.
+    intro aw haw nm' _ aw' haw'
+    have h1 := TcpLayerTopHandshakeSynRecvListenRules.stateOf_listening_some _ _ _ _ haw
+    rw [TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open nm (toHostLog l)
+      ⟨some inc.pair, none, .entry (.received x m)⟩ rfl, haw_l] at h1
+    cases h1
+    exact TcpLayerTopHandshakeSynRecvListenRules.no_overlap_of_rows hR hRows hslot hst hlisten haw'
+  · -- No other record listens on an overlapping bound, so the log returns to LISTEN.
+    intro _
+    have hnb := TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows hR hRows hslot hst
+      hlisten haw_l
+    exact ⟨⟨fun h => by cases h, fun h => absurd h hnb⟩, ⟨fun _ => hnb, fun _ => rfl⟩⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot
