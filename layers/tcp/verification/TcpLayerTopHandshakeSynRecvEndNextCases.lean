@@ -228,29 +228,11 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     -- `restore_time_wait_spec`.
     (hw : w.val = row.reopen.saved.time_wait_at.val)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    -- Open items (board, Worker 2, 18:05 and 18:27).
-    (hnres : inc.start.isResumed = false)
-    (hshifts : row.reopen.saved.agreed.send_shift.val ≤ 14 ∧ row.reopen.saved.agreed.receive_shift.val ≤ 14)
-    (hka : row.reopen.saved.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row.reopen.saved.keep_alive_ms.val ∧ row.reopen.saved.keep_alive_ms.val ≤ seq.FAR.val / 4))
-    (hut : row.reopen.saved.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row.reopen.saved.user_timeout_ms.val ∧ row.reopen.saved.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hmss : row.reopen.saved.agreed.receive_mss.val + 20 ≤ 1480)
+    -- Open items: the TIME-WAIT log's path MTU events (`reopen_saved_sync` does not carry
+    -- `path_room`), and the fields of the row `restore_time_wait` makes.
     (hopen : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      phase prev.agreed prev.proto.dropLast = .synchronized ∧
-      (sndState prev.agreed prev.proto.dropLast).synAcked = true ∧
-      owedReplies prev.agreed prev.proto.dropLast = [] ∧
-      (∀ idx rx, prev.proto.dropLast[idx]? = some (.received rx) →
-        TcpProtoSpec.needsAck prev.agreed (prev.proto.dropLast.take idx) rx = true →
-        ∃ k tx, idx < k ∧ prev.proto.dropLast[k]? = some (.sent tx) ∧
-          TcpProtoSpec.acksRx prev.agreed (prev.proto.dropLast.take idx) rx tx = true) ∧
-      (∀ t, row.now.val ≤ t →
-        bytesSent prev.proto.dropLast t = bytesSent prev.proto.dropLast row.now.val) ∧
-      (TcpProtoSpec.crossingSyns prev.proto.dropLast = false →
-        (∀ s1 ∈ TcpProtoSpec.ourSyns prev.proto.dropLast, ∀ s2 ∈ TcpProtoSpec.ourSyns prev.proto.dropLast,
-          s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
-        (∀ s1 ∈ TcpProtoSpec.peerSyns prev.proto.dropLast, ∀ s2 ∈ TcpProtoSpec.peerSyns prev.proto.dropLast,
-          s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
+      (∀ e ∈ prev.proto.dropLast, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) ∧
       (row.recv.unacknowledged.val ≤ (ackAllowance prev.agreed prev.proto.dropLast).1 ∧
         ((ackAllowance prev.agreed prev.proto.dropLast).2 = true → row.recv.unacknowledged = 0#u8)) ∧
       ((restoredRow row tws mask w).probes_unanswered.val ≤
@@ -281,12 +263,18 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by rw [← hcs_nm, hcs_pp]; simp
     exact List.append_cancel_right h0
   subst hinit
-  obtain ⟨hphase, hsynAcked, howedR, hnoack, hsent, hsyns, hunack, halive⟩ := hopen pre prev hcs_pp
+  obtain ⟨hpath, hunack, halive⟩ := hopen pre prev hcs_pp
+  have hsv2 := hsv
+  unfold SavedTw at hsv2
+  dsimp only at hsv2
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnoack, -, -, -, -, -, -, -⟩ := hsv2
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inr hftw) hcs_nm hm hact
     hxt hfits hretRoute hrecv
   have H := endNextStep_restore tws mask w hR hRows hrel.clock_inv hslot hst hcs_pp hreop hsv hm hact
     hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother hat
-    hw hmask hnres hshifts hka hut hphase hsynAcked howedR hnoack hsent hmss hsyns hcold hsack hkao
+    hw hmask hpath hcold hsack hkao
     hunack halive
   -- The TIME-WAIT log ended with the SYN that reopened it, and met its ACK deadlines.
   have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by
