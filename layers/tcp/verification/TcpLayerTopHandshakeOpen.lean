@@ -859,7 +859,7 @@ theorem ts_offset_ok (key : Std.Array U8 32#usize) (ends : conn.Ends) :
     ∃ v, ts_offset key ends = ok v :=
   let ⟨v, hv, _⟩ := ts_offset_spec key ends; ⟨v, hv⟩
 
-private theorem rowMatchesInc_set_ts_offset {Bf Rn : Type}
+theorem rowMatchesInc_set_ts_offset {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

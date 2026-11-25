@@ -1833,7 +1833,9 @@ private theorem agree_full_spec {B E : Type}
     c'.has_rx_ack_window = c.has_rx_ack_window ∧
     (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
     c'.agreed.receive_mss.val = netMaxMss c.ends.network ∧
-    c'.agreed.ecn = c.agreed.ecn := by
+    c'.agreed.ecn = c.agreed.ecn ∧
+    c'.agreed.receive_shift =
+      conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift := by
   unfold arrive.Conn.agree at h
   obtain ⟨⟨n, v6⟩, hv6, h⟩ := bind_ok_inv h
   have hv6_eq : n = c.ends.network ∧
@@ -1861,20 +1863,24 @@ private theorem agree_full_spec {B E : Type}
       simp only [optPeerMss]
       exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; have := m.hBounds; scalar_tac)
   obtain ⟨⟨ss, rs, sc⟩, hws, h⟩ := bind_ok_inv h
-  have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) := by
-    revert hws
+  have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) ∧
+      rs = conn.Scaling.casesOn (motive := fun _ => U8) sc 0#u8 receive_shift := by
     cases ws with
     | none =>
-      intro hws
-      have h1 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).1
-      have h2 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).2
-      rw [← h1, ← h2]; exact ⟨by decide, by simp⟩
+      obtain ⟨firstEq, restEq⟩ := Prod.mk.inj (ok_inj hws)
+      obtain ⟨shiftEq, scalingEq⟩ := Prod.mk.inj restEq
+      cases firstEq
+      cases shiftEq
+      cases scalingEq
+      exact ⟨by decide, by simp, rfl⟩
     | some sh =>
-      intro hws
       obtain ⟨i2', _, hws2⟩ := bind_ok_inv hws
-      have h1 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).1
-      have h2 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).2
-      rw [← h1, ← h2]; exact ⟨hsh, by simp⟩
+      obtain ⟨firstEq, restEq⟩ := Prod.mk.inj (ok_inj hws2)
+      obtain ⟨shiftEq, scalingEq⟩ := Prod.mk.inj restEq
+      cases firstEq
+      cases shiftEq
+      cases scalingEq
+      exact ⟨hsh, by simp, rfl⟩
   obtain ⟨⟨ts_rec, st, kr, rc, opts⟩, hts, h⟩ := bind_ok_inv h
   have hts_facts : kr.active = false ∧ rc.urgent_signaled = false ∧
       opts.val = stampsOptLen st ∧
@@ -1940,7 +1946,7 @@ private theorem agree_full_spec {B E : Type}
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le.1, ?_, ?_, hts_facts.2.2.2,
-    rfl, rfl, rfl, hrs_le.2, ho_val, rfl⟩
+    rfl, rfl, rfl, hrs_le.2.1, ho_val, rfl, hrs_le.2.2⟩
   · refine ⟨by rw [hcg_mss]; omega, by rw [hcg_rec, hiss], by rw [hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
   · dsimp only
     rw [TcpLayerScoreboard.sat_val, hi4v, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
@@ -2115,7 +2121,12 @@ theorem accept_syn_full_spec {B E : Type}
     c'.retrans.r1_ms = c.retrans.r1_ms ∧
     c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
     (c'.agreed.ecn = conn.Ecn.On →
-      arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) := by
+      arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) ∧
+    c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+    c'.agreed.receive_shift.val =
+      (match c'.agreed.scaling with
+       | .On => tcpShiftFor (lw.view c'.recv.buffer.storage).length
+       | .Off => 0) := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -2157,7 +2168,8 @@ theorem accept_syn_full_spec {B E : Type}
       s1.send_cold.ts_bytes = 0#u32 ∧
       s1.send_cold.ts_bytes_at = 0#u64 ∧
       s1.send_cold.urgent_active = false ∧
-      s1.retrans.r1_ms = c.retrans.r1_ms ∧ s1.agreed.ecn = conn.Ecn.Off := by
+      s1.retrans.r1_ms = c.retrans.r1_ms ∧ s1.agreed.ecn = conn.Ecn.Off ∧
+      s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms := by
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     have hstart_eq : start = seq.CYCLE :=
@@ -2206,14 +2218,18 @@ theorem accept_syn_full_spec {B E : Type}
       rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
       (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
       (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl⟩
+      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
       s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
-      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off⟩ := hs1_facts
-  obtain ⟨capacity, _, h⟩ := bind_ok_inv h
-  obtain ⟨shift, shiftOk, shiftBound, _⟩ := shift_for_spec capacity
+      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
+  obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
+  have capacityEq : capacity = Slice.len (lw.view s1.recv.buffer.storage) := by
+    unfold ring.Ring.capacity at capacityRead
+    rw [lw.as_ref, bind_ok] at capacityRead
+    exact (ok_inj capacityRead).symm
+  obtain ⟨shift, shiftOk, shiftBound, shiftValue⟩ := shift_for_spec capacity
   rw [shiftOk, bind_ok] at h
   have hsq := fromU64U32_val seg.seq
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
@@ -2237,7 +2253,7 @@ theorem accept_syn_full_spec {B E : Type}
   obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
       s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
-      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn⟩ := hs2_facts
+      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -2392,6 +2408,16 @@ theorem accept_syn_full_spec {B E : Type}
       obtain ⟨ece, cwr⟩ := negotiated enabled
       refine ⟨?_, ?_⟩
       · rwa [ece] at hb1
-      · rwa [cwr] at hb2⟩
+      · rwa [cwr] at hb2,
+    by rw [s2_ret]; exact s1_r2syn,
+    by
+      change a.receive_shift.val =
+        (match a.scaling with
+         | .On => tcpShiftFor (lw.view s2.recv.buffer.storage).length
+         | .Off => 0)
+      rw [ha_rs, ha_sc, s2_receive_shift, s2_rcv]
+      dsimp only [s1_pre]
+      cases scaling : s2.agreed.scaling <;>
+        simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩
 
 end TcpLayerTopHandshakeListenSynTrace
