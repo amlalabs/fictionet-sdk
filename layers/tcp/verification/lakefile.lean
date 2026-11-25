@@ -164,6 +164,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRel
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextCases
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
