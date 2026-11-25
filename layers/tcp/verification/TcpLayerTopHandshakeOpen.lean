@@ -2188,6 +2188,8 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         rcv_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rx_ack_window_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rx_urgent_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        early_above_next := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        rx_urgent_floor := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         agreed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         ts_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -3071,6 +3073,8 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         rcv_sync := fun _ hns => False.elim (hns hr'_st)
         rx_ack_window_sync := fun _ => by rw [hinc_proto, hr'_hrx]; rfl
         rx_urgent_sync := fun _ hns => False.elim (hns hr'_st)
+        early_above_next := fun _ r hr => by rw [hr'_el] at hr; simp [TcpLayerSackInv.boardOf] at hr
+        rx_urgent_floor := fun _ hns => False.elim (hns hr'_st)
         agreed_sync := fun _ hns => False.elim (hns hr'_st)
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
         ts_sync := fun _ hon => by rw [hr'_stamps_off] at hon; cases hon

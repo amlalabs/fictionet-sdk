@@ -758,6 +758,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               rx_urgent_sync := fun hft hne hnf => by
                 rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
                 exact hmatch0.rx_urgent_sync hft hne hnf
+              early_above_next := fun hft => hmatch0.early_above_next hft
+              rx_urgent_floor := fun hft hne hnf => by
+                rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.rx_urgent_floor hft hne hnf
               agreed_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_sync hft hne
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
               ts_sync := fun hft hon => by
@@ -1016,6 +1020,12 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                 rw [hproto_eq, hent_eq, hr_recv, hr_rcold,
                     receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
                 exact hmatch0.rx_urgent_sync hft (hr_state ▸ hne) (hr_recv ▸ hnf)
+              early_above_next := fun _ => by
+                rw [hr_recv]; exact hmatch0.early_above_next hft
+              rx_urgent_floor := fun _ hne hnf => by
+                rw [hproto_eq, hent_eq, hr_recv, hr_rcold,
+                    receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.rx_urgent_floor hft (hr_state ▸ hne) (hr_recv ▸ hnf)
               agreed_sync := fun _ hne => by
                 rw [hproto_eq, hr_agreed, hr_ends]; exact hmatch0.agreed_sync hft (hr_state ▸ hne)
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws

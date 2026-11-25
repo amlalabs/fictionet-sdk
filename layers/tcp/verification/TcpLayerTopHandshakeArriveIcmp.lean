@@ -1343,8 +1343,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       unsent_syn_no_syns := fun hft0 heq => by rw [hinc'_proto]; exact hrm.unsent_syn_no_syns hft0 heq
       rcv_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.rcv_sync hft0 hns
       rx_ack_window_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.rx_ack_window_sync hft0
+      early_above_next := fun hft0 => hrm.early_above_next hft0
       rx_urgent_sync := fun hft0 hns hnf => by
         rw [hinc'_proto, hinc'_ent, receivedStream_append2_icmp_report]; exact hrm.rx_urgent_sync hft0 hns hnf
+      rx_urgent_floor := fun hft0 hns hnf => by
+        rw [hinc'_proto, hinc'_ent, receivedStream_append2_icmp_report]; exact hrm.rx_urgent_floor hft0 hns hnf
       agreed_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_sync hft0 hns
       our_syns_ws := by rw [hinc'_proto]; exact hrm.our_syns_ws
       ts_sync := fun hft0 hon => by rw [hinc'_proto]; exact hrm.ts_sync hft0 hon
@@ -2248,8 +2251,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       unsent_syn_no_syns := fun hft0 heq => by rw [hinc'_proto]; exact hrm.unsent_syn_no_syns hft0 heq
       rcv_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.rcv_sync hft0 hns
       rx_ack_window_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.rx_ack_window_sync hft0
+      early_above_next := fun hft0 => hrm.early_above_next hft0
       rx_urgent_sync := fun hft0 hns hnf => by
         rw [hinc'_proto, hinc'_ent, receivedStream_append2_icmp_cong]; exact hrm.rx_urgent_sync hft0 hns hnf
+      rx_urgent_floor := fun hft0 hns hnf => by
+        rw [hinc'_proto, hinc'_ent, receivedStream_append2_icmp_cong]; exact hrm.rx_urgent_floor hft0 hns hnf
       agreed_sync := fun hft0 hns => by
         rw [hinc'_proto]
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hrm.agreed_sync hft0 hns

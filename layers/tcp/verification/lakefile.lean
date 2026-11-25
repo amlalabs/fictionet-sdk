@@ -359,6 +359,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: exact board-membership (`inBoard`) and ring-storage byte specs for RX assembly.
 @[default_target] lean_lib TcpLayerTopDataRunsMem
+@[default_target] lean_lib TcpLayerTopDataEarlyAbove
 
 -- Phase 2 Data: open-row no-FIN `.process` serial arithmetic & position specs.
 @[default_target] lean_lib TcpLayerTopDataProcPos
