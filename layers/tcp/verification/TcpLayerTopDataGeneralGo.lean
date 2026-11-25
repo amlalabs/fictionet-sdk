@@ -18,6 +18,7 @@ import TcpLayerTopDataGeneralGoAckSndRow
 import TcpLayerTopDataGeneralEnvTrace
 import TcpLayerTopHandshakeStatusSet
 import TcpLayerCalls
+import TcpLayerTopCloseArriveUntaken
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -60,9 +61,10 @@ with ACK, verdict `.accept`, on a row with `recv.fin = false`):
   same-ACK slice, every clause of `ProcOut` proved except `ProcRowOk` of the
   processed row, which they take. `goStep_slice_take` proves the ports of the
   extended log and the dispatch to the row's TCB from the invariant. The inputs `GoStep` does not carry (the CE
-  mark read back, the segment's octets in `bytes`,
-  the pair's network, ports and dispatch, the IP layer's `RecvMore`) are named
-  hypotheses.
+  mark read back, the pair's network, ports and dispatch, the IP layer's
+  `RecvMore`) are named hypotheses. `GoStep`, `goStep_slice_take` and
+  `goStep_slice_procRowOk` take the decode `Tcp.take_general` runs on
+  `bytes`; `segRel_of_take` gives `SegRel` and the payload bounds from it.
 
 `ProcRowOk` of the processed row on the same-ACK slice, as far as this module
 goes:
@@ -217,13 +219,72 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
   cases hn
 
+/-! ## `SegRel` from `Tcp.take_general`'s decode -/
+
+/-- The `SegRel` of the segment `Tcp.take_general` decodes, with the payload
+bounds `arrive_text` reads, from the decode it runs: `segment.decode_received`
+answers `Ok decoded` and `arrive.seg_of` turns `decoded` into `sg`. The
+segment `s` the octets are accepted as (`Received`) has the header
+`decode_received_rfc_with_options` names (every accepted header is
+`parseHeader` of the octets), so its flags, SEG.SEQ, SEG.ACK and SEG.WND are
+the decoded fields `seg_of` copies into `sg`; its data is the octets after
+the decoded data offset, which is `sg.at`, with `sg.text` octets; and with
+the decoded options read as `s.options` (`Rep`, as
+`decode_received_rfc_with_options` gives for the segment it names), its first
+TSopt is `sg.stamps`. -/
+theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {net' : Network} {s : Segment}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hrecv : Received net' (tcpOcts bytes.val) (.accept s))
+    (hrep : TcpSegmentRfc.Rep decoded.options s.options) :
+    SegRel sg s ∧ sg.at.val + sg.text.val ≤ bytes.length ∧
+      ∀ i, i < sg.text.val →
+        s.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val := by
+  obtain ⟨-, h65, -, h4do, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded hdec
+  obtain ⟨sg0, hsg0, hsq, hak, hfl, hw0, -, hat, htx, hstmp⟩ :=
+    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
+  rw [hsg] at hsg0
+  obtain rfl := Result.ok_injective hsg0
+  obtain ⟨s0, hr0, hh0, -⟩ := TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec
+  have hhdr : s.header = s0.header := hrecv.2.2.2.2.2.1.trans hr0.2.2.2.2.2.1.symm
+  have hdo : (parseHeader (tcpOcts bytes.val)).dataOffset = decoded.fields.data_offset.val := by
+    rw [← hrecv.2.2.2.2.2.1, hhdr, hh0]
+  have hdata : s.data = (tcpOcts bytes.val).drop (4 * decoded.fields.data_offset.val) := by
+    rw [hrecv.2.2.2.2.2.2.1, ← hdo]; rfl
+  have hblen : bytes.length = bytes.val.length := rfl
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · rw [hhdr, hh0, hfl]
+  · rw [hhdr, hh0, hsq]
+  · rw [hhdr, hh0, hak]
+  · rw [hhdr, hh0, hw0]
+  · rw [hdata, htx, List.length_drop, tcpOcts, List.length_map, hblen]
+  · have hts : s.tsValues = s.options.filterMap TcpSegmentRfc.tsOf := rfl
+    rw [hts, ← hrep.ts, hstmp]
+    cases decoded.options.timestamps <;> rfl
+  · rw [htx]; omega
+  · rw [hat, htx]; omega
+  · intro i hi
+    rw [htx] at hi
+    rw [hdata, hat, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_drop, List.getElem?_map,
+      List.getD_eq_getElem?_getD]
+    rw [hblen] at hi
+    rw [List.getElem?_eq_getElem (by omega)]
+    rfl
+
+#print axioms segRel_of_take
+
 /-- The row-level half of an open-row arrival that passed the ACK check. The
 row `c` in slot `at_` (already stepped to the call's clock `t`) is in
 ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING or LAST-ACK
 (`OpenEnv`); the segment `sg` decodes to `arv.segment`, is not a SYN the
 host ignores and does not cross a SYN,ACK; it passed RFC 7323's checks
 (no PAWS rejection, no missing TSopt), carries <ACK> without <RST> or
-<SYN>; `arrive_ack_with` answered `Go` and `arrive_open_general_with` left
+<SYN>; the octets are `bytes`, which `Tcp.take_general` decodes
+(`decode_received`, then `seg_of` to `sg`), with the decoded options read as
+the segment's (`SegRel` and the payload bounds follow, `segRel_of_take`);
+`arrive_ack_with` answered `Go` and `arrive_open_general_with` left
 the row `c'`. The host `s'` holds `c'` at `at_` at clock `t`, owing reports
 as the host sets it. Then the decision `.process` (with the CE mark taken,
 the queue left and the RTT sample of the run) meets `RecvOk`, and the
@@ -235,6 +296,7 @@ def GoStep : Prop :=
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
@@ -245,7 +307,10 @@ def GoStep : Prop :=
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
     Received net bts (.accept arv.segment) →
-    SegRel sg arv.segment →
+    fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
+    arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    bts = tcpOcts bytes.val →
+    TcpSegmentRfc.Rep decoded.options arv.segment.options →
     (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
     (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
     (ce = true → arv.ce = true) →
@@ -1633,6 +1698,7 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     -- `GoStep`'s hypotheses this slice reads
     (hrel : TcpTopRel mem laws config key s l h)
@@ -1644,7 +1710,10 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
-    (hseg : SegRel sg arv.segment)
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
+    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hbts : bts = tcpOcts bytes.val)
+    (hrep : TcpSegmentRfc.Rep decoded.options arv.segment.options)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hce : ce = true → arv.ce = true)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -1663,9 +1732,6 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hdata : ∀ i, i < sg.text.val →
-      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (hnet : network inc.pair = some net)
     (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
@@ -1697,6 +1763,7 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
+  obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   have hports : ∀ q, ConnectionPortsOk
@@ -3811,6 +3878,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -3821,7 +3889,10 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hrecv : Received net bts (.accept arv.segment))
-    (hseg : SegRel sg arv.segment)
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
+    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hbts : bts = tcpOcts bytes.val)
+    (hrep : TcpSegmentRfc.Rep decoded.options arv.segment.options)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hce : ce = true → arv.ce = true)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -3839,9 +3910,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hdata : ∀ i, i < sg.text.val →
-      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (samp : Option UInt32)
     (hsamp : ∀ q sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -3979,6 +4047,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         (entries inc'.log) inc'.start.isReopened →
     c'.reports.pending = true ∧ s'.reports_owed = true) :
     ProcRowOk mem laws config key s' l' at_ c' inc' := by
+  obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
@@ -4159,29 +4228,5 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         rw [hest] at this; cases this }
 
 end SliceRow
-
-/-! ## `SegRel.window` from `Tcp.take`'s decode -/
-
-/-- The decoded SEG.WND that `SegRel.window` carries, from the decode `Tcp.take_general`
-runs (`segment.decode_received`, then `arrive.seg_of`): the header of any segment the
-octets are accepted as is `parseHeader` of the octets (`Received`), so it is the header
-`decode_received_rfc_with_options` names, whose window is the decoded field, which
-`arrive_seg_of_spec` copies into the Rust segment. -/
-theorem segRel_window_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {net' : Network} {s : Segment}
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hrecv : Received net' (tcpOcts bytes.val) (.accept s)) :
-    s.header.window = UInt16.ofNat sg.window.val := by
-  obtain ⟨-, h65, -, h4do, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded hdec
-  obtain ⟨sg0, hsg0, -, -, -, hw0, -⟩ := TcpLayerTopDataTake.arrive_seg_of_spec decoded bytes h4do h65
-  rw [hsg] at hsg0
-  obtain rfl := Result.ok_injective hsg0
-  obtain ⟨s0, hr0, hh0, -⟩ := TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec
-  have hhdr : s.header = s0.header := hrecv.2.2.2.2.2.1.trans hr0.2.2.2.2.2.1.symm
-  rw [hhdr, hh0, hw0]
-
-#print axioms segRel_window_of_take
 
 end TcpLayerTopDataGeneralGo
