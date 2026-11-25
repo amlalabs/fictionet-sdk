@@ -7,7 +7,7 @@ Before the peer's SYN was processed (`peerSyn p = none`: phases `start` and
 §3.10.7.3: the unacceptable-ACK reset, the drop, and the reset that closes the
 connection) has a fixed receive decision: no timestamp is used (timestamps
 are not in force before the handshake, RFC 7323 §3.2), the PAWS verdict is
-`outsideWindow` (`rxEffect`'s pre-handshake branch), nothing is invalidated
+`outsideWindow` (`rxEffect`'s pre-handshake branch), nothing is invalidated,
 the queue is the one already held, no RTT sample is taken, CE is not honored, and the acceptability
 bit is the segment's SYN bit (`RecvOk`'s unsynchronized clause).
 

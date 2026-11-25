@@ -21,7 +21,8 @@ that the invariant does not carry yet.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -32,7 +33,7 @@ theorem classify_synSent {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (Machines.Calls.CallsEv Msg)} {nm : Nat} {row c' : conn.Conn Bf Rn} {inc : HostForm.Inc Msg}
+    {l : List (CallsEv Msg)} {nm : Nat} {row c' : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8) (shift : U8)
