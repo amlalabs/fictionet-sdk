@@ -2650,13 +2650,19 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     /// `bootClient`. A saved lease is rebooted only when its times are in
     /// order (RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which,
     /// in turn, MUST be earlier than the time at which the client's lease
-    /// will expire") and no DHCPNAK has refused a remembered address.
+    /// will expire"), its server is a host address (section 4.1: the client
+    /// "MUST use the IP address provided in the 'server identifier' option
+    /// for any unicast requests"), and no DHCPNAK has refused a remembered
+    /// address.
     fn boot<E: Entropy>(&mut self, entropy: &E, saved: Option<Lease<B>>) {
         self.last_xid = None;
         self.restart(entropy, 0);
         match saved {
             Some(l) => {
-                if times_ok(l.t1, l.t2, l.expires) & !self.reboot_rejected {
+                if times_ok(l.t1, l.t2, l.expires)
+                    & host_address(l.server)
+                    & !self.reboot_rejected
+                {
                     self.phase = Phase::InitReboot;
                     self.remembered = Some(l);
                     self.next_at = Some(self.now);

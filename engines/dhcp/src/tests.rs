@@ -959,6 +959,28 @@ fn a_saved_lease_with_unordered_times_is_not_rebooted() {
     assert!(c.remembered.is_none());
 }
 
+/// RFC 2131 section 4.1: the client "MUST use the IP address provided in
+/// the 'server identifier' option for any unicast requests". A saved lease
+/// whose server is not a host address could only be renewed by unicast to
+/// an address no host has, so it is not rebooted.
+#[test]
+fn a_saved_lease_from_no_host_is_not_rebooted() {
+    let e = Mix(54);
+    for server in [BROADCAST, 0] {
+        let mut c = client();
+        bind(&mut c, &e, 3600);
+        let Some(mut saved) = c.lease.clone() else {
+            panic!("bound without a lease")
+        };
+        saved.server = server;
+        let mut c = client();
+        assert_eq!(c.command(&e, Command::Boot(Some(saved))), Answer::Consumed);
+        drain_all(&mut c, &e);
+        assert_ne!(c.phase(), Phase::Rebooting);
+        assert!(c.remembered.is_none());
+    }
+}
+
 /// RFC 2131 section 4.4.4: the client may send to "the address of a DHCP
 /// server" it knows: a host address.
 #[test]
