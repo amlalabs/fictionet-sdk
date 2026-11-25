@@ -123,12 +123,21 @@ impl<'a> Sends<'a> {
     fn write(&mut self, sock: &mut tcp::Socket<'_>) {
         while self.queued > 0 {
             let end = self.entry_len(0);
-            let Ok(n) = sock.send_slice(&self.octets[OWNER + self.written..end]) else {
+            let rest = &self.octets[OWNER + self.written..end];
+            // Written in place into the send buffer's free room, one run
+            // at a time, then held for sending.
+            let room = sock.conn.send.buffer.free_mut();
+            let n = room.len().min(rest.len());
+            if n == 0 {
                 return;
-            };
+            }
+            room[..n].copy_from_slice(&rest[..n]);
+            if sock.conn.send_written(n).is_err() {
+                return;
+            }
             self.written += n;
             if OWNER + self.written < end {
-                return;
+                continue;
             }
             self.remove(0);
             self.written = 0;
