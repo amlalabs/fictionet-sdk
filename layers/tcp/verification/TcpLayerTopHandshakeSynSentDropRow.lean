@@ -177,6 +177,7 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
     have htk : (entries inc.log ++ [Entry.received x m]).take
         ((entries inc.log ++ [Entry.received x m]).length - 1) = entries inc.log := by
       simp
+    dsimp only
     rw [htk, show proj (entries inc.log) = inc.proto from rfl, hacks]
     simp
   refine
