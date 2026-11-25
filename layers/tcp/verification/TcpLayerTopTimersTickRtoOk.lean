@@ -669,8 +669,76 @@ open TcpLayerTopTimersTickSlot
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- The actual timeout preserves the row match once its congestion history
-is preserved. The appended endpoint entries follow from the actual tick. -/
+/-- The actual timeout either retains the old loss window or saves the
+episode it ends, with the window's width in the lifted sequence space. -/
+private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
+    {r row : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
+    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
+    (four : HasFourTuple r.state) (establishedBefore : established inc.agreed inc.proto = true)
+    (hasSent : r.send.iss.val < r.send.max.val)
+    (maxBelow : r.send.max.val < seq.LIMIT.val)
+    (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (una : row.send.una = r.send.una) (loss : LossWindowBackoff r row)
+    (episodeSpan : r.congestion.recovery = .Fast →
+      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648) :
+    rowPreviousLoss row (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)) := by
+  let es := rtoEntries inc r row.congestion clk
+  obtain ⟨_, _, _, _, _, wasFast, wasRecovering, activeEpisode, _, _, _, oldHistory⟩ :=
+    hrm.cong_sync four establishedBefore
+  have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
+    rw [appendOwn_entries, entries_map_entry]
+  have episodes := lossEpisode_backoff inc.agreed (entries inc.log) clk.val
+    (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+  unfold rowPreviousLoss
+  rw [appendOwn_agreed, logAfter]
+  have previous : (lossEpisode inc.agreed (entries inc.log ++ es)).2 =
+      prevAfterTimeout inc.agreed (entries inc.log) := congrArg Prod.snd episodes
+  rw [previous]
+  unfold prevAfterTimeout
+  cases oldEpisode : (lossEpisode inc.agreed (entries inc.log)).1 with
+  | none =>
+    have quiet : r.congestion.recovery ≠ .Fast := by
+      intro fast
+      rcases wasFast.mp fast with recovering | lossActive
+      · have impossible := wasRecovering recovering
+        rw [oldEpisode] at impossible
+        cases impossible
+      · rw [oldEpisode] at lossActive
+        cases lossActive
+    obtain ⟨start, finish⟩ := loss.2.2 quiet
+    rw [start, finish, una]
+    exact oldHistory.1
+  | some active =>
+    have fast : r.congestion.recovery = .Fast :=
+      wasFast.mpr (Or.inr (by rw [oldEpisode]; rfl))
+    obtain ⟨recover, oldFlight, unaRecover, recoverMax, _⟩ := activeEpisode active oldEpisode
+    obtain ⟨start, finish⟩ := loss.2.1 fast
+    have window := episodeSpan fast
+    have liftLimit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have farLimit := TcpLayerTopTimersTickRow.seq_FAR_nat
+    have startBelow : r.congestion.recover.val + 1 ≤ seq.FAR.val := by omega
+    have endBelow : r.send.max.val + max r.send_cold.loss_flight.val 1 ≤ seq.FAR.val := by omega
+    rw [Nat.min_eq_left startBelow] at start
+    rw [Nat.min_eq_left endBelow] at finish
+    have positiveSpan : 1 ≤ max r.send_cold.loss_flight.val 1 := Nat.le_max_right _ _
+    have nxt := (hrm.snd_sync four hasSent).2.2.1
+    refine ⟨?_, start ▸ recover.symm, ?_, ?_, ?_, ?_, ?_⟩
+    · intro empty
+      rw [empty] at finish
+      have zero : (0#u64 : U64).val = 0 := rfl
+      omega
+    · change UInt32.ofNat row.send_cold.prev_loss_end.val =
+        (sndState inc.agreed inc.proto).nxt + UInt32.ofNat (max active.flight 1)
+      rw [finish, nxt, oldFlight, UInt32.ofNat_add]
+    · omega
+    · rw [una]
+      omega
+    · omega
+    · rw [una]
+      omega
+
+/-- The actual timeout preserves the row match given the previous episode's
+sequence-space bound and the congestion avoidance history. -/
 theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
@@ -684,8 +752,10 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (loggedByNow : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ clk.val)
     (resent : ResentByTimerSync r inc)
-    (congestionHistory : let es := rtoEntries inc r row.congestion clk
-      rowCongestionHistory row (Inc.appendOwn inc (es.map Ev.entry))) :
+    (episodeSpan : r.congestion.recovery = .Fast →
+      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
+    (avoidanceHistory : let es := rtoEntries inc r row.congestion clk
+      rowAvoidanceHistory row (Inc.appendOwn inc (es.map Ev.entry))) :
     let es := rtoEntries inc r row.congestion clk
     let after := Inc.appendOwn inc (es.map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig ∧ ResentByTimerSync row after ∧
@@ -696,12 +766,12 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     tick_rto_shape _ _ _ _ slot rfl branch run
   obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
-  obtain ⟨_, issUna, unaNext, nextMax, _, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, issUna, unaNext, nextMax, maxBelow, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, unaTime, _, _, _, _, _, _, probeTime, _⟩ := live four
   have bounds : HasFourTuple r.state → RowBounds r := fun _ =>
     ⟨issUna, unaNext.trans nextMax, flight⟩
+  have hasSent : r.send.iss.val < r.send.max.val := by omega
   have started : phase inc.agreed inc.proto ≠ .start := by
-    have hasSent : r.send.iss.val < r.send.max.val := by omega
     rw [hrm.phase_eq]
     cases state : r.state <;> simp [rowPhase, state, hasSent, HasFourTuple] at four ⊢
   let es := rtoEntries inc r row.congestion clk
@@ -793,12 +863,14 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
     have recovered := inRecovery_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
-    have episode := congrArg Prod.fst
-      (lossEpisode_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
-        (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk))
+    have episodes := lossEpisode_backoff inc.agreed (entries inc.log) clk.val
+      (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have episode := congrArg Prod.fst episodes
+    have savedLoss := previous_loss_backoff (clk := clk) hrm four establishedBefore hasSent maxBelow flight
+      una loss episodeSpan
     have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
       rw [protoAfter, rxs_cw]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, congestionHistory⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨savedLoss, avoidanceHistory⟩⟩
     · rw [logAfter]
       change ∃ c, congestionNow (entries inc.log ++
         rtoBackoffEntries clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)

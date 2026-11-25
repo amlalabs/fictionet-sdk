@@ -353,10 +353,9 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 
-/-- The previous loss window and the congestion avoidance budget over outstanding
-segments. The row invariant and the frame read the same history. -/
-def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  (match (lossEpisode inc.agreed (entries inc.log)).2 with
+/-- The lifted sequence positions for the previous loss window. -/
+def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  match (lossEpisode inc.agreed (entries inc.log)).2 with
    | none => row.send_cold.prev_loss_end = 0#u64
    | some w =>
        row.send_cold.prev_loss_end ≠ 0#u64 ∧
@@ -365,8 +364,11 @@ def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) 
        row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
        row.send.una.val < row.send_cold.prev_loss_end.val ∧
        row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
-       row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648) ∧
-  (row.congestion.recovery ≠ .Fast →
+       row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648
+
+/-- The congestion avoidance budget over outstanding segments. -/
+def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.congestion.recovery ≠ .Fast →
     let tr := entries inc.log
     ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend inc.agreed (proj (tr.take i)) s.seg = true →
@@ -380,7 +382,11 @@ def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) 
               then c.cwnd - pc.cwnd else 0
             | _, _ => 0).sum
         (row.congestion.round_end.val ≤ y → caSum = 0) ∧
-        (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1)))
+        (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1))
+
+/-- The row invariant and the frame read the same congestion history. -/
+def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  rowPreviousLoss row inc ∧ rowAvoidanceHistory row inc
 
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/

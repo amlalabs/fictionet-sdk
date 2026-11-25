@@ -1307,7 +1307,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         have hest0 : established inc.agreed inc.proto = true := by
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest
         have previous := hm.cong_sync hft hest0
-        unfold rowCongestionHistory at previous ⊢
+        unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
         obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13⟩ := previous
         rw [hent_eq, hproto_eq, hcong_obs.1, hcong_obs.2.1, hcong_obs.2.2.1, hcong_obs.2.2.2.1,
             rtoRecoveryPoint_snoc_nonProcess _ _ _ _ hne, rxs_process_ack_snoc_nonProcess _ _ hne,
