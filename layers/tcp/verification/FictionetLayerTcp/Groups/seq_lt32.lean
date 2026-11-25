@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -63,34 +62,37 @@ def arrive.Conn.can_reopen_time_wait
     | conn.State.TimeWait => ok true
   if b
   then
-    let i ← 1#u64 <<< 33#i32
-    let i1 ← seq.LIMIT - i
-    if self.send.max >= i1
+    if self.recv.buffer.len > 0#usize
     then ok false
     else
-      let b1 ← arrive.has seg.flags arrive.SYN
-      let b2 ← arrive.has seg.flags arrive.ACK
-      let b3 ← arrive.has seg.flags arrive.RST
-      let b4 ← arrive.has seg.flags arrive.FIN
-      if (((¬ b1) || b2) || b3) || b4
+      let i ← 1#u64 <<< 33#i32
+      let i1 ← seq.LIMIT - i
+      if self.send.max >= i1
       then ok false
       else
-        let i2 ← seq.wire self.recv.next
-        let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
-        let seq_gt ← seq.lt32 i3 seg.seq
-        let b5 ←
-          match self.agreed.stamps with
-          | conn.Stamps.Off => ok false
-          | conn.Stamps.On => ok true
-        if b5
-        then
-          match seg.stamps with
-          | none => ok false
-          | some p =>
-            let (tsval, _) := p
-            let b6 ← seq.lt32 self.ts_recent tsval
-            ok (seq_gt && (b6 || (tsval = self.ts_recent)))
-        else ok seq_gt
+        let b1 ← arrive.has seg.flags arrive.SYN
+        let b2 ← arrive.has seg.flags arrive.ACK
+        let b3 ← arrive.has seg.flags arrive.RST
+        let b4 ← arrive.has seg.flags arrive.FIN
+        if (((¬ b1) || b2) || b3) || b4
+        then ok false
+        else
+          let i2 ← seq.wire self.recv.next
+          let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
+          let seq_gt ← seq.lt32 i3 seg.seq
+          let b5 ←
+            match self.agreed.stamps with
+            | conn.Stamps.Off => ok false
+            | conn.Stamps.On => ok true
+          if b5
+          then
+            match seg.stamps with
+            | none => ok false
+            | some p =>
+              let (tsval, _) := p
+              let b6 ← seq.lt32 self.ts_recent tsval
+              ok (seq_gt && (b6 || (tsval = self.ts_recent)))
+          else ok seq_gt
   else ok false
 
 end fictionet_layer_tcp

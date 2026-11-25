@@ -225,7 +225,7 @@ private theorem syn2_validTrace :
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
       Segment.wsValues, Segment.tsValues, Segment.sackValues,
       Segment.hasSackPermitted, Segment.isEcnSetupSynAck,
-      TsClock.value, maxShift, Flags.ofNat, Nat.testBit, parseHeader, byteAt, be16At, be32At,
+      LocalConfig.tsValue, maxShift, Flags.ofNat, Nat.testBit, parseHeader, byteAt, be16At, be32At,
       beBytes, computedChecksum, inRange32]
   unfold ValidTrace
   rw [exWireCfgOf_zero]
@@ -285,6 +285,35 @@ private theorem validTrace_userClose (t : Nat) :
         ended, withPrefix, withPrefixAux, awaitingRstClose, lastRxTx,
         pendingAbort, lastAck, timeWait, ourFinSeq, txs, activeClose, CloseOk, phase,
         established, sndState, SndState.init, ourSyns]⟩
+
+private theorem validTrace_closeReq_userClose (t : Nat) :
+    ValidTrace exWireCfgOf 0 net12 0 exWireAgreed [.closeRequested t, .closed t .userClose] := by
+  unfold ValidTrace
+  rw [exWireCfgOf_zero]
+  refine ⟨by simp [ConnectionPortsOk], by decide, by decide, by simp [exWireConfig],
+    by decide, by decide, ⟨Nat.le_refl t, trivial⟩,
+    fun h => by simp [txs, Event.tx?] at h,
+    fun h => by simp [ourSyns, txs, Event.tx?] at h,
+    fun i _ _ _ hi => by match i with | 0 | 1 | i + 2 => simp at hi,
+    ⟨fun n => by match n with
+       | 0 | 1 | n + 2 => simp [acksSpent, withPrefix, withPrefixAux],
+     fun pe hp => by
+       simp [withPrefix, withPrefixAux] at hp
+       rcases hp with rfl | rfl <;> simp⟩,
+    fun pe hp => by
+      simp [withPrefix, withPrefixAux] at hp
+      have hpf : peerFinSeq exWireAgreed [] = none := rfl
+      have hpf1 : peerFinSeq exWireAgreed [.closeRequested t] = none := rfl
+      have hfa1 : ourFinAcked exWireAgreed [.closeRequested t] = false := rfl
+      have htx1 : (Event.closeRequested t).tx? = none := rfl
+      rcases hp with rfl | rfl
+      · simp [EventOk, AgreedOk, peerSyn, handshakeSeen, rxs, Event.rx?,
+          ended, withPrefix, withPrefixAux, awaitingRstClose, lastRxTx,
+          pendingAbort, lastAck, timeWait, ourFinSeq, txs, activeClose, hpf]
+      · simp [EventOk, AgreedOk, peerSyn, handshakeSeen, rxs, Event.rx?,
+          ended, withPrefix, withPrefixAux, awaitingRstClose, lastRxTx,
+          pendingAbort, lastAck, timeWait, ourFinSeq, txs, activeClose, CloseOk, phase,
+          established, sndState, SndState.init, ourSyns, hpf, hpf1, hfa1, htx1]⟩
 
 /-- Full `EndpointTrace` proof for a 2-entry active-open + `<SYN>` log
 `[.user tOpen (.openActive (some addr1) false none), .sent tx sendMore1]`. -/
@@ -361,7 +390,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
       match i with
       | 0 | 1 | i + 2 => simp [tr] at hi
   · -- TimeoutCloseOk
-    intro i _ hi
+    intro i _ _ _ hi
     match i with
     | 0 | 1 | i + 2 => simp [tr] at hi
   · -- KeepAliveOk
@@ -476,7 +505,8 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
-            fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
+            fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
+            fun i _ _ _ _ hi _ he _ => by match i with | 0 | i + 2 => simp [tr] at hi | 1 => cases he⟩
   · -- LocalAddressOk
     intro i j _ _ hij hj
     match i, j with
@@ -542,7 +572,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
       (entries (passiveClosedEvs t)) false := by
   let tr : List (Entry Unit) :=
     [.user t (.openPassive (some addr1)), .user t .close, .wire (.closed t .userClose)]
-  have hproj : proj tr = [.closed t .userClose] := rfl
+  have hproj : proj tr = [.closeRequested t, .closed t .userClose] := rfl
   have hpref : prefixes tr =
       [ ([], .user t (.openPassive (some addr1)))
       , ([.user t (.openPassive (some addr1))], .user t .close)
@@ -561,7 +591,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
       subst hx; subst hy; exact Nat.le_refl t
     | i + 3, _ | _, j + 3 => simp [tr] at hx hy
     | 0, 0 | 1, 0 | 1, 1 | 2, 0 | 2, 1 | 2, 2 => omega
-  · rw [hproj]; exact validTrace_userClose t
+  · rw [hproj]; exact validTrace_closeReq_userClose t
   · intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
@@ -574,7 +604,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
   · refine ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
             fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
-  · intro i _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
+  · intro i _ c hc hi; rcases hc with rfl | rfl <;> (match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi)
   · intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
@@ -650,7 +680,8 @@ private theorem endpointTrace_passive_closed (t : Nat) :
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
-            fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
+            fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+            fun i _ _ _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro _ j _ _ _ hj; match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj
   · intro _ _ hm
     simp only [tr, List.mem_cons, List.not_mem_nil, or_false] at hm
@@ -724,7 +755,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
   · refine ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
-  · intro i _ hi; match i with | 0 | i + 1 => simp [tr] at hi
+  · intro i _ _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
   · refine ⟨fun pe hp => by rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
@@ -768,7 +799,8 @@ private theorem endpointTrace_passive_only (t : Nat) :
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
-            fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
+            fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+            fun i _ _ _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro _ j _ _ _ hj; match j with | 0 | j + 1 => simp [tr] at hj
   · intro _ _ hm; simp [tr] at hm
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
@@ -1101,9 +1133,7 @@ theorem r3c9_pos_two_connections_allowed :
             | 0 =>
               have h0 : (recordAt r3c9PosCs (r3c9PosLog.take 0) 1).tcbs = [] := rfl
               rw [h0] at hnonempty; exact absurd rfl hnonempty
-            | 1 =>
-              have h1 : (recordAt r3c9PosCs (r3c9PosLog.take 1) 1).tcbs = [] := rfl
-              rw [h1] at hnonempty; exact absurd rfl hnonempty
+            | 1 => rfl
             | i + 2 =>
               have hsub : (subLog 1 (r3c9PosLog.take (i + 2))).length = 2 := by
                 match i with
@@ -1132,9 +1162,7 @@ theorem r3c9_pos_two_connections_allowed :
               | 2 =>
                 have h2 : (recordAt r3c9PosCs (r3c9PosLog.take 2) 2).tcbs = [] := rfl
                 rw [h2] at hnonempty; exact absurd rfl hnonempty
-              | 3 =>
-                have h3 : (recordAt r3c9PosCs (r3c9PosLog.take 3) 2).tcbs = [] := rfl
-                rw [h3] at hnonempty; exact absurd rfl hnonempty
+              | 3 => rfl
               | i + 4 =>
                 have hsub : (subLog 2 (r3c9PosLog.take (i + 4))).length = 2 := by
                   rw [List.take_of_length_le (show r3c9PosLog.length ≤ i + 4 by
@@ -1757,6 +1785,23 @@ theorem m3_pos_reopened_flag_allows_syn_and_live :
     rw [hlive] at hbad
     exact Bool.false_ne_true hbad.1
 
+/-- **2H S2 Option A Positive & Negative:** An active OPEN record (`activeOpen = true`)
+owns its 4-tuple `[p1]` in `stateOf` immediately upon `.openActive` (even while
+`phase = .start` before `<SYN>` is emitted), whereas a passive OPEN record
+(`listens = true`, `activeOpen = false`) holds `tcbs = []` and `listening = [aw]`
+and an empty record (`k = 0`) holds `⟨[], []⟩`. -/
+theorem s2_stateOf_active_open_pos_neg :
+    let aw : Awaits AddressesRoutes.Address := ⟨some addr1, 12345, none⟩
+    let csActive : List (Inc Unit) := [⟨⟨.fresh, exWireAgreed, [], [(evOpenActive p1 1).ev]⟩, p1⟩]
+    let csPassive : List (Inc Unit) := [⟨⟨.fresh, exWireAgreed, [], [evOpenPassive 1]⟩, p1⟩]
+    (stateOf csActive 1 none).tcbs = [p1] ∧
+    (stateOf csActive 1 none).listening = [] ∧
+    (stateOf csPassive 1 (some aw)).tcbs = [] ∧
+    (stateOf csPassive 1 (some aw)).listening = [aw] ∧
+    (stateOf csActive 0 none).tcbs = [] := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+#print axioms s2_stateOf_active_open_pos_neg
 #print axioms r3c9_pos_two_connections_allowed
 #print axioms r3c9_neg_duplicate_four_tuple_not_allowed
 #print axioms r3c9_neg_openActive_collision_not_allowed

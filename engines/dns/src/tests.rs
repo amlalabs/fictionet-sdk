@@ -1375,16 +1375,27 @@ fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
     engine.step(Input::Lookup(request(1, 100_000)));
     let udp = engine.lookups.rows[engine.lookups.slot(0)];
     assert!(udp.edns & !udp.tcp);
+    let on_udp = Route::Udp {
+        local: config().sources[0],
+        remote: request(1, 0).servers[0],
+    };
+    let on_tcp = Route::Tcp { key: 1 };
     let decide = |row: &Pending<2, 4>, flags: u8, low: u8, high: Option<u8>| {
-        classify_header(row, &header_reply(flags, low, high))
+        classify_header(row, &on_udp, &header_reply(flags, low, high))
     };
     // RFC 2181 section 9: TC over UDP moves to TCP, even at the largest
     // EDNS size (the responder may have a smaller UDP limit, RFC 6891
-    // sections 6.2.3 to 6.2.5); over TCP nothing larger is left.
+    // sections 6.2.3 to 6.2.5); over TCP nothing larger is left. The
+    // channel the reply came on decides, not the lookup's mode.
     assert!(matches!(decide(&udp, 0x82, 0, Some(0)), HeaderAction::Tcp));
     let tcp = Pending { tcp: true, ..udp };
+    assert!(matches!(decide(&tcp, 0x82, 0, Some(0)), HeaderAction::Tcp));
     assert!(matches!(
-        decide(&tcp, 0x82, 0, Some(0)),
+        classify_header(&tcp, &on_tcp, &header_reply(0x82, 0, Some(0))),
+        HeaderAction::Truncated
+    ));
+    assert!(matches!(
+        classify_header(&udp, &on_tcp, &header_reply(0x82, 0, Some(0))),
         HeaderAction::Truncated
     ));
     let largest = Pending {

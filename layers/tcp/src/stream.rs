@@ -171,6 +171,9 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
         let Some(row) = self.named_mut(slot) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
+        if matches!(row.state, State::Closed) {
+            return Called::Refused(CallError::ConnectionDoesNotExist);
+        }
         if now > row.now {
             row.now = now;
         }
@@ -208,6 +211,9 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
         let Some(row) = self.named_mut(slot) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
+        if matches!(row.state, State::Closed) {
+            return Called::Refused(CallError::ConnectionDoesNotExist);
+        }
         if now > row.now {
             row.now = now;
         }

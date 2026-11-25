@@ -5,21 +5,22 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetLayerTcp.Groups.conn_Opened
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
+public import FictionetLayerTcp.Groups.congestion_Congestion_opened
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
@@ -132,6 +133,7 @@ def user.Conn.open_active
         coreconvertAsMutESliceRunInst ends.network
     let c ←
       congestion.Congestion.opened i8 self2.send.iss congestion.Repair.Partial
+    let rs ← conn.ReopenState.NONE
     let self3 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -158,7 +160,7 @@ def user.Conn.open_active
                   r1 := false,
                   pending := false
               },
-            reopen := conn.ReopenState.NONE,
+            reopen := rs,
             recv_cold := { self2.recv_cold with consumed := seq.CYCLE }
         }
     ok (core.result.Result.Ok (), { self3 with changed := true })
@@ -189,6 +191,7 @@ def Tcp.connect
       ok (core.result.Result.Err user.CallError.ConnectionAlreadyExists, self)
     else
       let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+      let ts_off ← ts_offset self1.key ends
       let (o1, row_mut_back) ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
           self1.rows «at»
@@ -207,7 +210,13 @@ def Tcp.connect
             now1
         match r with
         | core.result.Result.Ok _ =>
-          let t := row_mut_back (some row1)
+          let t :=
+            row_mut_back (some
+              {
+                row1
+                  with
+                  send_cold := { row1.send_cold with ts_offset := ts_off }
+              })
           ok (core.result.Result.Ok
             { row := «at», generation := row1.generation },
             { self1 with rows := t })

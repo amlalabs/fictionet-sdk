@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_EcnState
-public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,7 +28,7 @@ def conn.EcnState.OFF : conn.EcnState :=
     enabled := conn.Ecn.Off,
     ece_owed := false,
     cwr_owed := false,
-    reduced_until := seq.CYCLE,
+    reduced_until := 0#u64,
     timer_hold := false
   }
 

@@ -231,7 +231,52 @@ def peerWit : List (Entry Unit) :=
    .wire (.closed 52 .finished),
    .report 52 .closedNormally]
 
-theorem proj_peerWit : proj peerWit = peerConn := rfl
+def peerWitProto : List Event := proj peerWit
+
+theorem peerWitProto_withPrefix : withPrefix peerWitProto =
+    [([], .received synTaken), (peerWitProto.take 1, .sent synAckSent),
+     (peerWitProto.take 2, .received helloTaken), (peerWitProto.take 3, .sent helloAckSent),
+     (peerWitProto.take 4, .sent worldSent), (peerWitProto.take 5, .received worldAckTaken),
+     (peerWitProto.take 6, .received finTaken), (peerWitProto.take 7, .sent finAckSent),
+     (peerWitProto.take 8, .closeRequested 45), (peerWitProto.take 9, .sent peerFinSent),
+     (peerWitProto.take 10, .received lastAckTaken), (peerWitProto.take 11, .closed 52 .finished)] := rfl
+
+private theorem pw8 : EventOk peerNet peerConfig peerAgreed (peerWitProto.take 8, .closeRequested 45) := by
+  event_rules []
+
+private theorem pw9 : EventOk peerNet peerConfig peerAgreed (peerWitProto.take 9, .sent peerFinSent) := by
+  have h1 : peerFinSent.loc.held = fun _ => false := rfl
+  have h2 : peerFinSent.seg.sackValues = [] := rfl
+  have h3 : peerFinSent.seg.tsValues = [] := rfl
+  have h4 : owedReplies peerAgreed (peerWitProto.take 9) = [] := by decide +kernel
+  event_rules [h1, h2, h3, h4]
+
+private theorem pw10 : EventOk peerNet peerConfig peerAgreed (peerWitProto.take 10, .received lastAckTaken) := by
+  event_rules []
+
+private theorem pw11 : EventOk peerNet peerConfig peerAgreed (peerWitProto.take 11, .closed 52 .finished) := by
+  event_rules []
+
+theorem peerWit_proto_valid : ValidTrace peerCfgOf 0 peerNet 0 peerAgreed (proj peerWit) := by
+  show ValidTrace peerCfgOf 0 peerNet 0 peerAgreed peerWitProto
+  unfold ValidTrace
+  rw [peerCfgOf_zero]
+  refine ⟨by unfold ConnectionPortsOk; decide +kernel, by decide, by decide, by decide, by decide, by decide,
+    by decide +kernel, ?_, fun _ => ⟨isnClockOk_exact _, peerKeyed⟩, ?_, ?_, ?_⟩
+  · intro h
+    exact absurd h (by decide +kernel)
+  · apply ackDeadlinesOk_of_acked
+    decide +kernel
+  · apply ackCountOk_of_bounded
+    decide +kernel
+  · rw [peerWitProto_withPrefix]
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+    exact ⟨p0, p1, p2, p3, p4, p5, p6, p7, pw8, pw9, pw10, pw11⟩
+
+theorem peerWit_proto_finished : ValidFinishedTrace peerCfgOf 0 peerNet 0 peerAgreed (proj peerWit) := by
+  refine ⟨peerWit_proto_valid, by decide +kernel, by decide +kernel, ?_, by decide +kernel⟩
+  apply finishedAcks_of_acked
+  decide +kernel
 
 /-- A rule over the prefixes of `peerWit`, one entry at a time. -/
 macro "peer_prefix_rule" : tactic => `(tactic| (
