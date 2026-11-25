@@ -499,3 +499,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralRowWith.
 @[default_target] lean_lib TcpLayerTopDataGeneralRowWith
+
+-- Phase 2 Data: TcpLayerTopDataGeneralUrgentReport.
+@[default_target] lean_lib TcpLayerTopDataGeneralUrgentReport
