@@ -91,7 +91,7 @@ def TargetsRow {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
     network_of src dst = ok (some net) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
-    fictionet_proto_tcp.segment.decode net bytes = ok (.Ok decoded) ∧
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
     syns_of dg = ok sy ∧
     syn_ignored decoded.fields.flags sy net = ok false ∧
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
@@ -308,7 +308,7 @@ theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
             (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
         TcpProtoSpec.HostCalls.tcpReading
-        65535
+        TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
         Rel := by

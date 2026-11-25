@@ -587,6 +587,26 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq]
           exact hrows.rx_shift_eq i row hrow
+        retrans_limits_wf := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hrows.retrans_limits_wf i row hrow
+        syn_una_iss_sync := fun i row' hs hft => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hft ⊢
+          exact hrows.syn_una_iss_sync i row hrow hft
+        ts_offset_sync := fun i row' hs hft => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hft ⊢
+          exact hrows.ts_offset_sync i row hrow hft
+        receive_shift_sync := fun i row' hs hft => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hft ⊢
+          exact hrows.receive_shift_sync i row hrow hft
         pre_sync_clean := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

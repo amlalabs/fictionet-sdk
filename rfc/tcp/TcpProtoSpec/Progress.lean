@@ -304,7 +304,7 @@ theorem pending_not_closing {Secret : Type} {cfgOf : Secret → LocalConfig}
         | nil => rw [ho] at h3; exact (h3 hrst).1
         | cons q rest =>
           rw [ho] at h3
-          rcases h3 with hq | ⟨_, hab, _⟩
+          rcases h3 with hq | ⟨_, hany⟩ | ⟨_, hab, _⟩
           · exfalso
             cases q with
             | ack _ => simp [ReplyOk, hrst] at hq
@@ -313,6 +313,8 @@ theorem pending_not_closing {Secret : Type} {cfgOf : Secret → LocalConfig}
             | rst o =>
               have hf : RstFormOk o t.seg := hq
               simp [pendingAbort, ho, hf] at hp
+          · exfalso
+            simp [pendingAbort, ho, hany] at hp
           · exact hab
       simp only [abortMayRst, Bool.and_eq_true, Bool.not_eq_true'] at hab
       rw [lastAck_rst hrst, timeWait_rst hrst]
