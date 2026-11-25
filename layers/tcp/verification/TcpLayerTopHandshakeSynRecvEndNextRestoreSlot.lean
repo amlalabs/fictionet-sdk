@@ -126,11 +126,13 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     _, b29, _, _, _, hgen⟩ := hF hft
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
     runsInv_empty _ _ _ _, a9, a10, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
-    fun _ => ⟨s17, Nat.le_of_lt s18, Nat.le_refl _, Nat.le_refl _, s19, by simp, s21, s20,
+    fun _ => ⟨s17, Nat.le_of_lt s18, Nat.le_refl _, Nat.le_refl _, s19,
+      by show row.reopen.saved.send_max.val - row.reopen.saved.send_max.val ≤ 1073741826; omega, s21, s20,
       hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, b17, s69, s70, s71, b21,
-      b22, b23, b24, b25, s50, ?_, by simpa using s31, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
+      b22, b23, b24, b25, s50, ?_, ?_, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
   · show (if (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
-        then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔ _
+        then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔
+        (row.reopen.saved.keep_alive_ms = seq.FAR ∧ row.reopen.saved.user_timeout_ms = seq.FAR)
     rw [← and_eq_far_iff]
     by_cases h : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
     · simp [h]
@@ -141,6 +143,10 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     refine ⟨fun h => absurd h ?_, fun _ => rfl⟩
     show ¬ row.reopen.saved.send_max.val ≤ at'.val
     omega
+  · show row.reopen.saved.recv_edge.val - row.reopen.saved.recv_next.val ≤
+      ((bufLaw laws).view row.recv.buffer.storage).length - (0#usize : Usize).val
+    rw [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
+    exact s31
 
 /-- `NotBeforeInv`'s facts of the TIME-WAIT row's slot. -/
 theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
@@ -198,9 +204,36 @@ theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
   · rw [hrt, hak, htw, hpe, hid, hwk, hw]
     have hle : row.reopen.saved.time_wait_at.val ≤ seq.FAR.val := by
       rw [s39]; exact Nat.min_le_right _ _
-    omega
+    rw [Nat.min_self, Nat.min_eq_left hle, Nat.min_eq_right hle, Nat.min_eq_right hle]
 
 end RestoredSlot
+
+/-- `IncReopens` of the record's logs after the return to TIME-WAIT. -/
+theorem restore_reopens {config : memory.Config} {key : Std.Array U8 32#usize}
+    {pre : List (Inc Msg)} {prev inc : Inc Msg} {x : Rx} {m : RecvMore} (net : Network)
+    (hro : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]))
+    (hreop : inc.start = .reopened) (hnres : inc.start.isResumed = false)
+    (hact : x.d.action = .toListen) (hnet : network prev.pair = some net)
+    (hv' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
+      (inc.proto ++ [.received x]))
+    (hvold : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 prev.agreed
+      prev.proto.dropLast) :
+    IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+      ((pre ++ [prev]) ++ [endInc inc x m, resumedNext prev inc]) := by
+  refine incReopens_end_next inc (endInc inc x m) (resumedNext prev inc) (pre ++ [prev])
+    (by rw [List.append_assoc]; exact hro) hnres rfl (fun h => by cases h) ?_
+  intro b hb _ net' hnet'
+  have hgl : (pre ++ [prev]).getLast? = some prev := List.getLast?_concat
+  rw [hgl] at hb
+  obtain rfl := Option.some.inj hb
+  rw [hnet] at hnet'
+  obtain rfl := Option.some.inj hnet'
+  have hold := incReopens_last_pair pre prev inc hro hreop net hnet
+  have h := reopenOkUntimed_snoc_toListen (tcpLocalConfigOf config.receive_bytes) key net 0
+    prev.agreed prev.proto inc.agreed inc.proto x hold hact hv' hvold
+  have hro' : proj (entries (resumedOwn [(resumedNext prev inc).toConn])) = [] := rfl
+  rw [hro', TcpLayerTopHandshakeSynRecvEndNextRows.endInc_proto]
+  exact h
 
 /-! ## `EndNextStep` for the return to TIME-WAIT -/
 
@@ -322,11 +355,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hsv' := hsv
   unfold SavedTw at hsv'
   dsimp only at hsv'
-  obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20,
-    s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35, s36, s37, s38, s39,
-    s40, s41, s42, s43, s44, s45, s46, s47, s48, s49, s50, s51, s52, s53, s54, s55, s56, s57, s58,
-    s59, s60, s61, s62, s63, s64, s65, s66, s67, s68, s69, s70, s71, s72, s73, s74, s75, s76, s77,
-    s78, s79, s80, s81, s82, s83, s84⟩ := hsv'
+  obtain ⟨s1, _, s3, _, _, _, _, _, _, s10, _, _, _, s14, s15, _, _, s18, _, _, _, _, s23, s24, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _⟩ := hsv'
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   obtain ⟨net, hnet, hetu⟩ := s10
   have hnet_inc : network inc.pair = some net := by rw [← s1]; exact hnet
@@ -343,6 +372,21 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     restoredRow_match tws mask w hsv hm hst hr1 y my hlast hnames hphase hsynAcked howedR hsent hmss
       (fun h => (hsyns h).1) hkarn hunack halive hlastsend
   obtain ⟨hrt, hpe, hid, hutR, htwe, hidle, hwake⟩ := restoredRow_timers tws mask w hsv y my hlast hw hkao
+  have hro : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]) := by
+    have := (hR.1 nm hm.in_names).2.2.2.1
+    rw [hcs_nm] at this
+    exact this
+  have hv' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
+      (inc.proto ++ [.received x]) := by
+    obtain ⟨net1, hnet1, htr1, _⟩ := hinc1_closed
+    rw [hnet_inc] at hnet1; obtain rfl := Option.some.inj hnet1
+    have h := htr1.2.2.2.2.1
+    rwa [show proj (entries (endInc inc x m).log) = inc.proto ++ [.received x] from
+      TcpLayerTopHandshakeSynRecvEndNextRows.endInc_proto] at h
+  have hvold : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 prev.agreed
+      prev.proto.dropLast := by
+    have h := hetu.2.2.2.2.1
+    rwa [hJ] at h
   have hts_R : textStart (restoredRow row tws mask w) = row.reopen.saved.send_max.val := by
     show max row.reopen.saved.send_max.val (row.reopen.saved.send_iss.val + 1) = _
     omega
@@ -352,10 +396,13 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl,
       d_not_ended := resumedNext_not_ended prev inc y my hlast s3,
-      follows := follows_resumedNext prev inc x m hact hreop,
+      follows := by
+        have hgl : (pre ++ [prev]).getLast? = some prev := List.getLast?_concat
+        rw [hgl]
+        exact follows_resumedNext prev inc x m hact hreop,
       d_ok := incOk_resumedNext (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig net
         prev inc hnet_inc hetu,
-      reopens := ?_, d_clean := ?_, d_syns_ws := by rw [hP]; exact hsyns,
+      reopens := restore_reopens net hro hreop hnres hact hnet hv' hvold, d_clean := ?_, d_syns_ws := by rw [hP]; exact hsyns,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
@@ -399,35 +446,6 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         have h' : row.reopen.saved.send_fin = conn.Fin.Queued := h
         rw [hfin] at h'; cases h'),
       unsent_progress := fun _ h => absurd h (Nat.lt_irrefl 0) }
-  · -- reopens
-    refine incReopens_end_next inc (endInc inc x m) (resumedNext prev inc) (pre ++ [prev])
-      hrec.2.2.2.1 hnres rfl (fun h => by cases h) ?_
-    intro b hb _ net' hnet'
-    have hb' : b = prev := by simpa using hb.symm
-    subst hb'
-    have hro : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [b, inc]) := by
-      have := (hR.1 nm hm.in_names).2.2.2.1
-      rw [hcs_nm] at this
-      exact this
-    have hold := incReopens_last_pair pre b inc hro hreop net' hnet'
-    have hv' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 inc.agreed
-        (inc.proto ++ [.received x]) := by
-      obtain ⟨net1, hnet1, htr1, _⟩ := hinc1_closed
-      rw [← s1, hnet] at hnet'
-      obtain rfl := Option.some.inj hnet'
-      rw [hnet] at hnet1; obtain rfl := Option.some.inj hnet1
-      have h := htr1.2.2.2.2.1
-      rwa [show proj (entries (endInc inc x m).log) = inc.proto ++ [.received x] from
-        TcpLayerTopHandshakeSynRecvEndNextRows.endInc_proto] at h
-    have hvold : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 b.agreed
-        b.proto.dropLast := by
-      rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'
-      have h := hetu.2.2.2.2.1
-      rwa [hJ] at h
-    have := reopenOkUntimed_snoc_toListen (tcpLocalConfigOf config.receive_bytes) key net' 0
-      b.agreed b.proto inc.agreed inc.proto x hold hact hv' hvold
-    simpa [resumedOwn, resumedNext, entries, proj, TcpLayerTopHandshakeSynRecvEndNextRows.endInc_proto]
-      using this
   · -- d_clean
     intro z mz hcar
     exfalso
