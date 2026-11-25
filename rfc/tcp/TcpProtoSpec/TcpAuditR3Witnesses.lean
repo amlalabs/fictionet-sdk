@@ -1,6 +1,7 @@
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Decide
 import TcpProtoSpec.Lookup
+import TcpProtoSpec.WireRoundTrip
 
 /-!
 # Round-3 TCP Audit Positive and Negative Witnesses
@@ -3292,5 +3293,224 @@ theorem v21_reply_ack_bad_seq_ack_neg :
 #print axioms h2_lookup_dispatch_discarded_syn_neg
 #print axioms h2_t5_toListenTimeout_passive_r2_pos
 #print axioms h2_t5_toListenTimeout_active_and_ut_neg
+
+
+/-! ## Causal congestion avoidance across a real loss and timeout -/
+
+namespace CausalAvoidance
+
+/-- The peer explicitly negotiates the four-octet MSS used by the records. -/
+def agreed : Agreed := { TcpAuditR3Witnesses.agreed with sendMss := 4 }
+def peerInitial : Rx := mkRx 10 5000 1001 fSynAck 0 (opts := [.mss 4])
+
+/-- Use the existing canonical encoder, retaining all non-framing fields. -/
+def sent (x : Tx) : Tx :=
+  { x with seg := WireRoundTrip.sent net x.seg, bytes := WireRoundTrip.encode net x.seg }
+
+def received (x : Rx) : Rx :=
+  { x with
+    arrival := { x.arrival with segment := WireRoundTrip.sent net x.seg }
+    bytes := WireRoundTrip.encode net x.seg }
+
+def firstData : Tx := sent (mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4]))
+def secondData : Tx := sent (mkTx 13 1005 5001 fAck (data := [5, 6, 7, 8]))
+def thirdData : Tx := sent (mkTx 14 1009 5001 fAck (data := [9, 10, 11, 12]))
+def fourthData : Tx := sent (mkTx 15 1013 5001 fAck (data := [13, 14, 15, 16]))
+def duplicate (t : Nat) : Rx := received (mkRx t 5001 1001 fAck 5001)
+def partialAck : Rx := received (mkRx 21 5001 1005 fAck 5001)
+def ordinary : Rx := received (mkRx 1022 5001 1009 fAck 5001)
+def another : Rx := received (mkRx 1023 5001 1013 fAck 5001)
+def finalAck : Rx := received (mkRx 1024 5001 1017 fAck 5001)
+
+/-- Four segments fit the initial sixteen-octet window. Three duplicate
+ACKs justify loss detection. A partial ACK leaves that loss episode live
+while a conservative congestion record deflates cwnd below one SMSS.
+The timeout has outstanding data and is followed by an ordinary
+ACK and exactly one SMSS of congestion-avoidance growth. -/
+def common : List (Entry Unit) :=
+  [.sent (sent openSyn) sMore,
+   .received (received peerInitial) rMore,
+   .sent (sent synAckAck) sMore,
+   .congestion 11 { cwnd := 16, ssthresh := 8, smss := 4 },
+   .sent firstData sMore,
+   .sent secondData sMore,
+   .sent thirdData sMore,
+   .sent fourthData sMore,
+   .received (duplicate 17) rMore,
+   .received (duplicate 18) rMore,
+   .received (duplicate 19) rMore,
+   .lossDetected 19 1001,
+   .congestion 19 { cwnd := 20, ssthresh := 8, smss := 4 },
+   .sent (sent (mkTx 20 1001 5001 fAck (data := [1, 2, 3, 4]))) sMore,
+   .received partialAck rMore,
+   .congestion 21 { cwnd := 3, ssthresh := 2, smss := 4 },
+   .timerExpired 1021,
+   .congestion 1021 { cwnd := 4, ssthresh := 2, smss := 4 },
+   .received ordinary rMore,
+   .congestion 1022 { cwnd := 8, ssthresh := 2, smss := 4 }]
+
+def positive : List (Entry Unit) := common ++ [.received finalAck rMore]
+def negative : List (Entry Unit) :=
+  common ++ [.received another rMore,
+    .congestion 1023 { cwnd := 12, ssthresh := 2, smss := 4 }, .received finalAck rMore]
+
+/-- The selected loss has three duplicate ACKs and outstanding text. The
+partial ACK keeps its episode live, and the timeout is not an idle expiry. -/
+theorem loss_and_trigger_states :
+    established agreed (proj (common.take 11)) = true ∧
+    dupAcks agreed (common.take 11) = 3 ∧
+    outstanding (sndState agreed (proj (common.take 11))) 1001 = true ∧
+    (lossEpisode agreed (common.take 15)).1.isSome = true ∧
+    earliestOutstanding agreed (proj (common.take 16)) ≠ none ∧
+    caGrowth agreed (common.take 15) = false ∧
+    caGrowth agreed (common.take 17) = false ∧
+    caGrowth agreed (common.take 19) = true := by
+  decide +kernel
+
+/-- The positive rule is exercised by an actual outstanding fourth segment
+and its covering ACK, rather than a vacuous send/receive pair. -/
+theorem positive_bound_exercised :
+    positive[7]? = some (.sent fourthData sMore) ∧
+    positive[20]? = some (.received finalAck rMore) ∧
+    streamSend agreed (proj (positive.take 7)) fourthData.seg = true ∧
+    occupies fourthData.seg 1013 = true ∧
+    outstanding (sndState agreed (proj (positive.take 20))) 1013 = true ∧
+    lt32 1013 (sndState agreed (proj (positive.take 21))).una = true := by
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
+/-- The prior post-trigger sum counts four octets of fast-entry inflation,
+the timeout's one-octet increase and the ordinary ACK's four octets. -/
+theorem prior_sum_counts_timeout :
+    (((List.range positive.length).filter
+        (fun k => 7 < k ∧ k ≤ reactionEnd positive 20 - 1)).map fun k =>
+      match positive[k]?, congestionNow (positive.take k) with
+      | some (.congestion _ c), some pc =>
+        if cubicOn (positive.take k) = false ∧ pc.ssthresh < pc.cwnd ∧
+            inRecovery agreed (positive.take k) = false
+        then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum = 9 ∧
+    maxSmssInRange positive 7 (reactionEnd positive 20 - 1) = 4 := by
+  decide +kernel
+
+/-- Two ordinary ACK-driven increases in one RTT remain rejected. -/
+theorem excess_ack_growth_rejected : ¬ CaPerRttOk agreed negative := by
+  intro h
+  have bound := h 7 22 fourthData sMore finalAck rMore (by omega) rfl rfl
+    (by decide +kernel) ⟨1013, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  dsimp only at bound
+  revert bound
+  decide +kernel
+
+/-- The timeout is excluded and exactly one ordinary SMSS is counted. -/
+theorem ordinary_ack_growth_accepted : CaPerRttOk agreed positive := by
+  intro i j tx more rx metadata later sendEntry receiveEntry _ _
+  dsimp only
+  have sendBound : i < 21 := (List.getElem?_eq_some_iff.mp sendEntry).1
+  have receiveBound : j < 21 := (List.getElem?_eq_some_iff.mp receiveEntry).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [positive, common, List.append] at sendEntry; try cases sendEntry) <;>
+    (rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨ j = 16 ∨ j = 17 ∨ j = 18 ∨ j = 19 ∨ j = 20 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      first
+      | omega
+      | (dsimp only [positive, common, List.append] at receiveEntry; cases receiveEntry; done)
+      | (dsimp only [positive, common, List.append] at receiveEntry; cases receiveEntry; decide +kernel))
+
+/-- Every packet in the positive trace has real checksum-valid octets. -/
+theorem packets_encoded :
+    ∀ entry ∈ positive, match entry with
+    | .sent tx _ => Encodes net tx.seg tx.bytes
+    | .received rx _ => Encodes net rx.seg rx.bytes
+    | _ => True := by
+  have empty : WireRoundTrip.OptionsEncodable [] := by
+    refine ⟨?_, by decide +kernel⟩
+    intro option member
+    cases member
+  have mss : WireRoundTrip.OptionsEncodable [.mss 4] := by
+    refine ⟨?_, by decide +kernel⟩
+    intro option member
+    have same : option = .mss 4 := by simpa only [List.mem_singleton] using member
+    subst option
+    trivial
+  intro entry member
+  simp only [positive, common, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first
+    | trivial
+    | exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
+    | exact WireRoundTrip.encode_encodes net _ mss (by decide +kernel)
+
+/-- The loss detection is backed by the actual duplicate-ACK history. -/
+theorem loss_detection_authorized : LossDetectedOk agreed positive := by
+  intro pe member
+  simp only [positive, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
+    List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals try trivial
+  dsimp only
+  refine ⟨by decide +kernel, Or.inl ⟨by decide +kernel, by decide +kernel⟩, ?_⟩
+  intro _
+  rfl
+
+/-- Initial, loss, deflation, timeout and ACK-driven records all obey the
+existing per-step congestion rule. These are not whole endpoint witnesses. -/
+theorem congestion_records_legal :
+    (∀ pe ∈ prefixes positive, match pe.2 with
+      | .congestion _ c => CongestionStepOk agreed pe.1 (congestionNow pe.1) c
+      | _ => True) ∧
+    (∀ pe ∈ prefixes negative, match pe.2 with
+      | .congestion _ c => CongestionStepOk agreed pe.1 (congestionNow pe.1) c
+      | _ => True) := by
+  constructor
+  · intro pe member
+    simp only [positive, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals first | trivial | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
+  · intro pe member
+    simp only [negative, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals first | trivial | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
+
+/-- The small SMSS is negotiated in the actual encoded peer SYN,ACK. -/
+theorem peer_mss_agreed : SendMss net.version (received peerInitial).seg agreed.sendMss := by
+  change true = true ∧ (4 : Nat) ∈ [4]
+  decide +kernel
+
+/-- The rejected growth control also retains checksum-valid octets. -/
+theorem negative_packets_encoded :
+    ∀ entry ∈ negative, match entry with
+    | .sent tx _ => Encodes net tx.seg tx.bytes
+    | .received rx _ => Encodes net rx.seg rx.bytes
+    | _ => True := by
+  intro entry member
+  simp only [negative, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with commonMember | rfl | rfl | rfl
+  · apply packets_encoded entry
+    exact List.mem_append_left _ commonMember
+  · exact WireRoundTrip.encode_encodes net _ (by
+      refine ⟨?_, by decide +kernel⟩
+      intro option impossible
+      cases impossible) (by decide +kernel)
+  · trivial
+  · apply packets_encoded (.received finalAck rMore)
+    exact List.mem_append_right _ (by simp)
+
+#print axioms positive_bound_exercised
+#print axioms peer_mss_agreed
+#print axioms negative_packets_encoded
+
+#print axioms packets_encoded
+#print axioms loss_detection_authorized
+#print axioms congestion_records_legal
+
+#print axioms loss_and_trigger_states
+#print axioms prior_sum_counts_timeout
+#print axioms excess_ack_growth_rejected
+#print axioms ordinary_ack_growth_accepted
+
+end CausalAvoidance
 
 end TcpProtoSpec.TcpAuditR3Witnesses

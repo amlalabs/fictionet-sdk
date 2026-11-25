@@ -2658,14 +2658,14 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
                 | some (.congestion _ c), some pc0 =>
                   if cubicOn ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take k) = false ∧
                      pc0.ssthresh ≤ pc0.cwnd ∧
-                     inRecovery inc.agreed ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take k) = false
+                     caGrowth inc.agreed ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take k) = true
                   then c.cwnd - pc0.cwnd else 0
                 | _, _ => 0).sum =
             (((List.range (entries inc.log).length).filter (fun k => i0 < k ∧ k ≤ (entries inc.log).length - 1)).map
               fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
                 | some (.congestion _ c), some pc0 =>
                   if cubicOn ((entries inc.log).take k) = false ∧ pc0.ssthresh ≤ pc0.cwnd ∧
-                     inRecovery inc.agreed ((entries inc.log).take k) = false
+                     caGrowth inc.agreed ((entries inc.log).take k) = true
                   then c.cwnd - pc0.cwnd else 0
                 | _, _ => 0).sum := by
           apply sum_range_append2 (entries inc.log) (.icmp t ie) (.congestion t cv) i0 hi0_lt

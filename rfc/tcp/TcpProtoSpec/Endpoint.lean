@@ -3534,11 +3534,36 @@ def maxSmssInRange (tr : List (Entry Message)) (lo hi : Nat) : Nat :=
   ACKs and provides robustness against ACK Division attacks.
 -/
 
+/-- The congestion record that follows `pre` responds to an ordinary ACK of
+new data: the last non-reaction entry of `pre` is a receive that moves
+SND.UNA (`acksNew`, as in `CongestionStepOk`), and before that receive the
+connection was neither in fast recovery nor in a loss episode. RFC 5681 §3.1
+bounds the growth of cwnd "during congestion avoidance" per RTT, and that
+growth is driven by ACKs of new data. A record after a duplicate ACK, a loss
+detection or a retransmission timeout is not counted: fast-recovery
+inflation (RFC 5681 §3.2 steps 2-4, RFC 6582 §3.2) is bounded per episode by
+`LossRecoveryOk` and per step by `CongestionStepOk`, and the timeout's
+cwnd = LW (RFC 5681 §3.1) by `CongestionStepOk` and `CongestionRecordsOk`.
+The loss state is read before the trigger: an ACK that ends recovery or a
+loss episode is the end of recovery, not congestion avoidance. -/
+def caGrowth (a : Agreed) (pre : List (Entry Message)) : Bool :=
+  match lastTrigger pre with
+  | some (j, .received x _) =>
+    acksNew a (proj (pre.take j)) x && !inRecovery a (pre.take j) &&
+      (lossEpisode a (pre.take j)).1.isNone
+  | _ => false
+
 /-- RFC 5681 §3.1: "Note that during congestion avoidance, cwnd MUST NOT be
 increased by more than SMSS bytes per RTT." Between the transmission of a
 segment and the ACK that acknowledges it, with the response to that ACK
-(`inResponse`), the records made in congestion avoidance (cwnd at or above
-ssthresh, not in fast recovery) raise cwnd by at most SMSS in all. -/
+(`inResponse`), the records made in congestion avoidance (cwnd above
+ssthresh, Reno) in response to an ordinary ACK of new data (`caGrowth`)
+raise cwnd by at most SMSS in all. Records made in response to a duplicate
+ACK, a loss detection or a timer expiry count zero here (RFC 5681 §3.2
+steps 2-4 and the timeout's cwnd = LW are bounded by their own rules, see
+`caGrowth`); so do records of an ACK that arrives in fast recovery or in a
+loss episode, since RFC 6582 §3.2 keeps fast recovery across partial ACKs
+("Do not exit the fast recovery procedure"). -/
 def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
     streamSend a (proj (tr.take i)) s.seg = true →
@@ -3548,7 +3573,7 @@ def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     (((List.range tr.length).filter (fun k => i < k ∧ k ≤ hi)).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
       | some (.congestion _ c), some pc =>
-        if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then
           c.cwnd - pc.cwnd
         else 0
       | _, _ => 0).sum ≤ maxSmssInRange tr i hi
