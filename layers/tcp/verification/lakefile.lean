@@ -210,3 +210,6 @@ package layerTcp where
 
 -- Phase 4: one record's log grows (other rows, ended logs and recoverability carry over).
 @[default_target] lean_lib TcpLayerTopTimersTickLogParts
+
+-- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameLog
