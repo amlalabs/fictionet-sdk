@@ -3,6 +3,12 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
+public import FictionetEngineDns.Groups.table_drop_where_loop
+public import FictionetEngineDns.Groups.slots_shift_up_loop
+public import FictionetEngineDns.Groups.slots_Slots_slot
+public import FictionetEngineDns.Groups.table_OwnedBy
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,5 +48,70 @@ def table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending (S : Std.Usize)
   (A : Std.Usize) : table.Test table.HandleIs (Pending S A) := {
   test := table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending.test
 }
+
+/-- [fictionet_engine_dns::lookup::remove_handle]: loop 0:
+    Source: 'engines/dns/src/lookup.rs'
+    Visibility: public -/
+@[rust_loop]
+def lookup.remove_handle_loop
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize}
+  (lookups : slots.Slots (Pending S A) L) (handle : Std.U64)
+  (credits : Std.U64) («at» : Std.Usize) :
+  Result ((Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize × Std.U64)
+  := do
+  if «at» < lookups.count
+  then
+    let slot ←
+      slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) lookups «at»
+    let credits1 ←
+      if slot < L
+      then
+        do
+        let p ← Array.index_usize lookups.rows slot
+        let i ← lift (UScalar.cast .U64 p.remaining)
+        let i1 ← 2#u64 * i
+        let i2 ← i1 + 1#u64
+        credits + i2
+      else ok credits
+    let lookups1 ←
+      slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy S A) lookups «at»
+    let at1 ←
+      slots.Slots.find_from (Pending.Insts.CoreMarkerCopy S A)
+        (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A)
+        lookups1 handle «at»
+    lookup.remove_handle_loop lookups1 handle credits1 at1
+  else ok (lookups.rows, lookups.order, lookups.count, credits)
+partial_fixpoint
+
+/-- [fictionet_engine_dns::lookup::remove_handle]:
+    Source: 'engines/dns/src/lookup.rs'
+    Visibility: public -/
+def lookup.remove_handle
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize}
+  (lookups : slots.Slots (Pending S A) L) (handle : Std.U64) :
+  Result (Std.U64 × (slots.Slots (Pending S A) L))
+  := do
+  let «at» ←
+    slots.Slots.find (Pending.Insts.CoreMarkerCopy S A)
+      (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A) lookups
+      handle
+  let (a, a1, i, credits) ←
+    lookup.remove_handle_loop lookups handle 0#u64 «at»
+  ok (credits, { rows := a, order := a1, count := i })
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::cancel]:
+    Source: 'engines/dns/src/lib.rs' -/
+def Dns.cancel
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (handle : Std.U64) :
+  Result (Dns L S A C Q P X)
+  := do
+  let (credits, s) ← lookup.remove_handle self.lookups handle
+  let i ← self.client_credits - credits
+  let q ←
+    table.drop_where table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
+      self.output handle
+  ok { self with client_credits := i, output := q, lookups := s }
 
 end fictionet_engine_dns

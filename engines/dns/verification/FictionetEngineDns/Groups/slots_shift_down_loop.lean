@@ -2,13 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.RTT_ROWS
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.slots_shift_up_loop
 public import FictionetEngineDns.Groups.rtt_RttFor
-public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -100,21 +98,5 @@ def rtt.Dns.remember
     slots.Slots.push_front Rtt.Insts.CoreMarkerCopy s1
       { «local», remote, value }
   ok { self with rtts := s2 }
-
-/-- [fictionet_engine_dns::rtt::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::record_rtt]:
-    Source: 'engines/dns/src/rtt.rs' -/
-def rtt.Dns.record_rtt
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) (route : Route) :
-  Result (Dns L S A C Q P X)
-  := do
-  match route with
-  | Route.Udp «local» remote =>
-    let o ← rtt.Dns.rtt_mean self slot route «local» remote
-    match o with
-    | none => ok self
-    | some mean => rtt.Dns.remember self «local» remote mean
-  | Route.Tcp _ => ok self
 
 end fictionet_engine_dns

@@ -339,6 +339,10 @@ theorem pools_loop_spec (pools : Slice server.config.Pool) :
       obtain ⟨b1, hb1, h⟩ := DhcpEncode.bind_eq_ok h
       cases b1
       · simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨b2, -, h⟩ := DhcpEncode.bind_eq_ok h
+        cases b2
+        case true => simp at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨i2, hi2, hi2v⟩ := succ_ok i pools.val.length hi (slice_max pools)
         rw [hi2, bind_ok] at h
         by_cases hji : j = i.val

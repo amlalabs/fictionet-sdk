@@ -37,5 +37,6 @@ inductive Input (S : Std.Usize) where
 | Drain : Input S
 | Tick : Std.U64 → Input S
 | ReduceUdp : Std.U64 → Std.U16 → Input S
+| Cancel : Std.U64 → Input S
 
 end fictionet_engine_dns

@@ -4,14 +4,11 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
-public import FictionetEngineDhcp.Groups.server_receive_Server_row
-public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
-public import FictionetEngineDhcp.Groups.server_receive_authority
 public import FictionetEngineDhcp.Groups.server_receive_deadline_s
-public import FictionetEngineDhcp.Groups.server_receive_remaining
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,34 +54,30 @@ def server.receive.policy_duration
         else ok config.maximum_lease
     | server.config.LeaseRequests.Ignored => ok config.default_lease
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::ack_lease]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::new_lease]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
-def server.acknowledge.Server.ack_lease
+def server.acknowledge.Server.new_lease
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (row : Option Std.Usize) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request)
+  (offer : Option server.Offer) (auth : Bool) :
   Result (Option (Duration × (Option Std.U64)))
   := do
-  let b ← server.receive.authority self.config request.header.ciaddr
-  if (request.header.ciaddr != 0#u32) && (¬ b)
-  then
-    match row with
-    | none => ok none
-    | some j =>
-      let b1 ← server.receive.Server.row MemoryInst self j
+  match offer with
+  | none =>
+    if auth
+    then
+      let d ← server.receive.policy_duration self.config request.lease
       let i ← server.receive.Server.now_s MemoryInst self
-      let b2 ← server.table.active b1 i
-      if b2 && (b1.address = request.header.ciaddr)
-      then
-        let d ← server.receive.remaining i b1.expires_s
-        ok (some (d, b1.expires_s))
-      else ok none
-  else
-    let d ← server.receive.policy_duration self.config request.lease
+      let o ← server.receive.deadline_s i d
+      ok (some (d, o))
+    else ok none
+  | some o =>
     let i ← server.receive.Server.now_s MemoryInst self
-    let o ← server.receive.deadline_s i d
-    ok (some (d, o))
+    let o1 ← server.receive.deadline_s i o.lease
+    ok (some (o.lease, o1))
 
 end fictionet_engine_dhcp
