@@ -262,6 +262,7 @@ package layerTcp where
 
 -- Phase 4: an ECN timer-hold release keeps TcpTopRel (tick_row_ecn_release_rel).
 @[default_target] lean_lib TcpLayerTopTimersTickEcnRel
+
 -- Phase 4: Conn::tick when nothing is due only moves the row clock (output_tick_early_spec).
 @[default_target] lean_lib TcpLayerTopTimersTickEarly
 
@@ -270,3 +271,6 @@ package layerTcp where
 
 -- Phase 4: a due row tick that logs nothing gives TickRowOut (tick_row_out_calm).
 @[default_target] lean_lib TcpLayerTopTimersTickRelCalm
+
+-- Phase 4: the run of an RTO backoff (tick_rto_shape).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoShape
