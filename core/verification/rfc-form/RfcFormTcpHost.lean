@@ -348,20 +348,20 @@ def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret
 
 /-- A connection log is correct for its pair: the events it adds meet
 `Ev.Ok` and it meets the untimed endpoint rules (`EndpointTraceUntimed`), both
-over the IP layer of its pair, with `reopened := (c.start == .reopened)`.
+over the IP layer of its pair, with `reopened := c.start.isReopened`.
 The 500 ms ACK deadline (`AckDeadlinesOk`, MUST-40) is enforced in
 `Inc.Finished` / `form.Finished`. -/
 def Inc.Ok {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (c : Inc Message) : Prop :=
   ∃ net, network c.pair = some net ∧ (∀ e ∈ c.own, e.Ok net) ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) (c.start == .reopened)
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
 
 /-- A connection log is finished for its pair (`EndpointFinished`), with
-`reopened := (c.start == .reopened)`. -/
+`reopened := c.start.isReopened`. -/
 def Inc.Finished {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (c : Inc Message) : Prop :=
   ∃ net, network c.pair = some net ∧
-    EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log) (c.start == .reopened)
+    EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
 
 /-- A record's events `log` read as the connection logs `cs`, as `Reads`
 reads a part's: the first starts fresh, each later one follows the one
@@ -961,13 +961,13 @@ theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some 
     ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
       (IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs ↔
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-          (c.start == .reopened))
+          c.start.isReopened)
           (cs.map Inc.toConn))
   | [], _ => Iff.rfl
   | c :: rest, hp => by
     have hc : Inc.Finished cfgOf secret tolPpm cfg c ↔
         EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-          (c.start == .reopened) := by
+          c.start.isReopened := by
       constructor
       · rintro ⟨n, hn, h⟩
         rw [hp c List.mem_cons_self, hnet] at hn
@@ -1057,7 +1057,7 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
         Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
         (∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-          (c.start == .reopened))
+          c.start.isReopened)
           ((cs nm).map Inc.toConn) ∧
         (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
   constructor

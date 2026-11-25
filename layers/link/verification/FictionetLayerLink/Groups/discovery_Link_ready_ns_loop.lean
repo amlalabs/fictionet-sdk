@@ -102,7 +102,7 @@ def discovery.Link.ready_ns_loop
           due := i21,
           unheld_since := w2,
           arp_due := i22
-        } n.last_ns now
+        } n.ns_spaced_from now
     if ((n.address != 0#u128) && (¬ b)) && b1
     then ok place
     else

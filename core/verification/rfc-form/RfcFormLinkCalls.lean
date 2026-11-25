@@ -208,9 +208,6 @@ structure NdState where
   `RetransTimer` (so an RA shortening `RetransTimer` gives a fresh slack
   window from receipt time rather than retroactively missing past deadlines). -/
   retransChangedAt : Nat := 0
-  /-- Most recent timestamp at which any Neighbor Solicitation was sent
-  (supports `NsSpacing` across cache evictions). -/
-  lastAnyNs : Nat := 0
   /-- Timestamps at which Duplicate Address Detection completed uniquely
   (RFC 4861 section 6.3.7). -/
   dadFinished : List Nat := []
@@ -655,6 +652,18 @@ RFC 4861, verbatim:
 -/
 /- A Default Router List entry is a timer: one still listed `c.timerSlack`
 past the end of its lifetime is overdue (the last disjunct). -/
+/-
+RFC 4861, verbatim:
+
+7.2.2.  Sending Neighbor Solicitations
+
+   While awaiting a response, the sender SHOULD retransmit Neighbor
+   Solicitation messages approximately every RetransTimer milliseconds,
+   even in the absence of additional traffic to the neighbor.
+-/
+/- An owed solicitation is due RetransTimer after the later of its
+neighbor's last solicitation and its entry's timer (the third disjunct):
+its own times only, so solicitations to other neighbors never put it off. -/
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled). -/
 def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
@@ -673,7 +682,8 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
         (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
         max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
     (∃ a act, (a, act) ∈ n.owedNs ∧
-      max (max n.lastAnyNs (n.since a) + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
+      max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
+        c.timerSlack < t) ∨
     (∃ s ∈ n.owedNa, (n.own.any fun o => o.address == s.target && o.anycast) = true ∧
       (isUnspecified s.ip.src = true ∨ (n.cache s.ip.src).any (·.reach != .incomplete) = true) ∧
       s.received + maxAnycastDelayTime < t) ∨
@@ -776,7 +786,6 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         nsTimes := fun x => if x = target then q.nd.nsTimes x ++ [t] else q.nd.nsTimes x
-        lastAnyNs := t
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }
@@ -926,7 +935,6 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         nsTimes := fun x => if x = target then q.nd.nsTimes x ++ [t] else q.nd.nsTimes x
-        lastAnyNs := t
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }

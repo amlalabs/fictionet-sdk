@@ -417,7 +417,7 @@ impl<M: Memory> Link<M> {
         let Some(en) = after else {
             if at < self.nd.cache_len() {
                 let evicted = self.nd.cache.as_ref()[at];
-                self.note_ns_evicted(evicted.last_ns);
+                self.note_ns_evicted(evicted.ns_spaced_from);
                 self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
             }
             return;
@@ -431,10 +431,11 @@ impl<M: Memory> Link<M> {
         }
         let before = self.nd.cache.as_ref()[at];
         if fresh & (before.address != 0) {
-            self.note_ns_evicted(before.last_ns);
+            self.note_ns_evicted(before.ns_spaced_from);
         }
         let moved = fresh | !same_reach(before.entry.reach, en.reach);
-        let last_ns = if fresh { When::Never } else { before.last_ns };
+        let unheld = self.nd.ns_unheld;
+        let ns_spaced_from = if fresh { unheld } else { before.ns_spaced_from };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
             actions.solicit
         } else if moved {
@@ -449,7 +450,7 @@ impl<M: Memory> Link<M> {
             deadline: before.deadline,
             sent: before.sent,
             want_ns,
-            last_ns,
+            ns_spaced_from,
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
         let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
@@ -481,7 +482,7 @@ impl<M: Memory> Link<M> {
         self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
         if !matches!(place.want_ns, Solicit::Nothing) {
-            self.schedule(active_at(self.ns_ready_at(place.last_ns)));
+            self.schedule(active_at(self.ns_ready_at(place.ns_spaced_from)));
         }
         self.resolve_owed_na(now, place.address, place.entry);
     }
@@ -528,25 +529,26 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Records the last solicitation time of a deleted or evicted neighbour.
-    const fn note_ns_evicted(&mut self, last_ns: When) {
-        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, last_ns);
+    /// Records the spacing base of a deleted or evicted neighbour, a time no
+    /// earlier than its last solicitation.
+    const fn note_ns_evicted(&mut self, ns_spaced_from: When) {
+        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, ns_spaced_from);
     }
 
-    /// Earliest time a solicitation for a neighbour whose last went at
-    /// `last_ns` may be emitted (RFC 4861 section 7.3.3).
+    /// Earliest time a solicitation for a neighbour whose solicitations are
+    /// spaced from `ns_spaced_from` may be emitted (RFC 4861 section 7.3.3).
+    /// Each neighbour waits only on its own spacing base.
     #[must_use]
-    pub const fn ns_ready_at(&self, last_ns: When) -> u64 {
-        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
-        crate::when_ready_at(base, self.nd.retrans_ms)
+    pub const fn ns_ready_at(&self, ns_spaced_from: When) -> u64 {
+        crate::when_ready_at(ns_spaced_from, self.nd.retrans_ms)
     }
 
-    /// Whether a solicitation for a neighbour whose last went at `last_ns`
-    /// meets `NsSpacing` at `now` (RFC 4861 section 7.3.3).
+    /// Whether a solicitation for a neighbour whose solicitations are spaced
+    /// from `ns_spaced_from` meets `NsSpacing` at `now` (RFC 4861 section
+    /// 7.3.3).
     #[must_use]
-    pub const fn ns_ready(&self, last_ns: When, now: u64) -> bool {
-        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
-        crate::when_elapsed(base, now, self.nd.retrans_ms)
+    pub const fn ns_ready(&self, ns_spaced_from: When, now: u64) -> bool {
+        crate::when_elapsed(ns_spaced_from, now, self.nd.retrans_ms)
     }
 
     /// Queues a Neighbor Discovery message, if the codec writes it; answers
@@ -590,7 +592,7 @@ impl<M: Memory> Link<M> {
             if !stale_idle {
                 return;
             }
-            self.note_ns_evicted(entry.last_ns);
+            self.note_ns_evicted(entry.ns_spaced_from);
             self.nd.cache.as_mut()[place] = NO_NEIGHBOUR6;
         } else if self.nd.assigned_source() == 0 {
             return;
@@ -1116,7 +1118,7 @@ impl<M: Memory> Link<M> {
             let n = cache[place];
             if (n.address != 0)
                 & !matches!(n.want_ns, Solicit::Nothing)
-                & self.ns_ready(n.last_ns, now)
+                & self.ns_ready(n.ns_spaced_from, now)
             {
                 return place;
             }
@@ -1243,7 +1245,7 @@ impl<M: Memory> Link<M> {
         entry.want_ns = Solicit::Nothing;
         entry.sent = entry.sent.saturating_add(1);
         entry.since = now;
-        entry.last_ns = When::At(now);
+        entry.ns_spaced_from = When::At(now);
         entry.deadline = deadline;
         self.due = self.next_due();
     }
@@ -1299,7 +1301,7 @@ impl<M: Memory> Link<M> {
                     due = n.deadline;
                 }
                 if !matches!(n.want_ns, Solicit::Nothing) {
-                    let ready = active_at(self.ns_ready_at(n.last_ns));
+                    let ready = active_at(self.ns_ready_at(n.ns_spaced_from));
                     if ready < due {
                         due = ready;
                     }
