@@ -241,3 +241,24 @@ package layerTcp where
 
 -- Phase 4: a row tick that logs nothing keeps TcpTopRel (tick_row_calm_rel).
 @[default_target] lean_lib TcpLayerTopTimersTickCalmRel
+
+-- Phase 4: what a closing tick logs (close entries as call events, queued reports).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseLog
+
+-- Phase 4: the slot facts of a row closed by a tick.
+@[default_target] lean_lib TcpLayerTopTimersTickCloseSlot
+
+-- Phase 4: the record's last log after a closing tick (host reading, Inc.Ok, ClosedIncOk).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseInc
+
+-- Phase 4: a tick that closes a live row keeps TcpTopRel (tick_close_rel, the shared close step).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseRel
+
+-- Phase 4: row facts shared by the closing ticks (tick premises, cold mask, cleared buffers).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseRow
+
+-- Phase 4: the TIME-WAIT close of a row tick keeps TcpTopRel (tick_row_tw_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseTw
+
+-- Phase 4: the user-timeout close of a row tick keeps TcpTopRel (tick_row_idle_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseIdle
