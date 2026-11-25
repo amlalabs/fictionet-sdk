@@ -763,7 +763,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair)) nm row after := by
   dsimp only
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
-    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, _, _, unchanged⟩ :=
+    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, _, _, _, unchanged⟩ :=
     tick_rto_shape _ _ _ _ slot rfl branch run
   obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
@@ -1011,7 +1011,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) i row
       (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at step ⊢
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, keptAck, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, keptAck, _, _, _, _, _, _, _,
     owes, handled, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have ready : RowReadyOrDeferred row := Or.inl owes
   have state : row.state = r.state := unchanged .state (by decide)

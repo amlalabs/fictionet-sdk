@@ -156,6 +156,12 @@ def LossWindowBackoff {B E : Type} (row after : conn.Conn B E) : Prop :=
       after.send_cold.prev_loss_start = row.send_cold.prev_loss_start ∧
       after.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
 
+/-- The clock, slot identity, reset and cold mask of the live timeout result. -/
+def BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64) : Prop :=
+  after.now = now ∧ after.generation = row.generation ∧ after.reset = row.reset ∧
+  (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+  ColdMaskSound after
+
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
 def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
@@ -248,7 +254,7 @@ theorem tick_rto_shape
       row.keep_alive_from.val ≤ row1.keep_alive_from.val ∧
       EcnBackoff row row1 ∧
       CongestionBackoff row row1.congestion ∧
-      LossWindowBackoff row row1 ∧ row1.owes = true ∧
+      LossWindowBackoff row row1 ∧ BackoffHostFields row row1 now ∧ row1.owes = true ∧
       (row1.timers.ack = row.timers.ack ∨ row1.ack_owed = true) ∧
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
@@ -316,8 +322,8 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, _, cwr, _, lossStart, lossEnd, _, _, _, _, _, hbackoffRto, _, _, hshort, hnext, hretrans,
-    lossWindow, zeroWindow, openWindow, _, afterRto⟩ :=
+  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, _, _, maskKept, _, hbackoffRto, _, _, hshort, hnext, hretrans,
+    lossWindow, zeroWindow, openWindow, _, afterRto, coldSound⟩ :=
     backoff noR2AfterIdle
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
@@ -369,10 +375,16 @@ theorem tick_rto_shape
     split at hack_s
     · exact Or.inr hack_s.1
     · exact Or.inl hack_s.2
-  have idleOwes : rowI.owes = true := by
+  obtain ⟨idleOwes, idleClock, idleGeneration, idleReset, idleMask⟩ : rowI.owes = true ∧
+      rowI.now = now ∧ rowI.generation = row.generation ∧ rowI.reset = row.reset ∧
+      rowI.cold_mask = row.cold_mask := by
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
-    · rfl
-    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have deferred : (mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    rw [← idleMask]
+    exact maskKept
   have aliveBefore : row.keep_alive_from.val ≤ rowI.keep_alive_from.val := by
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
     · exact le_rfl
@@ -403,7 +415,7 @@ theorem tick_rto_shape
       rowI.keep_alive_from = row1.keep_alive_from ∧
       EcnBackoff row row1 ∧
       CongestionBackoff row row1.congestion ∧
-      LossWindowBackoff row row1 ∧ row1.owes = true ∧
+      LossWindowBackoff row row1 ∧ BackoffHostFields row row1 now ∧ row1.owes = true ∧
       (row1.timers.ack = row.timers.ack ∨ row1.ack_owed = true) ∧
       ∀ part, part ∉ backoffChangedParts → part.Same rowI row1 := by
     dsimp only at afterRto
@@ -414,7 +426,7 @@ theorem tick_rto_shape
       simp only [advice] at afterRto
       rw [rtoEq, afterRto] at ackSettled ackHandled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, idleOwes, ?_, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -427,6 +439,8 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
+      · exact ⟨idleClock, idleGeneration, idleReset, deferred,
+          by rw [afterRto] at coldSound; exact coldSound⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;>
@@ -440,7 +454,7 @@ theorem tick_rto_shape
       simp only [advice, ↓reduceIte] at afterRto
       rw [rtoEq, afterRto] at ackSettled ackHandled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, idleOwes, ?_, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -453,13 +467,15 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
+      · exact ⟨idleClock, idleGeneration, idleReset, deferred,
+          by rw [afterRto] at coldSound; exact coldSound⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
   obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
-    ackCause, next, aliveAfter, ecn, cwnd, loss, ready, ackHandled, frame⟩ := after
+    ackCause, next, aliveAfter, ecn, cwnd, loss, host, ready, ackHandled, frame⟩ := after
   exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,
-    aliveAfter ▸ aliveBefore, ecn, cwnd, loss, ready, ackHandled, fun part outside =>
+    aliveAfter ▸ aliveBefore, ecn, cwnd, loss, host, ready, ackHandled, fun part outside =>
     part.same_trans (before part outside) (frame part outside)⟩
 
 end
