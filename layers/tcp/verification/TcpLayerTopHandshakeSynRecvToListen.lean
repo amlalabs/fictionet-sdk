@@ -113,7 +113,7 @@ theorem owedReplies_snoc_toListen (a : Agreed) (p : List Event) (x : Rx)
     owedReplies a (p ++ [.received x]) = [] := by
   unfold owedReplies
   rw [Uniq.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [owedStep, hact]
+  simp [TcpProtoSpec.owedStep, hact]
 
 /-- No ABORT reset is pending after an arrival (`pendingAbort` reads the last
 event, a reset sent). -/
