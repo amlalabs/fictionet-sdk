@@ -438,7 +438,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
           rcases hinc0 with hp | rfl
           · rw [hcs_nm]; exact List.mem_append_left _ hp
           · exact absurd ⟨at_, { row with now := n', owes := ow }, slot_at H, fun hc => not_closed H hc, rfl,
-              match_new H⟩ hno
+              (by have hm := match_new H; exact hm)⟩ hno
         · rw [H.cs'_other nm0 heq] at hinc0; exact hinc0
       have hno_l : ¬ ActiveRowOwns mem laws s l nm0 inc0 := by
         rintro ⟨i, r0, _, _, _, hm0⟩
