@@ -383,6 +383,14 @@ theorem endNext_matchOther (H : EndNextStep mem laws config key s s' cs l now at
       refine ⟨h1, h2, h3, ?_, h5, by rw [hsub_eq]; exact h6⟩
       rw [endNext_toHostLog,
         TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen (slotRecordId i r0) (slotRecordId at_ row) _ _ rfl]
-      exact h4 }
+      exact h4
+    syn_recv_listen_carried := fun hs hop htw => by
+      have h := hm0.syn_recv_listen_carried hs hop htw
+      dsimp only at h ⊢
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+      refine ⟨h1, h2, h3, h4, ?_, h6, h7⟩
+      rw [endNext_toHostLog,
+        TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen (slotRecordId i r0) (slotRecordId at_ row) _ _ rfl]
+      exact h5 }
 
 end TcpLayerTopHandshakeSynRecvEndNextHost
