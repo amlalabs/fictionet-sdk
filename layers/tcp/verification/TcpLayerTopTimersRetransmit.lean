@@ -181,7 +181,13 @@ private theorem retransmit_timeout_r2 {B E : Type}
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       (row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true →
-        arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok row') ∧
+        ∃ self1 b4,
+          arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok self1 ∧
+          conn.Conn.time_wait_due bR bM eR eM self1 now = ok b4 ∧
+          (b4 = true →
+            arrive.Conn.close_row bR bM eR eM
+              { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } } = ok row') ∧
+          (b4 = false → row' = self1)) ∧
       (row.state = .SynReceived ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∧
         row.opened = conn.Opened.Passive →
         arrive.Conn.listen_again bR bM eR eM rowR1 = ok row') ∧
@@ -309,9 +315,21 @@ private theorem retransmit_timeout_r2 {B E : Type}
   · have hrtw_b : ((isSynRx && row.reopen.from_tw) &&
         row.reopen.saved.active) = true := by simp [hisSynRx_iff.mpr hrtw.1, hrtw.2.1, hrtw.2.2]
     simp only [hrtw_b, ↓reduceIte, hrowR1_eq]
-    obtain ⟨_, _, _, row', _, hres, _, _, _⟩ := restore_time_wait_spec bR bM eR eM rowR1
-    exact ⟨row', hres, fun _ => hres, fun h => absurd ⟨hrtw.2.1, hrtw.2.2⟩ h.2.1,
-      fun h => absurd ⟨hrtw.1, Or.inl ⟨hrtw.2.1, hrtw.2.2⟩⟩ h⟩
+    obtain ⟨_, _, _, self1, _, hres, _, _, _⟩ := restore_time_wait_spec bR bM eR eM rowR1
+    obtain ⟨b4, hb4, _⟩ := time_wait_due_spec bR bM eR eM self1 now
+    cases b4 with
+    | true =>
+      obtain ⟨_, row', _, hcl, _, _, _, _, _⟩ := close_row_spec bR bM eR eM
+        { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
+      refine ⟨row', by rw [hres, bind_ok, hb4, bind_ok]; simp only [↓reduceIte, hcl],
+        fun _ => ⟨self1, true, hres, hb4, fun _ => hcl, (fun h => by cases h)⟩,
+        fun h => absurd ⟨hrtw.2.1, hrtw.2.2⟩ h.2.1,
+        fun h => absurd ⟨hrtw.1, Or.inl ⟨hrtw.2.1, hrtw.2.2⟩⟩ h⟩
+    | false =>
+      refine ⟨self1, by rw [hres, bind_ok, hb4, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte],
+        fun _ => ⟨self1, false, hres, hb4, (fun h => by cases h), fun _ => rfl⟩,
+        fun h => absurd ⟨hrtw.2.1, hrtw.2.2⟩ h.2.1,
+        fun h => absurd ⟨hrtw.1, Or.inl ⟨hrtw.2.1, hrtw.2.2⟩⟩ h⟩
   · have hrtw_b : ¬ (((isSynRx && row.reopen.from_tw) &&
         row.reopen.saved.active) = true) := by
       simp only [Bool.and_eq_true, hisSynRx_iff]
@@ -735,7 +753,13 @@ theorem retransmit_timeout_spec {B E : Type}
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       (r2Hit →
         (row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true →
-          arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok row') ∧
+          ∃ self1 b4,
+            arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok self1 ∧
+            conn.Conn.time_wait_due bR bM eR eM self1 now = ok b4 ∧
+            (b4 = true →
+              arrive.Conn.close_row bR bM eR eM
+                { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } } = ok row') ∧
+            (b4 = false → row' = self1)) ∧
         (row.state = .SynReceived ∧ ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.active = true) ∧
           row.opened = conn.Opened.Passive →
           arrive.Conn.listen_again bR bM eR eM rowR1 = ok row') ∧

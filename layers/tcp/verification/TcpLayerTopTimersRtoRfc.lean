@@ -99,7 +99,7 @@ theorem thresholds_of_row {Bf Rn : Type}
     (hmax : row.send.una.val < row.send.max.val)
     (hr1 : row.retrans.r1_ms = 3000#u64)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
-    (hr2_gt : row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
+    (_hr2_gt : row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss) :
     let y := UInt32.ofNat row.send.una.val
     let r2 : U64 := if decide (row.send.una = row.send.iss) then row.retrans.r2_syn_ms else row.retrans.r2_ms
@@ -131,15 +131,7 @@ theorem thresholds_of_row {Bf Rn : Type}
       ↓reduceIte, tcpEndpointConfig, hr1]
     have hset := hrm.settings_sync.2.2.1
     dsimp only [tcpEndpointConfig] at hset
-    rw [hset]
-    by_cases hfar : row.retrans.r2_ms = seq.FAR
-    · simp [hfar, r2AboveR1]
-    · have hgt : 3000 < row.retrans.r2_ms.val := by
-        rcases hr2_gt with h | h
-        · exact absurd h hfar
-        · exact h
-      simp only [hfar, ↓reduceIte, r2AboveR1]
-      congr 1; congr 1; congr 1; omega
+    rw [hset]; rfl
 
 theorem reached_of_row {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -221,7 +213,7 @@ theorem reached_of_row {Bf Rn : Type}
     cases hw : (sndState inc.agreed inc.proto).wnd with
     | none => rw [hw] at hwnd_some; cases hwnd_some
     | some w =>
-      obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
+      obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
       have hpaw_eq : peerAckWindow inc.agreed inc.proto =
           some ((sndState inc.agreed inc.proto).una, row.send.window.val) := by
         unfold peerAckWindow
@@ -233,7 +225,7 @@ theorem reached_of_row {Bf Rn : Type}
       · have hwzv : row.send.window.val = 0 := by rw [hwz]; rfl
         simp only [hsyn, decide_false, Bool.not_false, hwz, beq_self_eq_true, Bool.and_true,
           ↓reduceIte, hwzv]
-        rw [hrs.2.1 hwz]
+        rw [hrs.2.2.1 hwz]
         by_cases hpf : row.retrans.probe_since = seq.FAR
         · simp [hpf]
         · simp only [hpf, ↓reduceIte, Option.any_some]

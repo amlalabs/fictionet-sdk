@@ -337,12 +337,13 @@ end RowSums
 /-! ## Per-row and host-level `burst` components -/
 
 def probeAnsBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.probe_answered with
-  | conn.Answered.Yes => 1
-  | conn.Answered.No => 0
+  (if row.reopen.from_tw then 2 else 0) +
+  (match row.probe_answered with
+   | conn.Answered.Yes => 1
+   | conn.Answered.No => 0)
 
-theorem probeAnsBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : probeAnsBit row ≤ 1 := by
-  unfold probeAnsBit; cases row.probe_answered <;> decide
+theorem probeAnsBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : probeAnsBit row ≤ 3 := by
+  unfold probeAnsBit; cases row.reopen.from_tw <;> cases row.probe_answered <;> decide
 
 def timerReached (t clk : U64) : Nat :=
   if t.val < seq.FAR.val ∧ t.val ≤ clk.val then 1 else 0
@@ -360,13 +361,14 @@ def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
       | _ => 0) +
     timerReached row.timers.idle clk +
     timerReached row.timers.retransmit clk +
-    timerReached row.timers.ack clk
+    timerReached row.timers.ack clk +
+    (match row.state with | conn.State.Closed => 0 | _ => 1)
 
 theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
-    tickingCount clk row ≤ 5 := by
+    tickingCount clk row ≤ 6 := by
   unfold tickingCount
   split
-  · exact Nat.zero_le 5
+  · exact Nat.zero_le 6
   · have h1 := timerReached_le row.timers.time_wait clk
     have h2 := timerReached_le row.timers.idle clk
     have h3 := timerReached_le row.timers.retransmit clk
@@ -378,12 +380,14 @@ theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
       cases row.state <;> simp only []
       all_goals try exact Nat.zero_le 1
       split <;> decide
+    have hlive : (match row.state with | conn.State.Closed => 0 | _ => 1) ≤ 1 := by
+      cases row.state <;> decide
     omega
 
 def resetBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   match row.reset with
   | conn.Reset.None => 0
-  | conn.Reset.Owed _ _ _ _ => 1
+  | conn.Reset.Owed _ _ _ _ _ _ _ => 1
 
 theorem resetBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : resetBit row ≤ 1 := by
   unfold resetBit; cases row.reset <;> simp
@@ -452,8 +456,8 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 def B1 : Nat := (Usize.max + 1) * B_ROW
 def B2 : Nat := 2 * (Usize.max + 1)
-def B3 : Nat := 5 * (Usize.max + 1) + 1
-def B4 : Nat := Usize.max + 1
+def B3 : Nat := 6 * (Usize.max + 1) + 1
+def B4 : Nat := 3 * (Usize.max + 1)
 def B5 : Nat := 2
 
 noncomputable def L1 (s : Tcp M Bf Rn Rw Ow) : Nat := sumRows mem s.rows rowSendProgress
@@ -484,13 +488,12 @@ theorem L2_lt (s : Tcp M Bf Rn Rw Ow) : L2 mem s < B2 := by
 
 theorem L3_lt (s : Tcp M Bf Rn Rw Ow) : L3 mem s < B3 := by
   unfold L3 B3
-  have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 5 (tickingCount_le s.clock)
+  have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 6 (tickingCount_le s.clock)
   omega
 
 theorem L4_lt (s : Tcp M Bf Rn Rw Ow) : L4 mem s < B4 := by
   unfold L4 B4
-  have h := sumRows_le_mul mem s.rows probeAnsBit 1 probeAnsBit_le
-  rw [Nat.mul_one] at h
+  have h := sumRows_le_mul mem s.rows probeAnsBit 3 probeAnsBit_le
   omega
 
 theorem L5_lt (s : Tcp M Bf Rn Rw Ow) : L5 s < B5 := by
@@ -707,11 +710,12 @@ theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
 
 private theorem owe_with_burst_fields
     (s s1 : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
-    (h : Tcp.owe_with mem s ends rep tos hop = ok s1) :
+    (ts_p : Bool) (ts_v ts_e : U32)
+    (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock ∧
     s1.deferred_mask = s.deferred_mask ∧ s1.deferred_at = s.deferred_at ∧
     s1.owed_len.val ≤ s.owed_len.val + 1 := by
-  unfold Tcp.owe_with at h
+  unfold Tcp.owe_with_ts at h
   obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
@@ -760,13 +764,24 @@ theorem offer_reset_burst_le
           | None =>
             simp only [hr] at h
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1; exact hst_clk
-          | Owed ends sq tos hop =>
+          | Owed ends sq tos hop ts_p ts_v ts_e =>
             simp only [hr] at h
             obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-            rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
-            obtain ⟨_, hclk2, _, _, _⟩ := owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop hs2
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨o1, _, h⟩ := bind_ok_inv h
+            have hs1_eq : s1 = { s2 with prepared := Prepared.Reset } := by
+              cases hts : o1.ts_present with
+              | false =>
+                simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
+                exact (Prod.mk.inj (ok_inj h)).2.symm
+              | true =>
+                simp only [hts, ↓reduceIte] at h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                exact (Prod.mk.inj (ok_inj h)).2.symm
+            subst hs1_eq
+            obtain ⟨_, hclk2, _, _, _⟩ := owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
             change s2.clock.val = now.val; rw [hclk2]; exact hst_clk
       exact Nat.le_of_lt (burst_lt_of_clock_gt mem (by omega))
     · rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -792,18 +807,30 @@ theorem offer_reset_burst_le
             (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = _; rw [hread1 at_]; simp)
             (fun j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj])
             (rowBurstLe_refl s.clock row)
-        | Owed ends sq tos hop =>
+        | Owed ends sq tos hop ts_p ts_v ts_e =>
           simp only [hr] at h
           obtain ⟨⟨st', b⟩, hst', h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
           obtain ⟨b1, _, h⟩ := bind_ok_inv h
           obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-          rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨o1, _, h⟩ := bind_ok_inv h
+          have hs1_eq : s1 = { s2 with prepared := Prepared.Reset } := by
+            cases hts : o1.ts_present with
+            | false =>
+              simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
+              exact (Prod.mk.inj (ok_inj h)).2.symm
+            | true =>
+              simp only [hts, ↓reduceIte] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              exact (Prod.mk.inj (ok_inj h)).2.symm
+          subst hs1_eq
           have hst_eq : st' = row.state := by
             cases hs : row.state <;> rw [hs] at hst' <;> exact (Prod.mk.inj (ok_inj hst')).1.symm
           subst hst_eq
           let r2 : conn.Conn Bf Rn := { row with state := row.state, owes := b1, reset := conn.Reset.None }
           obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 r2
-          obtain ⟨hrows2, hclk2, hdm2, hda2, howed2⟩ := owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop hs2
+          obtain ⟨hrows2, hclk2, hdm2, hda2, howed2⟩ :=
+            owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
           dsimp only at hrows2 hclk2 hdm2 hda2 howed2
           have hclk2' : ({ s2 with prepared := Prepared.Reset } : Tcp M Bf Rn Rw Ow).clock = s.clock := hclk2
           have hcnt2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n := by
@@ -851,6 +878,7 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   unfold Tcp.write_reset at hwr
   obtain ⟨⟨owed, s3⟩, htake, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
   obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
+  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
   simp only [lift, bind_ok] at hwr
   obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
   rcases Prod.mk.inj (ok_inj hwr) with ⟨hs2, _⟩; subst hs2
