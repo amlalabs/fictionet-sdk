@@ -176,14 +176,14 @@ fn seg(
 }
 
 /// Sent and delivered at once.
-fn both(log: &mut Vec<Event>, time_us: i64, out: bool, frame: Vec<u8>) {
+fn both(log: &mut Vec<Event>, time_us: i64, out: bool, frame: &[u8]) {
     let direction = if out { Direction::Out } else { Direction::In };
     for sent in [true, false] {
         log.push(Event {
             time_us,
             direction,
             sent,
-            frame: frame.clone(),
+            frame: frame.to_vec(),
             dropped: false,
         });
     }
@@ -199,15 +199,15 @@ fn opened(window: u16) -> Vec<Event> {
         &mut log,
         0,
         true,
-        seg(true, 0, 0, flag::SYN, 65535, 0, &MSS_1000),
+        &seg(true, 0, 0, flag::SYN, 65535, 0, &MSS_1000),
     );
     let syn_ack = seg(false, 5000, 1, flag::SYN | flag::ACK, window, 0, &MSS_1000);
-    both(&mut log, 1, false, syn_ack);
+    both(&mut log, 1, false, &syn_ack);
     both(
         &mut log,
         2,
         true,
-        seg(true, 1, 5001, flag::ACK, 65535, 0, &[]),
+        &seg(true, 1, 5001, flag::ACK, 65535, 0, &[]),
     );
     log
 }
@@ -236,21 +236,21 @@ fn new_data_past_a_shrunk_window_is_flagged() {
             &mut log,
             10 + i as i64,
             true,
-            seg(true, *s, 5001, flag::ACK, 65535, 1000, &[]),
+            &seg(true, *s, 5001, flag::ACK, 65535, 1000, &[]),
         );
     }
     both(
         &mut log,
         20,
         false,
-        seg(false, 5001, 1001, flag::ACK, 2000, 0, &[]),
+        &seg(false, 5001, 1001, flag::ACK, 2000, 0, &[]),
     );
     // Old data resent past the new edge: allowed (SHLD-16 is about it).
     both(
         &mut log,
         30,
         true,
-        seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).is_empty(), "{:?}", rules(&log));
     // New data past the edge: flagged.
@@ -258,7 +258,7 @@ fn new_data_past_a_shrunk_window_is_flagged() {
         &mut log,
         40,
         true,
-        seg(true, 4001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 4001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).contains(&"window-now"), "{:?}", rules(&log));
 }
@@ -272,26 +272,26 @@ fn a_segment_off_rcv_nxt_does_not_shrink_the_window() {
         &mut log,
         10,
         true,
-        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
     );
     // SEG.SEQ 9000 is far ahead of the stack's RCV.NXT 5001.
     both(
         &mut log,
         20,
         false,
-        seg(false, 9000, 1001, flag::ACK, 1000, 0, &[]),
+        &seg(false, 9000, 1001, flag::ACK, 1000, 0, &[]),
     );
     both(
         &mut log,
         30,
         true,
-        seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     both(
         &mut log,
         31,
         true,
-        seg(true, 2001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 2001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(!rules(&log).contains(&"window-now"), "{:?}", rules(&log));
 }
@@ -306,7 +306,7 @@ fn more_than_the_initial_window_is_flagged() {
             &mut log,
             10,
             true,
-            seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+            &seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
         );
     }
     assert!(rules(&log).is_empty(), "{:?}", rules(&log));
@@ -314,7 +314,7 @@ fn more_than_the_initial_window_is_flagged() {
         &mut log,
         10,
         true,
-        seg(true, 4001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 4001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).contains(&"initial-window"), "{:?}", rules(&log));
 }
@@ -330,7 +330,7 @@ fn more_than_one_segment_after_a_timeout_is_flagged() {
                 log,
                 10,
                 true,
-                seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+                &seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
             );
         }
     };
@@ -340,13 +340,13 @@ fn more_than_one_segment_after_a_timeout_is_flagged() {
         &mut log,
         1_000_000,
         true,
-        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
     );
     both(
         &mut log,
         1_000_000,
         true,
-        seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).contains(&"loss-window"), "{:?}", rules(&log));
 
@@ -357,20 +357,20 @@ fn more_than_one_segment_after_a_timeout_is_flagged() {
             &mut log,
             t,
             false,
-            seg(false, 5001, 1, flag::ACK, 65535, 0, &[]),
+            &seg(false, 5001, 1, flag::ACK, 65535, 0, &[]),
         );
     }
     both(
         &mut log,
         23,
         true,
-        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
     );
     both(
         &mut log,
         23,
         true,
-        seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(!rules(&log).contains(&"loss-window"), "{:?}", rules(&log));
 }
@@ -386,14 +386,14 @@ fn zero_window_probes_are_held_to_backoff_and_keep_alives_are_not() {
             &mut log,
             10,
             true,
-            seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+            &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
         );
         let ack = if acked { 1002 } else { 1001 };
         both(
             &mut log,
             20,
             false,
-            seg(false, 5001, 1001, flag::ACK, 0, 0, &[]),
+            &seg(false, 5001, 1001, flag::ACK, 0, 0, &[]),
         );
         // The octet at 1001 goes once a second.
         for k in 0..4 {
@@ -402,13 +402,13 @@ fn zero_window_probes_are_held_to_backoff_and_keep_alives_are_not() {
                 &mut log,
                 at,
                 true,
-                seg(true, 1001, 5001, flag::ACK, 65535, 1, &[]),
+                &seg(true, 1001, 5001, flag::ACK, 65535, 1, &[]),
             );
             both(
                 &mut log,
                 at + 1,
                 false,
-                seg(false, 5001, ack, flag::ACK, 0, 0, &[]),
+                &seg(false, 5001, ack, flag::ACK, 0, 0, &[]),
             );
         }
         let mut monitor = Monitor::default();
@@ -428,26 +428,26 @@ fn an_ack_of_unsent_data_moves_no_edge() {
         &mut log,
         10,
         true,
-        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
     );
     both(
         &mut log,
         20,
         false,
-        seg(false, 5001, 900_000, flag::ACK, 65535, 0, &[]),
+        &seg(false, 5001, 900_000, flag::ACK, 65535, 0, &[]),
     );
     both(
         &mut log,
         30,
         true,
-        seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).is_empty(), "{:?}", rules(&log));
     both(
         &mut log,
         31,
         true,
-        seg(true, 2001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 2001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).contains(&"window"), "{:?}", rules(&log));
 }
@@ -462,7 +462,7 @@ fn the_syn_ack_window_is_an_edge() {
             &mut log,
             10,
             true,
-            seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+            &seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
         );
     }
     assert!(rules(&log).is_empty(), "{:?}", rules(&log));
@@ -470,7 +470,7 @@ fn the_syn_ack_window_is_an_edge() {
         &mut log,
         10,
         true,
-        seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
+        &seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
     );
     assert!(rules(&log).contains(&"window"), "{:?}", rules(&log));
 }
