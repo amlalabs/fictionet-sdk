@@ -26,7 +26,8 @@ sent once ESTABLISHED, which needs the peer's SYN processed, and the second
 only processed ECN-Echo ACKs.
 -/
 
-open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase TcpLayerTopHandshakeSynSentAgreedCongFns
+open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase TcpLayerTopHandshakeSynSentAgreedEventCommon
+  TcpLayerTopHandshakeSynSentAgreedCongFns
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
