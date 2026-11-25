@@ -216,3 +216,11 @@ package layerTcp where
 
 -- Phase 4: a SYN-RECEIVED row starts its record's next log (Frame D).
 @[default_target] lean_lib TcpLayerTopTimersTickFrameRe
+-- Phase 4: list facts for appending several events of one record (extendMany, listener and state reads).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsLists
+
+-- Phase 4: HostReads step appending several events of one record at once (a timer tick's entries).
+@[default_target] lean_lib TcpLayerTopTimersTickReads
+
+-- Phase 4: HostReads step for the quiet entries of a timer tick (toHostLog tags; IncReopens kept).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsEntries
