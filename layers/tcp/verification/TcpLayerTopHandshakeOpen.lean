@@ -3241,7 +3241,7 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
             · exact ⟨(fun h => by rw [hr'_st] at h; cases h),
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun _ => ⟨hr'_rfin, hr'_rbl, by rw [hr'_max, hr'_iss]; omega,
-                  hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot)⟩)⟩
+                  hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot), hr'_el⟩)⟩
             · exact hrows0.pre_sync_clean j rj hsj
           send_max_le_buf := fun j rj hsj hft => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

@@ -2396,6 +2396,80 @@ theorem slotSome_update_iff {M Bf Rn Rw Ow : Type}
     · exact ⟨n, by rw [hcnt]; exact hc, hlt, hat⟩
     · exact ⟨n, by rw [hcnt]; exact hc, hlt, by rw [hother i hne]; exact hr⟩
 
+theorem outstanding_una_true (st : SndState) (u m : Nat)
+    (hiss : st.iss.isSome = true) (huna : st.una = UInt32.ofNat u) (hnxt : st.nxt = UInt32.ofNat m)
+    (hlt : u < m) (hdiff : m - u ≤ 1073741826) :
+    outstanding st (UInt32.ofNat u) = true := by
+  unfold outstanding
+  rw [hiss, Bool.true_and, TcpProtoSpec.SendStream.inRange32_toNat, huna, hnxt]
+  have hzero : (UInt32.ofNat u - UInt32.ofNat u).toNat = 0 := by
+    change ((UInt32.ofNat u).toBitVec - (UInt32.ofNat u).toBitVec).toNat = 0; simp
+  have hsub : (UInt32.ofNat m - UInt32.ofNat u).toNat = m - u := by
+    rw [UInt32.toNat_sub, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
+    have h1 : m % 4294967296 = (u + (m - u)) % 4294967296 := by congr 1; omega
+    omega
+  rw [hzero, hsub]; simp [hlt]
+
+theorem retrans_rto_snoc_dataUser {Message : Type}
+    (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) {e : Entry Message}
+    (he : IsDataUserEntry e) :
+    (∀ y, outstanding (sndState a (proj tr)) y = true →
+      stalledSince a (tr ++ [e]) y = stalledSince a tr y) ∧
+    (∀ y, outstanding (sndState a (proj tr)) y = true →
+      probeTransmissions a (tr ++ [e]) y = probeTransmissions a tr y) ∧
+    (∀ y k, outstanding (sndState a (proj tr)) y = true →
+      sameStall a tr y k tr.length → sameStall a (tr ++ [e]) y k (tr ++ [e]).length) ∧
+    rtoAfter p a (tr ++ [e]) = rtoAfter p a tr ∧
+    (∀ y, lastSend p a (tr ++ [e]) y = lastSend p a tr y) := by
+  have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_dataUser tr he
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro y hout
+    unfold stalledSince
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only; rw [hproj, hout]
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
+  · intro y hout
+    unfold probeTransmissions
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only; rw [hproj, hout]
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
+  · intro y k hout ⟨hk, hmid, hrx⟩
+    have hlen : (tr ++ [e]).length = tr.length + 1 := by simp
+    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r m hl1 hl2 hl => ?_⟩
+    · have htake_end : proj ((tr ++ [e]).take (tr ++ [e]).length) = proj tr := by
+        rw [List.take_length, hproj]
+      rw [htake_end]
+      rcases Nat.lt_or_eq_of_le (show l ≤ tr.length + 1 by omega) with hlt | heq
+      · have hle : l ≤ tr.length := by omega
+        rw [List.take_append_of_le_length hle]
+        have := hmid l hl1 hle
+        rw [List.take_length] at this; exact this
+      · rw [heq, ← hlen, List.take_length, hproj]
+        exact ⟨hout, rfl⟩
+    · have hlt : l < tr.length := by
+        by_contra hge
+        have heq : l = tr.length := by omega
+        subst heq; simp at hl
+        rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases hl
+      rw [List.getElem?_append_left hlt] at hl
+      rw [List.take_append_of_le_length (Nat.le_of_lt hlt), List.take_append_of_le_length (by omega)]
+      exact hrx l r m hl1 hlt hl
+  · unfold rtoAfter
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+      (simp only [rtoStep, hproj]; cases established a (proj tr) <;> simp)
+  · intro y
+    unfold lastSend
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
+
+theorem urgentEndOffset_snoc_refused {Message : Type} (tr : List (Entry Message))
+    (t : Nat) (c : UserCall) (w : CallError) :
+    urgentEndOffset (tr ++ [.refused t c w]) = urgentEndOffset tr := by
+  unfold urgentEndOffset
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
 theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2852,7 +2926,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       (row'.state = .SynSent →
         row'.recv.fin = false ∧ row'.recv.buffer.len = 0#usize ∧
         row'.send.max.val ≤ row'.send.iss.val + 1 ∧
-        row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val))
+        row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        row'.recv.early.len = 0#usize))
     (hr_maxbuf : HasFourTuple row'.state →
       row'.send.max.val ≤ textStart row' + row'.send.buffer.len.val +
         (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -3579,5 +3654,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
 #print axioms dataUser_preserves_meta
 #print axioms tcpTopRel_snoc_hostRefused
 #print axioms live_dataUser_step_invs
+
+#print axioms outstanding_una_true
+#print axioms retrans_rto_snoc_dataUser
+#print axioms urgentEndOffset_snoc_refused
 
 end TcpLayerTopDataUserHelpers
