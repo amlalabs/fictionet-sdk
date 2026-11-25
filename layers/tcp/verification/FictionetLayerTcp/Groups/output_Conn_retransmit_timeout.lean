@@ -24,7 +24,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_timeout
@@ -111,18 +111,42 @@ def output.Conn.retransmit_timeout
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
     if (b3 && self.reopen.from_tw) && self.reopen.saved.active
     then
-      arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            state := s,
-            retrans :=
-              { self.retrans with r1_advised := b1, negative_advice_owed := b2
-              },
-            reports := r
-        }
+      let self1 ←
+        arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              state := s,
+              retrans :=
+                {
+                  self.retrans
+                    with
+                    r1_advised := b1, negative_advice_owed := b2
+                },
+              reports := r
+          }
+      let b4 ←
+        conn.Conn.time_wait_due coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1 now
+      if b4
+      then
+        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              reports :=
+                {
+                  self1.reports
+                    with
+                    close := conn.CloseReport.Normal, pending := true
+                }
+          }
+      else ok self1
     else
       let b4 ←
         match s with

@@ -1132,11 +1132,14 @@ theorem startPrefix_proj_protoRel {Message : Type} {a₁ a₂ : Agreed}
     have hsyn2 : y₂.seg.isSyn = true := by rw [← hseg]; exact hsyn
     simp [List.takeWhile_cons, hseg, ha1, ha2, hsyn2, beq_self_eq_true]
 
-/-- `nextStart c` depends only on `c.start` and `c.proto` (even across `ProtoRel` when `ended = true`). -/
+/-- `nextStart c b?` depends only on `c.start`, `c.proto`, and `b?.map (·.start.isReopened)`
+(even across `ProtoRel` when `ended = true`). -/
 theorem nextStart_protoRel {Message : Type} {c₁ c₂ : Inc Message}
+    {b₁? b₂? : Option (Conn Message)}
     (hs : c₁.start = c₂.start) (hrel : ProtoRel c₁.proto c₂.proto)
-    (hend : ended c₁.proto = true) :
-    nextStart c₁.toConn = nextStart c₂.toConn := by
+    (hend : ended c₁.proto = true)
+    (hb : b₁?.map (·.start.isReopened) = b₂?.map (·.start.isReopened)) :
+    nextStart c₁.toConn b₁? = nextStart c₂.toConn b₂? := by
   have h2 : c₁.proto = c₂.proto ∨ 2 ≤ c₁.proto.length := by
     rcases hrel with heq | ⟨y₁, y₂, tail, h1, h2, -, -, -, ha1, -, -, -⟩
     · exact Or.inl heq
@@ -1150,12 +1153,107 @@ theorem nextStart_protoRel {Message : Type} {c₁ c₂ : Inc Message}
   rw [show c₁.toConn.proto = c₁.proto from rfl, show c₂.toConn.proto = c₂.proto from rfl,
     hrel.getLast?_of_two h2, show c₁.toConn.start = c₁.start from rfl,
     show c₂.toConn.start = c₂.start from rfl, hs]
+  cases hb1 : b₁? <;> cases hb2 : b₂?
+  · rfl
+  · simp [hb1, hb2] at hb
+  · simp [hb1, hb2] at hb
+  · simp only [hb1, hb2, Option.map_some, Option.some.injEq] at hb ⊢
+    rw [hb]
+
+private theorem nextStart_eq_reopened_iff {Message : Type} (c : Conn Message)
+    (b? : Option (Conn Message)) :
+    nextStart c b? = .reopened ↔ nextStart c none = .reopened := by
+  unfold nextStart
+  cases c.proto.getLast? with
+  | none => rfl
+  | some ev =>
+    cases ev with
+    | received x =>
+      dsimp only
+      by_cases h1 : x.d.action = .toListen
+      · simp only [h1, ↓reduceIte]; by_cases h2 : c.start = .reopened <;> simp [h2]
+      · simp only [h1, ↓reduceIte]
+    | closed _ c0 =>
+      cases c0 with
+      | toListenTimeout => dsimp only; by_cases h2 : c.start = .reopened <;> simp [h2]
+      | _ => rfl
+    | _ => rfl
+
+private theorem nextStart_eq_fresh_iff {Message : Type} (c : Conn Message)
+    (b? : Option (Conn Message)) :
+    nextStart c b? = .fresh ↔ nextStart c none = .fresh := by
+  unfold nextStart
+  cases c.proto.getLast? with
+  | none => rfl
+  | some ev =>
+    cases ev with
+    | received x =>
+      dsimp only
+      by_cases h1 : x.d.action = .toListen
+      · simp only [h1, ↓reduceIte]; by_cases h2 : c.start = .reopened <;> simp [h2]
+      · simp only [h1, ↓reduceIte]
+    | closed _ c0 =>
+      cases c0 with
+      | toListenTimeout => dsimp only; by_cases h2 : c.start = .reopened <;> simp [h2]
+      | _ => rfl
+    | _ => rfl
+
+private theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+    (h : ActionOk cfg a p x) (hr : x.d.action = .reopen) :
+    x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false := by
+  have hnc : ∀ (act : RxAction), ChallengeOk cfg act → act ≠ .reopen := by
+    intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, h1⟩ <;> cases h1
+  have hns : ∀ (act : RxAction), SyncedActionOk cfg a p x act → act ≠ .reopen := by
+    intro act hs hre; subst hre; dsimp only [SyncedActionOk] at hs
+    repeat (first | split at hs
+                  | (exact absurd rfl (hnc _ hs))
+                  | (rcases hs with hs | hs)
+                  | cases hs
+                  | (unfold ackAction at hs; repeat (first | split at hs | cases hs)))
+  dsimp only [ActionOk] at h
+  split at h
+  · rw [hr] at h; cases h
+  · cases hph : phase a p with
+    | start =>
+      rw [hph] at h; dsimp only at h
+      split at h
+      · split at h <;> (rw [hr] at h; cases h)
+      · split at h
+        · rw [hr] at h; cases h
+        · split at h <;> (rw [hr] at h; cases h)
+    | synSent =>
+      rw [hph] at h; dsimp only at h
+      split at h
+      · split at h <;> (rw [hr] at h; cases h)
+      · split at h
+        · split at h <;> (rw [hr] at h; cases h)
+        · split at h <;> (rw [hr] at h; cases h)
+    | synReceived | synchronized =>
+      rw [hph] at h; dsimp only at h
+      rcases h with ⟨-, hinit, hrst, -⟩ | hrest
+      · exact ⟨hinit, hrst⟩
+      · exfalso
+        split at hrest
+        · rw [hr] at hrest; cases hrest
+        · split at hrest
+          · rw [hr] at hrest; cases hrest
+          · split at hrest
+            · exact hns _ hrest hr
+            · split at hrest
+              · exact hns _ hrest hr
+              · split at hrest
+                · exact hns _ hrest hr
+                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
+                  · split at h1 <;> (rw [hr] at h1; cases h1)
+                  · exact hnc _ h2 hr
+                  · exact hns _ h3 hr
 
 /-- Inductive alignment of two `RecReads` incarnation lists over `tl₁` and `tl₁ ++ tl₂`. -/
 theorem recReads_proto_align_aux {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} :
     ∀ (b₁? b₂? : Option (Inc Message)) (xs₁ xs₂ : List (Inc Message)) (rem₂ : List Event),
       (∀ b₁ b₂, b₁? = some b₁ → b₂? = some b₂ →
+        b₁.start = b₂.start ∧
         ProtoRel b₁.proto b₂.proto ∧
         (∀ c₁ r₁, xs₁ = c₁ :: r₁ → c₁.start = .reopened →
           (∃ x₁ m₁, b₁.log.getLast? = some (.entry (.received x₁ m₁))) ∧
@@ -1295,7 +1393,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 simp only [List.map_cons, Superseded] at hsup
                 have hd2_start : d₂.start = .reopened := hsup.1
                 have hfol : Follows (b₂?.map Inc.toConn) c₂.toConn d₂.toConn := hL2.1
-                have hnext2 : nextStart c₂.toConn = .reopened := hfol.2.1.symm.trans hd2_start
+                have hnext2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .reopened :=
+                  hfol.2.1.symm.trans hd2_start
                 have hlast_rx : ∃ x, c₂.proto.getLast? = some (.received x) ∧ x.d.action = .reopen := by
                   unfold nextStart at hnext2
                   cases hg : c₂.toConn.proto.getLast? with
@@ -1354,23 +1453,32 @@ theorem recReads_proto_align_aux {Secret Message : Type}
           have hflat' : ((d₁ :: r₁').map pevs).flatten ++ rem₂ = (r₂.map pevs).flatten := by
             rw [← hpevs_eq] at hflat
             exact List.append_cancel_left hflat
-          have hns : nextStart c₁.toConn = nextStart c₂.toConn :=
-            nextStart_protoRel hst hrel12 hend1
+          have hb_reop : (b₁?.map Inc.toConn).map (·.start.isReopened) =
+              (b₂?.map Inc.toConn).map (·.start.isReopened) := by
+            cases hb1 : b₁? <;> cases hb2 : b₂?
+            · rfl
+            · simp [hb1, hb2] at hbi
+            · simp [hb1, hb2] at hbi
+            · simp only [Option.map_some, Option.some.injEq, Conn.start]
+              rw [(hb _ _ hb1 hb2).1]
+          have hns : nextStart c₁.toConn (b₁?.map Inc.toConn) =
+              nextStart c₂.toConn (b₂?.map Inc.toConn) :=
+            nextStart_protoRel hst hrel12 hend1 hb_reop
           have hih_res := ih (some c₁) (some c₂) r₂ rem₂
             (fun x y hx hy => by
               cases hx; cases hy
-              refine ⟨hrel12, fun d₁' r₁'' hdeq hreop => ?_⟩
+              refine ⟨hst, hrel12, fun d₁' r₁'' hdeq hreop => ?_⟩
               cases hdeq
               have hfol1 := hL1.1.2.2
               rw [show d₁.toConn.start = d₁.start from rfl, hreop] at hfol1
               obtain ⟨x₁, y₁, m₁, hx₁, _⟩ := hfol1
               have hend2 : ended c₂.proto = true := by rw [← ended_protoRel hrel12]; exact hend1
-              have hns2 : nextStart c₂.toConn = .reopened :=
+              have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .reopened :=
                 hns.symm.trans (hL1.1.2.1.symm.trans hreop)
               have hr2_ne : r₂ ≠ [] := by
                 intro h0; subst h0
                 have := hLast2 c₂ (by simp) hend2
-                rw [hns2] at this; cases this
+                rw [(nextStart_eq_reopened_iff _ _).mp hns2] at this; cases this
               cases r₂ with
               | nil => exact absurd rfl hr2_ne
               | cons d₂ r₂' =>
@@ -1413,11 +1521,12 @@ theorem recReads_proto_align_aux {Secret Message : Type}
             (by
               intro d₁' r₁'' hdeq
               cases hdeq
-              have hd1_start : d₁.start = nextStart c₁.toConn := hL1.1.2.1
+              have hd1_start : d₁.start = nextStart c₁.toConn (b₁?.map Inc.toConn) := hL1.1.2.1
               cases r₂ with
               | nil =>
                 have hend2 : ended c₂.proto = true := by rw [← ended_protoRel hrel12]; exact hend1
-                have hns2 : nextStart c₂.toConn = .fresh := hLast2 c₂ (by simp) hend2
+                have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .fresh :=
+                  (nextStart_eq_fresh_iff _ _).mpr (hLast2 c₂ (by simp) hend2)
                 have hd1_fresh : d₁.start = .fresh := hd1_start.trans (hns.trans hns2)
                 have hd1_car : d₁.carried = [] := by
                   have hfol1 := hL1.1.2.2
@@ -1439,7 +1548,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 exact Or.inr ⟨rfl, hr1'_nil, hd1_proto⟩
               | cons d₂ r₂' =>
                 left
-                have hd2_start : d₂.start = nextStart c₂.toConn := hL2.1.2.1
+                have hd2_start : d₂.start = nextStart c₂.toConn (b₂?.map Inc.toConn) := hL2.1.2.1
                 have hdst : d₁.start = d₂.start := hd1_start.trans (hns.trans hd2_start.symm)
                 refine ⟨d₂, r₂', rfl, hdst, ?_⟩
                 have hfol1 := hL1.1.2.2
@@ -1492,7 +1601,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     startPrefix_proj_protoRel hrel12
                   rw [heq_car]
                   refine ⟨ProtoRel.refl _, ?_⟩
-                  have hns_l : nextStart c₂.toConn = .listen := hd2_start.symm.trans (hdst.symm.trans hds)
+                  have hns_l : nextStart c₂.toConn (b₂?.map Inc.toConn) = .listen :=
+                    hd2_start.symm.trans (hdst.symm.trans hds)
                   have hps_some : (peerSyn c₂.proto).isSome = true := by
                     unfold nextStart at hns_l
                     cases hg : c₂.toConn.proto.getLast? with
@@ -1542,7 +1652,11 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                             · unfold ActionOk at hact
                               simp only [hph, bne_self_eq_false, Bool.false_and,
                                 Bool.false_eq_true, ↓reduceIte] at hact
-                              rw [htl] at hact; cases hact.2.2
+                              split at hact
+                              · split at hact <;> (rw [htl] at hact; cases hact)
+                              · split at hact
+                                · rw [htl] at hact; cases hact
+                                · split at hact <;> (rw [htl] at hact; cases hact)
                           | synSent =>
                             split at hact
                             · rw [htl] at hact; cases hact
@@ -1653,7 +1767,9 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     have hev := hrop1.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₁)
                       (by rw [hop1]; simp [withPrefix, withPrefixAux])
                     have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                    have hno_disc : (discardsSyn y₁.arrival || (y₁.seg.header.flags.syn && net_b1.localGroup)) = false := by
+                    have hno_disc_and_init :
+                        (discardsSyn y₁.arrival || (y₁.seg.header.flags.syn && net_b1.localGroup)) = false ∧
+                        y₁.seg.isInitialSyn = true ∧ y₁.seg.header.flags.rst = false := by
                       have hne : c₁.proto ≠ [] := by intro h0; rw [h0] at hx₁'; cases hx₁'
                       obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₁.proto).resolve_left hne
                       rw [List.concat_eq_append] at hsp
@@ -1664,25 +1780,35 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                       cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
                       | false =>
+                        simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
+                        have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
                         have hseg : y₁.seg = x₁'.seg := by unfold Rx.seg; rw [har1]
-                        rw [har1, hseg]; exact hd
+                        exact ⟨by rw [har1, hseg]; exact hd, by rw [hseg]; exact hinit_x,
+                          by rw [hseg]; exact hrst_x⟩
                       | true =>
                         simp only [hd, ↓reduceIte] at hax
                         rw [hx1_reop] at hax; cases hax
-                    simp only [hno_disc, Bool.false_eq_true, ↓reduceIte, ActionOk, phase, established,
-                      peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none, Bool.false_and,
-                      Bool.or_self, List.isEmpty_nil, ↓reduceIte, bne_self_eq_false] at ha
-                    have hinit : y₁.seg.isInitialSyn = true := ha.1
+                    have hinit := hno_disc_and_init.2.1
                     unfold Segment.isInitialSyn at hinit
-                    simp only [Bool.and_eq_true] at hinit
-                    exact ⟨ha.2.2, hinit.1⟩
+                    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
+                    have hsyn_y : y₁.seg.header.flags.syn = true := hinit.1
+                    have hack_y : y₁.seg.header.flags.ack = false := hinit.2
+                    have hrst_y : y₁.seg.header.flags.rst = false := hno_disc_and_init.2.2
+                    rw [hno_disc_and_init.1] at ha
+                    simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
+                      established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
+                      Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
+                      hack_y, hrst_y, hsyn_y] at ha
+                    exact ⟨ha, hinit.1⟩
                   have hact1 : y₁.d.action = .process := hact1_and_syn.1
                   have hsyn1 : y₁.seg.isSyn = true := hact1_and_syn.2
                   have hact2 : y₂.d.action = .process := by
                     have hev := hrop2.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₂)
                       (by rw [hop2]; simp [withPrefix, withPrefixAux])
                     have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                    have hno_disc : (discardsSyn y₂.arrival || (y₂.seg.header.flags.syn && net_b2.localGroup)) = false := by
+                    have hno_disc_and_init :
+                        (discardsSyn y₂.arrival || (y₂.seg.header.flags.syn && net_b2.localGroup)) = false ∧
+                        y₂.seg.isInitialSyn = true ∧ y₂.seg.header.flags.rst = false := by
                       have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hx₂'; cases hx₂'
                       obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
                       rw [List.concat_eq_append] at hsp
@@ -1693,24 +1819,35 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                       cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b2.localGroup)) with
                       | false =>
+                        simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
+                        have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx2_reop
                         have hseg : y₂.seg = x₁'.seg := by unfold Rx.seg; rw [har2]
-                        rw [har2, hseg]; exact hd
+                        exact ⟨by rw [har2, hseg]; exact hd, by rw [hseg]; exact hinit_x,
+                          by rw [hseg]; exact hrst_x⟩
                       | true =>
                         simp only [hd, ↓reduceIte] at hax
                         rw [hx2_reop] at hax; cases hax
-                    simp only [hno_disc, Bool.false_eq_true, ↓reduceIte, ActionOk, phase, established,
-                      peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none, Bool.false_and,
-                      Bool.or_self, List.isEmpty_nil, ↓reduceIte, bne_self_eq_false] at ha
-                    exact ha.2.2
+                    have hinit := hno_disc_and_init.2.1
+                    unfold Segment.isInitialSyn at hinit
+                    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
+                    have hsyn_y : y₂.seg.header.flags.syn = true := hinit.1
+                    have hack_y : y₂.seg.header.flags.ack = false := hinit.2
+                    have hrst_y : y₂.seg.header.flags.rst = false := hno_disc_and_init.2.2
+                    rw [hno_disc_and_init.1] at ha
+                    simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
+                      established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
+                      Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
+                      hack_y, hrst_y, hsyn_y] at ha
+                    exact ha
                   obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar1
                   rw [hcar1, hcar2]
                   refine ⟨Or.inr ⟨y₁, y₂, [], rfl, rfl, ht1.trans ht2.symm, hbs1.trans hbs2.symm,
                     har1.trans har2.symm, hact1, hact2, hq1, hf1, hsyn1⟩, ?_⟩
                   simp [entries, proj, Entry.event?, ended, withPrefix, withPrefixAux, hact1]
-                | resumed =>
+                | resumed r =>
                   rw [hds] at hfol1 hfol2
-                  obtain ⟨b₁_c, hb1_eq, hcar1, -⟩ := hfol1
-                  obtain ⟨b₂_c, hb2_eq, hcar2, -⟩ := hfol2
+                  obtain ⟨b₁_c, hb1_eq, hcar1, -, -⟩ := hfol1
+                  obtain ⟨b₂_c, hb2_eq, hcar2, -, -⟩ := hfol2
                   cases b₁? with
                   | none => simp at hb1_eq
                   | some b₁ =>
@@ -1720,7 +1857,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       simp only [Option.map_some, Option.some.injEq] at hb1_eq hb2_eq
                       subst hb1_eq; subst hb2_eq
                       have hc1_reop : c₁.start = .reopened := by
-                        have hns_r : nextStart c₁.toConn = .resumed := hd1_start.symm.trans hds
+                        have hns_r : nextStart c₁.toConn (some b₁.toConn) = .resumed r :=
+                          hd1_start.symm.trans hds
                         unfold nextStart at hns_r
                         cases hg : c₁.toConn.proto.getLast? with
                         | none => rw [hg] at hns_r; cases hns_r
@@ -1745,7 +1883,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
                             | _ => simp at hns_r
                           | _ => simp at hns_r
-                      obtain ⟨hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
+                      obtain ⟨-, hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
                       obtain ⟨hb1_l, hb2_l, hb1_nd⟩ := hb_last c₁ (d₁ :: r₁') rfl hc1_reop
                       have hdrop_proj : ∀ (b : Inc Message),
                           (∃ x m, b.log.getLast? = some (.entry (.received x m))) →

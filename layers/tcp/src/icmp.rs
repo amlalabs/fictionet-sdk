@@ -150,7 +150,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Effect::Kept;
         }
         let hard = matches!(said, Reading::Hard);
-        let opening = matches!(self.state, State::SynSent | State::SynReceived);
+        // RFC 5461 §4: treat hard ICMP errors in SYN-RECEIVED (already
+        // synchronized per RFC 9293 §3.3.2) as soft errors to prevent blind
+        // ICMP reset DoS; only SYN-SENT aborts on hard ICMP (SHLD-26).
+        let opening = matches!(self.state, State::SynSent);
         if hard & opening {
             return Effect::Abort;
         }
@@ -231,7 +234,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.agreed.send_mss = mss;
             self.owes = true;
         }
-        if mss < self.congestion.mss {
+        if mss < self.congestion.mss
+            && (matches!(self.congestion.recovery, crate::congestion::Recovery::Fast)
+                || self.congestion.duplicate_acks < 3)
+        {
             self.congestion.mss = mss;
         }
     }

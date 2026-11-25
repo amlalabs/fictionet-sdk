@@ -1378,7 +1378,7 @@ private theorem r3m5_two_inc_non_time_clauses (t2 : Nat) :
     log = (cs.map Conn.own).flatten ∧
     (∀ e ∈ log, e.Ok net12) ∧
     ∀ c ∈ cs, EndpointTrace exWireCfgOf 0 net12 0 ecfg c.agreed (entries c.log)
-      (c.start == .reopened) := by
+      c.start.isReopened := by
   refine ⟨⟨inc1At100, [⟨.fresh, exWireAgreed, [], [evOpenPassive t2]⟩], rfl, rfl, rfl⟩,
     ⟨⟨rfl, rfl, rfl⟩, trivial⟩,
     ⟨fun h => Start.noConfusion h, trivial⟩,
@@ -1407,7 +1407,7 @@ theorem r3m5_pos_two_inc_allowed :
   obtain ⟨hfirst, hlink, hreop, hlast, hlog, hok, htr⟩ := r3m5_two_inc_non_time_clauses 150
   refine ⟨[inc1At100, inc2At150], hfirst, hlink, hreop, hlast, hlog, ?_, hok,
     fun c hc => ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg c.agreed
-      (entries c.log) (c.start == .reopened)).mp (htr c hc)).1⟩
+      (entries c.log) c.start.isReopened).mp (htr c hc)).1⟩
   simp only [passiveClosedEvs, List.cons_append, List.nil_append]
   refine List.Pairwise.cons ?_ (List.Pairwise.cons ?_ (List.Pairwise.cons ?_
     (List.Pairwise.cons ?_ List.Pairwise.nil)))
@@ -1433,7 +1433,7 @@ theorem r3m5_neg_two_inc_only_pairwise_fails :
     Linked none [inc1At100, inc2At50] ∧
     Reopens exWireCfgOf 0 net12 0 [inc1At100, inc2At50] ∧
     (∀ c ∈ [inc1At100, inc2At50],
-      EndpointTrace exWireCfgOf 0 net12 0 ecfg c.agreed (entries c.log) (c.start == .reopened)) ∧
+      EndpointTrace exWireCfgOf 0 net12 0 ecfg c.agreed (entries c.log) c.start.isReopened) ∧
     ¬ (TcpProtoSpec.form Unit exWireCfgOf 0 net12 0 ecfg).Allowed
         (passiveClosedEvs 100 ++ [evOpenPassive 50]) := by
   obtain ⟨hfirst, hlink, hreop, -, -, -, htr⟩ := r3m5_two_inc_non_time_clauses 50
@@ -1725,7 +1725,7 @@ theorem m3_neg_fresh_syn_without_open_not_allowed {Secret : Type}
       | nil => rfl
       | cons _ _ => simp at htail
   have htr := htrs c List.mem_cons_self
-  have hsynReq : SynRequiresOpenOk c.agreed (entries c.log) (c.start == .reopened) :=
+  have hsynReq : SynRequiresOpenOk c.agreed (entries c.log) c.start.isReopened :=
     htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hlogc : entries c.log = [.received peerSynRx recvMore1] := by
     simp [Conn.log, hcar, hown, peerSynEv, entries]
@@ -1738,21 +1738,21 @@ theorem m3_neg_fresh_syn_without_open_not_allowed {Secret : Type}
   · simp [listening, lastCall] at hlist
   · cases hreop
 
-/-- `M3` positive & contrast witness: passing `(c.start == .reopened)` distinguishes
+/-- `M3` positive & contrast witness: passing `c.start.isReopened` distinguishes
 a `.reopened` incarnation (carrying the TIME-WAIT SYN) from a `.fresh` incarnation:
 for `.reopened`, `SynRequiresOpenOk`, `connectionLive = true`, and `UserCallsStateOk`
 for a subsequent `SEND` all HOLD; for `.fresh`, all three FAIL. -/
 theorem m3_pos_reopened_flag_allows_syn_and_live :
     let cReopen : Conn Unit := ⟨.reopened, exWireAgreed, [peerSynEv], []⟩
     let cFresh : Conn Unit := ⟨.fresh, exWireAgreed, [], [peerSynEv]⟩
-    (SynRequiresOpenOk cReopen.agreed (entries cReopen.log) (cReopen.start == .reopened) ∧
-     connectionLive cReopen.agreed (entries cReopen.log) (cReopen.start == .reopened) = true ∧
+    (SynRequiresOpenOk cReopen.agreed (entries cReopen.log) cReopen.start.isReopened ∧
+     connectionLive cReopen.agreed (entries cReopen.log) cReopen.start.isReopened = true ∧
      UserCallsStateOk cReopen.agreed
-       (entries cReopen.log ++ [.user 20 (.send [1] false true)]) (cReopen.start == .reopened)) ∧
-    (¬ SynRequiresOpenOk cFresh.agreed (entries cFresh.log) (cFresh.start == .reopened) ∧
-     connectionLive cFresh.agreed (entries cFresh.log) (cFresh.start == .reopened) = false ∧
+       (entries cReopen.log ++ [.user 20 (.send [1] false true)]) cReopen.start.isReopened) ∧
+    (¬ SynRequiresOpenOk cFresh.agreed (entries cFresh.log) cFresh.start.isReopened ∧
+     connectionLive cFresh.agreed (entries cFresh.log) cFresh.start.isReopened = false ∧
      ¬ UserCallsStateOk cFresh.agreed
-       (entries cFresh.log ++ [.user 20 (.send [1] false true)]) (cFresh.start == .reopened)) := by
+       (entries cFresh.log ++ [.user 20 (.send [1] false true)]) cFresh.start.isReopened) := by
   refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩⟩
   · intro pe hp
     simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
@@ -1780,10 +1780,46 @@ theorem m3_pos_reopened_flag_allows_syn_and_live :
       (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])
     dsimp only at hbad
     have hlive : connectionLive exWireAgreed ([.received peerSynRx recvMore1] : List (Entry Unit))
-        (Start.fresh == Start.reopened) = false := by
+        Start.fresh.isReopened = false := by
       decide +kernel
     rw [hlive] at hbad
     exact Bool.false_ne_true hbad.1
+
+/-- **v2.1 `Start.resumed (reopened : Bool)` Positive & Negative:** On a double
+TIME-WAIT reopen where `b` itself began `.reopened` and `c` (`.reopened`) aborts
+back to `b` via `.toListenTimeout`, `Follows (some b) c d` requires
+`d.start = .resumed true` (`d.start.isReopened = true`, preserving
+`SynRequiresOpenOk` and `connectionLive = true`), whereas `.resumed false` is
+rejected by `Follows (some b) c` and fails `SynRequiresOpenOk`. -/
+theorem v21_resumed_reopened_pos_neg :
+    let bReop : Conn Unit := ⟨.reopened, exWireAgreed, [peerSynEv], [peerSynEv]⟩
+    let cAborted : Conn Unit := ⟨.reopened, exWireAgreed, [peerSynEv], [.entry (.wire (.closed 50 .toListenTimeout))]⟩
+    let dResTrue : Conn Unit := ⟨.resumed true, exWireAgreed, [peerSynEv], []⟩
+    let dResFalse : Conn Unit := ⟨.resumed false, exWireAgreed, [peerSynEv], []⟩
+    (Follows (some bReop) cAborted dResTrue ∧
+     dResTrue.start.isReopened = true ∧
+     SynRequiresOpenOk dResTrue.agreed (entries dResTrue.log) dResTrue.start.isReopened ∧
+     connectionLive dResTrue.agreed (entries dResTrue.log) dResTrue.start.isReopened = true) ∧
+    (¬ Follows (some bReop) cAborted dResFalse ∧
+     dResFalse.start.isReopened = false ∧
+     ¬ SynRequiresOpenOk dResFalse.agreed (entries dResFalse.log) dResFalse.start.isReopened) := by
+  refine ⟨⟨⟨by decide +kernel, rfl, ⟨_, rfl, rfl, rfl, rfl⟩⟩, rfl, ?_, by decide +kernel⟩,
+    ⟨(fun h => by cases h.2.1), rfl, ?_⟩⟩
+  · intro pe hp
+    simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
+      List.mem_singleton] at hp
+    subst hp
+    intro _ _
+    exact Or.inr ⟨rfl, rfl⟩
+  · intro h
+    have hbad := h ([], .received peerSynRx recvMore1)
+      (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])
+      (by decide +kernel) rfl
+    rcases hbad with h1 | ⟨h2, _⟩
+    · simp [listening, lastCall] at h1
+    · cases h2
+
+#print axioms v21_resumed_reopened_pos_neg
 
 /-- **2H S2 Option A Positive & Negative:** An active OPEN record (`activeOpen = true`)
 owns its 4-tuple `[p1]` in `stateOf` immediately upon `.openActive` (even while
