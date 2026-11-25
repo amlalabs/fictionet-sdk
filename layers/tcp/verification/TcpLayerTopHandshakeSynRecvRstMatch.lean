@@ -221,7 +221,6 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2]
     refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_⟩
     intro hntw'
-    dsimp only
     intro i x0 m0 hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < (entries inc.log).length :=
       lt_of_snoc2 hi
