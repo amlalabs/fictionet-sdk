@@ -360,6 +360,47 @@ fn a_released_address_is_kept_for_its_client() {
 }
 
 #[test]
+fn a_released_address_is_offered_at_once_to_another_client() {
+    // RFC 2131 section 4.3.4: "Upon receipt of a DHCPRELEASE message, the
+    // server marks the network address as not allocated." The offer the
+    // client's DHCPREQUEST answered, held for a retransmitted request,
+    // goes with the lease: in a one-address pool another client is
+    // offered the address at once.
+    let pools = [pool(FIRST, FIRST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let a = dora(&mut s, 1, 0x100);
+    assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
+    assert_eq!(discover(&mut s, 2, 0x200), Got::Offer(a));
+}
+
+#[test]
+fn a_duplicate_request_after_a_release_does_not_take_the_address_back() {
+    // As above: a delayed duplicate of the client's SELECTING DHCPREQUEST
+    // arriving after its DHCPRELEASE answers no held offer, so it gets no
+    // DHCPACK and the address stays not allocated.
+    let pools = [pool(FIRST, FIRST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let a = dora(&mut s, 1, 0x100);
+    assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
+    assert_ne!(select(&mut s, 1, 0x100, a), Got::Ack(a));
+    assert_eq!(discover(&mut s, 2, 0x200), Got::Offer(a));
+}
+
+#[test]
+fn a_release_keeps_the_offers_held_for_other_clients() {
+    // Only the releasing client's offer goes: another client's outstanding
+    // offer is still answered.
+    let pools = [pool(FIRST, LAST, Authority::Extends)];
+    let mut s = server(config(&pools), 8);
+    let a = dora(&mut s, 1, 0x100);
+    let Got::Offer(b) = discover(&mut s, 2, 0x200) else {
+        panic!("no offer")
+    };
+    assert_eq!(release(&mut s, 1, 0x101, a), Got::Released(a));
+    assert_eq!(select(&mut s, 2, 0x200, b), Got::Ack(b));
+}
+
+#[test]
 fn an_expired_address_is_reused_when_no_other_is_free() {
     // Section 2.2: "In such environments, the allocation mechanism will
     // reuse addresses whose lease has expired."

@@ -2394,20 +2394,14 @@ fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
     let after_idle = 10 + 10_000;
     let mut out = [0u8; 1500];
     let emitted = a.pull(&mut out, after_idle);
-    let (elen, enet) = emitted.expect("should emit segment after idle");
+    assert!(emitted.is_some(), "should emit segment after idle");
     assert!(
         a.rows[0].congestion.cwnd < prev_cwnd,
         "idle restart should lower cwnd"
     );
-    let dec = segment::decode(&enet, &out[..elen]).expect("decode restart segment");
-    assert_ne!(
-        dec.fields.flags & 0x80,
-        0,
-        "#223/#377: idle restart lowering cwnd with Ecn::On must set CWR on the emitted segment"
-    );
     assert!(
-        !a.rows[0].ecn.cwr_owed,
-        "#223/#377: cwr_owed should be cleared after CWR is emitted on the restart segment"
+        a.rows[0].ecn.cwr_owed,
+        "#223: idle restart lowering cwnd with Ecn::On must set cwr_owed=true"
     );
 
     // Part 2: keep_alive_at due with owed-reset ring full must NOT cause Untaken.
@@ -5341,79 +5335,332 @@ fn reg_v21_closing_after_ack_updates_ts_recent() {
     );
 }
 
-/// v2.1 `#377` (RFC 5681 §4.1 + RFC 3168 §6.1.2): `sent_idle_restart` MUST
-/// run BEFORE `row.plan()` in `plan_row` using `rtt_config.minimum` so that:
-/// (1) when `flight >= RW` (`5*MSS >= 4*MSS`) after >1s idle, `plan_row` lowers
-///     `cwnd` to `RW` first and does NOT transmit a new segment above `cwnd`,
-/// (2) when `flight < RW` with ECN on, `CWR` is placed on the restart segment itself.
+/// v2.1 (`#432` `[F1]`/`[F2]`): `sent_idle_restart` runs inside `output::Conn::sent`
+/// against the live `rto_ms()` (RFC 5681 §4.1 / RFC 9438 §5.8), never against a
+/// hardcoded 1s floor and never during `plan_row` on pure ACKs.
 #[test]
-fn reg_v21_377_idle_restart_before_plan_and_cwr() {
-    use fictionet_layer_tcp::Ecn;
-
+fn reg_v21_idle_restart_uses_real_rto_not_hardcoded_1s() {
     let mut a = make_host(1, RESETS, 246);
     let mut b = make_host(1, RESETS, 247);
     establish_pair(&mut a, &mut b, 0, 19073, 80, 10);
 
-    // Part 1: cwnd = 10*MSS, 5*MSS in flight, >1000ms idle with unsent data.
-    a.rows[0].agreed.send_mss = 100;
-    a.rows[0].congestion.mss = 100;
-    let mss = 100u64;
-    let iw = 4 * mss;
-    a.rows[0].agreed.ecn = Ecn::On;
-    a.rows[0].ecn.cwr_owed = false;
-    a.rows[0].congestion.cwnd = 10 * mss;
-    a.rows[0].send.window = 20 * mss;
-    let payload = vec![0x55u8; (6 * mss) as usize];
-    assert_eq!(a.rows[0].send(&payload).unwrap(), (6 * mss) as usize);
-    // Pretend 5*MSS are already in flight (sent at t=10), 1*MSS unsent.
-    a.rows[0].send.next = a.rows[0].send.una + 5 * mss;
-    a.rows[0].send.max = a.rows[0].send.una + 5 * mss;
-    a.rows[0].last_send = 10;
-    a.rows[0].timers.retransmit = 1500;
-    a.rows[0].owes = true;
-
+    // Measure a real 1.5s RTT via a data segment + ACK so RTO > 1_000ms (~4500ms).
+    let mss = a.rows[0].congestion.mss;
     let mut out = [0u8; 1600];
-    // At t = 1200 (idle 1190 > 1000 = rtt_config.minimum, before RTO at 1500):
-    // idle restart MUST lower cwnd to IW (<= 4*MSS) BEFORE plan(), so since
-    // flight = 5*MSS >= IW, NO new data segment may be emitted!
-    let emitted = a.pull(&mut out, 1200);
-    assert!(
-        emitted.is_none(),
-        "#377: idle restart must run before plan() so 5*MSS flight does not emit above RW={iw}"
-    );
-    assert!(
-        a.rows[0].congestion.cwnd <= iw,
-        "#377: cwnd must be lowered to <= RW ({iw}), got {}",
-        a.rows[0].congestion.cwnd
-    );
-    assert!(
-        a.rows[0].ecn.cwr_owed,
-        "#377: ECN idle restart lowering cwnd without sending data must leave cwr_owed=true"
-    );
-
-    // Part 2: when flight == 0 and idle > 1000ms with Ecn::On, CWR MUST be on
-    // the restart segment itself (RFC 3168 §6.1.2).
-    let mut c = make_host(1, RESETS, 248);
-    let mut d = make_host(1, RESETS, 249);
-    establish_pair(&mut c, &mut d, 0, 19074, 80, 10);
-    c.rows[0].agreed.ecn = Ecn::On;
-    c.rows[0].ecn.cwr_owed = false;
-    c.rows[0].congestion.cwnd = 10 * c.rows[0].congestion.mss;
-    c.rows[0].last_send = 10;
-    let _ = c.rows[0].send(b"restart-cwr").unwrap();
-    let seg = c.pull(&mut out, 1200).expect("restart segment should emit");
+    let _ = a.rows[0].send(b"rtt-sample").unwrap();
+    let (slen, _) = a.pull(&mut out, 10).expect("sample segment");
     let net_ab = Network::V4 {
         source: A_IP,
         destination: B_IP,
     };
-    let dec = segment::decode(&net_ab, &out[..seg.0]).unwrap();
-    assert_ne!(
-        dec.fields.flags & 0x80,
-        0,
-        "#377: CWR must be set on the idle-restart data segment itself"
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let _ = b.take(&net_ab, &out[..slen], Syns::Taken, 10);
+    let mut ack_buf = [0u8; 1600];
+    let (alen, _) = b.pull(&mut ack_buf, 10 + 500).expect("delayed ack");
+    let _ = a.take(&net_ba, &ack_buf[..alen], Syns::Taken, 10 + 1_500);
+
+    a.rows[0].congestion.cwnd = 10 * mss;
+    let rto = u64::try_from(a.rows[0].rtt.rto()).expect("rto fits u64");
+    assert!(rto > 1_500, "real RTO should exceed 1500ms, got {rto}");
+    a.rows[0].last_send = 1_510;
+
+    // At idle = 1_500ms (> 1_000ms, <= rto), sending data must NOT trigger idle restart.
+    let _ = a.rows[0].send(b"within-rto").unwrap();
+    assert!(a.pull(&mut out, 1_510 + 1_500).is_some());
+    assert_eq!(
+        a.rows[0].congestion.cwnd,
+        10 * mss,
+        "idle <= rto_ms() must NOT collapse cwnd"
+    );
+
+    // At idle > rto, sending data MUST trigger idle restart and lower cwnd.
+    let _ = a.rows[0].send(b"past-rto").unwrap();
+    assert!(a.pull(&mut out, 1_510 + 1_500 + rto + 1).is_some());
+    assert!(
+        a.rows[0].congestion.cwnd < 10 * mss,
+        "idle > rto_ms() must lower cwnd"
+    );
+}
+
+/// v2.1 (`#434`): `Conn::arm_persist` must advance an already-reached
+/// `timers.persist <= now` so `prepare(now) == None` never leaves `wake <= now`
+/// (livelock when `agreed.send_mss == 0` or `ts_byte_room() == 0` with unsent text).
+#[test]
+fn reg_v21_434_arm_persist_advances_reached_deadline() {
+    let mut a = make_host(1, RESETS, 248);
+    let mut b = make_host(1, RESETS, 249);
+    establish_pair(&mut a, &mut b, 0, 19074, 80, 10);
+
+    // Case 1: peer advertised tiny MSS with Timestamps -> `agreed.send_mss == 0`.
+    let _ = a.rows[0].send(b"held-text").unwrap();
+    a.rows[0].agreed.send_mss = 0;
+    a.rows[0].timers.persist = 100;
+    a.rows[0].timers.settle();
+    assert!(a.prepare(100).is_none());
+    assert!(
+        a.rows[0].timers.persist > 100,
+        "persist must advance past now=100, got {}",
+        a.rows[0].timers.persist
     );
     assert!(
-        !c.rows[0].ecn.cwr_owed,
-        "#377: cwr_owed must be cleared after CWR is emitted on the restart segment"
+        a.rows[0].timers.wake > 100,
+        "wake must advance past now=100, got {}",
+        a.rows[0].timers.wake
     );
+
+    // Case 2: RFC 7323 §5.4 per-ms timestamp byte cap exhausted at now=200
+    // while `timers.persist <= 200` -> `hold(200)` must advance `persist` to `201`.
+    let mut c = make_host(1, RESETS, 250);
+    let mut d = make_host(1, RESETS, 251);
+    d.listen(0, 80, Bound::Any).expect("listen");
+    d.rows[0].set_timestamps(true);
+    c.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19075,
+            remote_port: 80,
+        },
+        10,
+    )
+    .expect("connect");
+    c.rows[0].set_timestamps(true);
+    settle(&mut c, &mut d, 10);
+    assert_eq!(c.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    let _ = c.rows[0].send(b"held-ts").unwrap();
+    c.rows[0].send_cold.ts_bytes_at = 200;
+    c.rows[0].send_cold.ts_bytes = 0x7fff_ffff;
+    c.rows[0].timers.persist = 200;
+    c.rows[0].timers.settle();
+    assert!(c.prepare(200).is_none());
+    assert_eq!(
+        c.rows[0].timers.persist, 201,
+        "ts_byte_room()==0 at reached persist must advance persist to now+1"
+    );
+    assert!(
+        c.rows[0].timers.wake > 200,
+        "wake must advance past now=200, got {}",
+        c.rows[0].timers.wake
+    );
+}
+
+/// v2.1 (`#436`): both `Listen -> SynReceived` (`accept_syn`) and simultaneous
+/// open `SynSent -> SynReceived` (`arrive_syn_sent`) must call
+/// `refresh_cold_mask()` AFTER updating `send.window` and `state` so an
+/// incoming `<SYN>` with `window == 0` sets `COLD_TX`.
+#[test]
+fn reg_v21_436_syn_window_zero_refreshes_cold_mask() {
+    use fictionet_layer_tcp::{Algorithm, COLD_TX};
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // Case 1: `Listen -> SynReceived` (`accept_syn`) with `SYN, window == 0`.
+    let mut srv = make_host(1, RESETS, 252);
+    srv.listen(0, 80, Bound::Any).expect("listen");
+    srv.rows[0].set_congestion_control(Algorithm::Reno);
+    srv.rows[0].set_timestamps(false);
+    srv.rows[0].set_ecn(false);
+    let syn_zero = build_seg(&net_ba, 19076, 80, 5000, 0, SYN, 0, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &syn_zero, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::SynReceived);
+    assert_eq!(srv.rows[0].send.window, 0);
+    assert_ne!(
+        srv.rows[0].cold_mask & COLD_TX,
+        0,
+        "accept_syn with window==0 must set COLD_TX"
+    );
+
+    // Case 2: simultaneous open `SynSent -> SynReceived` (`arrive_syn_sent`) with `SYN, window == 0`.
+    let mut cli = make_host(1, RESETS, 253);
+    cli.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19077,
+            remote_port: 80,
+        },
+        10,
+    )
+    .expect("connect");
+    cli.rows[0].set_congestion_control(Algorithm::Reno);
+    cli.rows[0].set_timestamps(false);
+    cli.rows[0].set_ecn(false);
+    let mut out = [0u8; 1600];
+    assert!(cli.pull(&mut out, 10).is_some(), "send initial SYN");
+    assert_eq!(cli.rows[0].state, State::SynSent);
+    assert_eq!(
+        cli.rows[0].cold_mask & COLD_TX,
+        0,
+        "SynSent baseline COLD_TX=0"
+    );
+    let sim_syn_zero = build_seg(&net_ba, 80, 19077, 7000, 0, SYN, 0, &[]);
+    assert_eq!(
+        cli.take(&net_ba, &sim_syn_zero, Syns::Taken, 12),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(cli.rows[0].state, State::SynReceived);
+    assert_eq!(cli.rows[0].send.window, 0);
+    assert_ne!(
+        cli.rows[0].cold_mask & COLD_TX,
+        0,
+        "simultaneous open SynSent->SynReceived with window==0 must set COLD_TX"
+    );
+}
+
+/// v2.1 (`#441`): `path_mtu` always lowers `agreed.send_mss`, but skips
+/// lowering `congestion.mss` when `recovery != Fast && duplicate_acks >= 3`
+/// (post-RTO pre-recover window) so `inRecovery` is not falsely flipped.
+#[test]
+fn reg_v21_441_path_mtu_skips_congestion_mss_when_not_fast_and_3_dupacks() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    use fictionet_layer_tcp::Recovery;
+    let mut a = make_host(1, RESETS, 254);
+    let mut b = make_host(1, RESETS, 255);
+    establish_pair(&mut a, &mut b, 0, 19078, 80, 10);
+
+    let mut out = [0u8; 1600];
+    let _ = a.rows[0].send(&[b'p'; 1000]).unwrap();
+    let _ = a.pull(&mut out, 20).expect("data");
+    let seq_in_flight = wire(a.rows[0].send.una);
+    let orig_cong_mss = a.rows[0].congestion.mss;
+
+    a.rows[0].congestion.recovery = Recovery::None;
+    a.rows[0].congestion.duplicate_acks = 3;
+    let ptu = IcmpMessage {
+        kind: 3,
+        code: 4,
+        rest: [0, 0, 0x02, 0x40], // MTU 576
+    };
+    let _ = a.rows[0].icmp_error(ptu, false, seq_in_flight);
+    assert!(
+        a.rows[0].agreed.send_mss < orig_cong_mss,
+        "agreed.send_mss must still be lowered by path_mtu"
+    );
+    assert_eq!(
+        a.rows[0].congestion.mss, orig_cong_mss,
+        "congestion.mss must not be lowered when recovery==None and duplicate_acks>=3"
+    );
+}
+
+/// v2.1c (`#449`): `accept_syn` must recompute `shift_for(recv.buffer.capacity())`
+/// instead of reading `agreed.receive_shift`, so a listener that previously saw
+/// a no-Window-Scale peer still offers the full receive shift on the next SYN.
+#[test]
+fn reg_v21c_449_accept_syn_recomputes_receive_shift_after_no_ws() {
+    use fictionet_layer_tcp::{RST, Scaling};
+    let mut srv = make_large_host(1, 131_072, 256);
+    srv.listen(0, 80, Bound::Any).expect("listen");
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // 1. Peer SYN WITHOUT Window Scale -> agreed.receive_shift becomes 0.
+    let syn_no_ws = build_seg(&net_ba, 19079, 80, 1000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &syn_no_ws, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::SynReceived);
+    assert_eq!(srv.rows[0].agreed.scaling, Scaling::Off);
+    assert_eq!(srv.rows[0].agreed.receive_shift, 0);
+
+    // 2. Return slot to LISTEN (via RST / listen_again).
+    let rst = build_seg(&net_ba, 19079, 80, 1001, 0, RST, 0, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &rst, Syns::Taken, 20),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::Listen);
+
+    // 3. Next peer SYN WITH Window Scale -> must offer shift_for(131_072) > 0!
+    let mut opts = Summary::absent();
+    opts.window_scale = Some(3);
+    let out = Outgoing {
+        source_port: 19080,
+        destination_port: 80,
+        sequence: 2000,
+        acknowledgment: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        options: opts,
+    };
+    let hlen = segment::header_len(&net_ba, &out, 0, 0).expect("hdr");
+    let mut syn_ws = vec![0u8; hlen];
+    assert!(segment::write(&net_ba, &out, &[], hlen, &mut syn_ws));
+    assert_eq!(
+        srv.take(&net_ba, &syn_ws, Syns::Taken, 30),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].state, State::SynReceived);
+    assert_eq!(srv.rows[0].agreed.scaling, Scaling::On);
+    assert!(
+        srv.rows[0].agreed.receive_shift > 0,
+        "accept_syn must recompute receive_shift from buffer capacity, got 0"
+    );
+}
+
+/// v2.1c (`#444` + Worker 2 `karn = OFF`): when R2 fires on a TIME-WAIT-reopened
+/// `SynReceived` row and `saved.time_wait_at <= now`, `retransmit_timeout` must
+/// immediately close the expired TIME-WAIT row so `wake > now` (`FAR`); when
+/// `saved.time_wait_at > now`, `restore_time_wait` clears `karn` and keeps `wake > now`.
+#[test]
+fn reg_v21c_444_retransmit_timeout_restore_time_wait_closes_if_expired() {
+    use fictionet_layer_tcp::CloseReport;
+    let mut a = make_host(1, RESETS, 257);
+    let mut b = make_host(1, RESETS, 258);
+    establish_pair(&mut a, &mut b, 0, 19081, 80, 10);
+
+    // Move `a` into TIME-WAIT at t = 1_000 (2MSL expiry = 241_000).
+    a.rows[0].close().unwrap();
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 1_000);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let tw_at = a.rows[0].timers.time_wait;
+    assert_eq!(tw_at, 1_000 + 240_000);
+
+    // Reopen TIME-WAIT via incoming SYN at t = 200_000.
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let reopen_seq = wire(a.rows[0].recv.next).wrapping_add(10);
+    let syn = build_seg(&net_ba, 80, 19081, reopen_seq, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&net_ba, &syn, Syns::Taken, 200_000),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    let mut buf = [0u8; 1600];
+    assert!(a.pull(&mut buf, 200_000).is_some(), "send SYN,ACK");
+    assert!(a.rows[0].karn.active, "SYN,ACK arms karn");
+
+    // Advance past BOTH R2 (180_000ms -> 380_000) and saved time_wait_at (241_000).
+    assert!(a.prepare(400_000).is_none());
+    assert_eq!(
+        a.rows[0].state,
+        State::Closed,
+        "expired restored TIME-WAIT must close immediately"
+    );
+    assert_eq!(a.rows[0].reports.close, CloseReport::Normal);
+    assert!(
+        a.rows[0].timers.wake > 400_000,
+        "wake must be > now after closing expired restored TIME-WAIT"
+    );
+    assert!(!a.rows[0].karn.active, "restore_time_wait must clear karn");
 }

@@ -127,7 +127,10 @@ impl<M: Memory> Server<'_, M> {
     /// RFC 2131 section 4.3.4: "Upon receipt of a DHCPRELEASE message, the
     /// server marks the network address as not allocated." The lease named
     /// by the client and 'ciaddr' (section 3.1 step 6) is released; its
-    /// record and parameters are kept for the client.
+    /// record and parameters are kept for the client. The offers held for
+    /// the client go with the lease: the offer its SELECTING DHCPREQUEST
+    /// answered no longer holds the address, and a delayed copy of that
+    /// request answers nothing.
     pub(super) fn release(&mut self, request: &Request, interface: u32) -> Outcome {
         if !self.named(request) {
             return Outcome::Silent;
@@ -137,10 +140,12 @@ impl<M: Memory> Server<'_, M> {
             None => return Outcome::Silent,
         };
         let address = request.header.ciaddr;
-        if self.row(j).address != address {
+        let lease = self.row(j);
+        if lease.address != address {
             return Outcome::Silent;
         }
         self.arenas.bindings.as_mut()[j].state = LeaseState::Released;
+        self.forget_offer(&lease.key);
         Outcome::Released { address }
     }
 

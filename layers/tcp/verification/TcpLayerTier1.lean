@@ -366,6 +366,43 @@ expiry (`output.Conn.retransmit_timeout`):
   (`TcpProtoSpec.Report.excessiveRetransmission`).
 - Default SYN R2 is at least 3 minutes (180,000 ms, MUST-23) and exceeds R1
   (`TcpProtoSpec.Threshold.lt`). -/
+private theorem restore_time_wait_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : arrive.Conn.restore_time_wait iR iM eR eM c = ok c') :
+    c'.state = .TimeWait ∧
+    c'.retrans.r1_advised = c.retrans.r1_advised ∧
+    c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
+    c'.reports.r1 = c.reports.r1 ∧
+    c'.reports.pending = c.reports.pending := by
+  unfold arrive.Conn.restore_time_wait at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+  obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _
+  rw [hm] at hself1
+  have h1 := ok_inj hself1
+  have h2 := ok_inj h
+  rw [← h2, ← h1]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem close_row_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : arrive.Conn.close_row iR iM eR eM c = ok c') :
+    c'.state = .Closed ∧ c'.retrans = c.retrans ∧ c'.reports = c.reports := by
+  unfold arrive.Conn.close_row at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+  exact ⟨rfl, rfl, rfl⟩
+
 theorem r1_r2_thresholds_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
@@ -379,7 +416,8 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ syn = false
     ((since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
       (c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true →
-        c'.state = .TimeWait) ∧
+        c'.state = .TimeWait ∨
+          (c'.state = .Closed ∧ c'.reports.close = .Normal ∧ c'.reports.pending = true)) ∧
       (c.state = .SynReceived ∧ ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.active = true) ∧
         c.opened = .Passive →
         c'.state = .Listen) ∧
@@ -490,26 +528,33 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       have hrtw_p : c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true := by
         simp only [Bool.and_eq_true] at hrtw
         exact ⟨hb3_iff.mp hrtw.1.1, hrtw.1.2, hrtw.2⟩
-      unfold arrive.Conn.restore_time_wait at h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _
-      rw [hm] at hself1
-      have hself1_eq := ok_inj hself1
-      rw [← hself1_eq] at h
-      have hc' := ok_inj h
-      rw [← hc']
-      refine ⟨fun _ => ⟨fun _ => rfl, fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
-        fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
-        fun hz => False.elim (hcond_p.2.2.2 hz),
-        fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
-        ⟨hdef.1, hdef.2.2⟩⟩
+      obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
+      obtain ⟨hs1_st, hs1_r1a, hs1_neg, hs1_r1, hs1_pend⟩ :=
+        restore_time_wait_fields iR iM eR eM _ self1 hrtw_eq
+      obtain ⟨b4, -, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨hc'_st, hc'_rxt, hc'_rep⟩ := close_row_fields iR iM eR eM _ c' h
+        refine ⟨fun _ => ⟨fun _ => Or.inr ⟨hc'_st, by rw [hc'_rep], by rw [hc'_rep]⟩,
+          fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
+          fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
+          fun hz => False.elim (hcond_p.2.2.2 hz),
+          fun hr1 => by
+            obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
+            refine ⟨by rw [hc'_rxt, hs1_r1a]; exact hb1,
+              by rw [hc'_rxt, hs1_neg]; exact hb2, fun h1 h2 =>
+              ⟨by rw [hc'_rep]; dsimp only; rw [hs1_r1]; exact (hrep h1 h2).1,
+               by rw [hc'_rep]⟩⟩,
+          ⟨hdef.1, hdef.2.2⟩⟩
+      · have hc' := ok_inj h
+        rw [← hc']
+        refine ⟨fun _ => ⟨fun _ => Or.inl hs1_st, fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
+          fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
+          fun hz => False.elim (hcond_p.2.2.2 hz),
+          fun hr1 => by
+            obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
+            exact ⟨hs1_r1a.trans hb1, hs1_neg.trans hb2, fun h1 h2 =>
+              ⟨hs1_r1.trans (hrep h1 h2).1, hs1_pend.trans (hrep h1 h2).2⟩⟩,
+          ⟨hdef.1, hdef.2.2⟩⟩
     · rename_i hno_rtw
       have hno_rtw_p : ¬ (c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true) := by
         rintro ⟨h1, h2, h3⟩; apply hno_rtw
@@ -1953,7 +1998,8 @@ private theorem hold_preserves_iss {B E : Type}
   · obtain ⟨u, _, hc1⟩ := bind_ok_inv hc1
     split at hc1
     · rw [← ok_inj hc1]
-    · split at hc1
+    · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
+      split at hc1
       · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
         simp only [lift, bind_ok] at hc1
         rw [← ok_inj hc1]
@@ -2080,35 +2126,6 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     have hi_lt : iss1.val < 4294967296 := by scalar_tac
     omega
   have hrow'_iss : row'.send.iss = row1.send.iss := by
-    obtain ⟨⟨s_st, b1_st⟩, hs_st, h_plan⟩ := bind_ok_inv h_plan
-    have hrow2_iss_eq : ∀ row2,
-        (if b1_st = true then ok { row1 with state := s_st }
-         else if row1.send.una > row1.send.iss then do
-           let i ← seq.sub0 now row1.last_send
-           if i > 1000#u64 then
-             output.Conn.sent_idle_restart iR iM eR eM { row1 with state := s_st } i 1000#u64
-           else ok { row1 with state := s_st }
-         else ok { row1 with state := s_st }) = ok row2 →
-        row2.send.iss = row1.send.iss := by
-      intro row2 hr2
-      split at hr2
-      · rw [← ok_inj hr2]
-      · split at hr2
-        · obtain ⟨i, -, hr2⟩ := bind_ok_inv hr2
-          split at hr2
-          · unfold output.Conn.sent_idle_restart at hr2
-            obtain ⟨⟨c_i, _⟩, -, hr2⟩ := bind_ok_inv hr2
-            obtain ⟨⟨_, b_e⟩, -, hr2⟩ := bind_ok_inv hr2
-            simp only [uncurry_apply_pair] at hr2
-            split at hr2
-            · obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-              rw [hmask] at hr2; rw [← ok_inj hr2]
-            · rw [← ok_inj hr2]
-          · rw [← ok_inj hr2]
-        · rw [← ok_inj hr2]
-    obtain ⟨row1b, hrow1b_eq, h_plan⟩ := bind_ok_inv h_plan
-    have h1b_iss : row1b.send.iss = row1.send.iss := hrow2_iss_eq row1b hrow1b_eq
-    rw [← h1b_iss]
     obtain ⟨p, _, h_plan⟩ := bind_ok_inv h_plan
     cases p with
     | Segment pl =>
@@ -2118,7 +2135,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
         split at h_plan
         · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
           simp only [uncurry_apply_pair] at h_plan
-          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1b row2 now allow hchk
+          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1 row2 now allow hchk
           obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           split at h_plan
@@ -2170,7 +2187,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM eR eM { row1b with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM { row1 with owes := false } row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
