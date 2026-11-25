@@ -7,6 +7,7 @@ public import FictionetProtoDhcp.Groups.dhcp_emit_direct_loop
 public import FictionetProtoDhcp.Groups.dhcp_order_reply_options_loop0
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer
 @[expose] public section
@@ -36,11 +37,12 @@ def server.budget.REPLY_BYTES_MAX : Std.Usize := 548#usize
     Source: 'engines/dhcp/src/server/reply.rs' -/
 def server.reply.encode
   (config : server.config.Config) (request : server.request.Request)
-  (answer : server.reply.Answer) (fixed : fictionet_proto_dhcp.dhcp.Fixed)
-  (draft : server.select.Draft) (out : Slice Std.U8) :
+  (joined : Slice Std.U8) (answer : server.reply.Answer)
+  (fixed : fictionet_proto_dhcp.dhcp.Fixed) (draft : server.select.Draft)
+  (out : Slice Std.U8) :
   Result ((Option Std.Usize) × server.select.Draft × (Slice Std.U8))
   := do
-  let s ← server.request.Octets.value request.prl
+  let s ← server.request.Octets.value request.prl joined
   let (s1, index_mut_back) ←
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice

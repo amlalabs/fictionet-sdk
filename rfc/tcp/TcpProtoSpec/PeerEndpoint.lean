@@ -210,8 +210,8 @@ theorem peerWit_r2 : R2Ok ecfg peerAgreed peerWit := by
     peer_at i h
 
 theorem peerWit_timeoutClose : TimeoutCloseOk ecfg peerAgreed peerWit := by
-  intro i t h
-  peer_at i h
+  intro i t c hc h
+  rcases hc with rfl | rfl <;> peer_at i h
 
 theorem peerWit_keepAlive : KeepAliveOk ecfg peerAgreed peerWit := by
   unfold KeepAliveOk

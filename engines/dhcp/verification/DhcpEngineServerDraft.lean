@@ -1,5 +1,7 @@
 import FictionetEngineDhcp
 import DhcpEngineServerView
+import DhcpEngineServerStep
+import DhcpValues
 import DhcpEncodeBase
 import DhcpEncodeValidate
 import DhcpEngineValues
@@ -238,17 +240,26 @@ theorem address_octets_spec (a : U32) :
   have h : server.select.address_octets a = server.reply.word_octets a := rfl
   rw [h]; exact word_octets_spec a
 
-/-- `Octets::value`: the first `length` octets. -/
-theorem value_spec (o : server.request.Octets) (h : o.length.val ≤ 255) :
-    ∃ s, server.request.Octets.value o = ok s ∧ s.val = o.bytes.val.take o.length.val := by
+/-- `Octets::value`: the value's octets in the joined-value arena. -/
+theorem value_spec (o : server.request.Octets) (j : Slice U8)
+    (h : o.start.val + o.length.val ≤ j.val.length) :
+    ∃ s, server.request.Octets.value o j = ok s ∧ s.val = DhcpServerStep.valueOf j.val o := by
   unfold server.request.Octets.value
-  simp only [Array.index_SliceIndexRangeToUsizeSlice]
-  obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := o.length }
-      o.bytes.to_slice (by change o.length.val ≤ o.bytes.to_slice.val.length; simp; omega))
-  refine ⟨s, hs, ?_⟩
-  rw [hsv.1]
-  simp [List.slice, Array.to_slice]
+  obtain ⟨e, he, hev⟩ := Library.ok_of_spec
+    (Usize.add_spec (x := o.start) (y := o.length) (by have := j.property; scalar_tac))
+  rw [he, bind_ok]
+  have hev' : e.val = o.start.val + o.length.val := by simpa using hev
+  obtain ⟨r, hr, hrv⟩ := DhcpValues.range_index j o.start e (by omega) (by omega)
+  refine ⟨r, hr, ?_⟩
+  rw [hrv]
+  simp only [List.slice, DhcpServerStep.valueOf, hev']
+  congr 1
+  omega
+
+theorem valueOf_length (o : server.request.Octets) (j : List U8)
+    (h : o.start.val + o.length.val ≤ j.length) :
+    (DhcpServerStep.valueOf j o).length = o.length.val := by
+  simp [DhcpServerStep.valueOf]; omega
 
 /-! ## Control options -/
 
@@ -316,16 +327,16 @@ def msgSlice : server.reply.Answer → Slice U8
 
 /-- The options `closing` adds: the client identifier when the request
 carries one (RFC 6842 section 3), then the message. -/
-def closingItems (r : server.request.Request) (answer : server.reply.Answer) :
+def closingItems (r : server.request.Request) (j : List U8) (answer : server.reply.Answer) :
     List (U8 × List U8) :=
-  (if r.client_id.present then [(61#u8, r.client_id.bytes.val.take r.client_id.length.val)]
+  (if r.client_id.present then [(61#u8, DhcpServerStep.valueOf j r.client_id)]
     else []) ++ [(56#u8, msgText answer)]
 
-theorem closing_eq (d : server.select.Draft) (r : server.request.Request)
+theorem closing_eq (d : server.select.Draft) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) :
-    server.reply.closing d r answer =
+    server.reply.closing d r j answer =
       if r.client_id.present then do
-        let s ← server.request.Octets.value r.client_id
+        let s ← server.request.Octets.value r.client_id j
         let (b, d1) ← server.select.Draft.push d 61#u8 s
         if b then server.select.Draft.push d1 56#u8 (msgSlice answer) else ok (false, d1)
       else server.select.Draft.push d 56#u8 (msgSlice answer) := by
@@ -333,10 +344,11 @@ theorem closing_eq (d : server.select.Draft) (r : server.request.Request)
   cases answer <;> simp [lift, msgSlice]
 
 /-- `closing`: the client identifier, unaltered, and the message. -/
-theorem closing_spec (d : server.select.Draft) (r : server.request.Request)
-    (answer : server.reply.Answer) (hd : DraftOk d) (hcl : r.client_id.length.val ≤ 255) :
-    ∃ b d', server.reply.closing d r answer = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf d ++ closingItems r answer) ∧
+theorem closing_spec (d : server.select.Draft) (r : server.request.Request) (j : Slice U8)
+    (answer : server.reply.Answer) (hd : DraftOk d)
+    (hin : r.client_id.start.val + r.client_id.length.val ≤ j.val.length) :
+    ∃ b d', server.reply.closing d r j answer = ok (b, d') ∧ DraftOk d' ∧
+      (b = true → itemsOf d' = itemsOf d ++ closingItems r j.val answer) ∧
       (d.count.val + 2 ≤ 160 → d.used.val + r.client_id.length.val + 3 ≤ 548 → b = true) := by
   rw [closing_eq]
   have hms : (msgSlice answer).val = msgText answer := by cases answer <;> rfl
@@ -351,12 +363,12 @@ theorem closing_spec (d : server.select.Draft) (r : server.request.Request)
       rw [hi1, ite_t _ _ c]; simp [closingItems, hpr]
     · rw [hms]; simp only [decide_eq_true_eq]; omega
   · simp only [↓reduceIte]
-    obtain ⟨cs, hcs, hcsv⟩ := value_spec r.client_id hcl
+    obtain ⟨cs, hcs, hcsv⟩ := value_spec r.client_id j hin
     rw [hcs, bind_ok]
     obtain ⟨d1, hp1, hd1, hi1, hn1⟩ := push_spec d 61#u8 cs hd
     rw [hp1, bind_ok₂]
     have hcl' : cs.val.length = r.client_id.length.val := by
-      rw [hcsv]; simp; have := r.client_id.bytes.property; simp at this; omega
+      rw [hcsv]; exact valueOf_length _ _ hin
     by_cases c1 : d.count.val < 160 ∧ cs.val.length + d.used.val ≤ 548
     · rw [decide_eq_true c1]
       simp only [↓reduceIte]

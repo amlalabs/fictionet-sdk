@@ -2,13 +2,25 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
+public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.ndwire_write
+public import FictionetLayerLink.Groups.write_header
+public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.MIN_FRAME
+public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_wanted_loop
+public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.Link_write_arp
+public import FictionetLayerLink.Groups.Link_request_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,5 +82,120 @@ def Link.write_request
         } out
     let i2 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
     ok ({ self with neighbours := t, arp_due := i2 }, out1)
+
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (out : Slice Std.U8) :
+  Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
+  := do
+  let self1 ← Link.advance memoryMemoryInst self now
+  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self1
+  if ready = self1.owed_len
+  then
+    let (b, self2, out1) ←
+      discovery.Link.write_nd_ready memoryMemoryInst self1 self1.now out
+    if b
+    then ok (self2, out1)
+    else Link.write_request memoryMemoryInst self2 out1
+  else
+    let (owed, self2) ← Link.pop_owed memoryMemoryInst self1 ready
+    match owed with
+    | Owed.Arp arp =>
+      let out1 ← Link.write_arp memoryMemoryInst self2 arp out
+      ok (self2, out1)
+    | Owed.Nd message =>
+      let out1 ← write_header out message.to self2.address IPV6
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+          { start := HEADER }
+      let s1 ← ndwire.write message self2.address s
+      let out2 := index_mut_back s1
+      ok (self2, out2)
+
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_unsent]:
+    Source: 'layers/link/src/lib.rs' -/
+def Link.drop_unsent
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (ready : Std.Usize) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  if ready = self.owed_len
+  then
+    let nd_len ← discovery.Link.nd_ready_len memoryMemoryInst self now
+    if nd_len > 0#usize
+    then
+      let scratch := Array.repeat 96#usize 0#u8
+      let s ← lift (Array.to_slice scratch)
+      let i := Slice.len s
+      if nd_len <= i
+      then
+        let (s1, _) ←
+          core.array.Array.index_mut (core.ops.index.IndexMutSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
+            { «end» := nd_len }
+        let (self1, _) ←
+          Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+            memoryMemoryInst self now s1
+        ok self1
+      else ok self
+    else
+      let (o, self1) ← Link.request_header memoryMemoryInst self
+      let b := core.option.Option.is_some o
+      if b
+      then
+        let scratch := Array.repeat 96#usize 0#u8
+        let s ← lift (Array.to_slice scratch)
+        let i := Slice.len s
+        if MIN_FRAME <= i
+        then
+          let (s1, _) ←
+            core.array.Array.index_mut (core.ops.index.IndexMutSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
+              { «end» := MIN_FRAME }
+          let (self2, _) ←
+            Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+              memoryMemoryInst self1 now s1
+          ok self2
+        else ok self1
+      else ok self1
+  else
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+    let i := Slice.len s
+    let idx ← ring_at self.owed_start ready i
+    let o ← Slice.index_usize s idx
+    let len ← Link.owed_len_of memoryMemoryInst o
+    let scratch := Array.repeat 96#usize 0#u8
+    let s1 ← lift (Array.to_slice scratch)
+    let i1 := Slice.len s1
+    if len <= i1
+    then
+      let (s2, _) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) scratch
+          { «end» := len }
+      let (self1, _) ←
+        Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+          memoryMemoryInst self now s2
+      ok self1
+    else ok self
 
 end fictionet_layer_link

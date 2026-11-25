@@ -11,7 +11,7 @@
 
 use super::names::{self, octet};
 use super::read::{self, Query};
-use super::store::{A, AAAA, CNAME, MX, NS, SRV};
+use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV};
 use super::write::{
     BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
@@ -116,6 +116,9 @@ impl<M: Memory> Server<M> {
             return Outcome::Dropped;
         }
         let q = read::read(query);
+        if q.opcode() != 0 {
+            return self.unsupported(&q, on, out);
+        }
         if !q.whole {
             return self.malformed(&q, query, on, out);
         }
@@ -124,14 +127,6 @@ impl<M: Memory> Server<M> {
             None => true,
             Some(o) => o.version() == 0,
         };
-        if q.opcode() != 0 {
-            let rcode = if version_ok { NOTIMP } else { BADVERS };
-            let reply = Reply {
-                rcode,
-                ..Reply::empty(opt)
-            };
-            return self.finish(&q, reply, on, out);
-        }
         if q.qdcount != 1 {
             let reply = Reply {
                 rcode: FORMERR,
@@ -155,10 +150,36 @@ impl<M: Memory> Server<M> {
             reply.rcode = BADVERS;
             return self.finish(&q, reply, on, out);
         }
-        if ((asked.kind == 251) | (asked.kind == 252)) & matches!(on, Transport::Udp) {
-            return Outcome::Dropped;
+        if (asked.kind == 251) | (asked.kind == 252) {
+            // No zone is transferred: IXFR and AXFR are refused on either
+            // transport (RFC 1034 section 4.3.5: "The AXFR may cause an
+            // error, such as refused").
+            reply.rcode = REFUSED;
+            return self.finish(&q, reply, on, out);
         }
         self.standard(&q, reply, on, out, ask)
+    }
+
+    /// A query with an OPCODE other than QUERY: NOTIMP, or BADVERS for a
+    /// whole query whose OPT asks for a VERSION other than 0, whatever the
+    /// rest of the message holds (RFC 8906 section 3.1.4: "NOTIMP is the
+    /// expected rcode to an unknown or unimplemented opcode", "there is no
+    /// requirement that anything other than the DNS header match").
+    fn unsupported(&mut self, q: &Query, on: Transport, out: &mut [u8]) -> Outcome {
+        let version_ok = match q.opt {
+            None => true,
+            Some(o) => o.version() == 0,
+        };
+        let rcode = if q.whole & !version_ok {
+            BADVERS
+        } else {
+            NOTIMP
+        };
+        let reply = Reply {
+            rcode,
+            ..Reply::empty(q.opt_present)
+        };
+        self.finish(q, reply, on, out)
     }
 
     /// A query the reader refused, with a whole header and QR clear: FORMERR
@@ -282,13 +303,20 @@ impl<M: Memory> Server<M> {
             return Ok(Step::Done);
         }
         let zone = self.best_zone(self.arenas.stage.as_ref(), at, reply.qclass);
-        let Some(z) = zone else {
+        let Some(best) = zone else {
             if first {
                 self.outside(reply, at);
             }
             return Ok(Step::Done);
         };
+        let z = self.ds_zone(best, reply.qtype, at);
         if let Some(cut) = self.cut_of(z, self.arenas.stage.as_ref(), at) {
+            if (reply.qtype == DS) & self.at_cut(cut, at) {
+                if first {
+                    reply.aa = true;
+                }
+                return self.node(reply, z, at, len);
+            }
             self.referral(reply, z, cut)?;
             return Ok(Step::Done);
         }
@@ -306,6 +334,33 @@ impl<M: Memory> Server<M> {
             return self.dname(reply, d, at, len);
         }
         self.absent(reply, z, at, len, ask)
+    }
+
+    /// The zone a query of `qtype` for the name at `at` is answered from,
+    /// when zone `best` is the closest held: for a DS query at `best`'s
+    /// origin, the zone held here that delegates it, which holds the DS
+    /// RRset (RFC 4035 section 3.1.4.1: "the DS RRset for the delegation of
+    /// "foo.example" is stored in the "example" zone"); otherwise `best`.
+    fn ds_zone(&self, best: usize, qtype: u16, at: usize) -> usize {
+        if qtype != DS {
+            return best;
+        }
+        let stage = self.arenas.stage.as_ref();
+        if !zones::same_name(self.octets(), self.zone(best).origin, stage, at) {
+            return best;
+        }
+        match self.delegating(best) {
+            Some(outer) => outer,
+            None => best,
+        }
+    }
+
+    /// Whether the name at `at` is the owner of the cut's NS record `cut`:
+    /// a DS query there is answered from the zone above the cut, which is
+    /// authoritative for it (RFC 4035 section 2.6), not referred.
+    fn at_cut(&self, cut: usize, at: usize) -> bool {
+        let owner = self.record(cut).owner;
+        zones::same_name(self.octets(), owner, self.arenas.stage.as_ref(), at)
     }
 
     /// A name in no zone held here: REFUSED, or NXDOMAIN with the Blocked
@@ -450,13 +505,21 @@ impl<M: Memory> Server<M> {
                 });
             }
         }
+        // A record an earlier name of this answer added (a DNAME whose
+        // target is its own owner's ancestor) is not added again (RFC 2181
+        // section 5: "servers should suppress such duplicates").
+        let fresh = reply.answers == 0;
         let mut added = 0;
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
             if (row.zone == z) & selects(qtype, row.kind) {
                 if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), at) {
-                    self.add(reply, Part::Answer, i, Owner::Own)?;
+                    if fresh {
+                        self.add(reply, Part::Answer, i, Owner::Own)?;
+                    } else {
+                        self.add_once(reply, i)?;
+                    }
                     added += 1;
                 }
             }
@@ -513,7 +576,7 @@ impl<M: Memory> Server<M> {
         })
     }
 
-    /// Adds DNAME record `d` to the answer unless it is there already.
+    /// Adds zone row `d` to the answer unless it is there already.
     fn add_once(&mut self, reply: &mut Reply, d: usize) -> Result<(), Full> {
         let row = self.record(d);
         let mut n = 0;

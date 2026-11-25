@@ -15,9 +15,7 @@ node keeps in order to send:
   RFC 8201 1, 3, 4, 5.2, 5.3, 5.4);
 * what a transport's SEND puts on the wire (RFC 1122 3.2.1.6, 3.2.1.7, 3.2.1.8,
   3.3.3, 3.4; RFC 1191 3.1), what GET_MAXSIZES reports (RFC 1122 3.3.2, 3.3.3,
-  3.4) and the configurable TTL (RFC 1122 3.2.1.7);
-* that AH and ESP see no fragment (RFC 4302 3.4.1, RFC 4303 3.4.1;
-  `IpsecUnfragmented` in `IpHostRules`).
+  3.4) and the configurable TTL (RFC 1122 3.2.1.7).
 
 Each rule relates the host's state before an event to its state after it. The
 state is the conceptual model RFC 1122 3.3.1 and RFC 1191 6.2 describe: route
@@ -33,47 +31,6 @@ open FictionetSpec.Ip (Ipv4Datagram Ipv4Encodes Ipv4Fragmentation Ipv4HostMaySen
   Ipv4OriginatedOptions frameIpv4Options interpretAll)
 
 /-! ## Paths and the route cache (RFC 1122 3.3.1.2, 3.3.1.3; RFC 1191 6.2; RFC 8201 5.2) -/
-
-/- RFC text (verbatim):
-RFC 1122 3.3.1.3:
-  Each route cache entry needs to include the following
-  fields:
-
-  (1)  Local IP address (for a multihomed host)
-
-  (2)  Destination IP address
-
-  (3)  Type(s)-of-Service
-
-  (4)  Next-hop gateway IP address
-
-  Field (2) MAY be the full IP address of the destination
-  host, or only the destination network number.  Field (3),
-  the TOS, SHOULD be included.
-
-RFC 1191 6.2:
-  In general, the IP layer should associate each PMTU value that it has
-  learned with a specific path.  A path is identified by a source
-  address, a destination address and an IP type-of-service.
-
-RFC 8201 5.2:
-  Rather, a node must associate a PMTU value with some local
-  representation of a path.  It is left to the implementation to select
-  the local representation of a path.
--/
-/-- A path as RFC 1191 6.2 identifies one (source address, destination address
-and type of service), which is also the key of a route cache entry (RFC 1122
-3.3.1.3 fields (1) to (3)). Field (2) is the full destination address: RFC 1122
-3.3.1.3 allows it, and RFC 1122 3.3.1.2 has Redirects update "the cache entry
-for the destination host (only)". For IPv6, RFC 8201 5.2 leaves "the local
-representation of a path" to the implementation; `tos` is then the Traffic
-Class. -/
-structure PathKey where
-  ipv6 : Bool
-  source : List UInt8
-  destination : List UInt8
-  tos : Nat
-  deriving DecidableEq
 
 /- RFC text (verbatim):
 RFC 1122 3.3.1.2:
@@ -165,6 +122,45 @@ def HostPaths.pathOf (st : HostPaths) (k : PathKey) : Option PathEntry :=
   st.paths.find? (fun e => decide (e.key = k))
 
 /- RFC text (verbatim):
+RFC 8201 5.2:
+  Rather, a node must associate a PMTU value with some local
+  representation of a path.  It is left to the implementation to select
+  the local representation of a path.
+
+RFC 1191 6.2:
+  In general, the IP layer should associate each PMTU value that it has
+  learned with a specific path.  A path is identified by a source
+  address, a destination address and an IP type-of-service.
+-/
+/-- The key a path's PMTU record is kept under: for IPv6 the local
+representation of the path the host chose (`HostConfig.pmtuPath6`, RFC 8201
+5.2), for IPv4 the path itself (RFC 1191 6.2). -/
+def pmtuKey (cfg : HostConfig) (k : PathKey) : PathKey :=
+  if k.ipv6 then cfg.pmtuPath6 k else k
+
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (lookup of a path's PMTU record under its key, no RFC rule).
+-/
+/-- The PMTU record of a path, kept under `pmtuKey`. -/
+def HostPaths.pmtuOf (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Option PathEntry :=
+  st.pathOf (pmtuKey cfg k)
+
+/-- An IPv4 path keeps its PMTU record under itself. -/
+theorem pmtuKey_v4 {cfg : HostConfig} {k : PathKey} (v4 : k.ipv6 = false) : pmtuKey cfg k = k := by
+  simp [pmtuKey, v4]
+
+/-- With the default representation every path keeps its record under itself. -/
+theorem pmtuKey_self {cfg : HostConfig} (self : cfg.pmtuPath6 = id) (k : PathKey) :
+    pmtuKey cfg k = k := by
+  unfold pmtuKey; split <;> simp [self]
+
+/-- An IPv6 path keeps its PMTU record under a key of an IPv6 path when the
+representation keeps the family. -/
+theorem pmtuKey_ipv6 {cfg : HostConfig} (fam : ∀ k, (cfg.pmtuPath6 k).ipv6 = k.ipv6)
+    (k : PathKey) : (pmtuKey cfg k).ipv6 = k.ipv6 := by
+  unfold pmtuKey; split <;> simp [fam]
+
+/- RFC text (verbatim):
 RFC 1191 6.2:
   The PMTU fields in these route
   entries should be initialized to be the MTU of the associated
@@ -216,10 +212,10 @@ RFC 8201 3:
   The basic idea is that a source node initially assumes that
   the PMTU of a path is the (known) MTU of the first hop in the path.
 -/
-/-- The PMTU estimate of a path: the one learned, else the first-hop MTU (RFC
-1191 6.2; RFC 8201 3, 5.2; `Ipv6InitialPmtu`). -/
+/-- The PMTU estimate of a path: the one learned under its key (`pmtuOf`),
+else the first-hop MTU (RFC 1191 6.2; RFC 8201 3, 5.2; `Ipv6InitialPmtu`). -/
 def HostPaths.estimate (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Nat :=
-  match st.pathOf k with
+  match st.pmtuOf cfg k with
   | some e => e.pmtu
   | none => firstHopMtu cfg k.ipv6
 
@@ -669,8 +665,8 @@ RFC 8201 4:
 (`Ipv4PmtuIncreaseAllowed`), RFC 8201 4 for IPv6 (`Ipv6PmtuIncreaseAllowed`).
 A raised estimate is a successful increase; a probe that is answered by a Too
 Big restarts the five-minute wait. -/
-def IncreaseAllowed (st : HostPaths) (now : Nat) (k : PathKey) : Prop :=
-  if k.ipv6 then Ipv6PmtuIncreaseAllowed now ((st.pathOf k).bind PathEntry.tooBigAt)
+def IncreaseAllowed (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey) : Prop :=
+  if k.ipv6 then Ipv6PmtuIncreaseAllowed now ((st.pmtuOf cfg k).bind PathEntry.tooBigAt)
   else Ipv4PmtuIncreaseAllowed now (st.lastTooBig4 k.destination)
     ((st.pathOf k).bind PathEntry.increasedAt)
 
@@ -760,7 +756,8 @@ def TooBigReceived6 (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey
   if k.ipv6 = true ∧ cfg.discover6 = true ∧ 1280 ≤ reported then
     (sentByThisNode = false ∧ st' = st) ∨
       ∃ after, Ipv6PmtuAfterTooBig (st.estimate cfg k) reported after ∧
-        PathUpdated st ⟨k, after, some now, (st.pathOf k).bind PathEntry.increasedAt⟩ st'
+        PathUpdated st ⟨pmtuKey cfg k, after, some now,
+          (st.pmtuOf cfg k).bind PathEntry.increasedAt⟩ st'
   else st' = st
 
 /-- RFC 1191 3: "A host MUST not increase its estimate of the Path MTU in
@@ -771,8 +768,11 @@ theorem tooBigReceived4_not_raised {cfg : HostConfig} {st st' : HostPaths} {now 
     st'.estimate cfg k ≤ st.estimate cfg k := by
   unfold TooBigReceived4 at h
   split at h
-  · obtain ⟨after, rule, _, updated, _⟩ := h
-    simp only [HostPaths.estimate, updated]
+  · rename_i c
+    obtain ⟨after, rule, _, updated, _⟩ := h
+    have : st'.estimate cfg k = after := by
+      simp only [HostPaths.estimate, HostPaths.pmtuOf, pmtuKey_v4 c.1, updated]
+    rw [this]
     exact rule.1
   · rw [h]
 
@@ -787,7 +787,7 @@ theorem tooBigReceived6_not_raised {cfg : HostConfig} {st st' : HostPaths} {now 
   · rename_i c
     rcases h with ⟨_, same⟩ | ⟨after, rule, updated, _⟩
     · rw [same]
-    · simp only [HostPaths.estimate, updated]
+    · simp only [HostPaths.estimate, HostPaths.pmtuOf, updated]
       unfold Ipv6PmtuAfterTooBig at rule
       simp only [Nat.not_lt.mpr c.2.2, ↓reduceIte] at rule
       exact rule.1
@@ -831,9 +831,9 @@ when `IncreaseAllowed` (RFC 1191 3; RFC 8201 4), and never past the first-hop
 MTU. The time is recorded for the one-minute rule. -/
 def PmtuRaised (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey) (pmtu : Nat)
     (st' : HostPaths) : Prop :=
-  discovers cfg k.ipv6 = true ∧ IncreaseAllowed st now k ∧ st.estimate cfg k < pmtu ∧
+  discovers cfg k.ipv6 = true ∧ IncreaseAllowed cfg st now k ∧ st.estimate cfg k < pmtu ∧
     pmtu ≤ firstHopMtu cfg k.ipv6 ∧
-    PathUpdated st ⟨k, pmtu, (st.pathOf k).bind PathEntry.tooBigAt, some now⟩ st'
+    PathUpdated st ⟨pmtuKey cfg k, pmtu, (st.pmtuOf cfg k).bind PathEntry.tooBigAt, some now⟩ st'
 
 /- RFC text (verbatim):
 RFC 1191 6.3:
@@ -845,9 +845,10 @@ RFC 1191 6.3:
 /-- The state after path `k`'s record is dropped at `now` (RFC 1191 6.3). Its
 estimate returns to the first-hop MTU, an increase, so only when
 `IncreaseAllowed`. -/
-def PathForgotten (st : HostPaths) (now : Nat) (k : PathKey) (st' : HostPaths) : Prop :=
-  IncreaseAllowed st now k ∧ st'.pathOf k = none ∧
-    (∀ k', k' ≠ k → st'.pathOf k' = st.pathOf k') ∧
+def PathForgotten (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
+    (st' : HostPaths) : Prop :=
+  IncreaseAllowed cfg st now k ∧ st'.pmtuOf cfg k = none ∧
+    (∀ k', k' ≠ pmtuKey cfg k → st'.pathOf k' = st.pathOf k') ∧
     st'.routes = st.routes ∧ st'.failed = st.failed ∧ st'.positive = st.positive
 
 /-! ## SEND, GET_MAXSIZES and the default TTL (RFC 1122 3.2.1.6-3.2.1.8, 3.3.2, 3.3.3, 3.4) -/
@@ -1031,7 +1032,7 @@ def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send
       ((d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req) ∧ wire = [d]) ∨
        (cfg.discover4 = true ∧ d.header.df = true ∧
          st.sendLimit cfg (sendKey req) < d.header.totalLength.toNat ∧
-         d.header.totalLength.toNat ≤ cfg.mtu4 ∧ IncreaseAllowed st now (sendKey req) ∧
+         d.header.totalLength.toNat ≤ cfg.mtu4 ∧ IncreaseAllowed cfg st now (sendKey req) ∧
          wire = [d]) ∨
        (st.sendLimit cfg (sendKey req) < d.header.totalLength.toNat ∧
          Ipv4Fragmentation (st.sendLimit cfg (sendKey req)) d wire))
@@ -1135,7 +1136,7 @@ the link MTU, unfragmented and when `IncreaseAllowed` (RFC 8201 4, 5.4). -/
 def Ipv6PacketSizeAllowed (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
     (size : Nat) : Prop :=
   size ≤ st.sendLimit cfg k ∨
-    (cfg.discover6 = true ∧ size ≤ cfg.mtu6 ∧ IncreaseAllowed st now k)
+    (cfg.discover6 = true ∧ size ≤ cfg.mtu6 ∧ IncreaseAllowed cfg st now k)
 
 /- RFC text (verbatim):
 RFC 1122 2.4:

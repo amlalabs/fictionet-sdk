@@ -159,12 +159,12 @@ theorem arp_val : ARP.val = _root_.Link.Eth.etherTypeArp := by
 
 theorem handsUp_typed_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}
-    (hrecog : r.Recognizes f.dst)
+    (hrecog : r.Recognizes f.dst) (hown : ¬ _root_.Link.Eth.OwnMulticast r f)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (bytes.val.map _root_.Link.ofWire))
     (hcast : readCast cast = _root_.Link.Eth.cast f.dst) :
     _root_.Link.Eth.HandsUp r f (some (readIpInput (.Ipv4 bytes cast))) := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  simp only [hrecog, ↓reduceIte, hpay, readIpInput, hcast]
+  simp only [hrecog, hown, not_false_eq_true, and_self, ↓reduceIte, hpay, readIpInput, hcast]
 
 theorem handsUp_typed_ipv6 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}
@@ -174,7 +174,11 @@ theorem handsUp_typed_ipv6 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Et
     _root_.Link.Eth.HandsUp r f (some (readIpInput (.Ipv6 bytes (isGroupCast cast)))) := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
   have hne : _root_.Link.Eth.etherTypeIPv6 ≠ _root_.Link.Eth.etherTypeIPv4 := by decide
-  simp only [hrecog, ↓reduceIte, hpay, hne, readIpInput, hgrp]
+  have hown : ¬ _root_.Link.Eth.OwnMulticast r f := by
+    rintro ⟨-, -, h4⟩
+    simp only [_root_.Link.Eth.carriesIpv4, hpay] at h4
+    exact absurd h4 (by decide)
+  simp only [hrecog, hown, not_false_eq_true, and_self, ↓reduceIte, hpay, hne, readIpInput, hgrp]
 
 theorem handsUp_typed_other {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {et : Nat} {data : _root_.Link.Bytes}
@@ -183,28 +187,68 @@ theorem handsUp_typed_other {r : _root_.Link.Eth.Recognition} {f : _root_.Link.E
     (hne6 : et ≠ _root_.Link.Eth.etherTypeIPv6) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  by_cases hrec : r.Recognizes f.dst
+  by_cases hrec : r.Recognizes f.dst ∧ ¬ _root_.Link.Eth.OwnMulticast r f
   · simp [hrec, hpay, hne4, hne6]
-  · simp [hrec]
+  · simp only [hrec, ↓reduceIte]
 
 theorem handsUp_llc_none {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {llc : _root_.Link.Bytes} (hpay : f.payload = .llc llc) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  by_cases hrec : r.Recognizes f.dst
+  by_cases hrec : r.Recognizes f.dst ∧ ¬ _root_.Link.Eth.OwnMulticast r f
   · simp only [hrec, ↓reduceIte, hpay]
     cases _root_.Link.Eth.snapClient llc with
     | none => trivial
     | some p =>
       dsimp only
       split <;> simp
-  · simp [hrec]
+  · simp only [hrec, ↓reduceIte]
 
 theorem handsUp_unrecognized {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     (hnrec : ¬ r.Recognizes f.dst) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp
   simp [hnrec]
+
+theorem handsUp_own {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
+    (hown : _root_.Link.Eth.OwnMulticast r f) :
+    _root_.Link.Eth.HandsUp r f none := by
+  unfold _root_.Link.Eth.HandsUp
+  simp [hown]
+
+/-- `Link.sent_here`: a multicast IPv4 frame from the link's own address. -/
+theorem sent_here_spec (s : ArrayLink) (fr : Std.Array U8 6#usize) (kind : U16)
+    (cast : fictionet_interface_packets.LinkCast) :
+    ∃ b, Link.sent_here Mem s fr kind cast = ok b ∧
+      (b = true ↔ (cast = .Multicast ∧ kind = IPV4 ∧ fr.val = s.address.val)) := by
+  unfold Link.sent_here
+  cases cast
+  · exact ⟨false, by simp, by simp⟩
+  · by_cases hk : kind = IPV4
+    · exact ⟨decide (fr.val = s.address.val), by simp [hk, LinkStationSend.array_eq], by simp [hk]⟩
+    · exact ⟨false, by simp [hk], by simp [hk]⟩
+  · exact ⟨false, by simp, by simp⟩
+
+/-- A typed frame from `fr` to `dst` is a multicast IPv4 packet this station
+sent exactly when the Rust's `sent_here` says so. -/
+theorem ownMulticast_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {f : _root_.Link.Eth.Frame}
+    {fr dst : Std.Array U8 6#usize} {cast : fictionet_interface_packets.LinkCast}
+    {kind : U16} {data : _root_.Link.Bytes}
+    (hsrc : f.src = macOf fr) (hdst : f.dst = macOf dst)
+    (hcast : readCast cast = _root_.Link.Eth.cast (macOf dst))
+    (hpay : f.payload = .typed kind.val data) :
+    _root_.Link.Eth.OwnMulticast c.station.recog f ↔
+      (cast = .Multicast ∧ kind = IPV4 ∧ fr.val = s.address.val) := by
+  unfold _root_.Link.Eth.OwnMulticast _root_.Link.Eth.carriesIpv4
+  rw [hsrc, inv.station_mac, macOf_eq_iff, hdst, ← hcast, hpay]
+  have hk : (kind.val == _root_.Link.Eth.etherTypeIPv4) = true ↔ kind = IPV4 := by
+    rw [← ipv4_val, beq_iff_eq]
+    exact ⟨UScalar.eq_of_val_eq, fun h => by rw [h]⟩
+  have hc : readCast cast = .multicast ↔ cast = .Multicast := by
+    cases cast <;> simp [readCast]
+  simp only [hk, hc]
+  tauto
 
 /-! ## Section 2: `envelope_none_not_carriesNd` and `ethernet.decode` span bounds -/
 
@@ -478,7 +522,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | .LengthMismatch => .lengthMismatch
         | .ReservedVid => .reservedVid) err
     have hstep_bad : _root_.Link.Calls.Step c q1 (.station (.bad b err')) q1 := by
-      refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, ?_, fun _ _ _ h => by cases h⟩
+      refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, ?_, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
       cases q1; rfl
     refine ⟨.Done, s1, [.tick now1.val, .station (.bad b err')], q1, rfl, Or.inl rfl,
       .snoc hrun_tick hstep_bad, rfl, rfl, rfl, rfl, ?_, inv1⟩
@@ -526,7 +570,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | none =>
         have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 := by
           refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_unrecognized hnrecog, rfl⟩,
-            rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+            rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
           cases h
           exact ⟨fun ⟨h1, _⟩ => hnrecog h1, Or.inl inv1.ipv6_enabled⟩
         refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
@@ -539,7 +583,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | some x =>
         have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 := by
           refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inl hnrecog, rfl⟩,
-            rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+            rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
         refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
           .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩
         intro e he
@@ -568,7 +612,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | none =>
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 := by
             refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_llc_none hf_llc, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+              rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
             cases h
             exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_llc hf_llc hnd, Or.inl inv1.ipv6_enabled⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
@@ -581,7 +625,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | some x =>
           have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 := by
             refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inr ⟨_, hf_llc⟩, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+              rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩
           intro e he
@@ -597,6 +641,38 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hf_typed : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by
           simp [f, hpl, hsub_val]
         unfold Link.client
+        obtain ⟨own, hown_ok, hown_iff⟩ := sent_here_spec s1 frame.source kind cast
+        rw [hown_ok, Std.bind_ok]
+        by_cases hown_t : own = true
+        · -- A multicast IPv4 packet this link sent: not delivered up (RFC 1112 7.3)
+          have hsent := hown_iff.mp hown_t
+          subst hown_t
+          simp only [↓reduceIte]
+          have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by
+            rw [hf_typed, hsent.2.1, ipv4_val]
+          have hownf : _root_.Link.Eth.OwnMulticast c.station.recog f :=
+            (ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mpr hsent
+          have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 := by
+            refine ⟨q1.arp, q1.nd.missedDeadline,
+              ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v4 (by decide), handsUp_own hownf, rfl⟩,
+              rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
+            cases h
+            exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_typed_ne_ipv6 hf_v4 (by decide) hnd,
+              Or.inl inv1.ipv6_enabled⟩
+          refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
+            .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
+          intro e he
+          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+          rcases he with rfl | rfl
+          · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+          · exact Or.inl rfl
+        have hsent : ¬ (cast = .Multicast ∧ kind = IPV4 ∧ frame.source.val = s1.address.val) :=
+          fun h => hown_t (hown_iff.mpr h)
+        simp only [Bool.not_eq_true] at hown_t
+        subst hown_t
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        have hnown : ¬ _root_.Link.Eth.OwnMulticast c.station.recog f :=
+          fun h => hsent ((ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mp h)
         obtain ⟨o_in, ho_in, ho4, ho6, ho_none⟩ := input_of_spec kind cast sub
         rw [ho_in, Std.bind_ok]
         by_cases hk4 : kind = IPV4
@@ -611,8 +687,8 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               (.station (.ip b f (some (readIpInput (.Ipv4 sub cast))))) q1 := by
             refine ⟨q1.arp, q1.nd.missedDeadline,
               ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v4 (by decide),
-               handsUp_typed_ipv4 hrecog hf_v4 hcast_eq, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+               handsUp_typed_ipv4 hrecog hnown hf_v4 hcast_eq, rfl⟩,
+              rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
             cases h
             exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_typed_ne_ipv6 hf_v4 (by decide) hnd,
               Or.inl inv1.ipv6_enabled⟩
@@ -664,7 +740,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 refine ⟨q1.arp, q1.nd.missedDeadline,
                   ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v6 (by decide),
                    handsUp_typed_ipv6 hrecog hf_v6 hgrp_eq, rfl⟩,
-                  rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+                  rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
                 cases h
                 exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_none hnd,
                   Or.inl inv1.ipv6_enabled⟩
@@ -727,7 +803,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 refine ⟨q1.arp, q1.nd.missedDeadline,
                   ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_typed hnearp_v,
                    handsUp_typed_other hf_typed hne4_v hne6_v, rfl⟩,
-                  rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+                  rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
                 cases h
                 exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_typed_ne_ipv6 hf_typed hne6_v hnd,
                   Or.inl inv1.ipv6_enabled⟩
@@ -753,7 +829,7 @@ theorem refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     (_root_.Link.Calls.rfc c).time (.station .taken) = none ∧
     StateInv c s q := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
-  exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, fun _ _ _ h => by cases h⟩
+  exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
 
 /-- `Link.held` always returns `ok none`. -/
 theorem held_spec (s : ArrayLink) :

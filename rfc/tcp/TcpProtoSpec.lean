@@ -3102,6 +3102,10 @@ inductive CloseCause where
   /-- The user's CLOSE in LISTEN ("Delete TCB, enter CLOSED state, and
   return") or SYN-SENT ("Delete the TCB") (§3.10.4). -/
   | userClose
+  /-- Passive (or TIME-WAIT reopened) SYN-RECEIVED hit R2 retransmission limit
+  and returned to LISTEN or resumed TIME-WAIT without aborting the listener or
+  the prior TIME-WAIT incarnation (RFC 9293 §3.8.3, §3.10.7.3, §3.6.1 MAY-2). -/
+  | toListenTimeout
 deriving DecidableEq, Repr
 
 /-- One entry of the log. -/
@@ -7214,6 +7218,7 @@ def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .finished => lastAck a p = true ∧ ourFinAcked a p = true
   | .timeWaitDone => timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t
   | .userClose => phase a p = .start ∨ phase a p = .synSent
+  | .toListenTimeout => phase a p = .synReceived ∧ passiveOpen p = true
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
@@ -7612,7 +7617,8 @@ def ReopenOk {Secret : Type} (cfgOf : Secret → LocalConfig)
   (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
     opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.arrival = x.arrival) ∧
   (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
-  ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+  (((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
+    (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTrace cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
     ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
 

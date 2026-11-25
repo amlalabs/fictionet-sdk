@@ -334,8 +334,8 @@ theorem tooBig4Step_ok {cfg : HostConfig} (valid : cfg.Valid) {st : HostPaths} {
 def tooBig6Step (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey) (reported : Nat) :
     HostPaths :=
   if k.ipv6 = true ∧ cfg.discover6 = true ∧ 1280 ≤ reported then
-    putPath st ⟨k, min (st.estimate cfg k) reported, some now,
-      (st.pathOf k).bind PathEntry.increasedAt⟩
+    putPath st ⟨pmtuKey cfg k, min (st.estimate cfg k) reported, some now,
+      (st.pmtuOf cfg k).bind PathEntry.increasedAt⟩
   else st
 
 theorem tooBig6Step_ok (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
@@ -386,7 +386,7 @@ def Step (cfg : HostConfig) (st : HostPaths) : Event → HostPaths → Prop
       (code = 4 → TooBigReceived4 cfg st now k reported total header st')
   | .tooBig6 now k reported sent, st' => TooBigReceived6 cfg st now k reported sent st'
   | .raise now k pmtu, st' => PmtuRaised cfg st now k pmtu st'
-  | .forget now k, st' => PathForgotten st now k st'
+  | .forget now k, st' => PathForgotten cfg st now k st'
 
 /-- The states a host reaches from `HostPaths.Initial` by the rules. -/
 inductive Reachable (cfg : HostConfig) : HostPaths → Prop
@@ -400,7 +400,8 @@ def Floor (st : HostPaths) : Prop :=
 
 theorem estimate_floor {cfg : HostConfig} (valid : cfg.Valid) {st : HostPaths} (floor : Floor st)
     {k : PathKey} (v4 : k.ipv6 = false) : 68 ≤ st.estimate cfg k := by
-  unfold HostPaths.estimate
+  unfold HostPaths.estimate HostPaths.pmtuOf
+  rw [pmtuKey_v4 v4]
   cases h : st.pathOf k with
   | none => simp [firstHopMtu, v4, valid.mtu4]
   | some e => exact floor k e v4 h
@@ -457,17 +458,30 @@ theorem floor_tooBig4 {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths
     exact floor_of_updated up floor (fun _ => rule.2.1 (estimate_floor valid floor c.1))
   · rw [h]; exact floor
 
-theorem floor_tooBig6 {cfg : HostConfig} {st st' : HostPaths} {now : Nat} {k : PathKey}
-    {reported : Nat} {sent : Bool} (h : TooBigReceived6 cfg st now k reported sent st')
-    (floor : Floor st) : Floor st' := by
+/-- An IPv6 path's PMTU record is kept under an IPv6 key (`HostConfig.Valid.pmtuPath6`). -/
+theorem pmtuKey_v6 {cfg : HostConfig} (valid : cfg.Valid) {k : PathKey} (v6 : k.ipv6 = true) :
+    (pmtuKey cfg k).ipv6 = true := by
+  simp only [pmtuKey, v6, ↓reduceIte]
+  exact valid.pmtuPath6 k v6
+
+/-- A path whose PMTU record is kept under an IPv4 key is that IPv4 path. -/
+theorem pmtuKey_of_v4 {cfg : HostConfig} (valid : cfg.Valid) {k : PathKey}
+    (v4 : (pmtuKey cfg k).ipv6 = false) : k.ipv6 = false ∧ pmtuKey cfg k = k := by
+  cases h : k.ipv6
+  · exact ⟨rfl, pmtuKey_v4 h⟩
+  · rw [pmtuKey_v6 valid h] at v4; cases v4
+
+theorem floor_tooBig6 {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths} {now : Nat}
+    {k : PathKey} {reported : Nat} {sent : Bool}
+    (h : TooBigReceived6 cfg st now k reported sent st') (floor : Floor st) : Floor st' := by
   unfold TooBigReceived6 at h
   split at h
   · rename_i c
     rcases h with ⟨-, same⟩ | ⟨after, -, up⟩
     · rw [same]; exact floor
     · exact floor_of_updated up floor (fun v4 => by
-        have : k.ipv6 = false := v4
-        rw [c.1] at this; cases this)
+        have : (pmtuKey cfg k).ipv6 = false := v4
+        rw [pmtuKey_v6 valid c.1] at this; cases this)
   · rw [h]; exact floor
 
 theorem floor_step {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths} {ev : Event}
@@ -488,15 +502,17 @@ theorem floor_step {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths} {
     by_cases four : code = 4
     · exact floor_tooBig4 valid (h.2 four) floor
     · rw [h.1 four]; exact floor
-  | tooBig6 => exact floor_tooBig6 h floor
+  | tooBig6 => exact floor_tooBig6 valid h floor
   | raise now k pmtu =>
     obtain ⟨-, -, lt, -, up⟩ := h
-    exact floor_of_updated up floor (fun v4 => Nat.le_trans (estimate_floor valid floor v4) lt.le)
+    exact floor_of_updated up floor (fun v4 => by
+      obtain ⟨v4k, -⟩ := pmtuKey_of_v4 valid v4
+      exact Nat.le_trans (estimate_floor valid floor v4k) lt.le)
   | forget now k =>
     obtain ⟨-, none, others, -, -, -⟩ := h
     intro k' e v4 h'
-    by_cases same : k' = k
-    · subst same; rw [none] at h'; cases h'
+    by_cases same : k' = pmtuKey cfg k
+    · subst same; rw [HostPaths.pmtuOf] at none; rw [none] at h'; cases h'
     · rw [others k' same] at h'; exact floor k' e v4 h'
 
 theorem floor_initial {st : HostPaths} (init : st.Initial) : Floor st := by
@@ -584,7 +600,7 @@ theorem tooBig4_estimate {cfg : HostConfig} {st st' : HostPaths} {now : Nat} {k 
   unfold TooBigReceived4 at h
   rw [ite_eq_left ⟨v4, disc⟩] at h
   obtain ⟨after, rule, old, up⟩ := h
-  have : st'.estimate cfg k = after := by simp [HostPaths.estimate, up.1]
+  have : st'.estimate cfg k = after := by simp [HostPaths.estimate, HostPaths.pmtuOf, pmtuKey_v4 v4, up.1]
   rw [this]
   exact ⟨rule, old⟩
 
@@ -661,7 +677,7 @@ theorem tooBig6_estimate {cfg : HostConfig} {st st' : HostPaths} {now : Nat} {k 
   rw [ite_eq_left ⟨v6, disc, atLeast⟩] at h
   rcases h with ⟨no, -⟩ | ⟨after, rule, up⟩
   · cases no
-  · have : st'.estimate cfg k = after := by simp [HostPaths.estimate, up.1]
+  · have : st'.estimate cfg k = after := by simp [HostPaths.estimate, HostPaths.pmtuOf, up.1]
     rw [this]
     unfold Ipv6PmtuAfterTooBig at rule
     rw [ite_eq_right (Nat.not_lt.mpr atLeast)] at rule
@@ -791,8 +807,8 @@ theorem lastTooBig4_le {st : HostPaths} {destination : List UInt8} {t : Nat}
 /-- Liveness of the increase timers: whatever the state, from some time on an
 attempt to raise any path's estimate is allowed (five minutes after the last
 Too Big, one minute after the last increase). -/
-theorem increase_eventually_allowed (st : HostPaths) (k : PathKey) :
-    ∀ now, recorded st + 300000 ≤ now → IncreaseAllowed st now k := by
+theorem increase_eventually_allowed (cfg : HostConfig) (st : HostPaths) (k : PathKey) :
+    ∀ now, recorded st + 300000 ≤ now → IncreaseAllowed cfg st now k := by
   intro now late
   unfold IncreaseAllowed
   split
@@ -813,8 +829,9 @@ theorem raise_eventually {cfg : HostConfig} (st : HostPaths) (k : PathKey)
     (disc : discovers cfg k.ipv6 = true) (low : st.estimate cfg k < firstHopMtu cfg k.ipv6)
     (now : Nat) (late : recorded st + 300000 ≤ now) :
     PmtuRaised cfg st now k (firstHopMtu cfg k.ipv6)
-      (putPath st ⟨k, firstHopMtu cfg k.ipv6, (st.pathOf k).bind PathEntry.tooBigAt, some now⟩) :=
-  ⟨disc, increase_eventually_allowed st k now late, low, Nat.le_refl _, putPath_updated _ _⟩
+      (putPath st ⟨pmtuKey cfg k, firstHopMtu cfg k.ipv6, (st.pmtuOf cfg k).bind PathEntry.tooBigAt,
+        some now⟩) :=
+  ⟨disc, increase_eventually_allowed cfg st k now late, low, Nat.le_refl _, putPath_updated _ _⟩
 
 /-- GET_MAXSIZES always has an answer for an IPv4 path at a host that does not
 fragment locally: MMS_R = EMTU_R - 20 and MMS_S = EMTU_S - 20 (RFC 1122 3.3.2,
@@ -876,7 +893,7 @@ def cfg0 : HostConfig :=
 
 theorem cfg0_valid : cfg0.Valid := by
   refine
-    { mtu4 := by decide, mtu6 := by decide
+    { mtu4 := by decide, mtu6 := by decide, pmtuPath6 := fun _ h => h
       emtu4 := by decide, emtu6 := by decide
       timeout4 := by decide, mdl := by decide
       gateways := ⟨by decide, by decide⟩

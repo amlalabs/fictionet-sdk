@@ -19,8 +19,8 @@ open DhcpEngineRfc DhcpServerCheck
 namespace DhcpServerTotalCheck
 
 /-- `Server::tick` without the test `elapsed_ms > LIMIT - now_ms`. -/
-def mutTick {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D)
-    (elapsed_ms : U64) : Result (Bool × server.Server M B O D) := do
+def mutTick {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (elapsed_ms : U64) : Result (Bool × server.Server M B O D J) := do
   let now ← s.now_ms + elapsed_ms
   let (so, back) ← inst.coreconvertAsMutSelf_OffersSliceOfferInst.as_mut s.arenas.offers
   let (i2, s1) ← server.table.drop_offers so s.offers_len now
@@ -38,7 +38,7 @@ def mutTick {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M
 the statement fails for it. -/
 theorem refutes_overflow : ¬ (srvRunsTotal @mutTick) := by
   intro h
-  obtain ⟨-, htick, -⟩ := h mem (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
+  obtain ⟨-, -, htick, -⟩ := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
     new_ok 0 (fun _ => s0) (fun _ => true) (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8)
     (fun _ => 0#u32) (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
     (by intro i hi; omega)
