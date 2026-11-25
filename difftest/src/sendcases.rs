@@ -1,0 +1,2073 @@
+//! The sending path, from a crafted receiver.
+//!
+//! The stack under test opens a connection to the harness and sends a
+//! stream; the harness plays the receiving end with segments it writes
+//! itself, as packetdrill does: it offers the MSS, window scale, SACK and
+//! timestamps a case asks for, loses chosen segments, shrinks and closes
+//! its window, sends duplicate, reordered, partial and impossible ACKs,
+//! and stops answering. What the stack sends is judged three ways: the
+//! stream must arrive whole and right, each case's own check (quoting the
+//! RFC text it holds the sender to), and every rule [`crate::monitor`]
+//! checks on every frame. Runs on the in-process stacks on a simulated
+//! clock, and on Linux in the guest (column `linux`) as the reference.
+
+use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
+use std::time::{Duration, Instant};
+
+use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, fill, mismatch};
+
+use crate::link::Direction;
+use crate::monitor::{Event, Monitor, Violation};
+use crate::probe::{HARNESS_IP, arp_reply, arp_request_for_harness, tcp_to};
+use crate::scenarios::{SUBJECT_MAC, peer_host};
+use crate::stack::{Received, Stack, TcpOptions, TcpState};
+use crate::suite::{Cell, Kind, Options, Pairing};
+use crate::vm::Vm;
+use crate::wire::{self, Segment, Tcp, flag};
+
+/// The harness's ISN.
+const OUR_ISN: u32 = 3_000_000_000;
+/// The stream the stack under test sends.
+const SEED: u64 = 11;
+/// How long the harness runs between looks at what came, in microseconds.
+const STEP_US: i64 = 1000;
+
+/// What the harness offers in its SYN,ACK.
+#[derive(Debug, Clone, Copy)]
+pub struct Open {
+    /// The MSS option (`None`: no option, so 536 for IPv4).
+    pub mss: Option<u16>,
+    /// The window scale option (`None`: none).
+    pub wscale: Option<u8>,
+    /// SACK-permitted.
+    pub sack: bool,
+    /// Timestamps (and the stack under test is asked to offer them).
+    pub ts: bool,
+    /// The receive window it offers, in octets.
+    pub window: u32,
+}
+
+const OPEN: Open = Open {
+    mss: Some(1460),
+    wscale: None,
+    sack: false,
+    ts: false,
+    window: 65535,
+};
+
+/// What the stack under test's application sends.
+#[derive(Debug, Clone, Copy)]
+pub struct Send {
+    /// Octets in all; then CLOSE.
+    pub total: u64,
+    /// At most this many octets a call.
+    pub chunk: usize,
+    /// A call every this many microseconds (0: as fast as the buffer
+    /// takes them).
+    pub every_us: i64,
+    /// Nagle's algorithm.
+    pub nagle: bool,
+    /// The send buffer.
+    pub tx_bytes: usize,
+}
+
+const SEND: Send = Send {
+    total: 64 * 1024,
+    chunk: 16384,
+    every_us: 0,
+    nagle: true,
+    tx_bytes: 65535,
+};
+
+type Script = fn(&mut Remote<'_>) -> Result<(), String>;
+
+/// A case: the connection, the application and the harness's script.
+pub struct Case {
+    /// Its name.
+    pub name: &'static str,
+    /// What the harness offers.
+    pub open: Open,
+    /// What the application sends.
+    pub send: Send,
+    /// Whether the stack's ISS must lie just below 2^32, so the stream
+    /// wraps the sequence space (in-process stacks whose ISS a host seed
+    /// can put there).
+    pub wrap: bool,
+    /// Whether it runs on Linux too (the guest's application sends the
+    /// stream in one go: cases with timed small writes do not).
+    pub linux: bool,
+    /// The script: the receiving end.
+    pub script: Script,
+}
+
+/// The connection as the harness sees it, and its frames.
+pub trait Wire {
+    /// Gives the stack under test a frame.
+    fn send(&mut self, frame: Vec<u8>);
+    /// Logs a frame the harness sent that the link lost.
+    fn lose(&mut self, frame: Vec<u8>);
+    /// Lets `us` microseconds pass; gives the stack's segments to `port`.
+    fn run(&mut self, us: i64, port: u16) -> Vec<Tcp>;
+    /// The time, in microseconds from the start.
+    fn now(&self) -> i64;
+    /// Every frame either way so far.
+    fn take_events(&mut self) -> Vec<Event>;
+    /// How the application ended, once it did.
+    fn app_end(&mut self) -> Option<String>;
+    /// The connection's state, in-process.
+    fn state(&self) -> Option<TcpState>;
+}
+
+/// The application on an in-process stack: writes the stream, closes,
+/// reads to the end.
+struct Writer {
+    socket: usize,
+    send: Send,
+    tx: u64,
+    next_at: i64,
+    closed: bool,
+    connected: bool,
+    end: Option<String>,
+}
+
+impl Writer {
+    fn step(&mut self, stack: &mut dyn Stack, now: i64) {
+        if self.end.is_some() {
+            return;
+        }
+        let state = stack.tcp_state(self.socket);
+        if !self.connected {
+            self.connected = !matches!(
+                state,
+                TcpState::Closed | TcpState::SynSent | TcpState::Listen | TcpState::SynReceived
+            );
+            if !self.connected {
+                return;
+            }
+        }
+        if self.tx < self.send.total && now >= self.next_at {
+            let mut chunk = vec![0u8; self.send.chunk];
+            loop {
+                let n = (self.send.total - self.tx).min(self.send.chunk as u64) as usize;
+                fill(SEED, self.tx, &mut chunk[..n]);
+                let taken = stack.tcp_send(self.socket, &chunk[..n]);
+                self.tx += taken as u64;
+                if taken == 0 || self.tx == self.send.total || self.send.every_us > 0 {
+                    break;
+                }
+            }
+            if self.send.every_us > 0 {
+                self.next_at = now + self.send.every_us;
+            }
+        }
+        if self.tx == self.send.total && !self.closed {
+            self.closed = true;
+            stack.tcp_close(self.socket);
+        }
+        let mut sink = [0u8; 4096];
+        loop {
+            match stack.tcp_recv(self.socket, &mut sink) {
+                Received::Data(_) => {}
+                Received::Finished => {
+                    if self.closed {
+                        self.end = Some("none".into());
+                    }
+                    break;
+                }
+                Received::Nothing | Received::Invalid => break,
+            }
+        }
+        if self.end.is_none() && stack.tcp_state(self.socket) == TcpState::Closed {
+            self.end = Some(if self.closed && self.tx == self.send.total {
+                "closed".into()
+            } else {
+                "reset".into()
+            });
+        }
+    }
+
+    fn wake_at(&self) -> Option<i64> {
+        (self.connected && self.tx < self.send.total && self.send.every_us > 0)
+            .then_some(self.next_at)
+    }
+}
+
+/// An in-process stack under test.
+pub struct SimWire {
+    stack: Box<dyn Stack>,
+    writer: Writer,
+    now: i64,
+    events: Vec<Event>,
+}
+
+impl SimWire {
+    /// A host of `kind` on seed `seed`, its application connecting from
+    /// `port` to the harness's `harness` port.
+    #[must_use]
+    pub fn new(kind: Kind, seed: u64, port: u16, harness: u16, open: &Open, app: &Send) -> Self {
+        let mut stack = kind.make(&peer_host(seed));
+        let mut out = Vec::new();
+        stack.poll(0, &mut out);
+        stack.receive(arp_reply());
+        stack.poll(0, &mut out);
+        let options = TcpOptions {
+            tx_bytes: app.tx_bytes,
+            nagle: app.nagle,
+            timestamps: open.ts,
+            ..TcpOptions::default()
+        };
+        let socket = stack.tcp_socket(&options);
+        let remote = SocketAddr::new(IpAddr::from(HARNESS_IP), harness);
+        let _ = stack.tcp_connect(socket, remote, port);
+        Self {
+            stack,
+            writer: Writer {
+                socket,
+                send: *app,
+                tx: 0,
+                next_at: 0,
+                closed: false,
+                connected: false,
+                end: None,
+            },
+            now: 0,
+            events: Vec::new(),
+        }
+    }
+
+    fn log(&mut self, direction: Direction, frame: &[u8]) {
+        for sent in [true, false] {
+            self.events.push(Event {
+                time_us: self.now,
+                direction,
+                sent,
+                frame: frame.to_vec(),
+                dropped: false,
+            });
+        }
+    }
+}
+
+impl Wire for SimWire {
+    fn send(&mut self, frame: Vec<u8>) {
+        self.log(Direction::In, &frame);
+        self.stack.receive(frame);
+    }
+
+    fn lose(&mut self, frame: Vec<u8>) {
+        self.events.push(lost(self.now, frame));
+    }
+
+    fn run(&mut self, us: i64, port: u16) -> Vec<Tcp> {
+        let end = self.now + us;
+        let mut got = Vec::new();
+        while self.now < end {
+            let mut out = Vec::new();
+            self.stack.poll(self.now, &mut out);
+            self.writer.step(self.stack.as_mut(), self.now);
+            self.stack.poll(self.now, &mut out);
+            let mut fed = false;
+            for frame in out {
+                self.log(Direction::Out, &frame);
+                if arp_request_for_harness(&frame) {
+                    self.stack.receive(arp_reply());
+                    fed = true;
+                } else if let Some(t) = tcp_to(&frame, port) {
+                    got.push(t);
+                }
+            }
+            if !got.is_empty() && !fed {
+                // The harness answers what came before time moves on.
+                self.now += 1;
+                return got;
+            }
+            let next = if fed {
+                self.now
+            } else {
+                let mut next = self.stack.poll_at(self.now).unwrap_or(end).min(end);
+                if let Some(w) = self.writer.wake_at() {
+                    next = next.min(w.max(self.now));
+                }
+                next
+            };
+            self.now = next.max(self.now + 20);
+        }
+        got
+    }
+
+    fn now(&self) -> i64 {
+        self.now
+    }
+
+    fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    fn app_end(&mut self) -> Option<String> {
+        self.writer.end.clone()
+    }
+
+    fn state(&self) -> Option<TcpState> {
+        Some(self.stack.tcp_state(self.writer.socket))
+    }
+}
+
+/// Linux in the guest as the stack under test.
+pub struct LinuxWire<'a> {
+    vm: &'a mut Vm,
+    start: Instant,
+    events: Vec<Event>,
+    id: u64,
+    end: Option<String>,
+}
+
+/// A frame from the harness the link lost.
+const fn lost(time_us: i64, frame: Vec<u8>) -> Event {
+    Event {
+        time_us,
+        direction: Direction::In,
+        sent: true,
+        frame,
+        dropped: true,
+    }
+}
+
+impl Wire for LinuxWire<'_> {
+    fn lose(&mut self, frame: Vec<u8>) {
+        let now = self.now();
+        self.events.push(lost(now, frame));
+    }
+
+    fn send(&mut self, frame: Vec<u8>) {
+        let now = self.now();
+        for sent in [true, false] {
+            self.events.push(Event {
+                time_us: now,
+                direction: Direction::In,
+                sent,
+                frame: frame.clone(),
+                dropped: false,
+            });
+        }
+        self.vm.send_frame(&frame);
+    }
+
+    fn run(&mut self, us: i64, port: u16) -> Vec<Tcp> {
+        let deadline = Instant::now() + Duration::from_micros(us as u64);
+        let mut got = Vec::new();
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            let Some(frame) = self.vm.recv_frame(left) else {
+                continue;
+            };
+            let now = self.now();
+            for sent in [true, false] {
+                self.events.push(Event {
+                    time_us: now,
+                    direction: Direction::Out,
+                    sent,
+                    frame: frame.clone(),
+                    dropped: false,
+                });
+            }
+            if arp_request_for_harness(&frame) {
+                self.vm.send_frame(&arp_reply());
+            } else if let Some(t) = tcp_to(&frame, port) {
+                got.push(t);
+            }
+        }
+        got
+    }
+
+    fn now(&self) -> i64 {
+        self.start.elapsed().as_micros() as i64
+    }
+
+    fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    fn app_end(&mut self) -> Option<String> {
+        if self.end.is_none()
+            && let Some(answer) = self.vm.done(self.id)
+        {
+            self.end = Some(crate::run::parse_report(&answer).err);
+        }
+        self.end.clone()
+    }
+
+    fn state(&self) -> Option<TcpState> {
+        None
+    }
+}
+
+/// The harness's end of the connection.
+pub struct Remote<'w> {
+    w: &'w mut dyn Wire,
+    /// The harness's port.
+    pub ours: u16,
+    /// The stack's port.
+    pub theirs: u16,
+    /// The harness's next sequence number.
+    pub snd_nxt: u32,
+    /// The stack's ISN.
+    pub their_isn: u32,
+    /// What the harness offered.
+    pub open: Open,
+    /// What the application sends.
+    pub send: Send,
+    /// Negotiated: timestamps, SACK, window scaling (the harness's shift).
+    pub ts_on: bool,
+    /// SACK negotiated.
+    pub sack_on: bool,
+    /// The shift of the harness's own window field, when scaling is on.
+    pub our_shift: Option<u8>,
+    ts_recent: u32,
+    /// In-order octets taken.
+    pub got: u64,
+    ooo: BTreeMap<u64, u64>,
+    fin_at: Option<u64>,
+    /// The furthest octet offset the stack sent.
+    pub highest: u64,
+    /// The first wrong octet.
+    pub bad: Option<u64>,
+    /// Every segment the stack sent the harness, and when.
+    pub log: Vec<(i64, Tcp)>,
+    /// When the harness sent each of its ACKs: (time, ACK, window).
+    pub acks: Vec<(i64, u32, u32)>,
+    /// The harness's FIN went, at this sequence number.
+    pub our_fin: Option<u32>,
+    /// The stack acknowledged the harness's FIN.
+    pub our_fin_acked: bool,
+}
+
+const fn seq_lt(a: u32, b: u32) -> bool {
+    (a.wrapping_sub(b) as i32) < 0
+}
+
+impl Remote<'_> {
+    /// The time.
+    #[must_use]
+    pub fn now(&self) -> i64 {
+        self.w.now()
+    }
+
+    /// The offset in the stream of sequence number `seq`.
+    #[must_use]
+    pub const fn off(&self, seq: u32) -> u64 {
+        seq.wrapping_sub(self.their_isn.wrapping_add(1)) as u64
+    }
+
+    /// The sequence number of stream offset `off`.
+    #[must_use]
+    pub const fn seq(&self, off: u64) -> u32 {
+        self.their_isn.wrapping_add(1).wrapping_add(off as u32)
+    }
+
+    /// RCV.NXT: past the in-order text and the FIN when it is in order.
+    #[must_use]
+    pub fn rcv_nxt(&self) -> u32 {
+        let fin = u32::from(self.fin_at == Some(self.got));
+        self.seq(self.got).wrapping_add(fin)
+    }
+
+    /// Whether the stack's FIN came, in order.
+    #[must_use]
+    pub fn fin_in(&self) -> bool {
+        self.fin_at == Some(self.got)
+    }
+
+    fn options(&self, sack: &[(u32, u32)]) -> Vec<u8> {
+        let mut o = Vec::new();
+        if self.ts_on {
+            let val = (self.w.now() / 1000) as u32 + 1;
+            o.extend_from_slice(&[1, 1, 8, 10]);
+            o.extend_from_slice(&val.to_be_bytes());
+            o.extend_from_slice(&self.ts_recent.to_be_bytes());
+        }
+        if self.sack_on && !sack.is_empty() {
+            let n = sack.len().min(if self.ts_on { 3 } else { 4 });
+            o.extend_from_slice(&[1, 1, 5, (2 + 8 * n) as u8]);
+            for (l, r) in &sack[..n] {
+                o.extend_from_slice(&l.to_be_bytes());
+                o.extend_from_slice(&r.to_be_bytes());
+            }
+        }
+        o
+    }
+
+    /// The window field for `bytes`.
+    #[must_use]
+    pub fn field(&self, bytes: u32) -> u16 {
+        let shifted = self.our_shift.map_or(bytes, |s| bytes >> s);
+        shifted.min(65535) as u16
+    }
+
+    /// Sends a segment from the harness.
+    pub fn segment(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) {
+        let frame = self.frame(flags, seq, ack, window, payload);
+        self.w.send(frame);
+    }
+
+    /// A segment from the harness that the link loses.
+    pub fn segment_lost(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) {
+        let frame = self.frame(flags, seq, ack, window, payload);
+        self.w.lose(frame);
+    }
+
+    fn frame(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) -> Vec<u8> {
+        let sack = if flags & flag::SYN == 0 {
+            self.blocks()
+        } else {
+            Vec::new()
+        };
+        let segment = Segment {
+            sport: self.ours,
+            dport: self.theirs,
+            seq,
+            ack,
+            flags,
+            window: self.field(window),
+            options: self.options(&sack),
+            payload: vec![b'h'; payload],
+            bad_checksum: false,
+        };
+        if flags & flag::ACK != 0 {
+            self.acks.push((self.w.now(), ack, window));
+        }
+        wire::build_tcp4((SUBJECT_MAC, GUEST_MAC), HARNESS_IP, GUEST_V4, &segment)
+    }
+
+    /// A pure ACK of `ack` with a window of `window` octets.
+    pub fn ack_with(&mut self, ack: u32, window: u32) {
+        self.segment(flag::ACK, self.snd_nxt, ack, window, 0);
+    }
+
+    /// A pure ACK of everything in order, with a window of `window`.
+    pub fn ack(&mut self, window: u32) {
+        self.ack_with(self.rcv_nxt(), window);
+    }
+
+    /// The SACK blocks for what is held out of order, most recent first
+    /// (RFC 2018 section 4: the first block holds the latest segment; the
+    /// harness puts the highest first, as it is the latest in its runs).
+    #[must_use]
+    pub fn blocks(&self) -> Vec<(u32, u32)> {
+        self.ooo
+            .iter()
+            .rev()
+            .map(|(s, e)| (self.seq(*s), self.seq(*e)))
+            .collect()
+    }
+
+    /// Takes a segment's text into the stream.
+    pub fn take(&mut self, t: &Tcp) {
+        let start = self.off(t.seq);
+        let end = start + t.payload.len() as u64;
+        if !t.payload.is_empty() {
+            if self.bad.is_none()
+                && let Some(at) = mismatch(SEED, start, &t.payload)
+            {
+                self.bad = Some(start + at as u64);
+            }
+            if end > self.got {
+                self.ooo
+                    .insert(start, end.max(*self.ooo.get(&start).unwrap_or(&0)));
+            }
+        }
+        if t.has(flag::FIN) {
+            self.fin_at = Some(end);
+        }
+        // Merge what is now in order.
+        while let Some((&s, &e)) = self.ooo.iter().next() {
+            if s > self.got {
+                break;
+            }
+            self.ooo.remove(&s);
+            self.got = self.got.max(e);
+        }
+        // Merge touching runs.
+        let runs: Vec<(u64, u64)> = self.ooo.iter().map(|(s, e)| (*s, *e)).collect();
+        self.ooo.clear();
+        for (s, e) in runs {
+            match self.ooo.iter_mut().next_back() {
+                Some((_, last)) if *last >= s => *last = (*last).max(e),
+                _ => {
+                    self.ooo.insert(s, e);
+                }
+            }
+        }
+    }
+
+    /// Lets `us` pass; gives what the stack sent, taking nothing.
+    pub fn wait_raw(&mut self, us: i64) -> Vec<Tcp> {
+        let segments = self.w.run(us, self.ours);
+        let now = self.w.now();
+        for t in &segments {
+            if let Some((val, _)) = t.options.timestamps {
+                self.ts_recent = val;
+            }
+            if !t.payload.is_empty() {
+                let end = self.off(t.seq) + t.payload.len() as u64;
+                self.highest = self.highest.max(end);
+            }
+            if let Some(fin) = self.our_fin
+                && t.has(flag::ACK)
+                && !seq_lt(t.ack, fin.wrapping_add(1))
+            {
+                self.our_fin_acked = true;
+            }
+            self.log.push((now, t.clone()));
+        }
+        segments
+    }
+
+    /// Lets `us` pass, taking everything the stack sent.
+    pub fn wait(&mut self, us: i64) -> Vec<Tcp> {
+        let segments = self.wait_raw(us);
+        for t in &segments {
+            self.take(t);
+        }
+        segments
+    }
+
+    /// The harness's FIN, acknowledging everything in order.
+    pub fn fin(&mut self, window: u32) {
+        let seq = self.snd_nxt;
+        self.segment(flag::FIN | flag::ACK, seq, self.rcv_nxt(), window, 0);
+        self.our_fin = Some(seq);
+        self.snd_nxt = seq.wrapping_add(1);
+    }
+
+    /// Waits for the SYN, answers it with what the case offers, and takes
+    /// the handshake's ACK.
+    ///
+    /// # Errors
+    ///
+    /// No SYN within 3 s.
+    pub fn accept(&mut self) -> Result<(), String> {
+        let mut syn = None;
+        for _ in 0..300 {
+            if let Some(t) = self
+                .wait_raw(10_000)
+                .into_iter()
+                .find(|t| t.has(flag::SYN) && !t.has(flag::ACK))
+            {
+                syn = Some(t);
+                break;
+            }
+        }
+        let syn = syn.ok_or("no SYN from the stack in 3 s")?;
+        self.their_isn = syn.seq;
+        self.theirs = syn.sport;
+        self.ts_on = self.open.ts && syn.options.timestamps.is_some();
+        self.sack_on = self.open.sack && syn.options.sack_permitted;
+        let scaling = self.open.wscale.is_some() && syn.options.wscale.is_some();
+        let mut o = Vec::new();
+        if let Some(mss) = self.open.mss {
+            o.push(2);
+            o.push(4);
+            o.extend_from_slice(&mss.to_be_bytes());
+        }
+        if scaling && let Some(s) = self.open.wscale {
+            o.extend_from_slice(&[1, 3, 3, s]);
+        }
+        if self.sack_on {
+            o.extend_from_slice(&[1, 1, 4, 2]);
+        }
+        if self.ts_on {
+            let val = (self.w.now() / 1000) as u32 + 1;
+            o.extend_from_slice(&[1, 1, 8, 10]);
+            o.extend_from_slice(&val.to_be_bytes());
+            o.extend_from_slice(&syn.options.timestamps.map_or(0, |t| t.0).to_be_bytes());
+        }
+        let segment = Segment {
+            sport: self.ours,
+            dport: self.theirs,
+            seq: OUR_ISN,
+            ack: syn.seq.wrapping_add(1),
+            flags: flag::SYN | flag::ACK,
+            // A SYN's window is never scaled (RFC 7323 section 2.2).
+            window: self.open.window.min(65535) as u16,
+            options: o,
+            payload: Vec::new(),
+            bad_checksum: false,
+        };
+        self.w.send(wire::build_tcp4(
+            (SUBJECT_MAC, GUEST_MAC),
+            HARNESS_IP,
+            GUEST_V4,
+            &segment,
+        ));
+        self.snd_nxt = OUR_ISN.wrapping_add(1);
+        if scaling {
+            self.our_shift = self.open.wscale;
+        }
+        Ok(())
+    }
+
+    /// Whether the application ended, and how.
+    pub fn app_end(&mut self) -> Option<String> {
+        self.w.app_end()
+    }
+}
+
+/// How [`bulk`] receives.
+#[derive(Debug, Clone, Copy)]
+pub struct Policy {
+    /// The window it offers, in octets.
+    pub window: u32,
+    /// Data segments (first transmissions, from 1) lost on arrival.
+    pub lose: &'static [u32],
+    /// An ACK for every this many data segments (else after 50 ms).
+    pub every: u32,
+    /// Each ACK this many times.
+    pub copies: u32,
+    /// ACKs in pairs, the later first.
+    pub swap: bool,
+    /// Each segment acknowledged half first.
+    pub partial: bool,
+    /// Every this many ACKs, one more acknowledging 1000 octets past
+    /// anything the stack sent (0: never).
+    pub unsent_every: u32,
+    /// Hold every ACK this many microseconds.
+    pub delay_us: i64,
+}
+
+/// The default receiver: a 64 KiB window, nothing lost, an ACK a segment.
+pub const RECEIVE: Policy = Policy {
+    window: 65535,
+    lose: &[],
+    every: 1,
+    copies: 1,
+    swap: false,
+    partial: false,
+    unsent_every: 0,
+    delay_us: 0,
+};
+
+/// Queues the ACKs [`bulk`] owes now: the half-way one first with
+/// `policy.partial`, and one past anything sent every
+/// `policy.unsent_every`.
+fn ack_for(
+    r: &Remote<'_>,
+    policy: &Policy,
+    sent_acks: u32,
+    last_partial: &mut u64,
+    queue: &mut Vec<(i64, u32, u32)>,
+) {
+    let at = r.now() + policy.delay_us;
+    if policy.partial && r.got > *last_partial + 1 {
+        // Half of the last segment first (an ACK inside a segment).
+        let half = r.seq(r.got - (r.got - *last_partial) / 2);
+        queue.push((at, half, policy.window));
+    }
+    *last_partial = r.got;
+    queue.push((at, r.rcv_nxt(), policy.window));
+    if policy.unsent_every > 0 && sent_acks.is_multiple_of(policy.unsent_every) {
+        queue.push((at, r.seq(r.highest + 1000), policy.window));
+    }
+}
+
+/// Receives the whole stream by `policy` until both FINs are acknowledged
+/// (or `limit_ms` passes).
+///
+/// # Errors
+///
+/// The stack reset, or the stream did not end in time.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one receive loop: losses, partial, duplicate, reordered and impossible ACKs"
+)]
+pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), String> {
+    let start = r.now();
+    let mut index = 0u32;
+    let mut unacked = 0u32;
+    let mut since: Option<i64> = None;
+    let mut held: Option<u32> = None;
+    let mut sent_acks = 0u32;
+    let mut queue: Vec<(i64, u32, u32)> = Vec::new();
+    let mut last_partial = 0u64;
+    let mut frontier = r.highest;
+    loop {
+        if r.now() - start > limit_ms * 1000 {
+            return Err(format!(
+                "the stream did not end in {limit_ms} ms: {} of {} octets in order",
+                r.got, r.send.total
+            ));
+        }
+        if r.fin_in() && r.our_fin_acked {
+            return Ok(());
+        }
+        let segments = r.wait_raw(STEP_US);
+        for t in &segments {
+            if t.has(flag::RST) {
+                return Err("the stack reset the connection".into());
+            }
+            if t.payload.is_empty() && !t.has(flag::FIN) {
+                continue;
+            }
+            let end = r.off(t.seq) + t.payload.len() as u64;
+            let first = !t.payload.is_empty() && r.off(t.seq) >= frontier;
+            frontier = frontier.max(end);
+            if first {
+                index += 1;
+                if policy.lose.contains(&index) {
+                    continue;
+                }
+            }
+            r.take(t);
+            unacked += 1;
+            since.get_or_insert_with(|| r.now());
+            // An ACK a segment, as it arrives (RFC 5681 4.2: "A TCP
+            // receiver SHOULD send an immediate duplicate ACK when an
+            // out-of-order segment arrives").
+            if unacked >= policy.every {
+                unacked = 0;
+                since = None;
+                sent_acks += 1;
+                ack_for(r, policy, sent_acks, &mut last_partial, &mut queue);
+            }
+        }
+        if unacked > 0 && since.is_some_and(|s| r.now() - s >= 50_000) {
+            unacked = 0;
+            since = None;
+            sent_acks += 1;
+            ack_for(r, policy, sent_acks, &mut last_partial, &mut queue);
+        }
+        let now = r.now();
+        let ready: Vec<(i64, u32, u32)> = queue.iter().filter(|q| q.0 <= now).copied().collect();
+        queue.retain(|q| q.0 > now);
+        for (_, ack, window) in ready {
+            for _ in 0..policy.copies.max(1) {
+                if policy.swap {
+                    match held.take() {
+                        Some(h) => {
+                            r.ack_with(ack, window);
+                            r.ack_with(h, window);
+                        }
+                        None => held = Some(ack),
+                    }
+                } else {
+                    r.ack_with(ack, window);
+                }
+            }
+        }
+        if let Some(h) = held
+            && queue.is_empty()
+            && unacked == 0
+            && segments.is_empty()
+        {
+            held = None;
+            r.ack_with(h, policy.window);
+        }
+        if r.fin_in() && r.our_fin.is_none() && queue.is_empty() {
+            r.fin(policy.window);
+        }
+    }
+}
+
+/// Data segments the stack sent at or after `from_us`: (time, segment).
+fn data_after(r: &Remote<'_>, from_us: i64) -> Vec<(i64, Tcp)> {
+    r.log
+        .iter()
+        .filter(|(t, s)| *t >= from_us && !s.payload.is_empty())
+        .cloned()
+        .collect()
+}
+
+/// How many times the octet at offset `off` was sent as the first octet
+/// of a data segment.
+fn sends_of(r: &Remote<'_>, off: u64) -> usize {
+    let seq = r.seq(off);
+    r.log
+        .iter()
+        .filter(|(_, s)| s.seq == seq && !s.payload.is_empty())
+        .count()
+}
+
+/// The offset of the `n`-th first transmission (from 1) in the log.
+fn nth_first(r: &Remote<'_>, n: u32) -> Option<u64> {
+    let mut highest = 0u64;
+    let mut count = 0;
+    for (_, s) in &r.log {
+        if s.payload.is_empty() {
+            continue;
+        }
+        let start = r.off(s.seq);
+        let end = start + s.payload.len() as u64;
+        if end > highest && start >= highest {
+            count += 1;
+            if count == n {
+                return Some(start);
+            }
+            highest = end;
+        }
+    }
+    None
+}
+
+/// Takes and acknowledges what comes with the window's right edge held
+/// at offset `edge`, until the stack has sent up to `upto` (or
+/// `limit_ms` passes).
+fn fill_to(r: &mut Remote<'_>, upto: u64, edge: u64, limit_ms: i64) {
+    let start = r.now();
+    while r.highest < upto && r.now() - start < limit_ms * 1000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            let window = edge.saturating_sub(r.got) as u32;
+            r.ack(window);
+        }
+    }
+    // What else goes at the same moment.
+    r.wait(STEP_US);
+}
+
+fn plain(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(r, &RECEIVE, 20_000)
+}
+
+/// A window of 65535 << 14 octets: the largest RFC 7323 allows (section
+/// 2.3: under 2^30).
+fn window_2_30(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            window: 65535 << 14,
+            ..RECEIVE
+        },
+        30_000,
+    )
+}
+
+/// A window of one unit of scale 14 (16 KiB).
+fn window_one_unit(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            window: 1 << 14,
+            ..RECEIVE
+        },
+        30_000,
+    )
+}
+
+/// RFC 9293 3.8.6: the window shrinks (the right edge moves left) with
+/// data out. "A TCP receiver SHOULD NOT shrink the window ... However, a
+/// sending TCP peer MUST be robust against window shrinking (MUST-34).
+/// ... the sender SHOULD NOT send new data (SHLD-15), but SHOULD
+/// retransmit normally the old unacknowledged data between SND.UNA and
+/// SND.UNA+SND.WND (SHLD-16)." The monitor's "window-now" rule holds the
+/// stack to the shrunk edge; then the window opens and the stream ends.
+fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
+    // Let the window open by ACKs until the stack has 32 KiB out.
+    let start = r.now();
+    while r.highest < 32 * 1024 && r.now() - start < 5_000_000 {
+        r.wait(STEP_US);
+        let half = r.seq(r.got / 2);
+        r.ack_with(half, 65535);
+    }
+    // Acknowledge 4 KiB more, offering 4 KiB past it: the edge moves left.
+    let una = r.got / 2 + 4096;
+    let edge = una + 4096;
+    if edge >= r.highest {
+        return Err(format!("only {} octets out: could not shrink", r.highest));
+    }
+    r.ack_with(r.seq(una), 4096);
+    for _ in 0..300 {
+        r.wait_raw(STEP_US);
+    }
+    r.ack_with(r.seq(una), 4096);
+    for _ in 0..300 {
+        r.wait_raw(STEP_US);
+    }
+    bulk(r, &RECEIVE, 30_000)
+}
+
+/// Fills the window, then holds it at zero for `zero_ms`, answering every
+/// probe with the window still zero; then a window update (an ACK alone,
+/// RFC 9293 3.8.6.2.1) or, when `lost_update`, the next probe's answer
+/// opens it. RFC 9293 3.8.6.1: "The sending TCP peer must regularly
+/// transmit at least one octet of new data (if available), or retransmit
+/// to the receiving TCP peer even if the send window is zero, in order to
+/// "probe" the window. ... A TCP implementation MUST include the
+/// zero-window probing (MUST-35). ... The transmitting host SHOULD send
+/// the first zero-window probe when a zero window has existed for the
+/// retransmission timeout period (SHLD-29) ... and SHOULD increase
+/// exponentially the interval between successive probes (SHLD-30)."
+/// RFC 1122 4.2.2.17: "As long as the receiving TCP continues to send
+/// acknowledgments in response to the probe segments, the sending TCP
+/// MUST allow the connection to stay open."
+fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<(), String> {
+    let window = r.open.window;
+    fill_to(r, u64::from(window), u64::from(window), 5_000);
+    r.ack(0);
+    let closed_at = r.now();
+    let mut probes = 0;
+    while r.now() - closed_at < zero_ms * 1000 {
+        let segments = r.wait_raw(STEP_US);
+        if segments.iter().any(|t| t.has(flag::RST)) {
+            return Err("the stack reset the connection while its probes were answered".into());
+        }
+        if segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
+        {
+            probes += 1;
+            // The probe's octet is past a zero window: not taken (RFC
+            // 9293 3.10.7.4: "If the RCV.WND is zero, no segments will be
+            // acceptable, but special allowance should be made to accept
+            // valid ACKs"); the ACK says the window is still shut.
+            r.ack(0);
+        }
+    }
+    if probes < 2 {
+        return Err(format!(
+            "{probes} zero-window probes in {zero_ms} ms of a zero window (RFC 9293 3.8.6.1 MUST-35: probe the window)"
+        ));
+    }
+    if lost_update {
+        // The update is lost: only the next probe's answer opens it.
+        let start = r.now();
+        loop {
+            if r.now() - start > 60_000_000 {
+                return Err("no probe in 60 s after the window update was lost".into());
+            }
+            let segments = r.wait(STEP_US);
+            if segments
+                .iter()
+                .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
+            {
+                r.ack(window);
+                break;
+            }
+        }
+    } else {
+        r.ack(window);
+    }
+    let opened = r.now();
+    let resumed = loop {
+        if r.now() - opened > 2_000_000 {
+            break false;
+        }
+        let segments = r.wait(STEP_US);
+        if segments.iter().any(|t| !t.payload.is_empty()) {
+            break true;
+        }
+        if r.fin_in() {
+            break true;
+        }
+    };
+    if !resumed {
+        return Err("the window opened and no data went for 2 s (RFC 9293 3.8.6.2.1: send when the usable window allows)".into());
+    }
+    bulk(r, &Policy { window, ..RECEIVE }, 60_000)
+}
+
+/// The window shuts while data is out: the harness takes the first half
+/// of what was sent, loses the rest, and acknowledges the half with a zero
+/// window, then keeps it shut for 6 s and opens it. What was lost must go
+/// again (RFC 9293 3.8.6: "SHOULD retransmit normally the old
+/// unacknowledged data between SND.UNA and SND.UNA+SND.WND"; RFC 6298
+/// 5.4 on the timer), and every octet must arrive.
+fn zero_window_in_flight(r: &mut Remote<'_>) -> Result<(), String> {
+    let window = r.open.window;
+    let start = r.now();
+    let mut got_any = false;
+    while r.highest < u64::from(window) && r.now() - start < 5_000_000 {
+        let segments = r.wait_raw(STEP_US);
+        for t in &segments {
+            if !t.payload.is_empty() && r.off(t.seq) < u64::from(window / 2) {
+                r.take(t);
+                got_any = true;
+            }
+        }
+        if got_any && r.highest < u64::from(window / 2) {
+            r.ack(window);
+        }
+    }
+    r.ack(0);
+    let closed = r.now();
+    while r.now() - closed < 6_000_000 {
+        let segments = r.wait_raw(STEP_US);
+        if segments.iter().any(|t| t.has(flag::RST)) {
+            return Err("the stack reset the connection while the window was shut".into());
+        }
+        if segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
+        {
+            r.ack(0);
+        }
+    }
+    r.ack(window);
+    bulk(r, &Policy { window, ..RECEIVE }, 60_000)
+}
+
+/// The update rule's stale segment, as FreeRTOS-Plus-TCP sent it: the
+/// harness has 1000 octets of its own in flight that are lost, so its ACKs
+/// carry a SEG.SEQ ahead of the stack's RCV.NXT (acceptable, in the
+/// window), setting SND.WL1 there. Then it resends the lost text at the
+/// old sequence number with a newer ACK and a 2 KiB window. RFC 9293
+/// 3.10.7.4: "If SND.UNA < SEG.ACK =< SND.NXT, then set SND.UNA <- SEG.ACK
+/// ... If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be
+/// updated. If (SND.WL1 < SEG.SEQ or (SND.WL1 = SEG.SEQ and SND.WL2 =<
+/// SEG.ACK)), set SND.WND <- SEG.WND ...": the resend is too old to update
+/// the window, so the edge stays where the peer put it, and nothing may
+/// go past it (3.8.6).
+fn stale_window_update(r: &mut Remote<'_>) -> Result<(), String> {
+    let window = 8192;
+    let lost_at = r.snd_nxt;
+    let ahead = lost_at.wrapping_add(1000);
+    // The text, lost on the way.
+    let ack = r.rcv_nxt();
+    r.segment_lost(flag::ACK | flag::PSH, lost_at, ack, window, 1000);
+    r.snd_nxt = ahead;
+    let start = r.now();
+    while r.got < 24 * 1024 && r.now() - start < 5_000_000 {
+        let segments = r.wait(STEP_US);
+        if segments.iter().any(|t| !t.payload.is_empty()) {
+            let ack = r.rcv_nxt();
+            r.ack_with(ack, window);
+        }
+    }
+    // The resend: at the old SEG.SEQ, a newer ACK, a smaller window.
+    for _ in 0..3 {
+        r.wait(STEP_US);
+    }
+    let ack = r.rcv_nxt();
+    r.segment(flag::ACK | flag::PSH, lost_at, ack, 2048, 1000);
+    for _ in 0..200 {
+        r.wait(STEP_US);
+    }
+    // Now in order again: SEG.SEQ = the stack's RCV.NXT.
+    bulk(r, &Policy { window, ..RECEIVE }, 30_000)
+}
+
+/// RFC 9293 3.8.6.2.1 / 3.10.7.4: window updates alone (ACKs that only
+/// move the right edge) must be taken, and never overrun. The harness
+/// holds its ACK while it offers 2, then 4, 8 and 16 KiB of window.
+fn window_updates(r: &mut Remote<'_>) -> Result<(), String> {
+    let mut window = 2048;
+    fill_to(r, 2048, 2048, 3_000);
+    let ack = r.rcv_nxt();
+    for _ in 0..4 {
+        r.ack_with(ack, window);
+        for _ in 0..100 {
+            r.wait(STEP_US);
+        }
+        window *= 2;
+    }
+    bulk(r, &Policy { window, ..RECEIVE }, 30_000)
+}
+
+/// The receiver stops answering for 6 s (every segment lost), then
+/// answers again. RFC 6298 5.5: "The host MUST set RTO <- RTO * 2 ("back
+/// off the timer")"; RFC 5681 3.1: after the timeout cwnd is at most one
+/// segment (the monitor's "loss-window"); every octet must arrive.
+fn blackout(r: &mut Remote<'_>) -> Result<(), String> {
+    fill_to(r, 8 * 1024, 65535, 3_000);
+    r.ack(65535);
+    let dark = r.now();
+    while r.now() - dark < 6_000_000 {
+        r.wait_raw(STEP_US);
+    }
+    bulk(r, &RECEIVE, 60_000)
+}
+
+/// The FIN goes with the last text, and both the last data segment and
+/// the FIN are lost once; then the FIN is left unacknowledged for 5 s.
+/// RFC 9293 3.10.4 (CLOSE): the FIN goes after all text; 3.8.1 and RFC
+/// 6298 5.5: retransmitted with backoff until acknowledged.
+fn fin_lost(r: &mut Remote<'_>) -> Result<(), String> {
+    let total = r.send.total;
+    let (mut lost_data, mut lost_fin) = (false, false);
+    let start = r.now();
+    while !r.fin_in() && r.now() - start < 5_000_000 {
+        let segments = r.wait_raw(STEP_US);
+        let mut any = false;
+        for t in &segments {
+            if t.payload.is_empty() && !t.has(flag::FIN) {
+                continue;
+            }
+            let end = r.off(t.seq) + t.payload.len() as u64;
+            let last = !t.payload.is_empty() && end == total;
+            let fin = t.has(flag::FIN);
+            if (last && !lost_data) || (fin && !lost_fin) {
+                lost_data |= last;
+                lost_fin |= fin;
+                continue;
+            }
+            r.take(t);
+            any = true;
+        }
+        if any {
+            // The text only: the FIN's ACK is held back.
+            let ack = r.seq(r.got);
+            r.ack_with(ack, 65535);
+        }
+    }
+    if !r.fin_in() {
+        return Err(format!(
+            "no FIN in order after 5 s ({} of {total} octets in order)",
+            r.got
+        ));
+    }
+    // The FIN left unacknowledged for 5 s.
+    let held = r.now();
+    while r.now() - held < 5_000_000 {
+        r.wait_raw(STEP_US);
+    }
+    bulk(r, &RECEIVE, 30_000)
+}
+
+/// CLOSE while the window is shut with text queued: the FIN must wait
+/// behind the text (RFC 9293 3.10.4: "Queue this until all preceding
+/// SENDs have been segmentized, then form a FIN segment and send it").
+fn close_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
+    zero_window(r, 3_000, false)
+}
+
+/// Both ends close at once with the stack's text still unacknowledged:
+/// the harness takes everything and the stack's FIN, holds back the ACK
+/// of the last 1000 octets and of the FIN, and sends its own FIN; then
+/// acknowledges all. RFC 9293 3.10.7.4, the FIN bit in FIN-WAIT-1: when
+/// this end's FIN is acknowledged, TIME-WAIT, else CLOSING; every octet
+/// must still arrive.
+fn simultaneous_close(r: &mut Remote<'_>) -> Result<(), String> {
+    let total = r.send.total;
+    let start = r.now();
+    while !r.fin_in() && r.now() - start < 5_000_000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            // The last 1000 octets stay unacknowledged.
+            let ack = r.seq(r.got.min(total - 1000));
+            r.ack_with(ack, 65535);
+        }
+    }
+    if !r.fin_in() {
+        return Err("no FIN with a 64 KiB window open and 8 KiB to send".into());
+    }
+    // The harness's FIN, the stack's last 1000 octets and FIN unacknowledged.
+    let seq = r.snd_nxt;
+    let ack = r.seq(total - 1000);
+    r.segment(flag::FIN | flag::ACK, seq, ack, 65535, 0);
+    r.our_fin = Some(seq);
+    r.snd_nxt = seq.wrapping_add(1);
+    for _ in 0..50 {
+        r.wait(STEP_US);
+    }
+    r.ack(65535);
+    bulk(r, &RECEIVE, 30_000)
+}
+
+/// Nagle's algorithm with small writes and an ACK held 100 ms. RFC 9293
+/// 3.7.4: "if there is unacknowledged data, then the sending TCP endpoint
+/// buffers all user data (regardless of the PSH bit) until the
+/// outstanding data has been acknowledged or until the TCP endpoint can
+/// send a full-sized segment"; "A TCP implementation SHOULD implement the
+/// Nagle algorithm to coalesce short segments (SHLD-7)". With Nagle on
+/// the socket, no short segment may go while another is unacknowledged.
+fn nagle(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            every: 1000,
+            delay_us: 100_000,
+            ..RECEIVE
+        },
+        30_000,
+    )?;
+    let mss = u64::from(r.open.mss.unwrap_or(536)) - if r.ts_on { 12 } else { 0 };
+    // Walk the log: a short segment while a short one is unacknowledged.
+    let mut acked = 0u64;
+    let mut frontier = 0u64;
+    let mut short_out: Option<u64> = None;
+    let mut acks = r.acks.iter().peekable();
+    for (time, t) in &r.log {
+        while let Some((at, ack, _)) = acks.peek() {
+            if at > time {
+                break;
+            }
+            acked = acked.max(r.off(*ack));
+            acks.next();
+        }
+        if let Some(end) = short_out
+            && end <= acked
+        {
+            short_out = None;
+        }
+        let start = r.off(t.seq);
+        let len = t.payload.len() as u64;
+        let end = start + len;
+        // New text only, and not the last with the FIN (CLOSE pushes it).
+        if len == 0 || start < frontier || t.has(flag::FIN) {
+            continue;
+        }
+        frontier = end;
+        if len < mss && end > acked {
+            if let Some(prev) = short_out
+                && start >= prev
+            {
+                return Err(format!(
+                    "a short segment ({len} octets at {start}) went while the short segment ending at {prev} was unacknowledged (RFC 9293 3.7.4, SHLD-7)"
+                ));
+            }
+            short_out = Some(end);
+        }
+    }
+    Ok(())
+}
+
+/// Every ACK sent eight times, and three segments of a window lost: one
+/// fast retransmit per loss, not one per duplicate. RFC 5681 3.2: "3. The
+/// lost segment starting at SND.UNA MUST be retransmitted ... 4. For each
+/// additional duplicate ACK received (after the third), cwnd MUST be
+/// incremented by SMSS."
+fn dupack_storm(r: &mut Remote<'_>) -> Result<(), String> {
+    const LOST: &[u32] = &[10, 13, 16];
+    bulk(
+        r,
+        &Policy {
+            lose: LOST,
+            copies: 8,
+            ..RECEIVE
+        },
+        30_000,
+    )?;
+    for n in LOST {
+        let Some(off) = nth_first(r, *n) else {
+            continue;
+        };
+        let sends = sends_of(r, off);
+        if sends > 3 {
+            return Err(format!(
+                "the segment at {off} went {sends} times for one loss under duplicate ACKs (RFC 5681 3.2 steps 3 and 4: one retransmission, then cwnd grows)"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Three segments of one window lost, without SACK: `NewReno` repairs them
+/// with partial ACKs, with no retransmission timeout. RFC 6582 3.2 step
+/// 5: on a partial ACK, "Retransmit the first unacknowledged segment".
+/// The harness answers at once, so a repair that waits for the timer
+/// shows as a pause of 200 ms or more.
+fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
+    const LOST: &[u32] = &[10, 13, 16];
+    bulk(
+        r,
+        &Policy {
+            lose: LOST,
+            ..RECEIVE
+        },
+        30_000,
+    )?;
+    let first = r
+        .log
+        .iter()
+        .find(|(_, s)| !s.payload.is_empty())
+        .map_or(0, |x| x.0);
+    let data = data_after(r, first);
+    for pair in data.windows(2) {
+        if pair[1].0 - pair[0].0 >= 200_000 && r.off(pair[1].1.seq) < r.got {
+            return Err(format!(
+                "a pause of {} ms before resending {} (the harness answers at once: a retransmission timeout, not partial-ACK repair, RFC 6582 3.2 step 5)",
+                (pair[1].0 - pair[0].0) / 1000,
+                r.off(pair[1].1.seq)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// ACKs of data never sent mixed in, and a segment lost: RFC 9293
+/// 3.10.7.4: "If the ACK acknowledges something not yet sent (SEG.ACK >
+/// SND.NXT), then send an ACK, drop the segment, and return." The lost
+/// segment must still go again, and the stack must answer the impossible
+/// ACKs.
+fn ack_unsent(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            lose: &[7],
+            unsent_every: 3,
+            ..RECEIVE
+        },
+        30_000,
+    )?;
+    let bogus: Vec<i64> = r
+        .acks
+        .iter()
+        .filter(|(_, ack, _)| r.off(*ack) > r.highest.max(r.got) && r.off(*ack) < 1 << 31)
+        .map(|a| a.0)
+        .collect();
+    let answered = bogus
+        .iter()
+        .filter(|at| {
+            r.log.iter().any(|(t, s)| {
+                *t >= **at && *t < **at + 50_000 && s.payload.is_empty() && s.has(flag::ACK)
+            })
+        })
+        .count();
+    if !bogus.is_empty() && answered == 0 {
+        return Err(format!(
+            "none of {} ACKs of unsent data answered with an ACK (RFC 9293 3.10.7.4)",
+            bogus.len()
+        ));
+    }
+    Ok(())
+}
+
+/// Every case.
+#[allow(clippy::too_many_lines, reason = "a table, one entry a case")]
+#[must_use]
+pub fn all() -> Vec<Case> {
+    let case = |name, script: Script| Case {
+        name,
+        open: OPEN,
+        send: SEND,
+        wrap: false,
+        linux: true,
+        script,
+    };
+    let mut all = vec![
+        case("snd-plain", plain),
+        case("snd-window-shrink", window_shrink),
+        Case {
+            open: Open {
+                window: 16384,
+                ..OPEN
+            },
+            ..case("snd-zero-window", |r| zero_window(r, 8_000, false))
+        },
+        Case {
+            open: Open {
+                window: 16384,
+                ..OPEN
+            },
+            ..case("snd-zero-window-update-lost", |r| {
+                zero_window(r, 3_000, true)
+            })
+        },
+        Case {
+            open: Open {
+                window: 16384,
+                ..OPEN
+            },
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-zero-window-long", |r| zero_window(r, 40_000, false))
+        },
+        Case {
+            open: Open {
+                window: 16384,
+                ..OPEN
+            },
+            ..case("snd-zero-window-in-flight", zero_window_in_flight)
+        },
+        Case {
+            open: Open {
+                window: 16384,
+                ts: true,
+                ..OPEN
+            },
+            ..case("snd-zero-window-in-flight-ts", zero_window_in_flight)
+        },
+        case("snd-stale-window-update", stale_window_update),
+        case("snd-window-updates", window_updates),
+        Case {
+            open: Open {
+                mss: Some(1),
+                ..OPEN
+            },
+            send: Send { total: 600, ..SEND },
+            ..case("snd-mss-1", plain)
+        },
+        Case {
+            open: Open { mss: None, ..OPEN },
+            ..case("snd-mss-none-536", plain)
+        },
+        Case {
+            open: Open {
+                mss: Some(536),
+                sack: true,
+                ts: true,
+                ..OPEN
+            },
+            ..case("snd-mss-536-ts-sack", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        lose: &[5, 9],
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            open: Open {
+                mss: Some(1220),
+                ..OPEN
+            },
+            ..case("snd-mss-1220", plain)
+        },
+        Case {
+            open: Open {
+                mss: Some(999),
+                ts: true,
+                ..OPEN
+            },
+            ..case("snd-mss-999-ts", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        lose: &[4],
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            open: Open {
+                wscale: Some(0),
+                ..OPEN
+            },
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-wscale-0", plain)
+        },
+        Case {
+            open: Open {
+                wscale: Some(14),
+                ..OPEN
+            },
+            send: Send {
+                total: 1024 * 1024,
+                tx_bytes: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-wscale-14-2^30", window_2_30)
+        },
+        Case {
+            open: Open {
+                wscale: Some(14),
+                ..OPEN
+            },
+            send: Send {
+                total: 128 * 1024,
+                ..SEND
+            },
+            ..case("snd-wscale-14-one-unit", window_one_unit)
+        },
+        Case {
+            open: Open {
+                wscale: Some(7),
+                sack: true,
+                ..OPEN
+            },
+            send: Send {
+                total: 4 * 1024 * 1024,
+                tx_bytes: 256 * 1024,
+                ..SEND
+            },
+            wrap: true,
+            ..case("snd-wrap-loss-sack", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        window: 256 * 1024,
+                        lose: &[40, 41, 900, 1500, 1501, 1503, 2500, 2870],
+                        ..RECEIVE
+                    },
+                    60_000,
+                )
+            })
+        },
+        Case {
+            open: Open {
+                wscale: Some(7),
+                ..OPEN
+            },
+            send: Send {
+                total: 4 * 1024 * 1024,
+                tx_bytes: 256 * 1024,
+                ..SEND
+            },
+            wrap: true,
+            ..case("snd-wrap-loss", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        window: 256 * 1024,
+                        lose: &[40, 900, 1500, 1502, 2500, 2870],
+                        ..RECEIVE
+                    },
+                    60_000,
+                )
+            })
+        },
+        Case {
+            open: Open { sack: true, ..OPEN },
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-loss-mid-window-sack", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        lose: &[10, 12, 14, 30],
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-loss-mid-window", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        lose: &[10, 12, 14, 30],
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-dupack-storm", dupack_storm)
+        },
+        Case {
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case("snd-newreno-partial", newreno_partial)
+        },
+        Case {
+            send: Send {
+                total: 128 * 1024,
+                ..SEND
+            },
+            ..case("snd-partial-acks", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        partial: true,
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            send: Send {
+                total: 128 * 1024,
+                ..SEND
+            },
+            ..case("snd-ack-unsent", ack_unsent)
+        },
+        Case {
+            send: Send {
+                total: 128 * 1024,
+                ..SEND
+            },
+            ..case("snd-acks-reordered", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        swap: true,
+                        lose: &[20],
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        case("snd-blackout-backoff", blackout),
+        Case {
+            open: Open { ts: true, ..OPEN },
+            ..case("snd-blackout-backoff-ts", blackout)
+        },
+        Case {
+            send: Send {
+                total: 20 * 1024,
+                ..SEND
+            },
+            ..case("snd-fin-lost", fin_lost)
+        },
+        Case {
+            open: Open {
+                window: 16384,
+                ..OPEN
+            },
+            send: Send {
+                total: 40 * 1024,
+                ..SEND
+            },
+            ..case("snd-close-zero-window", close_zero_window)
+        },
+        Case {
+            send: Send {
+                total: 8 * 1024,
+                ..SEND
+            },
+            ..case("snd-simultaneous-close", simultaneous_close)
+        },
+        Case {
+            send: Send {
+                total: 3000,
+                chunk: 10,
+                every_us: 2000,
+                ..SEND
+            },
+            linux: false,
+            ..case("snd-nagle-small-writes", nagle)
+        },
+        Case {
+            send: Send {
+                total: 3000,
+                chunk: 10,
+                every_us: 2000,
+                nagle: false,
+                ..SEND
+            },
+            linux: false,
+            ..case("snd-nagle-off-small-writes", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        delay_us: 100_000,
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            send: Send {
+                total: 256 * 1024,
+                tx_bytes: 2048,
+                ..SEND
+            },
+            ..case("snd-buffer-full", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        delay_us: 20_000,
+                        every: 2,
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+        Case {
+            open: Open { sack: true, ..OPEN },
+            send: Send {
+                total: 256 * 1024,
+                chunk: 4096,
+                every_us: 5000,
+                ..SEND
+            },
+            linux: false,
+            ..case("snd-write-during-recovery", |r| {
+                bulk(
+                    r,
+                    &Policy {
+                        lose: &[15, 40, 41, 90],
+                        ..RECEIVE
+                    },
+                    30_000,
+                )
+            })
+        },
+    ];
+    all.sort_by_key(|c| c.name);
+    all
+}
+
+/// A host seed that puts `kind`'s ISS in the last `below` octets before
+/// 2^32 but at least `room` from it, for the case at ports (`port`,
+/// `harness`), searching `tries` seeds from `from`.
+fn wrap_seed(
+    kind: Kind,
+    (port, harness): (u16, u16),
+    case: &Case,
+    from: u64,
+    tries: u64,
+) -> Option<u64> {
+    let near = case.send.total;
+    (from..from + tries).find(|seed| {
+        let mut w = SimWire::new(kind, *seed, port, harness, &case.open, &case.send);
+        let segments = w.run(100, harness);
+        segments.iter().find(|t| t.has(flag::SYN)).is_some_and(|t| {
+            let to_wrap = u64::from(t.seq.wrapping_neg());
+            to_wrap > near / 4 && to_wrap < near / 2
+        })
+    })
+}
+
+fn judge(case: &Case, r: &mut Remote<'_>, result: Result<(), String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    if let Err(e) = result {
+        problems.push(e);
+    }
+    if r.got != case.send.total {
+        problems.push(format!(
+            "the harness has {} of {} octets in order",
+            r.got, case.send.total
+        ));
+    }
+    if let Some(b) = r.bad {
+        problems.push(format!("a wrong octet at offset {b}"));
+    }
+    // A moment for the stack to take the last segment and the application
+    // to see the end.
+    r.wait_raw(10_000);
+    for _ in 0..100 {
+        if r.app_end().is_some() {
+            break;
+        }
+        r.wait_raw(10_000);
+    }
+    match r.app_end() {
+        Some(e) if e == "none" || e == "closed" => {}
+        Some(e) => problems.push(format!("the application ended: {e}")),
+        None => problems.push("the application did not end".into()),
+    }
+    problems
+}
+
+fn cell(
+    case: &Case,
+    pairing: Pairing,
+    mut problems: Vec<String>,
+    events: &[Event],
+    state: Option<TcpState>,
+    options: &Options,
+) -> Cell {
+    if let Some(s) = state
+        && !matches!(s, TcpState::Closed | TcpState::TimeWait)
+    {
+        problems.push(format!("ended in {s:?}"));
+    }
+    let mut monitor = Monitor::default();
+    monitor.check(events);
+    let mut violations: Vec<Violation> = monitor
+        .violations
+        .iter()
+        .filter(|v| v.sender == Direction::Out)
+        .cloned()
+        .collect();
+    for (seq, times) in monitor.flat_backoff(IpAddr::from(GUEST_V4)) {
+        violations.push(Violation {
+            rule: "backoff",
+            sender: Direction::Out,
+            time_us: times[0],
+            detail: format!(
+                "resends of {seq} at {times:?} us: the gaps did not grow (RFC 6298 5.5 for the retransmission timer; RFC 9293 3.8.6.1 SHLD-30 for zero-window probes)"
+            ),
+        });
+    }
+    let peer_violations: Vec<Violation> = monitor
+        .violations
+        .iter()
+        .filter(|v| v.sender == Direction::In)
+        .cloned()
+        .collect();
+    let outcome = crate::run::Outcome {
+        events: events.to_vec(),
+        ..crate::run::Outcome::default()
+    };
+    let mut c = Cell {
+        scenario: case.name.into(),
+        pairing,
+        problems,
+        violations,
+        peer_violations,
+        elapsed_ms: events.last().map_or(0, |e| e.time_us / 1000),
+        trace: Vec::new(),
+        states: String::new(),
+    };
+    if !c.passed() {
+        c.trace = crate::suite::trace(&outcome);
+        crate::suite::write_pcap(
+            &options.out,
+            &format!("{}-{}", case.name, pairing.heading().replace('>', "-")),
+            &outcome,
+        );
+    }
+    c
+}
+
+fn wanted(options: &Options) -> Vec<(usize, Case)> {
+    all()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, c)| {
+            options
+                .only
+                .as_ref()
+                .is_none_or(|o| c.name.contains(o.as_str()))
+        })
+        .collect()
+}
+
+fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16)) -> Vec<String> {
+    let mut r = Remote {
+        w,
+        ours: ports.1,
+        theirs: ports.0,
+        snd_nxt: OUR_ISN,
+        their_isn: 0,
+        open: case.open,
+        send: case.send,
+        ts_on: false,
+        sack_on: false,
+        our_shift: None,
+        ts_recent: 0,
+        got: 0,
+        ooo: BTreeMap::new(),
+        fin_at: None,
+        highest: 0,
+        bad: None,
+        log: Vec::new(),
+        acks: Vec::new(),
+        our_fin: None,
+        our_fin_acked: false,
+    };
+    let result = r.accept().and_then(|()| (case.script)(&mut r));
+    judge(case, &mut r, result)
+}
+
+fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
+    let kind = pairing.subject();
+    let mut cells = Vec::new();
+    for (index, case) in wanted(options) {
+        let ports = (27_000 + index as u16, 47_000 + index as u16);
+        let mut seed = options.seed + 500 + index as u64;
+        if case.wrap {
+            let tries = if matches!(kind, Kind::Ours | Kind::Smol) {
+                100_000
+            } else {
+                0
+            };
+            match wrap_seed(kind, ports, &case, seed, tries) {
+                Some(s) => seed = s,
+                None => continue,
+            }
+        }
+        let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
+        let problems = run_case(&mut w, &case, ports);
+        let events = w.take_events();
+        cells.push(cell(&case, pairing, problems, &events, w.state(), options));
+    }
+    cells
+}
+
+fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    for (index, case) in wanted(options) {
+        if !case.linux || case.wrap {
+            continue;
+        }
+        let ports = (28_000 + index as u16, 48_000 + index as u16);
+        for (key, value) in [
+            (
+                "net/ipv4/tcp_timestamps",
+                if case.open.ts { "1" } else { "0" },
+            ),
+            ("net/ipv4/tcp_sack", "1"),
+            ("net/ipv4/tcp_window_scaling", "1"),
+            ("net/ipv4/tcp_invalid_ratelimit", "0"),
+            ("net/ipv4/tcp_ecn", "0"),
+            ("net/ipv4/tcp_no_metrics_save", "1"),
+        ] {
+            let _ = vm.run(
+                &format!("sysctl key={key} value={value}"),
+                Duration::from_secs(5),
+            );
+        }
+        vm.flush_frames();
+        let mut command = format!(
+            "tcp connect addr=10.0.0.1 port={} sport={} mode=source bytes={} seed={SEED} timeout_ms=90000 sndbuf={}",
+            ports.1, ports.0, case.send.total, case.send.tx_bytes
+        );
+        if !case.send.nagle {
+            command.push_str(" nodelay");
+        }
+        let id = vm.command(&command);
+        let mut w = LinuxWire {
+            vm,
+            start: Instant::now(),
+            events: Vec::new(),
+            id,
+            end: None,
+        };
+        let problems = run_case(&mut w, &case, ports);
+        let events = w.take_events();
+        cells.push(cell(
+            &case,
+            Pairing::Linux,
+            problems,
+            &events,
+            None,
+            options,
+        ));
+    }
+    cells
+}
+
+/// Runs every case on each in-process stack under test and, when
+/// `options.linux` is set, on Linux in a guest (column `linux`).
+#[must_use]
+pub fn run_all(options: &Options) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    if options.sim {
+        let pairings = Pairing::each_subject();
+        let all: Vec<Vec<Cell>> = std::thread::scope(|scope| {
+            #[allow(clippy::needless_collect, reason = "spawn all, then join")]
+            let handles: Vec<_> = pairings
+                .iter()
+                .map(|p| {
+                    let p = *p;
+                    scope.spawn(move || run_sim(p, options))
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
+        });
+        cells.extend(all.into_iter().flatten());
+    }
+    if let Some(config) = &options.linux {
+        let mut config = config.clone();
+        config.dir = config.dir.join("sp");
+        match Vm::boot(&config) {
+            Ok(mut vm) => cells.extend(run_linux(options, &mut vm)),
+            Err(e) => cells.push(crate::suite::boot_failure(Pairing::Linux, &e.to_string())),
+        }
+    }
+    cells
+}

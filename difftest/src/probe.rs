@@ -20,7 +20,7 @@ use crate::suite::{Cell, Options, Pairing};
 use crate::vm::Vm;
 use crate::wire::{self, Packet, Segment, Tcp, Transport, flag};
 
-const HARNESS_IP: [u8; 4] = [10, 0, 0, 1];
+pub(crate) const HARNESS_IP: [u8; 4] = [10, 0, 0, 1];
 const OUR_ISN: u32 = 1_000_000;
 
 /// What a probe step knows of the connection.
@@ -792,7 +792,7 @@ trait Target {
     fn take_events(&mut self) -> Vec<Event>;
 }
 
-fn tcp_to(frame: &[u8], port: u16) -> Option<Tcp> {
+pub(crate) fn tcp_to(frame: &[u8], port: u16) -> Option<Tcp> {
     let Packet::Ip(ip) = wire::parse(frame)?.packet else {
         return None;
     };
@@ -802,14 +802,14 @@ fn tcp_to(frame: &[u8], port: u16) -> Option<Tcp> {
     }
 }
 
-fn arp_request_for_harness(frame: &[u8]) -> bool {
+pub(crate) fn arp_request_for_harness(frame: &[u8]) -> bool {
     matches!(
         wire::parse(frame).map(|f| f.packet),
         Some(Packet::Arp { op: 1, target, .. }) if target == IpAddr::from(HARNESS_IP)
     )
 }
 
-fn arp_reply() -> Vec<u8> {
+pub(crate) fn arp_reply() -> Vec<u8> {
     wire::build_arp_reply(SUBJECT_MAC, HARNESS_IP, GUEST_MAC, GUEST_V4)
 }
 

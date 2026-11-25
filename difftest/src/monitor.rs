@@ -83,8 +83,33 @@ struct Side {
     heard_fin: Option<u32>,
     /// The right edge this side last offered its peer.
     own_right_edge: Option<u32>,
-    /// Sends of each starting sequence number: times.
-    sends: HashMap<u32, Vec<i64>>,
+    /// Sends of each starting sequence number: times, and the
+    /// [`Side::generation`] each went in.
+    sends: HashMap<u32, Vec<(i64, u32)>>,
+    /// The send window as RFC 9293 section 3.10.7.4 keeps it from the
+    /// segments delivered to this side: SND.WL1, SND.WL2 and the right
+    /// edge SND.UNA + SND.WND of the segment that last set it.
+    wl: Option<(u32, u32, u32)>,
+    /// The right edge of the latest segment delivered to this side whose
+    /// ACK lay in SND.UNA..=SND.MAX (any SEG.SEQ): the update as Linux
+    /// takes it, so a stack that takes either is never flagged.
+    latest_edge: Option<u32>,
+    /// Segments delivered to this side so far, and that count when this
+    /// side last sent.
+    heard_count: u64,
+    heard_at_send: u64,
+    /// When this side last sent a segment, and last had one delivered.
+    last_sent_us: Option<i64>,
+    last_heard_us: Option<i64>,
+    /// After a retransmission by the timer, the data octets sent since,
+    /// until an ACK of new data; and whether it was flagged.
+    loss_window: Option<(u64, bool)>,
+    /// Data octets sent before any was acknowledged (`None` once one was).
+    initial: Option<u64>,
+    /// Moves when an ACK of new data or a wider window is delivered: a
+    /// retransmission series restarts (RFC 6298 section 5.3 restarts the
+    /// timer; a window that opens ends the zero-window probes).
+    generation: u32,
 }
 
 /// The rules' state over a run.
@@ -324,7 +349,77 @@ impl Monitor {
                 side.own_right_edge = Some(edge);
             }
         }
-        self.track_send(now, who, key, t);
+        let default_mss = if ip.src.is_ipv4() { 536 } else { 1220 };
+        let smss = peer_syn
+            .as_ref()
+            .and_then(|o| o.mss)
+            .map_or(default_mss, u64::from);
+        self.track_send(now, who, key, t, smss);
+    }
+
+    /// RFC 5681 section 3.1 on a data segment `t` this side sent: the
+    /// initial window, and the loss window after a retransmission by the
+    /// timer (`timer`: a resend of the first unacknowledged octet with
+    /// nothing delivered to the sender since it last sent, 50 ms or more
+    /// after its last send and the last segment it had). `smss` is the
+    /// peer's MSS, the most the sender's SMSS can be.
+    fn congestion_rules(
+        &mut self,
+        now: i64,
+        who: Direction,
+        key: Key,
+        t: &Tcp,
+        smss: u64,
+        timer: bool,
+    ) {
+        let side = self.sides.entry(key).or_default();
+        if t.payload.is_empty() {
+            return;
+        }
+        let len = t.payload.len() as u64;
+        let end = t.seq.wrapping_add(t.payload.len() as u32);
+        let new = side.snd_max.map_or(0, |m| {
+            if seq_lt(m, end) {
+                u64::from(end.wrapping_sub(m))
+            } else {
+                0
+            }
+        });
+        let mut flags: Vec<(&'static str, String)> = Vec::new();
+        // "IW, the initial value of cwnd, MUST be set using the following
+        // guidelines as an upper bound": min(4*SMSS, max(2*SMSS, 4380)).
+        if let Some(sent) = side.initial {
+            let iw = (4 * smss).min((2 * smss).max(4380));
+            let total = sent + new;
+            side.initial = Some(total);
+            if sent <= iw && total > iw {
+                flags.push(("initial-window", format!(
+                    "{total} octets of data sent before any was acknowledged: over IW = min(4*SMSS, max(2*SMSS, 4380)) = {iw} for SMSS {smss} (RFC 5681 3.1 MUST)"
+                )));
+            }
+        }
+        let retransmission = side.snd_max.is_some_and(|m| seq_lt(t.seq, m));
+        // The window as the sender knows it: a timer resend into a zero
+        // window is a zero-window probe (RFC 9293 3.8.6.1), not a loss.
+        let open = [side.wl.map(|(_, _, e)| e), side.latest_edge]
+            .into_iter()
+            .flatten()
+            .any(|e| seq_lt(t.seq, e));
+        if timer && retransmission && open && side.heard_una == Some(t.seq) {
+            side.loss_window = Some((0, false));
+        }
+        if let Some((sent, flagged)) = side.loss_window {
+            let total = sent + len;
+            side.loss_window = Some((total, flagged || total > smss));
+            if !flagged && total > smss {
+                flags.push(("loss-window", format!(
+                    "{total} octets of data sent after a retransmission timeout, before any new data was acknowledged: over LW = 1 SMSS ({smss}) (RFC 5681 3.1: \"upon a timeout cwnd MUST be set to no more than the loss window, LW, which equals 1 full-sized segment\")"
+                )));
+            }
+        }
+        for (rule, detail) in flags {
+            self.flag(rule, who, now, detail);
+        }
     }
 
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
@@ -335,6 +430,7 @@ impl Monitor {
         side.syn = Some(t.options.clone());
         side.isn = Some(t.seq);
         side.snd_max = Some(t.seq.wrapping_add(1));
+        side.initial = Some(0);
         if let Some((val, _)) = t.options.timestamps {
             side.last_tsval = Some(val);
         }
@@ -426,6 +522,30 @@ impl Monitor {
                 t.seq, end, edge
             );
             self.flag("window", who, now, detail);
+            return;
+        }
+        // The window now: new data (past every octet sent before) must not
+        // go past the right edge of the window the peer gave last, by the
+        // update rule of section 3.10.7.4 or by the latest acceptable ACK,
+        // whichever is further right. "If this happens [the window
+        // shrinks], the sender SHOULD NOT send new data (SHLD-15), but
+        // SHOULD retransmit normally the old unacknowledged data between
+        // SND.UNA and SND.UNA+SND.WND (SHLD-16)" (RFC 9293 3.8.6).
+        let views = [side.wl.map(|(_, _, e)| e), side.latest_edge];
+        let Some(now_edge) = views
+            .into_iter()
+            .flatten()
+            .reduce(|a, b| if seq_lt(a, b) { b } else { a })
+        else {
+            return;
+        };
+        let new_data = side.snd_max.is_some_and(|m| seq_lt(m, end));
+        if !t.payload.is_empty() && new_data && seq_lt(now_edge.wrapping_add(1), end) {
+            let detail = format!(
+                "new data {}..{} past the right edge {} of the window the peer gave last (RFC 9293 3.8.6 SHLD-15: no new data past a shrunk window; 3.10.7.4: SND.WND, SND.WL1, SND.WL2)",
+                t.seq, end, now_edge
+            );
+            self.flag("window-now", who, now, detail);
         }
     }
 
@@ -514,12 +634,26 @@ impl Monitor {
         }
     }
 
-    fn track_send(&mut self, now: i64, who: Direction, key: Key, t: &Tcp) {
+    fn track_send(&mut self, now: i64, who: Direction, key: Key, t: &Tcp, smss: u64) {
         let side = self.sides.entry(key).or_default();
         if t.has(flag::RST) {
             side.reset = true;
             return;
         }
+        let quiet = side.heard_count == side.heard_at_send;
+        let since_sent = side.last_sent_us.map_or(i64::MAX, |s| now - s);
+        let since_heard = side.last_heard_us.map_or(i64::MAX, |h| now - h);
+        side.heard_at_send = side.heard_count;
+        side.last_sent_us = Some(now);
+        self.congestion_rules(
+            now,
+            who,
+            key,
+            t,
+            smss,
+            quiet && since_sent.min(since_heard) >= 50_000,
+        );
+        let side = self.sides.entry(key).or_default();
         let end = t.seq.wrapping_add(t.len());
         if let Some(max) = side.snd_max
             && seq_lt(max, t.seq)
@@ -551,9 +685,13 @@ impl Monitor {
         }
         // A keep-alive (one octet below SND.NXT, RFC 9293 3.8.4) repeats by
         // its own interval, not by retransmission backoff.
-        let keep_alive = t.payload.len() <= 1 && side.snd_max == Some(end);
+        // A zero-window probe of the same octet looks the same, but its
+        // octet is not acknowledged; a keep-alive's is.
+        let keep_alive =
+            t.payload.len() <= 1 && side.snd_max == Some(end) && side.heard_una == Some(end);
         if !t.is_empty() && !keep_alive {
-            side.sends.entry(t.seq).or_default().push(now);
+            let generation = side.generation;
+            side.sends.entry(t.seq).or_default().push((now, generation));
             if side.snd_max.is_none_or(|m| seq_lt(m, end)) {
                 side.snd_max = Some(end);
             }
@@ -565,6 +703,9 @@ impl Monitor {
         let key = reverse(&key_of(ip, t));
         let sender_syn = self.sides.get(&key_of(ip, t)).and_then(|s| s.syn.clone());
         let side = self.sides.entry(key).or_default();
+        side.heard_count += 1;
+        side.last_heard_us = Some(now);
+        let rcv_nxt = side.heard_end;
         if let Some((val, _)) = t.options.timestamps {
             side.heard_tsvals.insert(val);
         }
@@ -576,16 +717,62 @@ impl Monitor {
             let data_end = t.seq.wrapping_add(t.payload.len() as u32);
             take(side, now, t.seq, data_end, t.has(flag::FIN));
         }
-        if t.has(flag::ACK) && !t.has(flag::SYN) {
+        // "If the ACK acknowledges something not yet sent (SEG.ACK >
+        // SND.NXT), then send an ACK, drop the segment, and return" (RFC
+        // 9293 3.10.7.4): such an ACK moves nothing.
+        let unsent = side.snd_max.is_some_and(|m| seq_lt(m, t.ack));
+        if t.has(flag::ACK) && t.has(flag::SYN) && !unsent {
+            // SYN-SENT: "SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2
+            // <- SEG.ACK"; a SYN's window is never scaled (RFC 7323 2.2).
+            let edge = t.ack.wrapping_add(u32::from(t.window));
+            side.wl = Some((t.seq, t.ack, edge));
+            side.latest_edge = Some(edge);
+            side.heard_una = Some(t.ack);
+        }
+        if t.has(flag::ACK) && !t.has(flag::SYN) && !unsent {
             let both = side.syn.as_ref().is_some_and(|o| o.wscale.is_some())
                 && sender_syn.as_ref().is_some_and(|o| o.wscale.is_some());
             let shift = sender_syn.as_ref().and_then(|o| o.wscale);
             let edge = t.ack.wrapping_add(scaled(both, shift, t.window));
-            if side.heard_right_edge.is_none_or(|e| seq_lt(e, edge)) {
+            let widened = side.heard_right_edge.is_none_or(|e| seq_lt(e, edge));
+            if widened {
                 side.heard_right_edge = Some(edge);
             }
-            if side.heard_una.is_none_or(|u| seq_lt(u, t.ack)) {
+            let una = side.heard_una;
+            let advanced = una.is_none_or(|u| seq_lt(u, t.ack));
+            if advanced {
                 side.heard_una = Some(t.ack);
+                side.loss_window = None;
+            }
+            if advanced || widened {
+                side.generation += 1;
+            }
+            if side
+                .isn
+                .is_some_and(|isn| seq_lt(isn.wrapping_add(1), t.ack))
+            {
+                side.initial = None;
+            }
+            // The window update of RFC 9293 3.10.7.4, for an ACK in
+            // SND.UNA..=SND.NXT. Only a segment sure to be acceptable (at
+            // RCV.NXT) may move an edge left; any other only widens it,
+            // so the monitor never holds the sender to a window it may
+            // have dropped.
+            if una.is_none_or(|u| seq_le(u, t.ack)) {
+                let sure = rcv_nxt == Some(t.seq);
+                if sure || side.latest_edge.is_none_or(|e| seq_lt(e, edge)) {
+                    side.latest_edge = Some(edge);
+                }
+                let take = match side.wl {
+                    None => true,
+                    Some((wl1, wl2, _)) => {
+                        seq_lt(wl1, t.seq) || (wl1 == t.seq && seq_le(wl2, t.ack))
+                    }
+                };
+                let wider = side.wl.is_none_or(|(_, _, e)| seq_lt(e, edge));
+                if take && (sure || wider) {
+                    side.wl = Some((t.seq, t.ack, edge));
+                }
             }
         }
         if t.has(flag::RST) {
@@ -625,11 +812,16 @@ impl Monitor {
             if *src != subject {
                 continue;
             }
-            for (seq, times) in &side.sends {
-                if times.len() >= 3 {
-                    let gaps: Vec<i64> = times.windows(2).map(|w| w[1] - w[0]).collect();
-                    if gaps.windows(2).any(|g| g[1] * 10 < g[0] * 15) {
-                        out.push((*seq, times.clone()));
+            for (seq, sends) in &side.sends {
+                // A series ends where an ACK of new data or a wider window
+                // came between two sends.
+                for series in sends.chunk_by(|a, b| a.1 == b.1) {
+                    let times: Vec<i64> = series.iter().map(|s| s.0).collect();
+                    if times.len() >= 3 {
+                        let gaps: Vec<i64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+                        if gaps.windows(2).any(|g| g[1] * 10 < g[0] * 15) {
+                            out.push((*seq, times));
+                        }
                     }
                 }
             }
