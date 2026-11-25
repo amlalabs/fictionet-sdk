@@ -250,3 +250,9 @@ package layerTcp where
 
 -- Phase 4: congestion.timeout and cubic_timeout keep round_end and repair.
 @[default_target] lean_lib TcpLayerTopTimersTickRtoRmiCc
+
+-- Phase 4: the expiry an ECN timer-hold release logs meets the RFC timer rules.
+@[default_target] lean_lib TcpLayerTopTimersTickEcnRfc
+
+-- Phase 4: the slot facts after an ECN timer-hold release (with or without a logged expiry).
+@[default_target] lean_lib TcpLayerTopTimersTickEcnSlot

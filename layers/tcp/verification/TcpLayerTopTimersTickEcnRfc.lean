@@ -1,0 +1,180 @@
+import TcpLayerTopTimersTickShared
+
+/-! # Phase 4 (`TcpLayerTopTimersTickEcnRfc`): the expiry an ECN timer-hold release logs
+
+The retransmission timer is reached on a row with nothing outstanding
+(`send.una = send.max`) that holds the timer for an ECN reaction
+(`ecn.timer_hold = true`). `Conn::tick` (`layers/tcp/src/output.rs`) stops the timer and
+clears the hold. Outside TIME-WAIT the hold stands for reactions to ECE that no
+expiry has answered yet (`RowMatchesInc.ecn_sync`); the release logs that expiry,
+`.timerExpired now`, for the row's record. This module shows the entry is allowed:
+
+* `ecn_release_cond`: the RFC conditions of a non-closing expiry
+  (`TimerAuxCond .timerExpired`): nothing is outstanding, so the user timeout and R2
+  are not due (RFC 9293 §3.8.3, §3.10.8), and every unanswered reaction to ECE is one
+  RTO old (RFC 3168 §6.1.2), since the timer was armed at least that far after it.
+* `ecn_release_trace`: the connection's endpoint log with the expiry meets the
+  endpoint rules and owes nothing.
+* `ecn_release_ok`: the record's last log with the expiry is correct for its pair.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopRecoverable (extendLast)
+open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond endpointTraceUntimed_and_noPending_snoc_aux)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopTimersTickEcnRfc
+
+/-- The endpoint log of a connection log extended by one entry. -/
+theorem entries_extendLast {M : Type} (c : Inc M) (e : Entry M) :
+    entries (extendLast c (.entry e)).log = entries c.log ++ [e] := by
+  unfold extendLast Conn.log
+  dsimp only
+  rw [← List.append_assoc, TcpLayerTopTimersTickRfc.entries_snoc_entry]
+
+/-- An expiry adds nothing to the protocol log. -/
+theorem proto_extendLast_timer {M : Type} (c : Inc M) (t : Nat) :
+    (extendLast c (.entry (.timerExpired t))).proto = c.proto := by
+  unfold Conn.proto
+  rw [entries_extendLast]
+  exact TcpLayerTopTimersTickRfc.proj_snoc_timerExpired _ t
+
+/-- Every entry of an endpoint log carries the time of an event of the log. -/
+theorem entry_time_mem {M : Type} : ∀ (lg : List (Ev M)) (y : Entry M), y ∈ entries lg →
+    ∃ ev ∈ lg, ev.time = some y.time
+  | [], _, h => by cases h
+  | .entry e :: rest, y, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨.entry y, List.mem_cons_self, rfl⟩
+    · obtain ⟨ev, hev, ht⟩ := entry_time_mem rest y h
+      exact ⟨ev, List.mem_cons_of_mem _ hev, ht⟩
+  | .dropped .. :: rest, y, h => by
+    obtain ⟨ev, hev, ht⟩ := entry_time_mem rest y h
+    exact ⟨ev, List.mem_cons_of_mem _ hev, ht⟩
+  | .reset t s e :: rest, y, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨.reset t s e, List.mem_cons_self, rfl⟩
+    · obtain ⟨ev, hev, ht⟩ := entry_time_mem rest y h
+      exact ⟨ev, List.mem_cons_of_mem _ hev, ht⟩
+
+/-- The entries of a log whose events are no later than `t` are no later than `t`. -/
+theorem entries_time_le {M : Type} {lg : List (Ev M)} {t : Nat}
+    (h : ∀ ev ∈ lg, ∀ ta, ev.time = some ta → ta ≤ t) : ∀ y ∈ entries lg, y.time ≤ t := by
+  intro y hy
+  obtain ⟨ev, hev, ht⟩ := entry_time_mem lg y hy
+  exact h ev hev y.time ht
+
+section
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+
+/-- Nothing is outstanding in the protocol log of a row with `send.una = send.max`. -/
+theorem earliestOutstanding_none {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max) :
+    earliestOutstanding inc.agreed inc.proto = none := by
+  have huv : row.send.una.val = row.send.max.val := by rw [huna]
+  rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss (by omega) (by omega)]
+  simp [huv]
+
+/-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with nothing
+outstanding whose retransmission timer is reached at `now`, an expiry at `now` meets
+`TimerAuxCond .timerExpired`: the user timeout and R2 need something outstanding,
+and `RowMatchesInc.ecn_sync` puts every unanswered reaction to ECE at least one RTO
+before the timer. -/
+theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {net : Network} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hret : row.timers.retransmit.val ≤ now.val) :
+    TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
+  have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+    earliestOutstanding_none hrm hft hiss huna
+  refine ⟨?_, ?_, ?_⟩
+  · unfold userTimeoutExpiredAt
+    rw [heo]
+    cases userTimeoutNow (entries inc.log) <;> simp
+  · intro y hy
+    rw [heo] at hy
+    cases hy
+  · intro i r m' _ hget hact hece hmay hred c hc hcwnd hno
+    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
+    have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
+      (fun j h1 h2 e' he => by
+        have hx := hno j h1 h2 e' he
+        cases e' <;> exact hx)).2
+    have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
+      exact_mod_cast hret
+    exact le_trans h hr
+
+/-- **The endpoint log with the expiry** meets the endpoint rules and owes nothing. -/
+theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
+    {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hret : row.timers.retransmit.val ≤ now.val)
+    (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened)
+    (ht : ∀ y ∈ entries inc.log, y.time ≤ now.val) :
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened := by
+  obtain ⟨h1, h2, _⟩ :=
+    endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened now.val .timerExpired htr hrm.no_pending_obl ht
+      (fun h => by cases h)
+      (by
+        dsimp only [TimerAuxEntry.toEntry]
+        rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
+        exact htr.2.2.2.2.1)
+      (ecn_release_cond hrm hft hntw hiss huna hret)
+  exact ⟨h1, h2⟩
+
+/-- **The record's last log with the expiry is correct for its pair.** -/
+theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hret : row.timers.retransmit.val ≤ now.val)
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
+    (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened := by
+  obtain ⟨net, hnet, hown, htr⟩ := hok
+  obtain ⟨htr', hno'⟩ :=
+    ecn_release_trace hrm hft hntw hiss huna hret htr (entries_time_le ht)
+  refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
+  · intro e he
+    change e ∈ inc.own ++ [Ev.entry (Entry.timerExpired now.val)] at he
+    rcases List.mem_append.1 he with he | he
+    · exact hown e he
+    · rw [List.mem_singleton] at he
+      subst he
+      trivial
+  · rw [entries_extendLast]; exact htr'
+  · rw [entries_extendLast]; exact hno'
+
+end
+
+#print axioms entries_extendLast
+#print axioms proto_extendLast_timer
+#print axioms entries_time_le
+#print axioms earliestOutstanding_none
+#print axioms ecn_release_cond
+#print axioms ecn_release_trace
+#print axioms ecn_release_ok
+
+end TcpLayerTopTimersTickEcnRfc
