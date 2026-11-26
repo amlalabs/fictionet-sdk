@@ -333,6 +333,7 @@ impl Interface {
         sockets.udp.size4_max = s4;
         sockets.udp.size6_max = s6;
         sockets.tcp.link_mtu = self.stack.link_mtu();
+        sockets.sync_udp_payload_max();
         if !sockets.seeded {
             sockets.tcp.key = self.inner.tcp_key;
             sockets.seeded = true;
@@ -1240,7 +1241,26 @@ struct UdpState {
     deferred_at: u64,
 }
 
+/// The most data octets a UDP datagram carries under IP's `MMS_S`
+/// `size` and the Length field's limit `length_max` (RFC 768; RFC 1122
+/// section 3.3.3); `usize::MAX` while `size` is zero, before the set meets
+/// an interface.
+const fn udp_payload_max(size: usize, length_max: usize) -> usize {
+    if size == 0 {
+        return usize::MAX;
+    }
+    let most = if size < length_max { size } else { length_max };
+    most.saturating_sub(fictionet_layer_udp::HEADER)
+}
+
 impl UdpState {
+    /// Gives `socket` the most data octets a datagram carries under the
+    /// interface's MTU.
+    const fn limit_payload(&self, socket: &mut crate::socket::udp::Socket<'_>) {
+        socket.payload4_max = udp_payload_max(self.size4_max, fictionet_layer_udp::LENGTH4_MAX);
+        socket.payload6_max = udp_payload_max(self.size6_max, fictionet_layer_udp::LENGTH6_MAX);
+    }
+
     const fn new() -> Self {
         Self {
             turn: 0,
@@ -1516,6 +1536,19 @@ impl<'a> SocketSet<'a> {
         self.config_gen = aux_gen_set(self.config_gen, any);
     }
 
+    /// Gives every UDP socket the most data octets a datagram carries under
+    /// the interface's MTU, for `send_slice` to refuse a larger one.
+    #[cold]
+    #[inline(never)]
+    fn sync_udp_payload_max(&mut self) {
+        for slot in &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end]
+        {
+            if let Some(Socket::Udp(s)) = &mut slot.socket {
+                self.udp.limit_payload(s);
+            }
+        }
+    }
+
     /// Updates cached socket counts and TCP/UDP index bounds via [`SlotBounds`].
     #[allow(
         clippy::missing_const_for_fn,
@@ -1533,6 +1566,9 @@ impl<'a> SocketSet<'a> {
                     .note_add_udp(index, self.udp.send_error.is_some())
                 {
                     self.udp.turn = 0;
+                }
+                if let Some(Socket::Udp(s)) = &mut self.tcp.rows.storage[index].socket {
+                    self.udp.limit_payload(s);
                 }
             }
             #[cfg(feature = "socket-dhcpv4")]

@@ -663,3 +663,31 @@ fn test_send_from_foreign_address_is_dropped() {
     assert_eq!(sent.len(), 1);
     assert_eq!(&sent[0][12..16], &LOCAL_ADDR.octets());
 }
+
+/// A datagram larger than the interface's MTU allows is refused at
+/// `send_slice`, not queued and dropped at the poll: the interface does
+/// not fragment (RFC 1122 section 3.3.3: no datagram larger than
+/// `MMS_S`). One that fits exactly goes.
+#[test]
+fn test_send_larger_than_mtu_is_refused() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let big = |n| PacketBuffer::new(vec![PacketMetadata::EMPTY; n], vec![0; 4096]);
+    let mut socket = Socket::new(big(1), big(2));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    host.poll();
+    let most = 1500 - 20 - 8;
+    assert_eq!(
+        host.socket(h).send_slice(&vec![7; most + 1], REMOTE_END),
+        Err(SendError::TooLarge)
+    );
+    assert_eq!(host.socket(h).send_queue(), 0);
+    assert_eq!(
+        host.socket(h).send_slice(&vec![7; most], REMOTE_END),
+        Ok(())
+    );
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].len(), 1500);
+}
