@@ -44,12 +44,12 @@ def IdleKept {B E : Type} (row row' : conn.Conn B E) (now : U64) : Prop :=
       (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
        ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
          row.send.max = row.send.una ∧
-         r1 = { row with keep_alive_owed := conn.KeepAlive.Owed } ∨
-        r1 = { row with keep_alive_from := now }))) ∧
+         r1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
+        r1 = { row with incarnation.keep_alive_from := now }))) ∧
      row' = { r1 with
-       timers := { r1.timers with idle := idle_t, wake := wake_t },
-       keep_alive_at := ka,
-       user_timeout_at := ut } ∧
+       incarnation.timers := { r1.timers with idle := idle_t, wake := wake_t },
+       incarnation.keep_alive_at := ka,
+       incarnation.user_timeout_at := ut } ∧
      ka.val = keepAliveDeadline r1 ∧
      ut.val = userTimeoutDeadline r1 ∧
      idle_t.val = min ka.val ut.val ∧
@@ -254,9 +254,9 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { r1 with
-          timers := { r1.timers with idle := it, wake := wt },
-          keep_alive_at := ka,
-          user_timeout_at := ut } inc := fun inc hm =>
+          incarnation.timers := { r1.timers with idle := it, wake := wt },
+          incarnation.keep_alive_at := ka,
+          incarnation.user_timeout_at := ut } inc := fun inc hm =>
     rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) (fun hf => (hfr hf).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
       (Or.inr ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩)
   have hft_bounds : HasFourTuple r1.state →
