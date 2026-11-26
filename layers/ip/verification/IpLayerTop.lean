@@ -296,65 +296,8 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
-    (hinv6 : ReasmV6Inv cfg q.reasm) : ReasmV6Inv cfg q'.reasm := by
-  cases ev with
-  | frag6 t p g pos fld => exact absurd rfl (hnot6 t p g pos fld)
-  | frag4 now p link =>
-    obtain ⟨_, _, _, _, _, _, r', _, hq'⟩ := hstep
-    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
-      (rw [hq']; exact reasmV6Inv_append_v4 (reasmV6Inv_filter hinv6 _) ⟨_, _, _, _, rfl⟩)
-  | completeReasm4 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmIcmp4 _ _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | dropReasm4 _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | expireReasm4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasm6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmIcmp6 _ _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmReject6 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | dropReasm6 _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | releaseHeld _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | expireReasm6 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | recv4 _ _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send6Unsent _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | maxSizes _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | reject6 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | icmp4 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | icmp6 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | handBack4 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | handBack6 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send4 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send6 _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | out _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, hq'⟩ := hstep
-    have hqr : q'.reasm = q.reasm := by
-      split_ifs at hq' <;> [rw [hq']; (obtain ⟨_, _, _, hq''⟩ := hq'; rw [hq''])]
-    rw [hqr]; exact hinv6
-  | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | linkUnreachable _ => rw [hstep]; exact hinv6
-  | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
-    obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+    (hinv6 : ReasmV6Inv cfg q.reasm) : ReasmV6Inv cfg q'.reasm :=
+  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a1 a2 : List α} {b1 b2 : List β}
