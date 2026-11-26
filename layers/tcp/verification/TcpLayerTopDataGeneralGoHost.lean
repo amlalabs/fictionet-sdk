@@ -6,12 +6,17 @@ import TcpLayerTopDataGeneralRowWith
 `take_general_go_row`: `Tcp.take_general` on octets that decode
 (`decode_received`, `seg_of`), are not an ignored SYN, and select the
 ESTABLISHED row `c` in slot `at_` (`find_for`), where the row is at the call's
-clock and no timer of it is due, and where `arrive_open_with` takes its
-general branch (SACK blocks with <ACK> on a SACK row, or CE on an ECN row):
-the host steps the clock, `tick_row_for_take` leaves the row as it is,
+clock and no timer of it is due, and where `arrive_open_with` reaches
+`arrive_open_general_with` with some SACK blocks and CE mark: the host steps the clock, `tick_row_for_take` leaves the row as it is,
 `arrive_row_with` hands it to `arrive_open_with`, which runs
-`arrive_open_general_with` with the decoded SACK blocks; its row `c'` is
+`arrive_open_general_with`; its row `c'` is
 written back to slot `at_` and the host owes reports when `c'` does.
+
+`arrive_open_same_ack_pure`, `route_general`, `route_same_ack_pure`: the two
+branches of `arrive_open_with` that reach `arrive_open_general_with` on the
+slice: SACK blocks or CE (with them), and, without either, a same-ACK
+segment without text, which the header-predicted pure ACK (SND.UNA <
+SEG.ACK) does not take (with none).
 
 `take_general_go_slice`: the same-ACK slice of `GoStep` from that call: the
 segment `decode_received_rfc_with_options` names for the octets is the
@@ -77,7 +82,8 @@ theorem tick_row_for_take_quiet {M Bf Rn Rw Ow : Type}
 /-- `Tcp.take_general` on octets that decode to `sg`, are not an ignored SYN
 and select the ESTABLISHED row `c` in slot `at_`, the row at the call's
 clock with no timer due, where `arrive_open_with` takes its general branch
-(`hsel`: SACK blocks with <ACK> on a SACK row, or CE on an ECN row) and
+(`hroute`: `arrive_open_general_with` with SACK blocks `sack`, `sack_len`
+and CE mark `ce'`; `route_general` or `route_same_ack_pure`) and
 `arrive_open_general_with` answers no reply with the row `c'`: the host's
 clock is the row's, `c'` is written back to slot `at_`, every other slot is
 kept, and the host owes reports when `c` or `c'` does and negative advice
@@ -98,14 +104,18 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
     (hnow : c.now.val = max now.val s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.reopen.tw_at_far) = false)
-    (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
-            decide (decoded.options.sack_len > 0#u8) &&
-            ((sg.flags &&& arrive.ACK) != 0#u8)) ||
-          (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = true)
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
+    -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
+    (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ends ce c.now =
+        arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes decoded.options.sack
-      decoded.options.sack_len ce = ok (arrive.Reply.None, c')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
+        ok (arrive.Reply.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
           clock := c.now
@@ -158,7 +168,6 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
     unfold TcpLayerTopDataGeneralRowWith.rowTick
     have hng : ¬ (c.now > c.now) := Nat.lt_irrefl _
     simp only [hquiet, Bool.false_eq_true, ↓reduceIte, hng]
-  have hstw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
@@ -166,10 +175,7 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
         ok (arrive.Reply.None, c') := by
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c c s.key decoded sg bytes
       netR _ _ ce c.now ends hrt (Or.inr (Or.inl hest)) hends,
-      TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded sg bytes ends ce
-        c.now hstw]
-    rw [hrun]
-    exact ite_eq_left_of_eq_true _ _ (eq_true hsel)
+      hroute ends, hrun]
   have hcst : ({ c with state := conn.State.Established } : conn.Conn Bf Rn) = c := by
     rw [← hest]
   obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
@@ -202,6 +208,115 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
       simp [htos, hcs, hp, bind_ok, uncurry_apply_pair]
 
 #print axioms take_general_go_row
+
+/-- `arrive_open` on an ESTABLISHED row and a segment without text that
+acknowledges exactly SND.UNA: the header-predicted pure ACK needs SND.UNA <
+SEG.ACK (arrive.rs, `arrive_open`), so the segment takes
+`arrive_open_general` whether or not the header was predicted. -/
+theorem arrive_open_same_ack_pure {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8) (hest : c.state = .Established)
+    (htext : sg.text.val = 0) (hge : 4294967296 ≤ c.send.una.val)
+    (hlim : c.send.una.val < 2 ^ 62) (hak : sg.ack.val = c.send.una.val % 4294967296) :
+    arrive.Conn.arrive_open bR bM eR eM c sg bytes =
+      arrive.Conn.arrive_open_general bR bM eR eM c sg bytes := by
+  obtain ⟨w, hw, -⟩ := TcpLayerArrive.wire_val c.recv.next
+  obtain ⟨bp, hbp, -⟩ := TcpLayerTopHandshakeSynRecvSpecs.paws_rejects_fields_spec bR bM eR eM c
+    sg.flags sg.stamps
+  obtain ⟨a, ha, hav⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.send.una
+    sg.ack hlim)
+  have haeq : a.val = c.send.una.val := by
+    rw [hav]
+    exact (TcpLayerAcceptable.at_next _ _ hge (by have := sg.ack.hBounds; scalar_tac)).mpr hak
+  have hnlt : ¬ (c.send.una < a) := by
+    intro hh; have : c.send.una.val < a.val := hh; omega
+  have hnt : ¬ (sg.text > 0#usize) := by
+    intro hh; have : (0#usize).val < sg.text.val := hh; simp at this; omega
+  have he : ({ c with
+      state := conn.State.Established,
+      idle := c.idle,
+      agreed := { c.agreed with stamps := c.agreed.stamps },
+      send := { c.send with fin := c.send.fin } } : conn.Conn B E) = c := by
+    rw [← hest]
+  have bind_eq {α β : Type} {m : Result α} {k : α → Result β} {r : Result β} (P : α → Prop)
+      (hm : ∃ a, m = ok a ∧ P a) (hk : ∀ a, P a → k a = r) : Std.bind m k = r := by
+    obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hk a hpa
+  unfold arrive.Conn.arrive_open
+  rw [hest]
+  simp only [bind_ok, uncurry_apply_pair, lift, hw]
+  refine bind_eq (fun p : conn.Fin × Bool => p.1 = c.send.fin) ?_ ?_
+  · cases c.send.fin <;> exact ⟨_, rfl, rfl⟩
+  rintro ⟨f, b1⟩ hf
+  dsimp only at hf; subst hf
+  refine bind_eq (fun p : conn.Idle × Bool => p.1 = c.idle) ?_ ?_
+  · cases c.idle <;> exact ⟨_, rfl, rfl⟩
+  rintro ⟨i8, b2⟩ hi
+  dsimp only at hi; subst hi
+  refine bind_eq (fun p : conn.Stamps × Bool => p.1 = c.agreed.stamps) ?_ ?_
+  · cases c.agreed.stamps <;> exact ⟨_, rfl, rfl⟩
+  rintro ⟨s1, b4⟩ hs
+  dsimp only at hs; subst hs
+  simp only [uncurry_apply_pair, he, hbp, bind_ok]
+  split
+  · rw [ha, bind_ok]
+    simp only [hnlt, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  · rfl
+
+#print axioms arrive_open_same_ack_pure
+
+/-- `arrive_open_with`'s general branch (arrive.rs, `arrive_open_with`): on a
+row not in TIME-WAIT, SACK blocks with <ACK> on a SACK row, or CE on an ECN
+row, run `arrive_open_general_with` with the decoded SACK blocks and the CE
+mark. -/
+theorem route_general {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (bytes : Slice U8) (ce : Bool) (now : U64) (hstw : c.state ≠ .TimeWait)
+    (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
+            decide (decoded.options.sack_len > 0#u8) &&
+            ((sg.flags &&& arrive.ACK) != 0#u8)) ||
+          (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = true) :
+    ∀ ends, arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
+      arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes decoded.options.sack
+        decoded.options.sack_len ce := fun ends => by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes ends
+    ce now hstw]
+  exact ite_eq_left_of_eq_true _ _ (eq_true hsel)
+
+#print axioms route_general
+
+/-- `arrive_open_with` on an ESTABLISHED row, neither SACK blocks with <ACK>
+on a SACK row nor CE on an ECN row, a segment without text acknowledging
+exactly SND.UNA: `arrive_open` falls through to `arrive_open_general`
+(`arrive_open_same_ack_pure`), which is `arrive_open_general_with` with no
+SACK blocks and no CE mark (arrive.rs, `arrive_open_general`). -/
+theorem route_same_ack_pure {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (bytes : Slice U8) (ce : Bool) (now : U64) (hest : c.state = .Established)
+    (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
+            decide (decoded.options.sack_len > 0#u8) &&
+            ((sg.flags &&& arrive.ACK) != 0#u8)) ||
+          (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = false)
+    (htext : sg.text.val = 0) (hge : 4294967296 ≤ c.send.una.val)
+    (hlim : c.send.una.val < 2 ^ 62) (hak : sg.ack.val = c.send.una.val % 4294967296) :
+    ∀ ends, arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
+      arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes
+        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := fun ends => by
+  have hstw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
+  have hif {α : Type} {p : Prop} [Decidable p] (a b : α) (h : ¬ p) : (if p then a else b) = b := by
+    simp [h]
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes ends
+    ce now hstw]
+  refine (hif _ _ ?_).trans ?_
+  · exact fun hh => Bool.false_ne_true (hsel.symm.trans hh)
+  · rw [arrive_open_same_ack_pure bR bM eR eM c sg bytes hest htext hge hlim hak]
+    rfl
+
+#print axioms route_same_ack_pure
 
 /-- The segment `decode_received_rfc_with_options` names for octets that
 `decode_received` accepts as `decoded`: the arrival's segment at the host
@@ -318,8 +433,12 @@ open TcpLayerTopDataRunsMem (boardSeqs) in
 open TcpLayerTopFrame (Fld) in
 /-- The same-ACK slice of `GoStep` from the host's take call. The host
 `s` meets `TcpTopRel`; `Tcp.take_general` runs on octets `bytes` that decode
-to `sg` and select the ESTABLISHED row `c` in slot `at_` on the general branch
-(`take_general_go_row`'s premises); the arrival's segment is the one
+to `sg` and select the ESTABLISHED row `c` in slot `at_`, and
+`arrive_open_with` runs `arrive_open_general_with` with SACK blocks `sack`,
+`sack_len` and CE mark `ce'` (`hroute`: the SACK/CE branch, `route_general`,
+or the header-prediction fall-through of a same-ACK segment without text,
+`route_same_ack_pure`; `take_general_go_row`'s premises); the arrival's
+segment is the one
 `decode_received_rfc_with_options` names (`takeSeg`); the segment carries
 <ACK> but no RST, SYN, FIN or URG, is accepted, acknowledges SND.UNA, and
 `arrive_ack_with` answered `Go`. Then the call answers `.Row at_` with the
@@ -359,18 +478,21 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (hnow : c.now.val = max now.val s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.reopen.tw_at_far) = false)
-    (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
-            decide (decoded.options.sack_len > 0#u8) &&
-            ((sg.flags &&& arrive.ACK) != 0#u8)) ||
-          (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = true)
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
+    -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
+    (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ends ce c.now =
+        arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg decoded.options.sack
-      decoded.options.sack_len = ok (.Go, c2))
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes decoded.options.sack
-      decoded.options.sack_len ce = ok (arrive.Reply.None, c'))
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
+        ok (arrive.Reply.None, c'))
     -- the row's record
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -379,7 +501,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (harv : arv.segment = takeSeg hdec)
     (hdisc : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false)
-    (hce : ce = true → arv.ce = true)
+    (hce : ce' = true → arv.ce = true)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     -- the slice
@@ -388,7 +510,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (hurg : arv.segment.header.flags.urg = false)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     -- what the take path does not furnish
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce' = true)
     (hnet : network inc.pair = some (TcpSegmentRfc.netOf netR))
     (m : RecvMore) (hlocal : m.localAddress = (TcpSegmentRfc.netOf netR).localAddress)
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
@@ -396,7 +518,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (hsamp : ∀ q sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto
-        (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q samp) = true ∧
+        (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue (TcpSegmentRfc.netOf netR)
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
@@ -411,7 +533,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
         ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true)
     -- the record's new last log
-    (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
     (hinc' : inc' = procInc inc [Entry.received x m])
     (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
@@ -527,7 +649,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
         r.At t es ∧ OnTime r l es t t := by
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
     take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow hquiet
-      hfar hsel hrun
+      hfar hroute hrun
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg hrecv0 hrep0
@@ -552,7 +674,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   obtain ⟨c5, c6, -, -, hearly, -, himp⟩ := goStep_slice_take (s' := s') hrel hR hRows hslot hcs_nm
     hmatch0 env hnow_t hrecv0 hdec hsg rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin
     hverd hurg hak hce_back hnet m hlocal hret samp hsamp hfits hfresh
-  have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+  have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp := by
     rw [hx, hearly]
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
