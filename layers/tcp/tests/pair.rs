@@ -149,6 +149,42 @@ fn open_pair() -> (Host, Host) {
 }
 
 #[test]
+fn odd_receive_buffer_waits_for_half_to_open_its_window() {
+    let mut a = host(1, 1000);
+    let mut b = made(1, 1025, 4096, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A,
+                destination: B,
+            },
+            local_port: 10000,
+            remote_port: 80,
+        },
+        1,
+    )
+    .unwrap();
+    assert_eq!(settle(&mut a, &mut b, 1), 3);
+    assert_eq!(b.rows[0].recv.buffer.capacity(), 1025);
+    assert!(b.rows[0].agreed.send_mss >= 513);
+    assert_eq!(a.rows[0].send(&[7; 1025]).unwrap(), 1025);
+    settle(&mut a, &mut b, 2);
+    assert_eq!(a.rows[0].send.window, 0);
+
+    b.rows[0].consume(512);
+    settle(&mut a, &mut b, 3);
+    assert_eq!(a.rows[0].send.window, 0);
+
+    b.rows[0].consume(1);
+    settle(&mut a, &mut b, 4);
+    assert_eq!(a.rows[0].send.window, 513);
+}
+
+#[test]
 fn handshake_text_and_close() {
     let (mut a, mut b) = open_pair();
     assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
