@@ -183,7 +183,8 @@ theorem fin_queued_goes (c : conn.Conn B E)
     (hsent : c.send.una.val + c.send.buffer.len.val ≤ c.send.next.val)
     (hiss : c.send.next ≠ c.send.iss)
     (hres : c.resend = conn.Resend.No)
-    (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false)
+    (hmss : c.congestion.mss.val ≤ 65535)
+    (he : c.ecn.timer_hold = false)
     (hbud : c.congestion.recovery ≠ congestion.Recovery.Fast ∨
       c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val) :
     ∃ pl : output.Plan, output.Conn.plan iR iM eR eM c = ok (.Segment pl) ∧
@@ -298,6 +299,35 @@ theorem fin_queued_goes (c : conn.Conn B E)
     · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨seq.FAR, rfl⟩
     · simp only [bind_ok, ↓reduceIte]
       split <;> (simp only [bind_ok]; obtain ⟨r, hr, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec 2147483647#u64 _); exact ⟨r, hr⟩)
+  have noLimited : ∀ X : conn.Conn B E, X.congestion.mss = c.congestion.mss →
+      output.Conn.plan_limited_transmit iR iM eR eM X 0#u64 = ok none := by
+    intro X hmssEq
+    unfold output.Conn.plan_limited_transmit
+    obtain ⟨flight, flightRun, _⟩ := TcpLayerAcceptable.ok_of_spec
+      (TcpLayerAcceptable.sub0_spec X.send.max X.send.una)
+    rw [flightRun, bind_ok]
+    split
+    · rfl
+    · have minZero (a : U64) : seq.min64 0#u64 a = ok 0#u64 := by
+        obtain ⟨zero, hzero, hval⟩ := TcpLayerTopCloseSpec.min64_spec 0#u64 a
+        have hz : zero = 0#u64 := UScalar.eq_of_val_eq (by simpa using hval)
+        rwa [hz] at hzero
+      obtain ⟨mss, mssRun⟩ := hdm_cold X
+      obtain ⟨room, roomRun⟩ := hts_room X
+      have doubleFits : (2#u64).val * X.congestion.mss.val ≤ UScalar.max .U64 := by
+        rw [hmssEq]
+        have width : UScalar.max .U64 = 2 ^ 64 - 1 := by
+          rw [UScalar.max_def]; simp [UScalarTy.numBits]
+        rw [width]
+        change 2 * c.congestion.mss.val ≤ 2 ^ 64 - 1
+        omega
+      obtain ⟨bonus, bonusRun, _⟩ := TcpLayerAcceptable.ok_of_spec
+        (UScalar.mul_spec (x := 2#u64) (y := X.congestion.mss) doubleFits)
+      obtain ⟨lim, limRun, _⟩ := TcpLayerTopCloseSpec.min64_spec X.send.window
+        (core.num.U64.saturating_add X.congestion.cwnd bonus)
+      obtain ⟨slack, slackRun, _⟩ := TcpLayerAcceptable.ok_of_spec
+        (TcpLayerAcceptable.sub0_spec lim flight)
+      simp [mssRun, minZero, roomRun, bonusRun, lift, limRun, slackRun]
   have hholds : ∀ X : conn.Conn B E, output.Conn.ep_holds_new iR iM eR eM X =
       ok ((X.send_cold.ep_seg_sent >= X.send_cold.ep_seg_budget) ||
         ((match X.congestion.repair with | .Partial => true | .Sack => false) &&
@@ -312,73 +342,51 @@ theorem fin_queued_goes (c : conn.Conn B E)
     rw [hu_any { c with resend := conn.Resend.No } rfl]
     choose dmf hdmf using hdm_cold
     choose tsf htsf using hts_room
-    cases hk : c.keep_alive_owed <;> rcases hecn with he | he
+    cases hk : c.keep_alive_owed
     all_goals
-      first
-      | (simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
-           Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
-           bne_iff_ne, ne_eq]
-         split
-         · rename_i hcold
-           unfold output.Conn.plan_new_cold
-           simp only [lift, bind_ok]
-           split
-           · rename_i hiw
-             unfold output.Conn.plan_new_initial
-             simp only [lift, bind_ok]
-             split
-             · rename_i htx
-               simp [he] at htx
-             · unfold output.Conn.plan_new_text
-               simp [output.Conn.fin_goes, lift]
-           · rename_i hiw
-             exfalso
-             simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hiw
-             exact TcpLayerTopCloseSpec.mask_meets_one _ _ _ hcold he hiw
-         · unfold output.Conn.plan_new_text
-           simp [output.Conn.fin_goes, lift])
-      | (simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
-           Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
-           bne_iff_ne, ne_eq]
-         split
-         · rename_i hcold
-           unfold output.Conn.plan_new_cold
-           simp only [lift, bind_ok]
-           split
-           · rename_i hiw
-             unfold output.Conn.plan_new_initial
-             simp only [lift, bind_ok]
-             split
-             · rename_i htx
-               unfold output.Conn.plan_new_tx
-               cases hrec : c.congestion.recovery
-               · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
-               · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
-                   rcases hbud with hne | hlt
-                   · exact absurd hrec hne
-                   · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
-                 have hcredit : c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget := by
-                   show c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val
-                   exact Nat.lt_of_not_ge hlt
-                 simp [he, hdmf, htsf, hrec, hholds, hlt, hcredit, output.Conn.fin_goes, lift]
-               · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
-             · unfold output.Conn.plan_new_text
-               simp [output.Conn.fin_goes, lift]
-           · rename_i hiw
-             unfold output.Conn.plan_new_tx
-             cases hrec : c.congestion.recovery
-             · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
-             · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
-                 rcases hbud with hne | hlt
-                 · exact absurd hrec hne
-                 · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
-               have hcredit : c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget := by
-                 show c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val
-                 exact Nat.lt_of_not_ge hlt
-               simp [he, hdmf, htsf, hrec, hholds, hlt, hcredit, output.Conn.fin_goes, lift]
-             · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
-         · unfold output.Conn.plan_new_text
-           simp [output.Conn.fin_goes, lift])
+      simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
+        Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
+        bne_iff_ne, ne_eq]
+      split
+      · rename_i hcold
+        unfold output.Conn.plan_new_cold
+        simp only [noLimited, bind_ok]
+        simp only [lift, bind_ok]
+        split
+        · rename_i hiw
+          unfold output.Conn.plan_new_initial
+          simp only [lift, bind_ok]
+          split
+          · rename_i htx
+            unfold output.Conn.plan_new_tx
+            cases hrec : c.congestion.recovery
+            · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
+            · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+                rcases hbud with hne | hlt
+                · exact absurd hrec hne
+                · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
+              have hcredit : c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget := by
+                show c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val
+                exact Nat.lt_of_not_ge hlt
+              simp [he, hdmf, htsf, hrec, hholds, hlt, hcredit, output.Conn.fin_goes, lift]
+            · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
+          · unfold output.Conn.plan_new_text
+            simp [output.Conn.fin_goes, lift]
+        · rename_i hiw
+          unfold output.Conn.plan_new_tx
+          cases hrec : c.congestion.recovery
+          · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
+          · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+              rcases hbud with hne | hlt
+              · exact absurd hrec hne
+              · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
+            have hcredit : c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget := by
+              show c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val
+              exact Nat.lt_of_not_ge hlt
+            simp [he, hdmf, htsf, hrec, hholds, hlt, hcredit, output.Conn.fin_goes, lift]
+          · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
+      · unfold output.Conn.plan_new_text
+        simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan
     cases hs : c.state <;> simp_all
