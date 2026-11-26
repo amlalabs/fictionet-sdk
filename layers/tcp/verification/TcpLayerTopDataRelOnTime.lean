@@ -371,16 +371,15 @@ theorem recoverable_of_tcpTopInv_step {M Bf Rn Rw Ow : Type}
       · exact Or.inr (Or.inr hdef)
     · exact Or.inr (Or.inl (by omega))
 
-/-- One-line `OnTime` specialization for `call_send` and `call_receive`, where `ev`
-appends a single `IsDataUserEntry` (`e.event? = none`) to record `nm0`'s last live
-incarnation (`last'.proto = last.proto` identically!). -/
-theorem onTime_snoc_dataUser_step {M Bf Rn Rw Ow : Type}
+/-- A recorded user entry that preserves the selected incarnation's protocol
+history carries the existing recovery obligations across its actual host write. -/
+theorem onTime_snoc_entry_step {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64}
     {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
-    (he : IsDataUserEntry e)
+    (hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto)
     (ht_e : e.time = (tcpHostForm config.receive_bytes key).clock l now)
     (hnm0 : nm0 ∈ names (toHostLog l))
     (hcs_nm0 : cs nm0 = init ++ [last])
@@ -411,11 +410,6 @@ theorem onTime_snoc_dataUser_step {M Bf Rn Rw Ow : Type}
     simp only [ev, CallsEv.time, HostEv.time, Ev.time, ht_e]; rfl
   have hle' : r.latest (l ++ [ev]) ≤ t := by
     rw [latest_snoc_at hle_l hev_time]
-  have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by
-    show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = proj (entries (last.carried ++ last.own))
-    rw [← List.append_assoc, entries_snoc_entry]
-    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
-      exact proj_snoc_none _ _ rfl
   refine recoverable_of_tcpTopInv_step hrec hclock hreads hrows hclock' hqueue' hreads' hrows'
     hsub hle_l hle' ?_ ?_
   · intro i row' inc' hact
@@ -472,11 +466,49 @@ theorem onTime_snoc_dataUser_step {M Bf Rn Rw Ow : Type}
       rw [hm.not_ended] at hend_t; cases hend_t
     exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
 
+/-- A stream user entry has no protocol event, so the selected incarnation's
+protocol history is identical after the write. -/
+theorem onTime_snoc_dataUser_step {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {now : U64}
+    {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
+    (he : IsDataUserEntry e)
+    (ht_e : e.time = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnm0 : nm0 ∈ names (toHostLog l))
+    (hcs_nm0 : cs nm0 = init ++ [last])
+    (hclock : ClockInv mem laws config.receive_bytes key s l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hlast_live : ended last.proto = false)
+    (hclock' : ClockInv mem laws config.receive_bytes key s'
+      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+    (hqueue' : HostQueueInv mem laws s'
+      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+      (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n))
+    (hrows' : RowsInv mem laws config key s'
+      (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
+      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)])) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
+  have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by
+    show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = proj (entries (last.carried ++ last.own))
+    rw [← List.append_assoc, entries_snoc_entry]
+    rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+      exact proj_snoc_none _ _ rfl
+  exact onTime_snoc_entry_step hproto_last' ht_e hnm0 hcs_nm0 hclock hreads hrows
+    hlast_live hclock' hqueue' hreads' hrows'
+
 #print axioms recoverable_of_ge
 #print axioms inc_entries_time_le_of_host_le
 #print axioms inc_proto_time_le_of_host_le
 #print axioms closed_inc_ended_timed_of_rowsInv
 #print axioms recoverable_of_tcpTopInv_step
+#print axioms onTime_snoc_entry_step
 #print axioms onTime_snoc_dataUser_step
 
 end TcpLayerTopDataRelOnTime
