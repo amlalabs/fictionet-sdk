@@ -306,8 +306,9 @@ private theorem snoc_timerExpired_proj {M : Type} (tr : List (Entry M)) (t : Nat
 
 private theorem snoc_timerExpired_r2Now {M : Type} (cfg : EndpointConfig) (tr : List (Entry M)) (t : Nat) :
     r2Now cfg (tr ++ [Entry.timerExpired t]) = r2Now cfg tr := by
-  unfold r2Now lastCall
-  rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+  unfold r2Now settingsNow
+  rw [Settings.read_append]
+  rfl
 
 private theorem snoc_timerExpired_thresholds {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (y : UInt32) :
