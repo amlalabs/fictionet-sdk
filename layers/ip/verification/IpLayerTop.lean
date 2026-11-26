@@ -288,6 +288,8 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | linkUnreachable _ =>
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
+    | linkMtu _ =>
+      intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
     | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
       obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
@@ -944,7 +946,7 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
     { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
+      pmax := hd.hostInv.pmax, linkMtu := hd.hostInv.linkMtu, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
       groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
       last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
       reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
@@ -1244,7 +1246,7 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
     { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
+      pmax := hd.hostInv.pmax, linkMtu := hd.hostInv.linkMtu, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
       groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
       last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
       reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
@@ -1300,6 +1302,7 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire hd.unit.val) pr0 pos0) ∧
           limit6 (wire hd.unit.val) ≤ U32.max ∧ t = s.host.pmtu6) := by
     obtain ⟨sv, dv, iv, hk6⟩ := hd.kV6
+    have h6 : q.cfg6 (hostOf c e4 e6 g4 g6) = hostOf c e4 e6 g4 g6 := cfg6_none hd.hostInv.linkMtu.2
     rcases hd.outcome with ⟨pr, rec6, hrecv, hno58, hru, htr_eq, hkeep⟩ |
       ⟨pos, out, pr, x, hacc58, hrecv, hru, hans, hrel6, hreads⟩
     · refine ⟨s.host.pmtu6, hkeep mem s.host, hd.hostInv.pmtu.2,
@@ -1310,7 +1313,7 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, hno58, by simp [q_filt, hd.heldEq]⟩
       · rw [hqN_keep]
         refine ⟨hd.heldEq, hd.r, hd.n, hd.z, q.paths, hd.memQ, hd.finished, ?_, rfl⟩
-        rw [hk6]
+        rw [h6, hk6]
         refine ⟨hd.body, hd.code, hd.reasmBody, hd.reasmEcn, Or.inr ⟨?_, rfl⟩⟩
         rintro ⟨_, _, _, _, p', hacc', _⟩
         rw [← hd.fullEq] at hacc'
@@ -1345,11 +1348,11 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · exact ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV6, hd.notAbandoned, hd.notTooLong,
           hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, pos,
           { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }, q.sent6Frag,
-          hacc58, hans s.host.now.val q.paths _ q.sent6 q.sent6Frag (hst q.sent6),
+          hacc58, (by rw [h6]; exact hans s.host.now.val q.paths _ q.sent6 q.sent6Frag (hst q.sent6)),
           by simp [qN, q_filt, hd.heldEq]⟩
       · refine ⟨hd.heldEq, hd.r, hd.n, hd.z, { q.paths with paths := IpLayerPmtu.pmtuPaths t.val },
           hd.memQ, hd.finished, ?_, rfl⟩
-        rw [hk6]
+        rw [h6, hk6]
         refine ⟨hd.body, hd.code, hd.reasmBody, hd.reasmEcn, ?_⟩
         rw [← hd.fullEq]
         have hst' := hst q.sent6
@@ -1637,7 +1640,10 @@ private theorem held_v6_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV6, hd.notAbandoned, hd.notTooLong,
           hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, pos,
           { q.paths with paths := IpLayerPmtu.pmtuPaths tt.val }, q.sent6Frag,
-          hacc58, hans t q.paths _ q.sent6 q.sent6Frag hst, by simp [q_filt, hd.heldEq]⟩,
+          hacc58, (by
+            convert hans t q.paths _ q.sent6 q.sent6Frag hst using 1
+            exact cfg6_none hd.hostInv.linkMtu.2),
+          by simp [q_filt, hd.heldEq]⟩,
         ipInv0_with_pmtu hd.hostInv tt htab, ⟨rfl, rfl⟩, Or.inr rfl⟩
   have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
   obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
@@ -2226,7 +2232,7 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
           (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
       · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
-    | Address r_ | Parameters p_ =>
+    | Address r_ =>
       let f' : StackBoundary.LinkFailure :=
         { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] }
       have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkFailure f') q :=
@@ -2244,6 +2250,52 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
           (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
       · rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
+    | Parameters p_ =>
+      -- RFC 4861 6.3.4: IPv6 takes the handed-up link MTU when it is at least
+      -- 1280 octets (`Whole.Step.linkMtu`, `Host.link_parameters`).
+      let lp := RfcFormIpReading.ipLinkParametersOf p_
+      by_cases hbig : 1280 ≤ p_.link_mtu.val
+      · -- A link MTU IP takes: `link_mtu6` and `payload_max.1` change, so the
+        -- invariant's `link_mtu6 = 0` (every IPv6 proof's configured link MTU)
+        -- no longer holds. Open: the IPv6 proofs must follow `Host.mtu6`, and
+        -- an ICMP arena smaller than the new link MTU drops Echo Replies
+        -- `rfc/ip` requires (board QUESTION on the arena).
+        skip
+      · have hlp : Host.link_parameters mem s.host p_ = ok s.host := by
+          unfold Host.link_parameters
+          have hcast : (UScalar.cast UScalarTy.Usize p_.link_mtu).val = p_.link_mtu.val := by
+            have := p_.link_mtu.hBounds; scalar_tac
+          have hlt : ¬ (UScalar.cast UScalarTy.Usize p_.link_mtu ≥ v6.MTU_MIN) := by
+            intro h
+            have h' : v6.MTU_MIN.val ≤ (UScalar.cast UScalarTy.Usize p_.link_mtu).val := h
+            rw [hcast] at h'
+            have hmin : v6.MTU_MIN.val = 1280 := by simp [v6.MTU_MIN]
+            omega
+          simp only [lift, Std.bind_ok]
+          rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
+        have harr : m.arrive s now (.Parameters p_) = ok (.Done, s) := by
+          change (do
+            let h ← Host.link_parameters mem s.host p_
+            ok (fictionet_core.layer.Arrival.Done, { s with host := h })) = _
+          rw [hlp, bind_tc_ok]
+        have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu lp) q := by
+          show q = { q with linkMtu6 := linkMtuAfter q.linkMtu6 lp }
+          have : linkMtuAfter q.linkMtu6 lp = q.linkMtu6 := by
+            simp [linkMtuAfter, lp, RfcFormIpReading.ipLinkParametersOf, hbig]
+          rw [this]
+        have hrun' := Machines.Rfc.Runs.snoc hrun hstep
+        refine ⟨.Done, s, harr, trivial, Or.inl ⟨[.linkMtu lp],
+          fun _ => ⟨q, hrun', hinv, hinv6, ?_, ?_⟩,
+          (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
+          (onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
+              (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
+          (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+        · exact kept_step hrun' hkept
+            (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, lp])
+            (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+            (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+            (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
+        · rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
   · -- `call` (`Ip.max_sizes4`)
     intro s l h now qy _ hrel
     obtain ⟨q, hrun, hinv, hinv6, hkept, hnow_eq⟩ := hrel

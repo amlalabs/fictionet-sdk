@@ -8178,7 +8178,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           asked_bound := by rw [hqns_f.1, hs'_keep.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.1]; exact inv.asked_bound
           asked_spacing := by rw [hqns_f.1]; exact inv.asked_spacing
           nb_asked_le := by rw [hs'_keep.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.1]; exact inv.nb_asked_le
-          unheld_le := by rw [hs'_keep.2.2.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.unheld_le
+          unheld_le := by rw [hqns_f.1, hs'_keep.2.2.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.unheld_le
           arp_due_bound := by rw [hs'_keep.2.2.2.1, hs'_keep.2.2.2.2.1, hs'_keep.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv.arp_due_bound
           nb_want_unicast := by rw [hs'_keep.2.2.2.2.1]; exact inv.nb_want_unicast
           owed_start_lt := hs'_ost

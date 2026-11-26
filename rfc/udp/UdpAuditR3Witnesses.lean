@@ -7,16 +7,18 @@ import UdpHostProofs
 Concrete positive (valid RFC scenario accepted, proving zero deadlock /
 unsatisfiability) and negative (auditor counterexample rejected, proving zero
 vacuity) witnesses for the Round-3 UDP audit findings in `rfc/udp/`:
-* `R3-C2`: `pmtuBound` link `MMS_S` cap and `Step (.pathMtu)` `.notified`
-  recording `n` in `st.pmtus` (RFC 1122 3.3.3, 4.1.4; RFC 1191 3, 6.2, 6.3;
-  RFC 8201 5.2).
+* `R3-C2`, as changed on 2026-11-26: UDP keeps no PMTU of its own. A Packet
+  Too Big or Fragmentation Needed about a receive port's datagram reaches that
+  port as an ICMP error, and is never discarded; a send is bounded by IP's
+  MMS_S, which follows the PMTU, and `GET_MAXSIZES` gives IP's answer (RFC
+  1122 3.3.3, 4.1.3.3, 4.1.4; RFC 1191 6.2; RFC 8201 5.2).
 * `R3-C3`: per-datagram `SendRequest.requireChecksum` override on IPv6
   zero-checksum tunnels (RFC 6936 section 4, item 4).
 * `R3-M2`: `SendFits` IPv4 32-bit option padding (RFC 791 3.1) and IPv6
   Routing header overhead (RFC 8200 4; RFC 8085 3.2).
 * `R3-M3`: `NotSingleHost` forbidding ICMP errors to IPv4 `{0, <Host-number>}`
   (`0.x.y.z`, RFC 1122 3.2.1.3 (b), 3.2.2).
-* `R3-m1`: `QueryAllowed` reflecting `st.pmtus` consistently with `Step`.
+* `R3-m1`: `QueryAllowed` giving IP's `GET_MAXSIZES` answer.
 * `R3-m2`: `ReceivePort.Overlaps` treating cross-family dual-stack sockets as
   disjoint.
 
@@ -28,24 +30,13 @@ namespace Udp.Host.AuditR3
 
 open Udp Udp.Host
 
-/-! ## R3-C2: `pmtuBound` cap at `mmsS` and `.notified` preserving `st.pmtus` -/
+/-! ## R3-C2: a decreased PMTU reaches the sender; sends and sizes follow IP -/
 
-private def n576 : PathNotice :=
-  { source := exHost, destination := exPeer, tos := 0, mtu := 576 }
-
-private def n1000 : PathNotice :=
-  { source := exHost, destination := exPeer, tos := 0, mtu := 1000 }
-
-private def n9000 : PathNotice :=
-  { source := exHost, destination := exPeer, tos := 0, mtu := 9000 }
-
-private def ip1480 : HostView :=
+/-- IP's answers after it lowered the PMTU to 198.51.100.2 to 576 octets:
+MMS_S = 576 - 20 = 556 (RFC 1122 3.4; RFC 1191 6.1). -/
+private def ip556 : HostView :=
   { addresses := [exHost],
-    services := { getSrcAddr := fun _ _ => some exHost, getMaxSizes := fun _ _ _ => (576, 1480) } }
-
-private def facts1480 : SendFacts :=
-  { hostAddresses := [exHost], ownsSourcePort := true, chosenSource := some exHost,
-    mmsS := 1480, localFragmentation := true }
+    services := { getSrcAddr := fun _ _ => some exHost, getMaxSizes := fun _ _ _ => (576, 556) } }
 
 private def facts556 : SendFacts :=
   { hostAddresses := [exHost], ownsSourcePort := true, chosenSource := some exHost,
@@ -59,104 +50,86 @@ private def req1400 : SendRequest :=
   { srcPort := 1234, source := some exHost, destination := exPeer, dstPort := 53,
     data := List.replicate 1400 0, dontFragment := true }
 
-/-- R3-C2 (Positive): `pmtuBound` caps a 9000-byte `PathNotice` at link
-`mmsS = 556`, and a 548-byte UDP payload (556 octets with header) fits and
-is allowed to send. -/
-theorem r3_c2_pos_pmtu_cap_and_send :
-    pmtuBound [n9000] exHost exPeer 0 556 = 556 ∧
-    SendFits (({ ports := [], pmtus := [n9000] } : State).effectiveSendFacts facts556 req548) req548 := by
-  have hbound : pmtuBound [n9000] exHost exPeer 0 556 = 556 := by decide
-  refine ⟨hbound, ?_⟩
-  have heff : ({ ports := [], pmtus := [n9000] } : State).effectiveSendFacts facts556 req548 =
-      { facts556 with mmsS := 556 } := by
-    simp only [State.effectiveSendFacts, sendSource, req548, effectiveDestination, exPeer,
-      sendTos, facts556, Option.map_none, Option.getD_none]
-    exact congrArg (fun m => { facts556 with mmsS := m }) hbound
-  rw [heff]
+/-- The receive port that sent 192.0.2.1:1234 -> 198.51.100.2:53. -/
+private def port1234 : ReceivePort := { address := none, port := 1234, remote := none }
+
+/-- The 20-octet IPv4 header of the datagram it sent: 192.0.2.1 ->
+198.51.100.2, protocol 17. -/
+private def origHdr4 : Bytes :=
+  [0x45, 0, 5, 0x94, 0, 0, 0x40, 0, 64, 17, 0, 0] ++ exHost.octets ++ exPeer.octets
+
+/-- ICMPv4 Destination Unreachable, code 4, "fragmentation needed and DF set",
+Next-Hop MTU 576 (RFC 792; RFC 1191 4), from a router, quoting that header
+and the first 8 octets of the datagram (ports 1234 -> 53, checksum 0x1234). -/
+private def fragNeeded : IcmpError Unit :=
+  { control :=
+      { ipv6 := false, source := [203, 0, 113, 1], destination := exHost.octets,
+        hopLimit := 64, fragmentHeader := false, header := [],
+        specDest := some exHost.octets, bytes := [3, 4, 0, 0, 0, 0, 2, 64] },
+    protocol := 17,
+    originalHeader := origHdr4,
+    quoted := [4, 210, 0, 53, 5, 0x80, 0x12, 0x34],
+    message := () }
+
+theorem fragNeeded_sent : port1234.Sent [exHost] fragNeeded :=
+  ⟨rfl, 1234, 53, .v4 exHost.octets exPeer.octets rfl rfl, rfl, rfl, rfl, by simp [IpAddrs.src],
+    Or.inl rfl, trivial⟩
+
+theorem fragNeeded_act : IcmpActOk [port1234] [exHost] noTunnelPorts fragNeeded := by
+  unfold IcmpActOk
+  have horig : fragNeeded.original = some (.v4 exHost.octets exPeer.octets rfl rfl) := rfl
+  have hports : fragNeeded.ports = some (1234, 53) := rfl
+  rw [horig, hports]
+  intro h6
+  exact absurd h6 (by decide)
+
+/-- R3-C2 (Positive): a Fragmentation Needed about a datagram port 1234 sent
+goes up to port 1234, whole. -/
+theorem r3_c2_pos_too_big_passed_up :
+    PathTooBig fragNeeded ∧
+    Step (Message := Unit) { ports := [port1234] } (.icmp [exHost] noTunnelPorts fragNeeded)
+      (.icmp (.passedUp port1234 fragNeeded)) { ports := [port1234] } := by
+  have hptb : PathTooBig fragNeeded := by unfold PathTooBig; decide
+  exact ⟨hptb, (too_big_reaches_sender [port1234] [exHost] noTunnelPorts fragNeeded hptb port1234
+    (by simp) fragNeeded_sent fragNeeded_act).1, rfl⟩
+
+/-- R3-C2 (Negative): UDP may not drop that Fragmentation Needed: a host that
+does not pass it up to port 1234 is rejected. -/
+theorem r3_c2_neg_too_big_not_passed_up_rejected :
+    (∀ logged st', ¬ Step (Message := Unit) { ports := [port1234] }
+      (.icmp [exHost] noTunnelPorts fragNeeded) (.icmp (.discarded logged)) st') ∧
+    (∀ p e' st', (p, e') ≠ (port1234, fragNeeded) → ¬ Step (Message := Unit)
+      { ports := [port1234] } (.icmp [exHost] noTunnelPorts fragNeeded) (.icmp (.passedUp p e')) st') := by
+  refine ⟨fun logged st' hs => ?_, fun p e' st' hne hs => ?_⟩
+  · exact (too_big_reaches_sender [port1234] [exHost] noTunnelPorts fragNeeded
+      (by unfold PathTooBig; decide) port1234 (by simp) fragNeeded_sent fragNeeded_act).2 logged hs.1
+  · obtain ⟨⟨he, -, hp, -⟩, -⟩ := hs
+    simp only [List.mem_singleton] at hp
+    exact hne (by rw [hp, he])
+
+/-- R3-C2 (Positive): with IP's MMS_S at 556 after the decrease, a 548-octet
+payload (556 octets with the header) fits. -/
+theorem r3_c2_pos_send_fits_ip_mmsS : SendFits facts556 req548 := by
   simp only [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
     routingHeaderLen, req548, facts556, exPeer, Address.isV4, headerLen, maxLength,
     List.length_replicate, List.length_nil, List.isEmpty_nil, ↓reduceIte, Bool.true_or]
   omega
 
-/-- R3-C2 (Positive): After a postponed `1000`-byte PMTU notice and a
-subsequent synchronously `.notified` `576`-byte PMTU decrease, `Step` records
-`n576` in `st.pmtus`, `GET_MAXSIZES` answers `556`, and a 1400-byte `DF=1`
-send is validly refused with `.doesNotFit`. -/
-theorem r3_c2_pos_notified_records_pmtu :
-    Step (Message := Unit) { ports := [] } (.pathMtu n1000) (.path .postponed)
-      { ports := [], pmtus := [n1000] } ∧
-    Step (Message := Unit) { ports := [], pmtus := [n1000] } (.pathMtu n576)
-      (.path (.notified n576)) { ports := [], pmtus := [n576, n1000] } ∧
-    Step (Message := Unit) { ports := [], pmtus := [n576, n1000] }
-      (.query ip1480 (.maxSizes exHost exPeer 0)) (.reply (.maxSizes 576 556))
-      { ports := [], pmtus := [n576, n1000] } ∧
-    Step (Message := Unit) { ports := [], pmtus := [n576, n1000] }
-      (.send facts1480 req1400) (.send (.refused .doesNotFit))
-      { ports := [], pmtus := [n576, n1000] } := by
-  have hbound : pmtuBound [n576, n1000] exHost exPeer 0 1480 = 556 := by decide
-  refine ⟨rfl, ⟨rfl, rfl⟩, ⟨⟨rfl, by decide⟩, rfl⟩, ⟨?_, rfl⟩⟩
-  have heff : ({ ports := [], pmtus := [n576, n1000] } : State).effectiveSendFacts facts1480 req1400 =
-      { facts1480 with mmsS := 556 } := by
-    simp only [State.effectiveSendFacts, sendSource, req1400, effectiveDestination, exPeer,
-      sendTos, facts1480, Option.map_none, Option.getD_none]
-    exact congrArg (fun m => { facts1480 with mmsS := m }) hbound
-  rw [heff]
-  rintro ⟨-, -, -, h⟩
-  have hle := h (Or.inr rfl)
-  simp only [effectiveOptionLen, paddedOptionLen, routingHeaderLen, req1400, facts1480, exPeer,
-    Address.isV4, headerLen, List.length_replicate, List.length_nil, List.isEmpty_nil,
-    ↓reduceIte, Bool.true_or] at hle
-  omega
-
-/-- R3-C2 (Negative 1 — Auditor Counterexample 1): A 9000-byte `PathNotice`
-cannot raise effective `mmsS` above link `mmsS = 556`, so a 1400-byte datagram
-with `localFragmentation = false` is rejected by `SendFits`. -/
-theorem r3_c2_neg_notice_cannot_exceed_mmsS :
-    ¬ SendFits (({ ports := [], pmtus := [n9000] } : State).effectiveSendFacts facts556 req1400)
-        req1400 := by
-  have hbound : pmtuBound [n9000] exHost exPeer 0 556 = 556 := by decide
-  have heff : ({ ports := [], pmtus := [n9000] } : State).effectiveSendFacts facts556 req1400 =
-      { facts556 with mmsS := 556 } := by
-    simp only [State.effectiveSendFacts, sendSource, req1400, effectiveDestination, exPeer,
-      sendTos, facts556, Option.map_none, Option.getD_none]
-    exact congrArg (fun m => { facts556 with mmsS := m }) hbound
-  rw [heff]
-  rintro ⟨-, -, -, h⟩
-  have hle := h (Or.inl rfl)
-  simp only [effectiveOptionLen, paddedOptionLen, routingHeaderLen, req1400, facts556, exPeer,
-    Address.isV4, headerLen, List.length_replicate, List.length_nil, List.isEmpty_nil,
-    ↓reduceIte, Bool.true_or] at hle
-  omega
-
-/-- R3-C2 (Negative 2 — Auditor Counterexample 2): After `.pathMtu n576` is
-handled via `.notified`, returning the stale `1480` in `GET_MAXSIZES` or
-sending a 1400-byte `DF=1` datagram is rejected by `Step`. -/
-theorem r3_c2_neg_notified_cannot_revert_pmtu :
-    ∀ st2, Step (Message := Unit) { ports := [], pmtus := [n1000] } (.pathMtu n576)
-        (.path (.notified n576)) st2 →
-      (∀ st3, ¬ Step (Message := Unit) st2 (.query ip1480 (.maxSizes exHost exPeer 0))
-        (.reply (.maxSizes 576 1480)) st3) ∧
-      (∀ o rep st3, ¬ Step (Message := Unit) st2 (.send facts1480 req1400)
-        (.send (.sent o rep)) st3) := by
-  intro st2 ⟨_, hst2⟩
-  subst hst2
-  have hbound : pmtuBound [n576, n1000] exHost exPeer 0 1480 = 556 := by decide
-  refine ⟨?_, ?_⟩
-  · intro st3 ⟨⟨_, hms⟩, _⟩
-    simp [effectivePmtuBound, ip1480, hbound] at hms
-  · intro o rep st3 ⟨hallow, _⟩
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hfits, _⟩ := hallow
-    have heff : ({ ports := [], pmtus := [n576, n1000] } : State).effectiveSendFacts facts1480 req1400 =
-        { facts1480 with mmsS := 556 } := by
-      simp only [State.effectiveSendFacts, sendSource, req1400, effectiveDestination, exPeer,
-        sendTos, facts1480, Option.map_none, Option.getD_none]
-      exact congrArg (fun m => { facts1480 with mmsS := m }) hbound
-    rw [heff] at hfits
-    have hle := hfits.2.2.2 (Or.inr rfl)
-    simp only [effectiveOptionLen, paddedOptionLen, routingHeaderLen, req1400, facts1480, exPeer,
+/-- R3-C2 (Negative): a 1400-octet datagram over IP's MMS_S of 556, without
+local fragmentation, does not fit, so it is not sent (RFC 1122 3.3.3). -/
+theorem r3_c2_neg_send_over_ip_mmsS :
+    ¬ SendFits facts556 req1400 ∧
+    ∀ o rep, ¬ SendAllowed facts556 req1400 (.sent o rep) := by
+  have hnf : ¬ SendFits facts556 req1400 := by
+    rintro ⟨-, -, -, h⟩
+    have hle := h (Or.inl rfl)
+    simp only [effectiveOptionLen, paddedOptionLen, routingHeaderLen, req1400, facts556, exPeer,
       Address.isV4, headerLen, List.length_replicate, List.length_nil, List.isEmpty_nil,
       ↓reduceIte, Bool.true_or] at hle
     omega
+  refine ⟨hnf, fun o rep hallow => ?_⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hfits, _⟩ := hallow
+  exact hnf hfits
 
 /-! ## R3-C3: RFC 6936 section 4, item 4 per-datagram `requireChecksum` -/
 
@@ -336,14 +309,14 @@ theorem r3_m3_neg_net0_icmp_forbidden :
 
 /-! ## R3-m1 & R3-m2: `QueryAllowed` PMTU consistency and cross-family `Overlaps` -/
 
-/-- R3-m1 (Positive + Negative): `QueryAllowed` directly reflects `pmtus`. -/
-theorem r3_m1_queryAllowed_pmtus :
-    QueryAllowed [n576] ip1480 (.maxSizes exHost exPeer 0) (.maxSizes 576 556) ∧
-    ¬ QueryAllowed [n576] ip1480 (.maxSizes exHost exPeer 0) (.maxSizes 576 1480) := by
-  have hb : pmtuBound [n576] exHost exPeer 0 1480 = 556 := by decide
-  refine ⟨⟨rfl, by decide⟩, ?_⟩
+/-- R3-m1 (Positive + Negative): `GET_MAXSIZES` gives IP's answer, which
+follows the decreased PMTU: 556, never the link's 1480. -/
+theorem r3_m1_query_follows_ip :
+    QueryAllowed ip556 (.maxSizes exHost exPeer 0) (.maxSizes 576 556) ∧
+    ¬ QueryAllowed ip556 (.maxSizes exHost exPeer 0) (.maxSizes 576 1480) := by
+  refine ⟨⟨rfl, rfl⟩, ?_⟩
   rintro ⟨-, h⟩
-  simp [effectivePmtuBound, ip1480, hb] at h
+  simp at h
 
 /-- R3-m2 (Positive + Negative): Same-family overlapping sockets overlap,
 while cross-family dual-stack sockets `(some v4, 5000, none)` and
@@ -353,17 +326,17 @@ theorem r3_m2_overlaps_family :
     ¬ (⟨some exHost, 5000, none⟩ : ReceivePort).Overlaps ⟨none, 5000, some (exPeer6, 53)⟩ := by
   refine ⟨by decide, by decide⟩
 
-#print axioms r3_c2_pos_pmtu_cap_and_send
-#print axioms r3_c2_pos_notified_records_pmtu
-#print axioms r3_c2_neg_notice_cannot_exceed_mmsS
-#print axioms r3_c2_neg_notified_cannot_revert_pmtu
+#print axioms r3_c2_pos_too_big_passed_up
+#print axioms r3_c2_neg_too_big_not_passed_up_rejected
+#print axioms r3_c2_pos_send_fits_ip_mmsS
+#print axioms r3_c2_neg_send_over_ip_mmsS
 #print axioms r3_c3_pos_keepalive_computed_checksum
 #print axioms r3_c3_neg_keepalive_zero_checksum_rejected
 #print axioms r3_m2_pos_padded_v4_and_routed_v6_fit
 #print axioms r3_m2_neg_padding_and_routing_header_overflows
 #print axioms r3_m3_pos_unicast_icmp_allowed
 #print axioms r3_m3_neg_net0_icmp_forbidden
-#print axioms r3_m1_queryAllowed_pmtus
+#print axioms r3_m1_query_follows_ip
 #print axioms r3_m2_overlaps_family
 
 end Udp.Host.AuditR3

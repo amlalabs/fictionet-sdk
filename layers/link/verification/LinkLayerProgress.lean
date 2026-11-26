@@ -61,7 +61,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     cases se with
     | arp _ _ t _ _ | request t _ _ _ _ | flush t _ _ =>
       exact hmiss.mpr (Or.inl hm)
-    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken =>
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | holdBack | forget _ _ =>
       simpa [hmiss] using hm
   | ipv6DisabledDrop _ _ =>
     obtain ⟨-, -, -, -, rfl⟩ := hstep
@@ -232,7 +232,7 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   cases e with
   | station se =>
     cases se with
-    | reply r w =>
+    | reply _ _ | holdBack | forget _ _ =>
       obtain ⟨arp', m, -, rfl, rfl, -⟩ := hstep
       exact hod
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ =>
@@ -297,7 +297,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
       have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
       subst ht
       exact hmiss.mpr (Or.inr hod)
-    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken =>
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | holdBack | forget _ _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime
   | tick t =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
@@ -619,6 +619,8 @@ theorem station_step_det {sc : _root_.Link.Station.Config} {arp arp₁ arp₂ : 
   | send _ _ => rw [h1.2, h2.2]
   | flush _ _ _ => rw [h1.2.2.2, h2.2.2.2]
   | taken => rw [h1, h2]
+  | holdBack => rw [h1.2, h2.2]
+  | forget _ _ => rw [h1.2.2, h2.2.2]
 
 theorem perm_remove_middle {α : Type} {l₁ l₂ pre₁ post₁ pre₂ post₂ : List α} {x : α}
     (hperm : l₁.Perm l₂) (h1 : l₁ = pre₁ ++ x :: post₁) (h2 : l₂ = pre₂ ++ x :: post₂) :
@@ -933,7 +935,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     have hm : m₁ = m₂ := by
       cases se with
       | arp _ _ t _ _ | request t _ _ _ _ | flush t _ _ => exact h.missedAt_eq t hm1 hm2
-      | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken =>
+      | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | reply _ _ | send _ _ | taken | holdBack | forget _ _ =>
         rw [hm1, hm2, h.missedDeadline_eq]
     exact { h with arp_eq := harp, missedDeadline_eq := hm }
   | ipv6DisabledDrop _ _ =>
@@ -1266,6 +1268,8 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     | send _ _ => rw [hs.2]
     | flush t _ _ => rw [hs.2.2.2]
     | taken => rw [hs]
+    | holdBack => rw [hs.2]
+    | forget _ _ => rw [hs.2.2]
   | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := h; rfl
   | tick t => obtain ⟨-, -, -, rfl⟩ := h; rfl
   | nd _ _ t _ _ out _ =>

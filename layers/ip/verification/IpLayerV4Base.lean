@@ -756,11 +756,11 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (a : Slice Cidr4) (hle : host.v4_len.val ≤ a.length) :
     ∀ (n : Nat) (at' : Usize) (cast : v4.Cast4), host.v4_len.val - at'.val ≤ n →
       v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-        host.last4 host.last6 host.identification host.limit host.limit4 host.icmp host.payload_max
+        host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 s d link cast a at' ⦃ r =>
+        host.groups4 host.groups6 host.pmtu6 host.link_mtu6 s d link cast a at' ⦃ r =>
         r =
           if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val, e.«prefix».val < 31 ∧ directed e = s.bv then .Not
           else final4F g4 d (((a.val.take host.v4_len.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
@@ -834,10 +834,10 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · have hnd14 : d.val / 268435456 ≠ 14 := fun h => h14 (UScalar.eq_of_val_eq (by rw [hi15v, h]; rfl))
         simp [h14, hany, final4F, hnd14, WP.spec_ok]
   have hhost_eta : Host.mk host.config host.v4 host.v4_len host.v6 host.v6_len host.last4 host.last6
-      host.identification host.limit host.limit4 host.icmp host.payload_max host.routes4_len
+      host.limit host.limit4 host.icmp host.payload_max host.routes4_len
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
-      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 = host := by
+      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.link_mtu6 = host := by
     cases host; rfl
   intro n
   induction n with
@@ -1004,11 +1004,11 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (do
           let addresses ← mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4
           v4.Host.addressed4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-            host.last4 host.last6 host.identification host.limit host.limit4 host.icmp host.payload_max
+            host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
             host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
             host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
             host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-            host.groups4 host.groups6 host.pmtu6 s d link c0 addresses 0#usize) ⦃ r =>
+            host.groups4 host.groups6 host.pmtu6 host.link_mtu6 s d link c0 addresses 0#usize) ⦃ r =>
           r =
             if ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val then .Not
             else final4F g4 d (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by
@@ -1673,7 +1673,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := back none }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+            pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
             groups4 := hinv.groups4, groups6 := hinv.groups6,
             last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
             reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
@@ -1987,7 +1987,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)) :=
           { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+            pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
             groups4 := hinv.groups4, groups6 := hinv.groups6,
             last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
             reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,

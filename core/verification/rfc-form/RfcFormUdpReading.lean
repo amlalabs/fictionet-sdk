@@ -271,7 +271,6 @@ def udpReading :
     | .never f => .sendError (udpIpRefusalOf f)
     | .record (.Upward (.Transport _ dg)) => .arrival (udpArrivalOf dg)
     | .record (.Upward (.Error _ e)) => .icmp (udpErroredOf e)
-    | .record (.PathMtu _ pn) => .pathMtu (udpPathNoticeOf pn)
     | .record (.ProbeDue _ pn) => .probeDue (udpPathNoticeOf pn)
   above := fun ups w =>
     match w with
@@ -389,28 +388,44 @@ noncomputable def udpSlotCount {R T : Type} (rowsI : fictionet_core.layer.Rows R
         rowsI.row rows (UScalar.ofNatCore i hi) = Aeneas.Std.Result.ok (some s))).length
   else 0
 
-/-- The host addresses configured from `(source4, source6)`. -/
-def udpHostAddresses (source4 : U32) (source6 : U128) : List Udp.Host.Address :=
+/-- A value the constructor reads from its configuration (through `AsRef`, or
+a helper the constructor calls), or `d` when the read fails: how a top
+theorem's statement names what the constructor read, without a hypothesis. -/
+def readOr {α : Type} (r : Aeneas.Std.Result α) (d : α) : α :=
+  match r.match with
+  | .ok a => a
+  | _ => d
+
+theorem readOr_ok {α : Type} {r : Aeneas.Std.Result α} {a : α} (d : α) (h : r = .ok a) :
+    readOr r d = a := by
+  subst h; rfl
+
+/-- The host addresses configured: the interface's `(source4, source6)`, and
+the host's other addresses `(other4, other6)`, any of which a datagram may go
+from (RFC 1122 3.3.4.2); `0` marks an empty place. -/
+def udpHostAddresses (source4 : U32) (source6 : U128) (other4 : List U32) (other6 : List U128) :
+    List Udp.Host.Address :=
   (if source4 = 0#u32 then []
    else [udpToAddress (.V4 (core.num.U32.to_be_bytes source4))]) ++
   (if source6 = 0#u128 then []
-   else [udpToAddress (.V6 (core.num.U128.to_be_bytes source6))])
+   else [udpToAddress (.V6 (core.num.U128.to_be_bytes source6))]) ++
+  (other4.filter (· != 0#u32)).map (fun x => udpToAddress (.V4 (core.num.U32.to_be_bytes x))) ++
+  (other6.filter (· != 0#u128)).map (fun x => udpToAddress (.V6 (core.num.U128.to_be_bytes x)))
 
 /-- `Udp.Host.Facts` determined purely from the UDP layer's constructor
 configuration (never from `s₀`). -/
 noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
-    (size4Max size6Max payloadBytes : Usize) (ephemeralSeed : U32)
+    (other4 : List U32) (other6 : List U128) (size4Max size6Max payloadBytes : Usize) (ephemeralSeed : U32)
     (slotCount : Nat) (drawFn : U32 → U32 → Aeneas.Std.Result U32) : Udp.Host.Facts where
   settings := { receiveBuffer := some payloadBytes.val }
-  hostAddresses := udpHostAddresses source4 source6
+  hostAddresses := udpHostAddresses source4 source6 other4 other6
   sendTunnelPorts := Udp.noTunnelPorts
   localFragmentation := false
-  pathScope := .perFamilyMin
   maxPorts := some slotCount
   sendBuffer := some payloadBytes.val
   maxSendOptions := some 0
   sendFacts := fun _ req =>
-    { hostAddresses := udpHostAddresses source4 source6
+    { hostAddresses := udpHostAddresses source4 source6 other4 other6
       initialization :=
         decide (source4 = 0#u32 ∧
           req.source = some (Udp.Host.Address.v4 [0, 0, 0, 0] rfl) ∧
@@ -427,11 +442,10 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
           else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
       mmsS := if req.destination.isV4 then size4Max.val else size6Max.val
       localFragmentation := false
-      pathScope := .perFamilyMin
       sendBuffer := some payloadBytes.val
       maxOptions := some 0 }
   host :=
-    { addresses := udpHostAddresses source4 source6
+    { addresses := udpHostAddresses source4 source6 other4 other6
       services :=
         { getSrcAddr := fun remote _ =>
             if remote.isV4 then
@@ -442,8 +456,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
               else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
           getMaxSizes := fun _ remote _ =>
             if remote.isV4 then (Udp.Host.lengthLimit true 0, size4Max.val)
-            else (Udp.Host.lengthLimit false 0, size6Max.val)
-          pathScope := .perFamilyMin } }
+            else (Udp.Host.lengthLimit false 0, size6Max.val) } }
   ephemeral := { range := Udp.Ephemeral.Range.whole, algorithm := .simple }
   ephemeralDraw := fun k _ _ => by
     classical
