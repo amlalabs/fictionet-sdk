@@ -545,6 +545,7 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     (hpeer : (peerSyn inc.proto).isSome = true) (hsyn : x.seg.header.flags.syn = false)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
+    (hcubic_off : cubicOn (entries inc.log) = false)
     (hopen : OpenAck c.congestion nw una next) :
     let cv : CongestionVars := ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩
     let tr3 := entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg
@@ -579,7 +580,7 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     exact TcpLayerTopDataProcTail.congestionStepOk_of_open_ack (headEs_react _ _ _)
       (headEs_noCong _ _ _) hnew hep hrec
       (by show nw.ssthresh.val ≤ pc.ssthresh; rw [hss, hpss])
-      ⟨fun _ => hcw, fun _ _ => hcw⟩
+      hcw (by simp [hcubic_off])
   · have hps : (peerSyn (proj (entries inc.log) ++ [Event.received x])).isSome = true := by
       rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed _ x hsyn).1]
       exact hpeer
@@ -2088,6 +2089,7 @@ theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
     (hpeer : (peerSyn inc.proto).isSome = true) (hsyn : x.seg.header.flags.syn = false)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
+    (hcubic_off : cubicOn (entries inc.log) = false)
     (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
@@ -2099,7 +2101,7 @@ theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
       (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
   obtain ⟨r2, r4, r5, r8⟩ := hrest
   obtain ⟨hstep, hsmss, hl4, -, hep⟩ := adv_open_record (m := m) (optRtt := optRtt)
-    (optUrg := optUrg) net hm hft hestL hpeer hsyn hnf hnew hopen
+    (optUrg := optUrg) net hm hft hestL hpeer hsyn hnf hnew hcubic_off hopen
   refine ⟨adv_ca_acked hm hft hestL hU hN hle hspan, r2,
     adv_repair_acked hm hft hestL hU hN hle hspan, r4, fun cv hc => ?_,
     fun h => absurd h (by simp), fun h => ?_, r8⟩
