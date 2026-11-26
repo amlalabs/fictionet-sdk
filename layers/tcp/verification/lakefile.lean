@@ -212,6 +212,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 3 (close): arrive_fin per state against the log (TIME-WAIT, CLOSE-WAIT, CLOSING, stay).
 @[default_target] lean_lib TcpLayerTopCloseArriveFinStep
 
+-- Phase 3 (close): the take path of a FIN segment to arrive_fin (decode, take_general, arrive_open, arrive_text).
+@[default_target] lean_lib TcpLayerTopCloseArriveFinTake
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
