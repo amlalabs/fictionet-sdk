@@ -657,7 +657,10 @@ private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
   | none => exact plan_new_empty_fin_nothing_cap mem row queued empty run
   | some plan =>
     obtain ⟨room, _, run⟩ := bind_ok_inv run
-    split at run <;> cases ok_inj run
+    split at run
+    · obtain ⟨ack, _, run⟩ := bind_ok_inv run
+      cases ack <;> cases ok_inj run
+    · cases ok_inj run
 
 /-- An open planner's Nothing result with a queued pure FIN requires the Fast cap. -/
 private theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)

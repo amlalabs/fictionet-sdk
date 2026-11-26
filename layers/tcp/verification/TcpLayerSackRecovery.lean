@@ -961,17 +961,17 @@ theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.O
   refine ⟨fun hr pl hl => ?_, fun hr hl => ?_, fun hr pl hf => ?_⟩
   · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl, hroom, hnot_gt, Bool.false_eq_true]
+    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl, output.Conn.stamp_held, hroom, hnot_gt, Bool.false_eq_true]
   · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
     simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
   · rcases resend_cases c.resend with h1 | h1 | h1
     · have hc : ({ c with resend := conn.Resend.No } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, hroom, hnot_gt]
+      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, output.Conn.stamp_held, hroom, hnot_gt]
     · have hc : ({ c with resend := conn.Resend.First } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, hroom, hnot_gt]
+      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, output.Conn.stamp_held, hroom, hnot_gt]
     · exact absurd h1 hr
 
 /-! ## Witnesses

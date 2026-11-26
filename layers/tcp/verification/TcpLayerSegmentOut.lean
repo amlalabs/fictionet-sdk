@@ -830,7 +830,13 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
         | some p =>
           obtain ⟨_, -, hs⟩ := bind_ok_inv hs
           apply ite_ok hs
-          · intro hs; cases ok_inj hs
+          · intro hs
+            obtain ⟨o1, ho1, hs⟩ := bind_ok_inv hs
+            cases o1 with
+            | none => cases ok_inj hs
+            | some a =>
+              have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+              exact plan_ack_ok iR iM eR eM _ _ ho1
           · intro hs
             have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
             rw [TcpLayerSackEcn.plan_resend_rfc iR iM eR eM c] at ho
