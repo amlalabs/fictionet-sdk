@@ -480,6 +480,23 @@ theorem offer_tail_planned_nothing_spec
 #print axioms plan_row_nothing_spec
 #print axioms offer_tail_planned_nothing_spec
 
+private theorem owed_replies_empty_without_ack_or_syn
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (connected : HasFourTuple row.state) (noAck : row.ack_owed = false)
+    (sentSyn : row.send.next ≠ row.send.iss) : owedReplies inc.agreed inc.proto = [] := by
+  cases replies : owedReplies inc.agreed inc.proto with
+  | nil => rfl
+  | cons reply _ =>
+    have member : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
+    rcases matched.owed_sync connected reply member with ⟨_, _, ack, _⟩ | ⟨_, ack⟩ | ⟨_, initial⟩
+    · rw [noAck] at ack
+      cases ack
+    · rw [noAck] at ack
+      cases ack
+    · exact (sentSyn initial).elim
+
 /-- The planner and the last incarnation agree that a row whose plan is
 Nothing has no reply left to send. -/
 theorem plan_nothing_no_reply
@@ -532,18 +549,53 @@ theorem plan_nothing_no_reply
         | exact plan_nothing_not_initial_syn mem row nothing (Or.inr state) initial
         | simp [output.Conn.plan, state, output.Conn.plan_syn_received, output.Conn.plan_open,
             output.Conn.plan_syn, output.segment_or_nothing, initial, lift, bind_ok] at nothing
-  cases replies : owedReplies inc.agreed inc.proto with
-  | nil => rfl
-  | cons reply rest =>
-    have member : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
-    rcases matchInc.owed_sync four reply member with ⟨_, _, ack, _⟩ | ⟨_, ack⟩ | ⟨_, initial⟩
-    · rw [noAck] at ack
-      cases ack
-    · rw [noAck] at ack
-      cases ack
-    · exact (sentSyn initial).elim
+  exact owed_replies_empty_without_ack_or_syn mem matchInc four noAck sentSyn
 
 #print axioms plan_nothing_no_reply
+
+/-- A real Held result leaves no immediate protocol reply on the selected row. -/
+theorem plan_held_no_reply
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (held : planOf mem row = ok output.Planned.Held) :
+    row.ack_owed = false ∧ owedReplies inc.agreed inc.proto = [] := by
+  have neverHeld (result : Option output.Plan)
+      (run : output.segment_or_nothing result = ok output.Planned.Held) : False := by
+    cases result <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+  have planning := held
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at planning
+  unfold output.Conn.plan at planning
+  have notClosed : row.state ≠ .Closed := by
+    intro state
+    rw [state] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have notListen : row.state ≠ .Listen := by
+    intro state
+    rw [state] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have notSyn : row.state ≠ .SynSent := by
+    intro state
+    rw [state] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have connected : HasFourTuple row.state := by
+    cases state : row.state <;> first | exact (notClosed state).elim | exact (notListen state).elim | trivial
+  have sentSyn : row.send.next ≠ row.send.iss := by
+    intro initial
+    cases state : row.state <;>
+      try (first | exact notClosed state | exact notListen state | exact notSyn state)
+    all_goals
+      simp [state, output.Conn.plan_syn_received, output.Conn.plan_open, output.Conn.plan_syn,
+        output.segment_or_nothing, initial, lift, bind_ok] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have noAck := TcpLayerTopTimersPlan.held_plan_ack_not_owed mem row held notClosed notListen notSyn
+  exact ⟨noAck, owed_replies_empty_without_ack_or_syn mem matched connected noAck sentSyn⟩
+
+#print axioms plan_held_no_reply
 
 /-- An ECN hold still plans a queued FIN when no unsent text remains. -/
 private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
