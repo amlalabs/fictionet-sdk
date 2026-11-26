@@ -1603,17 +1603,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if was_fast & (ack > prev_recover) {
-            self.incarnation.congestion.round_end = self.incarnation.send.max;
-            self.incarnation.send_cold.sack_resent = 0;
-            self.incarnation.send_cold.ep_seg_budget = 0;
-            self.incarnation.send_cold.ep_seg_sent = 0;
-            self.incarnation.send_cold.prev_loss_start = ack;
-            let end_est = ack.saturating_add(max64(self.incarnation.send_cold.loss_flight, 1));
-            self.incarnation.send_cold.prev_loss_end = if ack < self.incarnation.send.max {
-                max64(end_est, self.incarnation.send.max)
-            } else {
-                0
-            };
+            self.finish_fast_recovery(ack);
         } else if !was_fast
             & (self.incarnation.send_cold.prev_loss_end != 0)
             & ((ack >= self.incarnation.send_cold.prev_loss_end)
@@ -1750,6 +1740,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.changed = true;
     }
 
+    const fn finish_fast_recovery(&mut self, ack: u64) {
+        let max = self.incarnation.send.max;
+        self.incarnation.congestion.round_end = max;
+        let cold = &mut self.incarnation.send_cold;
+        cold.sack_resent = 0;
+        cold.ep_seg_budget = 0;
+        cold.ep_seg_sent = 0;
+        cold.prev_loss_start = ack;
+        cold.prev_loss_end = if ack < max {
+            max64(ack.saturating_add(max64(cold.loss_flight, 1)), max)
+        } else {
+            0
+        };
+    }
+
     /// An ACK of new data in fast recovery, up to `ack`, acknowledging
     /// `acked` octets (RFC 6582 section 3.2 step 3), outlined off the
     /// default Reno fast path.
@@ -1762,17 +1767,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             congestion::recovery_ack(self.incarnation.congestion, acked, ack);
         self.recovery_acked();
         if ack > prev_recover {
-            self.incarnation.congestion.round_end = self.incarnation.send.max;
-            self.incarnation.send_cold.sack_resent = 0;
-            self.incarnation.send_cold.ep_seg_budget = 0;
-            self.incarnation.send_cold.ep_seg_sent = 0;
-            self.incarnation.send_cold.prev_loss_start = ack;
-            let end_est = ack.saturating_add(max64(self.incarnation.send_cold.loss_flight, 1));
-            self.incarnation.send_cold.prev_loss_end = if ack < self.incarnation.send.max {
-                max64(end_est, self.incarnation.send.max)
-            } else {
-                0
-            };
+            self.finish_fast_recovery(ack);
             self.refresh_cold_mask();
         }
     }
