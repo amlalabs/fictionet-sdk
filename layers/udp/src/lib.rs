@@ -561,8 +561,8 @@ pub enum Bootstrap {
 pub enum BootstrapRefusal {
     /// No such socket, or it is not bound.
     NotBound,
-    /// It is bound to an address, to an IPv6 one, or to a remote: the
-    /// acquiring binding takes every IPv4 destination of its port.
+    /// It is bound to an address or to a remote: the acquiring binding
+    /// takes every destination of its port.
     NotAnyIpv4,
     /// Another socket holds its port: the binding must be the port's alone.
     PortShared,
@@ -1273,6 +1273,19 @@ const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address)
     }
 }
 
+/// Whether the datagram queued with `m` on the socket `s` goes from the
+/// unspecified address: the socket holds the permission now, under the port
+/// the datagram was queued from, and the datagram goes from 0.0.0.0 to the
+/// limited broadcast address (`bootstrap_send`). A datagram a socket queued
+/// before it was closed and bound again goes no more.
+const fn goes_unspecified<M, P>(s: &Socket<M, P>, m: &Meta) -> bool {
+    let port = match m.entry {
+        Entry::Outbound { source_port, .. } => source_port,
+        Entry::Datagram { .. } => 0,
+    };
+    bootstrap_send(s.bootstrap, &m.local, &m.remote) & (port == s.port)
+}
+
 /// Whether the datagram queued with `m` names the unspecified address under
 /// its socket's bootstrap permission (`SourceCheck::Unspecified`), in a
 /// memory whose sockets may hold it (`Memory::BOOTSTRAP`): in one whose
@@ -1850,7 +1863,7 @@ impl<M: Memory> Udp<M> {
             return false;
         }
         match self.rows.row(at) {
-            Some(s) => bootstrap_send(s.bootstrap, &m.local, &m.remote),
+            Some(s) => goes_unspecified(s, m),
             None => false,
         }
     }
@@ -2252,9 +2265,9 @@ impl<M: Memory> Udp<M> {
     /// Turns on the socket at `at`'s permission to send from the
     /// unspecified address while the host acquires its address
     /// ([`Bootstrap`]). Refused unless the layer's memory lets a socket hold
-    /// it (`Memory::BOOTSTRAP`), the socket is bound, to every IPv4 address
-    /// (no address, or 0.0.0.0) and no remote, and no other socket holds
-    /// its port: the permission is that binding's alone.
+    /// it (`Memory::BOOTSTRAP`), the socket is bound, to no address and no
+    /// remote, and no other socket holds its port: the permission is that
+    /// binding's alone.
     ///
     /// # Errors
     ///
@@ -2270,12 +2283,7 @@ impl<M: Memory> Udp<M> {
         if port == 0 {
             return Err(BootstrapRefusal::NotBound);
         }
-        let any4 = match s.address {
-            None => true,
-            Some(Address::V4(a)) => u32::from_be_bytes(a) == 0,
-            Some(Address::V6(_)) => false,
-        };
-        if !any4 | s.remote.is_some() {
+        if s.address.is_some() | s.remote.is_some() {
             return Err(BootstrapRefusal::NotAnyIpv4);
         }
         let count = self.rows.count();
@@ -2620,12 +2628,11 @@ impl<M: Memory> Layer for Udp<M> {
             Entry::Outbound { source_port, .. } => source_port,
             Entry::Datagram { .. } => s.port,
         };
-        let local =
-            if unspecified_source::<M>(&m) && bootstrap_send(s.bootstrap, &m.local, &m.remote) {
-                m.local
-            } else {
-                resolved(m.local, source4, source6)
-            };
+        let local = if unspecified_source::<M>(&m) && goes_unspecified(s, &m) {
+            m.local
+        } else {
+            resolved(m.local, source4, source6)
+        };
         if let Some(addresses) = udp_addresses(&local, &m.remote) {
             let mut sum = datagram::begin(&addresses, port, m.port, length);
             let _ = sum.copy(s.tx.front_data(), &mut out[HEADER..]);
