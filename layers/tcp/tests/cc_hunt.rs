@@ -177,6 +177,7 @@ fn run(s: Setup) {
             let una = a.rows[0].send.una;
             let max = a.rows[0].send.max;
             let wnd = a.rows[0].send.window;
+            let limited_credit = a.rows[0].send_cold.limited_credit;
             let edge = a.rows[0].sacked.lost_edge(c.mss);
             let pipe = a.rows[0]
                 .sacked
@@ -191,15 +192,22 @@ fn run(s: Setup) {
                 let seq = fictionet_layer_tcp::lift_seq(una, seq_of(p));
                 let end = seq + text;
                 if end > max {
-                    // New data: within SND.UNA + min(cwnd, rwnd) (RFC 5681
-                    // section 2), save a one-octet zero-window probe.
+                    // RFC 3042 allows one fresh segment per eligible duplicate ACK.
                     let lim = una + c.cwnd.min(wnd);
-                    assert!(
-                        end <= lim || (wnd == 0 && text == 1),
-                        "{s:?} t={now}: new data [{seq},{end}) past una {una} + min(cwnd {}, wnd {wnd}) recovery {:?}",
-                        c.cwnd,
-                        c.recovery
-                    );
+                    if end > lim && !(wnd == 0 && text == 1) {
+                        assert!(
+                            limited_credit > 0
+                                && a.rows[0].send_cold.limited_credit + 1 == limited_credit
+                                && (1..=2).contains(&c.duplicate_acks)
+                                && c.recovery != Recovery::Fast
+                                && a.rows[0].congestion.cwnd == c.cwnd
+                                && seq == max
+                                && text <= c.mss
+                                && end <= una + wnd.min(c.cwnd + 2 * c.mss),
+                            "{s:?} t={now}: new data [{seq},{end}) past una {una} + min(cwnd {}, wnd {wnd}) without Limited Transmit",
+                            c.cwnd
+                        );
+                    }
                     if sack_on && c.recovery == Recovery::Fast {
                         // RFC 6675 section 5 step C: "If cwnd - pipe >= 1 SMSS".
                         assert!(
@@ -253,10 +261,53 @@ fn run(s: Setup) {
         while i < ba.len() {
             if ba[i].at <= now {
                 let p = ba.remove(i);
-                let before = a.rows[0].congestion;
+                let row = &a.rows[0];
+                let before = row.congestion;
+                let credit = row.send_cold.limited_credit;
+                let una = row.send.una;
+                let sent = row.send.max;
+                let before_window = row.has_rx_ack_window.then_some(row.last_rx_ack_window);
+                let sack_on = row.agreed.sack == Sack::On;
+                let previous_sack = if sack_on && before.duplicate_acks < 2 {
+                    row.sacked.rows[..row.sacked.len].to_vec()
+                } else {
+                    Vec::new()
+                };
                 let ece = flags_of(&p.bytes) & ECE != 0;
                 a.take(&BA, &p.bytes, Syns::Taken, now);
-                let after = a.rows[0].congestion;
+                let row = &a.rows[0];
+                let after = row.congestion;
+                if row.send_cold.limited_credit > credit {
+                    use fictionet_layer_tcp::{ACK, FIN, SYN, lift_seq, wire};
+                    let ack = fictionet_proto_tcp::segment::decode(&BA, &p.bytes)
+                        .expect("decode the ACK offering Limited Transmit");
+                    assert_eq!(ack.fields.flags & (ACK | SYN | FIN), ACK);
+                    assert_eq!(text_of(&p.bytes), 0);
+                    assert_eq!(ack.fields.acknowledgment, wire(una));
+                    assert_eq!(Some(ack.fields.window), before_window);
+                    assert!(una < sent);
+                    assert_eq!(after.duplicate_acks, before.duplicate_acks + 1);
+                    assert!((1..=2).contains(&after.duplicate_acks));
+                    assert_eq!(row.send_cold.limited_credit, credit + 1);
+                    assert_eq!(after.cwnd, before.cwnd);
+                    if sack_on {
+                        assert!(
+                            ack.options.sack[..usize::from(ack.options.sack_len)]
+                                .iter()
+                                .any(|block| {
+                                    let left = lift_seq(una, block.left);
+                                    let right = lift_seq(una, block.right);
+                                    una < left
+                                        && left < right
+                                        && right <= sent
+                                        && !previous_sack
+                                            .iter()
+                                            .any(|r| r.start <= left && right <= r.end)
+                                }),
+                            "Limited Transmit credit needs fresh SACK information"
+                        );
+                    }
+                }
                 if opened {
                     let mss = after.mss;
                     assert!(
