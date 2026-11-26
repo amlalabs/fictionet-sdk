@@ -4,8 +4,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
+    Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -316,7 +316,10 @@ fn time_wait_reopen_keeps_the_listener_settings() {
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert_eq!(b.rows[0].state, State::SynReceived);
     assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
-    assert_eq!(b.rows[0].tos, 0, "TOS resets as every setting but the offer");
+    assert_eq!(
+        b.rows[0].tos, 0,
+        "TOS resets as every setting but the offer"
+    );
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()
