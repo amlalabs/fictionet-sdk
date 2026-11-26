@@ -2001,7 +2001,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     cold_mask_sound := fields.cold_sound
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
-    est_fin_unsent := by simpa only [state, fin] using slot.est_fin_unsent
+    est_fin_none := by simpa only [state, fin] using slot.est_fin_none
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [stableLimits.1, stableLimits.2, fields.syn_limit_eq] using slot.retrans_limits_wf
@@ -2254,6 +2254,10 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
+      (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
+        intro e found _
+        rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+          intro equal <;> cases equal))
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
       (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
       (fun x found => (quiet x found).2.2.2.2.1)

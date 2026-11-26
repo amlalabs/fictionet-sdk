@@ -2634,10 +2634,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.reports_close]; exact hrows.live_no_close_report i row hslot (by rw [← hpres.state]; exact hne)
           · exact hrows.live_no_close_report j rj hsj hne
-        est_fin_unsent := fun j rj hsj => by
+        est_fin_none := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · rw [hpres.state, hpres.send]; exact hrows.est_fin_unsent i row hslot
-          · exact hrows.est_fin_unsent j rj hsj
+          · rw [hpres.state, hpres.send]; exact hrows.est_fin_none i row hslot
+          · exact hrows.est_fin_none j rj hsj
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.recv]; exact hrows.rx_shift_eq i row hslot
@@ -2828,6 +2828,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
     refine
       { kept := hKept'
+        no_wire_close := by
+          rw [hthl]
+          exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
         clock_inv := hclock'
         host_queue :=
           { owed_match := by
@@ -3330,6 +3333,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
+        no_wire_close := hthl.symm ▸ hRel.no_wire_close
         clock_inv :=
           { key_eq := hf_k.trans hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -3451,10 +3455,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.reports_close]; exact hrows.live_no_close_report nm.row row hslot (by rw [← hpres.state]; exact hne)
             · exact hrows.live_no_close_report j rj hsj hne
-          est_fin_unsent := fun j rj hsj => by
+          est_fin_none := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.state, hpres.send]; exact hrows.est_fin_unsent nm.row row hslot
-            · exact hrows.est_fin_unsent j rj hsj
+            · rw [hpres.state, hpres.send]; exact hrows.est_fin_none nm.row row hslot
+            · exact hrows.est_fin_none j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.recv]; exact hrows.rx_shift_eq nm.row row hslot

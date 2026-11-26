@@ -379,7 +379,7 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).1 hs)
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
-      est_fin_unsent := fun i row hs => hRows.est_fin_unsent i row ((hslot_iff i row).1 hs)
+      est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
       syn_una_iss_sync := fun i row hs hft => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs) hft
@@ -592,7 +592,8 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       rw [hclk_eq]
       exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
         (Nat.le_of_lt hgtv) (le_refl now.val)
-    exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
+    exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
+    hsame.symm ▸ hRel.no_wire_close⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte, List.append_nil]
     rw [hstep]
@@ -827,7 +828,8 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
         by
           have h := dueInv_same_host_same_rows (s := s1) (s' := s'') (l := l ++ es) (es := [])
             rfl (le_refl _) rfl (by simp) hdue1
-          simpa using h⟩ }
+          simpa using h⟩
+      no_wire_close := hRel1.no_wire_close }
   exact hRel''
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Row at_` on a live row. -/
@@ -1033,9 +1035,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       live_no_close_report := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.live_no_close_report j r0 hs0 hne
-      est_fin_unsent := fun j r' hs' => by
+      est_fin_none := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
-        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.est_fin_unsent j r0 hs0
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.est_fin_none j r0 hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0
@@ -1250,7 +1252,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk])
-  exact ⟨s'', [ev], hdef_eq, ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime⟩
+  exact ⟨s'', [ev], hdef_eq, ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
+    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
 
 end Deferred
 
@@ -1787,10 +1790,10 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · exact absurd rfl hne
         · exact hRows.live_no_close_report j r' hs0 hne
-      est_fin_unsent := fun j r' hs' => by
+      est_fin_none := fun j r' hs' => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · intro established; cases established
-        · exact hRows.est_fin_unsent j r' hs0
+        · exact hRows.est_fin_none j r' hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0
@@ -1957,7 +1960,8 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     by change s2.clock = _; rw [h2_clk, hs1_clk],
     by change s2.deferred_mask = _; rw [h2_dm, hs1_dm],
     by change s2.deferred_at = _; rw [h2_da, hs1_da],
-    ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime⟩
+    ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
+    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
 
 end OfferReset
 
@@ -2468,7 +2472,8 @@ private theorem pop_owed_rel_core
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk])
-  exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime⟩
+  exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
+    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
 
 /-- `Layer.emit` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
 theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

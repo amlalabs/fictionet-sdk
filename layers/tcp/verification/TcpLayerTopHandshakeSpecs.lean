@@ -1323,7 +1323,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           cold_mask_sound := hrows.cold_mask_sound
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
-          est_fin_unsent := hrows.est_fin_unsent
+          est_fin_none := hrows.est_fin_none
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
@@ -1412,7 +1412,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
               (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
           pending_reset_tracked := hdue.pending_reset_tracked
           pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
-  refine ⟨⟨hkept', hclock', hqueue', hwit'⟩, ?_, ?_⟩
+  refine ⟨⟨hkept', hclock', hqueue', hwit', htohl_eq.symm ▸ hRel.no_wire_close⟩, ?_, ?_⟩
   · intro e he t' ht'
     rw [List.mem_singleton] at he; subst he
     change e.time = some t' at ht'

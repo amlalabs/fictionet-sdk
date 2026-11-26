@@ -296,7 +296,9 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (cs' := records) (ie := endedRecord) (cn := listenAfter inc) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl) (fun _ => hlisten)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
-    hhost hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
+    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
+      (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh))
+    hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
     (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by
     refine ⟨?_, fun n hn => by
       change (if n = nm then _ else cs n) = cs n

@@ -876,10 +876,10 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [hrep_row]; exact hrows.live_no_close_report at_ row hslot (by rwa [← hst_eq])
         · exact hrows.live_no_close_report j rj hsj hne
-      est_fin_unsent := fun j rj hsj => by
+      est_fin_none := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · rw [hst_eq, hsnd_eq]; exact hrows.est_fin_unsent at_ row hslot
-        · exact hrows.est_fin_unsent j rj hsj
+        · rw [hst_eq, hsnd_eq]; exact hrows.est_fin_none at_ row hslot
+        · exact hrows.est_fin_none j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [hrcv_eq]; exact hrows.rx_shift_eq at_ row hslot
@@ -1191,7 +1191,8 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           exact ⟨hp1, hrep_owed_true hp2⟩ }
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
-      witness := ⟨cs, by rwa [hthl], hRows', hNb', hDue'⟩ }
+      witness := ⟨cs, by rwa [hthl], hRows', hNb', hDue'⟩
+      no_wire_close := hthl.symm ▸ hRel.no_wire_close }
   have hAt : r.At t [ev] := fun e0 he0 ta hta => by
     rw [List.mem_singleton] at he0; subst he0
     simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev, CallsEv.time, Option.some.injEq] at hta
@@ -1863,10 +1864,10 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.live_no_close_report at_ row hslot hne
         · exact hrows.live_no_close_report j rj hsj hne
-      est_fin_unsent := fun j rj hsj => by
+      est_fin_none := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hrows.est_fin_unsent at_ row hslot
-        · exact hrows.est_fin_unsent j rj hsj
+        · exact hrows.est_fin_none at_ row hslot
+        · exact hrows.est_fin_none j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -2148,7 +2149,12 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         · exact ⟨(hdue.pending_report_pullable j rj c0 ha0 hnp).1, rfl⟩ }
   have hRel' : TcpTopRel mem laws config key s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
-      witness := ⟨cs', hreads', hRows', hNb', hDue'⟩ }
+      witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
+      no_wire_close := by
+        rw [hthl]
+        exact hRel.no_wire_close.append
+          ((NoWireClose.conn (by intro _ equal; cases equal)).append
+            (NoWireClose.conn (by intro _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1,
@@ -2866,10 +2872,10 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.live_no_close_report at_ row hslot hne
         · exact hrows.live_no_close_report j rj hsj hne
-      est_fin_unsent := fun j rj hsj => by
+      est_fin_none := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hrows.est_fin_unsent at_ row hslot
-        · exact hrows.est_fin_unsent j rj hsj
+        · exact hrows.est_fin_none at_ row hslot
+        · exact hrows.est_fin_none j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -3161,7 +3167,12 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           exact ⟨hp1, hrep_owed_true hp2⟩ }
   have hRel' : TcpTopRel mem laws config key s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
-      witness := ⟨cs', hreads', hRows', hNb', hDue'⟩ }
+      witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
+      no_wire_close := by
+        rw [hthl]
+        exact hRel.no_wire_close.append
+          ((NoWireClose.conn (by intro _ equal; cases equal)).append
+            (NoWireClose.conn (by intro _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1, x2,

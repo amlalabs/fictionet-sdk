@@ -2188,8 +2188,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.live_no_close_report i r0 hs hne0
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_unsent at_ row hslot
-      · exact hRows.est_fin_unsent i r0 hs
+      · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_none at_ row hslot
+      · exact hRows.est_fin_none i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrecv_f]; exact hRows.rx_shift_eq at_ row hslot
@@ -2743,7 +2743,10 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
         rw [hm0.not_ended] at hend_t; cases hend_t
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
-  exact ⟨⟨hkept', hclk', hq', cs', hR', hRows', hNB', hDue'⟩, hat', hot'⟩
+  have noWireClose : NoWireClose (toHostLog [ev]) :=
+    NoWireClose.conn (by intro _ equal; cases equal)
+  exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
+    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
 
 #print axioms ack_mitigation_ext
 #print axioms ack_acceptable_ext

@@ -183,6 +183,9 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
           rw [hm0.not_ended] at hend_t; cases hend_t
         exact Or.inl ⟨hnm_l, hold, hno_l⟩
-  exact ⟨⟨hkept', hclk', hq', endCs cs nm init inc x m d, hR', hRows', hNB', hDue'⟩, hat', hot'⟩
+  have noWireClose : NoWireClose (toHostLog [ev]) :=
+    NoWireClose.conn (by intro _ equal; cases equal)
+  exact ⟨⟨hkept', hclk', hq', ⟨endCs cs nm init inc x m d, hR', hRows', hNB', hDue'⟩,
+    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextRel

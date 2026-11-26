@@ -863,7 +863,8 @@ theorem call_send {M Bf Rn Rw Ow : Type}
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)
             (.send (tcpOcts data.val) urgent false) te why out hwhy_m hask_send hallowed
           exact ⟨(.Refused te, out), s2, [ev], hcall_ok,
-            ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩⟩, hat', hot'⟩
+            ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot'⟩
         | Ok u =>
           cases u
           have hans_eq : ans = .Taken := hres_ok rfl
@@ -1387,7 +1388,8 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                     by rw [hr_gen]; exact hgen_pos⟩⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm urgent data out out hallowed
           exact ⟨(.Taken, out), s2, [ev], hcall_ok,
-            ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩⟩, hat', hot'⟩
+            ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot'⟩
     · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hrow'_same⟩ := hgen_ne hg
       subst hans

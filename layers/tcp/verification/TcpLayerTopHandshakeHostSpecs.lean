@@ -1222,6 +1222,9 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hRel' : TcpTopRel mem laws config key s' (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'
+        no_wire_close := by
+          rw [hthl]
+          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -1258,7 +1261,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           cold_mask_sound := hrows.cold_mask_sound
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
-          est_fin_unsent := hrows.est_fin_unsent
+          est_fin_none := hrows.est_fin_none
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync

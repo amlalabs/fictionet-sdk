@@ -1219,7 +1219,7 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       · exact absurd hcl0 hne
     · intro i row' hs' established
       rcases hslot_rel i row' hs' with hs | ⟨row0, _, hcl0, rfl⟩
-      · exact hrows.est_fin_unsent i row' hs established
+      · exact hrows.est_fin_none i row' hs established
       · change row0.state = .Established at established
         rw [hcl0] at established
         cases established
@@ -1367,7 +1367,8 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hdue.pending_reset_tracked i row' hs hrst
       · exact hdue.pending_reset_tracked i row0 hs0 hrst
-  exact ⟨⟨hkept', hclock'_clean, hqueue', ⟨cs, hreads', hrows', hnb', hdue'⟩⟩, hat', hontime'⟩
+  exact ⟨⟨hkept', hclock'_clean, hqueue', ⟨cs, hreads', hrows', hnb', hdue'⟩,
+    hto_eq.symm ▸ hrel.no_wire_close⟩, hat', hontime'⟩
 
 /-- Shared host-step preservation for live `call_send` and `call_receive`
 (both `Ok` and `Refused` branches), returning `Allowed`, all 4 `TcpTopInv`
@@ -1806,8 +1807,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · exact hrows.live_no_close_report i r0 hs hne
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_state, hr_fin]; exact hrows.est_fin_unsent nm.row row hslot
-      · exact hrows.est_fin_unsent i r0 hs
+      · rw [hr_state, hr_fin]; exact hrows.est_fin_none nm.row row hslot
+      · exact hrows.est_fin_none i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact hr_rxsh

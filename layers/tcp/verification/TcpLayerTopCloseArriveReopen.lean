@@ -1827,10 +1827,10 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
             rw [htp02.reports]
             exact hRows.live_no_close_report j row hslot (by rw [htw]; intro h; cases h)
           · exact hRows.live_no_close_report j r' hsl0 hst
-        est_fin_unsent := fun j r' hsl' established => by
+        est_fin_none := fun j r' hsl' established => by
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · rw [hrf.state] at established; cases established
-          · exact hRows.est_fin_unsent j r' hsl0 established
+          · exact hRows.est_fin_none j r' hsl0 established
         rx_shift_eq := fun j r' hsl' => by
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · rw [hrf.recv_buffer, htp02.recv]; exact hRows.rx_shift_eq j row hslot
@@ -2305,7 +2305,10 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       rw [hdowns, hmade]; exact hd
   have hrel' : TcpTopRel mem laws config key s' l' (h ++ [.below b]) :=
     { kept := hkept', clock_inv := hClk', host_queue := hQ',
-      witness := ⟨cs', hR', hRows', hNb', hDue'⟩ }
+      witness := ⟨cs', hR', hRows', hNb', hDue'⟩
+      no_wire_close := by
+        rw [hhost_eq]
+        exact hrel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal)) }
   -- Prove `OnTime` (unparameterized!)
   have honTime : OnTime (tcpHostForm config.receive_bytes key) l es
       ((tcpHostForm config.receive_bytes key).clock l now)

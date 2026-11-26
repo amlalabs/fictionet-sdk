@@ -464,7 +464,8 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     { kept := hRel.kept
       clock_inv := ?_
       host_queue := ?_
-      witness := ⟨cs, hreads, ?_, ?_, ?_⟩ }
+      witness := ⟨cs, hreads, ?_, ?_, ?_⟩
+      no_wire_close := hRel.no_wire_close }
   · -- ClockInv
     exact
       { key_eq := hci.key_eq
@@ -582,11 +583,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hne ⊢
           exact hrows.live_no_close_report i row hrow hne
-        est_fin_unsent := fun i row' hs => by
+        est_fin_none := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq]
-          exact hrows.est_fin_unsent i row hrow
+          exact hrows.est_fin_none i row hrow
         rx_shift_eq := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

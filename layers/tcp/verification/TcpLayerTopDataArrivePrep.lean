@@ -963,7 +963,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t := by
   intro r t sClk
-  rcases hrel with ⟨hkept, hclk, hq, cs, hR, hRows, hNB, hDue⟩
+  rcases hrel with ⟨hkept, hclk, hq, ⟨cs, hR, hRows, hNB, hDue⟩, noWireClose⟩
   have hsClk_val : sClk.clock.val = t := by
     have hcl : t = max now.val s.clock.val := by
       dsimp only [t, r, Rfc.clock]; rw [hclk.clock_eq]
@@ -1089,7 +1089,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).mp hs)
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
-      est_fin_unsent := fun i row hs => hRows.est_fin_unsent i row ((hslot_iff i row).mp hs)
+      est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).mp hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).mp hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).mp hs)
       syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).mp hs)
@@ -1199,7 +1199,8 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       pending_reset_tracked := fun i row hs => hDue.pending_reset_tracked i row ((hslot_iff i row).mp hs)
       pending_report_pullable := fun i row inc hact hnp => by
         rw [hsClk_rep]; exact hDue.pending_report_pullable i row inc ((hact_iff _ _ _).mp hact) hnp }
-  refine ⟨⟨hkept', hclk', hq', cs, by rw [hto]; exact hR, hRows', hNB', hDue'⟩, ?_, ?_⟩
+  refine ⟨⟨hkept', hclk', hq', ⟨cs, by rw [hto]; exact hR, hRows', hNB', hDue'⟩,
+    hto.symm ▸ noWireClose⟩, ?_, ?_⟩
   · intro e he te hte
     simp only [List.mem_singleton] at he; subst he
     simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte

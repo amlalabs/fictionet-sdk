@@ -629,7 +629,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                     fun _ _ => ⟨fun hm => by simp at hm, fun ⟨i, row, hslot, _, hr⟩ => by
                       have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE] at hr⟩⟩ }
-              witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩ }
+              witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
+              no_wire_close := NoWireClose.nil }
           · -- HostReads [] (fun _ => [])
             refine ⟨fun _ hm => by simp [toHostLog, names] at hm, ?_⟩
             refine ⟨fun _ _ hi => by simp [toHostLog] at hi,
@@ -650,7 +651,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 live_no_close_report := fun i row hslot hne =>
                   absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
-                est_fin_unsent := fun i row hslot established => by
+                est_fin_none := fun i row hslot established => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
                   cases established
                 rx_shift_eq := fun i row hslot =>

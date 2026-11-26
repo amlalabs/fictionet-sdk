@@ -283,7 +283,12 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
+  refine
+    { kept := hk
+      clock_inv := ?_
+      host_queue := ?_
+      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
+      no_wire_close := hl.host.symm ▸ hrel.no_wire_close }
   · -- ClockInv
     refine
       { key_eq := hs.key.trans hc.key_eq
@@ -377,7 +382,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         cold_mask_sound := ?_
         live_no_reset := ?_
         live_no_close_report := ?_
-        est_fin_unsent := ?_
+        est_fin_none := ?_
         rx_shift_eq := ?_
         retrans_limits_wf := ?_
         syn_una_iss_sync := ?_
@@ -415,7 +420,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.est_fin_unsent i r hsl0
+      exact hrows.est_fin_none i r hsl0
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb

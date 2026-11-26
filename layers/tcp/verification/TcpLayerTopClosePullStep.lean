@@ -296,7 +296,12 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now (Nat.le_refl _)⟩
     · rintro ⟨hsl, hst, hlast, hm⟩
       exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now (Nat.le_refl _)⟩
-  refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
+  refine
+    { kept := hk
+      clock_inv := ?_
+      host_queue := ?_
+      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
+      no_wire_close := hh.symm ▸ hrel.no_wire_close }
   · refine
       { key_eq := hc.key_eq
         non_decreasing := hk.allowed.2.2.2
@@ -352,8 +357,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.live_no_reset i r ((hslotIff i r).mp hsl) hst
         live_no_close_report := fun i r hsl hst =>
           hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
-        est_fin_unsent := fun i r hsl =>
-          hrows.est_fin_unsent i r ((hslotIff i r).mp hsl)
+        est_fin_none := fun i r hsl =>
+          hrows.est_fin_none i r ((hslotIff i r).mp hsl)
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
         retrans_limits_wf := fun i r hsl =>
@@ -566,7 +571,12 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
     · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
-  refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
+  refine
+    { kept := hk
+      clock_inv := ?_
+      host_queue := ?_
+      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
+      no_wire_close := hhost.symm ▸ hrel.no_wire_close }
   · refine
       { key_eq := hc.key_eq
         non_decreasing := hk.allowed.2.2.2
@@ -672,10 +682,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               simp [hpend, hcl0, hu, hi, hr] at htake
             all_goals (obtain ⟨-, hceq⟩ := htake; exact (congrArg (fun x => x.close) hceq).symm)
           · exact hrows.live_no_close_report j r' hsl0 hst
-        est_fin_unsent := fun j r' hsl => by
+        est_fin_none := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.est_fin_unsent i r hslI
-          · exact hrows.est_fin_unsent j r' hsl0
+          · subst j; subst r'; exact hrows.est_fin_none i r hslI
+          · exact hrows.est_fin_none j r' hsl0
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
