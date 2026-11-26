@@ -40,8 +40,7 @@ theorem timerResentPosition_snoc_timerExpired (a : Agreed) (tr : List (Entry Mes
     (y : UInt32) (t : Nat) :
     timerResentPosition a (tr ++ [.timerExpired t]) y =
       let p := proj tr
-      let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
-      ((earliestOutstanding a p).isSome && (!(sndState a p).synAcked || !zeroWindow),
+      ((earliestOutstanding a p).isSome && !zeroWindowRegime a p,
         (timerResentPosition a tr y).2) := by
   unfold timerResentPosition
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -50,7 +49,7 @@ theorem timerResentPosition_snoc_sent (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (x : Tx) (m : SendMore) :
     timerResentPosition a (tr ++ [.sent x m]) y =
       let p := proj tr
-      let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+      let zeroWindow := zeroWindowRegime a p
       let before := timerResentPosition a tr y
       (before.1, before.2 ||
         (before.1 && retransmits a p x.seg y && (!zeroWindow || x.seg.header.flags.syn))) := by

@@ -573,8 +573,7 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
   unfold rtoEntries
   rw [timerResentActive_backoff]
   change ((earliestOutstanding inc.agreed inc.proto).isSome &&
-    (!(sndState inc.agreed inc.proto).synAcked ||
-      !((peerAckWindow inc.agreed inc.proto).any fun (_, w) => w == 0))) = _
+    !zeroWindowRegime inc.agreed inc.proto) = _
   have first := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
     (Nat.le_of_lt outstanding) flight
   have synAcked := synAcked_false_iff hrm four issUna outstanding
@@ -582,7 +581,7 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
   change row.congestion.recovery = (if rtoZwp r then .None else .Timeout) at phase
   rw [first, ite_eq_left outstanding, phase]
   by_cases syn : r.send.una = r.send.iss
-  · simp [synAcked.mpr syn, rtoZwp, rtoSyn, syn]
+  · simp [zeroWindowRegime, synAcked.mpr syn, rtoZwp, rtoSyn, syn]
   · have acked : (sndState inc.agreed inc.proto).synAcked = true := by
       cases word : (sndState inc.agreed inc.proto).synAcked
       · exact absurd (synAcked.mp word) syn
@@ -593,7 +592,7 @@ theorem timer_resent_active_backoff {row : conn.Conn Bf Rn}
     | some w =>
       have size := ((hrm.snd_sync four (by omega)).2.2.2.2.2 noTimeWait
         w.1 w.2.1 w.2.2 window).2.2
-      unfold peerAckWindow
+      unfold zeroWindowRegime adoptedZero effectiveWindow
       rw [window]
       simp only [Option.map_some, Option.any_some, Option.isSome_some,
         Bool.true_and, acked, Bool.not_true, Bool.false_or, size]

@@ -3085,10 +3085,10 @@ def timerResentPosition (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
     let active := state.1
     let resent := state.2
     let p := proj pre
-    let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+    let zeroWindow := zeroWindowRegime a p
     match e with
     | .timerExpired _ =>
-      ((earliestOutstanding a p).isSome && (!(sndState a p).synAcked || !zeroWindow), resent)
+      ((earliestOutstanding a p).isSome && !zeroWindow, resent)
     | .sent x _ =>
       (active, resent ||
         (active && retransmits a p x.seg y && (!zeroWindow || x.seg.header.flags.syn)))
