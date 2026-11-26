@@ -227,36 +227,9 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
         let t := back (some c)
         ok (none, { s with rows := t, built := b1, clock := i })
       else
-        if res > 1#u8
-        then
-          let i1 ← lift (res &&& 2#u8)
-          let i2 ← lift (res &&& 4#u8)
-          let i3 ← lift (res &&& 1#u8)
-          if i3 = 0#u8
-          then
-            let t := back (some c)
-            ok (none,
-              { s with
-                rows := t,
-                built := b1,
-                reports_owed := (s.reports_owed || (i1 != 0#u8)),
-                advice_owed := (s.advice_owed || (i2 != 0#u8)),
-                clock := i })
-          else
-            let i4 ← output.Built.length b1
-            let t := back (some c)
-            ok (some i4,
-              { s with
-                rows := t,
-                prepared := (Prepared.Row at_),
-                built := b1,
-                reports_owed := (s.reports_owed || (i1 != 0#u8)),
-                advice_owed := (s.advice_owed || (i2 != 0#u8)),
-                clock := i })
-        else
-          let i1 ← output.Built.length b1
-          let t := back (some c)
-          ok (some i1, { s with rows := t, prepared := (Prepared.Row at_), built := b1, clock := i })
+        let i1 ← output.Built.length b1
+        let t := back (some c)
+        ok (some i1, { s with rows := t, prepared := .Row at_, built := b1, clock := i })
     else
       let t := back (some { row with reset := r })
       Tcp.offer_reset mem { s with rows := t } at_ now
@@ -1232,22 +1205,8 @@ theorem offer_tail_none
           fun j hj => by rw [hread1 j]; simp [hj],
           fun _ => ⟨c, by rw [hread1 at_]; simp, timer⟩⟩
       · simp only [hres0, ↓reduceIte] at h
-        by_cases hres1 : res > 1#u8
-        · simp only [hres1, ↓reduceIte, lift, bind_ok] at h
-          by_cases hi3 : (res &&& 1#u8) = 0#u8
-          · simp only [hi3, ↓reduceIte] at h
-            rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
-            obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
-            exact ⟨by change s.clock.val ≤ i_clk.val; omega,
-              by change i_clk.val ≤ _; omega, rfl, rfl, rfl, rfl, hc1,
-              fun j hj => by rw [hread1 j]; simp [hj],
-              fun _ => ⟨c, by rw [hread1 at_]; simp, timer⟩⟩
-          · simp only [hi3, ↓reduceIte] at h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            cases (Prod.mk.inj (ok_inj h)).1
-        · simp only [hres1, ↓reduceIte] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          cases (Prod.mk.inj (ok_inj h)).1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        cases (Prod.mk.inj (ok_inj h)).1
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut { row with owes := true, reset := r }
@@ -1317,25 +1276,12 @@ theorem offer_tail_some
       · simp only [hres0, ↓reduceIte] at h
         cases (Prod.mk.inj (ok_inj h)).1
       · simp only [hres0, ↓reduceIte] at h
-        by_cases hres1 : res > 1#u8
-        · simp only [hres1, ↓reduceIte, lift, bind_ok] at h
-          by_cases hi3 : (res &&& 1#u8) = 0#u8
-          · simp only [hi3, ↓reduceIte] at h
-            cases (Prod.mk.inj (ok_inj h)).1
-          · simp only [hi3, ↓reduceIte] at h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-            obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
-            refine ⟨hic_le, hc1, Or.inr ⟨rfl, c, ?_⟩⟩
-            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some c)) at_ = ok (some c)
-            rw [hread1 at_]; simp
-        · simp only [hres1, ↓reduceIte] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
-          refine ⟨hic_le, hc1, Or.inr ⟨rfl, c, ?_⟩⟩
-          change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some c)) at_ = ok (some c)
-          rw [hread1 at_]; simp
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
+        refine ⟨hic_le, hc1, Or.inr ⟨rfl, c, ?_⟩⟩
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some c)) at_ = ok (some c)
+        rw [hread1 at_]; simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back hmut { row with owes := true, reset := r }
@@ -1364,25 +1310,16 @@ private theorem row_matches_planner_writeback
 private theorem offer_tail_prepared_row
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
-    (flags : U8) (built : output.Built) (len : Usize)
+    (built : output.Built) (len : Usize)
     (owes : initial.owes = true) (noReset : initial.reset = .None)
     (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
-        ok (flags, row, built))
-    (ready : (flags &&& 1#u8) ≠ 0#u8)
+        ok (1#u8, row, built))
     (length : output.Built.length built = ok len) :
     offerTail mem s at_ now initial back = ok (some len, { s with
-      rows := back (some row), prepared := .Row at_, built := built, clock := effNow s now,
-      reports_owed := if flags > 1#u8 then s.reports_owed || ((flags &&& 2#u8) != 0#u8)
-        else s.reports_owed,
-      advice_owed := if flags > 1#u8 then s.advice_owed || ((flags &&& 4#u8) != 0#u8)
-        else s.advice_owed }) := by
-  have nonzero : flags ≠ 0#u8 := by
-    intro zero
-    apply ready
-    rw [zero]
-    decide
+      rows := back (some row), prepared := .Row at_, built := built, clock := effNow s now }) := by
+  have one : (1#u8 : U8) ≠ 0#u8 := by decide
   have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
     rw [← owes, ← noReset]
   unfold offerTail
@@ -1392,37 +1329,22 @@ private theorem offer_tail_prepared_row
   all_goals
     simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
     rw [planned]
-    simp only [bind_ok, uncurry_apply_pair, nonzero, ↓reduceIte]
-    by_cases reports : flags > 1#u8 <;>
-      simp only [reports, ready, ↓reduceIte, length, lift, bind_ok]
+    simp only [bind_ok, uncurry_apply_pair, one, ↓reduceIte, length]
 
 #print axioms offer_tail_prepared_row
 
 private theorem offer_tail_unprepared_row
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
-    (reports advice : Bool)
-    (owes : initial.owes = true) (noReset : initial.reset = .None) :
-    let pending : U8 := if reports then 0#u8 ||| 2#u8 else 0#u8
-    let flags : U8 := if advice then pending ||| 4#u8 else pending
-    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (owes : initial.owes = true) (noReset : initial.reset = .None)
+    (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
-        ok (flags, row, s.built) →
-    offerTail mem s at_ now initial back = ok (none, { s with
-      rows := back (some row), clock := effNow s now,
-      reports_owed := s.reports_owed || reports, advice_owed := s.advice_owed || advice }) := by
-  dsimp only
-  intro planned
+        ok (0#u8, row, s.built)) :
+    offerTail mem s at_ now initial back =
+      ok (none, { s with rows := back (some row), clock := effNow s now }) := by
   have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
     rw [← owes, ← noReset]
-  have both : (2#u8 ||| 4#u8) = 6#u8 := by decide
-  have reportBits : (2#u8 &&& 1#u8) = 0#u8 ∧
-      ((2#u8 &&& 2#u8) != 0#u8) = true ∧ ((2#u8 &&& 4#u8) != 0#u8) = false := by decide
-  have adviceBits : (4#u8 &&& 1#u8) = 0#u8 ∧
-      ((4#u8 &&& 2#u8) != 0#u8) = false ∧ ((4#u8 &&& 4#u8) != 0#u8) = true := by decide
-  have bothBits : (6#u8 &&& 1#u8) = 0#u8 ∧
-      ((6#u8 &&& 2#u8) != 0#u8) = true ∧ ((6#u8 &&& 4#u8) != 0#u8) = true := by decide
   unfold offerTail
   simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
   unfold effNow at planned ⊢
@@ -1430,11 +1352,7 @@ private theorem offer_tail_unprepared_row
   all_goals
     simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
     rw [planned]
-    simp only [bind_ok, uncurry_apply_pair]
-    cases reports <;> cases advice <;>
-      simp [lift, bind_ok, both, reportBits.1, reportBits.2.1,
-        reportBits.2.2, adviceBits.1, adviceBits.2.1, adviceBits.2.2,
-        bothBits.1, bothBits.2.1, bothBits.2.2]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
 
 /-- The real offer suppresses the denied retransmission and carries an owed
 ACK through the normal builder and selected row writeback, preserving the
@@ -1470,9 +1388,7 @@ theorem offer_tail_denied_spec
           persist := if reached then seq.FAR else row.timers.persist, wake := wake } }
       let clocked := { current with now := if effNow s now > current.now then effNow s now else current.now }
       let install := fun next : conn.Conn Bf Rn => { s with
-        rows := back (some next), clock := effNow s now,
-        reports_owed := s.reports_owed || row.reports.pending,
-        advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+        rows := back (some next), clock := effNow s now }
       let chooseAck := output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst current
@@ -1510,34 +1426,20 @@ theorem offer_tail_denied_spec
     · exact Nat.le_refl _
   constructor
   · intro noAck
-    apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
-      row.retrans.negative_advice_owed owes noReset
+    apply offer_tail_unprepared_row mem s at_ now initial _ back owes noReset
     rw [operational, noAck, bind_ok]
   · intro ack selectedAck
     constructor
     · intro missing
-      apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
-        row.retrans.negative_advice_owed owes noReset
+      apply offer_tail_unprepared_row mem s at_ now initial _ back owes noReset
       rw [operational, selectedAck, bind_ok]
       dsimp only
       rw [missing, bind_ok]
     · intro built len written length
-      let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
-      let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
-      obtain ⟨ready, reportBit, adviceBit⟩ :
-          ((flags ||| 1#u8) &&& 1#u8) ≠ 0#u8 ∧
-          (((flags ||| 1#u8) &&& 2#u8) != 0#u8) = row.reports.pending ∧
-          (((flags ||| 1#u8) &&& 4#u8) != 0#u8) = row.retrans.negative_advice_owed := by
-        cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
-          simp only [flags, pending, reports, advice, Bool.false_eq_true, ↓reduceIte] <;> decide
-      have write := offer_tail_prepared_row mem s at_ now initial _ back (flags ||| 1#u8) built len
-        owes noReset (by
-          rw [operational, selectedAck, bind_ok]
-          dsimp only
-          rw [written, bind_ok]) ready length
-      rw [reportBit, adviceBit] at write
-      cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
-        simpa [flags, pending, reports, advice] using write
+      apply offer_tail_prepared_row mem s at_ now initial _ back built len owes noReset ?_ length
+      rw [operational, selectedAck, bind_ok]
+      dsimp only
+      rw [written, bind_ok]
 
 #print axioms offer_tail_denied_spec
 
@@ -1867,9 +1769,7 @@ theorem offer_denied_ack_records
       rows := back (some { row with resend := .No, now := effNow s now, timers := timers })
       prepared := .Row i
       built := built
-      clock := effNow s now
-      reports_owed := s.reports_owed || row.reports.pending
-      advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+      clock := effNow s now }
     Tcp.offer mem s i now = ok (some len, after) ∧
     TcpTopRel mem laws config key after (l ++ es) h ∧
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
@@ -1929,9 +1829,7 @@ theorem offer_denied_ack_records
       (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
   let nextRow : conn.Conn Bf Rn := { row with resend := .No, now := effNow s now, timers := timers }
   let after : Tcp M Bf Rn Rw Ow := { s with
-    rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now,
-    reports_owed := s.reports_owed || row.reports.pending,
-    advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+    rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMutable nextRow
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
     refine { clock := nextClock.symm
@@ -1953,11 +1851,11 @@ theorem offer_denied_ack_records
         rw [readBack]; simp
       | unfold after stepped; split <;> rfl
   have reportsForward : (stepped s now).reports_owed = true → after.reports_owed = true := by
-    by_cases advanced : now > s.clock <;> simp only [after, stepped, advanced, ↓reduceIte, Bool.or_eq_true] <;>
-      exact fun yes => Or.inl yes
+    unfold after stepped
+    split <;> exact id
   have adviceForward : (stepped s now).advice_owed = true → after.advice_owed = true := by
-    by_cases advanced : now > s.clock <;> simp only [after, stepped, advanced, ↓reduceIte, Bool.or_eq_true] <;>
-      exact fun yes => Or.inl yes
+    unfold after stepped
+    split <;> exact id
   have newSlot (invariant : SlotInv laws config key cs (l ++ (if now > s.clock then [.clockTick now.val] else [])) (stepped s now).clock
       (stepped s now).reports_owed (stepped s now).advice_owed i row) :
       SlotInv laws config key cs (l ++ (if now > s.clock then [.clockTick now.val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
