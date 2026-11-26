@@ -263,6 +263,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeRecovery
 @[default_target] lean_lib TcpLayerTopHandshakeOpenListen
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
@@ -530,6 +531,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentClassify
 -- SYN-SENT: the step for a segment the row drops.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentFolded
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
