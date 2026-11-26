@@ -1706,6 +1706,22 @@ those from the old row's: the SACK runs lie in [SND.UNA, SND.MAX] on a table
 of the same length, the congestion state stays well formed, MAX.SND.WND grows
 at most to the segment's scaled window, and SND.WND is that window, the old
 one, or the old one less what was acknowledged. -/
+private theorem ack_fin_geometry (iss una ack fin len : Nat)
+    (old : (una ≤ fin → fin = max una (iss + 1) + len) ∧ (fin < una → len = 0)) :
+    let nextUna := if una < ack then ack else una
+    let nextLen := if una < ack then len - (min ack fin - max una (iss + 1)) else len
+    (nextUna ≤ fin → fin = max nextUna (iss + 1) + nextLen) ∧
+      (fin < nextUna → nextLen = 0) := by
+  dsimp only
+  by_cases advancing : una < ack
+  · simp only [advancing, ↓reduceIte]
+    by_cases beforeFin : una ≤ fin
+    · have position := old.1 beforeFin
+      constructor <;> intro boundary <;> omega
+    · have empty := old.2 (by omega)
+      constructor <;> intro boundary <;> omega
+  · simpa only [advancing, ↓reduceIte] using old
+
 theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -1742,11 +1758,14 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       seq.CYCLE.val ≤ c'.send.iss.val ∧ c'.send.iss.val ≤ c'.send.una.val ∧
       c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧ c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
-      (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded := by
+      (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded ∧
+      (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+        (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send.buffer.len.val) ∧
+        (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0)) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, w_wn, w_mw, w_ss, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -,
-    w_txm, -, -, hroom, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    w_txm, -, oldFin, hroom, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   -- the send side, the SACK table, the ACK delay, the challenge count, the congestion
   -- state, the ends and the checksum and MTU state as `arrive_ack_with` left them
   obtain ⟨hv, rowRtt, _⟩ :=
@@ -1775,6 +1794,38 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     cases h1
   obtain ⟨-, -, cg2, bounded, rttConfig, ring, sendCapacity, sk2, skl2, iss, una, maxSeq, nextSeq, mw2, -, -, f_ends, -, f_tbs, f_tml, -, -,
     -, -, -, ad2, -, -, -, -, -, -, -, -, -, -, -, -, -, ch2, -⟩ := hin2 hrange
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterFin⟩ := hin2 hrange
+  have finKept : c2.send.fin = c.send.fin := by
+    obtain ⟨ordinary, acknowledged⟩ := afterFin
+    have notFinWait : c.state ≠ .FinWait1 := by rw [hest]; intro h; cases h
+    have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
+    have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
+    by_cases finAcked : (match c.send.fin with
+        | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+        | _ => false) = true
+    · exact ((acknowledged finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.2.1
+    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.1
+  have finGeometry : ∀ at' : U64, c2.send.fin = conn.Fin.Sent at' →
+      (c2.send.una.val ≤ at'.val → at'.val = textStart c2 + c2.send.buffer.len.val) ∧
+      (at'.val < c2.send.una.val → c2.send.buffer.len.val = 0) := by
+    intro at' sent
+    have oldSent := finKept.symm.trans sent
+    have old := oldFin at' oldSent
+    simp only [textStart] at old
+    by_cases advancing : c.send.una.val < ack.val
+    · have removed := (hwin2 hrange).2.2.1 advancing
+      simp only [oldSent] at removed
+      rw [una, removed.1]
+      unfold textStart
+      rw [iss, una]
+      simpa only [advancing, ↓reduceIte] using
+        ack_fin_geometry c.send.iss.val c.send.una.val ack.val at'.val c.send.buffer.len.val old
+    · have buffer := (hwin2 hrange).2.2.2 advancing
+      rw [una, buffer]
+      unfold textStart
+      rw [iss, una]
+      simpa only [advancing, ↓reduceIte] using old
   have hsegw : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073725440 := by
     have hw_lt : sg.window.val < 65536 := by
       have hb := sg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
@@ -1817,9 +1868,9 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     simpa only [apply_ite, compare] using
       ack_slot_sequence_bounds issUna unaNext nextMax hrange.2 flightLimit
   refine ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ?_⟩
-  simp only [e_send, sendCapacity, rowRttConfig, rttConfig, rowRtt]
+  simp only [textStart, e_send, sendCapacity, rowRttConfig, rttConfig, rowRtt]
   exact ⟨ring, hwf.2.2.2.1, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
-    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), coordinates.2.2.2, env.rtt_valid, bounded⟩
+    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), coordinates.2.2.2, env.rtt_valid, bounded, by simpa only [textStart] using finGeometry⟩
 
 #print axioms go_slice_slot_rest
 
@@ -1830,8 +1881,8 @@ receive side comes from `text_open_bounds` on the `ArriveTextOpenPost` that
 side the `Go` tail keeps (it only raises `owes`), with the ACK, Timestamps
 and ECN steps keeping the old row's receive side (`StageKeep`). The
 send buffer and sequence bounds and the RTT state come from the actual
-ACK result in `go_slice_slot_rest`. The local FIN relation uses
-`go_slice_keep` for SEG.ACK = SND.UNA. -/
+ACK result in `go_slice_slot_rest`, including the local FIN relation after
+actual send-buffer removal. -/
 theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -1857,7 +1908,6 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ok (arrive.Reply.None, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -1931,18 +1981,11 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     w_esh, hedge, -, -, -, -, -, -, o_os, -, -, -, w_fin, hroom, -, w_ex⟩ :=
     hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, -, -, w_gpos⟩ := w_ex
-  have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
-  have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
-  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨-, -, k_una, -, -, k_st, -, -, -, -, k_iss, -, k_buf, k_fin, -, -⟩ :=
-    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hfin hverd hak hbytes o_kam o_utm o_iff o_os
   obtain ⟨c5, c6, -, hk, -, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -⟩ := hk
   obtain ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ring, capacity,
-    issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, rttConfig, rttBound⟩ :=
+    issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, rttConfig, rttBound, finGeometry⟩ :=
     go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd
       hbytes
   obtain ⟨-, -, -, -, -, hpost⟩ := hx
@@ -1955,6 +1998,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   simp only [h5recv] at b_slen b_elen b_nge b_edge b_irs
   have h6st : c6.state = .Established := b_st.trans h5st
   obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  have finalState : c'.state = .Established := by rw [hc']; exact h6st
   have e_recv : c'.recv = c6.recv := by rw [hc']
   have e_agr : c'.agreed = c.agreed := by rw [hc']; exact b_agr.trans h5agr
   have e_gen : c'.generation = c.generation := by
@@ -1967,7 +2011,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   refine ⟨by rw [e_recv]; exact b_wf, ring,
     by rw [e_recv, b_slen]; exact w_rb, capacity,
     by rw [e_recv, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv]; exact b_runs, r_ad, r_ch,
-    (fun hh => by rw [k_st] at hh; cases hh), (fun hh => by rw [k_st] at hh; cases hh),
+    (fun hh => by rw [finalState] at hh; cases hh), (fun hh => by rw [finalState] at hh; cases hh),
     fun _ => ?_⟩
   refine ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, r_wn, r_mw,
     by rw [e_agr]; exact w_ss, by rw [e_agr]; exact w_rs,
@@ -1975,13 +2019,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     by rw [e_recv]; exact b_nle, by rw [e_recv]; omega,
     by rw [e_recv, e_agr]; exact Nat.le_trans (by omega) w_esh,
     by rw [e_recv, hev]; exact hedge, rttConfig, rttBound,
-    r_tx, r_cg, fun at' hf => ?_, by rw [e_recv]; exact b_room, hm', by rw [e_gen]; exact w_gpos⟩
-  rw [k_fin] at hf
-  have hw := w_fin at' hf
-  unfold textStart at hw ⊢
-  rw [k_una, k_iss, k_buf]
-  exact hw
-
+    r_tx, r_cg, finGeometry, by rw [e_recv]; exact b_room, hm', by rw [e_gen]; exact w_gpos⟩
 #print axioms go_slice_slot_wf
 
 open TcpLayerTopDataGeneralGo in
@@ -2495,7 +2533,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   -- RTT state, agreement and generation the old row's (`go_slice_slot_wf`)
   obtain ⟨h_no_recv_fin, h_early_above, h_slot_wf⟩ :=
     go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
-    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back hbytes hdata
+    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata
     samp hsamp l' inc'
   have hsend_fields := same_ack_send_fields (l' := l') (nm' := slotRecordId at_ c')
     (x := x) (m := m) hmatch0 hft (by rw [hx, env.snd_una]; exact hak)
