@@ -143,6 +143,19 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
     prefix: 0,
 };
 
+const PMTU4_SLOTS: usize = 61;
+
+#[derive(Clone, Copy)]
+struct PathMtu4 {
+    destination: u32,
+    mtu: u16,
+}
+
+const NO_PMTU4: PathMtu4 = PathMtu4 {
+    destination: 0,
+    mtu: 0,
+};
+
 /// How many IPv6 Path MTU entries a host keeps.
 ///
 /// RFC 8201 section 5.2: "a node must associate a PMTU value with some
@@ -361,6 +374,7 @@ pub struct Host<M: Memory> {
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
     pub link_mtu6: u32,
+    pmtu4: [PathMtu4; PMTU4_SLOTS],
 }
 
 impl<M: Memory> Host<M> {
@@ -408,6 +422,7 @@ impl<M: Memory> Host<M> {
             groups6: [NO_GROUP6; GROUPS],
             pmtu6: [NO_PMTU6; PMTU6_SLOTS],
             link_mtu6: 0,
+            pmtu4: [NO_PMTU4; PMTU4_SLOTS],
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
@@ -438,6 +453,28 @@ impl<M: Memory> Host<M> {
         if l.link_mtu as usize >= v6::MTU_MIN {
             self.link_mtu6 = l.link_mtu;
             self.payload_max.1 = payload_limits(self.mtu6()).1;
+        }
+    }
+
+    /// The IPv4 payload limit for this destination, bounded by the link.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub const fn payload_max4(&self, destination: u32) -> u32 {
+        let path = self.pmtu4[(destination as usize) % PMTU4_SLOTS];
+        let link = self.payload_max.0;
+        if path.mtu != 0 && path.destination == destination {
+            let payload = (path.mtu as u32).saturating_sub(v4::HEADER as u32);
+            if payload < link { payload } else { link }
+        } else {
+            link
+        }
+    }
+
+    /// Records a smaller IPv4 path MTU from an ICMP Fragmentation Needed.
+    fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
+        if u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
+            self.pmtu4[(destination as usize) % PMTU4_SLOTS] = PathMtu4 { destination, mtu };
         }
     }
 
@@ -1387,11 +1424,11 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Answers RFC 1122 section 3.4 `GET_MAXSIZES(local, remote, TOS)` with
-    /// `(MMS_R, MMS_S)` for this host's IPv4 configuration.
+    /// `(MMS_R, MMS_S)` for the destination's IPv4 path.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn max_sizes4(&self, _now: u64, _query: (u32, u32, u8)) -> (u32, u32) {
+    pub const fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
         let emtu_r = if self.host.config.mtu > 576 {
             self.host.config.mtu
         } else {
@@ -1402,7 +1439,23 @@ impl<M: Memory> Ip<M> {
         } else {
             (emtu_r - v4::HEADER) as u32
         };
-        (mms_r, self.host.payload_max.0)
+        (mms_r, self.host.payload_max4(query.1))
+    }
+
+    /// Answers the corresponding transport limits for an IPv6 destination.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn max_sizes6(&self, destination: u128) -> (u32, u32) {
+        let link = self.host.payload_max.1;
+        let reassembly = length(self.reasm.data_max);
+        let receive = if reassembly > link { reassembly } else { link };
+        let receive = if receive > LENGTH_MAX as u32 {
+            LENGTH_MAX as u32
+        } else {
+            receive
+        };
+        (receive, self.host.payload_max6(destination))
     }
 
     /// Forgets the routes looked up, after a change to the configuration.
@@ -1413,6 +1466,7 @@ impl<M: Memory> Ip<M> {
         self.host.last6_until = u64::MAX;
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
+        self.host.pmtu4 = [NO_PMTU4; PMTU4_SLOTS];
         self.host.payload_max = (
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,

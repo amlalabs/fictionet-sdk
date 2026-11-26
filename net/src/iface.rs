@@ -1117,6 +1117,16 @@ impl Interface {
         }
     }
 
+    /// Asks IP for the receive and send message size limits for a UDP destination.
+    /// Both counts include the UDP header.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress, tos: u8) -> (usize, usize) {
+        self.stack
+            .udp_max_sizes(core_address_of(local), core_address_of(remote), tos)
+    }
+
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
         let base = self.effective_timestamp(timestamp);
@@ -1455,7 +1465,6 @@ struct DhcpAt {
     timestamp: Instant,
 }
 
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
 const fn core_address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
