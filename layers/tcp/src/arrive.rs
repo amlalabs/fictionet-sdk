@@ -795,6 +795,78 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.resend = Resend::Lost;
     }
 
+    /// A new loss in the next window cuts the congestion window again.
+    #[cold]
+    #[inline(never)]
+    const fn cap_successive_loss(&mut self, una: u64, prev_cwnd: u64, prev_ssthresh: u64) {
+        if (self.send_cold.prev_loss_end == 0)
+            | (una < self.send_cold.prev_loss_start)
+            | (una >= self.send_cold.prev_loss_end)
+        {
+            return;
+        }
+        let mss = self.congestion.mss;
+        let threshold = max64(sub0(prev_ssthresh, 1), 2 * mss);
+        let cwnd = match self.cc.algorithm {
+            Algorithm::Reno => max64(prev_cwnd / 2, mss),
+            #[cfg(feature = "cubic")]
+            Algorithm::Cubic => {
+                if prev_cwnd > mss {
+                    prev_cwnd - 1
+                } else {
+                    prev_cwnd
+                }
+            }
+        };
+        self.congestion.ssthresh = min64(self.congestion.ssthresh, threshold);
+        self.congestion.cwnd = min64(self.congestion.ssthresh, cwnd);
+    }
+
+    /// SACK can identify the first outstanding segment as lost before
+    /// three duplicate ACKs arrive (RFC 6675 section 5).
+    #[cold]
+    #[inline(never)]
+    fn enter_sack_recovery(&mut self, ece_block: bool) {
+        let una = self.send.una;
+        let next = self.send.max;
+        let old = self.congestion;
+        if !matches!(old.recovery, Recovery::None)
+            || sub0(una, 1) < old.recover
+            || una >= next
+            || self.sacked.lost_edge(old.mss) <= una
+        {
+            return;
+        }
+        let flight = congestion::flight(una, next);
+        let data_flight = sub0(flight, self.send_cold.limited_sent);
+        let algo = self.cc.algorithm;
+        match algo {
+            Algorithm::Reno => {
+                self.congestion.ssthresh = congestion::loss_threshold(data_flight, old.mss);
+            }
+            #[cfg(feature = "cubic")]
+            Algorithm::Cubic => {
+                let (c, cb) = congestion::cubic_on_loss(old, self.cc.cubic, data_flight);
+                self.congestion = c;
+                self.cc.cubic = cb;
+            }
+        }
+        self.congestion.cwnd = self.congestion.ssthresh;
+        self.cap_successive_loss(una, old.cwnd, old.ssthresh);
+        if ece_block {
+            self.congestion.cwnd = min64(self.congestion.cwnd, old.cwnd);
+            self.congestion.ssthresh = min64(self.congestion.ssthresh, old.ssthresh);
+        }
+        self.clear_limited_transmit();
+        self.congestion.recovery = Recovery::Fast;
+        self.congestion.recover = sub0(next, 1);
+        self.send_cold.loss_flight = flight;
+        self.send_cold.sack_resent = 0;
+        self.init_recovery_budget(flight, una, next);
+        self.resend = Resend::First;
+        self.refresh_cold_mask();
+    }
+
     /// The row back in LISTEN on its port, its buffers empty.
     #[cold]
     #[inline(never)]
@@ -1284,7 +1356,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.last_rx_ack_window = seg.window;
             return Step::Go;
         }
-        let new_sack = if (sack_len > 0) & matches!(self.agreed.sack, Sack::On) {
+        let has_sack = (sack_len > 0) & matches!(self.agreed.sack, Sack::On);
+        let new_sack = if has_sack {
             let inspect_new = (ack == self.send.una) & (self.congestion.duplicate_acks < 2);
             self.ingest_sack_blocks(sack, sack_len, inspect_new)
         } else {
@@ -1299,6 +1372,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.advance_una_inner(ack, seg.stamps, ece_block);
         } else if (ack == una) & (seg.text == 0) & !has(seg.flags, FIN) & (self.send.max > una) {
             self.duplicate(seg.window, ece_block, new_sack);
+        }
+        if has_sack && (una <= ack) && (ack <= self.send.max) {
+            self.enter_sack_recovery(ece_block);
         }
         self.has_rx_ack_window = true;
         self.last_rx_ack_window = seg.window;
@@ -1837,27 +1913,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if !was_fast {
                 self.init_recovery_budget(flight, una, next);
             }
-            if !was_fast
-                & (self.send_cold.prev_loss_end != 0)
-                & (una >= self.send_cold.prev_loss_start)
-                & (una < self.send_cold.prev_loss_end)
-            {
-                let mss = self.congestion.mss;
-                let ssthresh_cap = max64(sub0(prev_ssthresh, 1), 2 * mss);
-                let ssthresh = min64(self.congestion.ssthresh, ssthresh_cap);
-                let cwnd_cap = match algo {
-                    Algorithm::Reno => max64(prev_cwnd / 2, mss),
-                    #[cfg(feature = "cubic")]
-                    Algorithm::Cubic => {
-                        if prev_cwnd > mss {
-                            prev_cwnd - 1
-                        } else {
-                            prev_cwnd
-                        }
-                    }
-                };
-                self.congestion.ssthresh = ssthresh;
-                self.congestion.cwnd = min64(ssthresh, cwnd_cap);
+            if !was_fast {
+                self.cap_successive_loss(una, prev_cwnd, prev_ssthresh);
             }
             self.resend = Resend::First;
             self.send_cold.rxt = una;
