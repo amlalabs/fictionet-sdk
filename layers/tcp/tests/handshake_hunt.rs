@@ -1,0 +1,254 @@
+//! Connection setup against a hand-made peer: LISTEN, SYN-SENT and
+//! SYN-RECEIVED (RFC 9293 section 3.10.7), option negotiation and the
+//! SYN timers.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_layer_tcp::{
+    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
+    layout, runs_for,
+};
+use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+fn made(connections: usize, bytes: usize, seed: u32) -> Host {
+    let config = Config {
+        connections,
+        receive_bytes: bytes,
+        send_bytes: bytes,
+        runs: runs_for(bytes),
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let arenas = Arenas {
+        rows,
+        owed: vec![NO_RESET; need.owed],
+    };
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+}
+
+const A: u32 = 0x0a00_0001;
+const B: u32 = 0x0a00_0002;
+const A_TO_B: Network = Network::V4 {
+    source: A,
+    destination: B,
+};
+const B_TO_A: Network = Network::V4 {
+    source: B,
+    destination: A,
+};
+
+const F_SYN: u8 = 0x02;
+const F_ACK: u8 = 0x10;
+
+fn bytes_of(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
+    let header = segment::encode(net, out, payload).expect("fits");
+    let mut v = header.bytes[..header.len as usize].to_vec();
+    v.extend_from_slice(payload);
+    v
+}
+
+fn drain(h: &mut Host, now: u64) -> Vec<(Decoded, usize)> {
+    let mut out = vec![0u8; 70000];
+    let mut got = Vec::new();
+    while let Some((n, net)) = h.pull(&mut out, now) {
+        let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
+        let text = n - (d.fields.data_offset as usize) * 4;
+        got.push((d, text));
+        if got.len() > 64 {
+            break;
+        }
+    }
+    got
+}
+
+/// A, active from port 10000 to B:80, has sent its SYN at `now`; answers
+/// A and the SYN's sequence number.
+fn active(now: u64) -> (Host, u32) {
+    let mut a = made(1, 65536, 7);
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, now).unwrap();
+    let got = drain(&mut a, now);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN);
+    (a, got[0].0.fields.sequence)
+}
+
+fn from_b(seq: u32, ack: u32, flags: u8, options: Summary) -> Outgoing {
+    Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window: 65535,
+        urgent: 0,
+        options,
+    }
+}
+
+fn passive_b() -> Host {
+    let mut b = made(1, 65536, 9);
+    b.listen(0, 80, Bound::Any).unwrap();
+    b
+}
+
+/// RFC 6298 section 5.7: the SYN's timer expired with an RTO under three
+/// seconds, so the RTO is three seconds when data begins: a text segment
+/// sent right after the handshake goes again no sooner than 3 s later.
+#[test]
+fn rto_three_seconds_after_lost_syn_active() {
+    let (mut a, iss) = active(0);
+    // The SYN is lost: it goes again at 1 s.
+    let again = drain(&mut a, 1_000);
+    assert_eq!(again.len(), 1, "SYN again at 1 s");
+    assert_eq!(again[0].0.fields.flags & F_SYN, F_SYN);
+    let syn_ack = bytes_of(
+        &B_TO_A,
+        &from_b(5000, iss.wrapping_add(1), F_SYN | F_ACK, Summary::absent()),
+        &[],
+    );
+    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 1_100);
+    assert_eq!(a.rows[0].state, State::Established);
+    let _ = drain(&mut a, 1_100);
+    let _ = a.rows[0].send(b"hello");
+    let first: usize = drain(&mut a, 1_100).iter().map(|x| x.1).sum();
+    assert_eq!(first, 5);
+    for t in [2_100u64, 3_000, 4_099] {
+        let n: usize = drain(&mut a, t).iter().map(|x| x.1).sum();
+        assert_eq!(n, 0, "text went again at {t} ms, before 3 s");
+    }
+    let n: usize = drain(&mut a, 4_100).iter().map(|x| x.1).sum();
+    assert_eq!(n, 5, "text goes again at 3 s");
+}
+
+/// The same on the passive side: B's SYN,ACK was lost once.
+#[test]
+fn rto_three_seconds_after_lost_syn_ack_passive() {
+    let mut b = passive_b();
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 7000,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0);
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    let iss = got[0].0.fields.sequence;
+    let again = drain(&mut b, 1_000);
+    assert_eq!(again.len(), 1, "SYN,ACK again at 1 s");
+    let ack = Outgoing {
+        flags: F_ACK,
+        sequence: 7001,
+        acknowledgment: iss.wrapping_add(1),
+        ..syn
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &ack, &[]), Syns::Taken, 1_100);
+    assert_eq!(b.rows[0].state, State::Established);
+    let _ = b.rows[0].send(b"hello");
+    let first: usize = drain(&mut b, 1_100).iter().map(|x| x.1).sum();
+    assert_eq!(first, 5);
+    for t in [2_100u64, 3_000, 4_099] {
+        let n: usize = drain(&mut b, t).iter().map(|x| x.1).sum();
+        assert_eq!(n, 0, "text went again at {t} ms, before 3 s");
+    }
+    let n: usize = drain(&mut b, 4_100).iter().map(|x| x.1).sum();
+    assert_eq!(n, 5, "text goes again at 3 s");
+}
+
+fn settle(a: &mut Host, b: &mut Host, now: u64) {
+    let mut out = vec![0u8; 70000];
+    for _ in 0..1000 {
+        let mut moved = false;
+        while let Some(w) = a.pull(&mut out, now) {
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            moved = true;
+        }
+        while let Some(w) = b.pull(&mut out, now) {
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+    }
+}
+
+/// RFC 6191 section 2: the previous incarnation used Timestamps; a SYN
+/// without a Timestamps option (so Timestamps would not be enabled for
+/// the new incarnation) whose sequence number is past the peer's FIN is
+/// honored: the row goes to SYN-RECEIVED and answers with a SYN,ACK.
+#[test]
+fn time_wait_reopen_by_syn_without_timestamps() {
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b();
+    b.rows[0].set_timestamps(true);
+    a.connect(
+        0,
+        Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        0,
+    )
+    .unwrap();
+    a.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 0);
+    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 10);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 20);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next.wrapping_add(100_000),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    let got = drain(&mut b, 1_000);
+    assert!(
+        got.iter()
+            .any(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK),
+        "a SYN,ACK answers the SYN"
+    );
+}

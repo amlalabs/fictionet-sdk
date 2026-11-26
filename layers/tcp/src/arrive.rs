@@ -494,11 +494,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return false;
         }
         let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
-        if matches!(self.agreed.stamps, Stamps::On) {
-            if let Some((tsval, _)) = seg.stamps {
-                return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
-            }
-            return false;
+        // RFC 6191 section 2: a SYN without a Timestamps option will not
+        // enable them for the new incarnation, so its sequence number
+        // alone decides, even when the previous incarnation used them.
+        if matches!(self.agreed.stamps, Stamps::On)
+            && let Some((tsval, _)) = seg.stamps
+        {
+            return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
         }
         seq_gt
     }
