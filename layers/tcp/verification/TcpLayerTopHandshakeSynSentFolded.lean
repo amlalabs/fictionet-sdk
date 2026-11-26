@@ -6,38 +6,12 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
+open TcpLayerTopDataGeneralRx (rxRcvNxt rxRcvWnd)
 
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentFolded
-
-/-- The outstanding RFC decision facts for a SYN-SENT arrival without a
-control flag. The native route supplies the selected incarnation and clock. -/
-structure DropDecision (config : memory.Config) (key : Array U8 32#usize)
-    (cs : Nat → List (Inc Msg)) (log : List (CallsEv Msg)) (events : List LayerEv)
-    (b : Bl) (time : Nat) (inc : Inc Msg) (x : Rx) (m : RecvMore) : Prop where
-  drop : x.d.action = .dropSilent
-  received : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg)
-  echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
-    else x.d.rstEcho = none
-  timestamp : x.d.tsVal = none
-  verdict : x.d.verdict = .outsideWindow
-  invalidate : x.d.invalidate = false
-  queued : x.d.queued = ((receiveState inc.agreed inc.proto).map (·.queued)).getD []
-  sample : x.d.rttSampleTicks = none
-  action : ∀ net, network inc.pair = some net →
-    if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
-      x.d.action = .dropSilent
-    else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x
-  ce : x.d.ceHonored = false
-  inWindow : x.d.inWindow = x.seg.isSyn
-  time_eq : x.t = time
-  reading : tcpReading.below (downs events) (.record b) =
-    .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m))
-  ports : x.seg.header.dstPort = inc.pair.localSocket.port ∧
-    x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address
-  returnRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood
-  dispatch : Lookup.Dispatch (held cs (toHostLog log)) inc.pair x.arrival (.tcb inc.pair)
 
 /-- The native SYN-SENT drop with no control bit works on the actual folded
 receive base as well as the direct CE route. Its selected row has already
@@ -51,7 +25,6 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (time : row.now.val = (tcpHostForm config.receive_bytes key).clock l now)
     (quiet : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (far : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
@@ -61,11 +34,7 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         ((sg.flags &&& arrive.RST) != 0#u8) = false ∧
         ((sg.flags &&& arrive.SYN) != 0#u8) = false ∧
-        ((sg.flags &&& arrive.ACK) != 0#u8) = false))
-    (decision : ∀ {base log cs inc}, TcpTopRel mem laws config key base log h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
-      ActiveRowInc mem laws base cs log at_ row inc →
-      ∃ x m, DropDecision config key cs log h b ((tcpHostForm config.receive_bytes key).clock l now) inc x m) :
+        ((sg.flags &&& arrive.ACK) != 0#u8) = false)) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhase.arrive_selected_of_general_step rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -90,29 +59,102 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
   obtain ⟨inc, last, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
-  have notClosed : row.state ≠ .Closed := by
-    rw [state]
-    intro closed
-    cases closed
-  obtain ⟨x, m, observe⟩ := decision baseRel reads ⟨slot, notClosed, last, matched⟩
   obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨sg, segment, _, _, flags, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
   have notIgnored : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact ignore
   obtain ⟨noReset, noSyn, noAck⟩ := controls hb addresses netRead datagram decode sg segment
+  obtain ⟨spec, received, _, _, _, _, _, _, _, _, _, flagSpec, _, _, _, sourcePort, destPort⟩ :=
+    decode_received_ok_spec_facts decode segment
+  have resetFalse : spec.header.flags.rst = false := by
+    rw [flagSpec]
+    exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_rst sg.flags).symm.trans (by
+      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset]))
+  have synFalse : spec.header.flags.syn = false := by
+    rw [flagSpec]
+    exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
+      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noSyn]))
+  have ackFalse : spec.header.flags.ack = false := by
+    rw [flagSpec]
+    exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans (by
+      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noAck]))
+  obtain ⟨destEq, sourceEq, networkMatch⟩ :=
+    find_for_conn_ends mem base net _ _ at_ row find slot fourTuple
+  have reverseNetwork : NetMatches net row.ends.network := by
+    cases first : net <;> cases second : row.ends.network <;>
+      rw [first, second] at networkMatch <;> unfold NetMatches at networkMatch ⊢ <;>
+      first | exact False.elim networkMatch | exact ⟨networkMatch.2.symm, networkMatch.1.symm⟩
+  obtain ⟨_, _, _, addrRead, matchedNet, _, _, families⟩ := dg_addresses_ok dg
+  rw [addresses] at addrRead
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addrRead)
+  rw [netRead] at matchedNet
+  obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj matchedNet)
+  obtain ⟨remoteAddr, localAddr, pairNetwork⟩ :=
+    pair_addrs_and_network_of_match families reverseNetwork
+  have pair := matched.pair_eq fourTuple
+  rw [pair] at remoteAddr localAddr pairNetwork
+  let x : Rx :=
+    { t := t
+      bytes := tcpOcts bytes.val
+      arrival := dgArrival dg net spec
+      d :=
+        { rcvNxt := rxRcvNxt row
+          rcvWnd := rxRcvWnd row
+          inWindow := false
+          tsVal := none
+          invalidate := false
+          verdict := .outsideWindow
+          action := .dropSilent
+          ceHonored := false
+          queued := ((receiveState inc.agreed inc.proto).map (·.queued)).getD [] } }
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  have reading : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
+    rw [hb, remoteAddr, localAddr]
+    exact below_transport_exact h proto dg addresses netRead datagram
+  have ports : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address := by
+    refine ⟨?_, ?_, localAddr.symm⟩
+    · show spec.header.dstPort = inc.pair.localSocket.port
+      rw [← pair, destPort, ← destEq]
+      cases row.ends.network <;> rfl
+    · show spec.header.srcPort = inc.pair.remoteSocket.port
+      rw [← pair, sourcePort, ← sourceEq]
+      cases row.ends.network <;> rfl
+  have noIgnore := (syn_ignored_false_facts synsRead notIgnored flagSpec).1
+  have heldPair := (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff reads rows inc.pair).mpr
+    ⟨at_, row, slot, fourTuple, pair⟩
+  have dispatch : Lookup.Dispatch (held cs (toHostLog (l ++ prelude))) inc.pair x.arrival (.tcb inc.pair) :=
+    ⟨noIgnore, rfl, heldPair⟩
+  have action : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+    have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
+    unfold ActionOk
+    rw [phase]
+    dsimp only [x, Rx.seg, dgArrival]
+    simp [resetFalse, synFalse, ackFalse]
   have nativeFind : Tcp.find_for mem { base with clock := row.now } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
     TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ find
   have nativeTime : row.now.val = max effective.val base.clock.val := by
     rw [baseRel.clock_inv.clock_eq]
     exact time.trans clock.symm
+  have notTimeWait : row.state ≠ .TimeWait := by
+    rw [state]
+    intro impossible
+    cases impossible
+  have far : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+    rintro ⟨_, flag⟩
+    rw [(notBefore.time_wait_only at_ row slot notTimeWait).2] at flag
+    cases flag
   obtain ⟨after, take, related, atTime, onTime⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_drop_step_rel
       baseRel reads rows notBefore due slot state sent list matched
-      observe.drop observe.received observe.echo observe.timestamp observe.verdict observe.invalidate
-      observe.queued observe.sample observe.action observe.ce observe.inWindow
-      (observe.time_eq.trans clock.symm) observe.reading observe.ports observe.returnRoute
-      observe.dispatch net bytes sy ce decode segment notIgnored nativeFind nativeTime quiet far
+      (x := x) (m := m) rfl (fun n hn => by rw [pairNetwork] at hn; cases hn; exact received)
+      (by change (if spec.header.flags.rst then _ else _); rw [resetFalse]; rfl)
+      rfl rfl rfl rfl rfl (fun _ _ => by split <;> first | rfl | exact action)
+      rfl (by change false = spec.header.flags.syn; rw [synFalse])
+      clock.symm reading ports (by change false = true → _; intro impossible; cases impossible)
+      dispatch net bytes sy ce decode segment notIgnored nativeFind nativeTime quiet far
       noReset noSyn noAck
   rw [clock] at atTime onTime
   exact ⟨at_, after, _, take, related, atTime, onTime⟩
