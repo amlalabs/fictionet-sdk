@@ -26,8 +26,8 @@ Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: the classifier's row facts
 the invariant does not carry (`hsent`, `hcap`, `hco`; see `synRecvEnv_of_slot`), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
-returns), `hproc` (the process arm) and `hpath` (the TIME-WAIT log's path MTU
-events, for the return to TIME-WAIT).
+returns) and `hproc` (the process arm). The saved incarnation supplies the
+path MTU bounds used when the receive restores TIME-WAIT.
 
 The segment the host form reads is the one `decode_received_rfc_with_options`
 names for the octets (`takeSeg`): it is accepted, its header is the decoded
@@ -48,6 +48,11 @@ set_option autoImplicit false
 namespace TcpLayerTopHandshakeSynRecvDispatch
 
 open TcpLayerArrive (ok_inj)
+
+private theorem crossingSynAck_false_of_not_syn_ack (p : List Event) (x : Rx)
+    (noSynAck : x.seg.isSynAck = false) : crossingSynAck p x = false := by
+  unfold crossingSynAck
+  split <;> simp [noSynAck]
 
 theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -109,6 +114,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       passiveOpen inc.proto = false →
       ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
+        y.seg.isSynAck = true →
         crossingSynAck inc.proto y = false)
     (hopen_ok : ∀ (eff : U64) (sg : arrive.Seg) (ends : conn.Ends),
       eff.val = max now.val s.clock.val →
@@ -118,14 +124,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
           ok (reply, c'))
-    (hproc : SynRecvProcArm)
-    (hpath : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      row.reopen.from_tw = true → ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+    (hproc : SynRecvProcArm) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
@@ -150,7 +149,10 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     intro inc hm y hy
     cases hp : passiveOpen inc.proto with
     | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ hp
-    | false => exact hnc inc hm hp y hy
+    | false =>
+      cases hs : y.seg.isSynAck
+      · exact crossingSynAck_false_of_not_syn_ack inc.proto y hs
+      · exact hnc inc hm hp y hy hs
   have hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg := fun sg hsg =>
     (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).1
       (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2).1
@@ -171,6 +173,20 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
+  have hpath : row.reopen.from_tw = true → ∀ pre prev,
+      cs (slotRecordId at_ row) = pre ++ [prev, inc] →
+      ∀ e ∈ prev.proto.dropLast, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → fixedHeaderLen + 12 ≤ n := by
+    intro fromTw pre prev history
+    have active : ActiveRowInc mem laws s cs l at_ row inc :=
+      ⟨hslot, by simp [hsr], hgl, hm⟩
+    obtain ⟨_, _, _, savedPrefix, saved, savedHistory, facts⟩ :=
+      hRows.reopen_saved_sync at_ row inc active fromTw
+    have tail : [saved, inc] = [prev, inc] :=
+      List.append_inj_right' (savedHistory.symm.trans history) rfl
+    obtain rfl := (List.cons.inj tail).1
+    dsimp only at facts
+    repeat' first | exact facts | replace facts := facts.2
   -- The row's reset check, read when the ring is full.
   have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have huna : row.send.una.val < 2 ^ 62 := by
@@ -235,6 +251,8 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       rw [hseg_hdr]
     exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
       hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-      wr hrw hU env hseg (hnc' inc hm) hopen hO hproc (hpath cs inc hR hRows hm)
+      wr hrw hU env hseg (hnc' inc hm) hopen hO hproc hpath
+
+#print axioms synRecv_dispatch
 
 end TcpLayerTopHandshakeSynRecvDispatch
