@@ -493,24 +493,17 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
         split at h
         · rename_i hth
           simp only [hth, ↓reduceIte]
+          obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
+          refine bind_ok_step hi5 ?_
           split at h
-          · rename_i he
-            simp only [he, ↓reduceIte]
-            obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-            refine bind_ok_step hi5 ?_
-            split at h
-            · rename_i hc
-              simp only [hc, ↓reduceIte]
-              obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-              refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
-              obtain rfl := ok_inj h
-              rfl
-            · rename_i hc
-              simp only [hc, Bool.false_eq_true, ↓reduceIte]
-              obtain rfl := ok_inj h
-              rfl
-          · rename_i he
-            simp only [he, Bool.false_eq_true, ↓reduceIte]
+          · rename_i hc
+            simp only [hc, ↓reduceIte]
+            obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+            refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
+            obtain rfl := ok_inj h
+            rfl
+          · rename_i hc
+            simp only [hc, Bool.false_eq_true, ↓reduceIte]
             obtain rfl := ok_inj h
             rfl
         · rename_i hth
