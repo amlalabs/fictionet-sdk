@@ -190,6 +190,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveTwClassify
 
 -- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
+@[default_target] lean_lib TcpLayerTopCloseArriveDue
 @[default_target] lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopCloseArrivalRoute
 
