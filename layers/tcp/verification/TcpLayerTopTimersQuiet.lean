@@ -442,6 +442,25 @@ private theorem sendable_unsent_le_mss {B E : Type}
     · rw [min64_val h]; exact Nat.min_le_right _ _
     · obtain rfl := ok_inj h; exact Nat.zero_le _
 
+private theorem sendable_pick_le_mss {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (counted : Bool) (unsent mss res : U64)
+    (h : (if counted then output.Conn.sendable_counted iR iM eR eM c unsent mss
+      else output.Conn.sendable_unsent iR iM eR eM c unsent mss) = ok res) :
+    res.val ≤ mss.val := by
+  split at h
+  · unfold output.Conn.sendable_counted at h
+    obtain ⟨t, ht, h⟩ := bind_ok_inv h
+    have htm := sendable_unsent_le_mss iR iM eR eM c unsent mss t ht
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      rw [min64_val h]; omega
+    · obtain rfl := ok_inj h; exact htm
+  · exact sendable_unsent_le_mss iR iM eR eM c unsent mss res h
+
 private theorem plan_ack_text_zero {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -562,12 +581,12 @@ private theorem plan_text_le_1460 {B E : Type}
         have h0u : (0#u64).val = 0 := rfl; dsimp only; omega
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         exact htail_cold c1 unsent m ts_room _ (by omega) h
-  have hnew_cold : ∀ (c1 : conn.Conn B E) (unsent : U64),
+  have hnew_tx : ∀ (c1 : conn.Conn B E) (unsent : U64) (counted : Bool),
       c1.agreed.send_mss.val ≤ 1460 →
-      output.Conn.plan_new_cold iR iM eR eM c1 unsent = ok (output.Planned.Segment pl) →
+      output.Conn.plan_new_tx iR iM eR eM c1 unsent counted = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
-    intro c1 unsent hm h
-    unfold output.Conn.plan_new_cold at h
+    intro c1 unsent counted hm h
+    unfold output.Conn.plan_new_tx at h
     split at h
     · exact hecn_hold c1 unsent hm h
     · obtain ⟨m, hm_ok, h⟩ := bind_ok_inv h
@@ -584,7 +603,7 @@ private theorem plan_text_le_1460 {B E : Type}
             obtain ⟨raw, hraw, htxt⟩ := bind_ok_inv htxt
             obtain ⟨⟨r2, b⟩, _, htxt⟩ := bind_ok_inv htxt; simp only [uncurry_apply_pair] at htxt
             obtain ⟨⟨s1, i1⟩, hi1, htxt⟩ := bind_ok_inv htxt; simp only [uncurry_apply_pair] at htxt
-            have h1 := sendable_unsent_le_mss iR iM eR eM _ unsent m i hi
+            have h1 := sendable_pick_le_mss iR iM eR eM _ counted unsent m i hi
             have h2 := min64_val hraw
             have h3 : i1.val ≤ raw.val := by
               split at hi1
@@ -609,47 +628,12 @@ private theorem plan_text_le_1460 {B E : Type}
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           exact htail_cold { c1 with send := s, congestion := { c1.congestion with recovery := r, repair := r1 } }
             unsent m ts_room _ (by omega) h
-  have hnew_fast : ∀ (c1 : conn.Conn B E) (unsent : U64),
-      c1.agreed.send_mss.val ≤ 1460 →
-      (do
-        let (a, text) ←
-          if unsent > 0#u64 then do
-            let text1 ← output.Conn.sendable_unsent iR iM eR eM c1 unsent c1.agreed.send_mss
-            ok (c1.agreed, text1)
-          else ok (c1.agreed, 0#u64)
-        let fin ← output.Conn.fin_goes iR iM eR eM { c1 with agreed := a } text unsent
-        if (text > 0#u64) || fin then do
-          let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
-          if fin then do
-            let flags1 ← lift (flags ||| arrive.FIN)
-            ok (output.Planned.Segment { seq := c1.send.next, text, flags := flags1 })
-          else ok (output.Planned.Segment { seq := c1.send.next, text, flags })
-        else do
-          let b ← seq.reached c1.timers.persist c1.now
-          if (b && (unsent > 0#u64)) && (a.send_mss > 0#u64) then do
-            let fits ← output.Conn.fits iR iM eR eM { c1 with agreed := a } unsent a.send_mss
-            let i1 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then ok (output.Planned.Segment { seq := c1.send.next, text := fits, flags := i1 })
-            else ok (output.Planned.Segment { seq := c1.send.next, text := 1#u64, flags := i1 })
-          else do
-            let b1 ← match c1.keep_alive_owed with | .No => ok false | .Owed => ok true
-            if b1 && (c1.send.max = c1.send.una) then do
-              let i1 ← c1.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i1, text := 0#u64, flags := arrive.ACK })
-            else do
-              let o ← output.Conn.plan_ack iR iM eR eM { c1 with agreed := a }
-              match o with
-              | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok (output.Planned.Segment pl) →
+  have hnew_text : ∀ (c1 : conn.Conn B E) (unsent txt : U64),
+      c1.agreed.send_mss.val ≤ 1460 → txt.val ≤ c1.agreed.send_mss.val →
+      output.Conn.plan_new_text iR iM eR eM c1 unsent txt = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
-    intro c1 unsent hm h
-    obtain ⟨⟨a, txt⟩, hat, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hat_p : a = c1.agreed ∧ txt.val ≤ c1.agreed.send_mss.val := by
-      split at hat
-      · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-        exact ⟨rfl, sendable_unsent_le_mss iR iM eR eM c1 unsent c1.agreed.send_mss t1 ht1⟩
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat); exact ⟨rfl, Nat.zero_le _⟩
+    intro c1 unsent txt hm htm h
+    unfold output.Conn.plan_new_text at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -660,8 +644,7 @@ private theorem plan_text_le_1460 {B E : Type}
       split at h
       · obtain ⟨f, hf_ok, h⟩ := bind_ok_inv h
         simp only [lift, bind_ok] at h
-        have hf_le := fits_le_mss iR iM eR eM { c1 with agreed := a } unsent a.send_mss f hf_ok
-        rw [hat_p.1] at hf_le
+        have hf_le := fits_le_mss iR iM eR eM c1 unsent c1.agreed.send_mss f hf_ok
         have h1u : (1#u64).val = 1 := rfl
         split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); dsimp only; omega)
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -675,6 +658,49 @@ private theorem plan_text_le_1460 {B E : Type}
           | some p =>
             obtain rfl := output.Planned.Segment.inj (ok_inj h)
             rw [plan_ack_text_zero iR iM eR eM _ p ho]; exact Nat.zero_le _
+  have hnew_cold : ∀ (c1 : conn.Conn B E) (unsent : U64),
+      c1.agreed.send_mss.val ≤ 1460 →
+      output.Conn.plan_new_cold iR iM eR eM c1 unsent = ok (output.Planned.Segment pl) →
+      pl.text.val ≤ 1460 := by
+    intro c1 unsent hm h
+    unfold output.Conn.plan_new_cold at h
+    simp only [lift, bind_ok] at h
+    split at h
+    · unfold output.Conn.plan_new_initial at h
+      simp only [lift, bind_ok] at h
+      split at h
+      · exact hnew_tx c1 unsent true hm h
+      · obtain ⟨⟨a, txt⟩, hat, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        have hat_p : a = c1.agreed ∧ txt.val ≤ c1.agreed.send_mss.val := by
+          split at hat
+          · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
+            exact ⟨rfl, sendable_pick_le_mss iR iM eR eM c1 true unsent c1.agreed.send_mss t1 ht1⟩
+          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat); exact ⟨rfl, Nat.zero_le _⟩
+        obtain ⟨rfl, htm⟩ := hat_p
+        exact hnew_text c1 unsent txt hm htm h
+    · exact hnew_tx c1 unsent false hm h
+  have hnew_fast : ∀ (c1 : conn.Conn B E) (unsent : U64),
+      c1.agreed.send_mss.val ≤ 1460 →
+      (do
+        let (a, text) ←
+          if unsent > 0#u64 then do
+            let text1 ← output.Conn.sendable_unsent iR iM eR eM c1 unsent c1.agreed.send_mss
+            ok (c1.agreed, text1)
+          else ok (c1.agreed, 0#u64)
+        output.Conn.plan_new_text iR iM eR eM { c1 with agreed := a } unsent text) =
+          ok (output.Planned.Segment pl) →
+      pl.text.val ≤ 1460 := by
+    intro c1 unsent hm h
+    obtain ⟨⟨a, txt⟩, hat, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    have hat_p : a = c1.agreed ∧ txt.val ≤ c1.agreed.send_mss.val := by
+      split at hat
+      · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
+        exact ⟨rfl, sendable_unsent_le_mss iR iM eR eM c1 unsent c1.agreed.send_mss t1 ht1⟩
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat); exact ⟨rfl, Nat.zero_le _⟩
+    obtain ⟨rfl, htm⟩ := hat_p
+    exact hnew_text c1 unsent txt hm htm h
   have hnew : ∀ (c1 : conn.Conn B E), c1.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_new iR iM eR eM c1 = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
@@ -693,10 +719,12 @@ private theorem plan_text_le_1460 {B E : Type}
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         rw [plan_ack_text_zero iR iM eR eM _ pl (hseg o h ▸ ho)]; exact Nat.zero_le _
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
         · exact hnew_cold _ unsent hm h
         · exact hnew_fast c1 unsent hm h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · exact hnew_cold c1 unsent hm h
       · exact hnew_fast c1 unsent hm h
