@@ -315,14 +315,16 @@ theorem pairsLinked_congr_last (d d' : Inc Message) (hp : d'.pair = d.pair)
 /-! ## `EvOk` reads `cs` only through the records held -/
 
 theorem evOk_congr {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv Message)}
-    (h : ∀ n, recordAt cs₁ P n = recordAt cs₂ P n) (e : HostEv Message) :
+    (h : ∀ n, recordAt cs₁ P n = recordAt cs₂ P n)
+    (hts : ∀ n, tsForNewAt cs₁ P n = tsForNewAt cs₂ P n) (e : HostEv Message) :
     EvOk cs₁ P e ↔ EvOk cs₂ P e := by
   have hf : recordAt cs₁ P = recordAt cs₂ P := funext h
+  have hts' : tsForNewAt cs₁ P = tsForNewAt cs₂ P := funext hts
   have hheld : held cs₁ P = held cs₂ P := by unfold held; rw [hf]
   have hholds : Holds cs₁ P = Holds cs₂ P := by
     funext n w
     cases w <;> simp [Holds, hf]
-  cases e <;> simp only [EvOk, hheld, hholds]
+  cases e <;> simp only [EvOk, hheld, hholds, hts']
 
 /-! ## The delete step -/
 
@@ -408,6 +410,16 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       have := subLog_take_length_le n L i
       omega
     · rw [hcs'ne n hn]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
+    intro i n
+    have read (cs₀ : Nat → List (Inc Message)) :
+        tsForNewAt cs₀ (L.take i) n =
+          (((current (cs₀ n) (subLog n (L.take i)).length).map key).map
+            (fun k => k.1.tsForNew)).getD false := by
+      unfold tsForNewAt
+      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
+      cases cur <;> rfl
+    rw [read cs', read cs, hcurr i n]
   have htakeL : ∀ i, i ≤ L.length → (L ++ [HostEv.conn nm x]).take i = L.take i :=
     fun i hi => List.take_append_of_le_length hi
   have hgetL : ∀ i, i < L.length → (L ++ [HostEv.conn nm x])[i]? = L[i]? :=
@@ -507,7 +519,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
-        rw [htakeL i (by omega), evOk_congr (hrecAt i) e]
+        rw [htakeL i (by omega), evOk_congr (hrecAt i) (htsAt i) e]
         exact hev i e he
       · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi
         exact hevok cs' _
@@ -1271,13 +1283,13 @@ private theorem actionOk_toListen {cfg : LocalConfig} {a : Agreed} {p : List Eve
     | start => simp only [hph, htl] at h; split_ifs at h
     | synSent =>
       simp only [hph, htl] at h
-      split_ifs at h
+      split_ifs at h; simp at h
     | synReceived | synchronized =>
       simp only [hph] at h
       rcases h with ⟨_, _, _, htw⟩ | hrest
       · rcases htw with ⟨_, _, _, hr⟩ | ⟨_, hr⟩
-        · rw [htl] at hr; cases hr
-        · rw [htl] at hr; split_ifs at hr
+        · simp [twReopenOk, htl] at hr
+        · split_ifs at hr <;> simp [twReopenOk, htl] at hr
       · rw [htl] at hrest
         split_ifs at hrest <;>
           first
@@ -1306,7 +1318,7 @@ private theorem actionOk_reopen_facts {cfg : LocalConfig} {a : Agreed} {p : List
   · rw [hre] at h; cases h
   · cases hph : phase a p with
     | start => rw [hph] at h; dsimp only at h; split_ifs at h <;> (rw [hre] at h; cases h)
-    | synSent => rw [hph] at h; dsimp only at h; split_ifs at h <;> (rw [hre] at h; cases h)
+    | synSent => rw [hph] at h; dsimp only at h; split_ifs at h <;> simp [hre] at h
     | synReceived | synchronized =>
       have hps : (peerSyn p).isSome = true := by
         unfold phase at hph
