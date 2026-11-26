@@ -358,9 +358,10 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
         | some q =>
           rw [h1, h2] at hcur
           simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcur
-          obtain ⟨-, ha, -⟩ := hcur
-          show p.1.agreed.tsForNew = q.1.agreed.tsForNew
-          rw [ha]
+          obtain ⟨-, ha, hlog⟩ := hcur
+          change timestampOfferNow p.1.agreed (entries p.2) =
+            timestampOfferNow q.1.agreed (entries q.2)
+          rw [ha, hlog]
     · simp only [cs', hn, ↓reduceIte]
   have hrecAt_end : ∀ n, recordAt cs' (log ++ [ev]) n = recordAt cs log n := by
     intro n
@@ -727,7 +728,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     (hr2_tail : ∀ i t0, i + 1 = tr.length → tr[i]? = some (.timerExpired t0) →
       ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
-      reached a (tr.take i) y t0 r2 = true → probesAnswered a (proj (tr.take i)) = false → False)
+      r2ReachedAtTimeout a (tr.take i) y t0 r2 = true → probesAnswered a (proj (tr.take i)) = false → False)
     (hcloseCall_tail : ∀ i t0, tr[i]? = some (.user t0 .close) →
       connectionLive a (tr.take i) reopened = true →
       (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
@@ -1238,7 +1239,8 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
       apply List.filter_congr
       intro k hk; rw [List.mem_range] at hk
-      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk),
+        take_snoc_of_le (Nat.le_of_lt hlti)]
     · intro i x m hi hrep hre
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (cwr_ne_received t x m)
       obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hlti hreact hre
@@ -1822,9 +1824,10 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
         | some q =>
           rw [h1, h2] at hcur
           simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcur
-          obtain ⟨-, ha, -⟩ := hcur
-          show p.1.agreed.tsForNew = q.1.agreed.tsForNew
-          rw [ha]
+          obtain ⟨-, ha, hlog⟩ := hcur
+          change timestampOfferNow p.1.agreed (entries p.2) =
+            timestampOfferNow q.1.agreed (entries q.2)
+          rw [ha, hlog]
     · simp only [cs', hn, ↓reduceIte]
   have hrecAt_end : ∀ n, recordAt cs' (log ++ [ev]) n = recordAt cs log n := by
     intro n
