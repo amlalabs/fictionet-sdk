@@ -180,8 +180,8 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
         let b2 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes d))
         ok (unspecified || b1 || b2)) = _
-    rw [unspecified_source_eq, bind_ok, group_v4, group_v4]
-    simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
+    simp [unspecified_source_eq, group_v4, TcpProtoSpec.Network.remoteGroup,
+      TcpProtoSpec.Network.localGroup]
   | V6 s d =>
     rw [addresses_of_v6, bind_ok]
     change (do
@@ -191,8 +191,8 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
         let b2 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes d))
         ok (unspecified || b1 || b2)) = _
-    rw [unspecified_source_eq, bind_ok, group_v6, group_v6]
-    simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
+    simp [unspecified_source_eq, group_v6, TcpProtoSpec.Network.remoteGroup,
+      TcpProtoSpec.Network.localGroup]
 
 /-! ## SYNs the address rules ignore -/
 
