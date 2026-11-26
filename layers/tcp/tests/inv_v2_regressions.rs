@@ -2015,10 +2015,8 @@ fn reg_arrive_fin_order_window_and_early_clear() {
     );
 }
 
-/// `#165 #5` (Rust half): fast retransmit must check R1/R2 so it never
-/// retransmits past R2 (against `una_since`) and counts toward R1. R1 is
-/// the third retransmission of the same data (`R1_RETRANSMISSIONS`), which
-/// a first fast retransmit does not reach.
+/// A fast retransmit counts when it is emitted. R2 suppresses another
+/// retransmission only once the same stall has reached R1.
 #[test]
 fn reg_fast_retransmit_respects_r1_and_r2() {
     let mut a = make_host(1, RESETS, 51);
@@ -2050,36 +2048,35 @@ fn reg_fast_retransmit_respects_r1_and_r2() {
         wnd_raw,
         &[],
     );
-    // 3 dup ACKs at t = 250 (elapsed 140 ms < R2 = 300 ms): prepare(250)
-    // counts the fast retransmit toward R1, the first retransmission of
-    // this data, below R1.
     let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 240);
     let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 245);
     let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 250);
-    assert!(
-        a.prepare(250).is_some(),
-        "fast retransmit should be prepared below R2"
-    );
-    assert_eq!(
-        a.rows[0].retrans.retransmissions, 1,
-        "the fast retransmit counts toward R1"
-    );
-    assert_eq!(fictionet_layer_tcp::R1_RETRANSMISSIONS, 3);
-    assert!(
-        !a.rows[0].retrans.r1_advised,
-        "R1 is not reached at the first retransmission"
-    );
-    assert!(!a.rows[0].retrans.negative_advice_owed);
-    assert!(!a.rows[0].reports.r1);
+    a.prepare(250).expect("fast retransmit below R2");
+    assert_eq!(a.rows[0].retrans.retransmissions, 0);
 
-    // Cancel prepared segment via deferred/unblocked, then advance now past R2
-    // (elapsed = 350 >= 300): fast retransmit must be suppressed!
     a.deferred(250);
     a.unblocked();
-    let pulled = a.pull(&mut buf, 460);
+    a.pull(&mut buf, 460)
+        .expect("R2 elapsed but R1 still outstanding");
+    assert_eq!(a.rows[0].retrans.retransmissions, 1);
+    assert!(!a.rows[0].retrans.r1_advised);
+    assert!(a.take_negative_advice().is_none());
+
+    for _ in 1..fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = a.rows[0].timers.retransmit;
+        a.pull(&mut buf, at)
+            .expect("retransmit the unacknowledged data");
+    }
+    assert_eq!(
+        a.rows[0].retrans.retransmissions,
+        fictionet_layer_tcp::R1_RETRANSMISSIONS
+    );
+    assert!(a.rows[0].retrans.r1_advised);
+    a.rows[0].send.next = a.rows[0].send.una;
+    a.rows[0].owes = true;
     assert!(
-        pulled.is_none(),
-        "fast retransmit must be suppressed once elapsed >= R2"
+        a.prepare(a.rows[0].now).is_none(),
+        "both limits suppress the retry"
     );
 }
 
@@ -3039,9 +3036,9 @@ fn reg_2g_m10_zwp_probe_since_counts_from_first_unanswered_probe() {
     );
 }
 
-/// 2G M2: A deferred RTO retransmission sent after R1 (before R2) queues
-/// negative advice and R1 report; once past R2 it is suppressed until timer
-/// expiry closes the connection.
+/// Deferral cannot finish the physical retransmission count. When the R2
+/// deadline passes first, the third emitted retransmission can still reach
+/// R1 and the following timeout closes under both limits.
 #[test]
 fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     let mut a = make_host(1, RESETS, 90);
@@ -3084,44 +3081,43 @@ fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     let r2 = expiry - una_since + 200;
     a.rows[0].set_r2(r2);
 
-    // The retransmission that reaches R1 is prepared: R1 advised and
-    // reported; lower layer defers.
-    let _ = a.prepare(expiry).expect("retransmission prepared");
-    assert!(a.rows[0].retrans.r1_advised);
-    assert!(a.rows[0].reports.r1);
+    // Preparing and deferring the third retransmission leaves it outstanding.
+    a.prepare(expiry).expect("retransmission prepared");
+    assert!(!a.rows[0].retrans.r1_advised);
+    assert!(!a.rows[0].reports.r1);
     a.deferred(expiry);
-    assert!(a.take_negative_advice().is_some());
+    assert!(a.take_negative_advice().is_none());
     let next_expiry = a.rows[0].timers.retransmit;
 
-    // Case 1: unblocked 100 ms later (past R1, before R2): must advise R1
-    // again and report before preparing, then defer again.
-    let r1_at = expiry + 100;
-    assert!(r1_at < next_expiry);
+    let before_r2 = expiry + 100;
+    assert!(before_r2 < next_expiry);
     a.unblocked();
-    assert!(a.prepare(r1_at).is_some(), "retrans allowed before R2");
+    a.prepare(before_r2).expect("retransmission prepared again");
+    a.deferred(before_r2);
+    assert_eq!(
+        a.rows[0].retrans.retransmissions,
+        fictionet_layer_tcp::R1_RETRANSMISSIONS - 1
+    );
+    assert!(a.take_negative_advice().is_none());
+
+    let after_r2 = una_since + r2 + 50;
+    assert!(after_r2 < next_expiry);
+    a.unblocked();
+    a.pull(&mut buf, after_r2)
+        .expect("third retransmission after the R2 deadline");
+    assert_eq!(
+        a.rows[0].retrans.retransmissions,
+        fictionet_layer_tcp::R1_RETRANSMISSIONS
+    );
     assert!(a.rows[0].retrans.r1_advised);
     assert!(a.rows[0].reports.r1);
     assert!(a.reports_owed);
     assert!(a.advice_owed);
     assert!(a.take_negative_advice().is_some());
-    a.deferred(r1_at);
-
-    // Case 2: unblocked 50 ms past R2, before next_expiry: must be
-    // suppressed (None) until next_expiry closes the row.
-    let send_at = una_since + r2 + 50;
-    assert!(send_at < next_expiry);
-    a.unblocked();
-    assert!(
-        a.pull(&mut buf, send_at).is_none(),
-        "M2: deferred retransmission past R2 must be suppressed"
-    );
     assert_eq!(a.rows[0].state, State::Established);
-    let _ = a.pull(&mut buf, next_expiry);
-    assert_eq!(
-        a.rows[0].state,
-        State::Closed,
-        "timer expiry at/past R2 closes the row"
-    );
+
+    assert!(a.pull(&mut buf, next_expiry).is_none());
+    assert_eq!(a.rows[0].state, State::Closed);
 }
 
 /// Repeated attempts to offer the same blocked retransmission never reach R1.
@@ -3160,6 +3156,7 @@ fn reg_2g_m3_r1_advice_per_retrans_report_once_and_take_advice() {
     let _ = a.rows[0].send(b"data").expect("send");
     let mut buf = [0u8; 256];
     let _ = a.pull(&mut buf, 110).expect("data");
+    let mut sent_original = false;
     let mut retransmissions = 0u8;
     let mut past_r1_retrans = 0u32;
     let mut past_r1_advices = 0u32;
@@ -3167,6 +3164,11 @@ fn reg_2g_m3_r1_advice_per_retrans_report_once_and_take_advice() {
     let mut t = 111u64;
     while t < 200_000 && a.rows[0].state != State::Closed {
         while a.pull(&mut buf, t).is_some() {
+            if !sent_original {
+                sent_original = true;
+                assert!(a.take_negative_advice().is_none());
+                continue;
+            }
             retransmissions = retransmissions.saturating_add(1);
             let got_advice = a.take_negative_advice().is_some();
             if retransmissions >= fictionet_layer_tcp::R1_RETRANSMISSIONS {
@@ -5941,6 +5943,10 @@ fn reg_v21c_444_retransmit_timeout_restore_time_wait_closes_if_expired() {
     assert!(a.pull(&mut buf, 200_000).is_some(), "send SYN,ACK");
     assert!(a.rows[0].karn.active, "SYN,ACK arms karn");
 
+    for _ in 0..fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = a.rows[0].timers.retransmit;
+        a.pull(&mut buf, at).expect("retransmit the SYN,ACK");
+    }
     // Advance past BOTH R2 (180_000ms -> 380_000) and saved time_wait_at (241_000).
     assert!(a.prepare(400_000).is_none());
     assert_eq!(
@@ -6242,6 +6248,10 @@ fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {
 fn reg_v22_unique_listen_r2_expiry_closes_row_when_another_row_listens() {
     let mut out = [0u8; 1600];
     let (mut ticked, _) = syn_received_with_second_listener(269, true);
+    for _ in 0..fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = ticked.rows[0].timers.retransmit;
+        ticked.pull(&mut out, at).expect("retransmit the SYN,ACK");
+    }
     ticked.tick(10 + 200_000);
     assert_eq!(ticked.rows[0].state, State::Closed);
     assert_eq!(listeners_on(&ticked, 80), 1);
@@ -6520,22 +6530,17 @@ fn denied_retransmission_still_acknowledges_received_data() {
     // R2 falls 50 ms after the RTO that reaches R1.
     let r2 = expiry - since + 50;
     a.rows[0].set_r2(r2);
-    a.prepare(expiry).expect("retransmission");
-    a.deferred(expiry);
+    a.pull(&mut buf, expiry)
+        .expect("third physical retransmission");
     let next_expiry = a.rows[0].timers.retransmit;
-    let advise_at = expiry + 25;
-    assert!(advise_at < next_expiry);
-    a.unblocked();
-    a.prepare(advise_at)
-        .expect("retransmission before refusal bound");
     assert!(a.rows[0].retrans.r1_advised && a.rows[0].reports.r1);
     assert!(a.reports_owed && a.advice_owed);
     assert!(a.take_negative_advice().is_some());
-    a.deferred(advise_at);
 
     let now = since + r2 + 1;
     assert!(now < next_expiry);
-    a.unblocked();
+    a.rows[0].send.next = a.rows[0].send.una;
+    a.rows[0].owes = true;
     let una = a.rows[0].send.una;
     let maximum = a.rows[0].send.max;
     b.rows[0].send(b"peer").expect("peer SEND");
