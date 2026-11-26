@@ -1590,14 +1590,16 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       simp only [bind_ok, uncurry_apply_pair]
       rw [htt, bind_ok]
 
-/-- The existing FIN spec retains the sender and either keeps or clears persist
-on the three open receive states. -/
-private theorem arrive_fin_open_frame (c final : conn.Conn B E)
+/-- FIN retains the sender, clock and RTT. Entering TIME-WAIT clears the timers. -/
+theorem arrive_fin_open_timer_frame (c final : conn.Conn B E)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (fresh : c.recv.fin = false) (bounded : c.recv.next.val < seq.LIMIT.val)
     (called : arrive.Conn.arrive_fin iR iM eR eM c = ok final) :
     final.send = c.send ∧
-      (final.timers.persist = c.timers.persist ∨ final.timers.persist = seq.FAR) := by
+      (final.timers.persist = c.timers.persist ∨ final.timers.persist = seq.FAR) ∧
+      final.now = c.now ∧ final.rtt = c.rtt ∧
+      (final.timers.retransmit = c.timers.retransmit ∨
+        final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) := by
   obtain ⟨actual, run, _, completed⟩ := arrive_fin_spec iR iM eR eM c bounded
   rw [called] at run
   rw [Result.ok.injEq] at run
@@ -1606,41 +1608,44 @@ private theorem arrive_fin_open_frame (c final : conn.Conn B E)
   rcases state with state | state | state
   · obtain ⟨off, on⟩ := established state
     cases idle : c.idle with
-    | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same])⟩
+    | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
     | On =>
       obtain ⟨timer, wake, same, _, _⟩ := on idle
-      exact ⟨by rw [same], Or.inl (by rw [same])⟩
+      exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
   · obtain ⟨unsent, sent⟩ := wait1 state
     cases fin : c.send.fin with
     | None =>
       obtain ⟨off, on⟩ := unsent (Or.inl fin)
       cases idle : c.idle with
-      | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same])⟩
+      | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
       | On =>
         obtain ⟨timer, wake, same, _, _⟩ := on idle
-        exact ⟨by rw [same], Or.inl (by rw [same])⟩
+        exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
     | Queued =>
       obtain ⟨off, on⟩ := unsent (Or.inr fin)
       cases idle : c.idle with
-      | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same])⟩
+      | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
       | On =>
         obtain ⟨timer, wake, same, _, _⟩ := on idle
-        exact ⟨by rw [same], Or.inl (by rw [same])⟩
+        exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
     | Sent position =>
       obtain ⟨acked, pending⟩ := sent position fin
       by_cases done : c.send.una.val > position.val
-      · obtain ⟨timers, same, _, _, clear, _⟩ := acked done
-        exact ⟨by rw [same], Or.inr (by rw [same]; exact clear)⟩
+      · obtain ⟨timers, same, retransmit, _, clear, _⟩ := acked done
+        exact ⟨by rw [same], Or.inr (by rw [same]; exact clear),
+          by rw [same], by rw [same], Or.inr ⟨by rw [same], by rw [same]; exact retransmit⟩⟩
       · obtain ⟨off, on⟩ := pending done
         cases idle : c.idle with
-        | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same])⟩
+        | Off => have same := off idle; exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
         | On =>
           obtain ⟨timer, wake, same, _, _⟩ := on idle
-          exact ⟨by rw [same], Or.inl (by rw [same])⟩
-  · obtain ⟨timers, same, _, _, clear, _⟩ := wait2 state
-    exact ⟨by rw [same], Or.inr (by rw [same]; exact clear)⟩
+          exact ⟨by rw [same], Or.inl (by rw [same]), by rw [same], by rw [same], Or.inl (by rw [same])⟩
+  · obtain ⟨timers, same, retransmit, _, clear, _⟩ := wait2 state
+    exact ⟨by rw [same], Or.inr (by rw [same]; exact clear),
+          by rw [same], by rw [same], Or.inr ⟨by rw [same], by rw [same]; exact retransmit⟩⟩
 
-theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+/-- Full text handling retains or explicitly clears the retransmission timer. -/
+theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (hno_fin : c.recv.fin = false)
@@ -1668,7 +1673,11 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         TcpLayerSackInv.RunsInv lwE c'.recv.early c'.recv.next.val
           (min c'.recv.edge.val (c'.recv.next.val + ((lwB.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val)))) ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
-      (c'.timers.persist ≠ seq.FAR → c'.send.next = c.send.next ∧ c'.send.una = c.send.una) := by
+      (c'.timers.persist ≠ seq.FAR → c'.send.next = c.send.next ∧ c'.send.una = c.send.una) ∧
+      c'.now = c.now ∧ c'.rtt = c.rtt ∧
+      (c'.timers.retransmit = c.timers.retransmit ∨
+        (c'.state = .TimeWait ∧ c'.timers.retransmit = seq.FAR) ∨
+        (c'.state = .Closed ∧ c'.timers.retransmit = seq.FAR)) := by
   have hc_st : { c with state := c.state } = c := by cases c; rfl
   have hst_m : (match c.state with
       | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
@@ -1701,14 +1710,15 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       (s1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       s1.recv.next = c.recv.next ∧ s1.recv.edge = c.recv.edge ∧ s1.recv.buffer = c.recv.buffer ∧
       s1.recv.fin = c.recv.fin ∧ s1.recv.early = c.recv.early ∧
-      s1.send = c.send ∧ s1.sacked = c.sacked ∧ s1.timers.persist = c.timers.persist := by
+      s1.send = c.send ∧ s1.sacked = c.sacked ∧ s1.timers.persist = c.timers.persist ∧
+      s1.timers.retransmit = c.timers.retransmit ∧ s1.now = c.now ∧ s1.rtt = c.rtt := by
     by_cases hurg : (((seg.flags &&& arrive.URG) != 0#u8) && true) && (¬ c.recv.fin)
     · obtain ⟨cm1, up1, reps1, rc1, hnu, hdef1, hcms1, _, _, _, _, _, _, _, _⟩ :=
         note_urgent_total_spec iR iM eR eM c seg c.recv.next hrx_lim hbuf_lt hcms
       exact ⟨{ c with cold_mask := cm1, recv := { c.recv with urgent := up1 }, reports := reps1, recv_cold := rc1 },
-        by simp only [hurg, ↓reduceIte, hnu], rfl, hcms1, hdef1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨c, by simp only [hurg, Bool.false_eq_true, ↓reduceIte], rfl, hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨s1, hs1_ok, h1_st, h1_cms, h1_def, h1_nxt, h1_ed, h1_buf, h1_fin, h1_ear, h1_snd, h1_sk, h1_persist⟩ := hs1
+        by simp only [hurg, ↓reduceIte, hnu], rfl, hcms1, hdef1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨c, by simp only [hurg, Bool.false_eq_true, ↓reduceIte], rfl, hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨s1, hs1_ok, h1_st, h1_cms, h1_def, h1_nxt, h1_ed, h1_buf, h1_fin, h1_ear, h1_snd, h1_sk, h1_persist, h1_retransmit, h1_now, h1_rtt⟩ := hs1
   -- Step 2: take_text / zero-length check
   have hs2 : ∃ (s2 : conn.Conn B E) (whole : Bool),
       (if true && (seg.text > 0#usize) then do
@@ -1734,14 +1744,15 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         TcpLayerSackInv.RunsInv lwE s2.recv.early s2.recv.next.val
           (min s2.recv.edge.val (s2.recv.next.val + ((lwB.view s2.recv.buffer.storage).length - s2.recv.buffer.len.val)))) ∧
       (lwE.view s2.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
-      s2.send = c.send ∧ s2.sacked = c.sacked ∧ s2.timers.persist = c.timers.persist := by
+      s2.send = c.send ∧ s2.sacked = c.sacked ∧ s2.timers.persist = c.timers.persist ∧
+      s2.timers.retransmit = c.timers.retransmit ∧ s2.now = c.now ∧ s2.rtt = c.rtt := by
     by_cases htxt : true && (seg.text > 0#usize)
     · obtain ⟨win, hwin, hwinv⟩ := receive_window_total iR iM eR eM s1
       by_cases hwpos : win > 0#u64
       · have hsk_u : s1.recv.next.val - tpos.val < 2 ^ UScalarTy.Usize.numBits := by
           rw [h1_nxt]; have := hskip_usize pos hpos; omega
         obtain ⟨whole, ao, ch, cm2, tm2, nxt2, buf2, unack2, ear2, rc2, htt,
-          _, hle2, hcp2, hwf2, _, _, hear2, hcapE2, hdef2, hcms2, _, _, persist2, _, _, _, _, _⟩ :=
+          _, hle2, hcp2, hwf2, _, _, hear2, hcapE2, hdef2, hcms2, retransmit2, _, persist2, _, _, _, _, _⟩ :=
           take_text_total_spec iR iM eR eM lwB lwE s1 seg bytes tpos h1_cms
             (by rw [h1_buf]; exact hwfB) (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly)
             (by rw [h1_nxt, h1_ed]; exact hnext_le) (by rw [h1_ed]; omega) hat_fit hsk_u
@@ -1752,16 +1763,16 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           by simp only [htxt, ↓reduceIte, hwin, bind_ok, hwpos, htt, uncurry_apply_pair],
           h1_st, hcms2, hdef2.trans h1_def, hwf2, by dsimp only; rw [hcp2, h1_buf], h1_ed,
           by dsimp only; exact hle2, h1_fin.trans hno_fin,
-          by dsimp only; exact hear2, by dsimp only; rw [hcapE2, h1_ear], h1_snd, h1_sk, persist2.trans h1_persist⟩
+          by dsimp only; exact hear2, by dsimp only; rw [hcapE2, h1_ear], h1_snd, h1_sk, persist2.trans h1_persist, retransmit2.trans h1_retransmit, h1_now, h1_rtt⟩
       · refine ⟨s1, false, by simp only [htxt, ↓reduceIte, hwin, bind_ok, hwpos],
           h1_st, h1_cms, h1_def, by rw [h1_buf]; exact hwfB, by rw [h1_buf], h1_ed,
           by rw [h1_nxt, h1_ed]; exact hnext_le, h1_fin.trans hno_fin,
-          Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sk, h1_persist⟩
+          Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sk, h1_persist, h1_retransmit, h1_now, h1_rtt⟩
     · by_cases heq : tpos = s1.recv.next
       · refine ⟨{ s1 with ack_owed := s1.ack_owed }, true, by simp only [htxt, Bool.false_eq_true, ↓reduceIte, heq, bind_ok, uncurry_apply_pair],
           h1_st, h1_cms, h1_def, by rw [h1_buf]; exact hwfB, by rw [h1_buf], h1_ed,
           by rw [h1_nxt, h1_ed]; exact hnext_le, h1_fin.trans hno_fin,
-          Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sk, h1_persist⟩
+          Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sk, h1_persist, h1_retransmit, h1_now, h1_rtt⟩
       · set ao2 := if ((seg.flags &&& arrive.FIN) != 0#u8) && (tpos > s1.recv.next) then true else s1.ack_owed
         have hao2 : (if ((seg.flags &&& arrive.FIN) != 0#u8) && (tpos > s1.recv.next) then ok true else ok s1.ack_owed) = ok ao2 := by
           dsimp only [ao2]; split <;> rfl
@@ -1770,8 +1781,8 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           by simp only [htxt, Bool.false_eq_true, ↓reduceIte, heq, arrive_has_spec, bind_ok, hao2, uncurry_apply_pair],
           h1_st, hcms2, h1_def, by rw [h1_buf]; exact hwfB, by rw [h1_buf], h1_ed,
           by rw [h1_nxt, h1_ed]; exact hnext_le, h1_fin.trans hno_fin,
-          Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sk, h1_persist⟩
-  obtain ⟨s2, whole, hs2_ok, h2_st, h2_cms, h2_def, h2_bwf, h2_bcap, h2_ed, h2_nle, h2_fin, h2_ear_or, h2_ecap, h2_snd, h2_sk, h2_persist⟩ := hs2
+          Or.inr (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly), by rw [h1_ear], h1_snd, h1_sk, h1_persist, h1_retransmit, h1_now, h1_rtt⟩
+  obtain ⟨s2, whole, hs2_ok, h2_st, h2_cms, h2_def, h2_bwf, h2_bcap, h2_ed, h2_nle, h2_fin, h2_ear_or, h2_ecap, h2_snd, h2_sk, h2_persist, h2_retransmit, h2_now, h2_rtt⟩ := hs2
   -- Step 3: arrive_fin if FIN && whole
   have hs3 : ∃ s3 : conn.Conn B E,
       (if ((seg.flags &&& arrive.FIN) != 0#u8) && whole then
@@ -1943,25 +1954,30 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         h2_bwf, h2_bcap, by rw [h2_snd], h2_ecap, by rw [h2_sk], h2_ed, fun _ => ⟨h2_nle, hear2⟩⟩
   obtain ⟨s3, hs3_ok, h3_nc, h3_nsr, h3_cms, h3_def, h3_bwf, h3_bcap, h3_sbcap, h3_ecap, h3_skcap, h3_ed, h3_lim⟩ := hs3
   have h3_frame : s3.send = c.send ∧
-      (s3.timers.persist = c.timers.persist ∨ s3.timers.persist = seq.FAR) := by
+      (s3.timers.persist = c.timers.persist ∨ s3.timers.persist = seq.FAR) ∧
+      s3.now = c.now ∧ s3.rtt = c.rtt ∧
+      (s3.timers.retransmit = c.timers.retransmit ∨
+        s3.state = .TimeWait ∧ s3.timers.retransmit = seq.FAR) := by
     by_cases fin : ((seg.flags &&& arrive.FIN) != 0#u8) && whole
     · by_cases room : s2.recv.fin || (s2.recv.next < s2.recv.edge)
       · have called : arrive.Conn.arrive_fin iR iM eR eM s2 = ok s3 := by
           simpa only [fin, room, ↓reduceIte] using hs3_ok
-        obtain ⟨sender, timer⟩ := arrive_fin_open_frame iR iM eR eM s2 s3
+        obtain ⟨sender, timer, clock, rtt, retransmit⟩ := arrive_fin_open_timer_frame iR iM eR eM s2 s3
           (by rw [h2_st]; exact hstate) h2_fin (by rw [h2_ed] at h2_nle; omega) called
-        refine ⟨sender.trans h2_snd, ?_⟩
-        rcases timer with same | clear
-        · exact Or.inl (same.trans h2_persist)
-        · exact Or.inr clear
+        refine ⟨sender.trans h2_snd, ?_, clock.trans h2_now, rtt.trans h2_rtt, ?_⟩
+        · rcases timer with same | clear
+          · exact Or.inl (same.trans h2_persist)
+          · exact Or.inr clear
+        · exact retransmit.imp_left (fun same => same.trans h2_retransmit)
       · have same : { s2 with ack_owed := true } = s3 := by
           simpa only [fin, room, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] using hs3_ok
         rw [← same]
-        exact ⟨h2_snd, Or.inl h2_persist⟩
+        exact ⟨h2_snd, Or.inl h2_persist, h2_now, h2_rtt, Or.inl h2_retransmit⟩
     · have same : s2 = s3 := by
         simpa only [fin, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] using hs3_ok
       rw [← same]
-      exact ⟨h2_snd, Or.inl h2_persist⟩
+      exact ⟨h2_snd, Or.inl h2_persist, h2_now, h2_rtt, Or.inl h2_retransmit⟩
+  obtain ⟨h3_sender, h3_persist, h3_now, h3_rtt, h3_retransmit⟩ := h3_frame
   have hrun_pre : arrive.Conn.arrive_text iR iM eR eM c seg bytes =
       (if s3.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM s3 else ok s3) := by
     unfold arrive.Conn.arrive_text
@@ -1981,14 +1997,52 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       ⟨h3_bwf.1, Nat.zero_le _, fun h => h, fun _ => ⟨rfl, rfl⟩⟩,
       h3_bcap, h3_sbcap, h3_ecap, h3_skcap, (fun h => absurd rfl h),
       Or.inr (by simp [conn.Timers.NONE]),
-      fun finite => False.elim (finite (by simp [conn.Timers.NONE]))⟩
+      (fun finite => False.elim (finite (by simp [conn.Timers.NONE]))),
+      h3_now, h3_rtt, Or.inr (Or.inr ⟨rfl, by simp [conn.Timers.NONE]⟩)⟩
   · have hlt : s3.recv.next.val < seq.LIMIT.val := by have : ¬ (seq.LIMIT.val ≤ s3.recv.next.val) := hge; omega
     obtain ⟨hnle, hear3⟩ := h3_lim hlt
     refine ⟨s3, by rw [hrun_pre]; simp only [hge, ↓reduceIte], h3_cms,
       by cases hst : s3.state with | Closed => exact absurd hst h3_nc | _ => exact h3_def,
       h3_bwf, h3_bcap, h3_sbcap, h3_ecap, h3_skcap, (fun _ => ⟨hlt, h3_ed, hnle, hear3⟩),
-      h3_frame.2, fun _ => by rw [h3_frame.1]; exact ⟨rfl, rfl⟩⟩
+      h3_persist, (fun _ => by rw [h3_sender]; exact ⟨rfl, rfl⟩),
+      h3_now, h3_rtt, h3_retransmit.imp_right Or.inl⟩
 
+
+theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hno_fin : c.recv.fin = false)
+    (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv.buffer)
+    (hearly : TcpLayerSackInv.RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hnext_le : c.recv.next.val ≤ c.recv.edge.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val) (hedge_lim : c.recv.edge.val < seq.LIMIT.val)
+    (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
+    (hskip_usize : ∀ pos : U64, seq.lift_seq c.recv.next seg.seq = ok pos →
+      c.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ c' : conn.Conn B E,
+      arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c' ∧
+      ColdMaskSound c' ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
+      RingWf lwB c'.recv.buffer ∧
+      (lwB.view c'.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧
+      (lwB.view c'.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length ∧
+      (lwE.view c'.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
+      (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+      (c'.state ≠ .Closed →
+        c'.recv.next.val < seq.LIMIT.val ∧ c'.recv.edge = c.recv.edge ∧
+        c'.recv.next.val ≤ c'.recv.edge.val ∧
+        TcpLayerSackInv.RunsInv lwE c'.recv.early c'.recv.next.val
+          (min c'.recv.edge.val (c'.recv.next.val + ((lwB.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val)))) ∧
+      (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+      (c'.timers.persist ≠ seq.FAR → c'.send.next = c.send.next ∧ c'.send.una = c.send.una) := by
+  obtain ⟨final, run, sound, deferred, ring, receiveSize, sendSize, earlySize, sackSize,
+    bounds, persist, sender, _⟩ :=
+    arrive_text_open_total_timer_spec iR iM eR eM lwB lwE c seg bytes hstate hno_fin
+      hcms hwfB hearly hnext_le hrx_lim hedge_lim hat_fit hskip_usize
+  exact ⟨final, run, sound, deferred, ring, receiveSize, sendSize, earlySize, sackSize,
+    bounds, persist, sender⟩
 
 /-- The original open receive contract with its existing caller interface. -/
 theorem arrive_text_open_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2023,39 +2077,49 @@ theorem arrive_text_open_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
       hcms hwfB hearly hnext_le hrx_lim hedge_lim hat_fit hskip_usize
   exact ⟨final, run, sound, deferred, ring, receiveSize, sendSize, earlySize, sackSize, bounds⟩
 
-/-- FIN handling in a state that no longer takes text preserves the sender.
-A duplicate FIN in TIME-WAIT may clear persist while renewing TIME-WAIT. -/
-private theorem arrive_fin_nonreceiving_frame (c : conn.Conn B E)
+/-- FIN outside the text-receiving states preserves the sender, clock and RTT.
+A duplicate FIN in TIME-WAIT clears the timers while renewing TIME-WAIT. -/
+theorem arrive_fin_nonreceiving_timer_frame (c : conn.Conn B E)
     (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait)
     (bounded : c.recv.next.val < seq.LIMIT.val) :
     ∃ final, arrive.Conn.arrive_fin iR iM eR eM c = ok final ∧
       final.state = c.state ∧ final.send = c.send ∧
-      (final.timers.persist = c.timers.persist ∨ final.timers.persist = seq.FAR) := by
+      (final.timers.persist = c.timers.persist ∨ final.timers.persist = seq.FAR) ∧
+      final.now = c.now ∧ final.rtt = c.rtt ∧
+      (final.timers.retransmit = c.timers.retransmit ∨
+        final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) := by
   obtain ⟨final, run, duplicate, fresh⟩ := arrive_fin_spec iR iM eR eM c bounded
   refine ⟨final, run, ?_⟩
   cases received : c.recv.fin with
   | false =>
     obtain ⟨next, nextValue, mask, deferred, sound, established, wait1, wait2, other⟩ := fresh received
     have same := other state
-    exact ⟨by rw [same], by rw [same], Or.inl (by rw [same])⟩
+    exact ⟨by rw [same], by rw [same], Or.inl (by rw [same]),
+      by rw [same], by rw [same], Or.inl (by rw [same])⟩
   | true =>
     obtain ⟨waiting, other⟩ := duplicate received
     by_cases timeWait : c.state = .TimeWait
-    · obtain ⟨timers, same, _, _, clear, _⟩ := waiting timeWait
-      exact ⟨by rw [same, timeWait], by rw [same], Or.inr (by rw [same]; exact clear)⟩
+    · obtain ⟨timers, same, retransmit, _, clear, _⟩ := waiting timeWait
+      exact ⟨by rw [same, timeWait], by rw [same], Or.inr (by rw [same]; exact clear),
+        by rw [same], by rw [same], Or.inr ⟨by rw [same], by rw [same]; exact retransmit⟩⟩
     · have same := other timeWait
-      exact ⟨by rw [same], by rw [same], Or.inl (by rw [same])⟩
+      exact ⟨by rw [same], by rw [same], Or.inl (by rw [same]),
+      by rw [same], by rw [same], Or.inl (by rw [same])⟩
 
 /-- The actual nonreceiving text path includes FIN processing and the final
 sequence-limit reset. A finite persist timer retains both sender cursors. -/
-theorem arrive_text_nonreceiving_frame_spec (c : conn.Conn B E)
+theorem arrive_text_nonreceiving_timer_spec (c : conn.Conn B E)
     (seg : arrive.Seg) (bytes : Slice U8)
     (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait)
     (bounded : c.recv.next.val < seq.LIMIT.val) :
     ∃ final, arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
       (final.timers.persist = c.timers.persist ∨ final.timers.persist = seq.FAR) ∧
       (final.timers.persist ≠ seq.FAR →
-        final.send.next = c.send.next ∧ final.send.una = c.send.una) := by
+        final.send.next = c.send.next ∧ final.send.una = c.send.una) ∧
+      final.now = c.now ∧ final.rtt = c.rtt ∧
+      (final.timers.retransmit = c.timers.retransmit ∨
+        (final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) ∨
+        (final.state = .Closed ∧ final.timers.retransmit = seq.FAR)) := by
   have stateRead : (match c.state with
       | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
       | .SynSent => ok (conn.State.SynSent, false) | .SynReceived => ok (conn.State.SynReceived, false)
@@ -2082,16 +2146,19 @@ theorem arrive_text_nonreceiving_frame_spec (c : conn.Conn B E)
         else ok { c with ack_owed := true }
        else ok c) = ok next ∧
       next.state = c.state ∧ next.send = c.send ∧
-      (next.timers.persist = c.timers.persist ∨ next.timers.persist = seq.FAR) := by
+      (next.timers.persist = c.timers.persist ∨ next.timers.persist = seq.FAR) ∧
+      next.now = c.now ∧ next.rtt = c.rtt ∧
+      (next.timers.retransmit = c.timers.retransmit ∨
+        next.state = .TimeWait ∧ next.timers.retransmit = seq.FAR) := by
     by_cases fin : (seg.flags &&& arrive.FIN) != 0#u8
     · by_cases room : c.recv.fin || (c.recv.next < c.recv.edge)
-      · obtain ⟨next, run, sameState, sender, timer⟩ :=
-          arrive_fin_nonreceiving_frame iR iM eR eM c state bounded
-        exact ⟨next, by simp only [fin, room, ↓reduceIte, run], sameState, sender, timer⟩
+      · obtain ⟨next, run, sameState, sender, timer, clock, rtt, retransmit⟩ :=
+          arrive_fin_nonreceiving_timer_frame iR iM eR eM c state bounded
+        exact ⟨next, by simp only [fin, room, ↓reduceIte, run], sameState, sender, timer, clock, rtt, retransmit⟩
       · exact ⟨{ c with ack_owed := true },
-          by simp only [fin, room, Bool.false_eq_true, ↓reduceIte], rfl, rfl, Or.inl rfl⟩
-    · exact ⟨c, by simp only [fin, Bool.false_eq_true, ↓reduceIte], rfl, rfl, Or.inl rfl⟩
-  obtain ⟨next, pendingRun, sameState, sender, timer⟩ := pending
+          by simp only [fin, room, Bool.false_eq_true, ↓reduceIte], rfl, rfl, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
+    · exact ⟨c, by simp only [fin, Bool.false_eq_true, ↓reduceIte], rfl, rfl, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
+  obtain ⟨next, pendingRun, sameState, sender, timer, clock, rtt, retransmit⟩ := pending
   have execute : arrive.Conn.arrive_text iR iM eR eM c seg bytes =
       (if next.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM next else ok next) := by
     unfold arrive.Conn.arrive_text
@@ -2109,17 +2176,40 @@ theorem arrive_text_nonreceiving_frame_spec (c : conn.Conn B E)
       rw [sameState]
       rcases state with same | same | same | same <;> rw [same] <;> intro impossible <;> cases impossible
     obtain ⟨mask, run, deferred, sound⟩ := reset_sync_spec iR iM eR eM next notSynReceived
-    refine ⟨_, by rw [execute]; simp only [reset, ↓reduceIte]; exact run,
-      Or.inr (by simp [conn.Timers.NONE]), ?_⟩
+    have completed : ∃ final, arrive.Conn.reset iR iM eR eM next = ok final ∧
+        final.now = next.now ∧ final.rtt = next.rtt ∧
+        final.state = .Closed ∧ final.timers = conn.Timers.NONE :=
+      ⟨_, run, rfl, rfl, rfl, rfl⟩
+    obtain ⟨final, resetRun, resetClock, resetRtt, resetState, resetTimers⟩ := completed
+    refine ⟨final, by rw [execute]; simp only [reset, ↓reduceIte]; exact resetRun,
+      Or.inr (by simp [resetTimers, conn.Timers.NONE]), ?_,
+      resetClock.trans clock, resetRtt.trans rtt,
+      Or.inr (Or.inr ⟨resetState, by simp [resetTimers, conn.Timers.NONE]⟩)⟩
     intro finite
-    exact False.elim (finite (by simp [conn.Timers.NONE]))
+    exact False.elim (finite (by simp [resetTimers, conn.Timers.NONE]))
   · exact ⟨next, by rw [execute]; simp only [reset, Bool.false_eq_true, ↓reduceIte],
-      timer, fun _ => by rw [sender]; exact ⟨rfl, rfl⟩⟩
+      timer, (fun _ => by rw [sender]; exact ⟨rfl, rfl⟩), clock, rtt, retransmit.imp_right Or.inl⟩
+
+theorem arrive_text_nonreceiving_frame_spec (c : conn.Conn B E)
+    (seg : arrive.Seg) (bytes : Slice U8)
+    (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait)
+    (bounded : c.recv.next.val < seq.LIMIT.val) :
+    ∃ final, arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
+      (final.timers.persist = c.timers.persist ∨ final.timers.persist = seq.FAR) ∧
+      (final.timers.persist ≠ seq.FAR →
+        final.send.next = c.send.next ∧ final.send.una = c.send.una) := by
+  obtain ⟨final, run, timer, sender, _⟩ :=
+    arrive_text_nonreceiving_timer_spec iR iM eR eM c seg bytes state bounded
+  exact ⟨final, run, timer, sender⟩
 
 end ConnText
 
+#print axioms arrive_fin_open_timer_frame
+#print axioms arrive_fin_nonreceiving_timer_frame
+#print axioms arrive_text_open_total_timer_spec
 #print axioms arrive_text_open_total_frame_spec
 #print axioms arrive_text_open_total_spec
+#print axioms arrive_text_nonreceiving_timer_spec
 #print axioms arrive_text_nonreceiving_frame_spec
 
 end TcpLayerTopCloseArriveTextSpec
