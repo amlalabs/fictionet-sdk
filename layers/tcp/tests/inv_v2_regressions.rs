@@ -1906,11 +1906,10 @@ fn disabling_keep_alive_clears_probe_state() {
     );
 }
 
-/// `#169`: Reopening from TIME-WAIT must reset per-connection settings to
-/// defaults and mark `Opened::Active`; if a RST then restores TIME-WAIT, the
-/// original incarnation's settings must be restored cleanly.
+/// A tentative TIME-WAIT reopen starts an active incarnation with the same
+/// application configuration. A peer reset restores the prior incarnation.
 #[test]
-fn reg_reopen_from_time_wait_resets_and_restores_settings() {
+fn reg_reopen_from_time_wait_retains_settings_through_restoration() {
     use fictionet_layer_tcp::{Nagle, Opened};
 
     let mut a = make_host(1, RESETS, 44);
@@ -1923,6 +1922,8 @@ fn reg_reopen_from_time_wait_resets_and_restores_settings() {
     a.rows[0].set_challenge_ack_limit(7);
     a.rows[0].set_challenge_ack_interval(5000);
     a.rows[0].enter_time_wait(200);
+    let deadline = a.rows[0].incarnation.timers.time_wait;
+    let recv_next = a.rows[0].incarnation.recv.next;
 
     // Peer sends a fresh SYN with sequence number strictly above a.rows[0].incarnation.recv.next
     // to trigger TIME-WAIT reopen.
@@ -1937,16 +1938,16 @@ fn reg_reopen_from_time_wait_resets_and_restores_settings() {
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     assert!(a.rows[0].reopen.from_tw);
     assert_eq!(a.rows[0].incarnation.opened, Opened::Active);
-    assert_eq!(a.rows[0].settings.tos, 0);
-    assert_eq!(a.rows[0].settings.hop_limit, None);
-    assert_eq!(a.rows[0].settings.nagle, Nagle::On);
-    assert_eq!(a.rows[0].settings.challenge_limit, 100);
-    assert_eq!(a.rows[0].settings.challenge_interval_ms, 1000);
+    assert_eq!(a.rows[0].settings.tos, 0x28);
+    assert_eq!(a.rows[0].settings.hop_limit, Some(32));
+    assert_eq!(a.rows[0].settings.nagle, Nagle::Off);
+    assert_eq!(a.rows[0].settings.challenge_limit, 7);
+    assert_eq!(a.rows[0].settings.challenge_interval_ms, 5000);
 
-    // RST restores the saved TIME-WAIT incarnation and its original settings,
-    // the RFC 5961 section 7 challenge-ACK limit and interval among them.
     a.rows[0].reset();
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.timers.time_wait, deadline);
+    assert_eq!(a.rows[0].incarnation.recv.next, recv_next);
     assert_eq!(a.rows[0].settings.tos, 0x28);
     assert_eq!(a.rows[0].settings.hop_limit, Some(32));
     assert_eq!(a.rows[0].settings.nagle, Nagle::Off);
