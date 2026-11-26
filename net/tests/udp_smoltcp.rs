@@ -641,3 +641,25 @@ fn test_icmp_error_about_second_address_reaches_socket() {
     host.poll();
     assert!(host.socket(h).take_icmp_error().is_some());
 }
+
+/// A datagram from a source the host does not hold is dropped, never
+/// sent (RFC 1122 section 3.3.4.2), and does not hold up the datagram
+/// queued after it.
+#[test]
+fn test_send_from_foreign_address_is_dropped() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let mut socket = Socket::new(buffer(0), buffer(2));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    let foreign = UdpMetadata {
+        local_address: Some(OTHER_ADDR.into()),
+        ..REMOTE_END.into()
+    };
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, foreign), Ok(()));
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.poll();
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][12..16], &LOCAL_ADDR.octets());
+}

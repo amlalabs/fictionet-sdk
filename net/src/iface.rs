@@ -23,7 +23,7 @@ mod types;
 
 #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, PairRefusal, Routed, Rows, Takes};
+use fictionet_core::layer::{Arrival, Layer, PairRefusal, Pulled, Routed, Rows, Takes};
 #[cfg(feature = "socket-dns")]
 use fictionet_interface_datagrams::Datagram;
 #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
@@ -723,7 +723,7 @@ impl Interface {
                     } else {
                         self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, udp_at)
                     };
-                    if sent {
+                    if sent || sockets.refuse_unsendable_udp(self.stack.last_now()) {
                         changed = true;
                     }
                 }
@@ -1951,6 +1951,31 @@ impl<'a> SocketSet<'a> {
             }
         }
         total
+    }
+
+    /// After a UDP drain that sent nothing: drops, through UDP's `pull`, the
+    /// datagram at the front of a queue that UDP may not send (its source is
+    /// not one of the host's addresses, or it does not fit), so the datagrams
+    /// behind it go at the next poll. Answers whether it dropped one.
+    #[cold]
+    #[inline(never)]
+    fn refuse_unsendable_udp(&mut self, now: u64) -> bool {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        let mut refused = false;
+        if udp_reverse(&self.bounds) {
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
+            while let Pulled::Up(_) = udp.pull(now) {
+                refused = true;
+            }
+            self.udp.save_full_view(&udp);
+        } else {
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
+            while let Pulled::Up(_) = udp.pull(now) {
+                refused = true;
+            }
+            self.udp.save_full_view(&udp);
+        }
+        refused
     }
 
     /// Drains any pending UDP send errors out-of-line so hot egress loops
