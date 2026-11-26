@@ -64,30 +64,36 @@ theorem V6ZeroOk.stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
 
 #print axioms V6ZeroOk.stored_for_host
 
-/-- Pure invariant carried alongside `IpInv` for all `.v6` reassembly entries in `q.reasm`.
-The saved zero header retains the destination of its original slot key. -/
-def ReasmV6Inv (cfg : HostConfig)
+/-- The same retained entries, fragment bounds and original destination
+keys carry either stored packet facts or the stronger live admission. -/
+def ReasmV6Entries (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) : Prop :=
   ∀ k r, (k, r) ∈ qr → (∃ s d i, k = .v6 s d i) →
-    (∀ z, r.zero = some z → V6ZeroOk cfg z) ∧
+    (∀ z, r.zero = some z → zeroOk z) ∧
     (∀ f ∈ r.fragments, f.start < f.finish) ∧
     (∀ z, r.zero = some z → ∀ source destination ident,
       k = .v6 source destination ident → destination6 z.header = destination)
 
-theorem reasmV6Inv_nil (cfg : HostConfig) : ReasmV6Inv cfg [] := by
+abbrev ReasmV6Inv (cfg : HostConfig) := ReasmV6Entries (V6ZeroOk cfg)
+
+abbrev ReasmV6Stored (protocol : FictionetSpec.Ip.Ipv6Config) :=
+  ReasmV6Entries (V6ZeroStored protocol)
+
+private theorem reasmV6Entries_nil (zeroOk : FictionetSpec.Ip.Host.Zero → Prop) :
+    ReasmV6Entries zeroOk [] := by
   intro _ _ h; cases h
 
-theorem reasmV6Inv_filter {cfg : HostConfig}
+private theorem reasmV6Entries_filter {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
-    (h : ReasmV6Inv cfg qr) (p : FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly → Bool) :
-    ReasmV6Inv cfg (qr.filter p) := fun k r hm hv6 =>
+    (h : ReasmV6Entries zeroOk qr) (p : FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly → Bool) :
+    ReasmV6Entries zeroOk (qr.filter p) := fun k r hm hv6 =>
   h k r (List.mem_filter.mp hm).1 hv6
 
-theorem reasmV6Inv_append_v4 {cfg : HostConfig}
+private theorem reasmV6Entries_append_v4 {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
-    (h : ReasmV6Inv cfg qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
+    (h : ReasmV6Entries zeroOk qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
     (hv4 : ∃ s d p i, k = .v4 s d p i) :
-    ReasmV6Inv cfg (qr ++ [(k, r)]) := by
+    ReasmV6Entries zeroOk (qr ++ [(k, r)]) := by
   intro k0 r0 hm hv6
   simp only [List.mem_append, List.mem_singleton] at hm
   rcases hm with hm | hpair
@@ -96,6 +102,42 @@ theorem reasmV6Inv_append_v4 {cfg : HostConfig}
     obtain ⟨_, _, _, _, hk4⟩ := hv4; obtain ⟨_, _, _, hk6⟩ := hv6
     rw [hk_eq, hk4] at hk6; cases hk6
 
+private theorem reasmV6Entries_append_v6 {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Entries zeroOk qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
+    (hzok : ∀ z, r.zero = some z → zeroOk z)
+    (hpos : ∀ f ∈ r.fragments, f.start < f.finish)
+    (hkey : ∀ z, r.zero = some z → ∀ source destination ident,
+      k = .v6 source destination ident → destination6 z.header = destination) :
+    ReasmV6Entries zeroOk (qr ++ [(k, r)]) := by
+  intro k0 r0 hm hv6
+  simp only [List.mem_append, List.mem_singleton] at hm
+  rcases hm with hm | hpair
+  · exact h k0 r0 hm hv6
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
+    exact ⟨hzok, hpos, hkey⟩
+
+private theorem reasmV6Entries_map {before after : FictionetSpec.Ip.Host.Zero → Prop}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (mapZero : ∀ z, before z → after z) (entries : ReasmV6Entries before qr) :
+    ReasmV6Entries after qr := by
+  intro k r member v6Key
+  obtain ⟨zero, positive, keyed⟩ := entries k r member v6Key
+  exact ⟨fun z stored => mapZero z (zero z stored), positive, keyed⟩
+
+theorem reasmV6Inv_nil (cfg : HostConfig) : ReasmV6Inv cfg [] := reasmV6Entries_nil _
+
+theorem reasmV6Inv_filter {cfg : HostConfig}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Inv cfg qr) (p : FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly → Bool) :
+    ReasmV6Inv cfg (qr.filter p) := reasmV6Entries_filter h p
+
+theorem reasmV6Inv_append_v4 {cfg : HostConfig}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Inv cfg qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
+    (hv4 : ∃ s d p i, k = .v4 s d p i) :
+    ReasmV6Inv cfg (qr ++ [(k, r)]) := reasmV6Entries_append_v4 h hv4
+
 theorem reasmV6Inv_append_v6 {cfg : HostConfig}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     (h : ReasmV6Inv cfg qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
@@ -103,13 +145,46 @@ theorem reasmV6Inv_append_v6 {cfg : HostConfig}
     (hpos : ∀ f ∈ r.fragments, f.start < f.finish)
     (hkey : ∀ z, r.zero = some z → ∀ source destination ident,
       k = .v6 source destination ident → destination6 z.header = destination) :
-    ReasmV6Inv cfg (qr ++ [(k, r)]) := by
-  intro k0 r0 hm hv6
-  simp only [List.mem_append, List.mem_singleton] at hm
-  rcases hm with hm | hpair
-  · exact h k0 r0 hm hv6
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
-    exact ⟨hzok, hpos, hkey⟩
+    ReasmV6Inv cfg (qr ++ [(k, r)]) := reasmV6Entries_append_v6 h hzok hpos hkey
+
+theorem reasmV6Inv_stored {cfg : HostConfig}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Inv cfg qr) : ReasmV6Stored (protocolConfig6 cfg) qr :=
+  reasmV6Entries_map (fun _ zero => zero.toV6ZeroStored) h
+
+theorem reasmV6Inv_stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (saved : ReasmV6Inv (hostOf c e4 e6 g4 g6) qr)
+    (c' : Config) (e4' : List Cidr4) (e6' : List Cidr6) (g4' : List U32) (g6' : List U128) :
+    ReasmV6Stored (protocolConfig6 (hostOf c' e4' e6' g4' g6')) qr :=
+  reasmV6Entries_map (fun _ zero => zero.stored_for_host c' e4' e6' g4' g6') saved
+
+theorem reasmV6Stored_nil (protocol : FictionetSpec.Ip.Ipv6Config) : ReasmV6Stored protocol [] :=
+  reasmV6Entries_nil _
+
+theorem reasmV6Stored_filter {protocol : FictionetSpec.Ip.Ipv6Config}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Stored protocol qr) (p : FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly → Bool) :
+    ReasmV6Stored protocol (qr.filter p) := reasmV6Entries_filter h p
+
+theorem reasmV6Stored_append_v4 {protocol : FictionetSpec.Ip.Ipv6Config}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Stored protocol qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
+    (hv4 : ∃ s d p i, k = .v4 s d p i) :
+    ReasmV6Stored protocol (qr ++ [(k, r)]) := reasmV6Entries_append_v4 h hv4
+
+theorem reasmV6Stored_append_v6 {protocol : FictionetSpec.Ip.Ipv6Config}
+    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
+    (h : ReasmV6Stored protocol qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
+    (hzok : ∀ z, r.zero = some z → V6ZeroStored protocol z)
+    (hpos : ∀ f ∈ r.fragments, f.start < f.finish)
+    (hkey : ∀ z, r.zero = some z → ∀ source destination ident,
+      k = .v6 source destination ident → destination6 z.header = destination) :
+    ReasmV6Stored protocol (qr ++ [(k, r)]) := reasmV6Entries_append_v6 h hzok hpos hkey
+
+#print axioms reasmV6Inv_stored_for_host
+#print axioms reasmV6Stored_append_v6
 
 /-- Saving the per-fragment header changes no destination octet. -/
 theorem zero6of_destination (cfg : HostConfig) (p : Bytes)
@@ -1577,11 +1652,11 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
 
 /-- All invariants and RFC proof data carried when `v6.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` in a few lines. -/
-structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
-    (storedCfg : HostConfig := hostOf c e4 e6 g4 g6) where
+    (protocol : FictionetSpec.Ip.Ipv6Config := protocolConfig6 (hostOf c e4 e6 g4 g6)) where
   idx : Usize
   k : FictionetSpec.Ip.Host.Key
   r : FictionetSpec.Ip.Host.Reassembly
@@ -1633,7 +1708,18 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
-  reasm6Inv : ReasmV6Inv storedCfg (q.reasm.filter (fun e => decide (e.1 ≠ k)))
+  reasm6Stored : ReasmV6Stored protocol (q.reasm.filter (fun e => decide (e.1 ≠ k)))
+
+/-- The existing live-profile result extends the same held data and stored
+remainder, adding only its stronger live-admission certificate. -/
+structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (storedCfg : HostConfig := hostOf c e4 e6 g4 g6)
+    extends V6HeldStoredData mem c e4 e6 g4 g6 s q (protocolConfig6 storedCfg) where
+  reasm6Inv : ReasmV6Inv storedCfg
+    (q.reasm.filter (fun e => decide (e.1 ≠ toV6HeldStoredData.k)))
 
 /-- Current packet admission governs completion; other stored fragments
 retain their earlier recognition profile and original slot semantics. -/
@@ -2019,6 +2105,7 @@ theorem v6_reassembled_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             have hq0 : ({ q with reasm := qrRest, held := none } : Whole.State) = { q with reasm := qrRest } := by
               have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]
             rw [hq0]; exact hinv_drop0 r1 hheldInv1.toReasmInv (hcnt1.trans hcnt_m) (hdm1.trans hdm_m),
+          reasm6Stored := reasmV6Inv_stored hinv6_rest
           reasm6Inv := hinv6_rest }
     | none =>
       obtain ⟨r2, hfree, hr2⟩ := hfree_after unit1 hlen1
