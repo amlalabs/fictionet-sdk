@@ -57,7 +57,7 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, 
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
 };
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken, ToIp};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp};
 use fictionet_proto_ip::{ipv4, ipv6};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
@@ -365,6 +365,10 @@ pub struct Host<M: Memory> {
     /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
     /// 5.2) (cold tail).
     pub pmtu6: [Pmtu6; PMTU6_SLOTS],
+    /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
+    /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
+    /// `config.mtu` (cold tail).
+    pub link_mtu6: u32,
 }
 
 impl<M: Memory> Host<M> {
@@ -412,12 +416,34 @@ impl<M: Memory> Host<M> {
             groups4: [NO_GROUP4; GROUPS],
             groups6: [NO_GROUP6; GROUPS],
             pmtu6: [NO_PMTU6; PMTU6_SLOTS],
+            link_mtu6: 0,
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
         host
+    }
+
+    /// The IPv6 link MTU: the last the link handed up, else `config.mtu`.
+    #[must_use]
+    pub const fn mtu6(&self) -> usize {
+        if self.link_mtu6 == 0 {
+            self.config.mtu
+        } else {
+            self.link_mtu6 as usize
+        }
+    }
+
+    /// The link handed up its parameters `l` (RFC 4861 6.3.4): IPv6 uses its
+    /// link MTU when that is at least the minimum link MTU (RFC 8200 5).
+    #[cold]
+    #[inline(never)]
+    pub const fn link_parameters(&mut self, l: LinkParameters) {
+        if l.link_mtu as usize >= v6::MTU_MIN {
+            self.link_mtu6 = l.link_mtu;
+            self.payload_max.1 = payload_limits(self.mtu6()).1;
+        }
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
@@ -442,7 +468,7 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub const fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
-        let link = self.config.mtu as u32;
+        let link = self.mtu6() as u32;
         let slot = pmtu6_slot(destination);
         let entry = self.pmtu6[slot];
         let estimate = if entry.mtu == 0 { link } else { entry.mtu };
@@ -1480,7 +1506,10 @@ impl<M: Memory> Ip<M> {
         self.host.last6_until = u64::MAX;
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
-        self.host.payload_max = payload_limits(self.host.config.mtu);
+        self.host.payload_max = (
+            payload_limits(self.host.config.mtu).0,
+            payload_limits(self.host.mtu6()).1,
+        );
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
@@ -1560,9 +1589,11 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
                 self.unreachable(u.next_hop);
                 Arrival::Done
             }
-            ToIp::Packet(IpInput::Failure(_)) | ToIp::Address(_) | ToIp::Parameters(_) => {
+            ToIp::Parameters(l) => {
+                self.host.link_parameters(l);
                 Arrival::Done
             }
+            ToIp::Packet(IpInput::Failure(_)) | ToIp::Address(_) => Arrival::Done,
         }
     }
 
