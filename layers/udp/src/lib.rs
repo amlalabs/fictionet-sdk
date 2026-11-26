@@ -123,6 +123,13 @@ pub enum Entry {
     Outbound {
         /// Its Source Port, as the send named it.
         source_port: u16,
+        /// Whether its source, `Meta::local`, was checked to be one of the
+        /// host's addresses (RFC 1122 section 3.3.4.2): when it was queued
+        /// from a socket's checked bound address or through the layer's
+        /// send call, or when it was first in its queue and UDP looked it
+        /// up. A datagram whose source is checked goes without looking it
+        /// up again.
+        source: SourceCheck,
         /// The TOS IP sends it with.
         tos: u8,
         /// The TTL IP sends it with, or IP's default.
@@ -177,6 +184,7 @@ impl Meta {
             tos: 0,
             hop_limit: None,
             dont_fragment: false,
+            source: SourceCheck::Unchecked,
         },
     };
 
@@ -448,6 +456,38 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         self.len = 0;
         self.tail = 0;
     }
+
+    /// Checks the source of every datagram queued to send against the
+    /// host's addresses (`Entry::Outbound`'s `source`).
+    pub fn check_sources(&mut self, source4: u32, source6: u128, addresses: &Addresses) {
+        let entries = self.meta.as_ref().len();
+        let mut seen = 0;
+        while seen < self.len {
+            let slot = wrap_slot(self.start + seen, entries);
+            let m = self.meta.as_ref()[slot];
+            if let Entry::Outbound {
+                source_port,
+                tos,
+                hop_limit,
+                dont_fragment,
+                ..
+            } = m.entry
+            {
+                self.meta.as_mut()[slot].entry = Entry::Outbound {
+                    source_port,
+                    tos,
+                    hop_limit,
+                    dont_fragment,
+                    source: if same_family(&m.local, &m.remote) {
+                        check(source4, source6, addresses, &m.local)
+                    } else {
+                        SourceCheck::Unchecked
+                    },
+                };
+            }
+            seen += 1;
+        }
+    }
 }
 
 /// Wraps `at` into `0..entries`, avoiding hardware division for indices
@@ -477,6 +517,20 @@ const fn total(capacity: usize, a: usize, b: usize) -> Option<usize> {
     Some(a + b)
 }
 
+/// Whether a datagram's source is one of the host's addresses (RFC 1122
+/// section 3.3.4.2), as last checked.
+///
+/// For an unspecified source: whether the interface has an address of its
+/// family to send it from. Checked at bind, when the datagram is queued,
+/// and whenever the host's addresses change, so a send never looks it up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceCheck {
+    /// Not checked, or not one of the host's addresses.
+    Unchecked,
+    /// It is one of the host's addresses.
+    Held,
+}
+
 /// One socket: the port it is bound to (zero for none), the local address
 /// it is bound to (`None` for every one), and its two queues.
 pub struct Socket<M, P> {
@@ -488,6 +542,12 @@ pub struct Socket<M, P> {
     pub deferred: bool,
     /// The local address it takes datagrams for, or every one.
     pub address: Option<Address>,
+    /// Whether a datagram this socket sends to an IPv4 destination from its
+    /// bound address, or from the interface's when it is bound to every
+    /// one, goes from one of the host's addresses, as last checked.
+    pub checked4: SourceCheck,
+    /// The same to an IPv6 destination.
+    pub checked6: SourceCheck,
     /// The only remote address and port it takes datagrams from, if any
     /// (RFC 8085 5.1).
     pub remote: Option<(Address, u16)>,
@@ -522,8 +582,56 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
         }
         self.port = req.port;
         self.address = req.address;
+        self.checked4 = SourceCheck::Unchecked;
+        self.checked6 = SourceCheck::Unchecked;
         self.remote = req.remote;
         BindOutcome::Bound(self.receive_port())
+    }
+
+    /// Checks the bound local address (the interface's of each family when
+    /// bound to every one), and the source of every datagram queued to
+    /// send, against the host's addresses: the interface's sources
+    /// `source4` and `source6` and `addresses` (RFC 1122 section 3.3.4.2).
+    /// Called at bind and whenever the host's addresses change, so a send
+    /// never looks them up.
+    pub fn check_source(&mut self, source4: u32, source6: u128, addresses: &Addresses) {
+        let (checked4, checked6) = match self.address {
+            Some(a) => match a {
+                Address::V4(_) => (
+                    check(source4, source6, addresses, &a),
+                    SourceCheck::Unchecked,
+                ),
+                Address::V6(_) => (
+                    SourceCheck::Unchecked,
+                    check(source4, source6, addresses, &a),
+                ),
+            },
+            None => (
+                check(source4, source6, addresses, &Address::V4([0; 4])),
+                check(source4, source6, addresses, &Address::V6([0; 16])),
+            ),
+        };
+        self.checked4 = checked4;
+        self.checked6 = checked6;
+        self.tx.check_sources(source4, source6, addresses);
+    }
+
+    /// Whether a datagram this socket queues from `local` goes from its
+    /// checked source (`checked4`, `checked6`): its bound address, or
+    /// unspecified when it is bound to every one.
+    #[must_use]
+    pub const fn source_of(&self, local: &Address) -> SourceCheck {
+        let bound = match self.address {
+            Some(_) => bound_to(self.address, local),
+            None => unspecified(local),
+        };
+        if !bound {
+            return SourceCheck::Unchecked;
+        }
+        match *local {
+            Address::V4(_) => self.checked4,
+            Address::V6(_) => self.checked6,
+        }
     }
 
     /// Closes the receive port: unbinds it, and discards the datagrams it
@@ -533,6 +641,8 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
     pub const fn close(&mut self) {
         self.port = 0;
         self.address = None;
+        self.checked4 = SourceCheck::Unchecked;
+        self.checked6 = SourceCheck::Unchecked;
         self.remote = None;
         self.rx.clear();
     }
@@ -814,14 +924,57 @@ const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
     false
 }
 
-/// Whether a datagram from `local` to `remote` goes from one of
-/// `addresses` of the remote's family (RFC 1122 section 3.3.4.2).
-#[inline]
-const fn from_other_address(addresses: &Addresses, local: &Address, remote: &Address) -> bool {
-    match (*local, *remote) {
-        (Address::V4(a), Address::V4(_)) => held4(&addresses.v4, u32::from_be_bytes(a)),
-        (Address::V6(a), Address::V6(_)) => held6(&addresses.v6, u128::from_be_bytes(a)),
-        _ => false,
+/// Whether `a` is one of the host's valid local addresses (nonzero and not
+/// a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2, 4.1.3.6):
+/// the interface's source address `source4` or `source6`, or another of
+/// `addresses`.
+const fn holds(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> bool {
+    match *a {
+        Address::V4(o) => {
+            let n = u32::from_be_bytes(o);
+            ((source4 != 0) & !group4(source4) & (n == source4)) | held4(&addresses.v4, n)
+        }
+        Address::V6(o) => {
+            let n = u128::from_be_bytes(o);
+            ((source6 != 0) & !group6(source6) & (n == source6)) | held6(&addresses.v6, n)
+        }
+    }
+}
+
+/// Whether `a` is all zeros: no source named, the interface's chosen when
+/// the datagram goes.
+const fn unspecified(a: &Address) -> bool {
+    match *a {
+        Address::V4(o) => u32::from_be_bytes(o) == 0,
+        Address::V6(o) => u128::from_be_bytes(o) == 0,
+    }
+}
+
+/// Whether a datagram from `a` goes from one of the host's addresses
+/// (`holds`), or for an unspecified `a`, whether the interface has a valid
+/// address of its family, `source4` or `source6`, to send it from (RFC
+/// 1122 sections 3.2.1.3, 3.3.4.2, 4.1.3.6).
+const fn check(source4: u32, source6: u128, addresses: &Addresses, a: &Address) -> SourceCheck {
+    let held = match *a {
+        Address::V4(o) => {
+            if u32::from_be_bytes(o) == 0 {
+                (source4 != 0) & !group4(source4)
+            } else {
+                holds(source4, source6, addresses, a)
+            }
+        }
+        Address::V6(o) => {
+            if u128::from_be_bytes(o) == 0 {
+                (source6 != 0) & !group6(source6)
+            } else {
+                holds(source4, source6, addresses, a)
+            }
+        }
+    };
+    if held {
+        SourceCheck::Held
+    } else {
+        SourceCheck::Unchecked
     }
 }
 
@@ -1324,17 +1477,21 @@ impl<M: Memory> Udp<M> {
     /// not a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2,
     /// 4.1.3.6): the interface's source address or another of the host's.
     fn own(&self, a: &Address) -> bool {
-        match *a {
-            Address::V4(o) => {
-                let n = u32::from_be_bytes(o);
-                ((self.source4 != 0) & !group4(self.source4) & (n == self.source4))
-                    | held4(&self.addresses.as_ref().v4, n)
+        holds(self.source4, self.source6, self.addresses.as_ref(), a)
+    }
+
+    /// Checks every socket's bound local address against the host's
+    /// addresses (`Socket::check_source`): called when they change.
+    #[cold]
+    #[inline(never)]
+    pub fn check_sources(&mut self) {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at) {
+                s.check_source(self.source4, self.source6, self.addresses.as_ref());
             }
-            Address::V6(o) => {
-                let n = u128::from_be_bytes(o);
-                ((self.source6 != 0) & !group6(self.source6) & (n == self.source6))
-                    | held6(&self.addresses.as_ref().v6, n)
-            }
+            at += 1;
         }
     }
 
@@ -1468,34 +1625,43 @@ impl<M: Memory> Udp<M> {
         s.tx.front()
     }
 
-    /// Whether UDP may send the datagram queued with `m`: its addresses
-    /// are the interface's or an RFC 2131 pre-address broadcast (`source_ok`)
-    /// or its source is another of the host's addresses
-    /// (`from_other_address`), and it fits (`fits_family`).
+    /// Whether UDP may send the datagram queued with `m`: its source was
+    /// checked when it was queued (`Entry::Outbound`'s `source`, RFC 1122
+    /// section 3.3.4.2), or its addresses are the interface's or an RFC
+    /// 2131 pre-address broadcast (`source_ok`); and it fits
+    /// (`fits_family`).
     #[allow(
         clippy::inline_always,
         reason = "checked on every datagram prepare chooses"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn sendable(&self, m: &Meta) -> bool {
-        let src_port = if self.source4 == 0 {
-            match m.entry {
-                Entry::Outbound { source_port, .. } => source_port,
-                Entry::Datagram { .. } => 0,
+    const fn sendable(&self, m: &Meta) -> bool {
+        let checked = matches!(
+            m.entry,
+            Entry::Outbound {
+                source: SourceCheck::Held,
+                ..
             }
-        } else {
-            0
-        };
-        if !source_ok(
-            &m.local,
-            &m.remote,
-            src_port,
-            m.port,
-            self.source4,
-            self.source6,
-        ) && !from_other_address(self.addresses.as_ref(), &m.local, &m.remote)
-        {
-            return false;
+        );
+        if !checked {
+            let src_port = if self.source4 == 0 {
+                match m.entry {
+                    Entry::Outbound { source_port, .. } => source_port,
+                    Entry::Datagram { .. } => 0,
+                }
+            } else {
+                0
+            };
+            if !source_ok(
+                &m.local,
+                &m.remote,
+                src_port,
+                m.port,
+                self.source4,
+                self.source6,
+            ) {
+                return false;
+            }
         }
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
@@ -1533,6 +1699,51 @@ impl<M: Memory> Udp<M> {
                 return;
             }
             at += 1;
+        }
+    }
+
+    /// Whether the datagram queued with `m`, which UDP may not send as it
+    /// stands (`sendable`), fits and goes from one of the host's addresses
+    /// (RFC 1122 section 3.3.4.2): its source looked up once.
+    fn held_source(&self, m: &Meta) -> bool {
+        same_family(&m.local, &m.remote)
+            & matches!(
+                check(
+                    self.source4,
+                    self.source6,
+                    self.addresses.as_ref(),
+                    &m.local
+                ),
+                SourceCheck::Held
+            )
+            & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+    }
+
+    /// The datagram first on the socket at `at`, which UDP may not send as
+    /// it stands: when its source is one of the host's addresses and it
+    /// fits, it goes at the next `prepare`; otherwise it is dropped and
+    /// refused. Either way the socket's sources are checked again
+    /// (`Socket::check_source`), the first datagram's among them, so the
+    /// next send from a checked one never looks it up.
+    #[cold]
+    #[inline(never)]
+    fn unsendable<'a>(&mut self, at: usize) -> Pulled<ToUser<'a>> {
+        let held = match self.first(at) {
+            Some(m) => self.held_source(&m),
+            None => false,
+        };
+        if !held {
+            self.refuse(at);
+        }
+        if let Some(s) = self.rows.row_mut(at) {
+            s.check_source(self.source4, self.source6, self.addresses.as_ref());
+        }
+        if held {
+            Pulled::Nothing
+        } else {
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::DoesNotFit,
+            )))
         }
     }
 
@@ -1662,6 +1873,7 @@ impl<M: Memory> Udp<M> {
             };
         };
         let outcome = s.bind(&chosen_req);
+        s.check_source(self.source4, self.source6, self.addresses.as_ref());
         FromUdp::Bound {
             outcome,
             handle: Some(free),
@@ -1728,6 +1940,7 @@ impl<M: Memory> Udp<M> {
             };
         };
         let outcome = s.bind(req);
+        s.check_source(self.source4, self.source6, self.addresses.as_ref());
         FromUdp::Bound {
             outcome,
             handle: Some(free),
@@ -1811,6 +2024,7 @@ impl<M: Memory> Udp<M> {
             tos,
             hop_limit: req.ttl,
             dont_fragment: req.dont_fragment,
+            source: check(self.source4, self.source6, self.addresses.as_ref(), &local),
         };
         let count = self.rows.count();
         let mut at = 0;
@@ -1963,7 +2177,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
 
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
     /// 4.1.4) or `DoesNotFit` for a datagram [`Udp::set_sizes`] dropped, or
-    /// refuses a queued datagram UDP may not send (`sendable`); otherwise
+    /// refuses a queued datagram UDP may not send (`sendable`) unless its
+    /// source, looked up, is one of the host's (`unsendable`); otherwise
     /// nothing.
     #[allow(
         clippy::inline_always,
@@ -1995,10 +2210,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
                     if self.sendable(&m) {
                         Pulled::Nothing
                     } else {
-                        self.refuse(at);
-                        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                            UdpSendRefusal::DoesNotFit,
-                        )))
+                        self.unsendable(at)
                     }
                 }
                 None => Pulled::Nothing,
@@ -2023,7 +2235,8 @@ impl<M: Memory> Layer for Udp<M> {
     /// The next datagram a socket queued that UDP may send. Returns `None`
     /// while a SEND error awaits `pull`, when no non-deferred socket has a
     /// queued datagram, or when UDP may not send the next queued datagram
-    /// (`sendable`) and it awaits `pull` to report `SendRefusal::DoesNotFit`.
+    /// as it stands (`sendable`) and it awaits `pull`, which lets it go
+    /// once its source is looked up or reports `SendRefusal::DoesNotFit`.
     #[allow(
         clippy::inline_always,
         reason = "straight-line check keeps prepare inlined in the fused pass"

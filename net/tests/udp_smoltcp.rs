@@ -642,6 +642,35 @@ fn test_icmp_error_about_second_address_reaches_socket() {
     assert!(host.socket(h).take_icmp_error().is_some());
 }
 
+/// A socket bound to the interface's second address sends from it until
+/// the interface no longer holds it; what it sends after is dropped, never
+/// sent from the removed address (RFC 1122 section 3.3.4.2).
+#[test]
+fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
+    let mut socket = Socket::new(buffer(0), buffer(2));
+    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    assert_eq!(socket.bind(other_end), Ok(()));
+    let h = host.set.add(socket);
+    host.poll();
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
+
+    host.iface.update_ip_addrs(|a| {
+        a.clear();
+        a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24))
+            .unwrap();
+    });
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.poll();
+    host.poll();
+    assert!(host.sent().is_empty());
+    assert_eq!(host.socket(h).send_queue(), 0);
+}
+
 /// A datagram from a source the host does not hold is dropped, never
 /// sent (RFC 1122 section 3.3.4.2), and does not hold up the datagram
 /// queued after it.
