@@ -655,6 +655,33 @@ theorem sample_karn_total_spec (c : conn.Conn B E)
     exact ⟨rtt', by simp only [hlt, ↓reduceIte, hrtt', bind_ok], hbound',
       fun h => by omega, fun _ => hrtt'_eq⟩
 
+/-- Subtracting a timestamp emitted with the same connection offset gives
+elapsed time modulo the wire clock period. -/
+theorem ack_timestamp_elapsed (c : conn.Conn B E) {tv echo : U32} {sent : Nat}
+    (current : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (encoded : UInt32.ofNat echo.val =
+      UInt32.ofNat sent + UInt32.ofNat c.send_cold.ts_offset.val)
+    (chronology : sent ≤ c.now.val) :
+    (core.num.U32.wrapping_sub tv echo).val = (c.now.val - sent) % 4294967296 := by
+  obtain ⟨actual, written, encoding⟩ := tx_tsval_spec iR iM eR eM c
+  rw [current] at written
+  obtain rfl := Result.ok_injective written
+  have nowWire := congrArg UInt32.toNat encoding
+  have sentWire := congrArg UInt32.toNat encoded
+  have tvBound : tv.val < 4294967296 := tv.hBounds
+  have echoBound : echo.val < 4294967296 := echo.hBounds
+  simp only [UInt32.toNat_add, UInt32.toNat_ofNat'] at nowWire sentWire
+  rw [Nat.mod_eq_of_lt tvBound] at nowWire
+  rw [Nat.mod_eq_of_lt echoBound] at sentWire
+  rw [core.num.U32.wrapping_sub_val_eq]
+  have period : UScalar.size UScalarTy.U32 = 4294967296 := by
+    rw [UScalar.size_def, UScalarTy.U32_numBits_eq]
+    rfl
+  rw [period]
+  omega
+
+#print axioms ack_timestamp_elapsed
+
 /-- The native estimator's input after timestamp and Karn selection. -/
 def ackRttSample (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (tv : U32) : Option fictionet_core.rtt.TcpSample :=
