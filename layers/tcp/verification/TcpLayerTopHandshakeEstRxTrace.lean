@@ -211,6 +211,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
     (hest' : established a (proj tr ++ [.received x]) = true)
     (hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
@@ -307,7 +308,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -429,7 +430,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, by rw [hproj']; exact hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro e he
       rw [List.mem_append] at he
@@ -1246,6 +1247,24 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           · rw [htk_tr_u]; exact hcu
           · rw [htk_tr_u]; exact hup
           · rw [htk_tr_u]; exact hn0
+    · constructor
+      · intro j sent extra hj hsyn hpass peer hs
+        have noSent : Entry.sent sent extra ∉ suf := by
+          intro member
+          exact estBurst_forall_mem (P := fun e => e ≠ .sent sent extra)
+            (by intro h; cases h) (by intro r hr h; cases h)
+            (by intro h; cases h) (by intro n hn h; cases h) _ member rfl
+        have hjlt := lt_of_getElem?_append_not_mem hj noSent
+        rw [getElem?_append_lt hjlt] at hj
+        rw [take_append_le tr suf (Nat.le_of_lt hjlt)] at hpass hs ⊢
+        exact hTsOffer.1 j sent extra hj hsyn hpass peer hs
+      · intro i rx more hi htw
+        rcases hrx_idx i rx more hi with hilt | ⟨rfl, rfl, rfl⟩
+        · rw [getElem?_append_lt hilt] at hi
+          rw [take_append_le tr suf (Nat.le_of_lt hilt)] at htw ⊢
+          exact hTsOffer.2 i rx more hi htw
+        · rw [htk_tr, hntw] at htw
+          cases htw
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv

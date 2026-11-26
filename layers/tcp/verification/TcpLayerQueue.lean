@@ -887,9 +887,24 @@ theorem report_queue (s s' : Tcp M Bf Rn Rw Ow)
                 obtain ⟨_, _, h⟩ := bind_ok_inv h
                 obtain ⟨⟨o3, bk⟩, _, h⟩ := bind_ok_inv h
                 simp only [uncurry] at h
-                obtain ⟨⟨t, reported⟩, _, h⟩ := bind_ok_inv h
-                simp only [uncurry] at h
-                apply ite_ok h <;> (intro h; fins)
+                cases o3 with
+                | none => fins
+                | some row =>
+                  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+                  simp only [uncurry] at h
+                  obtain ⟨_, _, h⟩ := bind_ok_inv h
+                  obtain ⟨⟨returned, listen⟩, _, h⟩ := bind_ok_inv h
+                  simp only [uncurry] at h
+                  obtain ⟨next, hnext, h⟩ := bind_ok_inv h
+                  have nextQueue : HostOk lw next := by
+                    split at hnext
+                    · obtain ⟨⟨_, placed⟩, settle, hnext⟩ := bind_ok_inv hnext
+                      simp only [uncurry] at hnext
+                      rw [← ok_inj hnext]
+                      exact settle_listen_queue lw _ _ _ _ settle hq
+                    · rw [← ok_inj hnext]
+                      exact hq
+                  split at h <;> rw [← ok_inj h] <;> exact nextQueue
 
 /-- The trait's `arrive` keeps the queue. -/
 theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)
