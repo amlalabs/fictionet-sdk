@@ -92,7 +92,7 @@ def RcvFinAt {B E : Type} (a : Agreed) (p : List Event) (c : conn.Conn B E) : Pr
 /-- `NotBeforeInv.time_wait_exact` of row `c` against the log `p`. -/
 def TwExactAt {B E : Type} (a : Agreed) (p : List Event) (c : conn.Conn B E) : Prop :=
   c.timers.time_wait.val = min (twAnchor a p + 2 * mslMs) seq.FAR.val ∧
-  c.reopen.tw_at_far = decide (twAnchor a p + 2 * mslMs = seq.FAR.val)
+  c.incarnation.tw_at_far = decide (twAnchor a p + 2 * mslMs = seq.FAR.val)
 
 /-- TIME-WAIT entry on the row: "start the time-wait timer, turn off the
 other timers". -/
@@ -106,7 +106,7 @@ structure TwEntered {B E : Type} (c c' : conn.Conn B E) : Prop where
   wake : c'.timers.wake = c'.timers.time_wait
   keep_alive : c'.keep_alive_at = seq.FAR
   user_timeout : c'.user_timeout_at = seq.FAR
-  far : c'.reopen.tw_at_far = decide (c.now.val + 2 * mslMs = seq.FAR.val)
+  far : c'.incarnation.tw_at_far = decide (c.now.val + 2 * mslMs = seq.FAR.val)
 
 /-- What the FIN step leaves on the row in every receiving state: RCV.NXT over
 the FIN, the FIN taken, the ACK owed, the sender and the clock as they were. -/
@@ -352,37 +352,31 @@ theorem finWait1_fin_closing (c c' : conn.Conn B E) (a : Agreed) (p : List Event
     · unfold closing; simp [hac', hpf1, hofa]
     · unfold lastAck; simp [hac']
     · exact hofa
-  have hboth : ((c.idle = .Off → c' = { c with
-          cold_mask := cm,
-          recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } },
-          state := .Closing, ack_owed := true, changed := true }) ∧
-        (c.idle = .On → ∃ idl w : U64,
-          c' = { c with
-            cold_mask := cm,
-            recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } },
-            state := .Closing, ack_owed := true, changed := true,
-            timers := { c.timers with idle := idl, wake := w },
-            keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal
-              { c with
-                cold_mask := cm,
-                recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } },
-                state := .Closing, ack_owed := true, changed := true },
-            user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal
-              { c with
-                cold_mask := cm,
-                recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } },
-                state := .Closing, ack_owed := true, changed := true } })) := by
-    cases hfin : c.send.fin with
+  let received : conn.Conn B E :=
+    { c with
+      incarnation.cold_mask := cm
+      incarnation.recv := { c.incarnation.recv with next := next1, fin := true }
+      early := { c.early with len := 0#usize }
+      incarnation.state := .Closing
+      incarnation.ack_owed := true
+      changed := true }
+  have hboth :
+      (c.idle = .Off → c' = received) ∧
+      (c.idle = .On → ∃ idl wake : U64, c' = { received with
+        incarnation.timers := { c.incarnation.timers with idle := idl, wake := wake }
+        incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal received
+        incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal received }) := by
+    cases hfin : c.incarnation.send.fin with
     | None =>
       obtain ⟨off, on⟩ := unsent (Or.inl hfin)
-      exact ⟨off, fun h => by obtain ⟨idl, w, s, -, -⟩ := on h; exact ⟨idl, w, s⟩⟩
+      exact ⟨off, fun h => by obtain ⟨idl, wake, same, _, _⟩ := on h; exact ⟨idl, wake, same⟩⟩
     | Queued =>
       obtain ⟨off, on⟩ := unsent (Or.inr hfin)
-      exact ⟨off, fun h => by obtain ⟨idl, w, s, -, -⟩ := on h; exact ⟨idl, w, s⟩⟩
+      exact ⟨off, fun h => by obtain ⟨idl, wake, same, _, _⟩ := on h; exact ⟨idl, wake, same⟩⟩
     | Sent at' =>
-      obtain ⟨-, pend⟩ := sent at' hfin
+      obtain ⟨_, pend⟩ := sent at' hfin
       obtain ⟨off, on⟩ := pend (hnot at' hfin)
-      exact ⟨off, fun h => by obtain ⟨idl, w, s, -, -⟩ := on h; exact ⟨idl, w, s⟩⟩
+      exact ⟨off, fun h => by obtain ⟨idl, wake, same, _, _⟩ := on h; exact ⟨idl, wake, same⟩⟩
   obtain ⟨off, on⟩ := hboth
   cases hid : c.idle with
   | Off =>
@@ -462,7 +456,7 @@ theorem stay_fin (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (x : Rx)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hdone : c.recv.fin = true) (hlim : c.recv.next.val < seq.LIMIT.val)
     (hrs : receiveState a p = some rs) (hrsd : rs.finDone = true) :
-    c' = { c with ack_owed := true } ∧
+    c' = { c with incarnation.ack_owed := true } ∧
       ∃ rs', receiveState a (p ++ [.received x]) = some rs' ∧
         rs'.next = rs.next ∧ rs'.fin = rs.fin ∧ rs'.finDone = true ∧
         peerFinSeq a (p ++ [.received x]) = peerFinSeq a p := by
