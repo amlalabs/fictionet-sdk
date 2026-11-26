@@ -144,6 +144,53 @@ pub const fn reset_for(seg: Seg) -> Reply {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
+    /// This end's MSS (`MMS_S` less twenty) for its network.
+    #[must_use]
+    pub const fn receive_mss(&self) -> u64 {
+        if matches!(
+            self.ends.network,
+            fictionet_proto_tcp::segment::Network::V6 { .. }
+        ) {
+            MSS_V6
+        } else {
+            MSS_V4
+        }
+    }
+
+    /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (the default
+    /// `SendMSS` without one, MUST-15) sets (RFC 9293 section 3.7.1):
+    /// `min(SendMSS + 20, MMS_S) - TCPhdrsize - IPoptionsize`, with `MMS_S`
+    /// the link's (this end's own MSS plus 20) and `TCPhdrsize` the twenty
+    /// octets and the twelve of the Timestamps option, which every segment
+    /// carries when this end offers Timestamps and the segment carries them
+    /// (`stamps`, RFC 7323 section 3.2).
+    #[must_use]
+    pub const fn send_mss_for(&self, mss: Option<u16>, stamps: bool) -> u64 {
+        let v6 = matches!(
+            self.ends.network,
+            fictionet_proto_tcp::segment::Network::V6 { .. }
+        );
+        let peer = match mss {
+            Some(m) => m as u64,
+            None => {
+                if v6 {
+                    DEFAULT_MSS_V6
+                } else {
+                    DEFAULT_MSS_V4
+                }
+            }
+        };
+        let options = if self.offer_timestamps & stamps {
+            TIMESTAMPS_LEN
+        } else {
+            0
+        };
+        sub0(
+            min64(min64(peer, self.receive_mss()), self.send_cold.path_mss),
+            options,
+        )
+    }
+
     /// The options of a SYN or SYN,ACK, taken on (RFC 9293
     /// section 3.7.1, RFC 7323 sections 2.2 and 3.2): Eff.snd.MSS from the
     /// peer's MSS option or the default, window scaling when both sides
@@ -159,19 +206,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack_permitted: Permitted,
         offered_shift: u8,
     ) {
-        let v6 = matches!(
-            self.ends.network,
-            fictionet_proto_tcp::segment::Network::V6 { .. }
-        );
-        let (default, ours) = if v6 {
-            (DEFAULT_MSS_V6, MSS_V6)
-        } else {
-            (DEFAULT_MSS_V4, MSS_V4)
-        };
-        let peer = match mss {
-            Some(m) => m as u64,
-            None => default,
-        };
+        let ours = self.receive_mss();
         self.agreed.receive_mss = ours;
         if let Some(shift) = window_scale {
             self.agreed.send_shift = if shift > 14 { 14 } else { shift };
@@ -182,31 +217,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.agreed.receive_shift = 0;
             self.agreed.scaling = Scaling::Off;
         }
-        // RFC 9293 section 3.7.1: Eff.snd.MSS = min(SendMSS + 20, MMS_S)
-        // - TCPhdrsize - IPoptionsize, with MMS_S the link's (this end's
-        // own MSS plus 20) and TCPhdrsize the twenty octets and the twelve
-        // of the Timestamps option every segment carries once agreed.
-        let options = if self.offer_timestamps {
+        if self.offer_timestamps {
             if let Some((value, _)) = stamps {
                 self.agreed.stamps = Stamps::On;
                 self.ts_recent = value;
                 self.recv_cold.ts_recent_at = self.now;
                 self.karn.active = false;
-                TIMESTAMPS_LEN
             } else {
                 self.agreed.stamps = Stamps::Off;
-                0
             }
         } else {
             self.agreed.stamps = Stamps::Off;
-            0
-        };
+        }
         self.agreed.sack = if matches!(sack_permitted, Permitted::Yes) {
             Sack::On
         } else {
             Sack::Off
         };
-        self.agreed.send_mss = sub0(min64(min64(peer, ours), self.send_cold.path_mss), options);
+        self.agreed.send_mss = self.send_mss_for(mss, stamps.is_some());
         let repair = if matches!(sack_permitted, Permitted::Yes) {
             Repair::Sack
         } else {
@@ -226,9 +254,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
     }
 
-    /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3).
+    /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3). A SYN or SYN,ACK
+    /// leaving an effective send MSS of 0 (section 3.7.1) leaves no room for
+    /// text and is answered with a reset: a SYN,ACK with an acceptable ACK
+    /// ends the connection, reported; a SYN without ACK acknowledges nothing
+    /// of ours and leaves the connection in SYN-SENT as it was.
     #[cold]
     #[inline(never)]
+    #[allow(clippy::too_many_lines)]
     pub fn arrive_syn_sent(
         &mut self,
         mss: Option<u16>,
@@ -257,6 +290,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !has(seg.flags, SYN) {
             return Reply::None;
         }
+        if self.send_mss_for(mss, seg.stamps.is_some()) == 0 {
+            if acceptable_ack {
+                self.reset();
+            }
+            return reset_for(seg);
+        }
         self.heard(self.now);
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
@@ -265,13 +304,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recv_cold.consumed = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
-        if self.agreed.send_mss == 0 {
-            // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no
-            // room for text: the connection could never send. Reset it,
-            // report it, and answer the segment with a reset.
-            self.reset();
-            return reset_for(seg);
-        }
         let ecn_enabled = matches!(self.ecn.enabled, Ecn::On);
         let syn_ack_ecn = has(seg.flags, ECE) & !has(seg.flags, CWR) & acceptable_ack;
         let sim_syn_ecn = has(seg.flags, ECE) & has(seg.flags, CWR) & !acceptable_ack;
