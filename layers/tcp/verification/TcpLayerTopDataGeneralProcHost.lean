@@ -501,7 +501,9 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.est_fin_none i r0 hs established
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · intro i r0 hs0
+      · subst i; subst r0; exact hok.echo_negotiated
+      · exact hRows.echo_negotiated i r0 hs
+    · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.rx_shift_eq
       · exact hRows.rx_shift_eq i r0 hs
