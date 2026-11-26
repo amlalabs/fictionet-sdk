@@ -824,7 +824,6 @@ theorem arrive_recovery_acked_spec {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (hinv : SackBoardInv lwE c)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
     (hmss : c.congestion.mss.val ≤ 65535) :
@@ -849,7 +848,7 @@ theorem arrive_recovery_acked_spec {B E : Type}
         rw [hc]
       rw [harg]
       obtain ⟨c', hc', hc'eq, hcg_eq, -⟩ :=
-        arrive_sack_recovery_spec lwE c hinv hcap hle hspan hmss
+        arrive_sack_recovery_spec lwE c hinv hle hspan hmss
       refine ⟨c', hc', ?_, ?_, fun h => ?_⟩
       · rw [hc'eq]
       · rw [hcg_eq]; dsimp only; rw [hrep]
@@ -877,7 +876,6 @@ theorem arrive_recovery_ack_spec {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (acked ack : U64)
     (hinv : SackBoardInv lwE c)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
     (hmss : c.congestion.mss.val ≤ 65535) :
@@ -902,7 +900,7 @@ theorem arrive_recovery_ack_spec {B E : Type}
   obtain ⟨c1, hc1, hc1eq, -, hwf2⟩ :=
     arrive_recovery_acked_spec lwE
       { c with congestion := cg, send_cold := { c.send_cold with ep_seg_sent := ep_s } }
-      hinv hcap hle hspan (by rw [hm]; exact hmss)
+      hinv hle hspan (by rw [hm]; exact hmss)
   rw [hc1, bind_ok]
   by_cases hgt : ack > c.congestion.recover
   · simp only [hgt, ↓reduceIte]
@@ -989,7 +987,6 @@ theorem arrive_duplicate_spec {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (window : U16) (ece_block : Bool)
     (hinv : SackBoardInv lwE c)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
     (hmss : c.congestion.mss.val ≤ 65535)
@@ -1096,12 +1093,11 @@ theorem arrive_duplicate_spec {B E : Type}
             CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) := by
       intro was_fast c1 cg cb' hc1eq hdef1 hsync1 hcg_mss hcg_wf
       have hinv1 : SackBoardInv lwE c1 := by unfold SackBoardInv; rw [hc1eq]; exact hinv
-      have hcap1 : (lwE.view c1.sacked.rows).length < Usize.max := by rw [hc1eq]; exact hcap
       have hle1 : c1.send.una.val ≤ c1.send.max.val := by rw [hc1eq]; exact hle
       have hspan1 : c1.send.max.val - c1.send.una.val ≤ 2 ^ 31 := by rw [hc1eq]; exact hspan
       have hmss1 : c1.congestion.mss.val ≤ 65535 := by rw [hc1eq]; dsimp only; rw [hcg_mss]; exact hmss
       obtain ⟨c2, hc2, hc2eq, hcg2eq, -⟩ :=
-        arrive_sack_recovery_spec lwE c1 hinv1 hcap1 hle1 hspan1 hmss1
+        arrive_sack_recovery_spec lwE c1 hinv1 hle1 hspan1 hmss1
       rw [hc2, bind_ok]
       by_cases hres : (was_fast && decide (c2.congestion.cwnd < c.congestion.cwnd)) = true
       · simp only [hres, ↓reduceIte]
@@ -1480,7 +1476,6 @@ theorem arrive_advance_una_cold_spec {B E : Type}
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hinv_old : RunsInv lwE c.sacked una.val c.send.max.val)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (huna_eq : c.send.una = ack)
     (huna_le_ack : una.val ≤ ack.val)
     (hack_le_max : ack.val ≤ c.send.max.val)
@@ -1520,7 +1515,7 @@ theorem arrive_advance_una_cold_spec {B E : Type}
     by_cases hgt : c.sacked.len > 0#usize
     · simp only [hgt, ↓reduceIte]
       obtain ⟨r, hr, hinv', hcap'⟩ :=
-        runs_prune_below_spec lwE c.sacked ack una.val c.send.max.val hinv_old hcap
+        runs_prune_below_spec lwE c.sacked ack una.val c.send.max.val hinv_old
       have hmax_eq : max una.val ack.val = ack.val := Nat.max_eq_right huna_le_ack
       rw [hmax_eq] at hinv'
       exact ⟨r, hr, hinv', hcap'⟩
@@ -1749,14 +1744,12 @@ theorem arrive_advance_una_cold_spec {B E : Type}
               send_cold := { c1.send_cold with ep_seg_sent := ep_s } }
           have hinv1d : SackBoardInv lwE c1d := by
             unfold SackBoardInv; dsimp only [c1d, c1, c0]; rw [huna_eq]; exact hinv_sack
-          have hcap1d : (lwE.view c1d.sacked.rows).length < Usize.max := by
-            dsimp only [c1d, c1, c0]; omega
           have hle1d : c1d.send.una.val ≤ c1d.send.max.val := by
             dsimp only [c1d, c1, c0]; rw [huna_eq]; exact hack_le_max
           have hspan1d : c1d.send.max.val - c1d.send.una.val ≤ 2 ^ 31 := by
             dsimp only [c1d, c1, c0]; rw [huna_eq]; exact hspan
           obtain ⟨c2, hc2, hc2eq, -, hwf2⟩ :=
-            arrive_recovery_acked_spec lwE c1d hinv1d hcap1d hle1d hspan1d hmss
+            arrive_recovery_acked_spec lwE c1d hinv1d hle1d hspan1d hmss
           dsimp only [c1d] at hc2
           rw [hc2, bind_ok]
           simpa only [hgt] using hpost true c2 (by rw [hc2eq]) (fun h => hwf2 h)
@@ -1808,14 +1801,12 @@ theorem arrive_advance_una_cold_spec {B E : Type}
         · simp only [↓reduceIte]
           have hinv3 : SackBoardInv lwE c3 := by
             unfold SackBoardInv; rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hinv_sack
-          have hcap3 : (lwE.view c3.sacked.rows).length < Usize.max := by
-            rw [hc3eq]; dsimp only [c1, c0]; omega
           have hle3 : c3.send.una.val ≤ c3.send.max.val := by
             rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hack_le_max
           have hspan3 : c3.send.max.val - c3.send.una.val ≤ 2 ^ 31 := by
             rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hspan
           obtain ⟨c2, hc2, hc2eq, -, hwf2⟩ :=
-            arrive_recovery_acked_spec lwE c3 hinv3 hcap3 hle3 hspan3 (by rw [hc3mss]; exact hmss)
+            arrive_recovery_acked_spec lwE c3 hinv3 hle3 hspan3 (by rw [hc3mss]; exact hmss)
           rw [hc2, bind_ok]
           exact hpost true c2 (by rw [hc2eq]; dsimp only; rw [hc3eq]) (fun h => hwf2 (hc3wf h))
       rw [hc1_rec_eta]
@@ -1875,7 +1866,6 @@ theorem arrive_advance_una_inner_spec {B E : Type}
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hwf_tx : RingWf lwB c.send.buffer)
     (hinv_sack : SackBoardInv lwE c)
-    (hcap_sack : (lwE.view c.sacked.rows).length < Usize.max)
     (hsack_sync : SackColdSync c)
     (hsend_ord : c.send.iss.val ≤ c.send.una.val ∧ c.send.una.val ≤ c.send.next.val ∧
       c.send.next.val ≤ c.send.max.val ∧ c.send.max.val < seq.LIMIT.val)
@@ -2294,7 +2284,7 @@ theorem arrive_advance_una_inner_spec {B E : Type}
      · simp only [hcold, ↓reduceIte]
        obtain ⟨c1, hc1, hc1eq, hinv1, hcap1, hrtt1, hwf1, hdef1, hsync1⟩ :=
          arrive_advance_una_cold_spec lwE c0 c.send.una ack acked stamps ece_block
-           hinv_sack hcap_sack rfl hack_lo hack_hi (by dsimp only [c0]; omega) hmss hrtt_cfg hrtt1_b
+           hinv_sack rfl hack_lo hack_hi (by dsimp only [c0]; omega) hmss hrtt_cfg hrtt1_b
        dsimp only [c0] at hc1
        rw [hc1, bind_ok]
        exact hpost c1 hc1eq hinv1 hcap1 hsync1 hrtt1 hwf1 (hdef1.trans hcm0_def)
@@ -2317,7 +2307,7 @@ theorem arrive_advance_una_inner_spec {B E : Type}
            rw [this]
          rw [heta]
          obtain ⟨c1, hc1, hc1eq, hdef1, hsync1, hwf1⟩ :=
-           arrive_recovery_ack_spec lwE c2 acked ack hinv2 hcap_sack hack_hi (by dsimp only [c2, c0]; omega) hmss
+           arrive_recovery_ack_spec lwE c2 acked ack hinv2 hack_hi (by dsimp only [c2, c0]; omega) hmss
          rw [hc1, bind_ok]
          exact hpost c1 (by rw [hc1eq]) (by unfold SackBoardInv; rw [hc1eq]; exact hinv2)
            (by rw [hc1eq]) (hsync1 hsync2)
@@ -2346,7 +2336,6 @@ theorem arrive_advance_una_spec {B E : Type}
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
     (hwf_tx : RingWf lwB c.send.buffer)
     (hinv_sack : SackBoardInv lwE c)
-    (hcap_sack : (lwE.view c.sacked.rows).length < Usize.max)
     (hsack_sync : SackColdSync c)
     (hsend_ord : c.send.iss.val ≤ c.send.una.val ∧ c.send.una.val ≤ c.send.next.val ∧
       c.send.next.val ≤ c.send.max.val ∧ c.send.max.val < seq.LIMIT.val)
@@ -2397,7 +2386,7 @@ theorem arrive_advance_una_spec {B E : Type}
             (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
        c'.timers = c.timers) := by
   unfold arrive.Conn.advance_una
-  exact arrive_advance_una_inner_spec lwB lwE c ack stamps false hwf_tx hinv_sack hcap_sack hsack_sync
+  exact arrive_advance_una_inner_spec lwB lwE c ack stamps false hwf_tx hinv_sack hsack_sync
     hsend_ord hspan hack_lo hack_hi hmss hrtt_cfg hrtt_b
 
 /-! ## The prior fast-recovery sequence span
