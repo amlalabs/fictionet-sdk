@@ -275,14 +275,32 @@ theorem refresh_cold_mask_eval {B E : Type}
   simp only [htx_eq, hrx_eq, lift, bind_ok, hi2]
   exact ⟨i2, rfl, rfl, hdef, hkept⟩
 
+/-- Refreshing the fast path flags retains the two independent stored bits. -/
+theorem refresh_cold_mask_stored_bits {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with cold_mask := mask } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val) := by
+  obtain ⟨_, _, run, deferred, kept⟩ := refresh_cold_mask_eval bR bM eR eM row
+  have iw : (conn.COLD_DEFERRED ||| conn.COLD_IW).val &&& conn.COLD_IW.val = conn.COLD_IW.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW
+    decide
+  refine ⟨_, run, deferred, ?_⟩
+  have same := congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) kept
+  simpa only [UScalar.val_and, Nat.and_assoc, iw] using same
+
+#print axioms refresh_cold_mask_stored_bits
+
 theorem refresh_cold_mask_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with cold_mask := mask } ∧
       (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  obtain ⟨_, _, run, deferred, _⟩ := refresh_cold_mask_eval bR bM eR eM row
-  exact ⟨_, run, deferred⟩
+  obtain ⟨mask, run, deferred, _⟩ := refresh_cold_mask_stored_bits bR bM eR eM row
+  exact ⟨mask, run, deferred⟩
 
 theorem ring_clear_spec {B : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
