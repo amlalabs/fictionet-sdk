@@ -6851,3 +6851,61 @@ fn sws_override_timeout_is_at_most_a_second() {
     a.tick(1_200);
     assert!(a.pull(&mut buf, 1_200).is_some(), "the override sends");
 }
+
+#[test]
+fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
+    use fictionet_layer_tcp::{ECE, Ecn};
+
+    let mut a = make_host(1, RESETS, 1);
+    let mut b = make_host(1, RESETS, 2);
+    let outbound = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let inbound = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(
+        0,
+        Ends {
+            network: outbound,
+            local_port: 19000,
+            remote_port: 80,
+        },
+        10,
+    )
+    .unwrap();
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 10);
+    assert_eq!(a.rows[0].agreed.ecn, Ecn::On);
+    a.rows[0].congestion.cwnd = a.rows[0].congestion.mss;
+    a.rows[0].send(b"unretransmitted text").unwrap();
+    let mut out = [0; 1600];
+    assert!(a.pull(&mut out, 100).is_some());
+    assert!(a.rows[0].karn.active);
+
+    let seq = wire(a.rows[0].recv.next);
+    let una = wire(a.rows[0].send.una);
+    let max = wire(a.rows[0].send.max);
+    let window = a.rows[0].last_rx_ack_window;
+    let ece = build_seg(&inbound, 80, 19000, seq, una, ACK | ECE, window, &[]);
+    let _ = a.take(&inbound, &ece, Syns::Taken, 150);
+    assert!(a.rows[0].ecn.timer_hold);
+    let old_rto = a.rows[0].rto_ms();
+    let old_deadline = a.rows[0].timers.retransmit;
+    let now = old_deadline - 1;
+    let full = build_seg(&inbound, 80, 19000, seq, max, ACK, window, &[]);
+    let _ = a.take(&inbound, &full, Syns::Taken, now);
+
+    let row = &a.rows[0];
+    assert_eq!(row.send.una, row.send.max);
+    assert!(row.ecn.timer_hold);
+    assert!(
+        row.rto_ms() > old_rto,
+        "the full ACK took a larger RTT sample"
+    );
+    assert_eq!(row.timers.retransmit, old_deadline.max(now + row.rto_ms()));
+}
