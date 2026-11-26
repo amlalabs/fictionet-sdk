@@ -100,6 +100,7 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-25"
   "If keep-alives are included, the application MUST be able to turn them on or off for each TCP connection (MUST-24), and they MUST default to off (MUST-25)." => stated TcpProtoSpec.KeepAliveOk
 
+-- Only data or acknowledgment segments accepted by the connection reset the idle interval.
 #rfc_requirement "RFC 9293" "MUST-26"
   "Keep-alive packets MUST only be sent when no sent data is outstanding, and no data or acknowledgment packets have been received for the connection within an interval (MUST-26)." => stated TcpProtoSpec.KeepAliveOk TcpProtoSpec.keepAliveForm
 
