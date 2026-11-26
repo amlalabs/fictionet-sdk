@@ -2,6 +2,7 @@ import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopTimersSendEndpoint
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,
@@ -2403,6 +2404,89 @@ theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
 #print axioms write_ok_of_built
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt
+
+/-- Actual built and written payload that the canonical history counts as
+new extends the native send maximum and takes the counter's exact source arm.
+The live-buffer span is an explicit planner certificate, not a write-capacity fact. -/
+theorem written_new_octets_initial_count
+    {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    (old row : conn.Conn Bf Rn) (built : output.Built) (out out' : Slice U8)
+    (now : U64) (x : Tx) (more : SendMore)
+    (matching : RowMatchesInc lwB lwE l nm old inc) (four : HasFourTuple old.state)
+    (live : established inc.agreed inc.proto = true)
+    (start_max : built.plan.seq.val ≤ old.send.max.val)
+    (start_live : textStart old ≤ built.plan.seq.val)
+    (end_live : built.plan.seq.val + built.plan.text.val ≤
+      min (textStart old + old.send.buffer.len.val) (old.send.una.val + 2147483648))
+    (no_syn : built.plan.flags.val.testBit 1 = false)
+    (text_bound : built.plan.text.val ≤ 1073741826)
+    (sender_span : old.send.max.val - old.send.una.val ≤ 1073741826)
+    (pseudo : ∃ pc, fictionet_proto_tcp.segment.pseudo_const old.ends.network = ok pc ∧
+      old.tx_base_sum.val = pc.val + old.ends.local_port.val + old.ends.remote_port.val)
+    (maximum : fictionet_proto_tcp.segment.max_segment_len old.ends.network = ok old.tx_max_len)
+    (buffer : ∃ st, bR.as_ref old.send.buffer.storage = ok st)
+    (build : output.Conn.build bR bM eR eM old built.plan = ok (some built))
+    (write : output.Conn.write bR bM eR eM old built out = ok (true, out'))
+    (decoded : decode (TcpSegmentRfc.netOf old.ends.network) (tcpOcts out'.val) = .ok x.seg)
+    (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (sent : output.Conn.sent bR bM eR eM old built now = ok row)
+    (fresh : 0 < newOctets inc.agreed inc.proto x.seg) :
+    ∃ endSeq, SentCursor old built.plan row endSeq ∧
+      0 < built.plan.text.val ∧ old.send.max.val < endSeq.val ∧
+      (let count := fun p : List Event =>
+        ((withPrefix p).filter fun q => match q.2 with
+          | .sent t => established inc.agreed q.1 && streamSend inc.agreed q.1 t.seg &&
+            0 < newOctets inc.agreed q.1 t.seg
+          | _ => false).length
+       count (proj (entries inc.log ++ [Entry.sent x more])) = count inc.proto + 1) ∧
+      row.send_cold.iw_sent =
+        if (old.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+          if (old.cold_mask &&& conn.COLD_IW) != 0#u8
+          then core.num.U64.saturating_add old.send_cold.iw_sent 1#u64
+          else old.send_cold.iw_sent
+        else old.send_cold.iw_sent := by
+  obtain ⟨packet, read, seq, _, _, length, syn, _⟩ :=
+    TcpLayerSegmentOut.segment_written_rfc_with_flags bR bM eR eM old built.plan built out out'
+      start_max text_bound sender_span pseudo maximum buffer build write
+  have same : packet = x.seg := by
+    have equality := read.symm.trans decoded
+    exact Except.ok.inj equality
+  subst packet
+  have first : x.seg.firstDataSeq = UInt32.ofNat built.plan.seq.val := by
+    unfold Segment.firstDataSeq
+    rw [syn, no_syn]
+    exact seq
+  have stream : streamSend inc.agreed inc.proto x.seg = true := by
+    cases h : streamSend inc.agreed inc.proto x.seg
+    · simp only [newOctets, h, Bool.false_eq_true, ↓reduceIte] at fresh
+      omega
+    · rfl
+  have newCount := TcpLayerSegmentFin.new_octets_from_span inc.agreed inc.proto x.seg
+    built.plan.seq.val old.send.max.val (textStart old)
+    (min (textStart old + old.send.buffer.len.val) (old.send.una.val + 2147483648))
+    built.plan.text.val stream first length start_max start_live end_live (matching.sent_before four)
+  have positive : 0 < built.plan.text.val := by omega
+  have extended : old.send.max.val < built.plan.seq.val + built.plan.text.val := by omega
+  obtain ⟨endSeq, cursor, count⟩ := sent_initial_count bR bM eR eM now old row built rto_lower sent
+  have grows : old.send.max.val < endSeq.val := by
+    have endPosition := cursor.end_val
+    omega
+  have textPositive : built.plan.text > 0#u64 := positive
+  have endGreater : endSeq > old.send.max := grows
+  have counted : (TcpLayerTopTimersEmitSent.scIW old built.plan old.send.max endSeq).iw_sent =
+      core.num.U64.saturating_add old.send_cold.iw_sent 1#u64 := by
+    simp [TcpLayerTopTimersEmitSent.scIW, textPositive, endGreater]
+  have appended := TcpLayerTopTimersSendEndpoint.initial_count_snoc_new_text inc.agreed
+    (entries inc.log) x more live stream fresh
+  exact ⟨endSeq, cursor, positive, grows, appended,
+    by simpa only [ite_eq_left textPositive, counted] using count⟩
+
+#print axioms written_new_octets_initial_count
 
 /-- Actual Fast recovery is backed by the existing causal loss episode;
 its initial-count exemption survives every later history suffix. -/
