@@ -1210,6 +1210,49 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Records a physically transmitted segment whose sequence starts below
+    /// SND.MAX. R1 counts retransmissions of the current unacknowledged octet.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn sent_retransmission(&mut self, built: &Built, now: u64) -> bool {
+        let plan = &built.plan;
+        let end = plan.seq
+            + plan.text
+            + u64::from(plan.flags & SYN != 0)
+            + u64::from(plan.flags & FIN != 0);
+        let syn = self.send.una == self.send.iss;
+        let zwp = !syn & (self.send.window == 0);
+        let since = if zwp {
+            self.retrans.probe_since
+        } else {
+            self.retrans.una_since
+        };
+        let qualifies = (plan.seq <= self.send.una)
+            & (self.send.una < end)
+            & (since < FAR)
+            & (!zwp | matches!(self.probe_answered, Answered::No));
+        let count = self.retrans.retransmissions;
+        self.sent(built, now);
+        if !qualifies {
+            return false;
+        }
+        let count = count.saturating_add(1);
+        self.retrans.retransmissions = count;
+        if count < crate::conn::R1_RETRANSMISSIONS {
+            return false;
+        }
+        self.retrans.negative_advice_owed = true;
+        if !self.retrans.r1_advised {
+            self.retrans.r1_advised = true;
+            if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
+                self.reports.r1 = true;
+                self.reports.pending = true;
+            }
+            self.refresh_cold_mask();
+        }
+        true
+    }
+
     /// The state after the built segment went at `now`: the window it
     /// offered is the one offered from now on.
     #[allow(

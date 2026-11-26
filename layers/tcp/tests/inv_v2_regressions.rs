@@ -3124,6 +3124,31 @@ fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     );
 }
 
+/// Repeated attempts to offer the same blocked retransmission never reach R1.
+#[test]
+fn repeated_deferral_leaves_the_retransmission_count_unchanged() {
+    let mut a = make_host(1, RESETS, 132);
+    let mut b = make_host(1, RESETS, 133);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    a.rows[0].send(b"data").expect("send");
+    let mut out = [0u8; 256];
+    a.pull(&mut out, 110).expect("original data");
+    let deadline = a.rows[0].timers.retransmit;
+
+    for _ in 0..fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        a.prepare(deadline).expect("retransmission offered");
+        a.deferred(deadline);
+        a.unblocked();
+    }
+    assert_eq!(a.rows[0].retrans.retransmissions, 0);
+    assert!(!a.rows[0].reports.r1);
+    assert!(a.take_negative_advice().is_none());
+
+    a.pull(&mut out, deadline).expect("actual retransmission");
+    assert_eq!(a.rows[0].retrans.retransmissions, 1);
+    assert!(!a.rows[0].reports.r1);
+}
+
 /// 2G M3: Every retransmission at or past R1 queues fresh negative advice
 /// (consumable via `Tcp::take_negative_advice`), while `reports.r1` fires once
 /// per stall (RFC 9293 §3.8.3 (b)/(e)).

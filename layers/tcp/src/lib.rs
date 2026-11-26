@@ -1307,16 +1307,8 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        let res = plan_row(row, &self.key, &mut self.built, eff);
-        if res == 0 {
+        if plan_row(row, &self.key, &mut self.built, eff) == 0 {
             return None;
-        }
-        if res > 1 {
-            self.reports_owed |= (res & 2) != 0;
-            self.advice_owed |= (res & 4) != 0;
-            if (res & 1) == 0 {
-                return None;
-            }
         }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
@@ -1358,16 +1350,8 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        let res = plan_row(row, &self.key, &mut self.built, eff);
-        if res == 0 {
+        if plan_row(row, &self.key, &mut self.built, eff) == 0 {
             return None;
-        }
-        if res > 1 {
-            self.reports_owed |= (res & 2) != 0;
-            self.advice_owed |= (res & 4) != 0;
-            if (res & 1) == 0 {
-                return None;
-            }
         }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
@@ -1489,7 +1473,14 @@ impl<M: Memory> Tcp<M> {
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
-                    conn.sent(&self.built, now);
+                    if self.built.plan.seq < conn.send.max {
+                        if conn.sent_retransmission(&self.built, now) {
+                            self.advice_owed = true;
+                            self.reports_owed |= conn.reports.pending;
+                        }
+                    } else {
+                        conn.sent(&self.built, now);
+                    }
                 }
                 // The row after it is looked at first next: a row that
                 // always has a segment holds up no other row's.
@@ -2653,29 +2644,22 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     let mut chosen_seq = plan.seq;
     let mut chosen_text = plan.text;
     let mut chosen_flags = plan.flags;
-    let mut flags = 0u8;
-    if (plan.seq < row.send.max) && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0)) {
-        let allow = row.check_retrans_r1_r2(now);
-        if row.reports.pending {
-            flags |= 2;
+    if (plan.seq < row.send.max)
+        && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0))
+        && !row.check_retrans_r1_r2(now)
+    {
+        if reached(row.timers.persist, now) {
+            row.timers.persist = FAR;
+            row.timers.settle();
         }
-        if row.retrans.negative_advice_owed {
-            flags |= 4;
-        }
-        if !allow {
-            if reached(row.timers.persist, now) {
-                row.timers.persist = FAR;
-                row.timers.settle();
-            }
-            // A denied retransmission does not cancel an owed acknowledgment.
-            let Some(ack) = row.plan_ack() else {
-                row.owes = false;
-                return flags;
-            };
-            chosen_seq = ack.seq;
-            chosen_text = ack.text;
-            chosen_flags = ack.flags;
-        }
+        // A denied retransmission does not cancel an owed acknowledgment.
+        let Some(ack) = row.plan_ack() else {
+            row.owes = false;
+            return 0;
+        };
+        chosen_seq = ack.seq;
+        chosen_text = ack.text;
+        chosen_flags = ack.flags;
     }
     if now > row.now {
         row.now = now;
@@ -2686,14 +2670,14 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         flags: chosen_flags,
     };
     let Some(b) = row.build(&chosen) else {
-        return flags;
+        return 0;
     };
     built.plan.seq = b.plan.seq;
     built.plan.text = b.plan.text;
     built.plan.flags = b.plan.flags;
     built.header = b.header;
     built.window = b.window;
-    flags | 1
+    1
 }
 
 /// The segment for `row`, by its state, with decoded options and IP's CE flag.

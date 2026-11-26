@@ -1582,10 +1582,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Enforces R1/R2 thresholds (RFC 9293 §3.8.3) before any retransmission
-    /// at `now`: suppresses the retransmission at/past R2 (returning `false`),
-    /// queues negative advice on every retransmission at/past R1, and queues
-    /// the R1 application report once per stall.
+    /// Suppresses a planned retransmission once the R2 limit is reached
+    /// (RFC 9293 section 3.8.3).
     #[cold]
     #[inline(never)]
     pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
@@ -1612,19 +1610,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (r2 < FAR) & (elapsed >= r2) {
             self.resend = Resend::No;
             return false;
-        }
-        let retransmissions = self.retrans.retransmissions.saturating_add(1);
-        self.retrans.retransmissions = retransmissions;
-        if retransmissions >= crate::conn::R1_RETRANSMISSIONS {
-            self.retrans.negative_advice_owed = true;
-            if !self.retrans.r1_advised {
-                self.retrans.r1_advised = true;
-                if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
-                    self.reports.r1 = true;
-                    self.reports.pending = true;
-                }
-            }
-            self.refresh_cold_mask();
         }
         true
     }
