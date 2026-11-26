@@ -492,8 +492,9 @@ theorem sack_recovery_frame (x d : conn.Conn B E)
 
 /-- `Conn::recovery_acked`, case by case. Outside fast recovery it changes
 only `resend`, to `No`. In fast recovery without SACK (`Repair::Partial`,
-RFC 6582) it changes only `resend` (to `First` when the RFC 5681 §4.3
-episode segment budget has room, else `No`) and `karn.active` to `false`.
+RFC 6582) it records the partial ACK, clears `karn.active`, and sets
+`resend` to `First` when the RFC 5681 §4.3 episode segment budget has room
+or to `No` otherwise.
 In fast recovery with SACK (`Repair::Sack`, RFC 6675) it is
 `Conn::sack_recovery`. -/
 theorem recovery_acked_cases (x d : conn.Conn B E)
@@ -505,7 +506,8 @@ theorem recovery_acked_cases (x d : conn.Conn B E)
           if (x.send.una >= x.send_cold.rxt) &&
              (x.send_cold.ep_seg_sent < x.send_cold.ep_seg_budget)
           then .First else .No,
-        karn := { x.karn with active := false } }) ∧
+        karn := { x.karn with active := false },
+        send_cold := { x.send_cold with ep_partial := .Seen } }) ∧
     (x.congestion.recovery = .Fast → x.congestion.repair = .Sack →
       arrive.Conn.sack_recovery iR iM eR eM x = ok d) := by
   unfold arrive.Conn.recovery_acked at h
