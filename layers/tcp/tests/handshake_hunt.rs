@@ -329,6 +329,51 @@ fn time_wait_reopen_keeps_the_listener_settings() {
     );
 }
 
+/// Where both incarnations use Timestamps, a newer timestamp suffices.
+/// An equal timestamp still requires a sequence number past the peer FIN.
+#[test]
+fn time_wait_reopen_uses_timestamp_before_sequence() {
+    for (timestamp_advance, sequence_delta, reopens) in
+        [(1, -2, true), (1, -1, true), (0, -1, false), (0, 0, true)]
+    {
+        let (_, mut b) = closed_with_timestamps(true);
+        assert_eq!(b.rows[0].state, State::TimeWait);
+        let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+        let mut options = Summary::absent();
+        options.timestamps = Some(segment::Timestamps {
+            value: b.rows[0].ts_recent.wrapping_add(timestamp_advance),
+            echo: 0,
+        });
+        let syn = Outgoing {
+            source_port: 10000,
+            destination_port: 80,
+            sequence: next.wrapping_add_signed(sequence_delta),
+            acknowledgment: 0,
+            flags: F_SYN,
+            window: 65535,
+            urgent: 0,
+            options,
+        };
+        let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+        let expected = if reopens {
+            State::SynReceived
+        } else {
+            State::TimeWait
+        };
+        assert_eq!(
+            b.rows[0].state, expected,
+            "timestamp advance {timestamp_advance}, sequence delta {sequence_delta}"
+        );
+        if reopens {
+            assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+            let got = drain(&mut b, 1_000);
+            assert!(got.iter().any(|(d, _)| {
+                d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
+            }));
+        }
+    }
+}
+
 /// RFC 6191 section 2: an actively opened row has no listener, so its
 /// reopened connection takes the reset settings and does not offer
 /// Timestamps; a SYN with an older TSval but a sequence number past the
