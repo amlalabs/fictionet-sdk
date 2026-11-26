@@ -1,7 +1,10 @@
 import TcpLayerTopCloseArriveFinStep
+import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopDataGeneralPredictedFall
 import TcpLayerTopDataGeneralRowWith
+import TcpLayerTopDataGeneralGoTextSpec
+import TcpLayerTopDataGeneralRxBridge
 
 /-! # Phase 3 (close): the take path of a FIN segment to `arrive_fin`
 
@@ -336,6 +339,94 @@ theorem finTail_fin (c2 : conn.Conn B E)
     omega
   simp only [hc, ↓reduceIte, run, bind_ok, hnl]
 
+/-- When a FIN and its text fit at RCV.NXT, the native text step passes the
+FIN to the state-specific close step at the same position as the receive log. -/
+theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) (x : TcpProtoSpec.Rx)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel seg x.seg)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfresh : c.recv.fin = false) (hcms : ColdMaskSound c) (hwf : RingWf lwB c.recv.buffer)
+    (hruns : TcpLayerSackInv.RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hbase : 4294967296 ≤ c.recv.next.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hfit : seg.at.val + seg.text.val ≤ bytes.length) (htext : seg.text > 0#usize)
+    (hrcv : TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt lwE c a p)
+    (htake : x.taken = true) (hfin : x.seg.header.flags.fin = true)
+    (hsyn : x.seg.header.flags.syn = false) (hurg : x.seg.header.flags.urg = false)
+    (hest : TcpProtoSpec.established a (p ++ [.received x]) = true)
+    (hpeer : (TcpProtoSpec.peerSyn p).isSome = true)
+    (hseq : x.seg.header.seq = UInt32.ofNat c.recv.next.val)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hinside : x.seg.data.length + 1 ≤ x.d.rcvWnd) :
+    ∃ (old : TcpProtoSpec.ReceiveState) (finRow final : conn.Conn B E),
+      arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
+      arrive.Conn.arrive_fin iR iM eR eM finRow = ok final ∧
+      finRow.state = c.state ∧ finRow.recv.fin = false ∧ finRow.recv.next.val < seq.LIMIT.val ∧
+      finRow.now = c.now ∧
+      TcpLayerTopCloseArriveFinLog.FinInOrder a p x old x.seg.data.length ∧
+      UInt32.ofNat finRow.recv.next.val = old.next + UInt32.ofNat x.seg.data.length := by
+  have hwinFit : c.recv.next.val + seg.text.val < c.recv.edge.val := by
+    rw [hwnd] at hinside
+    rw [hseg.text]
+    omega
+  have hnext_le : c.recv.next.val ≤ c.recv.edge.val := by omega
+  have hlimit : c.recv.next.val < 2 ^ 62 := by
+    have he : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+    omega
+  have hfin' := hseg.flags ▸ hfin
+  have hsyn' := hseg.flags ▸ hsyn
+  have hurg' := hseg.flags ▸ hurg
+  have hfinMask : (seg.flags &&& arrive.FIN) != 0#u8 := by
+    have hc := TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.FIN
+    rw [TcpLayerArrive.has_fin, hfin', Result.ok.injEq] at hc
+    exact hc.symm
+  have htextv : 0 < seg.text.val := by
+    change (0#usize).val < seg.text.val at htext
+    exact htext
+  have hpos : seq.lift_seq c.recv.next seg.seq = ok c.recv.next := by
+    obtain ⟨position, hrun, hval⟩ :=
+      ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq hlimit)
+    have heq : seg.seq.val = c.recv.next.val % 4294967296 := by
+      rw [← hseg.seq_toNat, hseq, UInt32.toNat_ofNat']
+    have hself := (TcpLayerAcceptable.at_next c.recv.next.val seg.seq.val hbase seg.seq.hBounds).mpr heq
+    have hposition : position = c.recv.next := UScalar.eq_of_val_eq (hval.trans hself)
+    exact hposition ▸ hrun
+  obtain ⟨whole, owed, changed, mask, timers, next, buffer, unack, early, cold,
+    textRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ordered⟩ :=
+    TcpLayerTopCloseArriveTextSpec.take_text_total_spec iR iM eR eM lwB lwE c seg bytes c.recv.next
+      hcms hwf hruns hnext_le (Nat.le_of_lt hedge) hfit (by simp)
+  obtain ⟨rfl, hnext⟩ := ordered rfl htextv hfinMask hwinFit hroom
+  obtain ⟨win, winRun, winValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+  have hwinPos : win > 0#u64 := by change 0 < win.val; omega
+  let finRow := { c with
+    ack_owed := owed, changed := changed, cold_mask := mask, timers := timers,
+    recv := { c.recv with next := next, buffer := buffer, unacknowledged := unack, early := early },
+    recv_cold := cold }
+  have nextRoom : finRow.recv.next < finRow.recv.edge := by
+    change next.val < c.recv.edge.val
+    omega
+  have nextLimit : finRow.recv.next.val + 1 < seq.LIMIT.val := by
+    change next.val + 1 < seq.LIMIT.val
+    omega
+  obtain ⟨final, finRun, finishRun⟩ := finTail_fin iR iM eR eM finRow nextRoom hfresh nextLimit
+  have arriveRun := arrive_text_fin_after_text iR iM eR eM c finRow seg bytes c.recv.next win
+    hstate hfin' hsyn' hurg' htext hpos winRun hwinPos textRun
+  obtain ⟨old, oldRun, oldNext, oldDone, oldFin, -⟩ := hrcv
+  have hdist : x.seg.data.length + 1 < 2147483648 := by
+    rw [← hseg.text]
+    have := hseg.text_le
+    omega
+  have hordered := TcpLayerTopCloseArriveFinLog.fin_in_order_at_next oldRun (oldFin hfresh)
+    (oldDone.trans hfresh) htake hfin hsyn hest hpeer (hseq.trans oldNext.symm)
+    (hnxt.trans oldNext.symm) hinside hdist
+  refine ⟨old, finRow, final, arriveRun.trans finishRun, finRun, rfl, hfresh, by have := nextLimit; omega,
+    rfl, hordered, ?_⟩
+  change UInt32.ofNat next.val = old.next + UInt32.ofNat x.seg.data.length
+  rw [hnext, oldNext, TcpLayerTopDataProcPos.ofNat32_add_eq, hseg.text]
+
 end conn
 
 end TcpLayerTopCloseArriveFinTake
@@ -350,3 +441,4 @@ end TcpLayerTopCloseArriveFinTake
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_bare_fin
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_fin_after_text
 #print axioms TcpLayerTopCloseArriveFinTake.finTail_fin
+#print axioms TcpLayerTopCloseArriveFinTake.arrive_text_ordered_fin
