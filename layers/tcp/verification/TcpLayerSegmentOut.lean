@@ -1658,6 +1658,220 @@ theorem est_ts_sum_mod (val echo : U32) :
   have h810 : (Wire.words16 [8#u8, 10#u8]).sum = 2058 := by decide
   rw [h810]; omega
 
+/-- The compact header constructor succeeds at the cached path limit with
+the exact header slice used by the native writer. -/
+theorem begin_established_total
+    (base : U64) (maximum : Usize) (src dst : U16) (position ack : U32)
+    (flags : U8) (window : U16) (timestamps : Option (U32 × U32))
+    (header : Slice U8) (payload : Usize)
+    (baseBound : base.val < 137438953472)
+    (maximumBound : maximum.val ≤ 65535)
+    (headerSize : header.length = if timestamps.isSome then 32 else 20)
+    (packetSize : header.length + payload.val ≤ maximum.val) :
+    ∃ sum written,
+      fictionet_proto_tcp.segment.begin_established base maximum src dst position ack flags window
+        timestamps header payload = ok (some sum, written) ∧ written.length = header.length := by
+  let expected : Usize := if timestamps.isSome then 32#usize else 20#usize
+  have expectedSize : expected.val = header.length := by
+    cases timestamps <;> simp [expected, headerSize]
+  have expectedBounds : 20 ≤ expected.val ∧ expected.val ≤ 32 := by
+    cases timestamps <;> simp [expected]
+  have expectedFits : expected ≤ maximum := by
+    change expected.val ≤ maximum.val
+    omega
+  have lengthEq : Slice.len header = expected := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val, expectedSize]
+  have guard : (if core.option.Option.is_some timestamps then ok 32#usize else ok 20#usize) = ok expected := by
+    cases timestamps <;> rfl
+  unfold fictionet_proto_tcp.segment.begin_established
+  dsimp only
+  rw [guard, bind_ok, lengthEq]
+  have notSmall : ¬ maximum < expected := Nat.not_lt_of_ge expectedFits
+  simp only [bne_self_eq_false, notSmall, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨remaining, subtract, remainingValue, _⟩ := ok_of_spec (UScalar.sub_spec
+    (x := maximum) (y := expected) (show expected.val ≤ maximum.val from expectedFits))
+  rw [subtract, bind_ok]
+  have room : ¬ remaining < payload := by
+    change ¬ remaining.val < payload.val
+    omega
+  simp only [room, ↓reduceIte, lift, bind_ok]
+  have add64 (left right : U64) (fits : left.val + right.val < 18446744073709551616) :
+      ∃ value, left + right = ok value ∧ value.val = left.val + right.val := by
+    refine ok_of_spec (UScalar.add_spec (x := left) (y := right) ?_)
+    have maxValue : UScalar.max .U64 = 18446744073709551615 := by
+      rw [UScalar.max_def]
+      simp [UScalarTy.numBits]
+    rw [maxValue]
+    omega
+  have shift64 (value : U64) (byBits : I32) (bits : Nat)
+      (amount : byBits.val = bits) (small : bits < 64) :
+      ∃ shifted, value <<< byBits = ok shifted ∧ shifted.val ≤ value.val * 2 ^ bits := by
+    obtain ⟨shifted, run, _, _⟩ := ok_of_spec
+      (UScalar.ShiftLeft_IScalar_spec value byBits (UScalar.size .U64)
+        (by omega) (by simp [UScalarTy.numBits]; omega) rfl)
+    refine ⟨shifted, run, ?_⟩
+    rw [shl64_ok value byBits bits amount small shifted run]
+    exact Nat.mod_le _ _
+  have write64 (buf : Slice U8) (at_ : Usize) (value : U64) (fits : at_.val + 8 ≤ buf.length) :
+      ∃ written, fictionet_proto_tcp.segment.put64 buf at_ value = ok written ∧
+        written.length = buf.length := by
+    obtain ⟨written, run, contents⟩ := ok_of_spec (TcpSegmentRfc.put64_spec buf at_ value fits)
+    refine ⟨written, run, ?_⟩
+    change written.val.length = buf.val.length
+    rw [contents]
+    exact TcpSegmentRfc.wr_length _ _ _ (by simpa [Wire.beBytes] using fits)
+  have write32 (buf : Slice U8) (at_ : Usize) (value : U32) (fits : at_.val + 4 ≤ buf.length) :
+      ∃ written, fictionet_proto_tcp.segment.put32 buf at_ value = ok written ∧
+        written.length = buf.length := by
+    obtain ⟨written, run, contents⟩ := ok_of_spec (TcpSegmentRfc.put32_spec buf at_ value fits)
+    refine ⟨written, run, ?_⟩
+    change written.val.length = buf.val.length
+    rw [contents]
+    exact TcpSegmentRfc.wr_length _ _ _ (by simpa [Wire.beBytes] using fits)
+  let source := core.convert.num.FromU64U16.from src
+  let destination := core.convert.num.FromU64U16.from dst
+  let seqValue := core.convert.num.FromU64U32.from position
+  let ackValue := core.convert.num.FromU64U32.from ack
+  let flagValue := core.convert.num.FromU64U8.from flags
+  let windowValue := core.convert.num.FromU64U16.from window
+  have sourceBound : source.val < 65536 := by
+    change (core.convert.num.FromU64U16.from src).val < _
+    rw [core.convert.num.FromU64U16.from_val_eq]
+    simpa using src.hBounds
+  have destinationBound : destination.val < 65536 := by
+    change (core.convert.num.FromU64U16.from dst).val < _
+    rw [core.convert.num.FromU64U16.from_val_eq]
+    simpa using dst.hBounds
+  have seqBound : seqValue.val < 4294967296 := by
+    change (core.convert.num.FromU64U32.from position).val < _
+    rw [core.convert.num.FromU64U32.from_val_eq]
+    simpa using position.hBounds
+  have ackBound : ackValue.val < 4294967296 := by
+    change (core.convert.num.FromU64U32.from ack).val < _
+    rw [core.convert.num.FromU64U32.from_val_eq]
+    simpa using ack.hBounds
+  have flagBound : flagValue.val < 256 := by
+    change (core.convert.num.FromU64U8.from flags).val < _
+    rw [core.convert.num.FromU64U8.from_val_eq]
+    simpa using flags.hBounds
+  have windowBound : windowValue.val < 65536 := by
+    change (core.convert.num.FromU64U16.from window).val < _
+    rw [core.convert.num.FromU64U16.from_val_eq]
+    simpa using window.hBounds
+  obtain ⟨sourcePart, sourceShift, sourcePartBound⟩ := shift64 source 48#i32 48 rfl (by decide)
+  obtain ⟨destPart, destShift, destPartBound⟩ := shift64 destination 32#i32 32 rfl (by decide)
+  norm_num at sourcePartBound destPartBound
+  obtain ⟨ports, portsRun, portsValue⟩ := add64 sourcePart destPart (by omega)
+  obtain ⟨firstWord, firstWordRun, _⟩ := add64 ports seqValue (by omega)
+  obtain ⟨firstHeader, firstWrite, firstLen⟩ := write64 header 0#usize firstWord (by
+    change 8 ≤ header.length
+    omega)
+  obtain ⟨ackPart, ackShift, ackPartBound⟩ := shift64 ackValue 32#i32 32 rfl (by decide)
+  obtain ⟨words, divide, wordsValue⟩ := UScalar.div_spec (y := 4#usize) expected (by decide)
+  change words.val = expected.val / 4 at wordsValue
+  let words64 := UScalar.cast .U64 words
+  have wordsBound : words64.val ≤ 8 := by
+    change (UScalar.cast .U64 words).val ≤ 8
+    rw [cast_usize_u64]
+    omega
+  obtain ⟨headerPart, headerShift, headerPartBound⟩ := shift64 words64 28#i32 28 rfl (by decide)
+  obtain ⟨flagPart, flagShift, flagPartBound⟩ := shift64 flagValue 16#i32 16 rfl (by decide)
+  norm_num at ackPartBound headerPartBound flagPartBound
+  obtain ⟨ackAndHeader, ackHeaderRun, ackHeaderValue⟩ := add64 ackPart headerPart (by omega)
+  obtain ⟨withFlags, flagsRun, flagsValue⟩ := add64 ackAndHeader flagPart (by omega)
+  obtain ⟨secondWord, secondWordRun, _⟩ := add64 withFlags windowValue (by omega)
+  obtain ⟨secondHeader, secondWrite, secondLen⟩ := write64 firstHeader 8#usize secondWord (by
+    change 16 ≤ firstHeader.length
+    omega)
+  obtain ⟨fixedHeader, fixedWrite, fixedLen⟩ := write32 secondHeader 16#usize 0#u32 (by
+    change 20 ≤ secondHeader.length
+    omega)
+  have maxUsize : 65535 ≤ UScalar.max .Usize := by
+    rcases System.Platform.numBits_eq with width | width <;>
+      simp [UScalar.max, UScalarTy.numBits, width]
+  obtain ⟨packetLen, addLength, packetLenValue⟩ := ok_of_spec
+    (UScalar.add_spec (x := expected) (y := payload) (by omega))
+  let packetLen64 := UScalar.cast .U64 packetLen
+  have packetLenBound : packetLen64.val ≤ 65535 := by
+    change (UScalar.cast .U64 packetLen).val ≤ 65535
+    rw [cast_usize_u64]
+    omega
+  obtain ⟨withLength, lengthRun, checksumLength⟩ := add64 base packetLen64 (by omega)
+  obtain ⟨withSeq, seqRun, checksumSeq⟩ := add64 withLength seqValue (by omega)
+  obtain ⟨withAck, ackRun, checksumAck⟩ := add64 withSeq ackValue (by omega)
+  obtain ⟨withOffset, offsetShift, offsetBound⟩ := shift64 words64 12#i32 12 rfl (by decide)
+  norm_num at offsetBound
+  obtain ⟨flagsOffset, flagsOffsetRun, flagsOffsetValue⟩ := add64 withOffset flagValue (by omega)
+  obtain ⟨withFlagsSum, flagsSumRun, flagsSumValue⟩ := add64 withAck flagsOffset (by omega)
+  obtain ⟨fixedSum, fixedSumRun, fixedSumValue⟩ := add64 withFlagsSum windowValue (by omega)
+  have fixedSumBound : fixedSum.val < 274877906944 := by omega
+  dsimp only [source] at sourceShift
+  dsimp only [destination] at destShift
+  dsimp only [ackValue] at ackShift ackRun
+  dsimp only [seqValue] at firstWordRun seqRun
+  dsimp only [words64] at headerShift offsetShift
+  dsimp only [flagValue] at flagShift flagsOffsetRun
+  dsimp only [windowValue] at secondWordRun fixedSumRun
+  dsimp only [packetLen64] at lengthRun
+  simp only [sourceShift, destShift, portsRun, firstWordRun, firstWrite, ackShift, divide, headerShift,
+    flagShift, ackHeaderRun, flagsRun, secondWordRun, secondWrite, fixedWrite, addLength,
+    lengthRun, seqRun, ackRun, offsetShift, flagsOffsetRun, flagsSumRun, fixedSumRun, bind_ok]
+  cases timestamps with
+  | none =>
+    obtain ⟨sum, sumRun, _⟩ := ok_of_spec (CodecMeaning.of_total_spec fixedSum)
+    refine ⟨sum, fixedHeader, ?_, fixedLen.trans (secondLen.trans firstLen)⟩
+    simp only [bind_ok, uncurry_apply_pair, sumRun]
+  | some values =>
+    obtain ⟨value, echo⟩ := values
+    have header32 : header.length = 32 := by simpa using headerSize
+    have headValue : fictionet_proto_tcp.segment.TIMESTAMPS_HEAD.val = 2058 := by
+      simp [fictionet_proto_tcp.segment.TIMESTAMPS_HEAD]
+    obtain ⟨kindPart, kindShift, kindBound⟩ :=
+      shift64 fictionet_proto_tcp.segment.TIMESTAMPS_HEAD 48#i32 48 rfl (by decide)
+    obtain ⟨valuePart, valueShift, valueBound⟩ :=
+      shift64 (core.convert.num.FromU64U32.from value) 16#i32 16 rfl (by decide)
+    have value32 : value.val < 4294967296 := by simpa using value.hBounds
+    have echo32 : echo.val < 4294967296 := by simpa using echo.hBounds
+    rw [headValue] at kindBound
+    rw [core.convert.num.FromU64U32.from_val_eq] at valueBound
+    norm_num at kindBound valueBound
+    obtain ⟨kindAndValue, kindValueRun, kindValueBound⟩ := add64 kindPart valuePart (by omega)
+    obtain ⟨echoHigh, echoHighRun, _, _⟩ :=
+      ok_of_spec (UScalar.ShiftRight_IScalar_spec echo 16#i32 (by decide) (by decide))
+    have echoHighBound : echoHigh.val < 65536 := by
+      rw [shr32_ok echo 16#i32 16 rfl (by decide) echoHigh echoHighRun]
+      omega
+    obtain ⟨optionWord, optionWordRun, _⟩ := add64 kindAndValue
+      (core.convert.num.FromU64U32.from echoHigh) (by
+        rw [core.convert.num.FromU64U32.from_val_eq]
+        omega)
+    obtain ⟨withOption, optionWrite, optionLen⟩ := write64 fixedHeader 20#usize optionWord (by
+      change 28 ≤ fixedHeader.length
+      omega)
+    let echoLow := echo &&& 65535#u32
+    let remainder : U32 := ⟨echoLow.bv <<< 16⟩
+    have echoLowShift : echoLow <<< 16#i32 = ok remainder := rfl
+    obtain ⟨withTimestamp, timestampWrite, timestampLen⟩ := write32 withOption 28#usize remainder (by
+      change 32 ≤ withOption.length
+      omega)
+    obtain ⟨kindValueSum, kindValSumRun, kindValSum⟩ := add64 fictionet_proto_tcp.segment.TIMESTAMPS_HEAD
+      (core.convert.num.FromU64U32.from value) (by rw [headValue, core.convert.num.FromU64U32.from_val_eq]; omega)
+    rw [headValue, core.convert.num.FromU64U32.from_val_eq] at kindValSum
+    obtain ⟨timestampSum, timestampSumRun, tsValue⟩ := add64 kindValueSum
+      (core.convert.num.FromU64U32.from echo) (by rw [core.convert.num.FromU64U32.from_val_eq]; omega)
+    rw [core.convert.num.FromU64U32.from_val_eq] at tsValue
+    obtain ⟨total, totalRun, _⟩ := add64 fixedSum timestampSum (by omega)
+    obtain ⟨sum, sumRun, _⟩ := ok_of_spec (CodecMeaning.of_total_spec total)
+    refine ⟨sum, withTimestamp, ?_, timestampLen.trans (optionLen.trans (fixedLen.trans (secondLen.trans firstLen)))⟩
+    dsimp only [echoLow] at echoLowShift
+    simp only [kindShift, valueShift, kindValueRun, echoHighRun, optionWordRun, optionWrite,
+      echoLowShift, timestampWrite, kindValSumRun, timestampSumRun, totalRun, bind_ok,
+      uncurry_apply_pair, sumRun]
+
+
+#print axioms begin_established_total
+
 /-- `segment.begin_established` satisfies the same postcondition as `segment.begin`
 on an established segment's `Outgoing` record, given cached `base_sum` and `max_len`. -/
 theorem begin_established_spec (net : fictionet_proto_tcp.segment.Network)

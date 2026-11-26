@@ -44,6 +44,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     {rs : conn.ReopenState} {d : Inc Msg}
     (h0 : SlotInv laws config key cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
+    (liveEcho : EchoNegotiated X.agreed X.ecn)
     (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
     (hgen : X.generation = row.generation)
     (hreset : X.reset = row.reset)
@@ -94,6 +95,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
         show X.reports.close = conn.CloseReport.None
         rw [hclose]; exact h0.live_no_close_report hlive
       est_fin_none := fun established => by cases established
+      echo_negotiated := ⟨liveEcho, SavedEcho.inactive hrs.1⟩
       rx_shift_eq := by
         show tcpShiftFor ((bufLaw laws).view X.recv.buffer.storage).length = _
         rw [hrecv]; exact h0.rx_shift_eq

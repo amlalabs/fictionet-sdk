@@ -761,6 +761,10 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hclose.state] at established; cases established
         · exact hRows.est_fin_none j r' hsl0 established
+      echo_negotiated := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · exact hclose.echo_negotiated (hRows.echo_negotiated j row hslot)
+        · exact hRows.echo_negotiated j r' hsl0
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hclose.recv_storage]; exact hRows.rx_shift_eq j row hslot

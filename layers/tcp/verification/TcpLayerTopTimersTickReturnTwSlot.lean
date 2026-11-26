@@ -70,6 +70,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
     {w : U64}
     (hI : SlotInv laws config key cs l clk ro ao i rI)
     (hst : rI.state = .SynReceived)
+    (pending : rI.reopen.from_tw = true)
     (hsv : SavedTw laws config key rI inc prev)
     (y : Rx) (my : RecvMore) (hlast : prev.log.getLast? = some (.entry (.received y my)))
     (hw : w.val = rI.reopen.saved.time_wait_at.val)
@@ -121,6 +122,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
         rw [TcpLayerTopTimersTickReturnRows.r1Reports_close]
         exact hI.live_no_close_report (by rw [hst]; exact fun h0 => by cases h0)
       est_fin_none := fun established => by cases established
+      echo_negotiated := ⟨hI.echo_negotiated.2 pending, SavedEcho.inactive rfl⟩
       rx_shift_eq := hI.rx_shift_eq
       retrans_limits_wf := ⟨hI.retrans_limits_wf.1, hI.retrans_limits_wf.2.1, s77⟩
       syn_una_iss_sync := fun _ => rSyn

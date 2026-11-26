@@ -936,6 +936,108 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
+private theorem selected_slot_writeback
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    (present : SlotSome mem s i row) :
+    ∃ count successor back, i.val < count.val ∧ i + 1#usize = ok successor ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) ∧
+      ∀ replacement, mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some replacement)) = ok count ∧
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some replacement)) i = ok (some replacement) := by
+  obtain ⟨count, counted, inside, observed⟩ := present
+  obtain ⟨found, back, read, write⟩ := rows.1 s.rows i
+  rw [observed] at read
+  obtain rfl := ok_inj read
+  obtain ⟨successor, advance, _⟩ := ok_of_spec
+    (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+  refine ⟨count, successor, back, inside, advance, write, ?_⟩
+  intro replacement
+  obtain ⟨sameCount, installed⟩ := rows.2.1 s.rows i row back write replacement
+  exact ⟨sameCount.trans counted, by rw [installed]; simp⟩
+
+/-- The native refusal callback installs the send transition while keeping
+the timer retransmission frontier at its previous value. -/
+theorem unsent_row_of_sent
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row sent : conn.Conn Bf Rn}
+    (now : U64) (why : Nr) (prepared : s.prepared = .Row i)
+    (present : SlotSome mem s i row)
+    (sentRun : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built (effNow s now) = ok sent) :
+    let restored : conn.Conn Bf Rn :=
+      { sent with send_cold := { sent.send_cold with timer_resent_end := row.send_cold.timer_resent_end } }
+    ∃ after, (tcpTakes mem).LayerInst.unsent s now why = ok after ∧
+      after.clock = effNow s now ∧ after.prepared = .Nothing ∧ SlotSome mem after i restored := by
+  intro restored
+  obtain ⟨count, successor, back, inside, advance, write, replaced⟩ :=
+    selected_slot_writeback mem rows present
+  obtain ⟨counted, installed⟩ := replaced restored
+  let clocked := stepped s now
+  let after : Tcp M Bf Rn Rw Ow :=
+    { clocked with
+      rows := back (some restored)
+      prepared := .Nothing
+      built := s.built
+      turn := if successor < count then successor else 0#usize }
+  have clockedPrepared : (stepped s now).prepared = .Row i := by unfold stepped; split <;> exact prepared
+  have clockedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
+  have clockedBuilt : (stepped s now).built = s.built := by unfold stepped; split <;> rfl
+  refine ⟨after, ?_, stepped_clock s now, rfl, count, counted, inside, installed⟩
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = _
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent Tcp.unsent_chosen
+  rw [step_clock_eq, bind_ok]
+  simp only [uncurry_apply_pair, clockedPrepared, clockedRows, write, bind_ok, clockedBuilt, sentRun, advance]
+  change (do
+    let updatedCount ← mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some restored))
+    if successor < updatedCount then ok { clocked with
+      rows := back (some restored), turn := successor, prepared := .Nothing, built := s.built }
+    else ok { clocked with rows := back (some restored), turn := 0#usize, prepared := .Nothing, built := s.built }) = ok after
+  rw [counted, bind_ok]
+  unfold after
+  split <;> rfl
+
+#print axioms unsent_row_of_sent
+
+/-- The native emit callback hands up the actual written bytes and installs
+the successful send transition in the selected slot. -/
+theorem emit_row_of_write_and_sent
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row sent : conn.Conn Bf Rn}
+    (now : U64) (out bytes : Slice U8) (prepared : s.prepared = .Row i)
+    (present : SlotSome mem s i row)
+    (writeRun : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built out = ok (true, bytes))
+    (sentRun : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built (effNow s now) = ok sent) :
+    ∃ after, (tcpTakes mem).LayerInst.emit s now out = ok (after, bytes) ∧
+      after.clock = effNow s now ∧ after.prepared = .Nothing ∧ SlotSome mem after i sent := by
+  obtain ⟨count, successor, back, inside, advance, write, replaced⟩ :=
+    selected_slot_writeback mem rows present
+  obtain ⟨counted, installed⟩ := replaced sent
+  let clocked := stepped s now
+  let after : Tcp M Bf Rn Rw Ow :=
+    { clocked with
+      rows := back (some sent)
+      prepared := .Nothing
+      built := s.built
+      turn := if successor < count then successor else 0#usize }
+  have clockedPrepared : (stepped s now).prepared = .Row i := by unfold stepped; split <;> exact prepared
+  have clockedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
+  have clockedBuilt : (stepped s now).built = s.built := by unfold stepped; split <;> rfl
+  refine ⟨after, ?_, stepped_clock s now, rfl, count, counted, inside, installed⟩
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = _
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
+  rw [step_clock_eq, bind_ok]
+  simp only [uncurry_apply_pair, clockedPrepared, clockedRows, write, bind_ok, clockedBuilt, writeRun,
+    ↓reduceIte, sentRun, advance, counted]
+  unfold after
+  split <;> rfl
+
+#print axioms emit_row_of_write_and_sent
+
 /-- Refusal updates the selected row through the engine loss bookkeeping
 and restores the timer-resend frontier before writing the row back. -/
 theorem unsent_chosen_row_spec

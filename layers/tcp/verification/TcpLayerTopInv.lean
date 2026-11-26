@@ -882,6 +882,45 @@ theorem or_cold_rx_deferred (m : U8) :
   have h24 : (2 &&& 4 : Nat) = 0 := by decide
   rw [h24, Nat.or_zero]
 
+/-- A pending congestion echo requires negotiated ECN. The same assertion
+applies to the pair of fields saved when TIME-WAIT is reopened. -/
+def EchoNegotiated (agreed : conn.Agreed) (ecn : conn.EcnState) : Prop :=
+  ecn.ece_owed = true → agreed.ecn = .On
+
+theorem EchoNegotiated.off {agreed : conn.Agreed} {ecn : conn.EcnState}
+    (echo : EchoNegotiated agreed ecn) (off : agreed.ecn = .Off) :
+    ecn.ece_owed = false := by
+  cases owed : ecn.ece_owed
+  · rfl
+  · cases off.symm.trans (echo owed)
+
+/-- A saved incarnation can be restored only while the reopen is pending. -/
+def SavedEcho (reopen : conn.ReopenState) : Prop :=
+  reopen.from_tw = true → EchoNegotiated reopen.saved.agreed reopen.saved.ecn
+
+theorem SavedEcho.inactive {reopen : conn.ReopenState}
+    (inactive : reopen.from_tw = false) : SavedEcho reopen := by
+  intro pending
+  rw [inactive] at pending
+  cases pending
+
+/-- Every row has a valid live congestion echo. A pending reopen also keeps
+the congestion echo of the incarnation it can restore. -/
+def EchoRow {B E : Type} (row : conn.Conn B E) : Prop :=
+  EchoNegotiated row.agreed row.ecn ∧ SavedEcho row.reopen
+
+theorem EchoRow.frame {B E : Type} {row next : conn.Conn B E}
+    (echo : EchoRow row) (agreed : next.agreed.ecn = row.agreed.ecn)
+    (owed : next.ecn.ece_owed = row.ecn.ece_owed)
+    (reopen : next.reopen = row.reopen) : EchoRow next := by
+  unfold EchoRow EchoNegotiated at echo ⊢
+  rw [agreed, owed, reopen]
+  exact echo
+
+/-- Every occupied row in the host carries its live and saved echo facts. -/
+def RowsEcho {M B E R O : Type} (mem : memory.Memory M B E R O) (s : Tcp M B E R O) : Prop :=
+  ∀ i row, SlotSome mem s i row → EchoRow row
+
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
@@ -903,6 +942,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.reports.close = conn.CloseReport.None
   est_fin_none : ∀ i row, SlotSome mem s i row →
     row.state = .Established → row.send.fin = .None
+  echo_negotiated : RowsEcho mem s
   rx_shift_eq : ∀ i row, SlotSome mem s i row →
     tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -1567,6 +1607,15 @@ abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   TcpTopInv mem laws config key
 
 /-! ## Convenience projections for Phases 1–4 -/
+
+/-- An occupied row without negotiated ECN has no ECN-Echo to send. -/
+theorem RowsInv.ece_owed_off {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) (i : Usize) (row : conn.Conn Bf Rn)
+    (slot : SlotSome mem s i row) (off : row.agreed.ecn = .Off) : row.ecn.ece_owed = false :=
+  (rows.echo_negotiated i row slot).1.off off
 
 /-- An ESTABLISHED slot cannot have a sent FIN. -/
 theorem RowsInv.est_fin_unsent {M Bf Rn Rw Ow : Type}

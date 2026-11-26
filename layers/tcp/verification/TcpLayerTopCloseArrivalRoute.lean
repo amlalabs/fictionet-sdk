@@ -78,8 +78,8 @@ structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
     (now : U64) (b : Bl) : Prop where
   time_wait_due : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .TimeWait →
-    TimeWaitArrivalAfterTick (mem := mem) (laws := laws) (config := config) (key := key)
-      (s := s) (l := l) (h := h) now b i →
+    TimeWaitTransportAfterTick (mem := mem) (laws := laws) (config := config) (key := key)
+      (s := s) (l := l) (h := h) now b i true →
     ArriveObl mem laws config key s l h now b
   time_wait_stay : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
@@ -114,8 +114,10 @@ theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
     case LastAck => exact inputs.last_ack i row hasFin selected state
     case TimeWait =>
       by_cases due : TimeWaitArrivalDue s row now
-      · exact inputs.time_wait_due i row hasFin selected state
-          (time_wait_arrival_after_tick now b rel target due)
+      · rcases time_wait_transport_arrive_closed_with_room rel
+          (time_wait_transport_after_tick now b rel target due) with handled | pending
+        · exact handled
+        · exact inputs.time_wait_due i row hasFin selected state pending
       · have timeWait := Bool.eq_false_of_not_eq_true due
         have userTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
             row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val) := by

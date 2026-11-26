@@ -132,6 +132,6 @@ theorem synSent_reset_step_rel {M Bf Rn Rw Ow : Type}
     ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl rfl rfl rfl
     hwf.2.2.2.2.2.2.2.2.2.1 rfl rfl rfl rfl
     (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
-    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
+    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow' ⟨(hRows.echo_negotiated at_ row hslot).1, SavedEcho.inactive rfl⟩
 
 end TcpLayerTopHandshakeSynSentResetStep

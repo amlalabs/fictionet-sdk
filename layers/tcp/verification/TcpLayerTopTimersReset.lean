@@ -380,6 +380,7 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
       est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+      echo_negotiated := fun i row hs => hRows.echo_negotiated i row ((hslot_iff i row).1 hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
       syn_una_iss_sync := fun i row hs hft => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs) hft
@@ -1038,6 +1039,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       est_fin_none := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.est_fin_none j r0 hs0
+      echo_negotiated := fun j r' hs' => by
+        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.echo_negotiated j r0 hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0
@@ -1445,7 +1449,8 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+        ((tcpHostForm config.receive_bytes key).clock l now) ∧
+      Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok o_head := by
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
@@ -1794,6 +1799,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · intro established; cases established
         · exact hRows.est_fin_none j r' hs0
+      echo_negotiated := fun j r' hs' => by
+        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.echo_negotiated j r0 hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0
@@ -1956,12 +1964,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s2.clock.val ≤ (effNow s now).val; rw [h2_clk, hs1_clk])
-  exact ⟨s', [ev], hoffer, rfl, by change 0 < s2.owed_len.val; rw [h2_ol]; omega,
+  refine ⟨s', [ev], hoffer, rfl, by change 0 < s2.owed_len.val; rw [h2_ol]; omega,
     by change s2.clock = _; rw [h2_clk, hs1_clk],
     by change s2.deferred_mask = _; rw [h2_dm, hs1_dm],
     by change s2.deferred_at = _; rw [h2_da, hs1_da],
     ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
+      hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime, ?_⟩
+  change Slice.index_usize ((owedLaw laws).view s2.owed) s2.owed_start = _
+  exact ho1.trans (congrArg ok ho1_eq)
 
 end OfferReset
 

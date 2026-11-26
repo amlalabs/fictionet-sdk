@@ -838,6 +838,11 @@ private theorem call_abort_tw_expired
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    echo_negotiated := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rw [hr1_eq]
+        exact ⟨(hrows.echo_negotiated nm.row r hslI).1, SavedEcho.inactive rfl⟩
+      · exact hrows.echo_negotiated j r' hsl0
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
@@ -1392,6 +1397,7 @@ private theorem call_abort_no_sends
     (hr1_rtt : r1.rtt_config = r.rtt_config)
     (hcm_r1 : ColdMaskSound r1)
     (hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1)
+    (hr1_echo : EchoRow r1)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
     CallObl mem laws config key s l h now (.Abort nm, data, out) := by
   have hc := hrel.clock_inv
@@ -1838,6 +1844,10 @@ private theorem call_abort_no_sends
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    echo_negotiated := fun j r' hsl => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · exact hr1_echo
+      · exact hrows.echo_negotiated j r' hsl0
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
@@ -2890,6 +2900,11 @@ theorem call_abort
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hst1] at established; cases established
           · exact hrows.est_fin_none j r' hsl0 established
+        echo_negotiated := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · rw [hr1_eq]
+            exact ⟨(hrows.echo_negotiated nm.row r hslI).1, SavedEcho.inactive rfl⟩
+          · exact hrows.echo_negotiated j r' hsl0
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
@@ -3113,7 +3128,8 @@ theorem call_abort
         htw_due hset hb hcall hgen1 hst1 htim1 hrep_eq (by rw [hab_nosends habS, hlive_nr])
         (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq])
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]; rfl) (by rw [hr1_eq])
-        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1 habS
+        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1
+        (by rw [hr1_eq]; exact ⟨(hrows.echo_negotiated nm.row r hslI).1, SavedEcho.inactive rfl⟩) habS
   · -- Stale name or `Closed` row
     exact call_abort_stale now nm data out hrel (fun r hrow hgen => by
       by_contra hne
