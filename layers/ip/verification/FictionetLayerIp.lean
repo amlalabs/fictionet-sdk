@@ -71,6 +71,8 @@ public import FictionetLayerIp.Groups.routes_NO_ROUTE4
 public import FictionetLayerIp.Groups.routes_Route4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.multicast_NO_GROUP6
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
+public import FictionetLayerIp.Groups.Host_mtu6
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.Host_tick
@@ -109,16 +111,12 @@ public import FictionetLayerIp.Groups.routes_scope6
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_at
-public import FictionetLayerIp.Groups.Host_route4
 public import FictionetLayerIp.Groups.Host_next_hop4
 public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.Host_hop6
 public import FictionetLayerIp.Groups.Host_route6_for
-public import FictionetLayerIp.Groups.tx_frag_TxFrag
-public import FictionetLayerIp.Groups.tx_frag_MIN_MTU
-public import FictionetLayerIp.Groups.tx_frag_MAX_PAYLOAD
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
@@ -127,7 +125,6 @@ public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
@@ -260,13 +257,6 @@ public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreMarkerStructuralPa
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpPartialEqRoute6_eq
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.routes_earliest_expiry4_loop
-public import FictionetLayerIp.Groups.tx_frag_FragmentPlan
-public import FictionetLayerIp.Groups.tx_frag_TxFrag_new
-public import FictionetLayerIp.Groups.tx_frag_TxFrag_is_active
-public import FictionetLayerIp.Groups.tx_frag_TxFrag_remaining
-public import FictionetLayerIp.Groups.tx_frag_TxFrag_next_frame
-public import FictionetLayerIp.Groups.tx_frag_TxFrag_emit_next
-public import FictionetLayerIp.Groups.tx_frag_TxFrag_cancel
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCmpPartialEqCast4_eq

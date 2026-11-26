@@ -39,6 +39,7 @@ def conn.Conn.refresh_has_report
     | conn.CloseReport.None => ok true
     | conn.CloseReport.Normal => ok false
     | conn.CloseReport.Aborted => ok false
+    | conn.CloseReport.Refused => ok false
     | conn.CloseReport.UserTimeout => ok false
     | conn.CloseReport.Closing => ok false
   ok
@@ -79,6 +80,7 @@ def conn.Conn.take_report
       | conn.CloseReport.None => ok (conn.CloseReport.None, true)
       | conn.CloseReport.Normal => ok (conn.CloseReport.Normal, false)
       | conn.CloseReport.Aborted => ok (conn.CloseReport.Aborted, false)
+      | conn.CloseReport.Refused => ok (conn.CloseReport.Refused, false)
       | conn.CloseReport.UserTimeout =>
         ok (conn.CloseReport.UserTimeout, false)
       | conn.CloseReport.Closing => ok (conn.CloseReport.Closing, false)
@@ -132,6 +134,7 @@ def conn.Conn.take_report
       | conn.CloseReport.None => ok (none, self1)
       | conn.CloseReport.Normal => ok (some conn.Report.ClosedNormally, self1)
       | conn.CloseReport.Aborted => ok (some conn.Report.Aborted, self1)
+      | conn.CloseReport.Refused => ok (some conn.Report.Refused, self1)
       | conn.CloseReport.UserTimeout =>
         ok (some conn.Report.UserTimeout, self1)
       | conn.CloseReport.Closing => ok (some conn.Report.Closing, self1)

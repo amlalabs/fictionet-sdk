@@ -38,16 +38,16 @@ def v4.source_for_error4_loop
   (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
   (t1 : Clause0_Addresses6) (i1 : Std.Usize)
   (p : (Std.U32 × (Option Std.U32)))
-  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (i2 : Std.U16)
-  (l : icmp.Limit) (l1 : icmp.Limit)
-  (i3 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
+  (l1 : icmp.Limit)
+  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
-  (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
-  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
-  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (dst : Std.U32) (src : Std.U32)
+  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize)
+  (i4 : Std.Usize) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64)
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
+  (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
+  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (dst : Std.U32) (src : Std.U32)
   (addresses : Slice Cidr4) (i16 : Std.Usize) :
   Result Std.U32
   := do
@@ -64,37 +64,37 @@ def v4.source_for_error4_loop
           v6_len := i1,
           last4 := p,
           last6 := t2,
-          identification := i2,
           limit := l,
           limit4 := l1,
-          icmp := i3,
+          icmp := i2,
           payload_max := p1,
-          routes4_len := i4,
-          routes6_len := i5,
-          now := i6,
-          last4_until := i7,
-          last6_until := i8,
+          routes4_len := i3,
+          routes6_len := i4,
+          now := i5,
+          last4_until := i6,
+          last6_until := i7,
           routes4 := t3,
           routes6 := t4,
-          want_wake := i9,
-          redirect4_src := i10,
-          redirect4_dst := i11,
-          redirect4_tos := i12,
+          want_wake := i8,
+          redirect4_src := i9,
+          redirect4_dst := i10,
+          redirect4_tos := i11,
           redirect4_set := b,
-          redirect4_gw := i13,
-          groups4_len := i14,
-          groups6_len := i15,
+          redirect4_gw := i12,
+          groups4_len := i13,
+          groups6_len := i14,
           groups4 := a,
           groups6 := a1,
-          pmtu6 := a2
+          pmtu6 := a2,
+          link_mtu6 := i15
         } c1.address src 0#u8
     let b1 := core.option.Option.is_some o
     if b1
     then ok c1.address
     else
       let i17 ← i16 + 1#usize
-      v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 a2 dst src
+      v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
+        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 dst src
         addresses i17
   else ok dst
 partial_fixpoint
@@ -122,11 +122,12 @@ def v4.source_for_error4
       memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
         host.v4
     v4.source_for_error4_loop memoryMemoryInst host.config host.v4 host.v4_len
-      host.v6 host.v6_len host.last4 host.last6 host.identification host.limit
-      host.limit4 host.icmp host.payload_max host.routes4_len host.routes6_len
-      host.now host.last4_until host.last6_until host.routes4 host.routes6
+      host.v6 host.v6_len host.last4 host.last6 host.limit host.limit4
+      host.icmp host.payload_max host.routes4_len host.routes6_len host.now
+      host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
       host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-      host.groups4 host.groups6 host.pmtu6 dst src addresses 0#usize
+      host.groups4 host.groups6 host.pmtu6 host.link_mtu6 dst src addresses
+      0#usize
 
 end fictionet_layer_ip

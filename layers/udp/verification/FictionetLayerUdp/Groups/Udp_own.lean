@@ -3,9 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.held4_loop
+public import FictionetLayerUdp.Groups.held6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,23 +25,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::own]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::own]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.own
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (a : fictionet_core.addresses.Address) :
   Result Bool
   := do
   match a with
   | fictionet_core.addresses.Address.V4 o =>
+    let n ← lift (core.num.U32.from_be_bytes o)
     let b ← group4 self.source4
-    let i ← lift (core.num.U32.from_be_bytes o)
-    ok (((self.source4 != 0#u32) && (¬ b)) && (i = self.source4))
+    let a1 ←
+      memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+        self.addresses
+    let b1 ← held4 a1.v4 n
+    ok ((((self.source4 != 0#u32) && (¬ b)) && (n = self.source4)) || b1)
   | fictionet_core.addresses.Address.V6 o =>
+    let n ← lift (core.num.U128.from_be_bytes o)
     let b ← group6 self.source6
-    let i ← lift (core.num.U128.from_be_bytes o)
-    ok (((self.source6 != 0#u128) && (¬ b)) && (i = self.source6))
+    let a1 ←
+      memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+        self.addresses
+    let b1 ← held6 a1.v6 n
+    ok ((((self.source6 != 0#u128) && (¬ b)) && (n = self.source6)) || b1)
 
 end fictionet_layer_udp

@@ -6,6 +6,7 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -112,13 +113,35 @@ def arrive.Conn.agree
     if b1
     then ok congestion.Repair.Sack
     else ok congestion.Repair.Partial
+  let (s3, b2) ←
+    match self.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, true)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let b3 ←
+    match self.congestion.recovery with
+    | congestion.Recovery.None => ok false
+    | congestion.Recovery.Fast => ok false
+    | congestion.Recovery.Timeout => ok true
   let c ← congestion.Congestion.opened i5 self.send.iss repair
+  let c1 ← if b2 && b3
+             then ok { c with cwnd := i5 }
+             else ok c
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
       self
         with
+        state := s3,
         ts_recent := i2,
         ends := { self.ends with network := n },
         agreed :=
@@ -133,7 +156,7 @@ def arrive.Conn.agree
               scaling := s,
               sack := s2
           },
-        congestion := c,
+        congestion := c1,
         karn := kr,
         recv_cold := rc
     }

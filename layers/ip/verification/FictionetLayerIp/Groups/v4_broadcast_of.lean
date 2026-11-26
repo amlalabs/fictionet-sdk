@@ -89,18 +89,18 @@ def v4.Host.addressed4_loop
   (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
   (t1 : Clause0_Addresses6) (i1 : Std.Usize)
   (p : (Std.U32 × (Option Std.U32)))
-  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (i2 : Std.U16)
-  (l : icmp.Limit) (l1 : icmp.Limit)
-  (i3 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
+  (l1 : icmp.Limit)
+  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
-  (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
-  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
-  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (source : Std.U32) (destination : Std.U32)
-  (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
-  (addresses : Slice Cidr4) («at» : Std.Usize) :
+  Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize)
+  (i4 : Std.Usize) (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64)
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
+  (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
+  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (source : Std.U32)
+  (destination : Std.U32) (link : fictionet_interface_packets.LinkCast)
+  (cast : v4.Cast4) (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result v4.Cast4
   := do
   if «at» < i
@@ -111,8 +111,8 @@ def v4.Host.addressed4_loop
     | none =>
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
-      v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 a2 source
+      v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
+        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 source
         destination link cast1 addresses at1
     | some b1 =>
       if b1 = source
@@ -120,8 +120,8 @@ def v4.Host.addressed4_loop
       else
         let cast1 ← v4.classify4 cast cidr destination
         let at1 ← «at» + 1#usize
-        v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-          i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 a2 source
+        v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
+          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 source
           destination link cast1 addresses at1
   else
     let b1 ←
@@ -162,29 +162,29 @@ def v4.Host.addressed4_loop
                 v6_len := i1,
                 last4 := p,
                 last6 := t2,
-                identification := i2,
                 limit := l,
                 limit4 := l1,
-                icmp := i3,
+                icmp := i2,
                 payload_max := p1,
-                routes4_len := i4,
-                routes6_len := i5,
-                now := i6,
-                last4_until := i7,
-                last6_until := i8,
+                routes4_len := i3,
+                routes6_len := i4,
+                now := i5,
+                last4_until := i6,
+                last6_until := i7,
                 routes4 := t3,
                 routes6 := t4,
-                want_wake := i9,
-                redirect4_src := i10,
-                redirect4_dst := i11,
-                redirect4_tos := i12,
+                want_wake := i8,
+                redirect4_src := i9,
+                redirect4_dst := i10,
+                redirect4_tos := i11,
                 redirect4_set := b,
-                redirect4_gw := i13,
-                groups4_len := i14,
-                groups6_len := i15,
+                redirect4_gw := i12,
+                groups4_len := i13,
+                groups6_len := i14,
                 groups4 := a,
                 groups6 := a1,
-                pmtu6 := a2
+                pmtu6 := a2,
+                link_mtu6 := i15
               } destination
           if b3
           then ok v4.Cast4.Multicast
@@ -217,29 +217,29 @@ def v4.Host.addressed4_loop
                         v6_len := i1,
                         last4 := p,
                         last6 := t2,
-                        identification := i2,
                         limit := l,
                         limit4 := l1,
-                        icmp := i3,
+                        icmp := i2,
                         payload_max := p1,
-                        routes4_len := i4,
-                        routes6_len := i5,
-                        now := i6,
-                        last4_until := i7,
-                        last6_until := i8,
+                        routes4_len := i3,
+                        routes6_len := i4,
+                        now := i5,
+                        last4_until := i6,
+                        last6_until := i7,
                         routes4 := t3,
                         routes6 := t4,
-                        want_wake := i9,
-                        redirect4_src := i10,
-                        redirect4_dst := i11,
-                        redirect4_tos := i12,
+                        want_wake := i8,
+                        redirect4_src := i9,
+                        redirect4_dst := i10,
+                        redirect4_tos := i11,
                         redirect4_set := b,
-                        redirect4_gw := i13,
-                        groups4_len := i14,
-                        groups6_len := i15,
+                        redirect4_gw := i12,
+                        groups4_len := i13,
+                        groups6_len := i14,
                         groups4 := a,
                         groups6 := a1,
-                        pmtu6 := a2
+                        pmtu6 := a2,
+                        link_mtu6 := i15
                       } destination
                   if b6
                   then ok v4.Cast4.Ours
@@ -275,29 +275,29 @@ def v4.Host.addressed4_loop
                       v6_len := i1,
                       last4 := p,
                       last6 := t2,
-                      identification := i2,
                       limit := l,
                       limit4 := l1,
-                      icmp := i3,
+                      icmp := i2,
                       payload_max := p1,
-                      routes4_len := i4,
-                      routes6_len := i5,
-                      now := i6,
-                      last4_until := i7,
-                      last6_until := i8,
+                      routes4_len := i3,
+                      routes6_len := i4,
+                      now := i5,
+                      last4_until := i6,
+                      last6_until := i7,
                       routes4 := t3,
                       routes6 := t4,
-                      want_wake := i9,
-                      redirect4_src := i10,
-                      redirect4_dst := i11,
-                      redirect4_tos := i12,
+                      want_wake := i8,
+                      redirect4_src := i9,
+                      redirect4_dst := i10,
+                      redirect4_tos := i11,
                       redirect4_set := b,
-                      redirect4_gw := i13,
-                      groups4_len := i14,
-                      groups6_len := i15,
+                      redirect4_gw := i12,
+                      groups4_len := i13,
+                      groups6_len := i14,
                       groups4 := a,
                       groups6 := a1,
-                      pmtu6 := a2
+                      pmtu6 := a2,
+                      link_mtu6 := i15
                     } destination
                 if b5
                 then ok v4.Cast4.Ours
@@ -333,29 +333,29 @@ def v4.Host.addressed4_loop
                     v6_len := i1,
                     last4 := p,
                     last6 := t2,
-                    identification := i2,
                     limit := l,
                     limit4 := l1,
-                    icmp := i3,
+                    icmp := i2,
                     payload_max := p1,
-                    routes4_len := i4,
-                    routes6_len := i5,
-                    now := i6,
-                    last4_until := i7,
-                    last6_until := i8,
+                    routes4_len := i3,
+                    routes6_len := i4,
+                    now := i5,
+                    last4_until := i6,
+                    last6_until := i7,
                     routes4 := t3,
                     routes6 := t4,
-                    want_wake := i9,
-                    redirect4_src := i10,
-                    redirect4_dst := i11,
-                    redirect4_tos := i12,
+                    want_wake := i8,
+                    redirect4_src := i9,
+                    redirect4_dst := i10,
+                    redirect4_tos := i11,
                     redirect4_set := b,
-                    redirect4_gw := i13,
-                    groups4_len := i14,
-                    groups6_len := i15,
+                    redirect4_gw := i12,
+                    groups4_len := i13,
+                    groups6_len := i14,
                     groups4 := a,
                     groups6 := a1,
-                    pmtu6 := a2
+                    pmtu6 := a2,
+                    link_mtu6 := i15
                   } destination
               if b5
               then ok v4.Cast4.Ours
@@ -397,13 +397,13 @@ def v4.Host.addressed4
       memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
         self.v4
     v4.Host.addressed4_loop memoryMemoryInst self.config self.v4 self.v4_len
-      self.v6 self.v6_len self.last4 self.last6 self.identification self.limit
-      self.limit4 self.icmp self.payload_max self.routes4_len self.routes6_len
-      self.now self.last4_until self.last6_until self.routes4 self.routes6
+      self.v6 self.v6_len self.last4 self.last6 self.limit self.limit4
+      self.icmp self.payload_max self.routes4_len self.routes6_len self.now
+      self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 source destination link cast
-      addresses 0#usize
+      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 source destination
+      link cast addresses 0#usize
 
 /-- [fictionet_layer_ip::v4::timed_out]:
     Source: 'layers/ip/src/v4.rs'

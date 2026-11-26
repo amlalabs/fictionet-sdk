@@ -28,6 +28,7 @@ inductive conn.CloseReport where
 | None : conn.CloseReport
 | Normal : conn.CloseReport
 | Aborted : conn.CloseReport
+| Refused : conn.CloseReport
 | UserTimeout : conn.CloseReport
 | Closing : conn.CloseReport
 

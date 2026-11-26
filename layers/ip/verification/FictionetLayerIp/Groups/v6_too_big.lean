@@ -6,8 +6,8 @@ public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.Host_too_big6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

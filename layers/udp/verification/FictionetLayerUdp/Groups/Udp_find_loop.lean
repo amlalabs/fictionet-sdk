@@ -15,7 +15,7 @@ public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Queue_put
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.not_single_host
@@ -41,13 +41,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::find]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.find_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (t : Clause0_Rows) (port : Std.U16)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (t : Clause0_Rows) (port : Std.U16)
   (specific1 : Option fictionet_core.addresses.Address)
   (source : fictionet_core.addresses.Address) (source_port : Std.U16)
   (count : Std.Usize) («at» : Std.Usize) :
@@ -74,12 +75,13 @@ def Udp.find_loop
   else ok none
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::find]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.find
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (port : Std.U16) (specific1 : Option fictionet_core.addresses.Address)
   (source : fictionet_core.addresses.Address) (source_port : Std.U16) :
   Result (Option Std.Usize)
@@ -89,20 +91,21 @@ def Udp.find
   Udp.find_loop memoryMemoryInst self.rows port specific1 source source_port
     count 0#usize
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::take]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::take]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.take
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result ((fictionet_core.layer.Arrival
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows))
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let (source, destination) ←
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d

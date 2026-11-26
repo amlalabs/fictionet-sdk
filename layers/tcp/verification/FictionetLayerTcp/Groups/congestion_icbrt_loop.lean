@@ -288,7 +288,8 @@ def arrive.Conn.advance_una_cold
       {
         self
           with
-          retrans := { self.retrans with r1_advised := false },
+          retrans :=
+            { self.retrans with retransmissions := 0#u8, r1_advised := false },
           reopen := { self.reopen with saved := tws, from_tw := b1 },
           send_cold := { self.send_cold with urgent_active := b },
           sacked := r
@@ -336,6 +337,12 @@ def arrive.Conn.advance_una_cold
                   }
             }
         else
+          do
+          let c ←
+            congestion.recovery_ack
+              { self1.congestion with duplicate_acks := 0#u64, recovery := r1 }
+              acked ack
+          let i1 ← seq.min64 self1.congestion.cwnd c.cwnd
           arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -346,7 +353,7 @@ def arrive.Conn.advance_una_cold
                   {
                     self1.congestion
                       with
-                      duplicate_acks := 0#u64, recovery := r1
+                      cwnd := i1, duplicate_acks := 0#u64, recovery := r1
                   },
                 send_cold := { self1.send_cold with ep_seg_sent := i }
             }
@@ -598,7 +605,12 @@ def arrive.Conn.advance_una_inner
           self2
             with
             retrans :=
-              { self2.retrans with una_since := self2.now, r1_advised := false
+              {
+                self2.retrans
+                  with
+                  retransmissions := 0#u8,
+                  una_since := self2.now,
+                  r1_advised := false
               }
         }
     let «at» ← lift (core.num.U64.saturating_add self2.now i4)
@@ -616,7 +628,9 @@ def arrive.Conn.advance_una_inner
                 {
                   self2.retrans
                     with
-                    una_since := self2.now, r1_advised := false
+                    retransmissions := 0#u8,
+                    una_since := self2.now,
+                    r1_advised := false
                 }
           } «at»
       else
@@ -634,7 +648,9 @@ def arrive.Conn.advance_una_inner
                     {
                       self2.retrans
                         with
-                        una_since := self2.now, r1_advised := false
+                        retransmissions := 0#u8,
+                        una_since := self2.now,
+                        r1_advised := false
                     }
               } «at»
           else
@@ -650,7 +666,9 @@ def arrive.Conn.advance_una_inner
                       {
                         self2.retrans
                           with
-                          una_since := self2.now, r1_advised := false
+                          retransmissions := 0#u8,
+                          una_since := self2.now,
+                          r1_advised := false
                       }
                 } «at»
             else
@@ -662,7 +680,9 @@ def arrive.Conn.advance_una_inner
                       {
                         self2.retrans
                           with
-                          una_since := self2.now, r1_advised := false
+                          retransmissions := 0#u8,
+                          una_since := self2.now,
+                          r1_advised := false
                       }
                 }
         else
@@ -676,7 +696,9 @@ def arrive.Conn.advance_una_inner
                   {
                     self2.retrans
                       with
-                      una_since := self2.now, r1_advised := false
+                      retransmissions := 0#u8,
+                      una_since := self2.now,
+                      r1_advised := false
                   }
             } «at»
     let b ←

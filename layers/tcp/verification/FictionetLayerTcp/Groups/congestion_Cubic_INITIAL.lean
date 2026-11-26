@@ -151,11 +151,11 @@ def user.Conn.start_sending
           rtt := t,
           rtt_config := tc,
           isn := conn.Isn.Due,
-          reset := conn.Reset.None,
           retrans :=
             {
               self1.retrans
                 with
+                retransmissions := 0#u8,
                 una_since := self1.now,
                 probe_since := seq.FAR,
                 probe_seen := false,

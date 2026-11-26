@@ -26,6 +26,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::conn::R1_RETRANSMISSIONS]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def conn.R1_RETRANSMISSIONS : Std.U8 := 3#u8
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::check_retrans_r1_r2]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.check_retrans_r1_r2
@@ -59,7 +64,9 @@ def arrive.Conn.check_retrans_r1_r2
       then
         ok (false, { self with resend := conn.Resend.No, probe_answered := a })
       else
-        if elapsed >= self.retrans.r1_ms
+        let retransmissions ←
+          lift (core.num.U8.saturating_add self.retrans.retransmissions 1#u8)
+        if retransmissions >= conn.R1_RETRANSMISSIONS
         then
           let (b1, r) ←
             if self.retrans.r1_advised
@@ -88,11 +95,20 @@ def arrive.Conn.check_retrans_r1_r2
                     {
                       self.retrans
                         with
-                        r1_advised := b1, negative_advice_owed := true
+                        retransmissions,
+                        r1_advised := b1,
+                        negative_advice_owed := true
                     },
                   reports := r
               }
           ok (true, self1)
-        else ok (true, { self with probe_answered := a })
+        else
+          ok (true,
+            {
+              self
+                with
+                probe_answered := a,
+                retrans := { self.retrans with retransmissions }
+            })
 
 end fictionet_layer_tcp

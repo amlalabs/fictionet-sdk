@@ -52,16 +52,24 @@ def output.Conn.sendable_counted
     output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self unsent mss
-  let i ← self.send.iss + 1#u64
-  let b ←
+  let (r, b) ←
     match self.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
+  let segments ←
+    if (self.congestion.cwnd <= self.congestion.mss) && (¬ b)
+    then ok 1#u64
+    else congestion.initial_window_segments self.congestion.mss
+  let i ← self.send.iss + 1#u64
+  let b1 ←
+    match r with
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok true
     | congestion.Recovery.Timeout => ok false
-  let i1 ← congestion.initial_window_segments self.congestion.mss
-  if ((self.send.una = i) && (¬ b)) && (self.send_cold.iw_sent >= i1)
-  then let i2 ← seq.sub0 self.send.max self.send.next
-       seq.min64 text i2
+  if ((self.send.una = i) && (¬ b1)) && (self.send_cold.iw_sent >= segments)
+  then let i1 ← seq.sub0 self.send.max self.send.next
+       seq.min64 text i1
   else ok text
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_tx]:

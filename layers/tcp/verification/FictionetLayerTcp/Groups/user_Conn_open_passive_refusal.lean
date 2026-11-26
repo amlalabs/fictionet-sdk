@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
+public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory

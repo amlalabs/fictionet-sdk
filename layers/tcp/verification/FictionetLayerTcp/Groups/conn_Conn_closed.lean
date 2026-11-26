@@ -30,7 +30,7 @@ public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
+public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.assemble_Runs_new
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
 public import FictionetLayerTcp.Groups.conn_NO_ENDS

@@ -13,8 +13,8 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_too_big

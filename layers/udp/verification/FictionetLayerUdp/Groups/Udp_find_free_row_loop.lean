@@ -9,7 +9,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.ephemeral_draw
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.port_family
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,13 +28,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::find_free_row]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find_free_row]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.find_free_row_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize) :
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if «at» < count
@@ -54,28 +55,30 @@ def Udp.find_free_row_loop
   else ok none
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::find_free_row]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::find_free_row]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.find_free_row
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   Result (Option Std.Usize)
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
   Udp.find_free_row_loop memoryMemoryInst self.rows count 0#usize
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::bind_ephemeral]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::bind_ephemeral]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.bind_ephemeral
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.BindRequest) :
   Result ((fictionet_interface_datagrams_with_ports.FromUdp Std.Usize Std.Usize
     fictionet_interface_datagrams.IcmpMessage) × (Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows))
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let o ← Udp.find_free_row memoryMemoryInst self
   match o with

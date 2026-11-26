@@ -36,7 +36,6 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   v6_len : Std.Usize
   last4 : (Std.U32 × (Option Std.U32))
   last6 : (Std.U128 × Std.U128 × (Option Std.U128))
-  identification : Std.U16
   limit : icmp.Limit
   limit4 : icmp.Limit
   icmp : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
@@ -61,5 +60,6 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   groups4 : Array Std.U32 8#usize
   groups6 : Array Std.U128 8#usize
   pmtu6 : Array Pmtu6 61#usize
+  link_mtu6 : Std.U32
 
 end fictionet_layer_ip

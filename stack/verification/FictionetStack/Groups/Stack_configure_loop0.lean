@@ -28,6 +28,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
+public import FictionetLayerUdp.Groups.memory_Addresses_NONE
 public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.link_layer
@@ -371,6 +372,7 @@ def Stack.new
             config_gen := 1#u64,
             generation := 0#u64,
             sources := (0#u32, 0#u128),
+            addresses := fictionet_layer_udp.memory.Addresses.NONE,
             sizes := (0#usize, 0#usize),
             addrs6 := a,
             addrs6_len := 0#usize,

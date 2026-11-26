@@ -33,7 +33,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
+public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
@@ -455,7 +455,15 @@ def arrive.Conn.arrive_open_with
       arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self decoded seg ends now
-    ok (arrive.Reply.None, self1)
+    if self1.agreed.send_mss = 0#u64
+    then
+      let self2 ←
+        arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1
+      let r ← arrive.reset_for seg
+      ok (r, self2)
+    else ok (arrive.Reply.None, self1)
   else
     let has_ack ← arrive.has seg.flags arrive.ACK
     let (e, b1) ←

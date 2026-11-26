@@ -23,12 +23,13 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
-  (Clause0_Rows : Type _) where
+  (Clause0_Rows : Type _) (Clause0_Addresses : Type _) where
   rows : Clause0_Rows
   turn : Std.Usize
   chosen : Std.Usize
   source4 : Std.U32
   source6 : Std.U128
+  addresses : Clause0_Addresses
   size4_max : Std.Usize
   size6_max : Std.Usize
   send_error : Option fictionet_interface_datagrams.SendRefusal

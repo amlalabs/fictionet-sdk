@@ -25,6 +25,7 @@ namespace fictionet_layer_tcp
 inductive conn.Report where
 | ClosedNormally : conn.Report
 | Aborted : conn.Report
+| Refused : conn.Report
 | UserTimeout : conn.Report
 | Closing : conn.Report
 | Icmp : Bool → Std.U8 → Std.U8 → conn.Report
@@ -71,12 +72,14 @@ def conn.Report.Insts.CoreCmpPartialEqReport.eq
     match self with
     | conn.Report.ClosedNormally => ok true
     | conn.Report.Aborted => ok true
+    | conn.Report.Refused => ok true
     | conn.Report.UserTimeout => ok true
     | conn.Report.Closing => ok true
     | conn.Report.Icmp __self_0 __self_1 __self_2 =>
       match other with
       | conn.Report.ClosedNormally => ok true
       | conn.Report.Aborted => ok true
+      | conn.Report.Refused => ok true
       | conn.Report.UserTimeout => ok true
       | conn.Report.Closing => ok true
       | conn.Report.Icmp __arg1_0 __arg1_1 __arg1_2 =>
@@ -95,6 +98,7 @@ def conn.Report.Insts.CoreCmpPartialEqReport.eq
       match other with
       | conn.Report.ClosedNormally => ok true
       | conn.Report.Aborted => ok true
+      | conn.Report.Refused => ok true
       | conn.Report.UserTimeout => ok true
       | conn.Report.Closing => ok true
       | conn.Report.Icmp _ _ _ => ok true

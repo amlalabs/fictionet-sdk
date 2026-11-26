@@ -22,7 +22,7 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.RetransLimits where
-  r1_ms : Std.U64
+  retransmissions : Std.U8
   r2_ms : Std.U64
   r2_syn_ms : Std.U64
   una_since : Std.U64

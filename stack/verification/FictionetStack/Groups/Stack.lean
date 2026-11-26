@@ -15,6 +15,7 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.IpArena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,6 +43,7 @@ structure Stack where
   config_gen : Std.U64
   generation : Std.U64
   sources : (Std.U32 × Std.U128)
+  addresses : fictionet_layer_udp.memory.Addresses
   sizes : (Std.Usize × Std.Usize)
   addrs6 : Array fictionet_layer_ip.Cidr6 5#usize
   addrs6_len : Std.Usize

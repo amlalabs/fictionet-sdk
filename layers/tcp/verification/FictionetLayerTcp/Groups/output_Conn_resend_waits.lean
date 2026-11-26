@@ -26,6 +26,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
@@ -343,7 +344,12 @@ def output.Conn.sent
             if (i49 = seq.FAR) || («at» > i49)
             then ok («at», true)
             else ok (i49, timer_changed2)
-          ok (i67, { rl1 with una_since := now, r1_advised := false }, b15)
+          ok (i67,
+            {
+              rl1
+                with
+                retransmissions := 0#u8, una_since := now, r1_advised := false
+            }, b15)
         else ok (i49, rl1, timer_changed2)
       ok (s2, b8, b9, b10, n1, i39, r7, ka1, i40, i41, b11, i42, i43, i44, i45,
         i46, e1, i47, i48, a2, i66, i50, i51, i52, i53, i54, s3.iss, 
@@ -707,7 +713,7 @@ def output.Conn.sent
       then
         do
         let i40 ←
-          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self6
         let i41 ← lift (core.num.U64.saturating_add now i40)

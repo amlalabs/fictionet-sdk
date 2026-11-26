@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -85,17 +86,24 @@ def arrive.Conn.can_reopen_time_wait
             let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
             let seq_gt ← seq.lt32 i3 seg.seq
             let b5 ←
+              match self.opened with
+              | conn.Opened.Active => ok false
+              | conn.Opened.Passive => ok true
+            let b6 ←
               match self.agreed.stamps with
               | conn.Stamps.Off => ok false
               | conn.Stamps.On => ok true
-            if b5
+            if b6
             then
-              match seg.stamps with
-              | none => ok seq_gt
-              | some p =>
-                let (tsval, _) := p
-                let b6 ← seq.lt32 self.ts_recent tsval
-                ok (seq_gt && (b6 || (tsval = self.ts_recent)))
+              if b5 && self.offer_timestamps
+              then
+                match seg.stamps with
+                | none => ok seq_gt
+                | some p =>
+                  let (tsval, _) := p
+                  let b7 ← seq.lt32 self.ts_recent tsval
+                  ok (seq_gt && (b7 || (tsval = self.ts_recent)))
+              else ok seq_gt
             else ok seq_gt
   else ok false
 

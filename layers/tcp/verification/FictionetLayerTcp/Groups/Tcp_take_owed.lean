@@ -6,6 +6,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
@@ -247,5 +248,57 @@ def Tcp.unsent_chosen
     else
       ok
         { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::refused_chosen]:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+def Tcp.refused_chosen
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (now : Std.U64) :
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  := do
+  match self.prepared with
+  | Prepared.Nothing => Tcp.unsent_chosen memoryMemoryInst self now
+  | Prepared.Reset => Tcp.unsent_chosen memoryMemoryInst self now
+  | Prepared.Row row =>
+    let (o, row_mut_back) ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+        self.rows row
+    match o with
+    | none =>
+      let t := row_mut_back none
+      Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
+    | some conn =>
+      let (i, i1, n, mtu) ←
+        match conn.ends.network with
+        | fictionet_proto_tcp.segment.Network.V4 _ _ =>
+          let (mtu1, i2) := self.link_mtu
+          ok (mtu1, i2, conn.ends.network, mtu1)
+        | fictionet_proto_tcp.segment.Network.V6 _ _ =>
+          let (i2, mtu1) := self.link_mtu
+          ok (i2, mtu1, conn.ends.network, mtu1)
+      let conn1 ←
+        icmp.Conn.path_mtu
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+          { conn with ends := { conn.ends with network := n } } mtu 0#u16 0#u16
+      if conn1.agreed.send_mss < conn.agreed.send_mss
+      then
+        let t := row_mut_back (some conn1)
+        ok
+          {
+            self
+              with
+              rows := t, prepared := Prepared.Nothing, link_mtu := (i, i1)
+          }
+      else
+        let t := row_mut_back (some conn1)
+        Tcp.unsent_chosen memoryMemoryInst
+          { self with rows := t, link_mtu := (i, i1) } now
 
 end fictionet_layer_tcp

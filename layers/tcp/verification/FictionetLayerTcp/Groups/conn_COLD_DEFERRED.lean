@@ -138,10 +138,12 @@ def alive.Conn.zwp_acked
     if self.retrans.probe_seen
     then ok conn.Answered.Yes
     else ok self.probe_answered
-  let (i, b) ←
+  let (i, i1, b) ←
     if self.retrans.probe_since != seq.FAR
-    then ok (seq.FAR, false)
-    else ok (self.retrans.probe_since, self.retrans.r1_advised)
+    then ok (0#u8, seq.FAR, false)
+    else
+      ok (self.retrans.retransmissions, self.retrans.probe_since,
+        self.retrans.r1_advised)
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -154,7 +156,10 @@ def alive.Conn.zwp_acked
           {
             self.retrans
               with
-              una_since := self.now, probe_since := i, r1_advised := b
+              retransmissions := i,
+              una_since := self.now,
+              probe_since := i1,
+              r1_advised := b
           }
     }
 

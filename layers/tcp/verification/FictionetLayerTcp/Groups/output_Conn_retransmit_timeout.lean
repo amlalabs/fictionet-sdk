@@ -28,6 +28,7 @@ public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.conn_COLD_RX
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_cubic_timeout
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
@@ -72,8 +73,9 @@ def output.Conn.retransmit_timeout
     | conn.Answered.No => ok false
     | conn.Answered.Yes => ok true
   let (i, b1, b2, r) ←
-    if ((since < seq.FAR) && (elapsed >= self.retrans.r1_ms)) && (¬ (((¬
-      (self.send.una = self.send.iss)) && (self.send.window = 0#u64)) && b))
+    if ((since < seq.FAR) && (self.retrans.retransmissions >=
+      conn.R1_RETRANSMISSIONS)) && (¬ (((¬ (self.send.una = self.send.iss))
+      && (self.send.window = 0#u64)) && b))
     then
       do
       let (i1, b3, r1) ←
