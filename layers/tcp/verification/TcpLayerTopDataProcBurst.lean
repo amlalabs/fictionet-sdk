@@ -275,6 +275,58 @@ theorem loss_detected_burst_ok {Secret : Type}
 
 /-! ## Theorem 2: `.received x m` open-row `.process` reaction burst -/
 
+/-- History evidence for the sample taken by a receive reaction. -/
+def ReceiveRttWitness (a : Agreed) (tr : List (Entry Message)) (x : Rx) (r : Nat) : Prop :=
+  let p := proj tr
+  acksNew a p x = true ∧
+  ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
+    streamSend a (proj (tr.take i)) s.seg = true ∧
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
+      lt32 y (sndState a (p ++ [Event.received x])).una = true) ∧
+    r = x.t - s.t ∧
+    (sentOnce a tr i s ∨
+      (tsOkNow a p = true ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1))
+
+/-- Append the sampled duration immediately after the certified receive. -/
+theorem proc_rx_rtt_trace_ok {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore} {r : Nat}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hact : x.d.action = .process) (htime : ∀ y ∈ tr, y.time ≤ x.t)
+    (sample : ReceiveRttWitness a tr x r) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      ((tr ++ [.received x m]) ++ [.rtt x.t r]) reopened := by
+  have htail := burst_tail_obligations (head := Entry.received x m) (rs := []) hnp
+    (fun _ h => by cases h)
+    (fun x0 m0 h => by obtain ⟨rfl, rfl⟩ := Entry.received.inj h; rw [hact]; decide)
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+  have htime' : ∀ y ∈ tr ++ [Entry.received x m], y.time ≤ x.t :=
+    time_le_append_const htime (by simp [Entry.time])
+  refine endpointTraceUntimed_snoc_nonWireReact (e := Entry.rtt x.t r)
+    (Or.inl ⟨x.t, r, rfl⟩) htr (by simpa [Entry.time] using htime')
+    (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail.1 i hi).1 x0 m0 h hr),
+                  fun t0 c0 h hc => False.elim ((htail.1 i hi).2 t0 c0 h hc)⟩)
+    (fun i t0 ic hi h h1 h2 h3 => False.elim (htail.2.1 i t0 ic hi h h1 h2 h3))
+    htail.2.2.1 htail.2.2.2.1 htail.2.2.2.2.1
+    (fun i t0 hi h hexp => False.elim (htail.2.2.2.2.2 i t0 hi h hexp))
+    (fun t0 r0 hr0 => by
+      obtain ⟨rfl, rfl⟩ := Entry.rtt.inj hr0
+      obtain ⟨hacks, i, s, n, hilt, hi, hss, hocc, hdt, hok⟩ := sample
+      refine ⟨tr.length, x, m, by simp,
+        lastTrigger_append_head_react tr (.received x m) [] rfl (fun _ h => by cases h),
+        by rw [drop_append_head_react]; rfl, ?_, i, s, n, hilt, ?_, ?_, ?_, hdt, ?_⟩
+      · rw [take_append_head_react]; exact hacks
+      · rw [getElem?_snoc_lt hilt]; exact hi
+      · rw [take_snoc_of_le (Nat.le_of_lt hilt)]; exact hss
+      · rw [take_append_head_react]; exact hocc
+      · rw [take_append_head_react]; exact hok)
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
+
 /-- Full RFC preservation for an open-row `.process` arrival burst:
 ```
   tr ++ .received x m
@@ -337,17 +389,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc => if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i' (tr.length - 1))
-    -- Optional `.rtt x.t r` justification:
-    (hrtt_ok : ∀ r, optRtt = some r →
-      let p := proj tr
-      acksNew a p x = true ∧
-      ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
-        streamSend a (proj (tr.take i)) s.seg = true ∧
-        (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
-          lt32 y (sndState a (p ++ [Event.received x])).una = true) ∧
-        r = x.t - s.t ∧
-        (sentOnce a tr i s ∨
-          (tsOkNow a p = true ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
+    (hrtt_ok : ∀ r, optRtt = some r → ReceiveRttWitness a tr x r)
     -- Optional `.report x.t (.urgent n)` justification:
     (hurg_ok : ∀ n, optUrg = some n →
       let p := proj tr
@@ -469,28 +511,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     | some r =>
       have htr2_eq : tr2 = tr1 ++ [Entry.rtt x.t r] := by simp [tr2, hr_opt]
       rw [htr2_eq]
-      have htail1 := htail_of [] (fun _ h => by cases h)
-      refine endpointTraceUntimed_snoc_nonWireReact (e := Entry.rtt x.t r)
-        (Or.inl ⟨x.t, r, rfl⟩) htr1 (by simpa [Entry.time] using htime1)
-        (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail1.1 i hi).1 x0 m0 h hr),
-                      fun t0 c0 h hc => False.elim ((htail1.1 i hi).2 t0 c0 h hc)⟩)
-        (fun i t0 ic hi h h1 h2 h3 => False.elim (htail1.2.1 i t0 ic hi h h1 h2 h3))
-        htail1.2.2.1 htail1.2.2.2.1 htail1.2.2.2.2.1
-        (fun i t0 hi h hexp => False.elim (htail1.2.2.2.2.2 i t0 hi h hexp))
-        (fun t0 r0 hr0 => by
-          obtain ⟨rfl, rfl⟩ := Entry.rtt.inj hr0
-          obtain ⟨hacks, i, s, n, hilt, hi, hss, hocc, hdt, hok⟩ := hrtt_ok r hr_opt
-          refine ⟨tr.length, x, m, by simp [tr1],
-            lastTrigger_append_head_react tr (.received x m) [] rfl (fun _ h => by cases h),
-            by rw [drop_append_head_react]; rfl, ?_, i, s, n, hilt, ?_, ?_, ?_, hdt, ?_⟩
-          · rw [take_append_head_react]; exact hacks
-          · rw [getElem?_snoc_lt hilt]; exact hi
-          · rw [take_snoc_of_le (Nat.le_of_lt hilt)]; exact hss
-          · rw [take_append_head_react]; exact hocc
-          · rw [take_append_head_react]; exact hok)
-        (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-        (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-        (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
+      exact proc_rx_rtt_trace_ok htr1 hnp hact htime (hrtt_ok r hr_opt)
   have hproj2 : proj tr2 = proj tr ++ [Event.received x] := by
     cases hr_opt : optRtt with
     | none => simp [tr2, hr_opt, hproj1]
@@ -730,6 +751,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     simp [hr_opt]
 
 #print axioms loss_detected_burst_ok
+#print axioms proc_rx_rtt_trace_ok
 #print axioms proc_rx_react_burst_ok
 
 end TcpLayerTopDataProcBurst
