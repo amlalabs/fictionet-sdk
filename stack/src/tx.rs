@@ -8,7 +8,7 @@
 //! into the facade's device-token loop with zero overhead.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Rows, Sending, Takes};
+use fictionet_core::layer::{Header, Layer, Rows, Sending, Takes};
 use fictionet_interface_datagrams::{IpSend, SendRefusal};
 use fictionet_interface_packets::Frame;
 use fictionet_layer_link::Medium as LinkMedium;
@@ -552,7 +552,11 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>) -> UdpEthStep {
         let now = self.last_now;
-        let Some(unit) = udp.prepare(now) else {
+        let prepared = match udp.prepare(now) {
+            Some(unit) => Some(unit),
+            None => self.prepare_udp_after_link_failure(udp, now),
+        };
+        let Some(unit) = prepared else {
             return UdpEthStep::None;
         };
         let ip_hdr = match self.ip.header(&unit.requested) {
@@ -588,6 +592,25 @@ impl Stack {
             });
         }
         self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested)
+    }
+
+    /// Consumes the notice after ordinary sender selection found no work.
+    #[cold]
+    #[inline(never)]
+    fn prepare_udp_after_link_failure<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        now: u64,
+    ) -> Option<Header<fictionet_layer_udp::ToIp>> {
+        if !self.link_failed {
+            return None;
+        }
+        self.link_failed = false;
+        if udp.deferred_at == u64::MAX {
+            return None;
+        }
+        udp.unblocked();
+        udp.prepare(now)
     }
 
     /// Refuses a datagram whose next hop failed resolution. Otherwise asks
