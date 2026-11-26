@@ -206,7 +206,7 @@ private theorem quiet_cursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
   · rw [z] at h; exact absurd h (Nat.lt_irrefl 0)
   · exact absurd rfl h
 
-private theorem plan_ack_quiet {B E : Type}
+theorem plan_ack_quiet {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
