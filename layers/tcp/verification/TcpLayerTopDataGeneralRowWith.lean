@@ -58,6 +58,41 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
   rw [htick, bind_ok]
   rcases hst with h | h | h | h | h | h | h <;> simp only [h, hends, bind_ok]
 
+/-- The native row arrival uses the state left by the timer check. A row
+closed by the check has only the closed-port response. A listener goes to
+the listener handler, and TIME-WAIT keeps its separate saturated deadline
+check before the ordinary receive route. -/
+theorem arrive_row_with_timer_return_spec (row ready : conn.Conn B E) (key : Std.Array U8 32#usize)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
+    (ends : conn.Ends)
+    (tick : rowTick bR bM eR eM row now = ok ready)
+    (endpoints : ends_of net sp dp = ok ends) :
+    let run := arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now
+    (ready.state = .Closed → run = (do let reply ← arrive.reset_for seg; ok (reply, ready))) ∧
+    (ready.state = .Listen → run = listen bR bM eR eM ready key
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now) ∧
+    (ready.state = .TimeWait → run =
+      if (now = seq.FAR) && ready.reopen.tw_at_far then
+        (do let expired ← output.Conn.tick bR bM eR eM ready now
+            let reply ← arrive.reset_for seg
+            ok (reply, expired))
+      else arrive.Conn.arrive_open_with bR bM eR eM ready decoded seg bytes ends ce now) := by
+  dsimp only
+  unfold arrive_row_with
+  have clock : (if now > row.now then ok now else ok row.now) =
+      (ok (if now > row.now then now else row.now) : Result U64) := by
+    split <;> rfl
+  rw [clock, bind_ok, TcpLayerTopDataTick.seq_reached_spec, bind_ok]
+  unfold rowTick at tick
+  dsimp only at tick
+  rw [tick, bind_ok]
+  exact ⟨fun state => by rw [state],
+    fun state => by simp only [state, endpoints, bind_ok],
+    fun state => by simp only [state, endpoints, bind_ok]⟩
+
+#print axioms arrive_row_with_timer_return_spec
+
 theorem arrive_open_with_open_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.state ≠ .TimeWait) :
