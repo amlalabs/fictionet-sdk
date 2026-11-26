@@ -339,7 +339,7 @@ impl<'b, M: Memory> DnsServer<'b, M> {
 /// `own`. A reply that can never be sent is dropped: the query came from
 /// port 0 or from an unspecified address (RFC 768: a source port of zero
 /// means none was given), or the reply is longer than the socket's whole
-/// send buffer.
+/// send buffer or than the interface's MTU lets go whole.
 fn send_reply(
     socket: &mut udp::Socket<'_>,
     port: u16,
@@ -363,7 +363,7 @@ fn send_reply(
     };
     match socket.send_slice(reply, back) {
         Ok(()) => Sent::Out,
-        Err(udp::SendError::Unaddressable) => Sent::Never,
+        Err(udp::SendError::Unaddressable | udp::SendError::TooLarge) => Sent::Never,
         Err(udp::SendError::BufferFull) => {
             let fits = (reply.len() <= socket.payload_send_capacity())
                 & (socket.packet_send_capacity() > 0);

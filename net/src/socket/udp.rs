@@ -92,6 +92,10 @@ pub enum SendError {
     Unaddressable,
     /// The send buffer is full.
     BufferFull,
+    /// The datagram is larger than the interface's MTU lets it go whole:
+    /// the interface does not fragment (RFC 1122 section 3.3.3). smoltcp
+    /// has no such error.
+    TooLarge,
 }
 
 /// Why `recv` failed.
@@ -128,6 +132,13 @@ pub struct Socket<'a> {
     peeked: UdpMetadata,
     /// Last verified ICMP error routed to this socket.
     pub(crate) icmp_error: Option<IcmpMessage>,
+    /// The most data octets a datagram to an IPv4 destination carries,
+    /// from the interface's MTU (`MMS_S` less the UDP header, RFC 1122
+    /// section 3.3.3); `usize::MAX` until the socket's set meets an
+    /// interface.
+    pub(crate) payload4_max: usize,
+    /// The same for an IPv6 destination.
+    pub(crate) payload6_max: usize,
     #[cfg(feature = "async")]
     rx_waker: WakerRegistration,
     #[cfg(feature = "async")]
@@ -183,6 +194,8 @@ impl<'a> Socket<'a> {
             hop_limit: None,
             peeked: UdpMetadata::from(IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 0)),
             icmp_error: None,
+            payload4_max: usize::MAX,
+            payload6_max: usize::MAX,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
             #[cfg(feature = "async")]
@@ -378,11 +391,16 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// The local and remote addresses a datagram to `meta` goes with: its
-    /// own local address, else the socket's, else unspecified (the
-    /// interface's, chosen when it goes).
+    /// The local and remote addresses a datagram of `size` octets to `meta`
+    /// goes with: its own local address, else the socket's, else
+    /// unspecified (the interface's, chosen when it goes); `TooLarge` when
+    /// the interface's MTU does not let it go whole.
     #[inline]
-    const fn addresses_for(&self, meta: &UdpMetadata) -> Result<(Address, Address), SendError> {
+    const fn addresses_for(
+        &self,
+        meta: &UdpMetadata,
+        size: usize,
+    ) -> Result<(Address, Address), SendError> {
         if (self.row.port == 0) | (meta.endpoint.port == 0) {
             return Err(SendError::Unaddressable);
         }
@@ -391,11 +409,17 @@ impl<'a> Socket<'a> {
                 if a.to_bits() == 0 {
                     return Err(SendError::Unaddressable);
                 }
+                if size > self.payload4_max {
+                    return Err(SendError::TooLarge);
+                }
                 Address::V4(a.octets())
             }
             IpAddress::Ipv6(a) => {
                 if a.to_bits() == 0 {
                     return Err(SendError::Unaddressable);
+                }
+                if size > self.payload6_max {
+                    return Err(SendError::TooLarge);
                 }
                 Address::V6(a.octets())
             }
@@ -422,14 +446,16 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// `Unaddressable` for an unbound socket or an unspecified
-    /// destination, `BufferFull` when it does not fit.
+    /// destination, `TooLarge` when the interface's MTU does not let it go
+    /// whole (known once the socket's set has been polled), `BufferFull`
+    /// when it does not fit the send buffer.
     pub fn send<T: Into<UdpMetadata>>(
         &mut self,
         size: usize,
         meta: T,
     ) -> Result<&mut [u8], SendError> {
         let meta = meta.into();
-        let (local, remote) = self.addresses_for(&meta)?;
+        let (local, remote) = self.addresses_for(&meta, size)?;
         let Some(at) =
             self.row
                 .tx
@@ -468,7 +494,7 @@ impl<'a> Socket<'a> {
         meta: T,
     ) -> Result<(), SendError> {
         let meta = meta.into();
-        let (local, remote) = self.addresses_for(&meta)?;
+        let (local, remote) = self.addresses_for(&meta, data.len())?;
         if self
             .row
             .tx
