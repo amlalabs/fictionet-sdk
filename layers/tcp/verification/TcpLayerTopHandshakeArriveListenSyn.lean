@@ -2684,10 +2684,10 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rep_cl
         · exact hrows.live_no_close_report j rj hs_old hne
-      est_fin_unsent := fun j rj hsj established => by
+      est_fin_none := fun j rj hsj established => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · rw [hr'_st] at established; cases established
-        · exact hrows.est_fin_unsent j rj hs_old established
+        · exact hrows.est_fin_none j rj hs_old established
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rxsh

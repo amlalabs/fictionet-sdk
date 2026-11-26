@@ -497,8 +497,8 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.live_no_close_report i r0 hs hne0
     · intro i r0 hs0 established
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact hok.est_fin_unsent established
-      · exact hRows.est_fin_unsent i r0 hs established
+      · subst i; subst r0; exact hok.est_fin_none established
+      · exact hRows.est_fin_none i r0 hs established
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.rx_shift_eq

@@ -120,7 +120,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
         show (r1Reports rI).close = conn.CloseReport.None
         rw [TcpLayerTopTimersTickReturnRows.r1Reports_close]
         exact hI.live_no_close_report (by rw [hst]; exact fun h0 => by cases h0)
-      est_fin_unsent := fun established => by cases established
+      est_fin_none := fun established => by cases established
       rx_shift_eq := hI.rx_shift_eq
       retrans_limits_wf := ⟨hI.retrans_limits_wf.1, hI.retrans_limits_wf.2.1, s77⟩
       syn_una_iss_sync := fun _ => rSyn

@@ -834,10 +834,10 @@ private theorem call_abort_tw_expired
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst
       · exact hrows.live_no_close_report j r' hsl0 hst
-    est_fin_unsent := fun j r' hsl established => by
+    est_fin_none := fun j r' hsl established => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
-      · exact hrows.est_fin_unsent j r' hsl0 established
+      · exact hrows.est_fin_none j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
@@ -1822,10 +1822,10 @@ private theorem call_abort_no_sends
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst
       · exact hrows.live_no_close_report j r' hsl0 hst
-    est_fin_unsent := fun j r' hsl established => by
+    est_fin_none := fun j r' hsl established => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
-      · exact hrows.est_fin_unsent j r' hsl0 established
+      · exact hrows.est_fin_none j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
@@ -2862,10 +2862,10 @@ theorem call_abort
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · exact absurd hst1 hst
           · exact hrows.live_no_close_report j r' hsl0 hst
-        est_fin_unsent := fun j r' hsl established => by
+        est_fin_none := fun j r' hsl established => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hst1] at established; cases established
-          · exact hrows.est_fin_unsent j r' hsl0 established
+          · exact hrows.est_fin_none j r' hsl0 established
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
