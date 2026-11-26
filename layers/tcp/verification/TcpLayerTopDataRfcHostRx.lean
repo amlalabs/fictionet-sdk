@@ -387,9 +387,10 @@ theorem hostReads_snoc_conn_received {Secret : Type}
         | some q =>
           rw [h1, h2] at hcur
           simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcur
-          obtain ⟨-, ha, -⟩ := hcur
-          show p.1.agreed.tsForNew = q.1.agreed.tsForNew
-          rw [ha]
+          obtain ⟨-, ha, hPrefix⟩ := hcur
+          change timestampOfferNow p.1.agreed (entries p.2) =
+            timestampOfferNow q.1.agreed (entries q.2)
+          rw [ha, hPrefix]
     · simp only [cs', hn, ↓reduceIte]
   have hrecAt_end_sub : ∀ n p, p ∈ (recordAt cs' (log ++ [ev]) n).tcbs →
       p ∈ (recordAt cs log n).tcbs := by
