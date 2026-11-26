@@ -1875,6 +1875,57 @@ theorem ackDeadlines_snoc_rx_at_t
       have : ackDelayMs > 0 := by decide
       omega
 
+/-- The ACK deadline certificate for the receive and its native optional
+urgent report. The report adds no protocol event or transmission credit. -/
+theorem go_slice_acks_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let es : List (Entry Msg) :=
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+    let rest : List (CallsEv Msg) := match optUrg with
+      | none => []
+      | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)]
+    let inc' := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)
+    let l' := l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ c) inc.pair x m :: rest
+    (tcpHostForm config.receive_bytes key).Recoverable l t →
+      AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
+      ∀ idx r, inc'.proto[idx]? = some (.received r) →
+        needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
+        ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true := by
+  intro t es rest inc' l' hrec
+  have ht : s.clock.val ≤ t := by
+    rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+  obtain ⟨hdl, -, -⟩ := TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
+    hrel.clock_inv hR hRows ht hrec
+  have hp : inc'.proto = inc.proto ++ [Event.received x] := by
+    rw [show inc' = TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es) from rfl,
+      TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
+    cases optUrg <;> simp [es, proj, Entry.event?]
+  have hmem : inc ∈ cs (slotRecordId at_ c) := by
+    rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  have hres := ackDeadlines_snoc_rx_at_t (es := TcpLayerTopDataGeneralProcEvs.procEv
+      (slotRecordId at_ c) inc.pair x m :: rest) (hdl _ hmatch0.in_names inc hmem) (hfresh hrec) hxt
+  show AckDeadlinesOkCalls l' (slotRecordId at_ c) inc.agreed inc'.proto ∧ _
+  rw [hp]
+  exact hres
+
 /-- `ProcOut.acks` for the slice's arrival with no reaction, from
 `Recoverable` before the step (which gives `AckDeadlinesOkCalls` of the
 record's log) and the strict historic timing premise `hfresh` of the record's
@@ -1908,22 +1959,10 @@ theorem go_slice_acks {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
         ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true := by
-  intro t inc' l' hrec
-  have ht : s.clock.val ≤ t := by
-    rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
-  obtain ⟨hdl, -, -⟩ := TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
-    hrel.clock_inv hR hRows ht hrec
-  have hp : inc'.proto = inc.proto ++ [Event.received x] := by
-    rw [show inc' = TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: []) from rfl,
-      TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
-    simp [proj]
-  have hmem : inc ∈ cs (slotRecordId at_ c) := by
-    rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  have hres := ackDeadlines_snoc_rx_at_t (es := [TcpLayerTopDataGeneralProcEvs.procEv
-      (slotRecordId at_ c) inc.pair x m]) (hdl _ hmatch0.in_names inc hmem) (hfresh hrec) hxt
-  show AckDeadlinesOkCalls l' (slotRecordId at_ c) inc.agreed inc'.proto ∧ _
-  rw [hp]
-  exact hres
+  have h := go_slice_acks_urgent (m := m) (optUrg := none) hrel hR hRows hcs_nm hmatch0 hxt hfresh
+  simpa [TcpLayerTopDataProcBurst.optEntry] using h
+
+#print axioms go_slice_acks_urgent
 
 end SliceAcks
 
