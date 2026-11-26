@@ -1,5 +1,5 @@
 import TcpLayerTopDataRfcLossHost
-import TcpLayerTopDataProcSnd
+import TcpLayerTopRecoverable
 
 /-! # Frozen RFC trace and host-log snoc preservation for `.timerExpired` and `.negativeAdvice`
 
@@ -94,7 +94,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
   rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
@@ -165,14 +165,15 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
           i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss hso hocc _hno_ret
+  · intro i j s n x m hij _ hi hj hss hso hocc hsamples
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc
+    have sampling := (rttSamplingPossible_append a tr [e] i j hltj).mp hsamples
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -474,17 +475,17 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   · unfold PushOk; intro hpf; rw [forall_snoc]
     exact ⟨hPush hpf, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · refine ⟨⟨?_, ?_⟩, ?_⟩
     · intro i t0 c hi
       obtain ⟨_, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ta_ne_report he t0 _)
-      exact hIcmp.1 i t0 c hi'
+      exact hIcmp.1.1 i t0 c hi'
     · intro i t0 ic hi _
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ta_ne_icmp he t0 ic)
       refine ⟨?_, ?_⟩
       · intro hsoft hfl hrep
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hfl hrep
         have hi1 := hnp4 i t0 ic hi' hsoft hfl hrep
-        obtain ⟨t', ht'⟩ := (hIcmp.2 i t0 ic hi' hi1).1 hsoft hfl hrep
+        obtain ⟨t', ht'⟩ := (hIcmp.1.2 i t0 ic hi' hi1).1 hsoft hfl hrep
         exact ⟨t', by rw [getElem?_snoc_lt hi1]; exact ht'⟩
       · intro hsoft k hik hmid
         by_cases hltk : k < tr.length
@@ -494,7 +495,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
             obtain ⟨t', r, hj⟩ := hmid j hj1 hj2
             rw [getElem?_snoc_lt (by omega)] at hj
             exact ⟨t', r, hj⟩
-          obtain ⟨hs1, hs2⟩ := (hIcmp.2 i t0 ic hi' hi1).2 hsoft k hik hmid'
+          obtain ⟨hs1, hs2⟩ := (hIcmp.1.2 i t0 ic hi' hi1).2 hsoft k hik hmid'
           refine ⟨?_, ?_⟩
           · intro x m hk hrst
             rw [getElem?_snoc_lt hltk] at hk
@@ -517,6 +518,11 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
           · have hge : (tr ++ [e]).length ≤ k := by simp; omega
             refine ⟨fun x m hk _ => (by rw [List.getElem?_eq_none hge] at hk; cases hk),
               fun t' hk => (by rw [List.getElem?_eq_none hge] at hk; cases hk)⟩
+    · apply hIcmp.2.append_neutral [e]
+      · intro k t' ic
+        cases k <;> simp [ta_ne_icmp he t' ic]
+      · intro k t' n
+        cases k <;> simp [ta_ne_wire he (.pathMtuReduced t' n)]
   -- 29. IpFieldsOk
   · unfold IpFieldsOk; rw [forall_snoc]
     exact ⟨hIpFields, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
@@ -737,7 +743,9 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
           by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hr1,
           by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
   -- 44. ReportSoundOk
-  · intro i t0 r hi
+  · refine ⟨?_, timestampOfferOk_snoc (fun s n hs => ta_ne_sent he s n hs |>.elim)
+      (fun x m hr _ => ta_ne_received he x m hr |>.elim) hTsOffer⟩
+    intro i t0 r hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ta_ne_report he t0 r)
     have hsound := hRepSound i t0 r hi'
     cases r with
@@ -1208,6 +1216,26 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
       have hh : held cs' ((log ++ [ev]).take i) = held cs (log.take i) := hheld_le i (Nat.le_of_lt hlt)
       have hholds : ∀ n w, Holds cs' ((log ++ [ev]).take i) n w ↔ Holds cs (log.take i) n w := by
         intro n w; cases w <;> simp [Holds, hrecAt_le i n (Nat.le_of_lt hlt)]
+      have hts : ∀ n, tsForNewAt cs' ((log ++ [ev]).take i) n = tsForNewAt cs (log.take i) n := by
+        intro n
+        rw [take_snoc_of_le (Nat.le_of_lt hlt)]
+        have read (rows : Nat → List (Inc Message)) :
+            tsForNewAt rows (log.take i) n =
+              (((current (rows n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key).map
+                (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+          unfold tsForNewAt
+          generalize current (rows n) (subLog n (log.take i)).length = cur
+          cases cur <;> rfl
+        rw [read cs', read cs]
+        by_cases hn : n = nm
+        · subst hn
+          simp only [cs', ↓reduceIte]
+          rw [hcs_nm]
+          have same := TcpLayerTopRecoverable.current_key_extend last (.entry e) init
+            (subLog n (log.take i)).length
+            (by have := hsub_le i (Nat.le_of_lt hlt); simpa [TcpLayerTopRecoverable.total, hsub_len] using this)
+          exact congrArg (fun cur => (cur.map (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false) same
+        · simp only [cs', hn, ↓reduceIte]
       cases e0 with
       | conn n x =>
         simp only [EvOk] at h0 ⊢
@@ -1242,7 +1270,8 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
       | listen t0 n a rep =>
         simp only [EvOk] at h0 ⊢
         obtain ⟨ha, hb, hc, l, hd, hho, hl⟩ := h0
-        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho, hl⟩
+        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho,
+          by rw [hts n]; exact hl⟩
       | ignored t0 a => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
       | discarded t0 src dst s err => exact h0
       | refused t0 l la why => exact h0

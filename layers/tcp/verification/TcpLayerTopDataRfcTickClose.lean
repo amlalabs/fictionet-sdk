@@ -88,7 +88,8 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
       i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length))
     (hnp6_lt : ∀ i t0, i + 1 < tr.length → tr[i]? = some (.timerExpired t0) →
       ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
-      ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → reached a (tr.take i) y t0 r2 = true →
+      ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
+      r2ReachedAtTimeout a (tr.take i) y t0 r2 = true →
       probesAnswered a (proj (tr.take i)) = false → i + 1 < tr.length)
     (hnp7 : ∀ i t0 y, tr[i]? = some (.lossDetected t0 y) →
       (lossEpisode a (tr.take i)).1 = none →
@@ -106,11 +107,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
-    (hnp10 : ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
-      streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
-        lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
-      ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t' r, tr[k]? = some (.rtt t' r))
+    (hnp10 : PendingRttSamplesOk a tr)
     (hnp11_lt : ∀ i t0, i + 1 < tr.length → tr[i]? = some (.timerExpired t0) →
       userTimeoutExpiredAt a (tr.take i) t0 = true → i + 2 < tr.length)
     (hnp12 : ∀ i t0, tr[i]? = some (.wire (.closed t0 .timeout)) →
@@ -150,7 +147,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, hvalid',
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -214,14 +211,15 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
     · exact Or.inr ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
         i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, htsm⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss hso hocc _
+  · intro i j s n x m hij _ hi hj hss hso hocc hsamples
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_received t x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc
+    have sampling := (rttSamplingPossible_append a tr [e] i j hltj).mp hsamples
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -518,17 +516,17 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
   -- 27. PushOk
   · unfold PushOk; intro hpf; rw [forall_snoc]; exact ⟨hPush hpf, trivial⟩
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · refine ⟨⟨?_, ?_⟩, ?_⟩
     · intro i t0 c hi
       obtain ⟨_, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ct_ne_report t t0 _)
-      exact hIcmp.1 i t0 c hi'
+      exact hIcmp.1.1 i t0 c hi'
     · intro i t0 ic hi _
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ct_ne_icmp t t0 ic)
       refine ⟨?_, ?_⟩
       · intro hsoft hfl hrep
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hfl hrep
         have hi1 := hnp4 i t0 ic hi' hsoft hfl hrep
-        obtain ⟨t', ht'⟩ := (hIcmp.2 i t0 ic hi' hi1).1 hsoft hfl hrep
+        obtain ⟨t', ht'⟩ := (hIcmp.1.2 i t0 ic hi' hi1).1 hsoft hfl hrep
         exact ⟨t', by rw [getElem?_snoc_lt hi1]; exact ht'⟩
       · intro hsoft k hik hmid
         refine ⟨fun x m hk hrst => ?_, fun t' hk => ?_⟩
@@ -538,13 +536,18 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
             intro j hj1 hj2
             obtain ⟨t', r, hj⟩ := hmid j hj1 hj2
             rw [getElem?_snoc_lt (by omega)] at hj; exact ⟨t', r, hj⟩
-          exact ((hIcmp.2 i t0 ic hi' (by omega)).2 hsoft k hik hmid').1 x m hk' hrst
+          exact ((hIcmp.1.2 i t0 ic hi' (by omega)).2 hsoft k hik hmid').1 x m hk' hrst
         · obtain ⟨hltk, hk'⟩ := lt_length_of_getElem?_snoc_ne hk (ct_ne_abort t t')
           have hmid' : ∀ j, i < j → j < k → ∃ t' r, tr[j]? = some (.report t' r) := by
             intro j hj1 hj2
             obtain ⟨t', r, hj⟩ := hmid j hj1 hj2
             rw [getElem?_snoc_lt (by omega)] at hj; exact ⟨t', r, hj⟩
-          exact ((hIcmp.2 i t0 ic hi' (by omega)).2 hsoft k hik hmid').2 t' hk'
+          exact ((hIcmp.1.2 i t0 ic hi' (by omega)).2 hsoft k hik hmid').2 t' hk'
+    · apply hIcmp.2.append_neutral [e]
+      · intro k t' ic
+        cases k <;> simp [e]
+      · intro k t' n
+        cases k <;> simp [e]
   -- 29. IpFieldsOk
   · unfold IpFieldsOk; rw [forall_snoc]; exact ⟨hIpFields, trivial⟩
   -- 30. LossRecoveryOk
@@ -754,7 +757,9 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
           by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hr1,
           by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
   -- 44. ReportSoundOk
-  · intro i t0 r hi
+  · refine ⟨?_, timestampOfferOk_snoc (fun s n hs => ct_ne_sent t s n hs |>.elim)
+      (fun x m hr _ => ct_ne_received t x m hr |>.elim) hTsOffer⟩
+    intro i t0 r hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ct_ne_report t t0 r)
     have hsound := hRepSound i t0 r hi'
     cases r with
@@ -951,11 +956,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
-    (hnp10 : ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
-      streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
-        lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
-      ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t' r, tr[k]? = some (.rtt t' r))
+    (hnp10 : PendingRttSamplesOk a tr)
     (hnp12 : ∀ i t0, tr[i]? = some (.wire (.closed t0 .timeout)) →
       userTimeoutExpiredAt a (tr.take i) t0 = true →
       ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
@@ -1039,14 +1040,15 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [hre_two i hlt]; exact hkre, by rw [hget_lt (by omega)]; exact hk,
       hpc, h1, h2, h3, h4⟩
-  · intro i j s n x m hij hi hj hss hso hocc
+  · intro i j s n x m hij hi hj hss hso hocc hsamples
     have hltj := hlt_of_ne hj (by intro h; simp [e1] at h) (by intro h; simp [e2] at h)
     have hlti : i < tr.length := by omega
     rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
     rw [htake_le (Nat.le_of_lt hlti)] at hss
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj hss hso hocc
+    have sampling := (rttSamplingPossible_append a tr [e1, e2] i j hltj).mp hsamples
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [hre_two j hltj]; exact hkre, t', r, by rw [hget_lt (by omega)]; exact hk⟩
   · intro i t0 hi hexp
