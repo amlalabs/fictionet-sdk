@@ -1801,7 +1801,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true) :
+    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
+    (echo : EchoRow row') :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -2167,7 +2168,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc0
       exact hRows.listen_start_clean _ hnm_l inc0 hinc0 hns
   have hRows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -2190,6 +2191,10 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_none at_ row hslot
       · exact hRows.est_fin_none i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact echo
+      · exact hRows.echo_negotiated i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrecv_f]; exact hRows.rx_shift_eq at_ row hslot
