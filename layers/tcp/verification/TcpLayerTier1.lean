@@ -2183,14 +2183,25 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
               have hpr2 := Prod.mk.inj hpr.2
               rw [← hpr2.1]; exact h2_iss
           · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-            split at h_plan
-            · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+            obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+            obtain ⟨ack, -, h_plan⟩ := bind_ok_inv h_plan
+            cases ack with
+            | none =>
               have hpr := Prod.mk.inj (ok_inj h_plan)
               have hpr2 := Prod.mk.inj hpr.2
               rw [← hpr2.1]; exact h2_iss
-            · have hpr := Prod.mk.inj (ok_inj h_plan)
-              have hpr2 := Prod.mk.inj hpr.2
-              rw [← hpr2.1]; exact h2_iss
+            | some ack =>
+              obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+              obtain ⟨o, -, h_plan⟩ := bind_ok_inv h_plan
+              cases o with
+              | none =>
+                have hpr := Prod.mk.inj (ok_inj h_plan)
+                have hpr2 := Prod.mk.inj hpr.2
+                rw [← hpr2.1]; exact h2_iss
+              | some b1 =>
+                have hpr := Prod.mk.inj (ok_inj h_plan)
+                have hpr2 := Prod.mk.inj hpr.2
+                rw [← hpr2.1]; exact h2_iss
         · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
           cases o with
