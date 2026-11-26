@@ -906,6 +906,40 @@ theorem pathsInv_initial (c : Config) (st : HostPaths) (h : st.Initial) :
   obtain ⟨hr, hf, _, hp⟩ := h
   exact ⟨hf, by rw [hp]; exact IpLayerPmtu.shape_nil _, fun e he => by simp [hr] at he, fun _ _ _ _ hc => by cases hc⟩
 
+
+/-- Reset the IPv6 route entries after changing its default gateway.
+IPv4 lookups, including the current Redirect, and learned PMTU are retained. -/
+theorem pathsInv_reconfigure6 (c : Config) (gateway : U128)
+    (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (valid : PathsInv c redir st) :
+    PathsInv { c with gateway6 := gateway } redir
+      { st with routes := st.routes.filter (fun e => !e.key.ipv6) } := by
+  obtain ⟨failed, pmtu, routes, redirect⟩ := valid
+  refine ⟨failed, pmtu, ?_, ?_⟩
+  · intro entry member
+    obtain ⟨original, kept⟩ := List.mem_filter.mp member
+    have ipv4 : entry.key.ipv6 = false := by simpa using kept
+    refine ⟨fun family => ?_, fun family => (routes entry original).2 family⟩
+    rw [ipv4] at family
+    cases family
+  · intro source destination tos hop option
+    obtain ⟨gateway4, lookup⟩ := redirect source destination tos hop option
+    refine ⟨gateway4, ?_⟩
+    let key : PathKey := ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩
+    have retained (rows : List RouteEntry) :
+        (rows.filter (fun e => !e.key.ipv6)).find? (fun e => decide (e.key = key)) =
+          rows.find? (fun e => decide (e.key = key)) := by
+      induction rows with
+      | nil => rfl
+      | cons row rest ih =>
+        by_cases same : row.key = key
+        · simp [same, key]
+        · cases family : row.key.ipv6 <;> simp [same, family, ih]
+    change (st.routes.filter fun e => !e.key.ipv6).find? (fun e => decide (e.key = key)) = _
+    rw [retained]
+    exact lookup
+
+#print axioms pathsInv_reconfigure6
+
 /-- Pure model of `Host.next_hop4_for_at` (with `routes4_len = 0`). -/
 def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × U32))
     (src dst : U32) (tos : U8) : Option U32 :=
