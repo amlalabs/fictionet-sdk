@@ -505,54 +505,54 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
 
 theorem after_ack_spec (c : conn.Conn B E) :
     ∃ step c', arrive.Conn.after_ack iR iM eR eM c = ok (step, c') ∧
-      let finAcked := match c.send.fin with | .Sent at' => c.send.una.val > at'.val | _ => false
+      let finAcked := match c.incarnation.send.fin with | .Sent at' => c.incarnation.send.una.val > at'.val | _ => false
       (¬ finAcked → step = .Go ∧ c' = c) ∧
       (finAcked →
-        (c.state = .FinWait1 → step = .Go ∧
-          (c.idle = .Off → c' = { c with state := .FinWait2, changed := true }) ∧
-          (c.idle = .On → ∃ idl w : U64,
+        (c.incarnation.state = .FinWait1 → step = .Go ∧
+          (c.incarnation.idle = .Off → c' = { c with incarnation.state := .FinWait2, changed := true }) ∧
+          (c.incarnation.idle = .On → ∃ idl w : U64,
             c' = { c with
-              state := .FinWait2, changed := true,
-              timers := { c.timers with idle := idl, wake := w },
-              keep_alive_at := keepAliveVal { c with state := .FinWait2 },
-              user_timeout_at := userTimeoutVal { c with state := .FinWait2 } } ∧
-            idl.val = min (keepAliveVal { c with state := .FinWait2 }).val
-              (userTimeoutVal { c with state := .FinWait2 }).val ∧
-            w.val = min c.timers.retransmit.val
-              (min c.timers.ack.val (min c.timers.time_wait.val (min c.timers.persist.val idl.val))))) ∧
-        (c.state = .Closing → step = .Go ∧
+              incarnation.state := .FinWait2, changed := true,
+              incarnation.timers := { c.incarnation.timers with idle := idl, wake := w },
+              incarnation.keep_alive_at := keepAliveVal { c with incarnation.state := .FinWait2 },
+              incarnation.user_timeout_at := userTimeoutVal { c with incarnation.state := .FinWait2 } } ∧
+            idl.val = min (keepAliveVal { c with incarnation.state := .FinWait2 }).val
+              (userTimeoutVal { c with incarnation.state := .FinWait2 }).val ∧
+            w.val = min c.incarnation.timers.retransmit.val
+              (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val idl.val))))) ∧
+        (c.incarnation.state = .Closing → step = .Go ∧
           ∃ tm : conn.Timers,
             c' = { c with
-              state := .TimeWait, changed := true, timers := tm,
-              keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-              reopen := { c.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+              incarnation.state := .TimeWait, changed := true, incarnation.timers := tm,
+              incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+              incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
             tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
             tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
             tm.wake = tm.time_wait) ∧
-        (c.state = .LastAck → step = .Drop ∧
+        (c.incarnation.state = .LastAck → step = .Drop ∧
           c' = { c with
-            state := .Closed, owes := resetOwes c.reset, ack_owed := false, changed := true,
-            cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW), timers := conn.Timers.NONE,
-            send := { c.send with fin := .None },
-            keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-            keep_alive_owed := conn.KeepAlive.No,
-            reopen := reopenStateNoneVal,
+            incarnation.state := .Closed, owes := resetOwes c.reset, incarnation.ack_owed := false, changed := true,
+            incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW), incarnation.timers := conn.Timers.NONE,
+            incarnation.send := { c.incarnation.send with fin := .None },
+            incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+            incarnation.keep_alive_owed := conn.KeepAlive.No,
+            reopen := reopenStateNoneVal, incarnation.tw_at_far := false,
             reports := { c.reports with close := .Normal, pending := true } }) ∧
-        (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck → step = .Go ∧ c' = c)) := by
+        (c.incarnation.state ≠ .FinWait1 → c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → step = .Go ∧ c' = c)) := by
   unfold arrive.Conn.after_ack
   split
   · rename_i hfin
-    have heta : ({ c with send := { c.send with fin := conn.Fin.None } } : conn.Conn B E) = c := by rw [← hfin]
+    have heta : ({ c with incarnation.send := { c.incarnation.send with fin := conn.Fin.None } } : conn.Conn B E) = c := by rw [← hfin]
     refine ⟨.Go, c, ?_, fun _ => ⟨rfl, rfl⟩, fun h => by simp [hfin] at h⟩
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, heta]
   · rename_i hfin
-    have heta : ({ c with send := { c.send with fin := conn.Fin.Queued } } : conn.Conn B E) = c := by rw [← hfin]
+    have heta : ({ c with incarnation.send := { c.incarnation.send with fin := conn.Fin.Queued } } : conn.Conn B E) = c := by rw [← hfin]
     refine ⟨.Go, c, ?_, fun _ => ⟨rfl, rfl⟩, fun h => by simp [hfin] at h⟩
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, heta]
   · rename_i at' hfin
     simp only [bind_ok, uncurry_apply_pair]
-    by_cases hgt : c.send.una > at'
-    · have hgtv : c.send.una.val > at'.val := hgt
+    by_cases hgt : c.incarnation.send.una > at'
+    · have hgtv : c.incarnation.send.una.val > at'.val := hgt
       simp only [hgt, decide_true, ↓reduceIte]
       split
       · rename_i hst
@@ -576,22 +576,22 @@ theorem after_ack_spec (c : conn.Conn B E) :
           (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
             (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
       · rename_i hst
-        rcases (by cases c.idle <;> simp : c.idle = .Off ∨ c.idle = .On) with hid | hid
-        · refine ⟨.Go, { c with state := .FinWait2, changed := true }, ?_,
+        rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
+        · refine ⟨.Go, { c with incarnation.state := .FinWait2, changed := true }, ?_,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
             (fun _ => ⟨(fun _ => ⟨rfl, (fun _ => rfl), (fun h => by rw [hid] at h; cases h)⟩),
               (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
               (fun h _ _ => absurd hst h)⟩)⟩
           rw [idle_on_spec]; simp only [hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
         · obtain ⟨idl, w, harm, hidlv, hwv⟩ :=
-            arm_idle_general_spec iR iM eR eM { c with state := .FinWait2 }
+            arm_idle_general_spec iR iM eR eM { c with incarnation.state := .FinWait2 }
           refine ⟨.Go, _, ?_,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
             (fun _ => ⟨(fun _ => ⟨rfl, (fun h => by rw [hid] at h; cases h), (fun _ => ⟨idl, w, rfl, hidlv, hwv⟩)⟩),
               (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
               (fun h _ _ => absurd hst h)⟩)⟩
           rw [idle_on_spec]
-          have hm_on : (match c.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
+          have hm_on : (match c.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
             rw [hid]
           rw [hm_on, bind_ok]; simp only [↓reduceIte]
           rw [harm, bind_ok]
@@ -621,7 +621,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
         exact ⟨.Go, c, rfl, (fun h => absurd hgtv (by simpa [hfin] using h)),
           (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
             (fun h => by rw [hst] at h; cases h), (fun _ _ _ => ⟨rfl, rfl⟩)⟩)⟩
-    · have hngtv : ¬ (c.send.una.val > at'.val) := hgt
+    · have hngtv : ¬ (c.incarnation.send.una.val > at'.val) := hgt
       refine ⟨.Go, c, ?_, fun _ => ⟨rfl, rfl⟩,
         fun h => absurd (by simpa [hfin] using h) hngtv⟩
       simp only [hgt, decide_false, Bool.false_eq_true, ↓reduceIte]
