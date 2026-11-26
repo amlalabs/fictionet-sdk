@@ -176,7 +176,7 @@ theorem offer_reset_facts
         obtain ⟨b1, _, h⟩ := bind_ok_inv h
         obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
         obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back0 hmut0
-          { row with state := st', owes := b1, reset := conn.Reset.None }
+          { row with incarnation.state := st', owes := b1, reset := conn.Reset.None }
         obtain ⟨hrows2, hclk2⟩ := owe_with_rows_clock mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨o1, _, h⟩ := bind_ok_inv h
@@ -3043,7 +3043,8 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
               (fun j row _ hj hr hnd => by
                 obtain ⟨p, hp⟩ := hplan_s' j row ⟨count, hcnt', hj, hr⟩
                 have hgt := (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).2
-                rw [hfl_eq, hda'_eq]; omega)
+                rw [hfl_eq, hda'_eq, hclk'_eq]
+                exact Nat.succ_le_of_lt hgt)
             omega
           unfold TcpLayerTopTimersWakeStep.dwalkEnd TcpLayerTopTimersWake.walkEnd at hw1
           have ho_f : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = false := by simp [howed']
@@ -3054,8 +3055,8 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           omega
       · have hgt := hgt_at (by rw [hda'_eq]; omega) (fun j row hj hr hnd => by
           obtain ⟨p, hp⟩ := hplan_s' j row ⟨count, hcnt', hj, hr⟩
-          have := (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).2
-          rw [hda'_eq]; omega)
+          have hgt := (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).2
+          simpa only [hda'_eq, hclk'_eq] using hgt)
         rw [hda'_eq] at hgt
         exact ⟨by omega, Or.inl hdm⟩
   obtain ⟨hw_gt, hcase⟩ := hw_gt_and_hit
