@@ -496,8 +496,8 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, ?_,
         f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
         f60, f61, f62, f63, f64, f65, f66, f67, f69, f70, f71, f72, f73, f74, f75, f76, f77,
-        f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88, f89,
-        fun t ht => by rw [f90 t (Nat.le_trans hx ht), f90 x.val hx], frest⟩
+        f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88,
+        (fun t ht => by rw [f89 t (Nat.le_trans hx ht), f89 x.val hx]), f90, frest⟩
       intro hst_on
       obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := f41 hst_on
       exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
