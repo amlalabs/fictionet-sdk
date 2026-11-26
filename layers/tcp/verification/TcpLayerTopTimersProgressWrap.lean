@@ -684,6 +684,69 @@ theorem choose_len_of_row_offers_when_empty
 
 #print axioms choose_len_of_row_offers_when_empty
 
+/-- An empty owed queue reaches the ordinary row scan after the actual
+clock step and deferred-row clear, if any. -/
+theorem choose_len_of_row_offers_empty_queue
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop) (ready : Ready s)
+    (clockedReady : Ready (TcpLayerTopTimersChosen.stepped s now))
+    (clearedReady : ∀ next, Tcp.clear_deferred mem (TcpLayerTopTimersChosen.stepped s now) = ok next →
+      Ready next)
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next) :
+    ∃ length after, Tcp.choose_len mem s now =
+      ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+      Ready after := by
+  by_cases mask : s.deferred_mask = 0#u8
+  · exact choose_len_of_row_offers_when_empty mem s now count counted empty mask Ready ready offer
+  let clocked := TcpLayerTopTimersChosen.stepped s now
+  have clockedEq : clocked = { s with clock := effNow s now } := by
+    unfold clocked TcpLayerTopTimersChosen.stepped effNow
+    split <;> rfl
+  have clockedMask : (clocked.deferred_mask != 0#u8) = true := by
+    rw [clockedEq]
+    exact bne_iff_ne.mpr mask
+  have clockedEmpty : clocked.owed_len = 0#usize := by rw [clockedEq]; exact empty
+  have clockedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count := by
+    rw [clockedEq]
+    exact counted
+  have startup :
+      ∃ next, Tcp.maybe_clear_deferred mem clocked (effNow s now) = ok next ∧
+        next.owed_len = 0#usize ∧
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count next.rows = ok count ∧ Ready next := by
+    unfold Tcp.maybe_clear_deferred
+    by_cases same : clocked.deferred_at = effNow s now
+    · refine ⟨clocked, ?_, clockedEmpty, clockedCount, clockedReady⟩
+      simp only [same, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    · obtain ⟨table, cleared, sameCount, _⟩ :=
+        clear_deferred_spec mem laws.rows clocked (fun _ => ⟨count, clockedCount⟩)
+      refine ⟨TcpLayerTopTimersDeferred.cleared clocked table, ?_, clockedEmpty,
+        sameCount.trans clockedCount, clearedReady _ cleared⟩
+      have different : (clocked.deferred_at != effNow s now) = true := bne_iff_ne.mpr same
+      simp only [different, ↓reduceIte, cleared]
+  obtain ⟨start, started, startEmpty, startCount, startReady⟩ := startup
+  obtain ⟨length, _, after, warm, _, kept, _⟩ :=
+    choose_len_loop_and_rows_cold_of_offer mem start now count startCount Ready (fun _ => True)
+      startReady trivial (by
+        intro current i sound bound
+        obtain ⟨length, next, actual, nextReady⟩ := offer current i sound bound
+        exact ⟨length, next, actual, nextReady, fun _ _ _ _ => trivial⟩)
+  refine ⟨length, after, ?_, kept⟩
+  have skipQueue : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true := by
+    simp only [empty, lt_irrefl, decide_false, Bool.false_or, bne_iff_ne.mpr mask]
+  have first : (if start.turn < count then ok start.turn else ok 0#usize) =
+      ok (if start.turn < count then start.turn else 0#usize) := by
+    split <;> rfl
+  dsimp only [clocked] at clockedMask started
+  unfold Tcp.choose_len
+  simp only [skipQueue, ↓reduceIte, step_clock_eq, bind_ok, uncurry_apply_pair, clockedMask, started,
+    startEmpty, lt_irrefl, startCount, first]
+  exact warm
+
+#print axioms choose_len_of_row_offers_empty_queue
+
 /-- The cold fallback scan completes without changing observed rows when
 every slot is quiet and all its pending resets are blocked by the full queue. -/
 theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
@@ -782,6 +845,40 @@ theorem prepare_some_of_choose_len
       rw [same]
 
 #print axioms prepare_some_of_choose_len
+
+/-- Successful row offers complete public prepare with an empty reset
+queue after any deferred-row clear. When no offer is selected, prepare clears the
+prepared slot and returns no header. -/
+theorem prepare_of_row_offers_when_empty
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop) (ready : Ready s)
+    (clockedReady : Ready (TcpLayerTopTimersChosen.stepped s now))
+    (clearedReady : ∀ next, Tcp.clear_deferred mem (TcpLayerTopTimersChosen.stepped s now) = ok next →
+      Ready next)
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next) :
+    ∃ header after, (tcpTakes mem).LayerInst.prepare s now =
+      ok (header, if header.isSome then after else { after with prepared := .Nothing }) ∧
+      Ready after := by
+  obtain ⟨length, after, chosen, kept⟩ :=
+    choose_len_of_row_offers_empty_queue mem laws s now count counted empty Ready ready
+      clockedReady clearedReady offer
+  cases length with
+  | none =>
+    refine ⟨none, after, ?_, kept⟩
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [chosen, bind_ok]
+    rfl
+  | some len =>
+    obtain ⟨header, prepared, _⟩ := prepare_some_of_choose_len mem now len rel chosen
+    exact ⟨some header, after, prepared, kept⟩
+
+#print axioms prepare_of_row_offers_when_empty
 
 /-- With an empty owed queue and no deferrals, the first visited reset row
 supplies the public header and all three prepare continuations. -/
