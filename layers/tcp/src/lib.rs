@@ -2619,6 +2619,10 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
 /// is marked so. A row whose first SYN is still to go has its ISS chosen
 /// first, from the ISN key `key`. Out of line, so a pull that finds every
 /// row clear is a few instructions where it is made.
+#[allow(
+    clippy::useless_let_if_seq,
+    reason = "Keeping the selected plan fields scalar avoids copies on the send path"
+)]
 #[inline(never)]
 fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
@@ -2641,7 +2645,10 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             return 0;
         }
     };
-    let chosen = if (plan.seq < row.send.max)
+    let mut chosen_seq = plan.seq;
+    let mut chosen_text = plan.text;
+    let mut chosen_flags = plan.flags;
+    if (plan.seq < row.send.max)
         && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0))
         && !row.check_retrans_r1_r2(now)
     {
@@ -2654,13 +2661,18 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             row.owes = false;
             return 0;
         };
-        ack
-    } else {
-        plan
-    };
+        chosen_seq = ack.seq;
+        chosen_text = ack.text;
+        chosen_flags = ack.flags;
+    }
     if now > row.now {
         row.now = now;
     }
+    let chosen = Plan {
+        seq: chosen_seq,
+        text: chosen_text,
+        flags: chosen_flags,
+    };
     let Some(b) = row.build(&chosen) else {
         return 0;
     };
