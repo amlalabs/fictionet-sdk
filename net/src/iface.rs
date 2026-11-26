@@ -329,6 +329,7 @@ impl Interface {
         sockets.udp.source6 = v6;
         sockets.udp.size4_max = s4;
         sockets.udp.size6_max = s6;
+        sockets.tcp.link_mtu = self.stack.link_mtu();
         if !sockets.seeded {
             sockets.tcp.key = self.inner.tcp_key;
             sockets.seeded = true;
@@ -1463,6 +1464,7 @@ impl<'a> SocketSet<'a> {
                 deferred_mask: 0,
                 deferred_at: u64::MAX,
                 clock: 0,
+                link_mtu: (0, 0),
             },
             udp: UdpState::new(),
             bounds,

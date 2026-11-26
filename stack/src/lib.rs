@@ -368,6 +368,17 @@ impl Stack {
         self.sizes
     }
 
+    /// IP's link MTU for each family, IPv4 then IPv6: the most IP sends to
+    /// a destination on the link, its header included.
+    #[must_use]
+    pub const fn link_mtu(&self) -> (u32, u32) {
+        let (v4, v6) = self.ip.host.payload_max;
+        (
+            v4 + fictionet_layer_ip::HEADER4 as u32,
+            v6 + fictionet_layer_ip::HEADER6 as u32,
+        )
+    }
+
     /// The current configuration generation stamp (with [`AUX_GEN_BIT`] clear).
     #[must_use]
     #[allow(

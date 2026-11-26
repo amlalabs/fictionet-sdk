@@ -183,7 +183,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
     /// SMSS (RFC 5681 section 2).
-    fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
+    pub(crate) fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
         let v6 = matches!(self.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
             (40, MTU_MIN_V6)

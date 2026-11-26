@@ -286,6 +286,10 @@ pub struct Tcp<M: Memory> {
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub clock: u64,
+    /// The link MTU of each family, IPv4 then IPv6, as the host last set
+    /// it, or zero where it set none: a segment IP refuses as too large
+    /// recomputes its row's send MSS from it (`refused_chosen`).
+    pub link_mtu: (u32, u32),
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -561,6 +565,7 @@ impl<M: Memory> Tcp<M> {
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
+            link_mtu: (0, 0),
         })
     }
 
@@ -1521,6 +1526,33 @@ impl<M: Memory> Tcp<M> {
             Prepared::Nothing => {}
         }
         self.prepared = Prepared::Nothing;
+    }
+
+    /// IP refused the segment `choose` chose. `MMS_S` follows the link MTU
+    /// (RFC 9293 section 3.7.1: `Eff.snd.MSS = min(SendMSS + 20, MMS_S) -
+    /// TCPhdrsize - IPoptionsize`), so the row's send MSS is recomputed from
+    /// its family's `link_mtu`. When that lowers it (the segment was larger
+    /// than the link carries), the segment is chosen again at the new size,
+    /// as after `Sending::Later`; otherwise the refusal is taken as
+    /// `unsent_chosen` takes it.
+    #[cold]
+    #[inline(never)]
+    pub fn refused_chosen(&mut self, now: u64) {
+        if let Prepared::Row(row) = self.prepared
+            && let Some(conn) = self.rows.row_mut(row)
+        {
+            let mtu = match conn.ends.network {
+                Network::V4 { .. } => self.link_mtu.0,
+                Network::V6 { .. } => self.link_mtu.1,
+            };
+            let before = conn.agreed.send_mss;
+            conn.path_mtu(mtu, 0, 0);
+            if conn.agreed.send_mss < before {
+                self.prepared = Prepared::Nothing;
+                return;
+            }
+        }
+        self.unsent_chosen(now);
     }
 
     /// Clears all lower-layer deferrals once time advances or an arrival
@@ -2926,7 +2958,7 @@ impl<M: Memory> Layer for Tcp<M> {
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
-        self.unsent_chosen(now);
+        self.refused_chosen(now);
     }
 
     #[cold]
