@@ -1159,20 +1159,20 @@ fn r1_r2_thresholds_and_negative_advice() {
     b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
-    a.rows[0].set_r1(2_000);
-    a.rows[0].set_r2(8_000);
+    a.rows[0].set_r2(10_000);
     a.rows[0].set_reports(true);
     a.rows[0].send.buffer.write(b"hello");
     a.rows[0].send_written(5).unwrap();
     let mut out = vec![0u8; 1600];
     assert!(a.pull(&mut out, 0).is_some());
 
-    // Drop every retransmission and step past R1 (2 s) and R2 (8 s).
+    // Drop every retransmission and step past R1 (the third retransmission,
+    // at about 9 s with the RTO doubling from 1 s) and R2 (10 s).
     let mut now = 0u64;
     let mut saw_neg = false;
     let mut saw_r1_report = false;
     let mut saw_abort = false;
-    for _ in 0..10 {
+    for _ in 0..20 {
         now += 1_500;
         a.tick(now);
         if a.rows[0].take_negative_advice() {
