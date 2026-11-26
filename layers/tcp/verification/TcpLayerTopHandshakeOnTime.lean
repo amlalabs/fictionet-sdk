@@ -515,7 +515,8 @@ theorem hostReads_clean {Secret M : Type}
                 · split at hh <;> simp at hh
               | some w => exact mem_names_of_awaitsAt_some haw
             · simp at hh
-      exact ⟨h1, h2, h3, l, by rwa [hheld], by unfold Holds at hh ⊢; rwa [hrec_mem i nm hmem], hok⟩
+      refine ⟨h1, h2, h3, l, by rwa [hheld], by unfold Holds at hh ⊢; rwa [hrec_mem i nm hmem], ?_⟩
+      simpa only [tsForNewAt, cs', hmem, ↓reduceIte] using hok
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
     | refused _ _ _ _ => exact hev0
