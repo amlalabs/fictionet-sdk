@@ -326,6 +326,7 @@ public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.SendParams
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.addresses_of
+public import FictionetLayerTcp.Groups.syn_source_unspecified
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.RESETS

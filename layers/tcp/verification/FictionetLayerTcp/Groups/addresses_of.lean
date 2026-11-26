@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.endpoints_Address_is_group
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.arrive_SYN
-public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.Syns
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,42 +36,5 @@ def addresses_of
     let a ← fictionet_core.addresses.Address.v6 source
     let a1 ← fictionet_core.addresses.Address.v6 destination
     ok (a, a1)
-
-/-- [fictionet_layer_tcp::syn_ignored_at]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def syn_ignored_at
-  (syns : Syns) (network : fictionet_proto_tcp.segment.Network) :
-  Result Bool
-  := do
-  let b ← match syns with
-            | Syns.Taken => ok false
-            | Syns.Ignored => ok true
-  if b
-  then ok true
-  else
-    let unspecified ←
-      match network with
-      | fictionet_proto_tcp.segment.Network.V4 source _ =>
-        do
-        let i ← source >>> 24#i32
-        ok (i = 0#u32)
-      | fictionet_proto_tcp.segment.Network.V6 source _ => ok (source = 0#u128)
-    let (source, destination) ← addresses_of network
-    let b1 ← fictionet_core.endpoints.Address.is_group source
-    let b2 ← fictionet_core.endpoints.Address.is_group destination
-    ok ((unspecified || b1) || b2)
-
-/-- [fictionet_layer_tcp::syn_ignored]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def syn_ignored
-  (flags : Std.U8) (syns : Syns)
-  (network : fictionet_proto_tcp.segment.Network) :
-  Result Bool
-  := do
-  let b ← arrive.has flags arrive.SYN
-  if b
-  then syn_ignored_at syns network
-  else ok false
 
 end fictionet_layer_tcp
