@@ -44,10 +44,8 @@ public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
-public import FictionetLayerLink.Groups.shift_owed_loop
+public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_NO_DEST6
@@ -70,6 +68,7 @@ public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_Nd_earliest_inactive_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_stale_loop
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.when_latest
@@ -80,11 +79,8 @@ public import FictionetLayerLink.Groups.UNREACHABLE_MS
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
-public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
-public import FictionetLayerLink.Groups.discovery_Link_unresolved_owed_count_loop
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.nd_Nd_dest_place_loop
+public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.nd_draw_from
 public import FictionetLayerLink.Groups.nd_ra_learn
@@ -95,11 +91,14 @@ public import FictionetLayerLink.Groups.discovery_dad_deadline
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_router_of
 public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
+public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
 public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.discovery_Link_resolve6
+public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
+public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
 public import FictionetLayerLink.Groups.Link_owe
@@ -113,6 +112,7 @@ public import FictionetLayerLink.Groups.nd_Nd_own_capacity
 public import FictionetLayerLink.Groups.nd_Nd_draw
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
+public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
 public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop

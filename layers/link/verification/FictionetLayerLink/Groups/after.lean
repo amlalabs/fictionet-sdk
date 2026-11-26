@@ -5,7 +5,6 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
-public import FictionetLayerLink.Groups.shift_owed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
