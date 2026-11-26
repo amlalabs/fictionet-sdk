@@ -49,6 +49,11 @@ namespace TcpLayerTopHandshakeSynRecvDispatch
 
 open TcpLayerArrive (ok_inj)
 
+private theorem crossingSynAck_false_of_not_syn_ack (p : List Event) (x : Rx)
+    (noSynAck : x.seg.isSynAck = false) : crossingSynAck p x = false := by
+  unfold crossingSynAck
+  split <;> simp [noSynAck]
+
 theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -109,6 +114,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       passiveOpen inc.proto = false →
       ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
+        y.seg.isSynAck = true →
         crossingSynAck inc.proto y = false)
     (hopen_ok : ∀ (eff : U64) (sg : arrive.Seg) (ends : conn.Ends),
       eff.val = max now.val s.clock.val →
@@ -143,7 +149,10 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     intro inc hm y hy
     cases hp : passiveOpen inc.proto with
     | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ hp
-    | false => exact hnc inc hm hp y hy
+    | false =>
+      cases hs : y.seg.isSynAck
+      · exact crossingSynAck_false_of_not_syn_ack inc.proto y hs
+      · exact hnc inc hm hp y hy hs
   have hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg := fun sg hsg =>
     (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).1
       (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2).1
