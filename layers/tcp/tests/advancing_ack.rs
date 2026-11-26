@@ -1,0 +1,214 @@
+//! The advancing ACK (SND.UNA < SEG.ACK <= SND.NXT) and the timers it arms
+//! or stops, driven against one host by a peer written segment by segment.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_layer_tcp::{
+    ACK, Algorithm, Arenas, Config, Conn, ECE, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
+    SYN, State, Syns, Tcp, layout, runs_for,
+};
+use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+const A: u32 = 0x0a00_0001;
+const B: u32 = 0x0a00_0002;
+const A_PORT: u16 = 40000;
+const B_PORT: u16 = 80;
+/// The peer's initial sequence number.
+const IRS: u32 = 7000;
+/// SMSS when the peer's SYN carries no MSS option (RFC 9293 section 3.7.1).
+const MSS: u64 = 536;
+
+fn host(bytes: usize) -> Host {
+    let config = Config {
+        connections: 1,
+        receive_bytes: bytes,
+        send_bytes: bytes,
+        runs: runs_for(bytes),
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let mut key = [0u8; 32];
+    key[0] = 9;
+    Tcp::new(
+        &config,
+        Arenas {
+            rows,
+            owed: vec![NO_RESET; need.owed],
+        },
+        key,
+    )
+    .expect("arenas fit")
+}
+
+/// The network a segment from the peer B to A travels.
+const FROM_B: Network = Network::V4 {
+    source: B,
+    destination: A,
+};
+
+/// A segment from the peer, with no options.
+fn seg(seq: u32, ack: u32, flags: u8, window: u16, text: &[u8]) -> Vec<u8> {
+    let out = Outgoing {
+        source_port: B_PORT,
+        destination_port: A_PORT,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let hlen = segment::header_len(&FROM_B, &out, 0, text.len()).expect("header fits");
+    let mut buf = vec![0u8; hlen + text.len()];
+    buf[hlen..].copy_from_slice(text);
+    assert!(segment::write(&FROM_B, &out, &[], hlen, &mut buf));
+    buf
+}
+
+/// A segment A sent: its sequence number, flags and text length.
+struct Sent {
+    seq: u32,
+    flags: u8,
+    text: usize,
+}
+
+fn pull(a: &mut Host, now: u64) -> Option<Sent> {
+    let mut out = vec![0u8; 2000];
+    let (n, _) = a.pull(&mut out, now)?;
+    let offset = usize::from(out[12] >> 4) * 4;
+    Some(Sent {
+        seq: u32::from_be_bytes([out[4], out[5], out[6], out[7]]),
+        flags: out[13],
+        text: n - offset,
+    })
+}
+
+fn pull_all(a: &mut Host, now: u64) -> Vec<Sent> {
+    let mut all = Vec::new();
+    while let Some(s) = pull(a, now) {
+        all.push(s);
+    }
+    all
+}
+
+/// A connected to a peer that sent no options, so no SACK, no timestamps
+/// and SMSS 536; ECN agreed when `ecn`. Answers A and its ISS.
+fn open(ecn: bool, bytes: usize) -> (Host, u32) {
+    let mut a = host(bytes);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A,
+                destination: B,
+            },
+            local_port: A_PORT,
+            remote_port: B_PORT,
+        },
+        0,
+    )
+    .expect("connect");
+    a.rows[0].set_ecn(ecn);
+    let syn = pull(&mut a, 0).expect("SYN");
+    assert_ne!(syn.flags & SYN, 0);
+    let iss = syn.seq;
+    let flags = SYN | ACK | if ecn { ECE } else { 0 };
+    let syn_ack = seg(IRS, iss.wrapping_add(1), flags, 65535, &[]);
+    a.take(&FROM_B, &syn_ack, Syns::Taken, 10);
+    assert_eq!(a.rows[0].state, State::Established);
+    let _ = pull_all(&mut a, 10);
+    (a, iss)
+}
+
+/// The peer's ACK of `ack` (relative to A's ISS), with `flags` besides ACK.
+fn ack(a: &mut Host, iss: u32, ack: u64, flags: u8, now: u64) {
+    let s = seg(
+        IRS.wrapping_add(1),
+        iss.wrapping_add(ack as u32),
+        ACK | flags,
+        65535,
+        &[],
+    );
+    a.take(&FROM_B, &s, Syns::Taken, now);
+}
+
+/// Four segments of SMSS in flight, the first lost: three duplicate ACKs
+/// start NewReno fast recovery (RFC 6582 section 3.2 step 2) and the
+/// first segment goes again.
+fn into_fast_recovery(ecn: bool, algorithm: Algorithm) -> (Host, u32) {
+    let (mut a, iss) = open(ecn, 8192);
+    a.rows[0].set_congestion_control(algorithm);
+    // One segment acknowledged first, so SND.UNA covers `recover` (ISS).
+    a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+    assert_eq!(pull_all(&mut a, 20).len(), 1);
+    ack(&mut a, iss, 1 + MSS, 0, 30);
+    let base = 1 + MSS;
+    a.rows[0].send(&[2u8; 4 * MSS as usize]).expect("send");
+    let sent = pull_all(&mut a, 40);
+    assert!(
+        sent.len() >= 4,
+        "four segments in flight, got {}",
+        sent.len()
+    );
+    assert!(sent.iter().all(|s| s.text as u64 == MSS));
+    for t in 50..53 {
+        ack(&mut a, iss, base, 0, t);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    let again = pull(&mut a, 53).expect("fast retransmit");
+    assert_eq!(again.seq, iss.wrapping_add(base as u32));
+    let _ = pull_all(&mut a, 53);
+    (a, iss)
+}
+
+/// RFC 6582 section 3.2 step 3, a partial ACK: "deflate the congestion
+/// window by the amount of new data acknowledged by the Cumulative
+/// Acknowledgment field. If the partial ACK acknowledges at least one SMSS
+/// of new data, then add back SMSS bytes to the congestion window." An
+/// ECN-Echo on that ACK (RFC 3168 section 6.1.2) may hold cwnd from
+/// growing, but must not leave it larger than the same ACK without ECE.
+#[test]
+fn partial_ack_with_ece_still_deflates_cwnd() {
+    for algorithm in [Algorithm::Reno, Algorithm::Cubic] {
+        partial_ack_deflates(algorithm);
+    }
+}
+
+fn partial_ack_deflates(algorithm: Algorithm) {
+    let mut cwnd_after = [0u64; 2];
+    for (i, flags) in [0u8, ECE].into_iter().enumerate() {
+        let (mut a, iss) = into_fast_recovery(true, algorithm);
+        let before = a.rows[0].congestion.cwnd;
+        let base = 1 + MSS;
+        // Two of the four segments acknowledged: a partial ACK.
+        ack(&mut a, iss, base + 2 * MSS, flags, 60);
+        assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+        cwnd_after[i] = a.rows[0].congestion.cwnd;
+        assert_eq!(
+            cwnd_after[i],
+            before - 2 * MSS + MSS,
+            "{algorithm:?} partial ACK (flags {flags:#x}): cwnd {before} deflated by 2 SMSS plus 1 SMSS"
+        );
+    }
+    assert!(cwnd_after[1] <= cwnd_after[0]);
+}
