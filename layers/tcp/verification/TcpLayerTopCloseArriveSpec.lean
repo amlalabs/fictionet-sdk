@@ -430,31 +430,31 @@ theorem arrive_open_with_stale_spec (c : conn.Conn B E)
 /-! ## `time_wait_again_spec` -/
 
 theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (text : Usize)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val) (htext : text.val ≤ 65535) :
+    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) (htext : text.val ≤ 65535) :
     ∃ c', arrive.Conn.time_wait_again iR iM eR eM c flags sequence text = ok c' ∧
-      let fires := c.state = conn.State.TimeWait ∧
+      let fires := c.incarnation.state = conn.State.TimeWait ∧
         ((flags &&& arrive.FIN) != 0#u8) = true ∧
         ((flags &&& arrive.SYN) != 0#u8) = false ∧
-        c.recv.fin = true ∧
-        ∃ lifted : U64, seq.lift_seq c.recv.next sequence = ok lifted ∧
-          lifted.val + text.val + 1 = c.recv.next.val
+        c.incarnation.recv.fin = true ∧
+        ∃ lifted : U64, seq.lift_seq c.incarnation.recv.next sequence = ok lifted ∧
+          lifted.val + text.val + 1 = c.incarnation.recv.next.val
       (fires → ∃ tm : conn.Timers,
         c' = { c with
-          state := conn.State.TimeWait, changed := true, timers := tm,
-          keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-          reopen := { c.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+          incarnation.state := conn.State.TimeWait, changed := true, incarnation.timers := tm,
+          incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+          incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
         tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
         tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
         tm.wake = tm.time_wait) ∧
       (¬ fires → c' = c) := by
   unfold arrive.Conn.time_wait_again
   simp only [arrive_has_spec, bind_ok]
-  cases hst : c.state with
+  cases hst : c.incarnation.state with
   | TimeWait =>
-    have heta : { c with state := conn.State.TimeWait } = c := by rw [← hst]
+    have heta : { c with incarnation.state := conn.State.TimeWait } = c := by rw [← hst]
     simp only [hst, Bool.true_and, bind_ok]
     cases hf : ((flags &&& arrive.FIN) != 0#u8) <;> cases hs : ((flags &&& arrive.SYN) != 0#u8) <;>
-      cases hrf : c.recv.fin
+      cases hrf : c.incarnation.recv.fin
     · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
     · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
     · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
@@ -467,10 +467,10 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
         rw [UScalar.size_def]; simp [UScalarTy.numBits]
       have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         rw [UScalar.max_def]; simp [UScalarTy.numBits]
-      obtain ⟨lifted, hlift, hlv⟩ := ok_of_spec (lift_seq_spec c.recv.next sequence (by omega))
-      have hlift_le : lifted.val ≤ c.recv.next.val + 2 ^ 31 := by
+      obtain ⟨lifted, hlift, hlv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sequence (by omega))
+      have hlift_le : lifted.val ≤ c.incarnation.recv.next.val + 2 ^ 31 := by
         rw [hlv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-        have : (sequence.val + 2 ^ 32 - c.recv.next.val % 2 ^ 32) % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by decide)
+        have : (sequence.val + 2 ^ 32 - c.incarnation.recv.next.val % 2 ^ 32) % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by decide)
         split_ifs <;> omega
       have hcast_v : (UScalar.cast .U64 text).val = text.val := by
         rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
@@ -479,7 +479,7 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
         (UScalar.add_spec (x := lifted) (y := UScalar.cast .U64 text) (by rw [hmax, hcast_v]; omega))
       obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
         (UScalar.add_spec (x := fin_at) (y := 1#u64) (by rw [hmax, hfav, h1v]; omega))
-      by_cases heq : i2 = c.recv.next
+      by_cases heq : i2 = c.incarnation.recv.next
       · obtain ⟨tm, htw, h1, h2, h3, h4, h5, h6⟩ := enter_time_wait_spec iR iM eR eM c c.now
         refine ⟨_, ?_, (fun _ => ⟨tm, rfl, h1, h2, h3, h4, h5, h6⟩), fun hnot => ?_⟩
         · simp only [uncurry_apply_pair, Bool.true_and, Bool.false_eq_true, not_false_eq_true, decide_true,
