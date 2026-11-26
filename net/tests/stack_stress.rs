@@ -891,6 +891,28 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
 }
 
 #[test]
+fn an_ipv4_directed_broadcast_uses_the_ethernet_broadcast_address() {
+    let mut w = World::new(&opts(1));
+    let mut socket = udp::Socket::new(
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 128]),
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 2], vec![0; 128]),
+    );
+    socket.bind(5000).unwrap();
+    socket.send_slice(b"broadcast", (v4(255), 6000)).unwrap();
+    w.sa.add(socket);
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+
+    let frames = w.db.rx.borrow();
+    let datagram = frames
+        .iter()
+        .find(|frame| frame[12..14] == [0x08, 0x00])
+        .expect("broadcast datagram goes out without address resolution");
+    assert_eq!(&datagram[..6], &[0xff; 6]);
+    assert_eq!(&datagram[30..34], &[10, 0, 0, 255]);
+    assert!(frames.iter().all(|frame| frame[12..14] != [0x08, 0x06]));
+}
+
+#[test]
 fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
     for (dead, live) in [(IpAddress::v4(10, 0, 0, 9), v4(2)), (v6(9), v6(2))] {
         let o = Opts { ..opts(1) };

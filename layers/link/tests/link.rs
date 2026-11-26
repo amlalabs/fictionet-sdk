@@ -236,8 +236,11 @@ fn an_ip_link_passes_packets_as_they_are() {
 
 #[test]
 fn group_and_broadcast_hops_need_no_resolution() {
-    let l = link();
+    let mut l = link();
+    let directed = 0x0a00_00ff;
+    l.set_ipv4_broadcasts([directed, 0, 0, 0, 0]);
     assert_eq!(l.destination(&Address::v4(u32::MAX)), Some(BROADCAST));
+    assert_eq!(l.destination(&Address::v4(directed)), Some(BROADCAST));
     assert_eq!(
         l.destination(&Address::v4(0xe000_00fb)),
         Some([1, 0, 0x5e, 0, 0, 0xfb])
@@ -246,6 +249,12 @@ fn group_and_broadcast_hops_need_no_resolution() {
         l.destination(&Address::v6(0xff02_0000_0000_0000_0000_0000_0000_0001)),
         Some([0x33, 0x33, 0, 0, 0, 1])
     );
+    for address in [directed, u32::MAX, 0xe000_00fb] {
+        assert!(!l.learn(address, [2, 0, 0, 0, 0, 2], 0, Insert::Yes));
+        assert_eq!(l.lookup(address, 0), None);
+        l.resolve4(0, address);
+    }
+    assert!(drain(&mut l, 0).is_empty());
 }
 
 #[test]
