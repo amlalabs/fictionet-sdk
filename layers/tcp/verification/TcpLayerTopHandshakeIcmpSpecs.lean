@@ -552,8 +552,8 @@ theorem path_mtu_spec {B E : Type}
          smss.val ≤ row.agreed.send_mss.val ∧
          cmss.val ≤ row.congestion.mss.val ∧
          (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
+         (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
          (row.owes = true → ow = true) ∧
-         (cmss = row.congestion.mss ∨ row.congestion.recovery = .Fast ∨ row.congestion.duplicate_acks.val < 3) ∧
          row' = { row with
            owes := ow,
            agreed := { row.agreed with send_mss := smss },
@@ -576,30 +576,11 @@ theorem path_mtu_spec {B E : Type}
             then ok (true, mss)
             else ok (row.owes, row.agreed.send_mss)
           if mss < row.congestion.mss
-          then
-            let (r, b1) ←
-              match row.congestion.recovery with
-              | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-              | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-              | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
-            if b1
-            then ok { row with
-              owes := b,
-              agreed := { row.agreed with send_mss := i4 },
-              congestion := { row.congestion with mss := mss, recovery := r },
-              send_cold := { row.send_cold with path_mss := i3 } }
-            else
-              if row.congestion.duplicate_acks < 3#u64
-              then ok { row with
-                owes := b,
-                agreed := { row.agreed with send_mss := i4 },
-                congestion := { row.congestion with mss := mss, recovery := r },
-                send_cold := { row.send_cold with path_mss := i3 } }
-              else ok { row with
-                owes := b,
-                agreed := { row.agreed with send_mss := i4 },
-                congestion := { row.congestion with recovery := r },
-                send_cold := { row.send_cold with path_mss := i3 } }
+          then ok { row with
+            owes := b,
+            agreed := { row.agreed with send_mss := i4 },
+            congestion := { row.congestion with mss },
+            send_cold := { row.send_cold with path_mss := i3 } }
           else ok { row with
             owes := b,
             agreed := { row.agreed with send_mss := i4 },
@@ -608,8 +589,8 @@ theorem path_mtu_spec {B E : Type}
           smss.val ≤ row.agreed.send_mss.val ∧
           cmss.val ≤ row.congestion.mss.val ∧
           (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
+          (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
           (row.owes = true → ow = true) ∧
-          (cmss = row.congestion.mss ∨ row.congestion.recovery = .Fast ∨ row.congestion.duplicate_acks.val < 3) ∧
           row' = { row with
             owes := ow,
             agreed := { row.agreed with send_mss := smss },
@@ -639,27 +620,15 @@ theorem path_mtu_spec {B E : Type}
       dsimp only [ow]; split <;> intro h <;> [rfl; exact h]
     by_cases hcm : mss < row.congestion.mss
     · simp only [hcm, ↓reduceIte]
-      have hcm_le : mss.val ≤ row.congestion.mss.val := Nat.le_of_lt hcm
-      cases hrec : row.congestion.recovery with
-      | Fast =>
-        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-        exact ⟨_, rfl, pmss, smss, mss, ow, hsm_le, hcm_le, fun _ => hsm_le_mss, how_m, Or.inr (Or.inl trivial), rfl⟩
-      | None =>
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        by_cases hdup : row.congestion.duplicate_acks < 3#u64
-        · simp only [hdup, ↓reduceIte]
-          exact ⟨_, rfl, pmss, smss, mss, ow, hsm_le, hcm_le, fun _ => hsm_le_mss, how_m, Or.inr (Or.inr hdup), rfl⟩
-        · simp only [hdup, ↓reduceIte]
-          exact ⟨_, rfl, pmss, smss, row.congestion.mss, ow, hsm_le, Nat.le_refl _, fun hle => Nat.le_trans hsm_le hle, how_m, Or.inl rfl, rfl⟩
-      | Timeout =>
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        by_cases hdup : row.congestion.duplicate_acks < 3#u64
-        · simp only [hdup, ↓reduceIte]
-          exact ⟨_, rfl, pmss, smss, mss, ow, hsm_le, hcm_le, fun _ => hsm_le_mss, how_m, Or.inr (Or.inr hdup), rfl⟩
-        · simp only [hdup, ↓reduceIte]
-          exact ⟨_, rfl, pmss, smss, row.congestion.mss, ow, hsm_le, Nat.le_refl _, fun hle => Nat.le_trans hsm_le hle, how_m, Or.inl rfl, rfl⟩
+      refine ⟨_, rfl, pmss, smss, mss, ow, hsm_le, Nat.le_of_lt hcm,
+        fun _ => hsm_le_mss, ?_, how_m, rfl⟩
+      intro same
+      simp [smss, same, hcm]
     · simp only [hcm, ↓reduceIte]
-      exact ⟨_, rfl, pmss, smss, row.congestion.mss, ow, hsm_le, Nat.le_refl _, fun hle => Nat.le_trans hsm_le hle, how_m, Or.inl rfl, rfl⟩
+      refine ⟨_, rfl, pmss, smss, row.congestion.mss, ow, hsm_le, Nat.le_refl _,
+        fun hle => Nat.le_trans hsm_le hle, ?_, how_m, rfl⟩
+      intro same
+      simp [smss, same, hcm]
   have finish : ∀ (reported : U32) (ip : U64) (opt : U64),
       ip.val ≤ 40 → opt.val ≤ 12 →
       ∃ row',
@@ -681,30 +650,11 @@ theorem path_mtu_spec {B E : Type}
               then ok (true, mss)
               else ok (row.owes, row.agreed.send_mss)
             if mss < row.congestion.mss
-            then
-              let (r, b1) ←
-                match row.congestion.recovery with
-                | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-                | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-                | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
-              if b1
-              then ok { row with
-                owes := b,
-                agreed := { row.agreed with send_mss := i4 },
-                congestion := { row.congestion with mss := mss, recovery := r },
-                send_cold := { row.send_cold with path_mss := i3 } }
-              else
-                if row.congestion.duplicate_acks < 3#u64
-                then ok { row with
-                  owes := b,
-                  agreed := { row.agreed with send_mss := i4 },
-                  congestion := { row.congestion with mss := mss, recovery := r },
-                  send_cold := { row.send_cold with path_mss := i3 } }
-                else ok { row with
-                  owes := b,
-                  agreed := { row.agreed with send_mss := i4 },
-                  congestion := { row.congestion with recovery := r },
-                  send_cold := { row.send_cold with path_mss := i3 } }
+            then ok { row with
+              owes := b,
+              agreed := { row.agreed with send_mss := i4 },
+              congestion := { row.congestion with mss },
+              send_cold := { row.send_cold with path_mss := i3 } }
             else ok { row with
               owes := b,
               agreed := { row.agreed with send_mss := i4 },
@@ -714,8 +664,8 @@ theorem path_mtu_spec {B E : Type}
            smss.val ≤ row.agreed.send_mss.val ∧
            cmss.val ≤ row.congestion.mss.val ∧
            (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
+           (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
            (row.owes = true → ow = true) ∧
-           (cmss = row.congestion.mss ∨ row.congestion.recovery = .Fast ∨ row.congestion.duplicate_acks.val < 3) ∧
            row' = { row with
              owes := ow,
              agreed := { row.agreed with send_mss := smss },
@@ -744,45 +694,36 @@ theorem path_mtu_spec {B E : Type}
         { row with
           owes := b, agreed := { row.agreed with send_mss := i4 },
           send_cold := { row.send_cold with path_mss := i3 } }) ∧
-      (∀ b i4 r i3, ({ row with
+      (∀ b i4 m i3, ({ row with
           owes := b, ends := { row.ends with network := n },
           agreed := { row.agreed with send_mss := i4, stamps := s },
-          congestion := { row.congestion with recovery := r },
+          congestion := { row.congestion with mss := m },
           send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
         { row with
           owes := b, agreed := { row.agreed with send_mss := i4 },
-          congestion := { row.congestion with recovery := r },
-          send_cold := { row.send_cold with path_mss := i3 } }) ∧
-      (∀ b i4 m r i3, ({ row with
-          owes := b, ends := { row.ends with network := n },
-          agreed := { row.agreed with send_mss := i4, stamps := s },
-          congestion := { row.congestion with mss := m, recovery := r },
-          send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
-        { row with
-          owes := b, agreed := { row.agreed with send_mss := i4 },
-          congestion := { row.congestion with mss := m, recovery := r },
+          congestion := { row.congestion with mss := m },
           send_cold := { row.send_cold with path_mss := i3 } }) := by
-    intro n s hn hs; subst hn; subst hs; exact ⟨rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl⟩
+    intro n s hn hs; subst hn; subst hs; exact ⟨rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
   cases hn : row.ends.network with
   | V6 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
-      obtain ⟨h1, h2, h3, h4⟩ := hnorm (.V6 a b) .Off hn hs
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h3, h4]
+      obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .Off hn hs
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
       · simp only [hfl, ↓reduceIte]; exact finish mtu 40#u64 0#u64 (by decide) (by decide)
     | On =>
-      obtain ⟨h1, h2, h3, h4⟩ := hnorm (.V6 a b) .On hn hs
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h3, h4]
+      obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .On hn hs
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
       · simp only [hfl, ↓reduceIte]; exact finish mtu 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
   | V4 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
-      obtain ⟨h1, h2, h3, h4⟩ := hnorm (.V4 a b) .Off hn hs
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+      obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .Off hn hs
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h4]
       by_cases hm0 : mtu = 0#u32
       · simp only [hm0, ↓reduceIte]
         by_cases hq0 : quoted_total_len = 0#u16
@@ -817,8 +758,8 @@ theorem path_mtu_spec {B E : Type}
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
         · simp only [hfl, ↓reduceIte]; exact finish mtu 20#u64 0#u64 (by decide) (by decide)
     | On =>
-      obtain ⟨h1, h2, h3, h4⟩ := hnorm (.V4 a b) .On hn hs
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+      obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .On hn hs
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h4]
       by_cases hm0 : mtu = 0#u32
       · simp only [hm0, ↓reduceIte]
         by_cases hq0 : quoted_total_len = 0#u16
