@@ -609,6 +609,56 @@ theorem kept_snoc_row_unsent {receiveBytes : Usize} {key : Std.Array U8 32#usize
 #print axioms kept_snoc_row_sent
 #print axioms kept_snoc_row_unsent
 
+/-- An ACK-only selected row has actual emit and refusal continuations from
+a built packet. The refusal installs the row but retains the resend frontier. -/
+theorem prepared_ack_callbacks {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (buffer : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (now : U64) (out : Slice U8)
+    (prepared : s.prepared = .Row i) (present : SlotSome mem s i row)
+    (cold : ColdTxSound row) (tx : TxChecksumAndMtuOk row)
+    (built : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan = ok (some s.built))
+    (ring : RingWf buffer row.send.buffer)
+    (size : out.length = s.built.header.val)
+    (noResend : row.resend = .No)
+    (flags : s.built.plan.flags = arrive.ACK) (noText : s.built.plan.text = 0#u64)
+    (seqMax : s.built.plan.seq ≤ row.send.max)
+    (recvShift : row.agreed.receive_shift.val ≤ 14)
+    (recvNext : row.recv.next.val < seq.LIMIT.val - 1)
+    (sendOrder : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
+    ∃ sent after bytes,
+      (tcpTakes mem).LayerInst.emit s now out = ok (after, bytes) ∧
+      bytes.length = out.length ∧
+      after.clock = effNow s now ∧ after.prepared = .Nothing ∧ SlotSome mem after i sent ∧
+      ∀ why : Nr, ∃ refused,
+        (tcpTakes mem).LayerInst.unsent s now why = ok refused ∧
+        refused.clock = effNow s now ∧ refused.prepared = .Nothing ∧
+        SlotSome mem refused i
+          { sent with send_cold := { sent.send_cold with timer_resent_end := row.send_cold.timer_resent_end } } := by
+  have empty : (UScalar.cast .Usize s.built.plan.text).val = 0 := by
+    rw [noText, UScalar.cast_val_eq]
+    exact Nat.zero_mod _
+  obtain ⟨bytes, written, length⟩ :=
+    write_of_built_total mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst buffer row s.built out cold tx built ring
+      (by rw [empty, Nat.add_zero]; exact size)
+      (fun positive => by rw [empty] at positive; exact False.elim (Nat.lt_irrefl _ positive))
+  obtain ⟨sent, sentRun⟩ := TcpLayerTopTimersEmitSent.sent_ack_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row s.built (effNow s now) noResend flags noText seqMax recvShift recvNext sendOrder
+  obtain ⟨after, emitted, clocked, cleared, installed⟩ :=
+    emit_row_of_write_and_sent mem rows now out bytes prepared present written sentRun
+  exact ⟨sent, after, bytes, emitted, length, clocked, cleared, installed,
+    fun why => unsent_row_of_sent mem rows now why prepared present sentRun⟩
+
+#print axioms prepared_ack_callbacks
+
 /-- `output.Conn.write` ALWAYS returns `true` when `b` came from `output.Conn.build`
 and `out.length = b.header + b.plan.text`. -/
 theorem write_ok_of_built {B E : Type}

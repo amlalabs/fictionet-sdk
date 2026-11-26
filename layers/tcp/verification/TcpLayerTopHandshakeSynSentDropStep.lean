@@ -35,11 +35,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentDropStep
 
-/-- Native SYN-SENT drops with no SYN. A marked ACK selects the drop if it is
-acceptable without RST, or unacceptable with RST. -/
+/-- Native SYN-SENT drops either carry RST or leave the SYN flag clear.
+An ACK selects the drop when it is acceptable without RST or unacceptable
+with RST. -/
 def SynSentDropGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
     (flags : U8) (wireAck : U32) : Prop :=
-  ((flags &&& arrive.SYN) != 0#u8) = false ∧
+  (((flags &&& arrive.SYN) != 0#u8) = false ∨ ((flags &&& arrive.RST) != 0#u8) = true) ∧
   (((flags &&& arrive.ACK) != 0#u8) = true → ∀ ack,
     seq.lift_seq row.send.una wireAck = ok ack →
     ((ack <= row.send.iss) || (ack > row.send.max)) = ((flags &&& arrive.RST) != 0#u8))
@@ -252,7 +253,9 @@ theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce clock rfl hreach hst
   have hseat : TcpLayerTopHandshakeSynSentTake.seatsIss stepped sg = false := by
-    simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, drop.1, Bool.and_false]
+    rcases drop.1 with noSyn | rst
+    · simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, noSyn, Bool.and_false]
+    · simp [TcpLayerTopHandshakeSynSentTake.seatsIss, rst]
   have hleaf : arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
@@ -270,9 +273,10 @@ theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
           stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
           sg bytes stepped.agreed.receive_shift ack hlift reset (Or.inl (Bool.eq_false_iff.mpr hasAck))
     · have noReset := Bool.eq_false_iff.mpr reset
+      have noSyn := drop.1.resolve_right reset
       exact TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_noSyn_spec _ _ _ _
         stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-        sg bytes stepped.agreed.receive_shift ack hlift noReset drop.1
+        sg bytes stepped.agreed.receive_shift ack hlift noReset noSyn
         (fun hasAck => (check hasAck).trans noReset)
   rw [hseat] at harr
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hleaf] at harr
@@ -302,7 +306,6 @@ theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.reopen.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)
-    (noSyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (rstSet : ((sg.flags &&& arrive.RST) != 0#u8) = true)
     (acceptable : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
@@ -346,7 +349,7 @@ theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
     intro due
     exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
   have skipsIss : TcpLayerTopHandshakeSynSentTake.seatsIss stepped sg = false := by
-    simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, noSyn, Bool.and_false]
+    simp [TcpLayerTopHandshakeSynSentTake.seatsIss, ackSet]
   have notSynReceived : ({ stepped with owes := true } : conn.Conn Bf Rn).state ≠ .SynReceived := by
     change row.state ≠ .SynReceived
     rw [hst]
@@ -399,7 +402,6 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.reopen.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (noSyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
@@ -451,7 +453,7 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     intro due
     exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
   have skipsIss : TcpLayerTopHandshakeSynSentTake.seatsIss stepped sg = false := by
-    simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, noSyn, Bool.and_false]
+    simp [TcpLayerTopHandshakeSynSentTake.seatsIss, ackSet]
   have arrived := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
