@@ -69,13 +69,13 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .sendWl, r, r' => r'.send.wl1 = r.send.wl1 ∧ r'.send.wl2 = r.send.wl2
   | .sendMaxWindow, r, r' => r'.send.max_window = r.send.max_window
   | .sendFin, r, r' => r'.send.fin = r.send.fin
-  | .sendBuffer, r, r' => r'.send.buffer = r.send.buffer
+  | .sendBuffer, r, r' => r'.send_buffer = r.send_buffer
   | .recvNext, r, r' => r'.recv.next = r.recv.next
   | .recvEdge, r, r' => r'.recv.edge = r.recv.edge
   | .recvIrs, r, r' => r'.recv.irs = r.recv.irs
   | .recvFin, r, r' => r'.recv.fin = r.recv.fin
-  | .recvBuffer, r, r' => r'.recv.buffer = r.recv.buffer
-  | .recvEarly, r, r' => r'.recv.early = r.recv.early
+  | .recvBuffer, r, r' => r'.recv_buffer = r.recv_buffer
+  | .recvEarly, r, r' => r'.early = r.early
   | .recvUrgent, r, r' => r'.recv.urgent = r.recv.urgent
   | .recvUnack, r, r' => r'.recv.unacknowledged = r.recv.unacknowledged
   | .recvColdUrgent, r, r' =>
@@ -100,14 +100,14 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .lastAckSent, r, r' => r'.last_ack_sent = r.last_ack_sent
   | .ackOwed, r, r' => r'.ack_owed = r.ack_owed
   | .nagle, r, r' => r'.nagle = r.nagle
-  | .ccAlgorithm, r, r' => r'.cc.algorithm = r.cc.algorithm
-  | .retransLimits, r, r' => r'.retrans.r2_ms = r.retrans.r2_ms
+  | .ccAlgorithm, r, r' => r'.settings.algorithm = r.settings.algorithm
+  | .retransLimits, r, r' => r'.settings.r2_ms = r.settings.r2_ms
   | .retransState, r, r' =>
     r'.retrans.una_since = r.retrans.una_since ∧ r'.retrans.probe_since = r.retrans.probe_since ∧
     r'.retrans.r1_advised = r.retrans.r1_advised
   | .userTimeoutMs, r, r' => r'.user_timeout_ms = r.user_timeout_ms
   | .keepAliveMs, r, r' => r'.keep_alive_ms = r.keep_alive_ms
-  | .reportsEnabled, r, r' => r'.reports.enabled = r.reports.enabled
+  | .reportsEnabled, r, r' => r'.settings.reports = r.settings.reports
   | .tos, r, r' => r'.tos = r.tos
   | .hopLimit, r, r' => r'.hop_limit = r.hop_limit
   | .congestion, r, r' => r'.congestion = r.congestion
