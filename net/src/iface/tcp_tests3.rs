@@ -1604,6 +1604,24 @@ fn test_delayed_ack() {
     );
 }
 
+/// A one-second delayed-ACK setting still acknowledges within half a
+/// second, as RFC 9293 section 3.8.6.3 requires.
+#[test]
+fn test_delayed_ack_under_half_second() {
+    let mut s = socket_established();
+    s.set_ack_delay(Some(Duration::from_millis(1000)));
+    s.send(0, &data(0, b"abc"));
+    recv_nothing(&mut s, 0);
+    recv(
+        &mut s,
+        499,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
+}
+
 #[test]
 fn test_delayed_ack_win() {
     let mut s = socket_established();
