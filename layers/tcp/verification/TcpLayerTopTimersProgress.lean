@@ -1854,6 +1854,46 @@ theorem choose_len_loop0_facts
       exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
         fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
 
+/-- The two generated cyclic row walks run the same operations, including
+early output, checked cursor additions and the final prepared marker. -/
+theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (count at_ seen : Usize) :
+    Tcp.choose_len_loop1 mem s now count at_ seen =
+      Tcp.choose_len_loop0 mem s now count at_ seen := by
+  suffices equal : ∀ (fuel : Nat) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+      (count at_ seen : Usize), count.val - seen.val ≤ fuel →
+      Tcp.choose_len_loop1 mem s now count at_ seen =
+        Tcp.choose_len_loop0 mem s now count at_ seen by
+    exact equal (count.val - seen.val) s now count at_ seen (Nat.le_refl _)
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro s now count at_ seen remaining
+    have done : ¬ seen < count := by change ¬ seen.val < count.val; omega
+    rw [Tcp.choose_len_loop1, Tcp.choose_len_loop0]
+    simp only [done, ↓reduceIte]
+  | succ fuel ih =>
+    intro s now count at_ seen remaining
+    rw [Tcp.choose_len_loop1, Tcp.choose_len_loop0]
+    by_cases inside : seen < count
+    · simp only [inside, ↓reduceIte]
+      apply congrArg (fun next => Tcp.offer mem s at_ now >>= next)
+      funext result
+      obtain ⟨output, after⟩ := result
+      simp only [uncurry_apply_pair]
+      cases output with
+      | some length => rfl
+      | none =>
+        obtain ⟨seen1, added, value⟩ :=
+          ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
+        simp only [added, Std.bind_ok]
+        apply congrArg (fun next => (at_ + 1#usize) >>= next)
+        funext at1
+        split <;> exact ih after now count _ seen1 (by scalar_tac)
+    · simp only [inside, ↓reduceIte]
+
+#print axioms choose_len_loop1_eq_loop0
+
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop1`. -/
 theorem choose_len_loop1_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
@@ -1878,74 +1918,11 @@ theorem choose_len_loop1_facts
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val now.val →
           max s.clock.val now.val ≤ s'.clock.val)) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s s' now count at_ seen o hfuel hloop
-    rw [Tcp.choose_len_loop1] at hloop
-    have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-    simp only [hge, ↓reduceIte] at hloop
-    rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-    exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
-      fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
-  | succ fuel ih =>
-    intro s s' now count at_ seen o hfuel hloop
-    rw [Tcp.choose_len_loop1] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o0, s1⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o0 with
-      | some len =>
-        rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-        obtain ⟨hclk1, hcnt1, hprep1⟩ := offer_some_facts mem hRows s s1 at_ now len hoff
-        refine ⟨hclk1, hcnt1, fun _ _ => ?_, fun hc => by cases hc⟩
-        rcases hprep1 with hres | ⟨hrow_eq, row, hrow⟩
-        · exact Or.inl hres
-        · exact Or.inr ⟨at_, row, hrow_eq, hrow⟩
-      | none =>
-        obtain ⟨hclk1, hclk1_le, how1, hdm1, hda1, _, hcnt1, hother1, hhit1⟩ :=
-          offer_none_facts mem hRows s s1 at_ now hoff
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-        let nextAt : Usize := if at1 = count then 0#usize else at1
-        have hloop' : Tcp.choose_len_loop1 mem s1 now count nextAt seen1 = ok (o, s') := by
-          dsimp [nextAt]; split at hloop
-          · rename_i he; simp only [he, ↓reduceIte]; exact hloop
-          · rename_i he; simp only [he, ↓reduceIte]; exact hloop
-        obtain ⟨hclk2, hcnt2, hsome2, hnone2⟩ := ih s1 s' now count nextAt seen1 o (by omega) hloop'
-        have hmax_eq : max s1.clock.val now.val = max s.clock.val now.val := by omega
-        refine ⟨le_trans hclk1 hclk2, hcnt2.trans hcnt1, hsome2, fun ho => ?_⟩
-        obtain ⟨hclk2_le, how2, hdm2, hda2, hhit2⟩ := hnone2 ho
-        refine ⟨by omega, how2.trans how1, hdm2.trans hdm1, hda2.trans hda1, ?_⟩
-        intro hat_lt j0 row0 hj0 hdist hrow0 hwf hwk
-        by_cases hj : j0.val = at_.val
-        · have hjeq : j0 = at_ := UScalar.eq_of_val_eq hj
-          subst hjeq
-          have := hhit1 row0 hrow0 hwf hwk
-          omega
-        · have hne : j0 ≠ at_ := fun heq => hj (congrArg UScalar.val heq)
-          have hnextv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-            dsimp [nextAt]; split
-            · rename_i heq; have h1 : at_.val + 1 = count.val := by
-                have := congrArg UScalar.val heq; omega
-              simp [h1]
-            · rename_i hne1
-              have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-              simp [h1, hat1v]
-          obtain ⟨hnext_lt, hdist_step⟩ := cycDist_step count.val at_.val nextAt.val j0.val
-            hat_lt hj0 hj hnextv
-          have hrow0' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j0 = ok (some row0) := by
-            rw [hother1 j0 hne]; exact hrow0
-          have := hhit2 hnext_lt j0 row0 hj0 (by omega) hrow0' hwf (by omega)
-          omega
-    · have hge : ¬ (seen < count) := hlt
-      simp only [hge, ↓reduceIte] at hloop
-      rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-      exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
-        fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
+  intro fuel s final now count at_ seen o remaining run
+  rw [choose_len_loop1_eq_loop0 mem s now count at_ seen] at run
+  exact choose_len_loop0_facts mem hRows fuel s final now count at_ seen o remaining run
+
+#print axioms choose_len_loop1_facts
 
 /-- Complete structural facts for `Tcp.choose_len`. -/
 theorem choose_len_facts
