@@ -348,18 +348,17 @@ private theorem same_ends_iff (a b : conn.Ends) :
 /-! ## Gap 1: R1 / R2 retransmission thresholds & MUST-37 zero-window probe exemption -/
 
 /-- RFC 9293 §3.8.3 MUST-23, SHLD-10 and §3.8.3 (c): the default SYN R2 threshold
-is at least 3 minutes (180,000 ms); R1 is a count of at least 3 retransmissions
-of the same data (`R1_RETRANSMISSIONS`, reached at transmission
-`R1_RETRANSMISSIONS + 1`), and R1 is below R2 for both data and SYN segments
-under `TcpProtoSpec.Threshold.lt`. -/
+is at least 3 minutes (180,000 ms). R1 counts at least three due
+retransmission timeouts for the same data. Both data and SYN R2 add an
+elapsed limit to that count. -/
 theorem retrans_limits_default_rfc :
     180000 ≤ conn.RetransLimits.DEFAULT.r2_syn_ms.val ∧
     3 ≤ conn.R1_RETRANSMISSIONS.val ∧
     TcpProtoSpec.Threshold.lt
-      (TcpProtoSpec.Threshold.count (conn.R1_RETRANSMISSIONS.val + 1))
+      (TcpProtoSpec.Threshold.timeouts conn.R1_RETRANSMISSIONS.val)
       (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_ms.val) ∧
     TcpProtoSpec.Threshold.lt
-      (TcpProtoSpec.Threshold.count (conn.R1_RETRANSMISSIONS.val + 1))
+      (TcpProtoSpec.Threshold.timeouts conn.R1_RETRANSMISSIONS.val)
       (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val) := by
   simp only [conn.RetransLimits.DEFAULT, conn.R1_RETRANSMISSIONS, conn.DEFAULT_R2_MS,
     conn.MIN_R2_SYN_MS, TcpProtoSpec.Threshold.lt]
@@ -381,20 +380,20 @@ theorem retrans_limits_control_rfc {B E : Type}
 /-- RFC 9293 §3.8.3 (MUST-20..23, `R1Ok`, `R2Ok`, `TimeoutCloseOk`), §3.6
 (MUST-12), §3.9.1.8 (MUST-47), and §3.8.6.1 (MUST-37): on retransmission timer
 expiry (`output.Conn.retransmit_timeout`):
-- When `elapsed ≥ r2` (using `r2_syn_ms` in `SynSent`/`SynReceived`, else
-  `r2_ms`), `r2 < FAR`, and NOT an answered zero-window probe: the row closes
+- When the due timeout reaches the R1 count and the elapsed R2 limit, using
+  `r2_syn_ms` while the local SYN is unacknowledged, an unanswered stall closes
   (`Closed`), queues `CloseReport.Aborted` (`TcpProtoSpec.Report.aborted`) with
   `reports.pending = true`, and flushes send, receive, early, and SACK buffers.
 - When it IS an answered zero-window probe (`send.window = 0 ∧ probe_answered =
   .Yes ∧ ¬syn`): MUST-37 keeps the connection open (`c'.state = c.state`).
-- When `retransmissions ≥ R1_RETRANSMISSIONS` (R1 counted as 3 retransmissions
-  of the same data), outside an answered zero-window probe: sets `r1_advised = true`,
+- When the incremented timeout count reaches R1 in an unanswered stall, the
+  handler sets `r1_advised = true`,
   `negative_advice_owed = true`, and if `reports.enabled = .On`, sets
   `reports.r1 = true ∧ reports.pending = true`
   (`TcpProtoSpec.Report.excessiveRetransmission`).
 - Default SYN R2 is at least 3 minutes (180,000 ms, MUST-23), R1 is at least 3
-  retransmissions (SHLD-10), and R2 exceeds R1 (`TcpProtoSpec.Threshold.lt`).
-  R2 is a time limit independent of R1: it closes at its time whatever the count. -/
+  due retransmission timeouts (SHLD-10), and R2 additionally requires its
+  elapsed limit. -/
 private theorem restore_time_wait_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
@@ -442,9 +441,11 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       if !syn && c.send.window == 0#u64 then c.retrans.probe_since else c.retrans.una_since
     let r2 : U64 := if syn then c.retrans.r2_syn_ms else c.retrans.r2_ms
     let elapsed : Nat := now.val - since.val
+    let counted := core.num.U8.saturating_add c.retrans.retransmissions 1#u8
     let zwpAnswered : Prop :=
       c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ syn = false
-    ((since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
+    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ counted.val ∧
+        r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
       (c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true →
         c'.state = .TimeWait ∨
           (c'.state = .Closed ∧ c'.reports.close = .Normal ∧ c'.reports.pending = true)) ∧
@@ -461,7 +462,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         c'.recv.early.len = 0#usize ∧
         c'.sacked.len = 0#usize)) ∧
     (zwpAnswered → c'.state = c.state) ∧
-    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ c.retrans.retransmissions.val ∧
+    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ counted.val ∧
         ¬ zwpAnswered) →
       c'.retrans.r1_advised = true ∧
       c'.retrans.negative_advice_owed = true ∧
@@ -470,7 +471,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     (180000 ≤ conn.RetransLimits.DEFAULT.r2_syn_ms.val ∧
       3 ≤ conn.R1_RETRANSMISSIONS.val ∧
       TcpProtoSpec.Threshold.lt
-        (TcpProtoSpec.Threshold.count (conn.R1_RETRANSMISSIONS.val + 1))
+        (TcpProtoSpec.Threshold.timeouts conn.R1_RETRANSMISSIONS.val)
         (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val)) := by
   dsimp only
   unfold output.Conn.retransmit_timeout at h
@@ -496,17 +497,37 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not, hb_iff]
     exact ⟨fun ⟨⟨hs, hw⟩, hp⟩ => ⟨hw, hp, hs⟩, fun ⟨hw, hp, hs⟩ => ⟨⟨hs, hw⟩, hp⟩⟩
+  obtain ⟨dueCount, hcount, h⟩ := bind_ok_inv h
+  have countOnExpiry (finite : since.val < seq.FAR.val)
+      (unanswered : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧
+        decide (c.send.una = c.send.iss) = false)) :
+      dueCount = core.num.U8.saturating_add c.retrans.retransmissions 1#u8 := by
+    have finite' : since < seq.FAR := finite
+    have eligible : ¬ (((decide ¬ (c.send.una = c.send.iss) &&
+        decide (c.send.window = 0#u64)) && b) = true) := fun answered =>
+      unanswered (hzwp_iff.mp answered)
+    have takeCount :
+        (decide (since < seq.FAR) &&
+          decide ¬ (((decide ¬ (c.send.una = c.send.iss) &&
+            decide (c.send.window = 0#u64)) && b) = true)) = true := by
+      rw [decide_eq_true finite', decide_eq_true eligible]
+      rfl
+    rw [ite_eq_left takeCount] at hcount
+    exact (ok_inj hcount).symm
   obtain ⟨⟨_, b1, b2, rep⟩, hr1_eq, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have hr1_post :
-      (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ c.retrans.retransmissions.val ∧
+      (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤
+        (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) →
       b1 = true ∧ b2 = true ∧
       (c.retrans.r1_advised = false → c.reports.enabled = .On →
         rep.r1 = true ∧ rep.pending = true) := by
     rintro ⟨hsince_lt, hel_r1, hnot_zwp⟩
     have hlt_since : since < seq.FAR := hsince_lt
-    have hge_r1 : c.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS := hel_r1
+    have hge_r1 : dueCount ≥ conn.R1_RETRANSMISSIONS := by
+      rw [countOnExpiry hsince_lt hnot_zwp]
+      exact hel_r1
     split at hr1_eq
     · obtain ⟨⟨_, b3', r1'⟩, hinner, hr1_eq⟩ := bind_ok_inv hr1_eq
       have hpair := (Prod.mk.inj (ok_inj hr1_eq)).2
@@ -534,17 +555,34 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         decide_eq_true hge_r1, decide_eq_true_eq]
       exact ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp (hzwp_iff.mp hz)⟩
   have hcond_iff :
-      ((((decide (since < seq.FAR) && decide (r2 < seq.FAR)) && decide (el ≥ r2)) &&
+      (((((decide (since < seq.FAR) && decide (dueCount ≥ conn.R1_RETRANSMISSIONS)) &&
+        decide (r2 < seq.FAR)) && decide (el ≥ r2)) &&
         decide ¬((decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) && b) = true) = true) ↔
-      (since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not]
-    have hlt1 : (since < seq.FAR) ↔ since.val < seq.FAR.val := Iff.rfl
-    have hlt2 : (r2 < seq.FAR) ↔ r2.val < seq.FAR.val := Iff.rfl
-    have hge : (el ≥ r2) ↔ r2.val ≤ el.val := Iff.rfl
-    rw [hlt1, hlt2, hge, hel_val, hb_iff]
-    exact ⟨fun ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ => ⟨h1, h2, h3, fun ⟨hw, hp, hs⟩ => h4 ⟨⟨hs, hw⟩, hp⟩⟩,
-      fun ⟨h1, h2, h3, h4⟩ => ⟨⟨⟨h1, h2⟩, h3⟩, fun ⟨⟨hs, hw⟩, hp⟩ => h4 ⟨hw, hp, hs⟩⟩⟩
+      (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤
+        (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
+        r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧
+          decide (c.send.una = c.send.iss) = false)) := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨⟨⟨⟨finite, count⟩, r2Finite⟩, elapsed⟩, noAnswer⟩
+      have unanswered := fun h => noAnswer (by
+        simpa only [Bool.and_eq_true, decide_eq_true_eq] using hzwp_iff.mpr h)
+      have count' : conn.R1_RETRANSMISSIONS.val ≤ dueCount.val := count
+      rw [countOnExpiry finite unanswered] at count'
+      have elapsed' : r2.val ≤ el.val := elapsed
+      rw [hel_val] at elapsed'
+      exact ⟨finite, count', r2Finite, elapsed', unanswered⟩
+    · rintro ⟨finite, count, r2Finite, elapsed, unanswered⟩
+      have count' : dueCount ≥ conn.R1_RETRANSMISSIONS := by
+        rw [countOnExpiry finite unanswered]
+        exact count
+      have elapsed' : el ≥ r2 := by
+        change r2.val ≤ el.val
+        rwa [hel_val]
+      exact ⟨⟨⟨⟨finite, count'⟩, r2Finite⟩, elapsed'⟩,
+        fun answered => unanswered (hzwp_iff.mp (by
+          simpa only [Bool.and_eq_true, decide_eq_true_eq] using answered))⟩
   have hdef := retrans_limits_default_rfc
   split at h
   · rename_i hcond
@@ -569,7 +607,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         refine ⟨fun _ => ⟨fun _ => Or.inr ⟨hc'_st, by rw [hc'_rep], by rw [hc'_rep]⟩,
           fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
           fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
-          fun hz => False.elim (hcond_p.2.2.2 hz),
+          fun hz => False.elim (hcond_p.2.2.2.2 hz),
           fun hr1 => by
             obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
             refine ⟨by rw [hc'_rxt, hs1_r1a]; exact hb1,
@@ -581,7 +619,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         rw [← hc']
         refine ⟨fun _ => ⟨fun _ => Or.inl hs1_st, fun h2 => absurd ⟨hrtw_p.2.1, hrtw_p.2.2⟩ h2.2.1,
           fun h3 => absurd ⟨hrtw_p.1, Or.inl ⟨hrtw_p.2.1, hrtw_p.2.2⟩⟩ h3⟩,
-          fun hz => False.elim (hcond_p.2.2.2 hz),
+          fun hz => False.elim (hcond_p.2.2.2.2 hz),
           fun hr1 => by
             obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
             exact ⟨hs1_r1a.trans hb1, hs1_neg.trans hb2, fun h1 h2 =>
@@ -615,7 +653,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         rw [← hc']
         refine ⟨fun _ => ⟨fun h1 => absurd h1 hno_rtw_p, fun _ => rfl,
           fun h3 => absurd ⟨hlis_p.1, Or.inr hlis_p.2⟩ h3⟩,
-          fun hz => False.elim (hcond_p.2.2.2 hz),
+          fun hz => False.elim (hcond_p.2.2.2.2 hz),
           fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
       · rename_i hno_lis
@@ -637,36 +675,49 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         rw [← hc', ← hr1', ← hr3', ← hr4', ← hr5']
         refine ⟨fun _ => ⟨fun h1 => absurd h1 hno_rtw_p, fun h2 => absurd ⟨h2.1, h2.2.2⟩ hno_lis_p,
           fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩,
-          fun hz => False.elim (hcond_p.2.2.2 hz),
+          fun hz => False.elim (hcond_p.2.2.2.2 hz),
           fun hr1 => by
             obtain ⟨hb1, hb2, hrep⟩ := hr1_post (by rw [hsince_def]; exact hr1)
             exact ⟨hb1, hb2, fun hf hon => ⟨(hrep hf hon).1, rfl⟩⟩,
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
   · rename_i hcond
-    have hnot_p : ¬ (since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+    have hnot_p : ¬ (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤
+        (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
+        r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) :=
       fun hp => hcond (hcond_iff.mpr hp)
-    obtain ⟨r1, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-    rw [hmask] at hself1_eq
-    have hself1 := ok_inj hself1_eq
-    rw [← hself1] at h
-    obtain ⟨t, _, h⟩ := bind_ok_inv h
-    obtain ⟨i1, _, h⟩ := bind_ok_inv h
-    obtain ⟨i2, _, h⟩ := bind_ok_inv h
-    obtain ⟨t1, _, h⟩ := bind_ok_inv h
-    obtain ⟨i3, _, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    have hc' := ok_inj h
-    rw [← hc']
-    refine ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
-      fun _ => rfl,
-      fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
-      ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
+    by_cases empty : c.send.max = c.send.una
+    · rw [ite_eq_left empty] at h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      rw [← ok_inj h]
+      exact ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
+        fun _ => rfl,
+        fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
+        ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
+    · rw [ite_eq_right empty] at h
+      obtain ⟨r1, _, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
+      obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
+      rw [hmask] at hself1_eq
+      have hself1 := ok_inj hself1_eq
+      rw [← hself1] at h
+      obtain ⟨t, _, h⟩ := bind_ok_inv h
+      obtain ⟨i1, _, h⟩ := bind_ok_inv h
+      obtain ⟨i2, _, h⟩ := bind_ok_inv h
+      obtain ⟨t1, _, h⟩ := bind_ok_inv h
+      obtain ⟨i3, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      have hc' := ok_inj h
+      rw [← hc']
+      refine ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
+        fun _ => rfl,
+        fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
+        ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
 
 /-! ## Gap 2: Karn's algorithm for non-Timestamp RTT sampling -/
 
