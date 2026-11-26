@@ -1178,4 +1178,58 @@ theorem net_facade_invariants_summary
 #print axioms apply_recomputed_preserves_inv_and_rel
 #print axioms net_facade_invariants_summary
 
+/-- Device output is external to the translated stack. These premises describe
+one Ready token and the separate supply of such tokens; they do not assert
+that the native device or interface has been extracted. -/
+abbrev Sent := List (List U8)
+
+abbrev ReadyConsume (α : Type) :=
+  Usize → (Slice U8 → Result (α × Slice U8)) → Sent → Result (α × Sent)
+
+/-- The token supplies exactly the requested room, returns the callback's
+result, and commits the bytes left by that successful callback. -/
+def ReadyTokenContract {α : Type} (consume : ReadyConsume α) : Prop :=
+  ∀ (len : Usize) (sent : Sent), ∃ out : Slice U8, out.length = len.val ∧
+    ∀ (f : Slice U8 → Result (α × Slice U8)) (a : α) (filled : Slice U8),
+      f out = ok (a, filled) → consume len f sent = ok (a, sent ++ [filled.val])
+
+inductive TxAnswer where
+  | ready
+  | retry
+  | refused
+
+/-- An explicit bound on a consecutive interval of device Retry answers.
+This does not supply scheduler calls or a Ready callback. -/
+def DeviceService (deadline : Nat) (calls : Nat → Nat × TxAnswer) : Prop :=
+  ∀ i j, i ≤ j → (∀ k, i ≤ k → k ≤ j → (calls k).2 = .retry) →
+    (calls j).1 - (calls i).1 < deadline
+
+theorem ready_token_commits {α : Type} (consume : ReadyConsume α)
+    (contract : ReadyTokenContract consume) (len : Usize) (sent : Sent)
+    (f : Slice U8 → Result (α × Slice U8)) (P : α → Slice U8 → Prop)
+    (certificate : ∀ out, out.length = len.val →
+      ∃ a filled, f out = ok (a, filled) ∧ P a filled) :
+    ∃ a filled, consume len f sent = ok (a, sent ++ [filled.val]) ∧ P a filled := by
+  obtain ⟨out, room, commits⟩ := contract len sent
+  obtain ⟨a, filled, called, holds⟩ := certificate out room
+  exact ⟨a, filled, commits f a filled called, holds⟩
+
+/-- The native link drain passes this actual translated callback to
+TxToken.consume with plan.frame_len. Its source output certificate and the
+external token contract jointly give the committed frame. No device or
+scheduler success is inferred from the stack equation alone. -/
+theorem emit_link_ready_token_commits (consume : ReadyConsume Stack)
+    (contract : ReadyTokenContract consume) (s : Stack) (plan : tx.LinkPlan)
+    (sent : Sent) (P : Stack → Slice U8 → Prop)
+    (certificate : ∀ out : Slice U8, out.length = plan.frame_len.val →
+      ∃ next filled, tx.Stack.emit_link s plan out = ok (next, filled) ∧ P next filled) :
+    ∃ next filled,
+      consume plan.frame_len (tx.Stack.emit_link s plan) sent =
+        ok (next, sent ++ [filled.val]) ∧ P next filled :=
+  ready_token_commits consume contract plan.frame_len sent
+    (tx.Stack.emit_link s plan) P certificate
+
+#print axioms ready_token_commits
+#print axioms emit_link_ready_token_commits
+
 end NetFacade
