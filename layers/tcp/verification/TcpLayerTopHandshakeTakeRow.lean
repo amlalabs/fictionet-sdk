@@ -195,6 +195,34 @@ theorem take_general_synSent_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
+/-- `Tcp.take_general` for a segment selecting a LAST-ACK row. -/
+theorem take_general_lastAck_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
+    (present : Bool) (ecr : U32)
+    (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hmarks : StampMarks sg present ecr)
+    (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hst2 : row2.state = .LastAck)
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+  take_row_proof hst2
+
+
+#print axioms take_general_lastAck_spec
+
 #print axioms take_general_listen_spec
 #print axioms take_general_synSent_spec
 

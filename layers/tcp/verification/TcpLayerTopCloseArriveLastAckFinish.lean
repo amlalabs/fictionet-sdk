@@ -1,4 +1,8 @@
 import TcpLayerTopCloseArriveLastAckBurst
+import TcpLayerTopCloseArriveLastAckRow
+import TcpLayerTopHandshakeTakeRow
+import TcpLayerTopHandshakeRowSpecs
+import TcpLayerTopCloseArriveSpec
 
 /-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`lastAck_close_step`)
 
@@ -38,6 +42,99 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
+
+open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
+open TcpLayerTopHandshakeTakeRow (TakeOut)
+
+
+/-- A selected LAST-ACK row at the host clock is written back with its
+normal close report after the actual decoded arrival closes it. The
+quiet timer guard excludes a preceding timer transition. -/
+theorem take_general_lastAck_closed {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {i : Usize} {row closed : conn.Conn Bf Rn}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := row.now } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hslot : SlotSome mem s i row)
+    (hla : row.state = .LastAck)
+    (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
+    (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce row.now =
+        ok (arrive.Reply.None, closed))
+    (hclose : LastAckCloseRel laws config i row closed row.now) :
+    ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
+        ok (.Row i, { s with
+          clock := row.now
+          rows := rows_final
+          reports_owed := true
+          advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some closed) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      closed.reports.close = .Normal ∧ closed.reports.pending = true := by
+  obtain ⟨n, hcount, hi, hrow⟩ := hslot
+  obtain ⟨o, back, erow, emut⟩ := laws.rows.1 s.rows i
+  rw [hrow] at erow
+  obtain rfl := TcpLayerArrive.ok_inj erow
+  obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut row
+  let s2 : Tcp M Bf Rn Rw Ow := { s with
+    clock := row.now
+    rows := back (some row)
+    reports_owed := row.reports.pending || s.reports_owed
+    advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
+  have htick : Tcp.tick_row_for_take mem { s with clock := row.now } i row.now =
+      ok (false, s2) := by
+    have e := TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem
+      { s with clock := row.now } i row.now row back emut hwake htw
+      (by rw [hla]; exact conn.State.noConfusion)
+    simpa only [TcpLayerTopHandshakeSynRecvTake.now_step_idem row row.now (le_refl _)] using e
+  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row) := by
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
+    rw [eread]; simp
+  obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
+  rw [hrow2] at erow2
+  obtain rfl := TcpLayerArrive.ok_inj erow2
+  obtain ⟨ecount2, eread2⟩ := laws.rows.2.1 s2.rows i row back2 emut2 closed
+  have hslot2 : SlotSome mem s2 i row :=
+    ⟨n, ecount.trans hcount, hi, hrow2⟩
+  have hreset := TcpLayerTopCloseArriveSpec.row_would_owe_reset_phase3_spec mem s2 i row sg
+    hrow2 (Or.inl (by simp [TcpLayerTopAssembly.IsClosingState, hla]))
+  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+    decoded.fields.source_port decoded.fields.destination_port
+  obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
+  have hout := TcpLayerTopHandshakeTakeRow.take_general_lastAck_spec mem laws s net bytes sy ce now row.now
+    decoded sg i s2 row back2 ends false present ecr hclk hdec hseg hign hmarks hfind
+    htick emut2 hla hends (fun _ => hreset)
+  have hnormal : closed.reports.close = .Normal := by rw [hclose.reports]
+  have hpending : closed.reports.pending = true := by rw [hclose.reports]
+  have hmarksClosed : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst closed 0#u8 none :=
+    ⟨fun _ => ⟨rfl, rfl⟩, fun hn => False.elim (hn.1 hclose.state)⟩
+  have htake := (hout.2 (by rintro ⟨_, h⟩; cases h) .None closed 0#u8 none harr hmarksClosed).1 rfl
+  refine ⟨back2 (some closed), ?_, ecount2.trans ecount, ?_, ?_, hnormal, hpending⟩
+  · simpa only [hpending, Bool.true_or] using htake
+  · rw [eread2]; simp
+  · intro j hj
+    rw [eread2]; simp only [hj, ↓reduceIte]
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    rw [eread]; simp only [hj, ↓reduceIte]
+
+#print axioms take_general_lastAck_closed
+
 
 /-- **LAST-ACK -> CLOSED, the host step** (RFC 9293 §3.10.7.4): on a
 LAST-ACK row whose arrival's ACK acknowledges our FIN, the host that holds
@@ -828,5 +925,120 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
   rw [← hnow1_clk]; exact hxt
 
 #print axioms TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step
+
+/-- The actual selected-row writer feeds the close history at the row clock. -/
+theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {i : Usize} {row c' : conn.Conn Bf Rn}
+    {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
+    {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
+    {rsE : List (Entry Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
+    (hla : row.state = conn.State.LastAck)
+    (hclk_le : s.clock.val ≤ row.now.val)
+    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb_eq : b = .Upward (.Transport proto dg))
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hrem_a : toAddr src = inc.pair.remoteSocket.address)
+    (hloc_a : toAddr dst = inc.pair.localSocket.address)
+    (hloc_port : segSpec.header.dstPort = inc.pair.localSocket.port)
+    (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
+    (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
+    (hxt : x.t = row.now.val) (hxb : x.bytes = tcpOcts bytes.val)
+    (hxarr : x.arrival = dgArrival dg net segSpec)
+    (hact_proc : x.d.action = .process)
+    (hnd : discardsSyn x.arrival = false)
+    (hrs : receiveState inc.agreed inc.proto = some rs) (hdone : rs.finDone = true)
+    (hiss1 : (sndState inc.agreed (inc.proto ++ [.received x])).iss = (sndState inc.agreed inc.proto).iss)
+    (hend1 : ended (inc.proto ++ [.received x]) = false)
+    (hnrst1 : awaitingRstClose (inc.proto ++ [.received x]) = false)
+    (hpab1 : pendingAbort inc.agreed (inc.proto ++ [.received x]) = false)
+    (hla1 : lastAck inc.agreed (inc.proto ++ [.received x]) = true)
+    (hfa1 : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
+    (htw1 : timeWait inc.agreed (inc.proto ++ [.received x]) = false)
+    (hws1 : crossingSyns (inc.proto ++ [.received x]) = false →
+      (∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+      (∀ s1 ∈ peerSyns (inc.proto ++ [.received x]), ∀ s2 ∈ peerSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+    (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
+    (htrk : ∀ k, k ≤ rsE.length →
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
+        tcpEndpointConfig inc.agreed
+        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
+        inc.start.isReopened)
+    (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
+      inc.start.isReopened)
+    (sy : Syns) (ce : Bool)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := row.now } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
+    (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce row.now =
+        ok (arrive.Reply.None, c'))
+    {ackRow : conn.Conn Bf Rn} {ack : U64} {ackState : ReceiveState}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {step : arrive.Step}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
+      row inc.agreed inc.proto ackState)
+    (hack : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row sg sack sack_len = ok (step, ackRow))
+    (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
+    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
+      at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
+    (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
+    let r := tcpHostForm config.receive_bytes key
+    ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
+        ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
+      TcpTopRel mem laws config key
+        { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro _
+  obtain ⟨-, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked laws config
+    (hRows.slot_wf i row hact.1) env hla
+    (hRows.live_no_reset i row hact.1 (by rw [hla]; exact conn.State.noConfusion))
+    (now1 := row.now) (le_refl _) hack hlift hin hfin
+  rw [← hclosed] at hclose
+  obtain ⟨rows_final, htake, hcount, hrow, hother, -, -⟩ :=
+    take_general_lastAck_closed mem laws config s net bytes sy ce now hdec hseg hign hfind
+      hact.1 hla hclk hwake htw harr hclose
+  have hadvice : (row.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
+    cases he : s.advice_owed with
+    | false => rw [hrel.host_queue.advice_owed_sound he i row hact.1]; rfl
+    | true => exact Bool.or_true _
+  rw [hadvice] at htake
+  obtain ⟨es, hrel', hat, htime⟩ := lastAck_close_step mem laws config key now b hrel
+    hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
+    hrem_a hloc_a hloc_port hrem_port hnet_pair hcount hrow hother
+    hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
+    hrsE htrk hno1 hclose
+  exact ⟨rows_final, es, htake, hrel', hat, htime⟩
+
+#print axioms lastAck_close_take_general
 
 end TcpLayerTopCloseArriveLastAckFinish
