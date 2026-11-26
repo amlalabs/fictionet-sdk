@@ -1253,43 +1253,43 @@ private theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair
     rfl, ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl, rfl, hiwv⟩
 
 private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
-    (hlen0 : c.recv.buffer.len = 0#usize)
-    (heq : c.recv.edge = c.recv.next)
-    (hnext : c.recv.next.val < 2 ^ 34)
-    (hsh : c.agreed.receive_shift.val ≤ 14) :
+    (hlen0 : c.recv_buffer.len = 0#usize)
+    (heq : c.incarnation.recv.edge = c.incarnation.recv.next)
+    (hnext : c.incarnation.recv.next.val < 2 ^ 34)
+    (hsh : c.incarnation.agreed.receive_shift.val ≤ 14) :
     ∃ edge : U64,
-      arrive.Conn.offer_window iR iM eR eM c = ok { c with recv := { c.recv with edge := edge } } ∧
-      c.recv.next.val ≤ edge.val ∧
-      edge.val - c.recv.next.val ≤ 1073725440 ∧
+      arrive.Conn.offer_window iR iM eR eM c = ok { c with incarnation.recv := { c.incarnation.recv with edge := edge } } ∧
+      c.incarnation.recv.next.val ≤ edge.val ∧
+      edge.val - c.incarnation.recv.next.val ≤ 1073725440 ∧
       edge.val < seq.LIMIT.val - 1 ∧
-      edge.val - c.recv.next.val ≤ 65535 * 2 ^ c.agreed.receive_shift.val ∧
-      edge.val - c.recv.next.val ≤ (lwB.view c.recv.buffer.storage).length := by
+      edge.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
+      edge.val - c.incarnation.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length := by
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   have hwo : ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo ∧
-      wo.val ≤ (lwB.view c.recv.buffer.storage).length := by
+      wo.val ≤ (lwB.view c.recv_buffer.storage).length := by
     unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0
     rw [heq]
-    have hsub0 : core.num.U64.saturating_sub c.recv.next c.recv.next = 0#u64 := by
+    have hsub0 : core.num.U64.saturating_sub c.incarnation.recv.next c.incarnation.recv.next = 0#u64 := by
       apply UScalar.eq_of_val_eq
       simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
-      change (c.recv.next.val - c.recv.next.val) % 2 ^ 64 = 0
+      change (c.incarnation.recv.next.val - c.incarnation.recv.next.val) % 2 ^ 64 = 0
       simp
     rw [hsub0, bind_ok]
     unfold conn.Conn.room ring.Ring.room
     rw [lwB.as_ref, bind_ok, hlen0]
-    set sl := lwB.view c.recv.buffer.storage
+    set sl := lwB.view c.recv_buffer.storage
     obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
     rw [hrm, bind_ok, bind_ok]
     by_cases hreq : (UScalar.cast .U64 rm : U64) = 0#u64
     · exact ⟨0#u64, by simp only [hreq, ↓reduceIte], Nat.zero_le _⟩
     · simp only [hreq, ↓reduceIte]
       unfold conn.Conn.update_step ring.Ring.capacity
-      have hsl : lwB.view c.recv.buffer.storage = sl := rfl
+      have hsl : lwB.view c.recv_buffer.storage = sl := rfl
       rw [lwB.as_ref, bind_ok, hsl, bind_ok]
       obtain ⟨q, hq, -⟩ := ok_of_spec (UScalar.div_ceil.spec (Slice.len sl) 2#usize (by decide))
-      obtain ⟨ustep, hustep, -⟩ := min64_spec (UScalar.cast .U64 q) c.agreed.send_mss
+      obtain ⟨ustep, hustep, -⟩ := min64_spec (UScalar.cast .U64 q) c.incarnation.agreed.send_mss
       rw [core.num.Usize.div_ceil, hq, bind_ok, lift, bind_ok, hustep, bind_ok]
       obtain ⟨kadd, hkadd, -⟩ := ok_of_spec (UScalar.add_spec (x := 0#u64) (y := ustep)
         (by rw [hmax64]; have hb := ustep.hBounds; change ustep.val < 2 ^ 64 at hb; change 0 + ustep.val ≤ _; omega))
@@ -1299,8 +1299,8 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
         have hsh31 : (1#u64 <<< 31#i32) = ok 2147483648#u64 := rfl
         have hlsub : (seq.LIMIT - 2147483648#u64) = ok 4611686016279904256#u64 := by unfold seq.LIMIT; rfl
         rw [hsh31, bind_ok, hlsub, bind_ok]
-        have hlt_lim : ¬ (c.recv.next ≥ 4611686016279904256#u64) := fun h => by
-          have : 4611686016279904256 ≤ c.recv.next.val := h; omega
+        have hlt_lim : ¬ (c.incarnation.recv.next ≥ 4611686016279904256#u64) := fun h => by
+          have : 4611686016279904256 ≤ c.incarnation.recv.next.val := h; omega
         refine ⟨UScalar.cast .U64 rm, by simp [hlt_lim], ?_⟩
         rw [UScalar.cast_val_eq]
         have hrm_le : rm.val ≤ sl.length := by have := Slice.len_val sl; omega
@@ -1309,43 +1309,43 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
   obtain ⟨wo, hwo, hwo_le⟩ := hwo
   unfold arrive.Conn.offer_window
   rw [hwo, bind_ok]
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.ShiftRight_spec (x := wo) (y := c.agreed.receive_shift)
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.ShiftRight_spec (x := wo) (y := c.incarnation.agreed.receive_shift)
     (by simp [UScalarTy.numBits]; omega))
   obtain ⟨fld, hfld, hfldv⟩ := min64_spec i1 65535#u64
   have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
-  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := fld) (y := c.agreed.receive_shift)
+  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := fld) (y := c.incarnation.agreed.receive_shift)
     (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
   have hsz : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
     rw [UScalar.size_def]; simp [UScalarTy.numBits]
-  have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-  have hi2_eq : i2.val = fld.val * 2 ^ c.agreed.receive_shift.val := by
+  have hpow : 2 ^ c.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
+  have hi2_eq : i2.val = fld.val * 2 ^ c.incarnation.agreed.receive_shift.val := by
     rw [hi2v, Nat.shiftLeft_eq, hsz]
-    have hprod : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
+    have hprod : fld.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
     exact Nat.mod_eq_of_lt (by omega)
   have hi2_le : i2.val ≤ 1073725440 := by
-    have hprod : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
+    have hprod : fld.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
     omega
-  have hi2_shift : i2.val ≤ 65535 * 2 ^ c.agreed.receive_shift.val := by
+  have hi2_shift : i2.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val := by
     rw [hi2_eq]; exact Nat.mul_le_mul_right _ hfld_le
-  have hi2_cap : i2.val ≤ (lwB.view c.recv.buffer.storage).length := by
+  have hi2_cap : i2.val ≤ (lwB.view c.recv_buffer.storage).length := by
     have hfld_i1 : fld.val ≤ i1.val := by omega
-    have hi1_eq : i1.val = wo.val / 2 ^ c.agreed.receive_shift.val := by
+    have hi1_eq : i1.val = wo.val / 2 ^ c.incarnation.agreed.receive_shift.val := by
       rw [hi1v.1, Nat.shiftRight_eq_div_pow]
-    have h1 : fld.val * 2 ^ c.agreed.receive_shift.val ≤
-        (wo.val / 2 ^ c.agreed.receive_shift.val) * 2 ^ c.agreed.receive_shift.val :=
+    have h1 : fld.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤
+        (wo.val / 2 ^ c.incarnation.agreed.receive_shift.val) * 2 ^ c.incarnation.agreed.receive_shift.val :=
       Nat.mul_le_mul_right _ (hi1_eq ▸ hfld_i1)
-    have h2 : (wo.val / 2 ^ c.agreed.receive_shift.val) * 2 ^ c.agreed.receive_shift.val ≤ wo.val :=
+    have h2 : (wo.val / 2 ^ c.incarnation.agreed.receive_shift.val) * 2 ^ c.incarnation.agreed.receive_shift.val ≤ wo.val :=
       Nat.div_mul_le_self _ _
     omega
-  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.recv.next) (y := i2)
+  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.incarnation.recv.next) (y := i2)
     (by rw [hmax64]; omega))
   rw [hi1, bind_ok, hfld, bind_ok, hi2, bind_ok, hedge, bind_ok, max64_spec, bind_ok]
-  have hmax_eq : max64Val c.recv.edge edge = edge := by
+  have hmax_eq : max64Val c.incarnation.recv.edge edge = edge := by
     unfold max64Val; rw [heq]
-    by_cases hlt : c.recv.next < edge
+    by_cases hlt : c.incarnation.recv.next < edge
     · simp [hlt]
     · simp only [hlt, ↓reduceIte]
-      have hng : ¬ (c.recv.next.val < edge.val) := hlt
+      have hng : ¬ (c.incarnation.recv.next.val < edge.val) := hlt
       exact UScalar.eq_of_val_eq (by omega)
   rw [hmax_eq]
   exact ⟨edge, rfl, by omega, by omega, by omega, by omega, by omega⟩
