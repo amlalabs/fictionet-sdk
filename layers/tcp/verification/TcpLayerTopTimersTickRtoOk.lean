@@ -18,6 +18,7 @@ import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopTimersTickCloseR2
 import TcpLayerTopTimersTickReturnOut
 import TcpLayerTopTimersReset
+import TcpLayerTopTimersEmitRow
 import TcpLayerTopTimersProgress
 import TcpLayerTopDataGeneralDefs
 
@@ -1137,19 +1138,30 @@ theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow} {i : Usize}
     (cursor : TimerResendCursor row) (range : TimerResentRange row inc) :
     let es : List (CallsEv Msg) :=
       [.deferred (TcpLayerTopTimersChosen.effNow s now).val (slotRecordId i row)]
-    ∃ after,
+    ∃ after armed,
+      output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan
+        (TcpLayerTopTimersChosen.effNow s now) = ok armed ∧
       (tcpTakes mem).LayerInst.deferred s now = ok after ∧
-      SlotSome mem after i (TcpLayerTopTimersChosen.deferRow row) ∧
+      SlotSome mem after i (TcpLayerTopTimersChosen.deferRow armed) ∧
       toHostLog (l ++ es) = toHostLog l ∧
-      TimerResendCursor (TcpLayerTopTimersChosen.deferRow row) ∧
-      TimerResentRange (TcpLayerTopTimersChosen.deferRow row) inc := by
+      TimerResendCursor (TcpLayerTopTimersChosen.deferRow armed) ∧
+      TimerResentRange (TcpLayerTopTimersChosen.deferRow armed) inc := by
   obtain ⟨count, counted, bound, observed⟩ := slot
+  obtain ⟨armed, arm, fields⟩ := TcpLayerTopTimersEmitRow.arm_deferred_first_fields
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row s.built.plan (TcpLayerTopTimersChosen.effNow s now)
   obtain ⟨_, _, run, countAfter, _, readsAfter⟩ :=
-    TcpLayerTopTimersChosen.deferred_chosen_row mem storage.rows s now i row count
-      prepared counted bound observed
-  refine ⟨_, run, ⟨count, countAfter, bound, ?_⟩, ?_, cursor, range⟩
+    TcpLayerTopTimersChosen.deferred_chosen_row mem storage.rows s now i row armed count
+      prepared counted bound observed arm
+  refine ⟨_, armed, arm, run, ⟨count, countAfter, bound, ?_⟩, ?_, ?_⟩
   · simpa using readsAfter i
   · rw [toHostLog_append]; simp [toHostLog]
+  · rcases fields with rfl | ⟨_, _, _, _, rfl, _, _⟩
+    · exact ⟨cursor, range⟩
+    · exact ⟨cursor, range⟩
 
 #print axioms timer_resend_deferred_row
 
