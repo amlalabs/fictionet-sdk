@@ -1,6 +1,8 @@
 import TcpLayerTopDataRfcRx
 import TcpLayerTopDataGeneralGoLog
 import TcpLayerTopDataProcPos
+import TcpLayerTopDataProcBurstObs
+import TcpLayerTopFrameFields
 
 /-! # The protocol log after an ACK's burst (`TcpLayerTopDataGeneralGoAckObs`)
 
@@ -167,5 +169,70 @@ theorem karn_sample_history {B E : Type}
   · rw [clock, time]
 
 #print axioms karn_sample_history
+
+/-- An established receive followed by its reaction entries without a sample
+preserves the complete RFC retransmission-timeout observation. -/
+theorem rtoAfter_receive_react_no_sample (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry Msg)) (x : Rx) (m : RecvMore) (es : List (Entry Msg))
+    (beforeEstablished : established a (proj tr) = true)
+    (afterEstablished : established a (proj (tr ++ [.received x m])) = true)
+    (reaction : ∀ e ∈ es, ReactEntry e)
+    (noSamples : ∀ e ∈ es, e.isRtt = false) :
+    rtoAfter p a (tr ++ .received x m :: es) = rtoAfter p a tr := by
+  have suffix : rtoAfter p a ((tr ++ [.received x m]) ++ es) =
+      rtoAfter p a (tr ++ [.received x m]) := by
+    induction es using List.reverseRecOn with
+    | nil => rw [List.append_nil]
+    | append_singleton pre e ih =>
+      have preReaction : ∀ entry ∈ pre, ReactEntry entry :=
+        fun entry member => reaction entry (List.mem_append_left _ member)
+      have preNoSamples : ∀ entry ∈ pre, entry.isRtt = false :=
+        fun entry member => noSamples entry (List.mem_append_left _ member)
+      have allowed := reaction e (List.mem_append_right _ List.mem_cons_self)
+      have noSample := noSamples e (List.mem_append_right _ List.mem_cons_self)
+      have currentEstablished : established a (proj ((tr ++ [.received x m]) ++ pre)) = true := by
+        rw [proj_append]
+        unfold established peerSyn
+        rw [sndState_cwnd _ _ _ (cwndOnly_proj preReaction),
+          rxs_cwnd _ _ (cwndOnly_proj preReaction)]
+        exact afterEstablished
+      have unchanged := TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est p a
+        ((tr ++ [.received x m]) ++ pre) e currentEstablished (by
+          rcases allowed with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩
+          · cases noSample
+          all_goals trivial)
+      rw [← List.append_assoc, unchanged, ih preReaction preNoSamples]
+  rw [show tr ++ .received x m :: es = (tr ++ [.received x m]) ++ es by simp,
+    suffix, TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ beforeEstablished trivial]
+
+open TcpLayerTopFrame in
+/-- Exact native RTT retention transports the existing row timeout relation
+through an established receive and its sample-free reaction. -/
+theorem rto_sync_receive_react_no_sample {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c row : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (beforeEstablished : established inc.agreed inc.proto = true)
+    (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
+    (native : row.rtt = c.rtt) :
+    Fld.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) .rto_sync := by
+  have observation := rtoAfter_receive_react_no_sample tcpEndpointConfig.rto inc.agreed
+    (entries inc.log) x m es beforeEstablished
+    (by rw [proj_append]; exact afterEstablished) reaction noSamples
+  dsimp only [Fld.holds]
+  intro _
+  change (rtoAfter tcpEndpointConfig.rto inc.agreed
+      (entries (procInc inc (.received x m :: es)).log)).rto ≤ (row.rtt.rto.val : Rat) ∧
+    row.rtt.short_syn_timeout = (rtoAfter tcpEndpointConfig.rto inc.agreed
+      (entries (procInc inc (.received x m :: es)).log)).shortSyn
+  rw [procInc_entries, observation, native]
+  exact matched.rto_sync four
+
+#print axioms rtoAfter_receive_react_no_sample
+#print axioms rto_sync_receive_react_no_sample
 
 end TcpLayerTopDataGeneralGoAckObs
