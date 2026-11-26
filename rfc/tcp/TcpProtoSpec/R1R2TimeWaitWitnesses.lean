@@ -111,6 +111,8 @@ def ecfgR : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
+  challengeLimit := 100
+  challengeIntervalMs := 1000
   timestampsForNew := false
 
 /-- The effective R2 for each pair of units: in one unit, R1 plus one at the

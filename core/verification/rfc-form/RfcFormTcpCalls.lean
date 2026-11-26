@@ -50,7 +50,7 @@ reads `HostForm.form` for a layer of calls:
 * `hostRefused`: a host-level user call refused before creating or touching a
   connection record (e.g. nonexistent/stale name or un-reusable slot).
 * `localSetting`: an implementation-local per-connection tuning call
-  (`R1Ms`, `Timestamps`, `Ecn`, `AckDelayMs`, `Cubic`, `ChallengeAckLimit`,
+  (`R1Ms`, `Timestamps`, `Ecn`, `AckDelayMs`, `Cubic`,
   ignored hop limit `0`) with no `rfc/tcp` `UserCall` counterpart.
 * `clockTick`: a pure `Own` host clock advance at time `t` with no wire, host,
   or user effect.
@@ -147,7 +147,7 @@ inductive CallsEv (Message : Type) where
   invalid remote address). -/
   | hostRefused (t : Nat) (ask : Above) (why : CallError)
   /-- An implementation-local per-connection tuning setting (`R1Ms`,
-  `Timestamps`, `Ecn`, `AckDelayMs`, `Cubic`, `ChallengeAckLimit`, or ignored
+  `Timestamps`, `Ecn`, `AckDelayMs`, `Cubic`, or ignored
   hop limit `0`) accepted on record `nm`. -/
   | localSetting (t : Nat) (nm : Nat)
   /-- A pure `Own` host clock advance at time `t` (no wire, host, or user
@@ -526,6 +526,187 @@ def listenSynNeedsReset (cs : Nat → List (Inc Message)) (pre : List (HostEv Me
       Holds cs pre nm (.listen w) ∧
       ∃ m, s.mssValues.head? = some m ∧ m + 20 ≤ synHdrSize (tsUsedWith (tsForNewAt cs pre nm) s)
 
+/- RFC 9293 §3.9.2.2, verbatim:
+
+   TCP implementations MUST act on an ICMP error message passed up from
+   the IP layer, directing it to the connection that created the error
+   (MUST-54).  The necessary demultiplexing information can be found in
+   the IP header contained within the ICMP message.
+-/
+
+/-- RFC 9293 §3.9.2.2 (MUST-54): an ICMP error passed up from IP that the
+host sets aside as matching no connection record (`unmatchedIcmp`) quotes a
+TCP packet whose 4-tuple (`icmpQuotedPair`) no TCB holds, under every reading
+of the log before it. An error about a connection's own packet goes to that
+connection (`HostForm.EvOk`), never aside. -/
+def UnmatchedIcmpOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) : Prop :=
+  ∀ i t e, log[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
+    ∀ p, icmpQuotedPair e = some p →
+      ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs →
+        p ∉ (held cs (toHostLog (log.take i))).tcbs
+
+theorem unmatchedIcmpOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)}
+    (h : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
+    (hd : ∀ x ∈ d, ∀ t e, x ≠ .unmatchedIcmp t e) :
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ d) := by
+  intro i t e hi hp p hq cs hr
+  by_cases hlt : i < l.length
+  · rw [List.getElem?_append_left hlt] at hi
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
+    exact h i t e hi hp p hq cs hr
+  · rw [List.getElem?_append_right (by omega)] at hi
+    exact absurd rfl (hd _ (List.mem_of_getElem? hi) t e)
+
+/-- A log with no `unmatchedIcmp` event meets `UnmatchedIcmpOk`. -/
+theorem unmatchedIcmpOk_of_none {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {d : List (CallsEv Message)}
+    (hd : ∀ x ∈ d, ∀ t e, x ≠ .unmatchedIcmp t e) :
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg d := by
+  have h := unmatchedIcmpOk_append (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
+    (cfg := cfg) (l := []) (fun i _ _ h => by simp at h) hd
+  simpa using h
+
+/-- RFC 9293 §3.9.2.2 (MUST-54), positive: before any connection record
+exists no TCB holds any 4-tuple, so the host may set an ICMP error aside. -/
+theorem rfc9293_3_9_2_2_unmatched_before_any_record {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    (t : Nat) (e : IcmpError Message) :
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg [.unmatchedIcmp t e] := by
+  intro i t' e' hi _ p _ cs _
+  match i with
+  | 0 => simp [toHostLog, held, names]
+  | i + 1 => simp at hi
+
+/-- RFC 9293 §3.9.2.2 (MUST-54), negative: an ICMP error quoting a TCP
+packet of a 4-tuple a TCB holds may not be set aside as unmatched; it must
+go to that connection ("directing it to the connection that created the
+error"). -/
+theorem rfc9293_3_9_2_2_unmatched_with_tcb_rejected {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    (pre : List (CallsEv Message)) (cs : Nat → List (Inc Message)) (t : Nat)
+    (e : IcmpError Message) (p : Lookup.Pair Address)
+    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog pre) cs)
+    (hp : p ∈ (held cs (toHostLog pre)).tcbs) (h6 : e.protocol = 6)
+    (hq : icmpQuotedPair e = some p) :
+    ¬ UnmatchedIcmpOk cfgOf secret tolPpm cfg (pre ++ [.unmatchedIcmp t e]) := by
+  intro h
+  have hi : (pre ++ [CallsEv.unmatchedIcmp t e])[pre.length]? = some (.unmatchedIcmp t e) := by
+    simp
+  have htake : (pre ++ [CallsEv.unmatchedIcmp t e]).take pre.length = pre := by simp
+  have := h pre.length t e hi h6 p hq cs (by rw [htake]; exact hr)
+  rw [htake] at this
+  exact this hp
+
+/- RFC 5961 §7, verbatim:
+
+  In order to alleviate multiple RSTs/SYNs from triggering multiple
+  challenge ACKs, an ACK throttling mechanism is suggested as follows:
+
+  1) The system administrator can configure the number of challenge
+     ACKs that can be sent out in a given interval.  For example, in
+     any 5 second window, no more than 10 challenge ACKs should be
+     sent.
+
+  2) The values for both the time and number of ACKs SHOULD be tunable
+     by the system administrator to accommodate different perceived
+     levels of threat and/or system resources.
+-/
+
+/-- The time of the arrival a host event logs, if a connection answered it
+with a challenge ACK (`challengeAnswered`, read in the state of the
+connection log the record was in when it arrived). -/
+def hostChallengeAt (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
+    (pre : List (HostEv Message)) : HostEv Message → Option Nat
+  | .conn nm x =>
+    match x.ev with
+    | .entry (.received y _) =>
+      match current (cs nm) (subLog nm pre).length with
+      | some (c, evs) => if challengeAnswered lcfg c.agreed (proj (entries evs)) y then some y.t else none
+      | none => none
+    | _ => none
+  | _ => none
+
+/-- RFC 5961 §7, the host-wide ACK throttle ("The system administrator can
+configure the number of challenge ACKs that can be sent out in a given
+interval"): a connection withholds a challenge ACK for the host's limit
+(`RxDecision.hostThrottled`, which `ChallengeThrottleOk` lets stand in for
+the connection's own count) only when the host has such a limit
+(`LocalConfig.hostChallengeLimit = some (n, ms)`) and at least `n` arrivals,
+on any of its connections, were answered with a challenge ACK less than
+`ms` before it, under every reading of the log. Below that number the
+challenge ACK of RFC 5961 §3.2 step 3 and §4.2 step 1 ("TCP MUST send an
+acknowledgment") is sent, unless the connection's own limit applies. -/
+def HostChallengeThrottleOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) : Prop :=
+  let hl := toHostLog log
+  ∀ cs, HostReads cfgOf secret tolPpm cfg hl cs →
+    ∀ i nm x r m, hl[i]? = some (.conn nm x) → x.ev = .entry (.received r m) →
+      r.d.hostThrottled = true →
+      ∃ n ms, (cfgOf secret).hostChallengeLimit = some (n, ms) ∧
+        n ≤ ((List.range i).filter fun j =>
+          match hl[j]? with
+          | some e =>
+            match hostChallengeAt (cfgOf secret) cs (hl.take j) e with
+            | some ty => decide (r.t < ty + ms)
+            | none => false
+          | none => false).length
+
+/-- A log whose host events withhold no challenge ACK for the host's limit
+meets `HostChallengeThrottleOk`. -/
+theorem hostChallengeThrottleOk_of_none {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Message)}
+    (h : ∀ (i nm : Nat) (x : Tagged Message) (r : Rx) (m : RecvMore),
+      (toHostLog log)[i]? = some (HostEv.conn nm x) → x.ev = Ev.entry (Entry.received r m) →
+      r.d.hostThrottled = false) :
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log := by
+  intro _ _ i nm x r m hi hx hth
+  rw [h i nm x r m hi hx] at hth
+  cases hth
+
+/-- Cold audit row 7 (RFC 5961 §7), the weaker direction closed at the
+host: when, under a reading of the log, fewer than the host's limit of
+challenge ACKs went out on all its connections within the interval, an
+arrival withheld for the host's limit is rejected ("TCP MUST send an
+acknowledgment", RFC 5961 §3.2 step 3). -/
+theorem coldaudit_row7_host_withheld_below_host_count_rejected {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    (log : List (CallsEv Message)) (cs : Nat → List (Inc Message))
+    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (i nm : Nat) (x : Tagged Message) (r : Rx) (m : RecvMore)
+    (hi : (toHostLog log)[i]? = some (HostEv.conn nm x)) (hx : x.ev = Ev.entry (Entry.received r m))
+    (hth : r.d.hostThrottled = true) (n ms : Nat)
+    (hlim : (cfgOf secret).hostChallengeLimit = some (n, ms))
+    (hfew : ((List.range i).filter fun j =>
+        match (toHostLog log)[j]? with
+        | some e =>
+          match hostChallengeAt (cfgOf secret) cs ((toHostLog log).take j) e with
+          | some ty => decide (r.t < ty + ms)
+          | none => false
+        | none => false).length < n) :
+    ¬ HostChallengeThrottleOk cfgOf secret tolPpm cfg log := by
+  intro h
+  obtain ⟨n', ms', hlim', hcount⟩ := h cs hr i nm x r m hi hx hth
+  rw [hlim] at hlim'
+  cases hlim'
+  omega
+
+/-- RFC 5961 §7: with no host-wide limit configured, no arrival may be
+withheld for one, whatever the log. -/
+theorem rfc5961_7_no_host_limit_no_host_withholding {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    (log : List (CallsEv Message)) (cs : Nat → List (Inc Message))
+    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (i nm : Nat) (x : Tagged Message) (r : Rx) (m : RecvMore)
+    (hi : (toHostLog log)[i]? = some (HostEv.conn nm x)) (hx : x.ev = Ev.entry (Entry.received r m))
+    (hth : r.d.hostThrottled = true) (hnone : (cfgOf secret).hostChallengeLimit = none) :
+    ¬ HostChallengeThrottleOk cfgOf secret tolPpm cfg log := by
+  intro h
+  obtain ⟨n', ms', hlim', -⟩ := h cs hr i nm x r m hi hx hth
+  rw [hnone] at hlim'
+  cases hlim'
+
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
 * `Allowed` projects directly to `HostForm.form.Allowed (toHostLog log)` (100%
   unchanged safety rules), keeps two-stage pending resets (`owedState`) and
@@ -546,7 +727,9 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     (HostForm.form Message cfgOf secret tolPpm cfg).Allowed (toHostLog log) ∧
     (∃ st, owedState log = some st) ∧
     (∃ prs, pendingReports log = some prs) ∧
-    NonDecreasing log
+    NonDecreasing log ∧
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg log ∧
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log
   Finished log :=
     (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
@@ -555,7 +738,9 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
         IncLive (IncFinishedCalls cfgOf secret tolPpm cfg log nm) (cs nm)) ∧
     owedState log = some OwedState.empty ∧
     pendingReports log = some [] ∧
-    NonDecreasing log
+    NonDecreasing log ∧
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg log ∧
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log
   below := CallsEv.below
   above := CallsEv.above
   up := CallsEv.up
@@ -670,7 +855,7 @@ theorem calls_finished_no_defer_projects_to_hostForm {log : List (CallsEv Messag
     (HostForm.form Message cfgOf secret tolPpm cfg).Finished (toHostLog log) ∧
       owedState log = some OwedState.empty ∧
       pendingReports log = some [] := by
-  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, -⟩ := h
+  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, -, -, -⟩ := h
   refine ⟨⟨cs, hreads, ?_, ?_⟩, howed, hprs⟩
   · intro nm hnm c hc i j r hij hri hneeds hge
     rcases hack nm hnm c hc i j r hij hri hneeds hge with ok | ⟨t_def, hmem, -⟩
@@ -692,19 +877,21 @@ theorem calls_finished_no_defer_projects_to_hostForm {log : List (CallsEv Messag
 theorem form_finished_allowed {log : List (CallsEv Message)}
     (h : (form Message cfgOf secret tolPpm cfg).Finished log) :
     (form Message cfgOf secret tolPpm cfg).Allowed log := by
-  obtain ⟨⟨cs, hreads, -, -⟩, howed, hprs, hnd⟩ := h
-  exact ⟨⟨cs, hreads⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd⟩
+  obtain ⟨⟨cs, hreads, -, -⟩, howed, hprs, hnd, hicmp, hch⟩ := h
+  exact ⟨⟨cs, hreads⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd, hicmp, hch⟩
 
 /-- The empty log is `Allowed`. -/
 theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
-  ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil⟩
+  ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
+    fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
 
 /-- The empty log is `Finished`. -/
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
   obtain ⟨cs, hreads, -, -⟩ := (HostForm.form_finished_nil :
     (HostForm.form Message cfgOf secret tolPpm cfg).Finished [])
   exact ⟨⟨cs, hreads, fun _ hm => by simp [toHostLog, names] at hm,
-    fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil⟩
+    fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil,
+    fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
 
 /-- The empty log is `Recoverable` from time 0, matching
 `Machines.Calls.OnTimeAt.start`. -/
@@ -908,7 +1095,8 @@ theorem recoverable_of_hostFinished {l : List (CallsEv Message)} {st : OwedState
     {prs : List (Nat × Report)}
     (hfin : (HostForm.form Message cfgOf secret tolPpm cfg).Finished (toHostLog l))
     (hst : owedState l = some st) (hprs : pendingReports l = some prs)
-    (hnd : NonDecreasing l) (t : Nat) :
+    (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
+    (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l) (t : Nat) :
     (form Message cfgOf secret tolPpm cfg).Recoverable l t := by
   let t' := max t ((form Message cfgOf secret tolPpm cfg).latest l)
   let dr := drainAll (Message := Message) t' st prs
@@ -918,10 +1106,10 @@ theorem recoverable_of_hostFinished {l : List (CallsEv Message)} {st : OwedState
     have hte : e.time = some t' := drainAll_time t' st prs e he
     rw [hte] at hta
     cases hta; exact Nat.le_max_left _ _
-  · refine ⟨?_, ?_, ?_, ?_⟩
+  have hlog_eq : toHostLog (l ++ dr) = toHostLog l := by
+    rw [toHostLog_append, drainAll_toHostLog, List.append_nil]
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨cs, hreads, hack, hlive⟩ := hfin
-      have hlog_eq : toHostLog (l ++ dr) = toHostLog l := by
-        rw [toHostLog_append, drainAll_toHostLog, List.append_nil]
       rw [hlog_eq]
       refine ⟨cs, hreads, ?_, ?_⟩
       · intro nm hnm c hc i j r hij hri hneeds hge
@@ -953,6 +1141,15 @@ theorem recoverable_of_hostFinished {l : List (CallsEv Message)} {st : OwedState
         drainReports_pendingReports]
     · exact nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
         (cfg := cfg) hnd (Nat.le_max_right _ _) (drainAll_time t' st prs)
+    · refine unmatchedIcmpOk_append hicmp fun x hx t e hxe => ?_
+      have hown := drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
+        (cfg := cfg) t' st prs x hx
+      subst hxe
+      have hb := hown.1
+      simp [form, CallsEv.below] at hb
+    · unfold HostChallengeThrottleOk at hch ⊢
+      rw [hlog_eq]
+      exact hch
 
 end Bridge
 
@@ -961,7 +1158,7 @@ end Bridge
 namespace Witnesses
 
 private def testCfgOf : Unit → LocalConfig := fun _ =>
-  { mmsR := 1460, rcvShiftWanted := 0, clock := { ticks := id, offset := 0 },
+  { mmsR := 1460, rcvBuff := 65535, rcvShiftWanted := 0, clock := { ticks := id, offset := 0 },
     isnClock := fun t => 250 * t, isnOffset := fun _ _ _ => 0,
     rfc5961Rst := false, rfc5961Syn := false, rfc5961Ack := false, maxSndWndCap := none }
 
@@ -987,10 +1184,10 @@ private def testPair : Lookup.Pair Address :=
 
 private def testTx : Tx :=
   { t := 5, seg := rstReply, bytes := [], ect := false, dontFragment := true,
-    loc := { rcvWnd := 0, mmsS := 536, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
+    loc := { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
 
 private def testMore : SendMore :=
-  { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 0, rcvUser := 0,
+  { diffserv := 0, ttl := 64, sourceRoute := none,
     localAddress := .v4 0 }
 
 private def testAgreed : Agreed where
@@ -1027,7 +1224,7 @@ private def testAckTx (t : Nat) : Tx where
   bytes := []
   ect := false
   dontFragment := true
-  loc := { rcvWnd := 1024, mmsS := 536, ipOptionSize := 0, sndUp := none, held := fun _ => false }
+  loc := { rcvWnd := 1024, ipOptionSize := 0, sndUp := none, held := fun _ => false }
 
 private def synSeg : Segment where
   header :=
@@ -1054,7 +1251,7 @@ private def synAckTx : Tx where
   bytes := []
   ect := false
   dontFragment := true
-  loc := { rcvWnd := 1024, mmsS := 536, ipOptionSize := 0, sndUp := none, held := fun _ => false }
+  loc := { rcvWnd := 1024, ipOptionSize := 0, sndUp := none, held := fun _ => false }
 
 private def estAckSeg : Segment where
   header :=
@@ -1269,7 +1466,8 @@ theorem witness_clock_tick_pos (cfg : EndpointConfig) :
     CallsEv.time (Message := Unit) (.clockTick 5) = some 5 ∧
     (form Unit testCfgOf () 0 cfg).Allowed [.clockTick 5, .clockTick 10] := by
   refine ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩,
-    ⟨[], rfl⟩, ?_⟩
+    ⟨[], rfl⟩, ?_, unmatchedIcmpOk_of_none (by simp),
+    hostChallengeThrottleOk_of_none (by simp [toHostLog])⟩
   refine List.Pairwise.cons ?_ (List.Pairwise.cons (fun _ h => nomatch h) .nil)
   intro b hb ta tb hta htb
   simp only [List.mem_singleton] at hb
@@ -1281,7 +1479,7 @@ theorem witness_clock_tick_pos (cfg : EndpointConfig) :
 refused (`NonDecreasing` rejects `[.clockTick 10, .clockTick 5]`). -/
 theorem witness_clock_tick_backwards_rejected (cfg : EndpointConfig) :
     ¬ (form Unit testCfgOf () 0 cfg).Allowed [.clockTick 10, .clockTick 5] := by
-  rintro ⟨-, -, -, hnd⟩
+  rintro ⟨-, -, -, hnd, -⟩
   rw [NonDecreasing, List.pairwise_cons] at hnd
   have hle := hnd.1 (.clockTick 5) List.mem_cons_self 10 5 rfl rfl
   omega
@@ -1296,7 +1494,8 @@ theorem witness_upper_refusal_pos (cfg : EndpointConfig) :
     CallsEv.time (Message := Unit) (.upperRefusal 5) = some 5 ∧
     (form Unit testCfgOf () 0 cfg).Allowed [.upperRefusal 5] := by
   exact ⟨rfl, rfl, rfl, rfl, rfl, HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩,
-    List.Pairwise.cons (fun _ h => nomatch h) .nil⟩
+    List.Pairwise.cons (fun _ h => nomatch h) .nil, unmatchedIcmpOk_of_none (by simp),
+    hostChallengeThrottleOk_of_none (by simp [toHostLog])⟩
 
 /-- Negative witness: `upperRefusal` is NOT an `Own` event (it carries an
 `above` refusal), and a backwards-clock `[.upperRefusal 10, .upperRefusal 5]`
@@ -1307,7 +1506,7 @@ theorem witness_upper_refusal_neg (cfg : EndpointConfig) :
   refine ⟨?_, ?_⟩
   · rintro ⟨-, hab⟩
     exact List.cons_ne_nil _ _ hab
-  · rintro ⟨-, -, -, hnd⟩
+  · rintro ⟨-, -, -, hnd, -⟩
     rw [NonDecreasing, List.pairwise_cons] at hnd
     have hle := hnd.1 (.upperRefusal 5) List.mem_cons_self 10 5 rfl rfl
     omega

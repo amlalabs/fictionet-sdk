@@ -111,7 +111,8 @@ instance (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : 
   unfold RttmOk
   split <;> infer_instance
 
-instance (cfg : LocalConfig) (act : RxAction) : Decidable (ChallengeOk cfg act) := by
+instance (cfg : LocalConfig) (throttled : Bool) (act : RxAction) :
+    Decidable (ChallengeOk cfg throttled act) := by
   unfold ChallengeOk
   infer_instance
 

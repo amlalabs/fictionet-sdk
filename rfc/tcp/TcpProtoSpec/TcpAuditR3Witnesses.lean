@@ -52,9 +52,11 @@ def ecfg : EndpointConfig where
   overrideMs := 200
   probeBackoff := 2
   timestampsForNew := false
+  challengeLimit := 100
+  challengeIntervalMs := 1000
 
 def sMore (addr : AddressesRoutes.Address := addr1) : SendMore :=
-  { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 65535, rcvUser := 0, localAddress := addr }
+  { diffserv := 0, ttl := 64, sourceRoute := none, localAddress := addr }
 
 def rMore (addr : AddressesRoutes.Address := addr1) : RecvMore :=
   { localAddress := addr, ipOptions := [] }
@@ -97,7 +99,7 @@ def mkTx (t : Nat) (seq ack : UInt32) (flags : Nat) (data : Bytes := [])
   { t := t, bytes := [],
     seg := mkSeg lp rp seq ack flags window urgent opts data,
     ect := ect,
-    loc := { rcvWnd := window.toNat, mmsS := 1500, ipOptionSize := 0,
+    loc := { rcvWnd := window.toNat, ipOptionSize := 0,
              sndUp := sndUp, held := fun _ => false } }
 
 def mkRx (t : Nat) (seq ack : UInt32) (flags : Nat) (rcvNxt : UInt32)
@@ -1171,10 +1173,10 @@ theorem r3_m5_pos :
     have hk2 : k < 2 := hk
     have hlen8 : (r3m5PosTr.take 8).length = 8 := rfl
     rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl
-    · exact Or.inr ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
+    · exact Or.inr <| Or.inl ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
         ⟨7, .timerExpired 1100, by omega, rfl, by decide, trivial,
           fun j hj1 hj2 => by rw [hlen8] at hj2; omega⟩⟩
-    · exact Or.inr ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
+    · exact Or.inr <| Or.inl ⟨60, 1000, by decide +kernel, by decide +kernel, fun _ =>
         ⟨7, .timerExpired 1100, by omega, rfl, by decide, trivial,
           fun j hj1 hj2 => by rw [hlen8] at hj2; omega⟩⟩
 
@@ -1204,13 +1206,15 @@ theorem r3_m5_neg :
     ¬ RetransmitTimingOk rtoStd agreed r3m5NegTr := by
   refine ⟨by decide +kernel, fun h => ?_⟩
   have h1 := h (r3m5NegTr.take 8, .sent r3m5RetxEarly (sMore)) (mem_prefixes_last _ _)
-  rcases h1 (by decide +kernel) 1003 (by decide +kernel) with ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩
+  rcases h1 (by decide +kernel) 1003 (by decide +kernel) with
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (r3m5NegTr.take 8) 1003 = some (0, 6000) := by decide +kernel
     rw [hls'] at hls
     cases hls
     revert hle
     decide +kernel
+  · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
 
 /-! ## R3-M6: `OpenOk` Local Address Binding & `returnRoutes` Filtering -/
 
@@ -2398,7 +2402,7 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     have heq : f7NegUnbackedHoleTr = f7NegUnbackedHoleTr.take 6 ++ [.sent f7BogusHoleRetx sMore] := rfl
     rw [heq]; exact mem_prefixes_last _ _
   have hcl := h _ hmem (by decide +kernel) 1005 (by decide +kernel)
-  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩
+  rcases hcl with ⟨_, _, hev⟩ | ⟨t0, r0, hls, htime, _⟩ | ⟨j, tj, nj, hj, _⟩
   · rcases hev with hsack | ⟨huna, _⟩
     · revert hsack; decide +kernel
     · revert huna; decide +kernel
@@ -2408,6 +2412,7 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
     have := Option.some.inj hls
     rcases Prod.mk.inj this with ⟨rfl, rfl⟩
     revert htime; decide +kernel
+  · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
 
 /-! ### 2H C4: Active close starts at `CLOSE` call (even while FIN is queued) -/
 
@@ -3721,6 +3726,17 @@ theorem loss_detection_authorized : LossDetectedOk agreed positive := by
   intro _
   rfl
 
+/-- Decide one record's `CongestionStepOk` on a concrete log: reduce the
+record before it and the trigger it answers to their values first. -/
+macro "step_decide" : tactic => `(tactic| (
+  dsimp only
+  conv in congestionNow _ => whnf
+  unfold CongestionStepOk
+  dsimp only
+  repeat (conv in lastTrigger _ => whnf)
+  dsimp only
+  decide +kernel))
+
 /-- Initial, loss, deflation, timeout and ACK-driven records all obey the
 existing per-step congestion rule. These are not whole endpoint witnesses. -/
 theorem congestion_records_legal :
@@ -3735,18 +3751,12 @@ theorem congestion_records_legal :
     simp only [positive, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
       List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first
-      | trivial
-      | (refine ⟨Or.inl (by decide +kernel), ?_⟩; change 3 ≤ 20 + 4; decide +kernel)
-      | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
+    all_goals first | trivial | step_decide
   · intro pe member
     simp only [negative, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
       List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first
-      | trivial
-      | (refine ⟨Or.inl (by decide +kernel), ?_⟩; change 3 ≤ 20 + 4; decide +kernel)
-      | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
+    all_goals first | trivial | step_decide
 
 /-- The small SMSS is negotiated in the actual encoded peer SYN,ACK. -/
 theorem peer_mss_agreed : SendMss net.version (received peerInitial).seg agreed.sendMss := by

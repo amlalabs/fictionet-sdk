@@ -59,7 +59,19 @@ package protoTcpSpec where
     `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog, `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall,
     `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
     `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses,
-    `TcpProtoSpec.R1R2TimeWaitWitnesses]
+    `TcpProtoSpec.R1R2TimeWaitWitnesses,
+    `TcpProtoSpec.TcpSweepWitnesses]
 
 @[default_target] lean_lib TcpSynProbeWitnesses where
   roots := #[`TcpProtoSpec.SynProbeWitnesses]
+
+-- The 2026-11-26 congestion-control RFC sweep: positive and negative
+-- witnesses for each rule it changed (RFC 9438, RFC 3168, RFC 3042, RFC 5681).
+@[default_target] lean_lib TcpSweepCcWitnesses where
+  roots := #[`TcpProtoSpec.TcpSweepCcWitnesses]
+
+-- The final RFC spec fixes of the cold audit of the three sweeps: positive
+-- and negative witnesses for each row (SWS, SMSS, broadcast, challenge
+-- throttle, Packet Too Big retransmission, MSS option).
+@[default_target] lean_lib TcpSpecFinalWitnesses where
+  roots := #[`TcpProtoSpec.TcpSpecFinalWitnesses]

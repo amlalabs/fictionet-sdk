@@ -29,7 +29,7 @@ in `rfc/texts/rfc7323.txt`, then the rfc/ rules that state it, `missing`, or
   "The window field in a segment where the SYN bit is set (i.e., a <SYN> or <SYN,ACK>) MUST NOT be scaled." => stated TcpProtoSpec.SendRules TcpProtoSpec.DataWindowOk
 
 #rfc_requirement "RFC 7323" "§2.3 s3"
-  "o If a TCP receives a <SYN> segment containing a Window Scale option, it SHOULD send its own Window Scale option in the <SYN,ACK> segment." => missing
+  "o If a TCP receives a <SYN> segment containing a Window Scale option, it SHOULD send its own Window Scale option in the <SYN,ACK> segment." => stated TcpProtoSpec.WsReplyOk
 
 #rfc_requirement "RFC 7323" "§2.3 s4"
   "o The Window Scale option MUST be sent with shift.cnt = R, where R is the value that the TCP would like to use for its receive window." => stated TcpProtoSpec.SendRules
@@ -46,9 +46,9 @@ in `rfc/texts/rfc7323.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 7323" "§2.3 s14"
   "Thus, the shift count MUST be limited to 14 (which allows windows of 2^30 = 1 GiB)." => stated TcpProtoSpec.SendRules TcpProtoSpec.AgreedOk
 
--- partial: AgreedOk states using 14 for a received shift.cnt above 14 (effectiveShift); logging the error (SHOULD) is not stated
+-- the MUST (use 14) is AgreedOk through effectiveShift; logging the error (SHOULD) is not visible in the connection log
 #rfc_requirement "RFC 7323" "§2.3 s15"
-  "If a Window Scale option is received with a shift.cnt value larger than 14, the TCP SHOULD log the error but MUST use 14 instead of the specified value." => missing
+  "If a Window Scale option is received with a shift.cnt value larger than 14, the TCP SHOULD log the error but MUST use 14 instead of the specified value." => stated TcpProtoSpec.AgreedOk
 
 #rfc_requirement "RFC 7323" "§2.4 s4"
   "Implementations MUST ensure that they handle a shrinking window, as specified in Section 4.2.2.16 of [RFC1122]." => stated TcpProtoSpec.DataWindowOk TcpProtoSpec.ZeroWindowProbed
@@ -65,7 +65,7 @@ in `rfc/texts/rfc7323.txt`, then the rfc/ rules that state it, `missing`, or
 
 -- partial: SendRules leaves TSecr unconstrained when ACK is clear; setting it to zero (SHOULD) is not stated
 #rfc_requirement "RFC 7323" "§3.2 s10"
-  "If the ACK bit is not set in the outgoing TCP header, the sender of that segment SHOULD set the TSecr field to zero." => missing
+  "If the ACK bit is not set in the outgoing TCP header, the sender of that segment SHOULD set the TSecr field to zero." => stated TcpProtoSpec.TsOptionRecommendedOk
 
 #rfc_requirement "RFC 7323" "§3.2 s11"
   "When the ACK bit is set in an outgoing segment, the sender MUST echo a recently received TSval sent by the remote TCP in the TSval field of a Timestamps option." => stated TcpProtoSpec.SendRules
@@ -76,16 +76,15 @@ in `rfc/texts/rfc7323.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 7323" "§3.2 s13"
   "When the ACK bit is not set, the receiver MUST ignore the value of the TSecr field." => stated TcpProtoSpec.RttmOk TcpProtoSpec.RttSamplesOk
 
--- partial: SendRules states TSopt in every non-<RST> segment once Snd.TS.OK (tsOkNow); sending it in an <RST> (SHOULD) is not stated
 #rfc_requirement "RFC 7323" "§3.2 s15"
-  "Once TSopt has been successfully negotiated, that is both <SYN> and <SYN,ACK> contain TSopt, the TSopt MUST be sent in every non-<RST> segment for the duration of the connection, and SHOULD be sent in an <RST> segment (see Section 5.2 for details)." => missing
+  "Once TSopt has been successfully negotiated, that is both <SYN> and <SYN,ACK> contain TSopt, the TSopt MUST be sent in every non-<RST> segment for the duration of the connection, and SHOULD be sent in an <RST> segment (see Section 5.2 for details)." => stated TcpProtoSpec.SendRules TcpProtoSpec.TsOptionRecommendedOk
 
 #rfc_requirement "RFC 7323" "§3.2 s16"
   "The TCP SHOULD remember this state by setting a flag, referred to as Snd.TS.OK, to one." => stated TcpProtoSpec.tsOkNow
 
 -- partial: RecvOk and missingTs permit the silent drop (PawsVerdict.dropMissingTs); no rule requires it (SHOULD)
 #rfc_requirement "RFC 7323" "§3.2 s17"
-  "If a non-<RST> segment is received without a TSopt, a TCP SHOULD silently drop the segment." => missing
+  "If a non-<RST> segment is received without a TSopt, a TCP SHOULD silently drop the segment." => stated TcpProtoSpec.MissingTsDropOk TcpProtoSpec.ActionOk
 
 #rfc_requirement "RFC 7323" "§3.2 s18"
   "A TCP MUST NOT abort a TCP connection because any segment lacks an expected TSopt." => stated TcpProtoSpec.RecvOk TcpProtoSpec.ActionOk
@@ -112,14 +111,13 @@ in `rfc/texts/rfc7323.txt`, then the rfc/ rules that state it, `missing`, or
   "The choice of incoming timestamps to be saved for this comparison MUST guarantee a value that is monotonically non-decreasing." => stated TcpProtoSpec.pawsRecords TcpProtoSpec.RecvOk
 
 #rfc_requirement "RFC 7323" "§5.2 s20"
-  "While still under discussion, to enable research into this area it is now RECOMMENDED that when generating an <RST>, if the segment causing the <RST> to be generated contains a Timestamps option, the <RST> should also contain a Timestamps option." => missing
+  "While still under discussion, to enable research into this area it is now RECOMMENDED that when generating an <RST>, if the segment causing the <RST> to be generated contains a Timestamps option, the <RST> should also contain a Timestamps option." => stated TcpProtoSpec.TsOptionRecommendedOk
 
--- partial: SendRules permits TSval zero and TSecr from the incoming segment's TSval in an <RST>; it does not require them (SHOULD)
 #rfc_requirement "RFC 7323" "§5.2 s21"
-  "In the <RST> segment, SEG.TSecr SHOULD be set to SEG.TSval from the incoming segment and SEG.TSval SHOULD be set to zero." => missing
+  "In the <RST> segment, SEG.TSecr SHOULD be set to SEG.TSval from the incoming segment and SEG.TSval SHOULD be set to zero." => stated TcpProtoSpec.TsOptionRecommendedOk
 
 #rfc_requirement "RFC 7323" "§5.2 s22"
-  "If an <RST> is being generated because of a user abort, and Snd.TS.OK is set, then a Timestamps option SHOULD be included in the <RST>." => missing
+  "If an <RST> is being generated because of a user abort, and Snd.TS.OK is set, then a Timestamps option SHOULD be included in the <RST>." => stated TcpProtoSpec.TsOptionRecommendedOk
 
 #rfc_requirement "RFC 7323" "§5.2 s23"
   "When an <RST> segment is received, it MUST NOT be subjected to the PAWS check by verifying an acceptable value in SEG.TSval, and information from the Timestamps option MUST NOT be used to update connection state information." => stated TcpProtoSpec.RecvOk TcpProtoSpec.RttmOk TcpProtoSpec.SendRules

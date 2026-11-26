@@ -191,6 +191,8 @@ def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .Tos v => .setDiffserv (v.val / 4)
   | .HopLimit .Default => .setTtl 64
   | .HopLimit (.Set v) => if v.val = 0 then .setLocal else .setTtl v.val
+  | .ChallengeAckLimit n => .setChallengeLimit n.val
+  | .ChallengeAckIntervalMs ms => .setChallengeInterval (if ms.val = 0 then 1 else ms.val)
   | _ => .setLocal
 
 /-- Shared `Reading` between the translated TCP layer's interface types and
@@ -421,6 +423,7 @@ SYN MSS `1220` satisfies `v + 20 ≤ mmsR`, RFC 9293 §3.7.1). -/
 noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
     (key : Std.Array U8 32#usize) : LocalConfig where
   mmsR := 1480
+  rcvBuff := receiveBytes.val
   rcvShiftWanted := tcpShiftFor receiveBytes.val
   clock := { ticks := id, offset := 0 }
   tsOffset := tcpTsOffset key
@@ -462,6 +465,8 @@ def tcpEndpointConfig : EndpointConfig where
   overrideMs := 200
   probeBackoff := 2
   timestampsForNew := false
+  challengeLimit := 100
+  challengeIntervalMs := 1000
 
 /-- Shared RFC form for `layers/tcp` determined purely from the constructor's
 binders (`receiveBytes`, `key`), with zero fixed configuration literals in the

@@ -148,7 +148,8 @@ limit. IP's path representation decides which flows share the estimate.
 The transport protocol of the packet that prompted the feedback is immaterial
 to this read of the path limit. -/
 def Ipv6PathMtuSendOk (cfg : HostConfig) (before after : HostPaths) (now : Nat)
-    (observed : PathKey) (reported : Nat) (net : Network) (trafficClass : Nat) (x : Tx) : Prop :=
+    (observed : PathKey) (reported : Nat) (net : Network) (trafficClass : Nat)
+    (localConfig : LocalConfig) (prior : List Event) (x : Tx) : Prop :=
   match net with
   | .ipv4 .. => True
   | .ipv6 src dst =>
@@ -160,7 +161,7 @@ def Ipv6PathMtuSendOk (cfg : HostConfig) (before after : HostPaths) (now : Nat)
       after.estimate cfg observed < before.estimate cfg observed →
       now ≤ x.t → x.pathProbeLimit = none →
       let limit := after.sendLimit cfg path - 40
-      x.loc.mmsS ≤ limit ∧ x.bytes.length + x.loc.ipOptionSize ≤ limit
+      mmsSFor localConfig prior x ≤ limit ∧ x.bytes.length + x.loc.ipOptionSize ≤ limit
 
 /-- What an OPEN names beside its `UserCall` (RFC 9293 §3.9.1.1, "OPEN
 (local port, remote socket, active/passive ...)"): an active OPEN its local

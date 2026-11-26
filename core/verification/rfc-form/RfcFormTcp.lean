@@ -129,8 +129,10 @@ inductive UserAsk where
   | setReports (on : Bool)
   | setDiffserv (value : Nat)
   | setTtl (value : Nat)
-  /-- Implementation-local tuning setting (e.g. R1, Timestamps/ECN offer,
-  delayed-ACK interval, congestion algorithm, challenge-ACK limit). -/
+  | setChallengeLimit (n : Nat)
+  | setChallengeInterval (ms : Nat)
+  /-- Implementation-local tuning setting (e.g. R1, ECN offer, delayed-ACK
+  interval). -/
   | setLocal
 deriving DecidableEq, Repr
 
@@ -152,6 +154,8 @@ def UserCall.toAsk : UserCall → UserAsk
   | .setReports on => .setReports on
   | .setDiffserv v => .setDiffserv v
   | .setTtl v => .setTtl v
+  | .setChallengeLimit n => .setChallengeLimit n
+  | .setChallengeInterval ms => .setChallengeInterval ms
 
 /-- Every application call (accepted or refused, including `RECEIVE`) emits
 exactly one `UserAsk` on `above`; a `RECEIVE`'s returned octets go up via
@@ -255,7 +259,8 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
 listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
 def isListenerSetting : UserCall → Bool
   | .setNagle _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
-  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ | .setTimestampOffer _ => true
+  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ | .setTimestampOffer _
+  | .setChallengeLimit _ | .setChallengeInterval _ => true
   | _ => false
 
 /-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus
@@ -391,7 +396,7 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
-  CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
+  CongestionRecordsOk (cfgOf secret) net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
@@ -400,7 +405,8 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
-  TimestampOfferOk a tr reopened
+  TimestampOfferOk a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
 
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/

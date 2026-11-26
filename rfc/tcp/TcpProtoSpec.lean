@@ -48,7 +48,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.10.7.4, §3.10.8 | In LAST-ACK, once this side's FIN is acknowledged, delete the connection; in TIME-WAIT, delete it when the time-wait timeout expires; a finished log is not left in either | `EventOk`, `ValidFinishedTrace`, `CloseOk` |
 | 9293 §3.10.7.4; 5961 §3.2 | With reset mitigation, exact RST resets; nonexact RST in the current window challenges and stops; other RSTs are silently dropped | `rstInCurrentWindow`, `SyncedActionOk`, `ActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
-| 9293 §3.10.7.4; 5961 §7 | A challenge ACK is sent unless the ACK throttling mechanism withholds it; the segment is dropped either way | `ChallengeOk`, `LocalConfig.ackThrottle` |
+| 9293 §3.10.7.4; 5961 §7 | A challenge ACK is sent unless the ACK throttling mechanism withholds it, which it may only once the configured number went out in the configured interval; the segment is dropped either way | `ChallengeOk`, `RxDecision.throttled`, `LocalConfig.ackThrottle`, `ChallengeThrottleOk` |
 | 9293 §3.10.7.4 | A SYN before the window is trimmed off and does not reach the fourth check | `synInWindow`, `SyncedActionOk` |
 | 9293 §3.10.7.4 | When enabled, reject ACKs outside the mitigation range | `SyncedActionOk`, `LocalConfig.rfc5961Ack` |
 | 7323 §2.2 | Enable scaling only after bilateral offers | `AgreedOk`, `rcvShiftNow`, `sndShiftNow` |
@@ -2880,15 +2880,30 @@ instance (s r : Segment) : Decidable (RstFormOk s r) := by
         Return.
 -/
 
+/- RFC 1122 §4.2.5, the TCP requirements summary, verbatim:
+
+  Silently discard seg to bcast/mcast addr       |4.2.3.14|x| | | | |
+-/
+
+/-- A segment addressed to a broadcast or multicast address, whatever its
+flags, is silently discarded: RFC 1122 §4.2.5 "Silently discard seg to
+bcast/mcast addr" (MUST), and RFC 9293 §3.9.2.3, "implementers should note
+that this guidance is applicable to all incoming segments, not just SYNs, as
+specifically indicated in RFC 1122". IP's verdict comes with the segment
+(`Arrival.broadcastDestination`). -/
+def discardsBroadcast (e : Arrival) : Bool := e.broadcastDestination
+
 /-- CLOSED state (§3.10.7.1): a segment that matches no connection ("If the
 state is CLOSED (i.e., TCB does not exist)"). An <RST> is discarded; any
 other segment is answered with the reset of `RstFormOk`, except a SYN the
-address rules of §3.9.2.3 silence (`discardsSyn`). `reply` is
-the segment sent in response, if any. A SYN for which a host has no
-listening TCB to give, because none was opened or because it admits no more
-connections, is in this state: it matches no TCB. -/
+address rules of §3.9.2.3 silence (`discardsSyn`) and any segment addressed
+to a broadcast or multicast address (`discardsBroadcast`), which is
+silently discarded. `reply` is the segment sent in response, if any. A SYN
+for which a host has no listening TCB to give, because none was opened or
+because it admits no more connections, is in this state: it matches no
+TCB. -/
 def ClosedOk (e : Arrival) (reply : Option Segment) : Prop :=
-  if discardsSyn e || e.segment.header.flags.rst then reply = none
+  if discardsSyn e || discardsBroadcast e || e.segment.header.flags.rst then reply = none
   else ∃ r, reply = some r ∧ RstFormOk e.segment r
 
 /-- What a listening socket does with an arriving segment (§3.10.7.2). -/
@@ -2960,7 +2975,10 @@ deriving DecidableEq, Repr
 reset segment should be formed for any arriving ACK-bearing segment",
 `<SEQ=SEG.ACK><CTL=RST>`; a SYN opens a connection; anything else is dropped
 ("Drop the segment and return"). A SYN the address rules of §3.9.2.3
-silence is ignored before these checks (`discardsSyn`). One named exception
+silence is ignored before these checks (`discardsSyn`), and so is any
+segment addressed to a broadcast or multicast address (`discardsBroadcast`;
+RFC 1122 §4.2.5 "Silently discard seg to bcast/mcast addr", MUST): it gets
+no reset. One named exception
 (not an RFC 9293 rule): a SYN whose effective send MSS would be zero
 (`noSendRoom`, §3.7.1) may be answered with the reset of `RstFormOk`
 (`<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`) instead of opening a
@@ -2970,18 +2988,18 @@ carry the option (`tsForNew`, a setting of the listener) and the SYN
 carries it. -/
 def ListenOk (tsForNew : Bool) (e : Arrival) : ListenOutcome → Prop
   | .ignore =>
-      discardsSyn e = true ∨ e.segment.header.flags.rst = true ∨
+      discardsSyn e = true ∨ discardsBroadcast e = true ∨ e.segment.header.flags.rst = true ∨
       (e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
         e.segment.header.flags.syn = false)
   | .reply r =>
-      discardsSyn e = false ∧
+      discardsSyn e = false ∧ discardsBroadcast e = false ∧
       e.segment.header.flags.rst = false ∧
       (e.segment.header.flags.ack = true ∨
         (e.segment.header.flags.syn = true ∧
           noSendRoom (tsUsedWith tsForNew e.segment) e.segment = true)) ∧
       RstFormOk e.segment r
   | .opens =>
-      discardsSyn e = false ∧
+      discardsSyn e = false ∧ discardsBroadcast e = false ∧
       e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
         e.segment.header.flags.syn = true
 
@@ -3071,6 +3089,19 @@ structure RxDecision where
   /-- The selected TSecr for the optional stricter RST acceptance test of
   RFC 7323 §5.2. Its value comes from an actually received TSopt. -/
   rstEcho : Option UInt32 := none
+  /-- The ACK throttling mechanism of RFC 5961 §7 withheld the challenge ACK
+  this arrival would otherwise get (`ChallengeOk`). The endpoint rule
+  `ChallengeThrottleOk` allows it only once the configured number of
+  challenge ACKs went out within the configured interval. -/
+  throttled : Bool := false
+  /-- The challenge ACK was withheld by the host-wide throttle of RFC 5961 §7
+  ("The system administrator can configure the number of challenge ACKs
+  that can be sent out in a given interval"): `LocalConfig.hostChallengeLimit`
+  is set, and the host rule (`HostCalls.HostChallengeThrottleOk` in
+  `core/verification/rfc-form`) allows it only once that many challenge ACKs
+  of all the host's connections went out within the interval. The endpoint
+  rule `ChallengeThrottleOk` ties `throttled` to it. -/
+  hostThrottled : Bool := false
 deriving DecidableEq, Repr
 
 /-- The local inputs of one sent segment: values with no wire rule of their
@@ -3078,8 +3109,6 @@ own (see the header). -/
 structure SendLocal where
   /-- RCV.WND, the receive window offered, in octets. -/
   rcvWnd : Nat
-  /-- MMS_S: the largest transport message it may send (RFC 9293 §3.7.1). -/
-  mmsS : Nat
   /-- IPoptionsize: the IPv4 options or IPv6 extension headers sent with the
   segment (§3.7.1). -/
   ipOptionSize : Nat
@@ -3549,9 +3578,11 @@ def sendMssNow (v : IpVersion) (a : Agreed) (tr : List Event) : Nat :=
 /-- What this side fixes for the connection, and the choices the RFC leaves
 it. -/
 structure LocalConfig where
-  /-- The route/interface maximum TCP size, excluding the fixed IP header,
-  supplied by the IP layer at open (RFC 7323 §5.7; RFC 9293 §3.7.1).
-  It bounds path discovery, and is an observed environment input. -/
+  /-- MMS_S when the connection opens: the largest transport message the IP
+  layer lets it send, excluding the fixed IP header (RFC 9293 §3.7.1: "TCP
+  obtains MMS_R and MMS_S from the IP layer"; RFC 1122 §3.3.3 GET_MAXSIZES;
+  RFC 7323 §5.7). An observed environment input; path discovery lowers it
+  and confirms larger values up to it (`pathLimit`). -/
   initialPathLimit : Nat := 65515
   /-- Optional stricter RST acceptance using TSecr (RFC 7323 §5.2). The
   fixed local policy receives previously sent TSvals and the received echo,
@@ -3559,6 +3590,15 @@ structure LocalConfig where
   rstEchoCheck : List UInt32 → UInt32 → Bool := fun _ _ => true
   /-- MMS_R: the largest transport message it can receive (§3.7.1). -/
   mmsR : Nat
+  /-- RCV.BUFF, the total receive buffer space in octets (RFC 9293
+  §3.8.6.2.2: "Suppose the total receive buffer space is RCV.BUFF"), which
+  receiver SWS avoidance reads (`ReceiverSwsOk`). -/
+  rcvBuff : Nat
+  /-- The receive MSS it chose: the value it tells the peer in the MSS option
+  (RFC 9293 §3.7.1, "its receive MSS"; MUST-67 bounds what it may send by
+  MMS_R - 20). `none` when it chose MMS_R - 20. `MssOfferedOk` (SHLD-5)
+  reads it. -/
+  rcvMss : Option Nat := none
   /-- R: the shift it would like for its receive window (RFC 7323 §2.3). -/
   rcvShiftWanted : Nat
   /-- Its timestamp clock (RFC 7323 §5.4). -/
@@ -3590,6 +3630,11 @@ structure LocalConfig where
   challenge ACK of the second or fourth check may be withheld
   (`ChallengeOk`). -/
   ackThrottle : Bool := false
+  /-- A host-wide ACK throttle of RFC 5961 §7, `(count, interval in ms)`:
+  "The system administrator can configure the number of challenge ACKs that
+  can be sent out in a given interval." `none` when the host has none; the
+  per-connection limit (`ChallengeThrottleOk`) applies either way. -/
+  hostChallengeLimit : Option (Nat × Nat) := none
   /-- It implements RFC 6191 TIME-WAIT state reduction with timestamps
   (RFC 9293 §3.6.1 SHLD-4, §3.10.7.4 First Check). -/
   rfc6191 : Bool := false
@@ -3663,15 +3708,38 @@ def LocalConfig.tsValue (cfg : LocalConfig) (net : Network) (lp rp : UInt16) (t 
      deriving it from the MTUs of connected interfaces as recommended.
 -/
 
-/-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
-Validated reductions lower the bound; a subsequently confirmed path limit
-may raise it, but never above the route/interface maximum. -/
+/-- MMS_S now: the largest transport message the IP layer lets the
+connection send after `p`, excluding the fixed IP header (RFC 9293 §3.7.1:
+"TCP obtains MMS_R and MMS_S from the IP layer"; RFC 1122 §3.3.3: "A host
+MUST implement a mechanism to allow the transport layer to learn MMS_S").
+It starts at what IP supplied at open (`initialPathLimit`); validated
+path-MTU reductions lower it (RFC 1191, RFC 8201, RFC 7323 §5.7); a
+subsequently confirmed path limit may raise it, but never above the value
+at open. -/
 def pathLimit (cfg : LocalConfig) (p : List Event) : Nat :=
   p.foldl (fun limit e =>
     match e with
     | .pathMtuReduced _ n => min limit n
     | .pathMtuConfirmed _ n => min cfg.initialPathLimit n
     | _ => limit) cfg.initialPathLimit
+
+/-- The path service requested, as the entry right before this send, a
+probe of exactly `limit` octets at this segment's sequence number (RFC 9293
+§3.7.2, RFC 4821; `Event.pathProbeRequested`). -/
+def probeAuthorized (p : List Event) (x : Tx) (limit : Nat) : Bool :=
+  p.getLast?.any fun e => match e with
+    | .pathProbeRequested _ seq n => seq == x.seg.header.seq && n == limit
+    | _ => false
+
+/-- MMS_S for the segment `x` sent after `p`, read from the IP layer's
+inputs in the log, never from the sender (RFC 9293 §3.7.1, MUST-16: "TCP
+obtains MMS_R and MMS_S from the IP layer"; RFC 1122 §3.3.3): the current
+`pathLimit`, or, for a discovery probe the path service authorized for this
+very segment (`probeAuthorized`), the probe size it authorized. -/
+def mmsSFor (cfg : LocalConfig) (p : List Event) (x : Tx) : Nat :=
+  match x.pathProbeLimit with
+  | some limit => if probeAuthorized p x limit then limit else pathLimit cfg p
+  | none => pathLimit cfg p
 
 /- RFC 7323 §5.7, verbatim:
 
@@ -3697,13 +3765,10 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
   a.pawsEnabled = true → tsOkNow a (p ++ [.sent x]) = true →
     x.dontFragment = true ∧
     match x.pathProbeLimit with
-    | none => x.loc.mmsS ≤ pathLimit cfg p ∧
-        x.bytes.length + x.loc.ipOptionSize ≤ pathLimit cfg p
+    | none => x.bytes.length + x.loc.ipOptionSize ≤ pathLimit cfg p
     | some limit =>
-        p.getLast?.any (fun e => match e with
-          | .pathProbeRequested _ seq n => seq == x.seg.header.seq && n == limit
-          | _ => false) = true ∧
-        limit ≤ cfg.initialPathLimit ∧ x.loc.mmsS ≤ limit ∧
+        probeAuthorized p x limit = true ∧
+        limit ≤ cfg.initialPathLimit ∧
         x.bytes.length + x.loc.ipOptionSize ≤ limit
 
 /-- The ISN clock's rate: §3.4.1 "M is the 4 microsecond timer", 250 counts
@@ -5471,11 +5536,15 @@ def synInWindow (a : Agreed) (p : List Event) (x : Rx) : Bool :=
 /-- RFC 5961 §7 and RFC 9293 §3.10.7.4, second and fourth checks ("contain
 additional considerations for ACK throttling in an implementation"): a challenge ACK is sent, or, on a stack
 with the ACK throttling mechanism ("An implementation SHOULD include an ACK
-throttling mechanism", RFC 5961 §7), withheld, and the segment is dropped either way.
-How many challenge ACKs go out in an interval the RFC leaves to the
-implementation; here a throttled challenge is the silent drop. -/
-def ChallengeOk (cfg : LocalConfig) (act : RxAction) : Prop :=
-  act = .replyAck ∨ (cfg.ackThrottle = true ∧ act = .dropSilent)
+throttling mechanism", RFC 5961 §7), withheld when the arrival's decision
+says the mechanism withheld it (`throttled`), and the segment is dropped
+either way. The mechanism is "the number of challenge ACKs that can be sent
+out in a given interval" (RFC 5961 §7 item 1): a challenge ACK is withheld
+only once that number went out in the interval, which the endpoint rule
+`ChallengeThrottleOk` states over the log. A throttled challenge is the
+silent drop. -/
+def ChallengeOk (cfg : LocalConfig) (throttled : Bool) (act : RxAction) : Prop :=
+  act = .replyAck ∨ (cfg.ackThrottle = true ∧ throttled = true ∧ act = .dropSilent)
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
@@ -5948,9 +6017,9 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
   if f.rst = true then
     if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
       if rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
-      then ChallengeOk cfg act else act = .dropSilent
+      then ChallengeOk cfg x.d.throttled act else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
-  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg act
+  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg x.d.throttled act
   else if f.syn = true ∧ synInWindow a p x = true then
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
@@ -6425,7 +6494,7 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
        else
          x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyAck) ∨
          (f.syn = true ∧ f.rst = false ∧ cfg.rfc5961Syn = true ∧
-           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk cfg x.d.action) ∨
+           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk cfg x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧
            (s.header.seq = x.d.rcvNxt ∨ (f.ack = true ∧ s.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk cfg a p x x.d.action))
@@ -7543,7 +7612,12 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
 -/
 
 /-- A sent segment is correct after the log `p`: correctly encoded, within the
-sending rules, and its data within the effective send MSS (MUST-16). The exact
+sending rules, and its data within the effective send MSS (MUST-16), with
+MMS_S the IP layer's value (`mmsSFor`), so that the segment and its IP
+options fit MMS_S (RFC 1122 §3.3.3: "A host that does not implement local
+fragmentation MUST ensure that the transport layer (for TCP) ... obtains
+MMS_S from the IP layer and does not send a datagram exceeding MMS_S in
+size"). The exact
 `ISN = M + F(...)` expression of RFC 9293 §3.4.1 is SHLD-1 (`IsnFormulaOk` in
 `RecommendedTrace`), so TIME-WAIT reopen on fast connections (MAY-2 (1),
 `ReopenIsnOk`) is not blocked by a SHOULD rule in the MUST layer while
@@ -7551,9 +7625,8 @@ MUST-8 (`IsnClockOk`) and MUST-9 (`IsnKeyedOk`) remain in `ValidTrace`. -/
 def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   Encodes net x.seg x.bytes ∧ SendRules net cfg a p x ∧ PathMtuSendOk cfg a p x ∧
   x.bytes.length + x.loc.ipOptionSize ≤ maxSegmentLen net ∧
-  x.bytes.length + x.loc.ipOptionSize ≤ x.loc.mmsS ∧
-  fixedHeaderLen ≤ x.loc.mmsS ∧ x.loc.mmsS ≤ maxSegmentLen net ∧
-  SegmentSizeOk (sendMssNow net.version a p) x.loc.mmsS x.loc.ipOptionSize x.seg
+  x.bytes.length + x.loc.ipOptionSize ≤ mmsSFor cfg p x ∧
+  SegmentSizeOk (sendMssNow net.version a p) (mmsSFor cfg p x) x.loc.ipOptionSize x.seg
 
 /- RFC 9293 §3.10.5, verbatim:
 
@@ -8425,6 +8498,102 @@ def RetainOutOfOrderSendOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
     q.queued.eraseDups.length ≤ x.loc.rcvWnd →
     ∀ y ∈ q.queued, q.fin ≠ some y → x.loc.held y = true
 
+/- RFC 9293 §3.7.1, verbatim:
+
+  TCP implementations SHOULD send an MSS Option in every SYN segment
+  when its receive MSS differs from the default 536 for IPv4 or 1220
+  for IPv6 (SHLD-5), and MAY send it always (MAY-3).
+-/
+
+/-- The receive MSS this side chose (RFC 9293 §3.7.1, "its receive MSS"):
+the configured value, or MMS_R - 20 when it chose that, the largest MUST-67
+allows. -/
+def LocalConfig.receiveMss (cfg : LocalConfig) : Nat := cfg.rcvMss.getD (cfg.mmsR - 20)
+
+/-- SHLD-5 (RFC 9293 §3.7.1; RFC 1122 §4.2.2.6, "Send MSS option unless
+536"): "TCP implementations SHOULD send an MSS Option in every SYN segment
+when its receive MSS differs from the default 536 for IPv4 or 1220 for IPv6
+(SHLD-5), and MAY send it always (MAY-3)." Every SYN this side sends carries
+an MSS option when the receive MSS it chose (`LocalConfig.receiveMss`)
+differs from the default for the IP version. A stack that chose the default
+may omit it, whatever MMS_R is. -/
+def MssOfferedOk (v : IpVersion) (cfg : LocalConfig) (x : Tx) : Prop :=
+  x.seg.header.flags.syn = true → cfg.receiveMss ≠ defaultSendMss v → x.seg.mssValues ≠ []
+
+/- RFC 7323 §2.3, verbatim:
+
+  o  If a TCP receives a <SYN> segment containing a Window Scale
+     option, it SHOULD send its own Window Scale option in the <SYN,ACK>
+     segment.
+-/
+
+/-- RFC 7323 §2.3: a <SYN,ACK> answering a <SYN> that carried a Window Scale
+option carries one too. -/
+def WsReplyOk (p : List Event) (x : Tx) : Prop :=
+  x.seg.isSynAck = true → peerInitialSynHas p (fun o => !o.wsValues.isEmpty) = true →
+    x.seg.wsValues ≠ []
+
+/- RFC 7323 §3.2, verbatim:
+
+  The TSecr field is valid if the ACK bit is set in the TCP header.  If
+  the ACK bit is not set in the outgoing TCP header, the sender of that
+  segment SHOULD set the TSecr field to zero.
+-/
+
+/- RFC 7323 §5.2, verbatim:
+
+  While still under discussion, to enable research into this area it is
+  now RECOMMENDED that when generating an <RST>, if the segment causing
+  the <RST> to be generated contains a Timestamps option, the <RST>
+  should also contain a Timestamps option.  In the <RST> segment,
+  SEG.TSecr SHOULD be set to SEG.TSval from the incoming segment and
+  SEG.TSval SHOULD be set to zero.  If an <RST> is being generated
+  because of a user abort, and Snd.TS.OK is set, then a Timestamps
+  option SHOULD be included in the <RST>.
+-/
+
+/-- RFC 7323 §5.2 for the <RST> `s` and the reply `q` owed: when `q` is the
+reset owed to the segment `orig` and `s` has its form (`RstFormOk`), and
+`orig` carried a Timestamps option, `s` carries exactly one, with TSval
+zero and TSecr the TSval of `orig`. -/
+def rstEchoesTs (s : Segment) : Reply → Bool
+  | .rst orig => !decide (RstFormOk orig s) || orig.tsValues.head?.all (fun v => s.tsValues == [(0, v.1)])
+  | _ => true
+
+/-- The Timestamps option SHOULD rules of RFC 7323 on a sent segment:
+
+* §3.2: "If the ACK bit is not set in the outgoing TCP header, the sender of
+  that segment SHOULD set the TSecr field to zero", except for an <RST>
+  answering a segment, whose TSecr §5.2 sets to that segment's TSval.
+* §5.2: an <RST> answering a segment that carried a Timestamps option (the
+  reset owed to it, `owedReplies`, of the form `RstFormOk`) carries one, with "SEG.TSecr ... set to SEG.TSval from the incoming
+  segment and SEG.TSval ... set to zero".
+* §5.2: an <RST> of this side's own (a user abort, not an owed reply) while
+  Snd.TS.OK is set carries a Timestamps option. -/
+def TsOptionRecommendedOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
+  let s := x.seg
+  let reply := (owedReplies a p).any fun q => match q with
+    | .rst orig => decide (RstFormOk orig s)
+    | _ => false
+  (s.header.flags.ack = false → (s.header.flags.rst = true → reply = false) →
+    ∀ q ∈ s.tsValues, q.2 = 0) ∧
+  (s.header.flags.rst = true → ∀ q ∈ owedReplies a p, rstEchoesTs s q = true) ∧
+  (s.header.flags.rst = true → reply = false → tsOkNow a p = true → s.tsValues ≠ [])
+
+/- RFC 7323 §3.2, verbatim:
+
+  If a
+  non-<RST> segment is received without a TSopt, a TCP SHOULD silently
+  drop the segment.  A TCP MUST NOT abort a TCP connection because any
+  segment lacks an expected TSopt.
+-/
+
+/-- RFC 7323 §3.2: once Timestamps were negotiated, a non-<RST> segment
+received without a TSopt is silently dropped (`missingTs`,
+`PawsVerdict.dropMissingTs`, which `ActionOk` turns into the silent drop). -/
+def MissingTsDropOk (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  missingTs a p x = true → x.d.verdict = .dropMissingTs
+
 /-- A log that follows the MUST rules (`ValidTrace`) and the SHOULD rules
 above. -/
 def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
@@ -8438,10 +8607,12 @@ def RecommendedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
       WindowKeptOk a pe.1 x ∧ EctKeptOffOk pe.1 x ∧ CwrRetransmitOk a pe.1 x ∧
       SackFullOk a ((txs tr).any fun t => !t.seg.sackValues.isEmpty) pe.1 x ∧
       IsnFormulaOk net (cfgOf secret) a pe.1 x ∧
-      RetainOutOfOrderSendOk a pe.1 x
+      RetainOutOfOrderSendOk a pe.1 x ∧
+      MssOfferedOk net.version (cfgOf secret) x ∧ WsReplyOk pe.1 x ∧
+      TsOptionRecommendedOk a pe.1 x
     | .received x =>
       RecvWindowKeptOk a pe.1 x ∧ RetainOutOfOrderOk (cfgOf secret) a pe.1 x ∧
-      CeInWindowOk a pe.1 x
+      CeInWindowOk a pe.1 x ∧ MissingTsDropOk a pe.1 x
     | _ => True
 
 
@@ -8511,7 +8682,7 @@ private def exSegment (seq ack : UInt32) (flags : Nat) (data : Bytes := []) : Se
 
 private def exTx (s : Segment) : Tx :=
   { t := 0, bytes := [], seg := s, ect := false,
-    loc := { rcvWnd := 10, mmsS := 1500, ipOptionSize := 0,
+    loc := { rcvWnd := 10, ipOptionSize := 0,
              sndUp := none, held := fun _ => false } }
 
 private def exRx (s : Segment) (n : UInt32) (queued : List UInt32 := []) : Rx :=
@@ -8770,7 +8941,7 @@ theorem exWireOffset_one (net : Network) (lp rp : UInt16) :
 /-- Pick the timer's origin so this example retains wire ISN 1000 for the
     secret 0. The timer still advances by 250 counts per millisecond. -/
 def exWireConfig : LocalConfig :=
-  { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
+  { initialPathLimit := 1500, mmsR := 1500, rcvBuff := 65535, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
     isnClock := fun t => t * 250 + (2 ^ 32 + 750 - exWireOffset 0 exNet 12345 80),
     isnOffset := exWireOffset 0,
@@ -8892,7 +9063,7 @@ def exWireSend : Tx :=
   { t := 1, bytes := exSyn,
     seg := { header := parseHeader exSyn, options := [.mss 1460, .sackPermitted, .timestamps 1 0, .windowScale 7], data := [] },
     ect := false,
-    loc := { rcvWnd := 64240, mmsS := 1500, ipOptionSize := 0,
+    loc := { rcvWnd := 64240, ipOptionSize := 0,
              sndUp := none, held := fun _ => false } }
 def exWireAgreed : Agreed :=
   { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
@@ -8964,13 +9135,13 @@ theorem wireSynTrace :
     unfold SendOk
     refine ⟨hencode, ?_⟩
     simp [SendRules, SendSequenceOk, DataWindowOk, keepAliveForm,
-      PathMtuSendOk, SegmentSizeOk, effSndMss, sendMssNow,
+      PathMtuSendOk, SegmentSizeOk, effSndMss, sendMssNow, mmsSFor, pathLimit,
       owedReplies, withPrefix, withPrefixAux, sndState, SndState.init,
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
       tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
       exWireSend, exWireConfig, exWireAgreed, exNet, Network.version,
-      defaultSendMss, maxSegmentLen, fixedHeaderLen, Segment.isSyn,
+      defaultSendMss, maxSegmentLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
       Segment.wsValues, Segment.tsValues, Segment.sackValues,
       Segment.hasSackPermitted, Segment.isEcnSetupSynAck,

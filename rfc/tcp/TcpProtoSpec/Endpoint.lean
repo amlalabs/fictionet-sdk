@@ -386,7 +386,11 @@ def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
   TCP endpoint will abort the connection").
 * `setKeepAlive on idle`: MUST-24 and MUST-27.
 * `setReports on`: SHLD-20, disabling ERROR_REPORT calls.
-* `setDiffserv value`, `setTtl value`: MUST-48, MUST-49. -/
+* `setDiffserv value`, `setTtl value`: MUST-48, MUST-49.
+* `setChallengeLimit n`, `setChallengeInterval ms`: RFC 5961 §7, "The
+  system administrator can configure the number of challenge ACKs that can
+  be sent out in a given interval"; "The values for both the time and number
+  of ACKs SHOULD be tunable". -/
 /- RFC 9293 §3.10.6, verbatim:
 
   3.10.6.  STATUS Call
@@ -416,6 +420,8 @@ inductive UserCall where
   | setReports (on : Bool)
   | setDiffserv (value : Nat)
   | setTtl (value : Nat)
+  | setChallengeLimit (n : Nat)
+  | setChallengeInterval (ms : Nat)
 deriving DecidableEq, Repr
 
 /- RFC 9293 §3.9.1.8, verbatim:
@@ -635,15 +641,14 @@ deriving DecidableEq, Repr
   and RCV.USER = 0.
 -/
 
-/-- The IP fields and receive-buffer values of one sent segment, beside
-`TcpProtoSpec.Tx` (RFC 9293 §§3.8.6.2.2, 3.9.1.9, 3.9.2, 3.9.2.1).
-`rcvBuff` is RCV.BUFF and `rcvUser` RCV.USER when it was sent. -/
+/-- The IP fields of one sent segment, beside `TcpProtoSpec.Tx` (RFC 9293
+§§3.9.1.9, 3.9.2, 3.9.2.1). RCV.BUFF and RCV.USER (§3.8.6.2.2) are not
+values the segment reports: RCV.BUFF is configured (`LocalConfig.rcvBuff`)
+and RCV.USER is read from the log (`rcvUserNow`). -/
 structure SendMore where
   diffserv : Nat
   ttl : Nat
   sourceRoute : Option (List Nat)
-  rcvBuff : Nat
-  rcvUser : Nat
   /-- The local IP address TCP hands IP for this segment (RFC 9293
   §3.9.1.1, MUST-45). -/
   localAddress : AddressesRoutes.Address
@@ -869,7 +874,10 @@ structure RtoProfile where
 * `probeBackoff`: the factor by which probe intervals grow (SHLD-30).
 * `timestampsForNew`: a SYN,ACK this side sends carries TSopt (RFC 6191 §2,
   "the SYN/ACK segment that would be sent in response to it would also
-  contain a Timestamps option"). -/
+  contain a Timestamps option").
+* `challengeLimit`, `challengeIntervalMs`: the default number of challenge
+  ACKs that can be sent out in a given interval, and that interval in ms
+  (RFC 5961 §7). -/
 structure EndpointConfig where
   rto : RtoProfile
   r1 : Threshold
@@ -888,6 +896,8 @@ structure EndpointConfig where
   overrideMs : Nat
   probeBackoff : Rat
   timestampsForNew : Bool
+  challengeLimit : Nat
+  challengeIntervalMs : Nat
 
 /-- A threshold is below another one: R2 is "a threshold R2 greater than R1"
 (§3.8.3 (c)). Thresholds in different units are compared at the segment. -/
@@ -1010,7 +1020,8 @@ def EndpointConfig.Valid (c : EndpointConfig) : Prop :=
   (∀ ms, c.r2Syn = some (.elapsed ms) → 180000 ≤ ms) ∧
   (∀ n, c.r2Syn = some (.count n) → (180000 : Rat) ≤ rtoBackoffFrom c.rto c.rto.initial n) ∧
   2 * 60 * 60 * 1000 ≤ c.keepIdle ∧
-  0 < c.sendFraction ∧ c.sendFraction ≤ 1 ∧ 0 < c.receiveFraction ∧ c.receiveFraction ≤ 1
+  0 < c.sendFraction ∧ c.sendFraction ≤ 1 ∧ 0 < c.receiveFraction ∧ c.receiveFraction ≤ 1 ∧
+  100 ≤ c.overrideMs ∧ c.overrideMs ≤ 1000
 
 /-! ## Values in force -/
 
@@ -1193,6 +1204,27 @@ def keepAliveNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool × Na
 /-- ERROR_REPORT calls on (SHLD-20). -/
 def reportsOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
   (lastCall tr fun | .setReports on => some on | _ => none).getD cfg.reports
+
+/- RFC 5961 §7, verbatim:
+
+  1) The system administrator can configure the number of challenge
+     ACKs that can be sent out in a given interval.  For example, in
+     any 5 second window, no more than 10 challenge ACKs should be
+     sent.
+
+  2) The values for both the time and number of ACKs SHOULD be tunable
+     by the system administrator to accommodate different perceived
+     levels of threat and/or system resources.
+-/
+
+/-- The number of challenge ACKs that can be sent out in a given interval,
+in force (RFC 5961 §7 item 1). -/
+def challengeLimitNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
+  (lastCall tr fun | .setChallengeLimit n => some n | _ => none).getD cfg.challengeLimit
+
+/-- That interval in ms, in force (RFC 5961 §7 item 2). -/
+def challengeIntervalNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
+  (lastCall tr fun | .setChallengeInterval ms => some ms | _ => none).getD cfg.challengeIntervalMs
 
 /- RFC 9293 §3.9.1.9, verbatim:
 
@@ -2242,6 +2274,33 @@ def fastRetransmit (a : Agreed) (tr : List (Entry Message)) (x : Tx) : Bool :=
           with S2 MUST be returned.
 -/
 
+/- RFC 1191 §6.4, verbatim:
+
+   Alternatively, the retransmission could be done in immediate response
+   to a notification that the Path MTU has changed, but only for the
+   specific connection specified by the Datagram Too Big message.  The
+   datagram size used in the retransmission should, of course, be no
+   larger than the new PMTU.
+
+          Note: One MUST not retransmit in response to every Datagram
+          Too Big message, since a burst of several oversized segments
+          will give rise to several such messages and hence several
+          retransmissions of the same data.  If the new estimated PMTU
+          is still wrong, the process repeats, and there is an
+          exponential growth in the number of superfluous segments sent!
+
+          This means that the TCP layer must be able to recognize when a
+          Datagram Too Big notification actually decreases the PMTU that
+          it has already used to send a datagram on the given
+          connection, and should ignore any other notifications.
+-/
+
+/-- The last transmission of position `y` in the stream, if any. -/
+def lastTxOf (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Tx :=
+  (prefixes tr).foldl (fun acc pe => match pe.2 with
+    | .sent x _ => if streamSend a (proj pe.1) x.seg && occupies x.seg y then some x else acc
+    | _ => acc) none
+
 /-- RFC 6298 §5: "An implementation MUST manage the retransmission timer(s)
 in such a way that a segment is never retransmitted too early, i.e., less
 than one RTO after the previous transmission of that segment."
@@ -2258,7 +2317,20 @@ either RFC 6675 §4 `sackIsLost a pe.1 y = true`, or the segment starts at
 Any subsequent retransmission of the same position `y` in the same episode,
 or any retransmission without loss evidence outside fast recovery (other than
 a zero-window probe), requires at least one RTO and an intervening
-`timerExpired`, so the backoff of §5.5 applies to it. -/
+`timerExpired`, so the backoff of §5.5 applies to it.
+
+RFC 1191 §6.4: "the retransmission could be done in immediate response to a
+notification that the Path MTU has changed, but only for the specific
+connection specified by the Datagram Too Big message", and "One MUST not
+retransmit in response to every Datagram Too Big message ... the TCP layer
+must be able to recognize when a Datagram Too Big notification actually
+decreases the PMTU that it has already used to send a datagram on the given
+connection". So a position may also be retransmitted at once in the
+response to a path-MTU reduction of this connection (`.pathMtuReduced`, IP's
+validated Packet Too Big) that is below the size of the position's last
+transmission. That transmission then fits the new limit (`SendOk`: "no
+larger than the new PMTU"), so a later notice of the same or a larger size
+allows no second immediate retransmission of it. -/
 def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
@@ -2278,8 +2350,19 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
             ∃ k e, k < pe.1.length ∧ pe.1[k]? = some e ∧ t0 ≤ e.time ∧
               (match e with | .timerExpired _ => True | _ => False) ∧
               ∀ j, k < j → j < pe.1.length → ∀ s m, pe.1[j]? = some (.sent s m) →
-                occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false))
+                occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)) ∨
+        (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧ inResponse pe.1 j pe.1.length = true ∧
+          ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)
     | _ => True
+
+/-- A log with no path-MTU reduction has no entry at any index that is one;
+the RFC 1191 §6.4 branch of `RetransmitTimingOk` is then closed. -/
+theorem getElem?_ne_pathMtuReduced {tr : List (Entry Message)}
+    (h : tr.all (fun e => match e with | .wire (.pathMtuReduced _ _) => false | _ => true) = true)
+    (j t n : Nat) : tr[j]? ≠ some (.wire (.pathMtuReduced t n)) := by
+  intro hj
+  have hm := List.all_eq_true.1 h _ (List.mem_of_getElem? hj)
+  simp at hm
 
 /- RFC 2018 §5.1, verbatim:
 
@@ -3962,6 +4045,71 @@ def resentByTimer (a : Agreed) (tr : List (Entry Message)) : Bool :=
       set in step 2).  This is termed "deflating" the window.
 -/
 
+/- RFC 9438 §4.3, verbatim:
+
+   When receiving a new ACK in congestion avoidance (where
+   _cwnd_ could be greater than or less than _W_max_), CUBIC checks
+   whether W_cubic(_t_) is less than _W_est_.  If so, CUBIC is in the
+   Reno-friendly region and _cwnd_ SHOULD be set to _W_est_ at each
+   reception of a new ACK.
+
+   _W_est_ is set equal to _cwnd_epoch_ at the start of the congestion
+   avoidance stage.  After that, on every new ACK, _W_est_ is updated
+   using Figure 4.
+
+                                          segments_acked
+                   W    = W    + α      * ──────────────
+                    est    est    cubic        cwnd
+-/
+
+/-- Upper bounds, read from the log, on RFC 9438's congestion-avoidance
+`cwnd` and on its `W_est`, in octets: `(cwnd bound, W_est bound)`.
+
+RFC 9438 §4.1.2: "_cwnd_: Current congestion window in segments", a real
+number. On each new ACK in congestion avoidance under CUBIC (outside fast
+recovery and loss episodes, cwnd above ssthresh) the RFC's cwnd either
+grows by "(target - cwnd)/cwnd" (§§4.4, 4.5: "_cwnd_ MUST be incremented
+by"), with "target" at most "1.5 * cwnd" (§4.2), so by at most half an SMSS;
+or, in the Reno-friendly region, "_cwnd_ SHOULD be set to _W_est_" (§4.3).
+`W_est` "is set equal to _cwnd_epoch_ at the start of the congestion
+avoidance stage" and "on every new ACK" grows by "α_cubic *
+segments_acked / cwnd" (§4.3, Figure 4; in octets `acked * SMSS / cwnd`),
+with "α_cubic = 3 * (1 - β_cubic) / (1 + β_cubic)". "β_cubic SHOULD be set to
+0.7" (§4.6) is a SHOULD, and RFC 5681 lets ssthresh be set below `β *
+flight_size` ("no more than"), so the log does not fix β; for every β in
+[0, 1) α_cubic is at most 3, the factor used here.
+
+So, starting from the current cwnd (a stage starting now has `cwnd_epoch`
+= cwnd and `W_est` = cwnd), each such ACK sets the `W_est` bound to
+itself plus `⌈3 * acked * SMSS / cwnd⌉` and the cwnd bound to the larger of
+itself plus `⌈SMSS / 2⌉` and the new `W_est` bound. Dividing by the
+recorded cwnd, never above the RFC's own cwnd for a sender that is not more
+aggressive than the RFC (RFC 5681 §3), only enlarges the growth. A stack
+that keeps cwnd in whole segments and catches up later is never above
+these bounds. A congestion avoidance stage ends at a congestion event
+(§4.6: "CUBIC updates _W_max_ and reduces _cwnd_ and _ssthresh_"; §4.8 for
+a timeout), so a record that lowers cwnd, and a retransmission timeout with
+data outstanding, start both bounds again from zero. -/
+def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
+  (prefixes tr).foldl (fun b pe => match pe.2 with
+    | .received x _ =>
+      let q := proj pe.1
+      match congestionNow pe.1 with
+      | some pc =>
+        if cubicOn pe.1 && acksNew a q x && !inRecovery a pe.1 &&
+            (lossEpisode a pe.1).1.isNone && decide (pc.ssthresh < pc.cwnd) then
+          let acked := ((sndState a (q ++ [.received x])).una - (sndState a q).una).toNat
+          let west := max b.2 pc.cwnd + (3 * acked * pc.smss + pc.cwnd - 1) / pc.cwnd
+          (max (max b.1 pc.cwnd + (pc.smss + 1) / 2) west, west)
+        else b
+      | none => b
+    | .congestion _ c =>
+      match congestionNow pe.1 with
+      | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
+      | none => (0, 0)
+    | .timerExpired _ => if (earliestOutstanding a (proj pe.1)).isSome then (0, 0) else b
+    | _ => b) (0, 0)
+
 /-- One congestion record `c` after the log `tr`, with `pc` the record
 before. The record answers `lastCause tr`: the last entry before it that is
 not one TCP makes beside its records (a segment sent, a report, an RTT
@@ -3980,6 +4128,15 @@ one answers the record before it, and so only lowers cwnd and ssthresh.
   start, a TCP increments cwnd by at most SMSS bytes for each ACK received
   that cumulatively acknowledges new data" (RFC 5681 §3.1), and in congestion avoidance
   "MUST NOT increment cwnd by more than SMSS bytes" (RFC 5681 §3.1).
+  With CUBIC on, slow start is as above ("When _cwnd_ is no more than
+  _ssthresh_, CUBIC MUST employ a slow start algorithm", RFC 9438 §4.10);
+  in congestion avoidance each ACK raises cwnd by at most SMSS (RFC 5681
+  §3.1: "MUST NOT increment cwnd by more than SMSS bytes"), and cwnd stays
+  within RFC 9438's own growth: "_cwnd_ MUST be incremented by (target -
+  cwnd) / cwnd for each received new ACK" with target at most "1.5 * cwnd"
+  (RFC 9438 §§4.2, 4.4, 4.5), or, in the Reno-friendly region, "_cwnd_
+  SHOULD be set to _W_est_" (§4.3), both bounded from the log by
+  `cubicCaBounds`. A cwnd kept in whole segments meets both.
 * The first and second duplicate ACKs: "the TCP sender MUST NOT change cwnd
   to reflect these two segments" (RFC 5681 §3.2 step 1).
 * The third: "When the third duplicate ACK is received, a TCP MUST set
@@ -4046,7 +4203,9 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
                  if sackAgreed q then c.cwnd ≤ pc.cwnd + c.smss
                  else c.cwnd ≤ pc.cwnd - acked + (if c.smss ≤ acked then c.smss else 0)
              else if inRecovery a pre then c.cwnd ≤ pc.ssthresh
-             else if cubicOn pre then (pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)
+             else if cubicOn pre then
+               (if pc.cwnd ≤ pc.ssthresh then c.cwnd ≤ pc.cwnd + c.smss
+                else c.cwnd ≤ pc.cwnd + c.smss ∧ c.cwnd ≤ (cubicCaBounds a tr).1)
              else c.cwnd ≤ pc.cwnd + c.smss)
           else if isDuplicateAck a q x then
             let dups := dupAcks a (tr.take (j + 1))
@@ -4106,16 +4265,117 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
    if it has been decreased within the last round trip time.
 -/
 
-/-- Every congestion record follows the rules, SMSS is no more than SendMSS
-(RFC 5681 §2), and mandatory congestion reductions on loss timeout (RFC 5681
+/-- A larger path MTU was confirmed (RFC 4821, RFC 1191 §6.3; `.pathMtuConfirmed`)
+since the last congestion record. -/
+def pathConfirmedSinceRecord (tr : List (Entry Message)) : Bool :=
+  (tr.reverse.takeWhile (!·.isCongestion)).any fun e => match e with
+    | .wire (.pathMtuConfirmed _ _) => true
+    | _ => false
+
+/- RFC 7323 §3.2, verbatim:
+
+   Once TSopt has been successfully negotiated, that is both <SYN> and
+   <SYN,ACK> contain TSopt, the TSopt MUST be sent in every non-<RST>
+   segment for the duration of the connection, and SHOULD be sent in an
+   <RST> segment (see Section 5.2 for details).
+-/
+
+/- RFC 1191 §6.4, verbatim:
+
+   TCP implementations that follow the "slow-start" congestion-avoidance
+   algorithm [4] typically calculate and cache several other values
+   derived from the PMTU.  It may be simpler to receive asynchronous
+   notification when the PMTU changes, so that these variables may be
+   updated.
+-/
+
+/- RFC 791 §3.1, verbatim:
+
+      Loose Source and Record Route
+      [...]
+         Type=131
+
+        The option begins with the option type code.  The second octet
+        is the option length which includes the option type code and the
+        length octet, the pointer octet, and length-3 octets of route
+        data.
+        [...]
+        A route data is composed of a series of internet addresses.
+        Each internet address is 32 bits or 4 octets.
+  [...]
+    The internet header padding is used to ensure that the internet
+    header ends on a 32 bit boundary.  The padding is zero.
+-/
+
+/-- IPoptionsize of a segment sent with the source route `r` (RFC 9293
+§3.7.1: "IPoptionsize is the size of any IPv4 options or IPv6 extension
+headers associated with a TCP connection"). The only IP option this
+endpoint interface hands IP is the source route of §3.9.2.1 (MUST-51 to
+MUST-53), the IPv4 IP Source Route Option: 3 octets and 4 per address
+(RFC 791 §3.1), padded to a 32-bit boundary. §3.9.2.1 names no IPv6 form,
+so on IPv6 the route adds none here. Any options IP inserts for its own
+purposes are inside MMS_S (RFC 1122 §3.3.3: "<IP header size> in this
+equation will be 20, unless the IP reserves space to insert IP options for
+its own purposes"). -/
+def sourceRouteOptionSize (v : IpVersion) : Option (List Nat) → Nat
+  | some r => match v with
+    | .v4 => (3 + 4 * r.length + 3) / 4 * 4
+    | .v6 => 0
+  | none => 0
+
+/-- The IP options every segment of the connection carries at least: the
+source route the application gave (MUST-51, MUST-52), or, on a passively
+opened connection, the smallest of the return routes it may have saved
+(MUST-53, `IpFieldsOk`); none otherwise. -/
+def routeOptionFloor (net : Network) (tr : List (Entry Message)) : Nat :=
+  match userRoute tr with
+  | some r => sourceRouteOptionSize net.version (some r)
+  | none =>
+    if (lastCall tr fun c => match c with
+        | .openPassive _ => some true
+        | .openActive .. => some false
+        | _ => none) == some true then
+      (((returnRoutes tr).map fun r => sourceRouteOptionSize net.version (some r)).min?).getD 0
+    else 0
+
+/-- The largest segment the sender can transmit after `tr`, in data octets
+(RFC 5681 §2: "The SMSS is the size of the largest segment that the sender
+can transmit. This value can be based on the maximum transmission unit of
+the network, the path MTU discovery [RFC1191, RFC4821] algorithm, RMSS (see
+next item), or other factors. The size does not include the TCP/IP headers
+and options."): Eff.snd.MSS (RFC 9293 §3.7.1, MUST-16) with SendMSS in
+force, MMS_S from the IP layer and its path-MTU state (`pathLimit`; under
+PAWS every segment is sent with DF within it, RFC 7323 §5.7), the TCP
+header every segment carries (20 octets, 32 with the Timestamps option once
+it is agreed, RFC 7323 §3.2: "the TSopt MUST be sent in every non-<RST>
+segment"; the Data Offset counts 32-bit words, RFC 9293 §3.1), and the IP
+options every segment carries (`routeOptionFloor`). -/
+def smssCap (lcfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry Message)) : Nat :=
+  effSndMss (sendMssNow net.version a (proj tr)) (pathLimit lcfg (proj tr))
+    (fixedHeaderLen + (if tsOkNow a (proj tr) then 12 else 0)) (routeOptionFloor net tr)
+
+/-- Every congestion record follows the rules, SMSS is no more than the
+largest segment the sender can transmit (`smssCap`: SendMSS and the current
+path limit, less the headers and options every segment carries, RFC 5681
+§2) and does not rise again unless a larger path MTU was confirmed
+since the last record (SMSS is "the size of the largest segment that the
+sender can transmit", RFC 5681 §2: the rules that use it as a count of
+segments, the initial window's segment count of §3.1 and the `IsLost` octet
+count of RFC 6675 §4, must not read a size the sender lowered for the moment
+and then raised again), and mandatory congestion reductions on loss timeout (RFC 5681
 §3.1, only when data is outstanding — not an idle ECN timer expiry per RFC
 3168 §6.1.2 — including `ssthresh` via equation (4) on the first timeout for
 a segment) and recovery exit outside a multi-loss `lossEpisode` (RFC 5681
-§3.2 step 6, §4.3) are recorded before any subsequent data segment is sent. -/
-def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+§3.2 step 6, §4.3) are recorded before any subsequent data segment is sent.
+So is a new SMSS after a path-MTU reduction that leaves the sender unable to
+transmit a segment of the recorded SMSS (RFC 1191 §6.4: values "derived from
+the PMTU" are "updated" when "the PMTU changes"; RFC 5681 §2). -/
+def CongestionRecordsOk (lcfg : LocalConfig) (net : Network) (a : Agreed)
+    (tr : List (Entry Message)) : Prop :=
   (∀ pe ∈ prefixes tr, match pe.2 with
     | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c ∧
-        c.smss ≤ sendMssNow net.version a (proj pe.1)
+        c.smss ≤ smssCap lcfg net a pe.1 ∧
+        (∀ pc, congestionNow pe.1 = some pc → c.smss ≤ pc.smss ∨ pathConfirmedSinceRecord pe.1 = true)
     | _ => True) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     established a (proj (tr.take i)) = true → (congestionNow (tr.take i)).isSome = true →
@@ -4131,7 +4391,12 @@ def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message))
     ∀ pc, congestionNow (tr.take i) = some pc →
     ∀ j s n, i < j → tr[j]? = some (.sent s n) →
       streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
-      ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ pc.ssthresh)
+      ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ pc.ssthresh) ∧
+  (∀ i t n, tr[i]? = some (.wire (.pathMtuReduced t n)) →
+    ∀ pc, congestionNow (tr.take i) = some pc → smssCap lcfg net a (tr.take (i + 1)) < pc.smss →
+    ∀ j s m, i < j → tr[j]? = some (.sent s m) →
+      streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
+      ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c))
 
 /-- The largest SMSS recorded in congestion entries with index in `(lo, hi]`. -/
 def maxSmssInRange (tr : List (Entry Message)) (lo hi : Nat) : Nat :=
@@ -4242,6 +4507,15 @@ def newSackInfo (p : List Event) : Bool :=
       new SACK information.
 -/
 
+/- RFC 3042 §2, verbatim:
+
+   Note: If the connection is using selective acknowledgments [RFC2018],
+   the data sender MUST NOT send new segments in response to duplicate
+   ACKs that contain no new SACK information, as a misbehaving receiver
+   can generate such ACKs to trigger inappropriate transmission of data
+   segments.
+-/
+
 /-- Whether an ACK acknowledging new data has arrived since the connection
 entered ESTABLISHED (RFC 5681 §3.1 initial window segment-count bound). -/
 def firstDataAcked (a : Agreed) (p : List Event) : Bool :=
@@ -4325,7 +4599,7 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
           (((withPrefix p).filter fun q => match q.2 with
             | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
             | _ => false).length) < iwSegs) ∧
-        let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty)
+        let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty) || sackAgreed p
         let limited := decide (1 ≤ dupAcks a pe.1 ∧ dupAcks a pe.1 ≤ 2) && !inRecovery a pe.1 &&
           (!sackUsed || newSackInfo p)
         let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
@@ -4661,19 +4935,48 @@ def isRecoveryDeflation (a : Agreed) (pre : List (Entry Message)) : Bool :=
     (inRecovery a (pre.take j) || (lossEpisode a (pre.take j)).1.isSome)
   | _ => false
 
+/- RFC 3168 §5, verbatim:
+
+  Upon the receipt by an ECN-Capable transport of a single CE packet,
+  the congestion control algorithms followed at the end-systems MUST be
+  essentially the same as the congestion control response to a *single*
+  dropped packet.
+-/
+
+/-- The reaction that follows `pre` answers a congestion signal: a processed
+ECN-Echo ACK on a connection that may mark (RFC 3168 §6.1.2), a third
+duplicate ACK that enters fast retransmit (RFC 5681 §3.2, RFC 6582 §3.2), a
+retransmission timer expiry (RFC 5681 §3.1) or a loss detection (RFC 5681
+§4.3). RFC 3168 §6.1.2 lets a sender skip a second reaction in the same
+window ("TCP should not react to congestion indications more than once every
+window of data"), so only a reaction to congestion makes the window
+"reduced"; a cut for another reason (an idle restart, a voluntary cut) is
+not a response to a dropped packet (RFC 3168 §5). -/
+def congestionSignal (a : Agreed) (pre : List (Entry Message)) : Bool :=
+  match lastTrigger pre with
+  | some (j, .received x _) =>
+    (x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (pre.take j))) ||
+      entersFastRecovery a (pre.take j) x
+  | some (_, .timerExpired _) | some (_, .lossDetected _ _) => true
+  | _ => false
+
 /-- Unbounded stream offset (`sentNew`) at the most recent congestion window
-reduction in `tr` (including `.wire (.cwndReduced _)`, `.timerExpired _`,
-`.lossDetected _ _`, non-deflation `.congestion` reductions, and `cwnd ≤ smss`
-congestion responses to `ECE = 1`). Safe across 32-bit sequence wraparound
-(RFC 3168 §§5, 6.1.2). -/
+reduction in `tr` (`.timerExpired _`, `.lossDetected _ _`, and, when they
+answer a congestion signal (`congestionSignal`), `.wire (.cwndReduced _)` and
+non-deflation `.congestion` reductions; and `cwnd ≤ smss` congestion
+responses to `ECE = 1`). Safe across 32-bit sequence wraparound (RFC 3168
+§§5, 6.1.2). -/
 def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
-    | .wire (.cwndReduced _) | .timerExpired _ | .lossDetected _ _ =>
+    | .wire (.cwndReduced _) =>
+        if congestionSignal a pe.1 then some (sentNew a pe.1) else acc
+    | .timerExpired _ | .lossDetected _ _ =>
         some (sentNew a pe.1)
     | .congestion _ c =>
         match congestionNow pe.1 with
         | some pc =>
-          let strictDrop := decide (c.cwnd < pc.cwnd) && !isRecoveryDeflation a pe.1
+          let strictDrop := decide (c.cwnd < pc.cwnd) && !isRecoveryDeflation a pe.1 &&
+            congestionSignal a pe.1
           let floorEce := decide (c.cwnd ≤ c.smss) &&
             (match lastTrigger pe.1 with
              | some (j, .received x _) =>
@@ -6586,6 +6889,75 @@ def HostOpenOk (agreedOf : Nat → Agreed) (h : List (HostEntry Message)) : Prop
       (phase (agreedOf n) (proj (recordLog (h.take i) n)) ≠ .start ∨
         listening (recordLog (h.take i) n) = true))
 
+/- RFC 5961 §3.2, verbatim:
+
+  3) If the RST bit is set and the sequence number does not exactly
+     match the next expected sequence value, yet is within the current
+     receive window (RCV.NXT < SEG.SEQ < RCV.NXT+RCV.WND), TCP MUST
+     send an acknowledgment (challenge ACK):
+-/
+
+/- RFC 5961 §4.2, verbatim:
+
+  1) If the SYN bit is set, irrespective of the sequence number, TCP
+     MUST send an ACK (also referred to as challenge ACK) to the remote
+     peer:
+-/
+
+/-- The arrival `x` after the log `p` was answered with a challenge ACK
+(RFC 5961 §3.2 step 3, §4.2 step 1): an <RST> under the RST mitigation, or a
+<SYN> under the SYN mitigation outside a passively opened SYN-RECEIVED, in
+SYN-RECEIVED or a synchronized state, not rejected by PAWS, whose action is
+the ACK (`ChallengeOk`). -/
+def challengeAnswered (lcfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  (phase a p == .synReceived || phase a p == .synchronized) &&
+  x.d.action == .replyAck && x.d.verdict != .rejectSendAck && x.d.verdict != .dropMissingTs &&
+  ((x.seg.header.flags.rst && lcfg.rfc5961Rst) ||
+    (x.seg.header.flags.syn && !x.seg.header.flags.rst && lcfg.rfc5961Syn &&
+      !(phase a p == .synReceived && passiveOpen p)))
+
+/- RFC 5961 §7, verbatim:
+
+  In order to alleviate multiple RSTs/SYNs from triggering multiple
+  challenge ACKs, an ACK throttling mechanism is suggested as follows:
+
+  1) The system administrator can configure the number of challenge
+     ACKs that can be sent out in a given interval.  For example, in
+     any 5 second window, no more than 10 challenge ACKs should be
+     sent.
+-/
+
+/-- RFC 5961 §7: the throttling mechanism withholds a challenge ACK
+(`RxDecision.throttled`, which `ChallengeOk` lets drop the segment without
+the ACK) only when "the number of challenge ACKs that can be sent out in a
+given interval" already went out: at least `challengeLimitNow` arrivals of
+this connection were answered with a challenge ACK (`challengeAnswered`)
+less than `challengeIntervalNow` ms before this arrival. Below that number
+the challenge ACK of RFC 5961 §3.2 step 3 and §4.2 step 1 ("TCP MUST send an
+acknowledgment") is sent.
+
+The limit may also be the host's ("The system administrator can configure
+the number of challenge ACKs that can be sent out in a given interval";
+§7 item 2: "to accommodate different perceived levels of threat and/or
+system resources"). A challenge ACK withheld by it carries
+`RxDecision.hostThrottled`, which needs a configured host limit
+(`LocalConfig.hostChallengeLimit`); the host rule
+`HostCalls.HostChallengeThrottleOk` (`core/verification/rfc-form`), which
+sees every connection's arrivals, allows it only once that many challenge
+ACKs of the host went out within the interval. -/
+def ChallengeThrottleOk (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry Message)) : Prop :=
+  ∀ i x m, tr[i]? = some (.received x m) →
+    (x.d.hostThrottled = true → x.d.throttled = true ∧ lcfg.hostChallengeLimit.isSome = true) ∧
+    (x.d.throttled = true → x.d.hostThrottled = true ∨
+    challengeLimitNow cfg (tr.take i) ≤
+      ((List.range i).filter fun j =>
+        match (tr[j]? : Option (Entry Message)) with
+        | some (.received y _) =>
+          challengeAnswered lcfg a (proj (tr.take j)) y &&
+            decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
+        | _ => false).length)
+
 /-! ## The MUST rules together -/
 
 /- RFC 9293 §3.8.6.2.1 (MUST-38) and §3.8.6.2.2 (MUST-39):
@@ -6658,6 +7030,28 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout)) ∧
         userTimeoutExpiredAt a (tr.take j) tc = true)
 
+/- RFC 9293 §3.4.1, verbatim:
+
+  A TCP implementation MUST use the above type of "clock" for clock-
+  driven selection of initial sequence numbers (MUST-8), and SHOULD
+  generate its initial sequence numbers with the expression:
+
+     ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
+-/
+
+/-- MUST-8, read as binding the ISS itself (owner's ruling, 2026-11-26):
+"clock-driven selection of initial sequence numbers" means the first SYN
+(or SYN,ACK) of a connection that did not reopen from TIME-WAIT carries
+ISS = M(t) + F(conn), M the ISN clock (`LocalConfig.isnClock`, of the type
+`IsnClockOk` states) and F the keyed offset (`LocalConfig.isnOffset`,
+`IsnKeyedOk`): `IsnFormulaOk`. A connection reopened from TIME-WAIT keeps
+the MAY-2 rule (`ReopenIsnOk`: an ISS larger than the old connection's). -/
+def IsnClockDrivenOk (net : Network) (cfg : LocalConfig) (a : Agreed)
+    (tr : List (Entry Message)) (reopened : Bool) : Prop :=
+  reopened = false → ∀ pe ∈ prefixes tr, match pe.2 with
+    | .sent x _ => IsnFormulaOk net cfg a (proj pe.1) x
+    | _ => True
+
 /-- A correct endpoint log: its protocol log is a `TcpProtoSpec.ValidTrace`,
 and the endpoint's values and observations meet the MUST rules above. -/
 def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
@@ -6669,7 +7063,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
-  CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
+  CongestionRecordsOk (cfgOf secret) net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
@@ -6678,7 +7072,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
-  TimestampOfferOk a tr reopened
+  TimestampOfferOk a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
 
 /- RFC 9293 §3.10.8, verbatim:
 
@@ -7075,6 +7470,25 @@ def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : P
      windows (Section 3.8.6.1).
 -/
 
+/-- Eff.snd.MSS for the segment `x` sent with the IP fields `m` after the
+endpoint log `tr` (RFC 9293 §3.7.1: "Eff.snd.MSS = min(SendMSS+20, MMS_S) -
+TCPhdrsize - IPoptionsize"): SendMSS in force (`sendMssNow`), MMS_S from the
+IP layer (`pathLimit`: "TCP obtains MMS_R and MMS_S from the IP layer"),
+the segment's TCP header as sent ("TCPhdrsize is the size of the fixed TCP
+header and any options"), and the IP options of its source route
+(`sourceRouteOptionSize`). -/
+def effSndMssNow (lcfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry Message))
+    (x : Tx) (m : SendMore) : Nat :=
+  effSndMss (sendMssNow net.version a (proj tr)) (pathLimit lcfg (proj tr))
+    (4 * x.seg.header.dataOffset) (sourceRouteOptionSize net.version m.sourceRoute)
+
+/-- RCV.USER after `tr` (RFC 9293 §3.8.6.2.2: "RCV.USER octets of this
+total may be tied up with data that has been received and acknowledged but
+that the user process has not yet consumed"): the octets RCV.NXT advanced
+over (`rcvdData`) less those RECEIVE returned (`receivedStream`). -/
+def rcvUserNow (a : Agreed) (tr : List (Entry Message)) : Nat :=
+  rcvdData a (proj tr) - (receivedStream tr).length
+
 /-- Sender SWS avoidance and the Nagle algorithm (RFC 9293 §§3.7.4,
 3.8.6.2.1).
 
@@ -7097,10 +7511,13 @@ min(D,U) >= Fs * Max(SND.WND); (4) or if the override timeout occurs."
 
 A segment carrying new data, other than a zero-window probe, goes out under
 one of the four rules, the brackets applying while Nagle is on. The
-override timeout occurs once the oldest queued octet has waited for it. -/
-def SenderSwsOk (cfg : EndpointConfig) (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+override timeout occurs once the oldest queued octet has waited for it.
+Eff.snd.MSS is the connection's (`effSndMssNow`): SendMSS, MMS_S from the IP
+layer and the segment's real headers, never a size the segment reports. -/
+def SenderSwsOk (lcfg : LocalConfig) (cfg : EndpointConfig) (net : Network) (a : Agreed)
+    (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
-    | .sent x _ =>
+    | .sent x m =>
       let p := proj pe.1
       let st := sndState a p
       0 < newOctets a p x.seg → isProbe a p x.seg = false →
@@ -7108,8 +7525,7 @@ def SenderSwsOk (cfg : EndpointConfig) (net : Network) (a : Agreed) (tr : List (
         | some (_, w) => (w : Int) - ((st.nxt - st.una).toNat : Int)
         | none => 0
       let d : Int := queued a pe.1
-      let mss : Int := effSndMss (sendMssNow net.version a p) x.loc.mmsS (4 * x.seg.header.dataOffset)
-        x.loc.ipOptionSize
+      let mss : Int := effSndMssNow lcfg net a pe.1 x m
       let bracket : Bool := !nagleOn cfg pe.1 || st.una == st.nxt
       let pushed : Bool := !cfg.pushFlags ||
         (lastCall pe.1 fun | .send _ _ push => some push | _ => none).getD false
@@ -7193,8 +7609,13 @@ set to RCV.BUFF-RCV.USER."
 
 A sent <ACK> whose right edge RCV.NXT+RCV.WND lies beyond the edge of the
 previous one moves it only when the reduction, against the window that
-kept the edge fixed, met the inequality, and then offers RCV.BUFF-RCV.USER. -/
-def ReceiverSwsOk (cfg : EndpointConfig) (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+kept the edge fixed, met the inequality, and then offers RCV.BUFF-RCV.USER.
+RCV.BUFF is the configured buffer (`LocalConfig.rcvBuff`), RCV.USER the
+octets received and not yet returned by RECEIVE (`rcvUserNow`), and
+Eff.snd.MSS the connection's (`effSndMssNow`); none is a value the segment
+reports. -/
+def ReceiverSwsOk (lcfg : LocalConfig) (cfg : EndpointConfig) (net : Network) (a : Agreed)
+    (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x m =>
       let p := proj pe.1
@@ -7206,10 +7627,10 @@ def ReceiverSwsOk (cfg : EndpointConfig) (net : Network) (a : Agreed) (tr : List
         let e := x.seg.header.ack + UInt32.ofNat x.loc.rcvWnd
         lt32 e0 e = true →
         let kept := (e0 - x.seg.header.ack).toNat
-        let mss := effSndMss (sendMssNow net.version a p) x.loc.mmsS (4 * x.seg.header.dataOffset)
-          x.loc.ipOptionSize
-        (((m.rcvBuff - m.rcvUser - kept : Nat) : Rat) ≥ min (cfg.receiveFraction * (m.rcvBuff : Rat)) (mss : Rat)) ∧
-        x.loc.rcvWnd = m.rcvBuff - m.rcvUser
+        let mss := effSndMssNow lcfg net a pe.1 x m
+        let user := rcvUserNow a pe.1
+        (((lcfg.rcvBuff - user - kept : Nat) : Rat) ≥ min (cfg.receiveFraction * (lcfg.rcvBuff : Rat)) (mss : Rat)) ∧
+        x.loc.rcvWnd = lcfg.rcvBuff - user
     | _ => True
 
 /- RFC 9293 §3.8.6.1, verbatim:
@@ -7704,6 +8125,24 @@ def IcmpRecommendedOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Mess
           ∃ t', tr[i + 1]? = some (.report t' (.icmp e.ipv6 e.type e.code))) ∧
         (∀ t', tr[i + 1]? ≠ some (.wire (.closed t' .abort))))
 
+/- RFC 9293 §3.9.1.8, verbatim:
+
+  However, an application program that does not want to receive such
+  ERROR_REPORT calls SHOULD be able to effectively disable these calls
+  (SHLD-20).
+-/
+
+/-- SHLD-20 (RFC 9293 §3.9.1.8; RFC 1122 §4.2.4.1, "ALP can disable Error
+Report Routine"): no ERROR_REPORT, the soft-error reports (an ICMP error,
+excessive retransmission), is given while the application has them off
+(`reportsOn`). -/
+def ErrorReportsOffOk (cfg : EndpointConfig) (tr : List (Entry Message)) : Prop :=
+  ∀ i t r, tr[i]? = some (Entry.report t r) →
+    (match r with
+     | .icmp .. | .excessiveRetransmission => true
+     | _ => false) = true →
+    reportsOn cfg (tr.take i) = true
+
 /-- A log that follows the MUST rules (`EndpointTrace`), the protocol
 spec's SHOULD rules (`TcpProtoSpec.RecommendedTrace`), and the
 recommended endpoint rules above. -/
@@ -7713,12 +8152,13 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   EndpointTrace cfgOf secret net tolPpm cfg a tr reopened ∧
   RecommendedTrace cfgOf secret net tolPpm a (proj tr) ∧
   cfg.Recommended ∧ R2LongOk a tr ∧ TimerManagedOk cfg.rto a tr ∧
-  SenderSwsOk cfg net a tr ∧ ReceiverSwsOk cfg net a tr ∧ ProbeTimingOk cfg a tr ∧
+  SenderSwsOk (cfgOf secret) cfg net a tr ∧ ReceiverSwsOk (cfgOf secret) cfg net a tr ∧
+  ProbeTimingOk cfg a tr ∧
   ProbeTimingEffOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg a tr ∧ FastRetransmitUsedOk a tr ∧
   IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk a tr ∧ QuietTimeOk tr ∧
   EcnNoIncreaseOk a tr ∧ IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk cfg a tr ∧
-  MssFromSmallestMtuOk net tr
+  MssFromSmallestMtuOk net tr ∧ ErrorReportsOffOk cfg tr
 
 end TcpProtoSpec
 

@@ -217,9 +217,9 @@ theorem peerWit_keepAlive : KeepAliveOk ecfg peerAgreed peerWit := by
   unfold KeepAliveOk
   peer_rule
 
-theorem peerWit_congestion : CongestionRecordsOk peerNet peerAgreed peerWit := by
+theorem peerWit_congestion : CongestionRecordsOk (peerCfgOf 0) peerNet peerAgreed peerWit := by
   unfold CongestionRecordsOk CongestionStepOk
-  refine ⟨?_, fun i t h => by peer_at i h, ?_⟩
+  refine ⟨?_, fun i t h => by peer_at i h, ?_, fun i t n h => by peer_at i h⟩
   · peer_rule
   · intro i x m h _ hrec
     peer_at i h
@@ -424,6 +424,17 @@ theorem peerWit_timestampOffer : TimestampOfferOk peerAgreed peerWit false := by
        rw [hall]
        decide +kernel)
 
+theorem peerWit_challengeThrottle : ChallengeThrottleOk (peerCfgOf 0) ecfg peerAgreed peerWit := by
+  intro i x m h
+  peer_at i h <;> (obtain ⟨rfl, rfl⟩ := h
+                   exact ⟨fun hh => absurd hh (by decide), fun hth => absurd hth (by decide)⟩)
+
+/-- MUST-8: the SYN,ACK's ISS is the clock plus F() (`IsnFormulaOk`). -/
+theorem peerWit_isnClockDriven : IsnClockDrivenOk peerNet (peerCfgOf 0) peerAgreed peerWit false := by
+  intro _
+  unfold IsnFormulaOk
+  peer_rule
+
 /-! ## The passive side meets every MUST rule, and is finished -/
 
 /-- **Satisfiable, passive side.** The passive side's endpoint log meets
@@ -440,7 +451,8 @@ theorem peerWit_valid :
    peerWit_sendAfterClose, peerWit_finAfterClose, peerWit_abortCall, peerWit_receiveData,
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
    peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound,
-   peerWit_timestampOffer⟩
+   peerWit_timestampOffer,
+   peerWit_challengeThrottle, peerWit_isnClockDriven⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
