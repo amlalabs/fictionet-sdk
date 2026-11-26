@@ -39,7 +39,7 @@ def arrive.Conn.check_retrans_r1_r2
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
-  if self.retrans.retransmissions < conn.R1_RETRANSMISSIONS
+  if self.retrans.retransmissions <= conn.R1_RETRANSMISSIONS
   then ok (true, self)
   else
     let (a, b) ←
