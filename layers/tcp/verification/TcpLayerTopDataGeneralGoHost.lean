@@ -1236,7 +1236,7 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoLog
   TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
 /-- When the native ACK selects no sample, the receive and its reaction keep
-the timeout relation against the unchanged native estimator. -/
+both the timeout relation and the estimator containment. -/
 theorem advancing_ack_rto_sync_without_sample {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1251,12 +1251,17 @@ theorem advancing_ack_rto_sync_without_sample {B E : Type}
     (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
     (observation : AckRttObservation iR iM eR eM c stamps ack row.rtt valid)
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (selected : ackRttSample c stamps ack tv = none) :
-    Fld.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) .rto_sync := by
+    (selected : ackRttSample c stamps ack tv = none)
+    (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
+    let logged := procInc inc (.received x m :: es)
+    Fld.holds lwB lwE l' nm' row logged .rto_sync ∧
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto logged.agreed (entries logged.log)).estimate := by
   have native := observation tv tsval
   rw [selected] at native
   exact rto_sync_receive_react_no_sample matched four beforeEstablished afterEstablished
-    reaction noSamples native
+    reaction noSamples native contained
 
 #print axioms advancing_ack_rto_sync_without_sample
 
@@ -2015,7 +2020,11 @@ private theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
     (t_agr : c'.agreed = c.agreed) (t_ends : c'.ends = c.ends) (t_rtt : c'.rtt = c.rtt) :
     let inc' := procInc inc [Entry.received x m]
     Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .agreed_sync ∧
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .rto_sync := by
+    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .rto_sync ∧
+    (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
   intro inc'
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     change (procInc inc [Entry.received x m]).proto = _
@@ -2025,7 +2034,11 @@ private theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
   have hagreed : inc'.agreed = inc.agreed := rfl
   obtain ⟨-, hpeer_syns, hcrossing, hours, -, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
-  refine ⟨?_, ?_⟩
+  have rtoEq : rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log) =
+      rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
+    rw [hentries, hagreed,
+      TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest_old trivial]
+  refine ⟨?_, ?_, ?_⟩
   · dsimp only [Fld.holds]
     intro _ _
     rw [t_agr, t_ends, hagreed, hproto]
@@ -2042,9 +2055,10 @@ private theorem same_ack_agreed_rto_fields {M Bf Rn Rw Ow : Type}
     · exact Bool.or_eq_true_iff.mpr (Or.inr h)
   · dsimp only [Fld.holds]
     intro _
-    rw [t_rtt, hentries, hagreed,
-      TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest_old trivial]
+    rw [t_rtt, rtoEq]
     exact hmatch0.rto_sync hft
+  · rw [t_rtt, rtoEq]
+    exact fun h => h
 
 open TcpLayerTopDataGeneralGo (receiveSettings) in
 open TcpLayerTopDataGeneralGoLog (procInc) in
@@ -2223,7 +2237,11 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' at_ = ok (some c') ∧
       TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r l es t t := by
+        r.At t es ∧ OnTime r l es t t ∧
+      (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
+        RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
+          (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
     take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow hquiet
       hfar hroute hrun
@@ -2733,7 +2751,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     by_cases hrt : f = .rto_sync
     · subst f
       rw [hinc']
-      exact hagreed_rto.2
+      exact hagreed_rto.2.1
     by_cases hset : f = .settings_sync
     · subst f
       rw [hinc']
@@ -2779,10 +2797,11 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     cases hs : s.advice_owed
     · rw [hrel.host_queue.advice_owed_sound hs at_ c hslot]; rfl
     · rfl
-  refine ⟨rows', htake, hat, ?_⟩
-  exact arrive_process_step_rel_of_out (s' := s') hrel hR hRows hNB hDue hslot
-    (by rw [hest]; trivial) hcs_nm hmatch0 hb hout (by show c.now.val = _; exact hnow) rfl rfl rfl
-    rfl rfl rfl hadv rfl rfl hcnt hother hat
+  obtain ⟨related, stamped, onTime⟩ :=
+    arrive_process_step_rel_of_out (s' := s') hrel hR hRows hNB hDue hslot
+      (by rw [hest]; trivial) hcs_nm hmatch0 hb hout (by show c.now.val = _; exact hnow)
+      rfl rfl rfl rfl rfl rfl hadv rfl rfl hcnt hother hat
+  exact ⟨rows', htake, hat, related, stamped, onTime, hagreed_rto.2.2⟩
 
 #print axioms take_general_go_slice
 

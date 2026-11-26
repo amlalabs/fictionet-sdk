@@ -206,8 +206,8 @@ theorem rtoAfter_receive_react_no_sample (p : RtoProfile) (a : Agreed)
     suffix, TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ beforeEstablished trivial]
 
 open TcpLayerTopFrame in
-/-- Exact native RTT retention transports the existing row timeout relation
-through an established receive and its sample-free reaction. -/
+/-- Exact native RTT retention transports the timeout relation and estimator
+containment through an established receive and its sample-free reaction. -/
 theorem rto_sync_receive_react_no_sample {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -218,19 +218,28 @@ theorem rto_sync_receive_react_no_sample {B E : Type}
     (beforeEstablished : established inc.agreed inc.proto = true)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
-    (native : row.rtt = c.rtt) :
-    Fld.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) .rto_sync := by
-  have observation := rtoAfter_receive_react_no_sample tcpEndpointConfig.rto inc.agreed
-    (entries inc.log) x m es beforeEstablished
-    (by rw [proj_append]; exact afterEstablished) reaction noSamples
-  dsimp only [Fld.holds]
-  intro _
-  change (rtoAfter tcpEndpointConfig.rto inc.agreed
-      (entries (procInc inc (.received x m :: es)).log)).rto ≤ (row.rtt.rto.val : Rat) ∧
-    row.rtt.short_syn_timeout = (rtoAfter tcpEndpointConfig.rto inc.agreed
-      (entries (procInc inc (.received x m :: es)).log)).shortSyn
-  rw [procInc_entries, observation, native]
-  exact matched.rto_sync four
+    (native : row.rtt = c.rtt)
+    (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
+    let logged := procInc inc (.received x m :: es)
+    Fld.holds lwB lwE l' nm' row logged .rto_sync ∧
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto logged.agreed (entries logged.log)).estimate := by
+  have observation : rtoAfter tcpEndpointConfig.rto
+        (procInc inc (.received x m :: es)).agreed
+        (entries (procInc inc (.received x m :: es)).log) =
+      rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
+    rw [procInc_entries]
+    exact rtoAfter_receive_react_no_sample tcpEndpointConfig.rto inc.agreed
+      (entries inc.log) x m es beforeEstablished
+      (by rw [proj_append]; exact afterEstablished) reaction noSamples
+  constructor
+  · dsimp only [Fld.holds]
+    intro _
+    rw [observation, native]
+    exact matched.rto_sync four
+  · rw [observation, native]
+    exact contained
 
 #print axioms rtoAfter_receive_react_no_sample
 #print axioms rto_sync_receive_react_no_sample
