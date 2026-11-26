@@ -304,10 +304,6 @@ theorem settingsCarried_proj (l : List (Ev Message)) :
 theorem settingsCarried_lastCall {α : Type} (l : List (Ev Message)) (f : UserCall → Option α)
     (hf : ∀ c, c.isSetting = false → f c = none) :
     lastCall (entries (settingsCarried l)) f = lastCall (entries l) f := by
-  have ha (xs ys : List (Entry Message)) :
-      lastCall (xs ++ ys) f = (lastCall ys f).or (lastCall xs f) := by
-    unfold lastCall
-    rw [List.reverse_append, List.filterMap_append, List.head?_append]
   induction l with
   | nil => rfl
   | cons e es ih =>
@@ -316,10 +312,10 @@ theorem settingsCarried_lastCall {α : Type} (l : List (Ev Message)) (f : UserCa
     by_cases hkeep : e.setting = true
     · have hcar : settingsCarried (e :: es) = e :: settingsCarried es :=
         List.filter_cons_of_pos hkeep
-      rw [hcar, hcons (settingsCarried es), hcons es, ha, ha, ih]
+      rw [hcar, hcons (settingsCarried es), hcons es, lastCall_append, lastCall_append, ih]
     · have hcar : settingsCarried (e :: es) = settingsCarried es :=
         List.filter_cons_of_neg hkeep
-      rw [hcar, hcons es, ha, ← ih]
+      rw [hcar, hcons es, lastCall_append, ← ih]
       have hnone : lastCall (entries [e]) f = none := by
         cases e with
         | entry en =>
@@ -374,6 +370,16 @@ theorem resumeCarried_proj (old opened : List (Ev Message)) :
     proj (entries (resumeCarried old opened)) = proj (entries old.dropLast) := by
   rw [resumeCarried, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
     settingsCarried_proj, List.append_nil]
+
+theorem reopenCarried_read (defaults : Settings) (l : List (Ev Message)) (y : Rx) (m : RecvMore) :
+    Settings.read defaults (entries (reopenCarried l y m)) = Settings.read defaults (entries l) := by
+  rw [reopenCarried, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read]
+  rfl
+
+theorem resumeCarried_read (defaults : Settings) (old opened : List (Ev Message)) :
+    Settings.read defaults (entries (resumeCarried old opened)) =
+      Settings.read (Settings.read defaults (entries old.dropLast)) (entries opened) := by
+  rw [resumeCarried, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read]
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
 protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT).

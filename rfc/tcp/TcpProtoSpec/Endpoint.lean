@@ -1029,6 +1029,11 @@ def lastCall {α : Type} (tr : List (Entry Message)) (f : UserCall → Option α
     | .user _ c => f c
     | _ => none).head?
 
+theorem lastCall_append {α : Type} (xs ys : List (Entry Message)) (f : UserCall → Option α) :
+    lastCall (xs ++ ys) f = (lastCall ys f).or (lastCall xs f) := by
+  unfold lastCall
+  rw [List.reverse_append, List.filterMap_append, List.head?_append]
+
 /-- Per-connection policy requested through SET calls. -/
 structure Settings where
   nagle : Bool := true
@@ -1065,6 +1070,10 @@ abbrev Settings.read (defaults : Settings) (tr : List (Entry Message)) : Setting
   challengeLimit := (lastCall tr fun | .setChallengeLimit n => some n | _ => none).getD defaults.challengeLimit
   challengeIntervalMs :=
     (lastCall tr fun | .setChallengeInterval ms => some (max 1 ms) | _ => none).getD defaults.challengeIntervalMs
+
+theorem Settings.read_append (defaults : Settings) (xs ys : List (Entry Message)) :
+    Settings.read defaults (xs ++ ys) = Settings.read (Settings.read defaults xs) ys := by
+  simp only [Settings.read, lastCall_append, Option.getD_or]
 
 /-- The host supplies the defaults for new connections. -/
 abbrev settingsNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Settings :=
