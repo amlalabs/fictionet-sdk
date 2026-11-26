@@ -13,7 +13,7 @@ use fictionet_interface_datagrams_with_ports::{
 };
 use fictionet_layer_udp::{
     Addresses, Arenas, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry, FromIp, HostConfig,
-    MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, Udp, layout,
+    MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -45,6 +45,8 @@ fn row(port: u16) -> Row {
         port,
         deferred: false,
         address: None,
+        checked4: SourceCheck::Unchecked,
+        checked6: SourceCheck::Unchecked,
         remote: None,
         rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
         tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
@@ -58,6 +60,7 @@ fn out(port: u16) -> Entry {
         tos: 0,
         hop_limit: None,
         dont_fragment: false,
+        source: SourceCheck::Unchecked,
     }
 }
 
@@ -564,6 +567,78 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
         addresses: bad,
     };
     assert!(Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, arenas).is_none());
+}
+
+/// A bind checks the bound address once, and a datagram queued from it
+/// goes without looking it up again; when the host's addresses change and
+/// the bound one is gone, the socket's source is no longer checked, and
+/// what it queued before or after is refused, never sent from the removed
+/// address (RFC 1122 section 3.3.4.2).
+#[test]
+fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
+    const OTHER: u32 = 0x0a00_0003;
+    let (you, other) = (Address::v4(YOU), Address::v4(OTHER));
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    u.addresses = Addresses {
+        v4: [ME, OTHER, 0, 0],
+        v6: [0; 4],
+    };
+    let mut scratch = [0u8; 64];
+    let Some(FromUdp::Bound {
+        outcome: BindOutcome::Bound(_),
+        handle: Some(h),
+    }) = u.call(
+        0,
+        ToUdp::Bind(BindRequest {
+            address: Some(other),
+            port: 80,
+            remote: None,
+        }),
+        &mut scratch,
+    )
+    else {
+        panic!("the second address is the host's");
+    };
+    assert_eq!(u.rows[h].checked4, SourceCheck::Held);
+    let from_other = |u: &Udp<Heap>| Entry::Outbound {
+        source_port: 80,
+        source: u.rows[h].source_of(&other),
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: false,
+    };
+    let entry = from_other(&u);
+    assert!(u.rows[h].tx.push(other, you, 4000, entry, b"held"));
+    let sent = u.prepare(0).expect("the bound address was checked");
+    assert_eq!(sent.requested.source, other);
+    let mut out = vec![0u8; sent.len];
+    u.emit(0, &mut out);
+    assert_eq!(out, udp(other, you, 80, 4000, b"held", Checksum::Computed));
+
+    // Queued before the host drops the address, and after.
+    let entry = from_other(&u);
+    assert!(u.rows[h].tx.push(other, you, 4000, entry, b"before"));
+    u.addresses = Addresses {
+        v4: [ME, 0, 0, 0],
+        v6: [0; 4],
+    };
+    u.check_sources();
+    assert_eq!(u.rows[h].checked4, SourceCheck::Unchecked);
+    let entry = from_other(&u);
+    assert!(u.rows[h].tx.push(other, you, 4000, entry, b"after"));
+    for _ in 0..2 {
+        assert!(u.prepare(0).is_none());
+        assert!(matches!(
+            u.pull(0),
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::DoesNotFit
+            )))
+        ));
+    }
+    assert_eq!(u.rows[h].tx.len, 0);
+    assert!(u.prepare(0).is_none());
 }
 
 #[test]
