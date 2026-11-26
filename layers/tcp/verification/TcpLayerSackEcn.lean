@@ -2299,6 +2299,17 @@ private theorem record_sack_recent_ecn_eq
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
+private theorem evict_highest_run_ecn_eq
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (h : arrive.Conn.evict_highest_run iR iM eR eM c = ok c') :
+    c'.ecn = c.ecn ∧ c'.reopen = c.reopen := by
+  unfold arrive.Conn.evict_highest_run at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, rfl⟩
+
 private theorem hold_early_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2338,13 +2349,29 @@ private theorem hold_early_ecn_eq
       obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
       have h1 := write_uncovered_ecn_eq iR iM eR eM _ c1 _ _ hc1
       obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨inserted, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨_, added⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases added with
-      | none => rw [← ok_inj h]; exact h1
+      cases inserted with
+      | none =>
+        dsimp only at h
+        obtain ⟨snapshot, snapshotRun, h⟩ := bind_ok_inv h
+        obtain ⟨c2, evict, snapshotRun⟩ := bind_ok_inv snapshotRun
+        have h2 := evict_highest_run_ecn_eq iR iM eR eM _ c2 evict
+        obtain ⟨⟨added, _⟩, -, snapshotRun⟩ := bind_ok_inv snapshotRun
+        simp only [uncurry_apply_pair] at snapshotRun
+        rw [← ok_inj snapshotRun] at h
+        cases added with
+        | none => rw [← ok_inj h]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+        | some idx =>
+          obtain ⟨_, -, h⟩ := bind_ok_inv h
+          obtain ⟨_, -, h⟩ := bind_ok_inv h
+          obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+          have h3 := record_sack_recent_ecn_eq iR iM eR eM _ c3 _ _ hc3
+          obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
+          rw [hm]
+          exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
       | some idx =>
+        simp only [bind_ok, uncurry_apply_pair] at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
@@ -2582,7 +2609,8 @@ private theorem arrive_text_ecn_eq
 /-- RFC 3168 §§6.1.3, 6.1.5: when an acceptable, PAWS-valid, non-RST, non-SYN
 segment marked with IP CE (`ce = true`) arrives on an ECN-agreed connection in
 `arrive_open_with` (without TIME-WAIT reopen and without being rejected by ACK
-validation), `c'.ecn.ece_owed = true` so subsequent ACKs echo `ECE`. -/
+validation), a processed ACK sets the ECE obligation. Without ACK, the silent
+drop leaves the row unchanged. -/
 theorem arrive_open_with_ce_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -2600,7 +2628,9 @@ theorem arrive_open_with_ce_ece_rfc
       ∃ c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg decoded.options.sack decoded.options.sack_len = ok (.Go, c2) ∧
         c2.agreed.ecn = .On ∧ c2.reopen.from_tw = false)
     (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends true now = ok (reply, c')) :
-    c.agreed.ecn = conn.Ecn.On → c'.ecn.ece_owed = true := by
+    c.agreed.ecn = conn.Ecn.On →
+      ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → c'.ecn.ece_owed = true) ∧
+      ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → c' = c) := by
   intro hc_ecn
   unfold arrive.Conn.arrive_open_with at h
   rw [hno_reopen, bind_ok] at h
@@ -2664,11 +2694,18 @@ theorem arrive_open_with_ce_ece_rfc
       u8_and_bit_ne_zero seg.flags arrive.ACK 4 (by simp [arrive.ACK])
     rw [hb] at hack2; exact (ok_inj hack2).symm
   cases ha : has_ack2
-  · simp only [ha, Bool.false_eq_true, ↓reduceIte, hc_ecn, bind_ok, uncurry_apply_pair, Bool.and_true] at h
-    obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ c2 hc2
-    rw [← (Prod.mk.inj (ok_inj h)).2, hm]
-  · simp only [ha, ↓reduceIte] at h
+  · refine ⟨?_, fun _ => ?_⟩
+    · intro ack
+      rw [← hack_eq2, ha] at ack
+      cases ack
+    simp only [ha, Bool.false_eq_true, ↓reduceIte] at h
+    exact (Prod.mk.inj (ok_inj h)).2.symm
+  · refine ⟨fun _ => ?_, ?_⟩
+    swap
+    · intro noAck
+      rw [← hack_eq2, ha] at noAck
+      cases noAck
+    simp only [ha, ↓reduceIte] at h
     obtain ⟨c2, hc2, hc2_ecn, hc2_ftw⟩ := hack_go (ha ▸ hack_eq2.symm)
     rw [hc2, bind_ok] at h
     simp only [uncurry_apply_pair, bind_ok, ↓reduceIte] at h
