@@ -375,6 +375,7 @@ package layerTcp where
 
 -- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive).
 @[default_target] lean_lib TcpLayerTopDataRecv
+@[default_target] lean_lib TcpLayerTopDataPhase
 
 -- Phase 2 Data: per-function congestion control, handle_ece, advance_una, recovery & duplicate specs.
 @[default_target] lean_lib TcpLayerTopDataCong
