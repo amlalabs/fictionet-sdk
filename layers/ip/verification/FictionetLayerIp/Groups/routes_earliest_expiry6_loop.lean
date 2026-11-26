@@ -10,7 +10,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
-public import FictionetLayerIp.Groups.Host_holds6_loop
+public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
