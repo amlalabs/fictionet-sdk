@@ -799,7 +799,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     cold_mask_sound := h_cold_mask_sound
     live_no_reset := h_live_no_reset
     live_no_close_report := h_live_no_close_report
-    est_fin_unsent := fun _ => by rw [k_fin]; exact hRows.est_fin_unsent at_ c hslot hest
+    est_fin_none := fun _ => by rw [k_fin]; exact hRows.est_fin_none at_ c hslot hest
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf
     syn_una_iss_sync := fun _ => by
