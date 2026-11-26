@@ -3,6 +3,8 @@ import TcpLayerTopCloseArriveLastAckRow
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopCloseArriveSpec
+import TcpLayerTopDataGeneralRowWith
+import TcpLayerTopDataGeneralOpenBranch
 
 /-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`lastAck_close_step`)
 
@@ -135,6 +137,91 @@ theorem take_general_lastAck_closed {M Bf Rn Rw Ow : Type}
 
 #print axioms take_general_lastAck_closed
 
+
+/-- The native LAST-ACK arrival uses the decoded SACK and CE branch. An
+in-range ACK beyond our transmitted FIN supplies the closed-row frame and
+the actual `arrive_row_with` result, after the preceding checks passed. -/
+theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
+    (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (ends : conn.Ends)
+    {a : Agreed} {p : List Event} {rs : ReceiveState} {ack : U64}
+    (hwf : SlotWf laws config cs l i row)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) row a p rs)
+    (hla : row.state = .LastAck) (hreset : row.reset = .None)
+    (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
+    (hends : ends_of net sp dp = ok ends)
+    (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hmissing : TcpLayerTopDataGeneralOpenBranch.missingStamp row sg = false)
+    (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row sg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
+    (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
+    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
+      at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val)) :
+    let useWith : Bool :=
+      ((match row.agreed.sack with | .On => true | .Off => false) &&
+        decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
+        (ce && (match row.agreed.ecn with | .On => true | .Off => false))
+    let sack := if useWith then decoded.options.sack
+      else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
+    let sack_len := if useWith then decoded.options.sack_len else 0#u8
+    let ce' := if useWith then ce else false
+    ∀ reply final,
+      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, final) →
+      ∃ ackRow,
+        arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row sg sack sack_len = ok (.Drop, ackRow) ∧
+        reply = .None ∧ final = { ackRow with owes := ackRow.ack_owed || ackRow.owes } ∧
+        arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce row.now =
+            ok (.None, final) ∧ LastAckCloseRel laws config i row final row.now := by
+  intro useWith sack sack_len ce' reply final run
+  obtain ⟨step, ackRow, hack, hstop, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row sg bytes sack sack_len ce' reply final row run hrst hmissing hchecks
+    (Or.inl ⟨hsyn, rfl⟩) hack_flag
+  obtain ⟨hdrop, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
+    laws config hwf env hla hreset (now1 := row.now) (le_refl _) hack hlift hin hfin
+  have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
+  obtain ⟨hreply, hframe⟩ := hstop hnotgo
+  have hnone : reply = .None := by
+    simpa only [hdrop, TcpLayerTopDataGeneralOpenBranch.stepReply] using hreply
+  have htick : TcpLayerTopDataGeneralRowWith.rowTick
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row row.now = ok row := by
+    have hng : ¬ (row.now > row.now) := Nat.lt_irrefl _
+    simp only [TcpLayerTopDataGeneralRowWith.rowTick, hng, ↓reduceIte,
+      Bool.and_eq_true, decide_eq_true_eq, hwake]
+  have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row row key decoded sg bytes net sp dp ce row.now ends htick
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla)))))) hends
+  have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row decoded sg bytes ends ce row.now
+    (by simp only [TcpLayerTopCloseArriveSpec.canReopenTw, hla, Bool.false_and])
+    (Or.inl (by rw [hla]; exact conn.State.noConfusion))
+  change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
+  refine ⟨ackRow, ?_, hnone, hframe, ?_, ?_⟩
+  · simpa only [hdrop] using hack
+  · rw [hrow, hroute, run, hnone]
+  · rw [hframe]; exact hclose
+
+#print axioms lastAck_arrive_row_closed
 
 /-- **LAST-ACK -> CLOSED, the host step** (RFC 9293 §3.10.7.4): on a
 LAST-ACK row whose arrival's ACK acknowledges our FIN, the host that holds
