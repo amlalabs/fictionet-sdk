@@ -272,13 +272,20 @@ theorem rttSamplesOk_agreed_noProc {tr : List (Entry Message)} (h : NoProc (proj
   simpa only [take_acksNew a a' h, take_streamSend a a' h, take_sndState a a' h,
     take_sndState_snoc a a' h, take_sentOnce a a' h, take_tsOkNow a a' h] using H
 
+theorem rttSamplingPossible_noProc {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (i j : Nat) :
+    RttSamplingPossible a tr i j ↔ RttSamplingPossible a' tr i j := by
+  unfold RttSamplingPossible
+  simp only [take_tsOkNow a a' h, take_streamSend a a' h, take_sndState a a' h,
+    take_sentOnce a a' h, take_retransmits a a' h]
+
 /-- RFC 6298 §3: "at least one RTT measurement per RTT", for any `Agreed`
 before a segment is processed. -/
 theorem rttPerRttOk_agreed_noProc {tr : List (Entry Message)} (h : NoProc (proj tr))
     (H : RttPerRttOk a tr) : RttPerRttOk a' tr := by
   unfold RttPerRttOk at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_sentOnce a a' h,
-    take_tsOkNow a a' h, take_retransmits a a' h] using H
+    take_tsOkNow a a' h, take_retransmits a a' h, rttSamplingPossible_noProc a a' h] using H
 
 /-- RFC 9293 §3.8.3 (b), (e): negative advice and the report once R1 is
 reached, for any `Agreed` before a segment is processed. -/

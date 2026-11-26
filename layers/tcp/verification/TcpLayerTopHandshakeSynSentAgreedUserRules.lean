@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentAgreedUserTimers
+import TcpLayerTopHandshakeSynSentAgreedRttRules
 
 /-! # SYN-SENT `Agreed` independence: the user-call, data and report rules
 
@@ -253,12 +254,15 @@ theorem noPendingEndpointObligations_noProc (cfg : EndpointConfig) (a a' : Agree
     exact absurd hproc (action_ne_process h hi)
   · simpa only [hs] using c4
   · simpa only [hl, hp, hq] using c5
-  · simpa only [he, hth, hre, hpa] using c6
+  · simpa only [he, hth, hre, hpa,
+      TcpLayerTopHandshakeSynSentAgreedRttRules.take_r2ReachedAtTimeout a a' h] using c6
   · simpa only [hle, hf] using c7
   · intro i x m hi hrep
     exact c8 i x m hi (by rwa [repairs_noProc a a' (noProc_take_received h hi)])
   · simpa only [hle, hc, hf] using c9
-  · simpa only [hss, hso, hst] using c10
+  · unfold PendingRttSamplesOk at c10 ⊢
+    simpa only [hss, hso, hst,
+      TcpLayerTopHandshakeSynSentAgreedRttRules.rttSamplingPossible_noProc a a' h] using c10
   · simpa only [hu] using c11
   · simpa only [hu] using c12
 

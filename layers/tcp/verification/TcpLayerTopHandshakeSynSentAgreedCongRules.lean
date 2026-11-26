@@ -94,10 +94,22 @@ theorem cwndReducedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : No
   simpa only [isRecoveryDeflation_take a a' h, established_take a a' h, newData_take a a' h,
     isProbe_take a a' h, reducedThisWindow_take a a' h] using H
 
+theorem lossEpisodeStart_eqA (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) : lossEpisodeStart a tr = lossEpisodeStart a' tr := by
+  unfold lossEpisodeStart
+  rw [lossEpisode_eqA a a' h]
+  congr 3
+  apply List.filter_congr
+  intro pe hp
+  have hq := np_prefixes h hp
+  cases pe.2 <;> simp only [lossEpisode_eqA a a' hq]
+
 theorem lossRecoveryOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (H : LossRecoveryOk a tr) : LossRecoveryOk a' tr := by
   unfold LossRecoveryOk at H ⊢
-  simpa only [lossEpisode_take a a' h, flightSize_take a a' h, streamSend_take a a' h,
+  have hs : ∀ i, lossEpisodeStart a (tr.take i) = lossEpisodeStart a' (tr.take i) :=
+    fun i => lossEpisodeStart_eqA a a' (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take h i)
+  simpa only [hs, lossEpisode_take a a' h, flightSize_take a a' h, streamSend_take a a' h,
     sndState_take a a' h, repairs_take a a' h, sendCount_take a a' h] using H
 
 theorem lossDetectedOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
