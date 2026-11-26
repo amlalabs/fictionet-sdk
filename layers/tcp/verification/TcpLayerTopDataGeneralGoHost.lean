@@ -1473,7 +1473,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   have hsyn_acked : c'.send.una ≠ c'.send.iss := by
     intro he
     rw [t_una, t_iss] at he
-    rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs <;>
+    rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs | hs <;>
       rw [hest] at hs <;> cases hs
   have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
     have hle : c'.send.iss.val ≤ c'.send.una.val := by rw [t_iss, t_una]; exact env.iss_le_una
