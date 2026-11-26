@@ -1,12 +1,13 @@
 import TcpLayerTopHandshakeArriveListenSyn
 import TcpLayerTopHandshakeArriveDiscarded
+import TcpLayerTopHandshakeArriveIcmpEnd
 import TcpLayerTopHandshakeListenBackpressure
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
@@ -232,5 +233,58 @@ theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
       (fun r s' => finish host s' now r)
 
 #print axioms arrive_transport_of_decoded
+
+/-- A connected handshake arrival receives the original datagram and each
+translated equation selecting its slot before any timer work. -/
+def ConnectedHandshakeArrival {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Array U8 32#usize)
+    (host : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (events : List LayerEv)
+    (now : U64) (state : conn.State) : Prop :=
+  ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+    SlotSome mem host slot row → row.state = state →
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg))
+
+/-- Dispatch the Phase 1 arrival obligation across all public input
+constructors, with a continuation for each connected handshake state. -/
+theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    (now : U64) (input : Bl)
+    (rel : TcpTopRel mem laws config key host log events)
+    (phase : IsPhase1Arrival mem host input)
+    (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
+      (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
+    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (synSent : ConnectedHandshakeArrival mem laws config key host log events now .SynSent)
+    (synReceived : ConnectedHandshakeArrival mem laws config key host log events now .SynReceived) :
+    ArriveObl mem laws config key host log events now input := by
+  cases input with
+  | PathMtu protocol notice => exact arrive_path_mtu now protocol notice rel
+  | ProbeDue protocol notice => exact arrive_probe_due now protocol notice rel
+  | Upward up =>
+    cases up with
+    | Error protocol error =>
+      exact TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl now protocol error rel
+    | Transport protocol datagram =>
+      refine arrive_transport_of_decoded now protocol datagram rel ?_
+      intro src dst net bytes decoded addresses network data decode
+      exact arrive_phase_one_transport_decoded now protocol datagram src dst net bytes decoded
+        rel phase addresses network data decode recover prepare
+        (synSent protocol datagram src dst net bytes decoded · · · addresses network data decode)
+        (synReceived protocol datagram src dst net bytes decoded · · · addresses network data decode)
+
+#print axioms arrive_phase_one
 
 end TcpLayerTopHandshakeArrivalRoute
