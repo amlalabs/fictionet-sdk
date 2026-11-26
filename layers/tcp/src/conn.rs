@@ -389,8 +389,8 @@ pub enum Report {
 }
 
 /// The sending side: SND.UNA, SND.NXT, the highest position sent, the send
-/// window and its update variables (section 3.10.7.4), and the send
-/// text positions (SYN and FIN each take a position).
+/// window and its update variables (section 3.10.7.4). SYN and FIN each
+/// take a position.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Sending {
@@ -777,7 +777,7 @@ impl ReopenState {
 }
 
 /// The configuration set by the application over the lifetime of a row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Settings {
     /// Whether Nagle's algorithm is enabled.
     pub nagle: Nagle,
