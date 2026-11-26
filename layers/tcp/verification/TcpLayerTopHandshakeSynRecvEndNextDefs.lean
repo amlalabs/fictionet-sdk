@@ -208,6 +208,7 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   -- The row after.
   not_closed : row'.state ≠ .Closed
   not_syn_sent : row'.state ≠ .SynSent
+  not_established : row'.state ≠ .Established
   generation : row'.generation = row.generation
   reset : row'.reset = row.reset
   reports_kept : row'.reports.close = row.reports.close ∧ row'.reports.pending = row.reports.pending ∧

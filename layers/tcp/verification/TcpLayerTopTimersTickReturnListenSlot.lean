@@ -93,6 +93,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
       live_no_close_report := fun _ => by
         show X.reports.close = conn.CloseReport.None
         rw [hclose]; exact h0.live_no_close_report hlive
+      est_fin_unsent := fun established => by cases established
       rx_shift_eq := by
         show tcpShiftFor ((bufLaw laws).view X.recv.buffer.storage).length = _
         rw [hrecv]; exact h0.rx_shift_eq
