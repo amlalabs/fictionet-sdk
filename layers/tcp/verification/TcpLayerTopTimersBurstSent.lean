@@ -686,7 +686,12 @@ theorem plan_gives_facts {B E : Type}
         | some p =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
-          · cases ok_inj h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              exact plan_ack_facts iR iM eR eM c _ (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           unfold output.Conn.plan_resend at hop
           obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop
@@ -711,7 +716,12 @@ theorem plan_gives_facts {B E : Type}
         | some p =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
-          · cases ok_inj h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              exact plan_ack_facts iR iM eR eM c _ (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho1
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           unfold output.Conn.plan_resend at hop
           obtain ⟨⟨r2, b2⟩, hrb2, hop⟩ := bind_ok_inv hop; simp only [uncurry_apply_pair] at hop

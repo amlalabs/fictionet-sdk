@@ -355,6 +355,13 @@ theorem ts_byte_room_total (row : conn.Conn B E) :
     · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 (UScalar.cast .U64 row.send_cold.ts_bytes)
       exact ⟨v, by simp [hv]⟩
 
+
+theorem stamp_held_total (row : conn.Conn B E) (p : output.Plan) :
+    ∃ b, output.Conn.stamp_held iR iM eR eM row p = ok b := by
+  unfold output.Conn.stamp_held
+  obtain ⟨r, hr⟩ := ts_byte_room_total iR iM eR eM row
+  rw [hr, bind_ok]
+  exact ⟨_, rfl⟩
 theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     (hnext : 1 ≤ row.send.next.val)
     (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
@@ -1061,10 +1068,14 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         rw [ho, bind_ok]
         cases o with
         | some p =>
-          obtain ⟨tsr, htsr⟩ := ts_byte_room_total _ _ _ _ row
+          obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
           dsimp only
-          rw [htsr, bind_ok]
-          split <;> exact ⟨_, rfl⟩
+          rw [hhb, bind_ok]
+          split
+          · obtain ⟨o1, ho1, _⟩ := plan_ack_total _ _ _ _ row
+            rw [ho1, bind_ok]
+            cases o1 <;> exact ⟨_, rfl⟩
+          · exact ⟨_, rfl⟩
         | none => exact plan_new_total _ _ _ _ row hnext hwin hbuf2
       | Lost =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
@@ -1078,10 +1089,14 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         rw [ho, bind_ok]
         cases o with
         | some p =>
-          obtain ⟨tsr, htsr⟩ := ts_byte_room_total _ _ _ _ row
+          obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row p
           dsimp only
-          rw [htsr, bind_ok]
-          split <;> exact ⟨_, rfl⟩
+          rw [hhb, bind_ok]
+          split
+          · obtain ⟨o1, ho1, _⟩ := plan_ack_total _ _ _ _ row
+            rw [ho1, bind_ok]
+            cases o1 <;> exact ⟨_, rfl⟩
+          · exact ⟨_, rfl⟩
         | none => exact plan_new_total _ _ _ _ row hnext hwin hbuf2
   cases hst : row.state with
   | Closed | Listen =>
@@ -1111,7 +1126,7 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (h : output.Conn.plan_ecn_hold iR iM eR eM row u = ok p)
     (ha : row.ack_owed = true)
     (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
-    p ≠ output.Planned.Nothing := by
+    ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_ecn_hold at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
   obtain ⟨tsr, _, h⟩ := bind_ok_inv h
@@ -1141,27 +1156,27 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
             match o with
             | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok p →
-      p ≠ output.Planned.Nothing := by
+      ∃ pl, p = output.Planned.Segment pl := by
     intro ht
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     split at ht
-    · simp only [lift, bind_ok] at ht; obtain rfl := ok_inj ht; intro hc; cases hc
+    · simp only [lift, bind_ok] at ht; obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
     · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
       split at ht
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         simp only [lift, bind_ok] at ht
-        split at ht <;> (obtain rfl := ok_inj ht; intro hc; cases hc)
+        split at ht <;> (obtain rfl := ok_inj ht; exact ⟨_, rfl⟩)
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         split at ht
         · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain rfl := ok_inj ht; intro hc; cases hc
+          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
         · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
           obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
           rw [ho] at ho'; obtain rfl := ok_inj ho'
           obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
           rw [hp'] at ht
-          obtain rfl := ok_inj ht; intro hc; cases hc
+          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1170,8 +1185,8 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
       split at h
-      · obtain rfl := ok_inj h; intro hc; cases hc
-      · obtain rfl := ok_inj h; intro hc; cases hc
+      · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
+      · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
     · exact htail h
   · exact htail h
 
@@ -1179,7 +1194,7 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (h : output.Conn.plan_new_cold iR iM eR eM row u = ok p)
     (ha : row.ack_owed = true)
     (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
-    p ≠ output.Planned.Nothing := by
+    ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new_cold at h
   split at h
   · exact plan_ecn_hold_ack_owed iR iM eR eM row u p h ha h1 h2 h3
@@ -1210,24 +1225,24 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
               match o with
               | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
               | some p => ok (output.Planned.Segment p)) = ok p →
-        p ≠ output.Planned.Nothing := by
+        ∃ pl, p = output.Planned.Segment pl := by
       intro r0 ha0 h10 h20 h30 ht
       obtain ⟨_, _, ht⟩ := bind_ok_inv ht
       split at ht
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         simp only [lift, bind_ok] at ht
-        split at ht <;> (obtain rfl := ok_inj ht; intro hc; cases hc)
+        split at ht <;> (obtain rfl := ok_inj ht; exact ⟨_, rfl⟩)
       · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
         split at ht
         · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain rfl := ok_inj ht; intro hc; cases hc
+          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
         · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
           obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM r0
           rw [ho] at ho'; obtain rfl := ok_inj ho'
           obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
           rw [hp'] at ht
-          obtain rfl := ok_inj ht; intro hc; cases hc
+          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
     split at h
     · exact htail { row with congestion := { row.congestion with recovery := r } } ha h1 h2 h3 h
     · obtain ⟨⟨s, r1, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -1235,15 +1250,15 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
       split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; intro hc; cases hc
-        · obtain rfl := ok_inj h; intro hc; cases hc
+        · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; exact ⟨_, rfl⟩
+        · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
       · exact htail { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } ha h1 h2 h3 h
 
 private theorem planNewBody_ack_owed (r0 : conn.Conn B E) (u : U64) (p : output.Planned)
     (hb : planNewBody iR iM eR eM r0 u = ok p)
     (ha0 : r0.ack_owed = true)
     (h10 : r0.state ≠ .Closed) (h20 : r0.state ≠ .Listen) (h30 : r0.state ≠ .SynSent) :
-    p ≠ output.Planned.Nothing := by
+    ∃ pl, p = output.Planned.Segment pl := by
   unfold planNewBody at hb
   simp only [lift, bind_ok] at hb
   split at hb
@@ -1253,28 +1268,28 @@ private theorem planNewBody_ack_owed (r0 : conn.Conn B E) (u : U64) (p : output.
     split at hb
     · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
       split at hb
-      · obtain rfl := ok_inj hb; intro hc; cases hc
-      · obtain rfl := ok_inj hb; intro hc; cases hc
+      · obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
+      · obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
     · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
       split at hb
       · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-        split at hb <;> (obtain rfl := ok_inj hb; intro hc; cases hc)
+        split at hb <;> (obtain rfl := ok_inj hb; exact ⟨_, rfl⟩)
       · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
         split at hb
         · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-          obtain rfl := ok_inj hb; intro hc; cases hc
+          obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
         · obtain ⟨o, ho, hb⟩ := bind_ok_inv hb
           obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM { r0 with agreed := a }
           rw [ho] at ho'; obtain rfl := ok_inj ho'
           obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
           rw [hp'] at hb
-          obtain rfl := ok_inj hb; intro hc; cases hc
+          obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
 
 private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
     (h : output.Conn.plan_new iR iM eR eM row = ok p)
     (ha : row.ack_owed = true)
     (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
-    p ≠ output.Planned.Nothing := by
+    ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new at h
   obtain ⟨u, _, h⟩ := bind_ok_inv h
   split at h
@@ -1287,25 +1302,26 @@ private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
       obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
       rw [hp'] at h
       simp only [output.segment_or_nothing] at h
-      obtain rfl := ok_inj h; intro hc; cases hc
+      obtain rfl := ok_inj h; exact ⟨_, rfl⟩
     · exact planNewBody_ack_owed iR iM eR eM { row with keep_alive_owed := o, send := { row.send with fin := f } } u p h ha h1 h2 h3
   · exact planNewBody_ack_owed iR iM eR eM row u p h ha h1 h2 h3
 
 /-- Whenever a synchronized or `SYN-RECEIVED` or `TIME-WAIT` row has `ack_owed = true`,
-its `planOf` is never `output.Planned.Nothing`. -/
-theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+its `planOf` is a segment: neither `Nothing` nor `Held`. A retransmission held by the
+timestamp byte budget gives way to the owed ACK. -/
+theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (p : output.Planned)
     (hp : planOf mem row = ok p)
     (ha : row.ack_owed = true)
     (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
-    p ≠ output.Planned.Nothing := by
+    ∃ pl, p = output.Planned.Segment pl := by
   unfold planOf output.Conn.plan at hp
   have hopen : ∀ (h4 : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent),
       output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p →
-      p ≠ output.Planned.Nothing := by
+      ∃ pl, p = output.Planned.Segment pl := by
     intro ⟨hc, hl, hs⟩ ho
     unfold output.Conn.plan_open at ho
     by_cases hni : row.send.next = row.send.iss
@@ -1315,7 +1331,7 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
       simp only [hni, ↓reduceIte] at hoa
       obtain rfl := ok_inj hoa
       simp only [output.segment_or_nothing] at ho
-      obtain rfl := ok_inj ho; intro h; cases h
+      obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
     · simp only [hni, ↓reduceIte] at ho
       obtain ⟨⟨r, b⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
       split at ho
@@ -1325,7 +1341,14 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
         cases o with
         | some _ =>
           obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-          split at ho <;> (obtain rfl := ok_inj ho; intro h; cases h)
+          split at ho
+          · obtain ⟨o1, ho1, ho⟩ := bind_ok_inv ho
+            obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with resend := r }
+            rw [ho1] at ho'; obtain rfl := ok_inj ho'
+            obtain ⟨p', hp'⟩ := hsome ha hc hl hs
+            rw [hp'] at ho
+            obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
+          · obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
         | none => exact plan_new_ack_owed _ _ _ _ { row with resend := r } p ho ha hc hl hs
   cases hst : row.state with
   | Closed => exact absurd hst h1
@@ -1339,7 +1362,7 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
     obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
     rw [hp'] at hp
     simp only [output.segment_or_nothing] at hp
-    obtain rfl := ok_inj hp; intro h; cases h
+    obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
   | SynReceived =>
     rw [hst] at hp
     unfold output.Conn.plan_syn_received at hp
@@ -1350,7 +1373,7 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
       simp only [hni, ↓reduceIte] at hoa
       obtain rfl := ok_inj hoa
       simp only [output.segment_or_nothing] at hp
-      obtain rfl := ok_inj hp; intro h; cases h
+      obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
     · simp only [hni, ↓reduceIte] at hp
       obtain ⟨⟨f, b⟩, _, hp⟩ := bind_ok_inv hp; simp only [uncurry_apply_pair] at hp
       cases b with
@@ -1358,7 +1381,7 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
         simp only [↓reduceIte] at hp
         by_cases hbl : row.send.buffer.len = 0#usize
         · simp only [hbl, ↓reduceIte, lift, bind_ok] at hp
-          obtain rfl := ok_inj hp; intro h; cases h
+          obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
         · simp only [hbl, ↓reduceIte] at hp
           obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
           obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with send := { row.send with fin := f } }
@@ -1366,7 +1389,7 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
           obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
           rw [hp'] at hp
           simp only [output.segment_or_nothing] at hp
-          obtain rfl := ok_inj hp; intro h; cases h
+          obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hp
         obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
@@ -1375,10 +1398,33 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
         obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
         rw [hp'] at hp
         simp only [output.segment_or_nothing] at hp
-        obtain rfl := ok_inj hp; intro h; cases h
+        obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
   | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     rw [hst] at hp
     exact hopen ⟨h1, h2, h3⟩ hp
+
+/-- Whenever a synchronized or `SYN-RECEIVED` or `TIME-WAIT` row has `ack_owed = true`,
+its `planOf` is never `output.Planned.Nothing`. -/
+theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (row : conn.Conn Bf Rn) (p : output.Planned)
+    (hp : planOf mem row = ok p)
+    (ha : row.ack_owed = true)
+    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    p ≠ output.Planned.Nothing := by
+  obtain ⟨_, rfl⟩ := ack_owed_plan_segment mem row p hp ha h1 h2 h3
+  intro h; cases h
+
+/-- A row that plans `Held` owes no ACK, in every state outside Closed, LISTEN and SYN-SENT:
+`Held` clears `owes` without leaving an owed ACK behind it. -/
+theorem held_plan_ack_not_owed {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (row : conn.Conn Bf Rn)
+    (hp : planOf mem row = ok output.Planned.Held)
+    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    row.ack_owed = false := by
+  cases ha : row.ack_owed
+  · rfl
+  · obtain ⟨_, h⟩ := ack_owed_plan_segment mem row _ hp ha h1 h2 h3
+    cases h
 
 end AckNotNothing
 

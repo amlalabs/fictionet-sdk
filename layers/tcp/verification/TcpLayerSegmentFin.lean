@@ -763,7 +763,13 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
         | some p =>
           obtain ⟨_, -, hs⟩ := bind_ok_inv hs
           split at hs
-          · cases ok_inj hs
+          · obtain ⟨o1, ho1, hs⟩ := bind_ok_inv hs
+            cases o1 with
+            | none => cases ok_inj hs
+            | some a =>
+              have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+              have hf := plan_ack_fin iR iM eR eM _ _ ho1
+              simpa using hf
           · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
             have hf := plan_resend_fin iR iM eR eM _ p (by simpa using finAt) ho
             simpa using hf
