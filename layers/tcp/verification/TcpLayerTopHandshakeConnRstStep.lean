@@ -198,13 +198,15 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
-        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold)
-        more])
-      (slotRecordId at_ row) { row with now := n' }
-      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
-        stamp hold) more)) :
+    (hmatch' :
+      let t := (tcpHostForm config.receive_bytes key).clock l now
+      let tx := replyRstTx net x.seg t stamp hold
+      let next := rstInc inc x m tx more
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log)
+        inc.start.isReopened →
+      RowMatchesInc (bufLaw laws) (runsLaw laws)
+        (l ++ [.connRstOwe t (slotRecordId at_ row) inc.pair x m tx more])
+        (slotRecordId at_ row) { row with now := n' } next) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
@@ -254,7 +256,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
-  obtain ⟨hR'0, -, -, hproto2⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads
+  obtain ⟨hR'0, -, noPending, hproto2⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads
     (stamp := stamp) (hold := hold) (more := more)
     hR hmatch0.in_names hcs_nm hnet htime_L hxt' hmatch0.not_ended hmatch0.not_awaiting_rst
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl hph hflt
@@ -288,7 +290,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
     rcases hst with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   have hmatch'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm
       { row with now := n', owes := ow } inc2 :=
-    rowMatchesInc_owes ow hmatch'
+    rowMatchesInc_owes ow (hmatch' noPending)
   have H : SlotStep mem laws s s' cs cs' l [ev] x.t at_ row { row with now := n', owes := ow }
       init inc inc2 :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
