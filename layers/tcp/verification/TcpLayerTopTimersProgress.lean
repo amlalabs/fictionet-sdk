@@ -1,5 +1,14 @@
 import TcpLayerTopTimersWakeStep
 import TcpLayerTopTimersDeferred
+import TcpLayerTopTimersTickHost
+import TcpLayerTopTimersTickRto
+import TcpLayerTopHandshakeSynRecvSettle
+import TcpLayerTopFrameHost
+import TcpLayerTopTimersTickEcnShape
+import TcpLayerTopTimersEmitRow
+import TcpLayerTopCloseArriveCommon
+import TcpLayerTopHandshakeSynSentDropRow
+import TcpLayerTopTimersReset
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -28,6 +37,7 @@ open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_cl
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
+open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -254,8 +264,889 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
     let t := back (some row)
     ok (none, { s with rows := t })
 
+private theorem offer_effective_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    (if now < s.clock then ok s.clock else ok now) = ok (effNow s now) := by
+  split
+  · rename_i earlier
+    congr 1
+    apply UScalar.eq_of_val_eq
+    rw [effNow_val, max_eq_right (Nat.le_of_lt earlier)]
+  · rename_i later
+    congr 1
+    apply UScalar.eq_of_val_eq
+    rw [effNow_val, max_eq_left (Nat.le_of_not_gt later)]
+
+/-- The actual offer reaches its planner without ticking a future or absent timer. -/
+theorem offer_of_not_due
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
+    Tcp.offer mem s i now = offerTail mem s i now row back := by
+  unfold Tcp.offer
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair]
+  by_cases finite : row.timers.wake < seq.FAR
+  · simp only [finite, ↓reduceIte]
+    have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue finite)
+    simp only [offer_effective_clock, bind_ok, future, ↓reduceIte]
+    rfl
+  · simp only [finite, ↓reduceIte]
+    rfl
+
+#print axioms offer_of_not_due
+
+/-- A due offer writes the borrowed row back before invoking the actual tick path. -/
+theorem offer_of_due
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
+    Tcp.offer mem s i now =
+      Tcp.offer_after_tick mem { s with rows := back (some row) } i now (effNow s now) := by
+  unfold Tcp.offer
+  rw [read, bind_ok]
+  have finite : row.timers.wake < seq.FAR := due.2
+  have reached : row.timers.wake ≤ effNow s now := due.1
+  simp only [uncurry_apply_pair, finite, ↓reduceIte, offer_effective_clock, bind_ok, reached]
+
+/-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
+theorem offer_after_tick_clock_update
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now eff : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back)) :
+    Tcp.offer_after_tick mem { s with clock := eff } i now eff =
+      Tcp.offer_after_tick mem s i now eff := by
+  unfold Tcp.offer_after_tick
+  simp only [read, bind_ok, uncurry_apply_pair]
+
+#print axioms offer_of_due
+#print axioms offer_after_tick_clock_update
+
+/-- The non-due offer reaches its planner before a finite persist-field
+deadline, including when a user call previously advanced the row clock. -/
+theorem offer_not_due_persist_not_reached
+    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    (clock : row.now.val ≤ s.clock.val)
+    (wake : row.timers.wake.val ≤ row.timers.persist.val)
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
+    seq.reached row.timers.persist row.now = ok false := by
+  have rowClock : row.now.val ≤ (effNow s now).val := by
+    rw [effNow_val]
+    exact clock.trans (Nat.le_max_right _ _)
+  have notReached : ¬ (row.timers.persist.val ≤ row.now.val ∧
+      row.timers.persist.val < seq.FAR.val) := by
+    rintro ⟨due, finite⟩
+    have future : (effNow s now).val < row.timers.wake.val := notDue (Nat.lt_of_le_of_lt wake finite)
+    exact (Nat.not_lt_of_ge (wake.trans (due.trans rowClock))) future
+  simp [TcpLayerTopTimersTickRow.seq_reached_eq, notReached]
+
+#print axioms offer_not_due_persist_not_reached
+
+private theorem offer_slot_update {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some old, back)) :
+    TcpLayerTopTimersTickFrame.SlotUpdate mem s { s with rows := back (some row) } at_ row := by
+  obtain ⟨sameCount, readback⟩ := laws.rows.2.1 s.rows at_ old back mutable row
+  refine
+    { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
+      key_eq := rfl, turn := rfl, deferred_mask := rfl, deferred_at := rfl,
+      count := sameCount, other := ?_, at_row := ?_ }
+  · intro j different
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    rw [readback]; simp only [different, ↓reduceIte]
+  · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) at_ = _
+    rw [readback]; simp
+
+/-- A row that owes no output is written back with the same observations and histories. -/
+theorem offer_tail_not_owed_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s at_ row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (quiet : row.owes = false) :
+    let after := { s with rows := back (some row) }
+    offerTail mem s at_ now row back = ok (none, after) ∧
+    TcpLayerTopTimersTickFrame.SlotUpdate mem s after at_ row ∧
+    TcpTopRel mem laws config key after l h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+    RowsInv mem laws config key after cs l ∧
+    NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [] ∧
+    OnTime (tcpHostForm config.receive_bytes key) l []
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have update := offer_slot_update mem (laws := laws) (row := row) mutable
+  obtain ⟨relation', rows', notBefore', due'⟩ :=
+    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records relation reads rows notBefore due slot update
+      (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun _ matched => matched) (fun invariant => invariant)
+  refine ⟨?_, update, relation', reads, rows', notBefore', due', ?_, ?_⟩
+  · simp only [offerTail, quiet, Bool.false_eq_true, ↓reduceIte]
+  · intro _ member
+    cases member
+  · intro recoverable
+    simpa only [List.append_nil] using recoverable
+
+#print axioms offer_tail_not_owed_records
+
+/-- A planner that skips initial sequence seating and finds no plan clears only the owes flag. -/
+theorem plan_row_nothing_spec (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
+    (built : output.Built) (now : U64)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok output.Planned.Nothing) :
+    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row key built now = ok (0#u8, { row with owes := false }, built) := by
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+  unfold plan_row
+  simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, nothing]
+
+private theorem offer_tail_planned_nothing
+    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (owes : row.owes = true) (noReset : row.reset = conn.Reset.None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok output.Planned.Nothing) :
+    offerTail mem s at_ now row back =
+      ok (none, { s with rows := back (some { row with owes := false }), clock := effNow s now }) := by
+  have planned := plan_row_nothing_spec mem row s.key s.built (effNow s now) seated nothing
+  have sameRow : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
+    rw [← owes, ← noReset]
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planned ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
+    rw [planned]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, noReset]
+
+private theorem plan_nothing_no_ack (row : conn.Conn Bf Rn)
+    (nothing : planOf mem row = ok .Nothing)
+    (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
+    (notSynSent : row.state ≠ .SynSent) : row.ack_owed = false := by
+  cases ack : row.ack_owed with
+  | false => rfl
+  | true =>
+    exact False.elim (TcpLayerTopTimersPlan.ack_owed_plan_not_nothing mem row .Nothing
+      nothing ack notClosed notListen notSynSent rfl)
+
+private theorem plan_nothing_not_initial_syn (row : conn.Conn Bf Rn)
+    (nothing : planOf mem row = ok .Nothing)
+    (state : row.state = .SynSent ∨ row.state = .SynReceived)
+    (initial : row.send.next = row.send.iss) : False := by
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+  rcases state with sent | received
+  · simp [output.Conn.plan, sent, output.Conn.plan_syn, output.segment_or_nothing, initial] at nothing
+  · simp [output.Conn.plan, received, output.Conn.plan_syn_received, output.Conn.plan_syn,
+      output.segment_or_nothing, initial, lift, bind_ok] at nothing
+
+
+/-- The actual quiet offer after a Nothing plan preserves the row's incarnation match. -/
+theorem offer_tail_planned_nothing_spec
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} (now : U64)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (owes : row.owes = true) (noReset : row.reset = conn.Reset.None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok output.Planned.Nothing) :
+    offerTail mem s at_ now row back =
+      ok (none, { s with rows := back (some { row with owes := false }), clock := effNow s now }) ∧
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { row with owes := false } inc ∧
+    (row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .SynSent → row.ack_owed = false) ∧
+    (row.state = .SynSent → row.send.next ≠ row.send.iss) := by
+  refine ⟨offer_tail_planned_nothing mem now owes noReset seated nothing,
+    TcpLayerTopFrameHost.rowMatchesInc_owes false matched, ?_, ?_⟩
+  · exact plan_nothing_no_ack mem row nothing
+  · intro state initial
+    exact plan_nothing_not_initial_syn mem row nothing (Or.inl state) initial
+
+#print axioms plan_row_nothing_spec
+#print axioms offer_tail_planned_nothing_spec
+
+private theorem owed_replies_empty_without_ack_or_syn
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (connected : HasFourTuple row.state) (noAck : row.ack_owed = false)
+    (sentSyn : row.send.next ≠ row.send.iss) : owedReplies inc.agreed inc.proto = [] := by
+  cases replies : owedReplies inc.agreed inc.proto with
+  | nil => rfl
+  | cons reply _ =>
+    have member : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
+    rcases matched.owed_sync connected reply member with ⟨_, _, ack, _⟩ | ⟨_, ack⟩ | ⟨_, initial⟩
+    · rw [noAck] at ack
+      cases ack
+    · rw [noAck] at ack
+      cases ack
+    · exact (sentSyn initial).elim
+
+/-- The planner and the last incarnation agree that a row whose plan is
+Nothing has no reply left to send. -/
+theorem plan_nothing_no_reply
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (h : SlotInv laws config key cs l clk ro ao i row)
+    (active : ActiveAt laws cs l i row inc)
+    (nothing : planOf mem row = ok .Nothing) :
+    owedReplies inc.agreed inc.proto = [] := by
+  obtain ⟨notClosed, last, matchInc⟩ := active
+  rcases Classical.em (row.state = .SynSent) with syn | notSynSent
+  · have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent syn matchInc
+    have member := List.mem_of_getLast? last
+    obtain ⟨net, _, _, trace⟩ :=
+      (reads.1 (slotRecordId i row) matchInc.in_names).2.2.2.2.2.2.2.2 inc member
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace.2.2.2.2.1
+    cases replies : owedReplies inc.agreed inc.proto with
+    | nil => rfl
+    | cons reply rest =>
+      have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
+      obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
+        net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto events noPeer reply inReplies
+      exact (matchInc.no_owed_rst reset inReplies).elim
+  rcases Classical.em (row.state = .Listen) with listen | notListen
+  · rw [(matchInc.listen_sync listen).2.2.1]
+    rfl
+  have four : HasFourTuple row.state := by
+    cases state : row.state <;>
+      first | exact False.elim (notClosed state) | exact False.elim (notListen state) | trivial
+  have noAck := plan_nothing_no_ack mem row nothing notClosed notListen notSynSent
+  have sentSyn : row.send.next ≠ row.send.iss := by
+    intro initial
+    by_cases tw : row.state = .TimeWait
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+      obtain ⟨_, issUna, unaNext, _⟩ := bounds four
+      rw [initial] at unaNext
+      have unaIss : row.send.una = row.send.iss :=
+        UScalar.eq_of_val_eq (Nat.le_antisymm unaNext issUna)
+      rcases (h.syn_una_iss_sync four).2 unaIss with state | state | state <;> rw [tw] at state <;> cases state
+    · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+      cases state : row.state
+      all_goals
+        first
+        | exact notClosed state
+        | exact notListen state
+        | exact notSynSent state
+        | exact tw state
+        | exact plan_nothing_not_initial_syn mem row nothing (Or.inr state) initial
+        | simp [output.Conn.plan, state, output.Conn.plan_syn_received, output.Conn.plan_open,
+            output.Conn.plan_syn, output.segment_or_nothing, initial, lift, bind_ok] at nothing
+  exact owed_replies_empty_without_ack_or_syn mem matchInc four noAck sentSyn
+
+#print axioms plan_nothing_no_reply
+
+/-- A real Held result leaves no immediate protocol reply on the selected row. -/
+theorem plan_held_no_reply
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (held : planOf mem row = ok output.Planned.Held) :
+    row.ack_owed = false ∧ owedReplies inc.agreed inc.proto = [] := by
+  have neverHeld (result : Option output.Plan)
+      (run : output.segment_or_nothing result = ok output.Planned.Held) : False := by
+    cases result <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+  have planning := held
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at planning
+  unfold output.Conn.plan at planning
+  have notClosed : row.state ≠ .Closed := by
+    intro state
+    rw [state] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have notListen : row.state ≠ .Listen := by
+    intro state
+    rw [state] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have notSyn : row.state ≠ .SynSent := by
+    intro state
+    rw [state] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have connected : HasFourTuple row.state := by
+    cases state : row.state <;> first | exact (notClosed state).elim | exact (notListen state).elim | trivial
+  have sentSyn : row.send.next ≠ row.send.iss := by
+    intro initial
+    cases state : row.state <;>
+      try (first | exact notClosed state | exact notListen state | exact notSyn state)
+    all_goals
+      simp [state, output.Conn.plan_syn_received, output.Conn.plan_open, output.Conn.plan_syn,
+        output.segment_or_nothing, initial, lift, bind_ok] at planning
+    obtain ⟨result, _, run⟩ := bind_ok_inv planning
+    exact neverHeld result run
+  have noAck := TcpLayerTopTimersPlan.held_plan_ack_not_owed mem row held notClosed notListen notSyn
+  exact ⟨noAck, owed_replies_empty_without_ack_or_syn mem matched connected noAck sentSyn⟩
+
+#print axioms plan_held_no_reply
+
+/-- An ECN hold still plans a queued FIN when no unsent text remains. -/
+private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued)
+    (run : output.Conn.plan_ecn_hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) : False := by
+  unfold output.Conn.plan_ecn_hold at run
+  obtain ⟨mss, _, run⟩ := bind_ok_inv run
+  obtain ⟨room, _, run⟩ := bind_ok_inv run
+  obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
+  have zero : ¬ (0#u64 > 0#u64) := by decide
+  simp only [zero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
+  have fin : output.Conn.fin_goes mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 = ok true := by
+    simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and]
+  rw [fin, bind_ok] at run
+  simp only [↓reduceIte, lift, bind_ok] at run
+  cases ok_inj run
+
+/-- A cold planner that suppresses a queued pure FIN must be capped in Fast recovery. -/
+private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued)
+    (run : output.Conn.plan_new_cold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_new_cold at run
+  split at run
+  · exact False.elim (plan_ecn_hold_zero_fin_not_nothing mem row queued run)
+  · obtain ⟨mss, _, run⟩ := bind_ok_inv run
+    obtain ⟨room, _, run⟩ := bind_ok_inv run
+    obtain ⟨⟨recovery, inFast⟩, state, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    split at run
+    · rename_i capped
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at capped
+      have fast : inFast = true := capped.1
+      have budget : row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := capped.2
+      refine ⟨?_, budget⟩
+      cases rec : row.congestion.recovery with
+      | None =>
+        rw [rec] at state
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
+        cases fast
+      | Fast => rfl
+      | Timeout =>
+        rw [rec] at state
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
+        cases fast
+    · have zero : ¬ (0#u64 > 0#u64) := by decide
+      simp only [zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        bind_ok, uncurry_apply_pair] at run
+      have fin : output.Conn.fin_goes mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with congestion := { row.congestion with recovery := recovery } } 0#u64 0#u64 = ok true := by
+        simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and]
+      rw [fin, bind_ok] at run
+      simp only [zero, decide_false, Bool.false_or, ↓reduceIte, lift, bind_ok] at run
+      cases ok_inj run
+
+/-- A queued FIN with no buffered text can be suppressed by the new-output planner only at the Fast cap. -/
+private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (run : output.Conn.plan_new mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  obtain ⟨u, hu, uv⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  have uz : u = 0#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [uv, empty]
+    simp
+  unfold output.Conn.plan_new at run
+  simp only [hu, bind_ok, uz, ↓reduceIte, queued] at run
+  cases keep : row.keep_alive_owed
+  all_goals
+    simp only [keep, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
+    have sameRow : ({ row with send := { row.send with fin := conn.Fin.Queued }, keep_alive_owed := row.keep_alive_owed } : conn.Conn Bf Rn) = row := by rw [← queued]
+    simp only [keep] at sameRow
+    rw [sameRow] at run
+    simp only [lift, bind_ok] at run
+    split at run
+    · exact plan_new_cold_zero_fin_nothing_cap mem row queued run
+    · obtain ⟨⟨agreed, text⟩, input, run⟩ := bind_ok_inv run
+      have zero : ¬ (0#u64 > 0#u64) := by decide
+      simp only [zero, decide_false, Bool.false_eq_true, ↓reduceIte] at input
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj input)
+      simp only [uncurry_apply_pair] at run
+      simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and, bind_ok,
+        uncurry_apply_pair, zero, decide_false, Bool.false_or, ↓reduceIte, lift] at run
+      cases ok_inj run
+
+/-- The resend planner cannot hide a queued pure FIN except through the new-output Fast cap. -/
+private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (run : output.Conn.plan_owed mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_owed at run
+  obtain ⟨planned, _, run⟩ := bind_ok_inv run
+  cases planned with
+  | none => exact plan_new_empty_fin_nothing_cap mem row queued empty run
+  | some plan =>
+    obtain ⟨room, _, run⟩ := bind_ok_inv run
+    split at run
+    · obtain ⟨ack, _, run⟩ := bind_ok_inv run
+      cases ack <;> cases ok_inj run
+    · cases ok_inj run
+
+/-- An open planner's Nothing result with a queued pure FIN requires the Fast cap. -/
+private theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (run : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
+    row.congestion.recovery = congestion.Recovery.Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_open at run
+  split at run
+  · rename_i initial
+    simp only [lift, bind_ok] at run
+    unfold output.Conn.plan_syn at run
+    simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at run
+    cases ok_inj run
+  · cases resend : row.resend with
+    | No =>
+      simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
+      exact plan_new_empty_fin_nothing_cap mem { row with resend := conn.Resend.No } queued empty run
+    | First =>
+      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+      exact plan_owed_empty_fin_nothing_cap mem { row with resend := conn.Resend.First } queued empty run
+    | Lost =>
+      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+      exact plan_owed_empty_fin_nothing_cap mem { row with resend := conn.Resend.Lost } queued empty run
+
+/-- Actual row invariants exclude a Nothing plan when a queued FIN is ready. -/
+theorem plan_nothing_excludes_queued_fin
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clock reports advice i row)
+    (active : TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc)
+    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send.buffer.len = 0#usize)
+    (noOutstanding : row.send.una = row.send.max)
+    (nothing : planOf mem row = ok output.Planned.Nothing) : False := by
+  obtain ⟨notClosed, last, matched⟩ := active
+  by_cases listening : row.state = .Listen
+  · have finNone := (invariant.pre_sync_clean.2.1 listening).1
+    rw [queued] at finNone
+    cases finNone
+  have four : HasFourTuple row.state := by
+    cases state : row.state <;> first | exact False.elim (notClosed state) | exact False.elim (listening state) | trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := invariant.slot_wf
+  obtain ⟨_, issLe, unaNext, nextMax, _, _, _, maxWindow, _⟩ := bounds four
+  by_cases synSent : row.state = .SynSent
+  · have sameIss := (invariant.syn_una_iss_sync four).1 (Or.inl synSent)
+    have nextIss : row.send.next = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      have huna := congrArg UScalar.val noOutstanding
+      have hiss := congrArg UScalar.val sameIss
+      omega
+    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    simp only [synSent] at nothing
+    unfold output.Conn.plan_syn at nothing
+    simp only [nextIss, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+    cases ok_inj nothing
+  by_cases synReceived : row.state = .SynReceived
+  · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    simp only [synReceived] at nothing
+    unfold output.Conn.plan_syn_received at nothing
+    split at nothing
+    · rename_i initial
+      simp only [lift, bind_ok] at nothing
+      unfold output.Conn.plan_syn at nothing
+      simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+      cases ok_inj nothing
+    · simp only [queued, empty, bind_ok, uncurry_apply_pair, ↓reduceIte, lift] at nothing
+      cases ok_inj nothing
+  have finSeq : ourFinSeq inc.proto = none := (matched.fin_sent_iff four).2 (Or.inr queued)
+  by_cases timeWaitState : row.state = .TimeWait
+  · have acked := (matched.state_sync four).2.2.2
+    simp only [timeWaitState] at acked
+    simp only [ourFinAcked, finSeq] at acked
+    cases acked
+  have rowPhaseSync : rowPhase row = .synchronized := by
+    cases state : row.state <;> first
+      | exact False.elim (notClosed state)
+      | exact False.elim (listening state)
+      | exact False.elim (synSent state)
+      | exact False.elim (synReceived state)
+      | simp only [rowPhase, state]
+  have establishedHere : established inc.agreed inc.proto = true := by
+    have phaseSync := matched.phase_eq.trans rowPhaseSync
+    by_contra notEstablished
+    have noEst := Bool.eq_false_iff.mpr notEstablished
+    simp only [phase, noEst, finSeq, Option.isSome_none, Bool.and_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte] at phaseSync
+    split at phaseSync
+    · cases phaseSync
+    · split at phaseSync <;> cases phaseSync
+  have member : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
+  obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc member
+  have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched issLe noOutstanding maxWindow trace four establishedHere
+  obtain ⟨_, _, _, _, _, fastRel, _⟩ := matched.cong_sync four establishedHere
+  have openRun : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing := by
+    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    cases state : row.state <;> simp only [state] at nothing
+    all_goals first
+      | exact False.elim (notClosed state)
+      | exact False.elim (listening state)
+      | exact False.elim (synSent state)
+      | exact False.elim (synReceived state)
+      | exact False.elim (timeWaitState state)
+      | exact nothing
+  have cap := plan_open_empty_fin_nothing_cap mem row queued empty openRun
+  rcases fastRel.mp cap.1 with recovery | episode
+  · rw [clean.2.1] at recovery
+    cases recovery
+  · rw [clean.2.2] at episode
+    cases episode
+
+#print axioms plan_nothing_excludes_queued_fin
+
+private theorem plan_nothing_no_buffered
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (invariant : SlotInv laws config key cs l clk ro ao i row)
+    (four : HasFourTuple row.state) (notTimeWait : row.state ≠ .TimeWait)
+    (nothing : planOf mem row = ok .Nothing)
+    (same : row.send.next = row.send.una) (buffered : 0 < row.send.buffer.len.val) : False := by
+  by_cases syn : row.state = .SynSent ∨ row.state = .SynReceived
+  · exact plan_nothing_not_initial_syn mem row nothing syn
+      (same.trans ((invariant.syn_una_iss_sync four).1 syn))
+  have openState : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
+      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck := by
+    cases state : row.state
+    all_goals
+      first
+      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four state)
+      | exact False.elim (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four state)
+      | exact False.elim (syn (Or.inl state))
+      | exact False.elim (syn (Or.inr state))
+      | exact False.elim (notTimeWait state)
+      | simp [state]
+  obtain ⟨unsent, read, value⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  have positive : 0 < unsent.val := by simpa [value, same] using buffered
+  exact TcpLayerTopTimersPlan.plan_ne_nothing_of_unsent_pos _ _ _ _ row unsent openState read positive nothing
+
+/-- Clearing owes after the planner finds no output keeps the slot facts when
+the outstanding reply and timer obligations have their own retained evidence. -/
+theorem slotInv_planned_nothing
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (h : SlotInv laws config key cs l clk ro ao i row)
+    (noReset : row.reset = .None)
+    (nothing : planOf mem row = ok .Nothing)
+    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+    (emptyTimeWait : ∀ inc, ActiveAt laws cs l i row inc → row.state = .TimeWait →
+      row.send.buffer.len = 0#usize) :
+    SlotInv laws config key cs l clk ro ao i { row with owes := false } := by
+  have hback : ∀ inc, ActiveAt laws cs l i { row with owes := false } inc →
+      ActiveAt laws cs l i row inc := fun inc ha =>
+    TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
+  have ackQuiet := plan_nothing_no_ack mem row nothing
+  have synQuiet := plan_nothing_not_initial_syn mem row nothing
+  have nextBounds : HasFourTuple row.state →
+      row.send.una.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val := by
+    intro four
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := h.slot_wf
+    obtain ⟨_, _, una, maximum, _⟩ := bounds four
+    exact ⟨una, maximum⟩
+  have nextUna : HasFourTuple row.state → row.send.una = row.send.max →
+      row.send.next = row.send.una := by
+    intro four same
+    obtain ⟨lower, upper⟩ := nextBounds four
+    rw [← same] at upper
+    exact UScalar.eq_of_val_eq (Nat.le_antisymm upper lower)
+  have deferredReady : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) := Or.inr
+  have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
+      (four : HasFourTuple row.state) (outstanding : row.send.una.val < row.send.max.val) :
+      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
+        row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+    cases held : row.ecn.timer_hold
+    · exact (rto held outstanding).imp_left deferredReady
+    · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
+        (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
+      obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
+      exact Or.inr (Or.inl (armed notTimeWait held))
+  have persistProgress (inc : Inc Msg) (live : ActiveAt laws cs l i row inc)
+      (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
+      (buffered : 0 < row.send.buffer.len.val) :
+      RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
+        row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+    by_cases tw : row.state = .TimeWait
+    · rw [emptyTimeWait inc live tw] at buffered
+      exact (Nat.lt_irrefl 0 buffered).elim
+    · exact (plan_nothing_no_buffered mem h four tw nothing same buffered).elim
+  refine
+    { row_now_le := h.row_now_le
+      reports_owed_sound := h.reports_owed_sound
+      advice_owed_sound := h.advice_owed_sound
+      cold_mask_sound := h.cold_mask_sound
+      live_no_reset := h.live_no_reset
+      live_no_close_report := h.live_no_close_report
+      rx_shift_eq := h.rx_shift_eq
+      retrans_limits_wf := h.retrans_limits_wf
+      syn_una_iss_sync := h.syn_una_iss_sync
+      ts_offset_sync := h.ts_offset_sync
+      receive_shift_sync := h.receive_shift_sync
+      pre_sync_clean := h.pre_sync_clean
+      send_max_le_buf := h.send_max_le_buf
+      slot_wf := ?_
+      reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
+      rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
+      persist_floor := fun inc ha => h.persist_floor inc (hback inc ha)
+      persist_at_una := fun inc ha => h.persist_at_una inc (hback inc ha)
+      time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
+      time_wait_only := h.time_wait_only
+      user_timeout_valid := h.user_timeout_valid
+      idle_positive_and_eligible := h.idle_positive_and_eligible
+      idle_deadlines_exact := h.idle_deadlines_exact
+      rtt_min_floor := h.rtt_min_floor
+      timers_wake_eq := h.timers_wake_eq
+      owed_conn_replies := fun inc ha owed =>
+        (owed (plan_nothing_no_reply mem reads h (hback inc ha) nothing)).elim
+      active_open_syn_due := fun _ _ hs hn => (synQuiet (Or.inl hs) hn).elim
+      ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
+        obtain ⟨closed, listen, syn, armed⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
+        refine ⟨closed, listen, syn, ?_⟩
+        rcases armed with ⟨ack, _⟩ | ⟨ack, _, _⟩ | timer
+        · rw [ackQuiet closed listen syn] at ack
+          cases ack
+        · rw [ackQuiet closed listen syn] at ack
+          cases ack
+        · exact Or.inr (Or.inr timer)
+      unacked_rto_armed := fun inc t0 ha ht0 => by
+        have live := hback inc ha
+        rcases Classical.em (row.state = .Listen) with listening | notListen
+        · rw [(live.2.2.listen_sync listening).2.2.1] at ht0
+          cases ht0
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;>
+            first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
+        have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
+        exact ⟨outstanding, retransmitProgress live four outstanding⟩
+      zwp_armed := fun inc _ ha peer buffered => by
+        have live := hback inc ha
+        rcases Classical.em (row.state = .Listen) with listening | notListen
+        · rw [(live.2.2.listen_sync listening).2.2.1] at peer
+          cases peer
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;>
+            first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
+        exact ⟨fun same => persistProgress inc live four same.symm buffered,
+          fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
+      fin_queued_progress := fun inc ha queued => by
+        have live := hback inc ha
+        by_cases listen : row.state = .Listen
+        · cases (h.pre_sync_clean.2.1 listen).1.symm.trans queued
+        have four : HasFourTuple row.state := by
+          cases state : row.state <;>
+            first | exact False.elim (live.1 state) | exact False.elim (listen state) | trivial
+        by_cases outstanding : row.send.una.val < row.send.max.val
+        · exact Or.inr (Or.inl outstanding)
+        have same : row.send.una = row.send.max := UScalar.eq_of_val_eq
+          (Nat.le_antisymm (Nat.le_trans (nextBounds four).1 (nextBounds four).2) (Nat.le_of_not_gt outstanding))
+        have buffered : 0 < row.send.buffer.len.val := by
+          by_contra hz
+          have empty : row.send.buffer.len = 0#usize :=
+            UScalar.eq_of_val_eq (show row.send.buffer.len.val = 0 by omega)
+          exact plan_nothing_excludes_queued_fin mem reads h live queued empty same nothing
+        exact (persistProgress inc live four (nextUna four same) buffered).imp id Or.inr
+      fin_queued_ready := fun inc ha queued same empty =>
+        (plan_nothing_excludes_queued_fin mem reads h (hback inc ha) queued empty same nothing).elim
+      unsent_progress := fun inc ha four _ buffered same =>
+        persistProgress inc (hback inc ha) four (nextUna four same) buffered
+      pending_reset_tracked := fun reset => (reset noReset).elim
+      pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, closed, listen, bounds⟩ := h.slot_wf
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+    fun hc => ⟨by rw [noReset], (closed hc).2⟩, ?_, ?_⟩
+  · intro state
+    obtain ⟨wake, inc, last, matched, generation⟩ := listen state
+    exact ⟨wake, inc, last, TcpLayerTopFrameHost.rowMatchesInc_owes false matched, generation⟩
+  · intro four
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+      a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, last, matched, generation⟩ :=
+      bounds four
+    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+      a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, last,
+      TcpLayerTopFrameHost.rowMatchesInc_owes false matched, generation⟩
+
+#print axioms slotInv_planned_nothing
+
+/-- At an unchanged host clock, the actual Nothing writeback uses the
+existing slot frame and keeps the protocol and layer histories. -/
+theorem offer_tail_planned_nothing_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (clock : effNow s now = s.clock)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok .Nothing)
+    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+    let after := { s with rows := back (some { row with owes := false }) }
+    offerTail mem s i now row back = ok (none, after) ∧
+    TcpTopRel mem laws config key after l h ∧
+    RowsInv mem laws config key after cs l ∧
+    NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [] ∧
+    OnTime (tcpHostForm config.receive_bytes key) l []
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have update := offer_slot_update mem (laws := laws) (row := { row with owes := false }) mutable
+  obtain ⟨relation', rows', notBefore', due'⟩ :=
+    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records relation reads rows notBefore due slot update
+      (fun yes => yes) (fun yes => yes) rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun _ matched => TcpLayerTopFrameHost.rowMatchesInc_owes false matched)
+      (fun invariant => slotInv_planned_nothing mem reads invariant noReset nothing rto
+        (fun _ active tw => (TcpLayerTopCloseArriveCommon.timeWait_send_clean
+          reads rows notBefore ⟨slot, active⟩ tw).2.2.1))
+  refine ⟨?_, relation', rows', notBefore', due', ?_, ?_⟩
+  · have run := offer_tail_planned_nothing mem now (s := s) (at_ := i) (back := back)
+      owes noReset seated nothing
+    rw [clock] at run
+    exact run
+  · intro _ member
+    cases member
+  · intro recoverable
+    simpa only [List.append_nil] using recoverable
+
+#print axioms offer_tail_planned_nothing_records
+
+/-- A non-due offer that finds no output advances only the host clock and
+clears the selected row's owes flag. Its only possible event is the clock tick. -/
+theorem offer_planned_nothing_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok .Nothing)
+    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let after := { s with rows := back (some { row with owes := false }), clock := effNow s now }
+    Tcp.offer mem s i now = ok (none, after) ∧
+    TcpTopRel mem laws config key after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
+    RowsInv mem laws config key after cs (l ++ es) ∧
+    NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have call := (offer_of_not_due mem now mutable notDue).trans
+    (offer_tail_planned_nothing mem now owes noReset seated nothing)
+  obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows, nextNotBefore, nextDue, atClock, timely⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now relation reads rows notBefore due
+  have nextSlot : SlotSome mem (stepped s now) i row := by
+    unfold SlotSome
+    rw [sameRows]
+    exact slot
+  have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
+  have clockAdvance : s.clock.val ≤ (stepped s now).clock.val := by
+    rw [nextClock, effNow_val]
+    exact Nat.le_max_right _ _
+  have clockSettled : effNow (stepped s now) now = (stepped s now).clock := by
+    have clockGe : now.val ≤ (stepped s now).clock.val := by
+      rw [nextClock, effNow_val]
+      exact Nat.le_max_left _ _
+    unfold effNow
+    exact ite_eq_right (Nat.not_lt_of_ge clockGe)
+  have nextRto (hold : row.ecn.timer_hold = false) (flight : row.send.una.val < row.send.max.val) :
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨ row.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ (stepped s now).clock.val + max 1000 row.rtt.rto.val :=
+    (rto hold flight).imp_right (fun timer => timer.imp_right
+      (fun saturated => saturated.trans (Nat.add_le_add_right clockAdvance _)))
+  obtain ⟨_, rel', rows', notBefore', due', _, _⟩ :=
+    offer_tail_planned_nothing_records mem now nextRel nextReads nextRows nextNotBefore nextDue
+      nextSlot nextMutable clockSettled owes noReset seated nothing nextRto
+  have afterEq : ({ (stepped s now) with rows := back (some { row with owes := false }) } :
+      Tcp M Bf Rn Rw Ow) =
+      { s with rows := back (some { row with owes := false }), clock := effNow s now } := by
+    unfold stepped effNow
+    split <;> rfl
+  rw [afterEq] at rel' rows' notBefore' due'
+  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩
+
+#print axioms offer_planned_nothing_records
+
+
+#print axioms plan_owed_empty_fin_nothing_cap
+#print axioms plan_open_empty_fin_nothing_cap
+
+#print axioms plan_new_empty_fin_nothing_cap
+
+#print axioms plan_ecn_hold_zero_fin_not_nothing
+#print axioms plan_new_cold_zero_fin_nothing_cap
+
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
-host metadata is untouched, and only the row at `at_` may change. -/
+only the row at `at_` may change, and ordinary planning preserves its flight timer. -/
 theorem offer_tail_none
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
@@ -271,7 +1162,10 @@ theorem offer_tail_none
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+    (row.reset = .None → ∃ after,
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some after) ∧
+      after.timers.retransmit = row.timers.retransmit) := by
   unfold offerTail at h
   cases howes : row.owes with
   | false =>
@@ -279,10 +1173,11 @@ theorem offer_tail_none
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
     obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut row
     exact ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, rfl, rfl, hc1,
-      fun j hj => by rw [hread1 j]; simp [hj]⟩
+      fun j hj => by rw [hread1 j]; simp [hj],
+      fun _ => ⟨row, by rw [hread1 at_]; simp, rfl⟩⟩
   | true =>
     simp only [howes, ↓reduceIte] at h
-    obtain ⟨⟨r, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨r, b1⟩, resetChoice, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     cases b1 with
     | true =>
       simp only [↓reduceIte] at h
@@ -293,14 +1188,20 @@ theorem offer_tail_none
           have : s.clock.val < now.val := hgt; omega
         · rename_i hgt; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hie)
           have : ¬ s.clock.val < now.val := hgt; omega
-      obtain ⟨⟨res, c, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨res, c, b3⟩, planned, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have timer : c.timers.retransmit = row.timers.retransmit :=
+        TcpLayerTopTimersEmitRow.plan_row_retransmit_eq mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with owes := true, reset := r } c s.key s.built b3 eff2 res planned
       by_cases hres0 : res = 0#u8
       · simp only [hres0, ↓reduceIte] at h
         rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
         obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
         exact ⟨by change s.clock.val ≤ i_clk.val; omega,
           by change i_clk.val ≤ _; omega, rfl, rfl, rfl, rfl, hc1,
-          fun j hj => by rw [hread1 j]; simp [hj]⟩
+          fun j hj => by rw [hread1 j]; simp [hj],
+          fun _ => ⟨c, by rw [hread1 at_]; simp, timer⟩⟩
       · simp only [hres0, ↓reduceIte] at h
         by_cases hres1 : res > 1#u8
         · simp only [hres1, ↓reduceIte, lift, bind_ok] at h
@@ -310,7 +1211,8 @@ theorem offer_tail_none
             obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
             exact ⟨by change s.clock.val ≤ i_clk.val; omega,
               by change i_clk.val ≤ _; omega, rfl, rfl, rfl, rfl, hc1,
-              fun j hj => by rw [hread1 j]; simp [hj]⟩
+              fun j hj => by rw [hread1 j]; simp [hj],
+              fun _ => ⟨c, by rw [hread1 at_]; simp, timer⟩⟩
           · simp only [hi3, ↓reduceIte] at h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             cases (Prod.mk.inj (ok_inj h)).1
@@ -323,11 +1225,32 @@ theorem offer_tail_none
       obtain ⟨h1, h2, h3, _, h5⟩ := offer_reset_facts mem hRows _ s1 at_ now none h
       obtain ⟨h5_owed, h5_dm, h5_da, h5_turn, h5_rows⟩ := h5 rfl
       refine ⟨h1, by change s1.clock.val ≤ max now.val s.clock.val at h2; omega,
-        h5_owed, h5_dm, h5_da, h5_turn, by rw [h3]; exact hc1, fun j hj => ?_⟩
-      rw [h5_rows j hj]
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row
-        (back (some { row with owes := true, reset := r })) j = _
-      rw [hread1 j]; simp [hj]
+        h5_owed, h5_dm, h5_da, h5_turn, by rw [h3]; exact hc1, ?_, ?_⟩
+      · intro j hj
+        rw [h5_rows j hj]
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+          (back (some { row with owes := true, reset := r })) j = _
+        rw [hread1 j]; simp [hj]
+      · intro noReset
+        rw [noReset] at resetChoice
+        cases (Prod.mk.inj (ok_inj resetChoice)).2
+
+/-- A non-due public offer with no output writes back the selected flight timer. -/
+theorem offer_not_due_none_retransmit
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (noReset : row.reset = .None) (run : Tcp.offer mem s at_ now = ok (none, after)) :
+    ∃ next, mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows at_ = ok (some next) ∧
+      next.timers.retransmit = row.timers.retransmit := by
+  rw [offer_of_not_due mem now read notDue] at run
+  obtain ⟨_, _, _, _, _, _, _, _, timer⟩ :=
+    offer_tail_none mem hRows s after at_ now row back read run
+  exact timer noReset
+
+#print axioms offer_not_due_none_retransmit
 
 /-- `offerTail` returning `some len`: the clock does not go back, the count is kept, and
 either a reset was prepared or the row at `at_` was. -/
@@ -389,6 +1312,640 @@ theorem offer_tail_some
       obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back hmut { row with owes := true, reset := r }
       obtain ⟨h1, _, h3, h4, _⟩ := offer_reset_facts mem hRows _ s1 at_ now (some len) h
       exact ⟨h1, by rw [h3]; exact hc1, Or.inl (h4 len rfl)⟩
+
+private theorem row_matches_planner_writeback
+    {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {row : conn.Conn Bf Rn}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (owes : Bool) (resend : conn.Resend) (clock persist wake : U64)
+    (forward : row.now.val ≤ clock.val) :
+    RowMatchesInc lwB lwE l nm
+      { row with
+        owes := owes, resend := resend, now := clock,
+        timers := { row.timers with persist := persist, wake := wake } } inc := by
+  refine TcpLayerTopFrame.rowMatchesInc_row_step matched [] ?_ ?_
+  · intro part _
+    cases part <;> simp [TcpLayerTopFrame.Part.Same, forward]
+  · intro _ impossible
+    simp at impossible
+
+private theorem offer_tail_prepared_row
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (flags : U8) (built : output.Built) (len : Usize)
+    (owes : initial.owes = true) (noReset : initial.reset = .None)
+    (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+        ok (flags, row, built))
+    (ready : (flags &&& 1#u8) ≠ 0#u8)
+    (length : output.Built.length built = ok len) :
+    offerTail mem s at_ now initial back = ok (some len, { s with
+      rows := back (some row), prepared := .Row at_, built := built, clock := effNow s now,
+      reports_owed := if flags > 1#u8 then s.reports_owed || ((flags &&& 2#u8) != 0#u8)
+        else s.reports_owed,
+      advice_owed := if flags > 1#u8 then s.advice_owed || ((flags &&& 4#u8) != 0#u8)
+        else s.advice_owed }) := by
+  have nonzero : flags ≠ 0#u8 := by
+    intro zero
+    apply ready
+    rw [zero]
+    decide
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planned ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
+    rw [planned]
+    simp only [bind_ok, uncurry_apply_pair, nonzero, ↓reduceIte]
+    by_cases reports : flags > 1#u8 <;>
+      simp only [reports, ready, ↓reduceIte, length, lift, bind_ok]
+
+#print axioms offer_tail_prepared_row
+
+private theorem offer_tail_unprepared_row
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (reports advice : Bool)
+    (owes : initial.owes = true) (noReset : initial.reset = .None) :
+    let pending : U8 := if reports then 0#u8 ||| 2#u8 else 0#u8
+    let flags : U8 := if advice then pending ||| 4#u8 else pending
+    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+        ok (flags, row, s.built) →
+    offerTail mem s at_ now initial back = ok (none, { s with
+      rows := back (some row), clock := effNow s now,
+      reports_owed := s.reports_owed || reports, advice_owed := s.advice_owed || advice }) := by
+  dsimp only
+  intro planned
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  have both : (2#u8 ||| 4#u8) = 6#u8 := by decide
+  have reportBits : (2#u8 &&& 1#u8) = 0#u8 ∧
+      ((2#u8 &&& 2#u8) != 0#u8) = true ∧ ((2#u8 &&& 4#u8) != 0#u8) = false := by decide
+  have adviceBits : (4#u8 &&& 1#u8) = 0#u8 ∧
+      ((4#u8 &&& 2#u8) != 0#u8) = false ∧ ((4#u8 &&& 4#u8) != 0#u8) = true := by decide
+  have bothBits : (6#u8 &&& 1#u8) = 0#u8 ∧
+      ((6#u8 &&& 2#u8) != 0#u8) = true ∧ ((6#u8 &&& 4#u8) != 0#u8) = true := by decide
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planned ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
+    rw [planned]
+    simp only [bind_ok, uncurry_apply_pair]
+    cases reports <;> cases advice <;>
+      simp [lift, bind_ok, both, reportBits.1, reportBits.2.1,
+        reportBits.2.2, adviceBits.1, adviceBits.2.1, adviceBits.2.2,
+        bothBits.1, bothBits.2.1, bothBits.2.2]
+
+/-- The real offer suppresses the denied retransmission and carries an owed
+ACK through the normal builder and selected row writeback, preserving the
+selected row's match to its unchanged connection log. -/
+theorem offer_tail_denied_spec
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row checked : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool) (plan : output.Plan)
+    (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
+    (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
+    (earlier : plan.seq < row.send.max)
+    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+    (denied : arrive.Conn.check_retrans_r1_r2 mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (false, checked)) :
+    let reached : Prop := row.timers.persist.val ≤ (effNow s now).val ∧
+      row.timers.persist.val < seq.FAR.val
+    ∃ wake : U64,
+      (reached → wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val)))) ∧
+      (¬ reached → wake = row.timers.wake) ∧
+      let current : conn.Conn Bf Rn := { row with
+        resend := .No,
+        timers := { row.timers with
+          persist := if reached then seq.FAR else row.timers.persist, wake := wake } }
+      let clocked := { current with now := if effNow s now > current.now then effNow s now else current.now }
+      let install := fun next : conn.Conn Bf Rn => { s with
+        rows := back (some next), clock := effNow s now,
+        reports_owed := s.reports_owed || row.reports.pending,
+        advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+      let chooseAck := output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst current
+      (∀ (lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+        (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst)
+        {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
+        RowMatchesInc lwB lwE l nm row inc →
+        RowMatchesInc lwB lwE l nm { current with owes := false } inc ∧
+        RowMatchesInc lwB lwE l nm clocked inc) ∧
+      (chooseAck = ok none →
+        offerTail mem s at_ now initial back = ok (none, install { current with owes := false })) ∧
+      (∀ ack, chooseAck = ok (some ack) →
+        let build := output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst clocked ack
+        (build = ok none → offerTail mem s at_ now initial back = ok (none, install clocked)) ∧
+        (∀ built len, build = ok (some built) → output.Built.length built = ok len →
+          offerTail mem s at_ now initial back =
+            ok (some len, { install clocked with prepared := .Row at_, built := built }))) := by
+  obtain ⟨wake, whenReached, whenNotReached, operational⟩ :=
+    TcpLayerTopTimersEmitRow.plan_row_denied_shape mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial row checked s.key s.built (effNow s now)
+      seats plan syn selected planned earlier occupies denied
+  refine ⟨wake, whenReached, whenNotReached, ?_⟩
+  dsimp only at operational ⊢
+  constructor
+  · intro lwB lwE l nm inc matched
+    refine ⟨row_matches_planner_writeback mem matched false .No row.now _ wake (Nat.le_refl _),
+      row_matches_planner_writeback mem matched row.owes .No _ _ wake ?_⟩
+    split
+    · exact Nat.le_of_lt ‹row.now.val < (effNow s now).val›
+    · exact Nat.le_refl _
+  constructor
+  · intro noAck
+    apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
+      row.retrans.negative_advice_owed owes noReset
+    rw [operational, noAck, bind_ok]
+  · intro ack selectedAck
+    constructor
+    · intro missing
+      apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
+        row.retrans.negative_advice_owed owes noReset
+      rw [operational, selectedAck, bind_ok]
+      dsimp only
+      rw [missing, bind_ok]
+    · intro built len written length
+      let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
+      let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
+      obtain ⟨ready, reportBit, adviceBit⟩ :
+          ((flags ||| 1#u8) &&& 1#u8) ≠ 0#u8 ∧
+          (((flags ||| 1#u8) &&& 2#u8) != 0#u8) = row.reports.pending ∧
+          (((flags ||| 1#u8) &&& 4#u8) != 0#u8) = row.retrans.negative_advice_owed := by
+        cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
+          simp only [flags, pending, reports, advice, Bool.false_eq_true, ↓reduceIte] <;> decide
+      have write := offer_tail_prepared_row mem s at_ now initial _ back (flags ||| 1#u8) built len
+        owes noReset (by
+          rw [operational, selectedAck, bind_ok]
+          dsimp only
+          rw [written, bind_ok]) ready length
+      rw [reportBit, adviceBit] at write
+      cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
+        simpa [flags, pending, reports, advice] using write
+
+#print axioms offer_tail_denied_spec
+
+/-- A selected fallback acknowledgment keeps the slot ready while denial clears
+only resend and a reached persist deadline. No send event is credited here. -/
+theorem slotInv_denied_ack_selected
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (h : SlotInv laws config key cs l clk ro ao i row)
+    (ready : row.owes = true) (four : HasFourTuple row.state)
+    (eff wake : U64) (clock : clk.val ≤ eff.val)
+    (whenReached : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val →
+      wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val))))
+    (whenNotReached : ¬ (row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val) →
+      wake = row.timers.wake) :
+    let reached : Prop := row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+    let after : conn.Conn Bf Rn := { row with
+      resend := .No
+      now := if eff > row.now then eff else row.now
+      timers := { row.timers with
+        persist := if reached then seq.FAR else row.timers.persist
+        wake := wake } }
+    SlotInv laws config key cs l eff ro ao i after := by
+  have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
+  have clockEq : (if eff > row.now then eff else row.now) = eff := by
+    split
+    · rfl
+    · apply UScalar.eq_of_val_eq
+      have : ¬ row.now.val < eff.val := by assumption
+      omega
+  dsimp only
+  rw [clockEq]
+  let after : conn.Conn Bf Rn := { row with
+    resend := .No
+    now := eff
+    timers := { row.timers with
+      persist := if row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+        then seq.FAR else row.timers.persist
+      wake := wake } }
+  have frame : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i after) after inc := by
+    intro inc matched
+    exact row_matches_planner_writeback mem matched row.owes .No eff _ wake nowLe
+  have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc :=
+    fun inc active => TcpLayerTopTimersTickCalmIdle.activeAt_back' h active rfl rfl
+  have rd : RowReadyOrDeferred after := Or.inl ready
+  have persistKept : after.timers.persist ≠ seq.FAR →
+      after.timers.persist = row.timers.persist := by
+    intro finite
+    dsimp only [after] at finite ⊢
+    by_cases hit : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+    · simp only [ite_eq_left hit] at finite
+      exact (finite rfl).elim
+    · simp only [ite_eq_right hit]
+  have settled : after.timers.wake.val = min after.timers.retransmit.val
+      (min after.timers.ack.val (min after.timers.time_wait.val
+        (min after.timers.persist.val after.timers.idle.val))) := by
+    dsimp only [after]
+    by_cases hit : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+    · simpa [hit] using whenReached hit
+    · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
+  refine
+    { row_now_le := Nat.le_refl _
+      reports_owed_sound := h.reports_owed_sound
+      advice_owed_sound := h.advice_owed_sound
+      cold_mask_sound := h.cold_mask_sound
+      live_no_reset := h.live_no_reset
+      live_no_close_report := h.live_no_close_report
+      rx_shift_eq := h.rx_shift_eq
+      retrans_limits_wf := h.retrans_limits_wf
+      syn_una_iss_sync := h.syn_una_iss_sync
+      ts_offset_sync := h.ts_offset_sync
+      receive_shift_sync := h.receive_shift_sync
+      pre_sync_clean := h.pre_sync_clean
+      send_max_le_buf := h.send_max_le_buf
+      slot_wf := ?_
+      reopen_saved_sync := ?_
+      rto_floor := ?_
+      persist_floor := ?_
+      persist_at_una := ?_
+      time_wait_exact := fun inc active => h.time_wait_exact inc (hback inc active)
+      time_wait_only := h.time_wait_only
+      user_timeout_valid := h.user_timeout_valid
+      idle_positive_and_eligible := ?_
+      idle_deadlines_exact := h.idle_deadlines_exact
+      rtt_min_floor := h.rtt_min_floor
+      timers_wake_eq := settled
+      owed_conn_replies := fun _ _ _ => rd
+      active_open_syn_due := fun _ _ _ _ => rd
+      ack_deadline_armed := ?_
+      unacked_rto_armed := fun inc t active outstanding =>
+        ⟨(h.unacked_rto_armed inc t (hback inc active) outstanding).1, Or.inl rd⟩
+      zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
+      fin_queued_progress := fun _ _ _ => Or.inl rd
+      fin_queued_ready := fun _ _ _ _ _ => rd
+      unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
+      pending_reset_tracked := fun _ => ready
+      pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }
+  · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
+    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+      fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four closed).elim,
+      fun listen => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four listen).elim, ?_⟩
+    intro ft
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+      a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+      inc, last, matched, generation⟩ := bounds ft
+    refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+      a17, a18, a19, a20, a21.trans nowLe, a22.trans nowLe, a23.trans nowLe, a24.trans nowLe,
+      a25, a26, a27, a28, ?_, inc, last, frame inc matched, generation⟩
+    exact a29.imp_right fun old => old.trans nowLe
+  · intro inc active reopened
+    obtain ⟨state, saved, start, pre, prev, history, body⟩ := h.reopen_saved_sync inc (hback inc active) reopened
+    exact ⟨state, saved, start, pre, prev, history,
+      TcpLayerTopTimersTickSlot.reopenBody_now_mono body nowLe⟩
+  · intro inc active finite
+    obtain ⟨at_, before, floor⟩ := h.rto_floor inc (hback inc active) finite
+    exact ⟨at_, before.trans nowLe, floor⟩
+  · intro inc active finite
+    have kept := persistKept finite
+    obtain ⟨at_, before, floor⟩ := h.persist_floor inc (hback inc active)
+      (by rw [← kept]; exact finite)
+    exact ⟨at_, before.trans nowLe, by rw [kept]; exact floor⟩
+  · intro inc active finite
+    have kept := persistKept finite
+    have old := (h.persist_at_una inc (hback inc active)).clock_mono clock
+    exact old (by rw [← kept]; exact finite) |>.imp_right fun ⟨stamps, bound⟩ =>
+      ⟨stamps, by rw [kept]; exact bound⟩
+  · intro finite
+    obtain ⟨eligible, at_, before, bound⟩ := h.idle_positive_and_eligible finite
+    exact ⟨eligible, at_, before.trans nowLe, bound⟩
+  · intro inc idx rx active received needed unanswered
+    obtain ⟨closed, listen, syn, armed⟩ :=
+      h.ack_deadline_armed inc idx rx (hback inc active) received needed unanswered
+    refine ⟨closed, listen, syn, ?_⟩
+    rcases armed with ⟨ack, _⟩ | ⟨ack, _, _⟩ | timer
+    · exact Or.inl ⟨ack, ready⟩
+    · exact Or.inl ⟨ack, ready⟩
+    · exact Or.inr (Or.inr timer)
+
+#print axioms slotInv_denied_ack_selected
+
+/-- A non-due offer that selects an acknowledgment after retransmission denial
+writes the real prepared row and keeps the same chosen connection histories.
+Only the effective host-clock event is appended; no transmission is credited. -/
+theorem offer_denied_ack_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row checked : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (plan : output.Plan)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
+    (earlier : plan.seq < row.send.max)
+    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+    (denied : arrive.Conn.check_retrans_r1_r2 mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (false, checked))
+    (timers : conn.Timers)
+    (cleanup : (if row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
+      then conn.Timers.settle { row.timers with persist := seq.FAR }
+      else ok row.timers) = ok timers)
+    (ack : output.Plan)
+    (selectedAck : output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with resend := .No, timers := timers } = ok (some ack))
+    (built : output.Built) (len : Usize)
+    (builtAck : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with resend := .No, now := effNow s now, timers := timers } ack = ok (some built))
+    (length : output.Built.length built = ok len) :
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let after := { s with
+      rows := back (some { row with resend := .No, now := effNow s now, timers := timers })
+      prepared := .Row i
+      built := built
+      clock := effNow s now
+      reports_owed := s.reports_owed || row.reports.pending
+      advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+    Tcp.offer mem s i now = ok (some len, after) ∧
+    TcpTopRel mem laws config key after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
+    RowsInv mem laws config key after cs (l ++ es) ∧
+    NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have rowClock : row.now.val ≤ (effNow s now).val := by
+    have bounded := relation.clock_inv.row_now_le i row slot
+    rw [effNow_val]
+    exact bounded.trans (Nat.le_max_right _ _)
+  have clockEq : (if effNow s now > row.now then effNow s now else row.now) = effNow s now := by
+    split
+    · rfl
+    · apply UScalar.eq_of_val_eq
+      have : ¬ row.now.val < (effNow s now).val := by assumption
+      omega
+  obtain ⟨wake, whenReached, whenNotReached, frame, noAck, withAck⟩ :=
+    offer_tail_denied_spec mem s i now row row checked back false plan owes noReset seated rfl
+      planned earlier occupies denied
+  have timerEq : timers = { row.timers with
+      persist := if row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
+        then seq.FAR else row.timers.persist
+      wake := wake } := by
+    by_cases hit : row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
+    · rw [ite_eq_left hit] at cleanup
+      obtain ⟨nextWake, settled, value⟩ := TcpLayerTopTimersTickRow.timers_settle_spec
+        { row.timers with persist := seq.FAR }
+      obtain rfl := TcpLayerScoreboard.ok_inj (cleanup.symm.trans settled)
+      have sameWake : nextWake = wake := UScalar.eq_of_val_eq (value.trans (whenReached hit).symm)
+      simp only [ite_eq_left hit, sameWake]
+    · rw [ite_eq_right hit] at cleanup
+      obtain rfl := TcpLayerScoreboard.ok_inj cleanup
+      simp only [ite_eq_right hit, whenNotReached hit]
+  dsimp only at withAck
+  rw [clockEq, ← timerEq] at withAck
+  have call := (offer_of_not_due mem now mutable notDue).trans
+    ((withAck ack selectedAck).2 built len builtAck length)
+  have four : HasFourTuple row.state := by
+    unfold output.Conn.plan_ack at selectedAck
+    obtain ⟨inactive, classified, selectedAck⟩ := TcpLayerScoreboard.bind_ok_inv selectedAck
+    cases state : row.state <;> simp only [state] at classified
+    all_goals first
+      | trivial
+      | obtain rfl := TcpLayerScoreboard.ok_inj classified
+        simp at selectedAck
+  obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows, nextNotBefore, nextDue, atClock, timely⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now relation reads rows notBefore due
+  have nextSlot : SlotSome mem (stepped s now) i row := by
+    unfold SlotSome
+    rw [sameRows]
+    exact slot
+  have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
+  let nextRow : conn.Conn Bf Rn := { row with resend := .No, now := effNow s now, timers := timers }
+  let after : Tcp M Bf Rn Rw Ow := { s with
+    rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now,
+    reports_owed := s.reports_owed || row.reports.pending,
+    advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+  obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMutable nextRow
+  have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
+    refine { clock := nextClock.symm
+             owed := ?_
+             owed_start := ?_
+             owed_len := ?_
+             key_eq := ?_
+             turn := ?_
+             deferred_mask := ?_
+             deferred_at := ?_
+             count := sameCount
+             other := ?_
+             at_row := ?_ }
+    all_goals first
+      | intro j different
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+        rw [readBack]; simp only [different, ↓reduceIte]
+      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+        rw [readBack]; simp
+      | unfold after stepped; split <;> rfl
+  have reportsForward : (stepped s now).reports_owed = true → after.reports_owed = true := by
+    by_cases advanced : now > s.clock <;> simp only [after, stepped, advanced, ↓reduceIte, Bool.or_eq_true] <;>
+      exact fun yes => Or.inl yes
+  have adviceForward : (stepped s now).advice_owed = true → after.advice_owed = true := by
+    by_cases advanced : now > s.clock <;> simp only [after, stepped, advanced, ↓reduceIte, Bool.or_eq_true] <;>
+      exact fun yes => Or.inl yes
+  have newSlot (invariant : SlotInv laws config key cs (l ++ (if now > s.clock then [.clockTick now.val] else [])) (stepped s now).clock
+      (stepped s now).reports_owed (stepped s now).advice_owed i row) :
+      SlotInv laws config key cs (l ++ (if now > s.clock then [.clockTick now.val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
+    have transported := slotInv_denied_ack_selected mem invariant owes four (effNow s now) wake
+      (by rw [nextClock]) whenReached whenNotReached
+    dsimp only at transported
+    rw [clockEq, ← timerEq] at transported
+    exact TcpLayerTopTimersTickFrame.slotInv_host transported rfl reportsForward adviceForward
+  obtain ⟨rel', rows', notBefore', due'⟩ :=
+    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records nextRel nextReads nextRows nextNotBefore
+      nextDue nextSlot update reportsForward adviceForward rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun inc matched => by
+        dsimp only [nextRow]
+        rw [timerEq]
+        exact row_matches_planner_writeback mem matched row.owes .No _ _ wake rowClock)
+      newSlot
+  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩
+
+#print axioms offer_denied_ack_records
+
+/-- The actual held planner result is written back with no output, retaining the
+builder and host report/advice state at the selected effective clock. -/
+theorem offer_tail_held_spec
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
+    (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
+    (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held)
+    {heldRow : conn.Conn Bf Rn}
+    (holding : output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now) = ok heldRow) :
+    offerTail mem s at_ now initial back =
+      ok (none, { s with rows := back (some heldRow), clock := effNow s now }) := by
+  have planner : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+        ok (0#u8, heldRow, s.built) := by
+    unfold plan_row
+    rw [syn, bind_ok, selected, bind_ok, planned, bind_ok, holding, bind_ok]
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planner ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planner ⊢
+    rw [planner]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+
+/-- Existing hold timer facts carried through the actual no-output offer writer. -/
+theorem offer_tail_held_timers_spec
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (seats : Bool)
+    (owes : initial.owes = true) (noReset : initial.reset = conn.Reset.None)
+    (syn : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial = ok seats)
+    (selected : (if seats then seat_syn_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key (effNow s now) else ok initial) = ok row)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held)
+    (previousFloor : row.timers.persist ≠ seq.FAR →
+      ∃ armedAt, armedAt ≤ (effNow s now).val ∧
+        min (armedAt + 1) seq.FAR.val ≤ row.timers.persist.val)
+    (rtoPositive : 1 ≤ row.rtt.rto.val) :
+    ∃ persist wake : U64,
+      output.Conn.hold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now) =
+        ok { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } ∧
+      wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min persist.val row.timers.idle.val))) ∧
+      (persist ≠ seq.FAR → ∃ armedAt, armedAt ≤ (effNow s now).val ∧
+        min (armedAt + 1) seq.FAR.val ≤ persist.val) ∧
+      (row.send.next = row.send.una ∧
+        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
+        persist ≠ seq.FAR ∨ seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val) ∧
+      offerTail mem s at_ now initial back = ok (none,
+        { s with
+          rows := back (some { row with
+            owes := false,
+            timers := { row.timers with persist := persist, wake := wake } }),
+          clock := effNow s now }) ∧
+      (persist ≠ seq.FAR → row.send.next ≠ row.send.una →
+        row.agreed.stamps = .On ∧
+        persist = core.num.U64.saturating_add (effNow s now) 1#u64 ∧
+        ∃ room, output.Conn.ts_byte_room mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } = ok room ∧
+          (room = 0#u64 ∨ room < row.agreed.send_mss)) ∧
+      PersistWake (effNow s now)
+        { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } ∧
+      (∀ (lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+        (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst)
+        {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
+        RowMatchesInc lwB lwE l nm row inc →
+        RowMatchesInc lwB lwE l nm
+          { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } inc) := by
+  obtain ⟨persist, wake, holding, settled, floor, armed, timestamp⟩ :=
+    TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
+      previousFloor rtoPositive
+  refine ⟨persist, wake, holding, settled, floor, armed,
+    offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding,
+    timestamp, ?_, ?_⟩
+  · intro finite
+    by_cases una : row.send.next = row.send.una
+    · exact Or.inl una
+    · obtain ⟨stamps, retry, _⟩ := timestamp finite una
+      refine Or.inr ⟨stamps, ?_⟩
+      change persist.val ≤ (effNow s now).val + 1
+      rw [retry, TcpLayerTopTimersTickRow.u64_sat_add_val]
+      exact Nat.min_le_left _ _
+  · intro lwB lwE l nm inc matched
+    exact row_matches_planner_writeback mem matched false row.resend row.now persist wake (Nat.le_refl _)
+
+/-- The actual held-row write cannot have a queued empty FIN: Held requires
+buffered data, which the hold operation preserves. -/
+theorem held_fin_queued_ready
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l)
+    {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
+    (held : planOf mem row = ok output.Planned.Held) (persist wake : U64) :
+    let after := { row with
+      owes := false
+      timers := { row.timers with persist := persist, wake := wake } }
+    ∀ inc, ActiveAt laws cs l i after inc →
+      after.send.fin = conn.Fin.Queued → after.send.una = after.send.max →
+      after.send.buffer.len = 0#usize → RowReadyOrDeferred after := by
+  dsimp only
+  intro inc active queued same empty
+  have positive := TcpLayerTopTimersPlan.plan_held_buffer_positive mem laws config key rows slot held
+  rw [empty] at positive
+  exact (Nat.lt_irrefl 0 positive).elim
+
+#print axioms held_fin_queued_ready
+
+#print axioms offer_tail_held_spec
+#print axioms offer_tail_held_timers_spec
 
 /-- `Tcp.settle_listen` changes only the rows, keeps their count and every row but the
 one at `at_`, and either leaves that row as it was or closes it with `close_row`. -/
@@ -483,6 +2040,90 @@ private theorem offer_after_tick_self1
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) j = _
     rw [hread1 j]; simp [hj]
 
+/-- A due nondeferred row reaches the existing planner from the state
+returned by the checked arrival tick, including the relisten writeback. -/
+theorem offer_after_tick_of_row_tick
+    {s ticked : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64}
+    {row row1 planned : conn.Conn Bf Rn} {closed : Bool}
+    {back planBack : Option (conn.Conn Bf Rn) → Rw}
+    (rowsLawful : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val)
+    (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok row1)
+    (tickedRun : Tcp.tick_row_for_take mem { s with clock := eff } at_ eff = ok (closed, ticked))
+    (next : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows at_ =
+      ok (some planned, planBack)) :
+    Tcp.offer_after_tick mem s at_ now eff = offerTail mem ticked at_ now planned planBack := by
+  let initial : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := back (some row1) }
+  let relisten := TcpLayerTopTimersTickTake.backToListen row.state row1.state
+  have bumped : TcpLayerTopTimersTickTake.TickRun
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row eff row1 := by
+    unfold TcpLayerTopTimersTickTake.TickRun
+    rw [ite_eq_left (Or.inl wake)]
+    exact (TcpLayerTopTimersTickHost.output_tick_bumped
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row eff).trans run
+  have taken := TcpLayerTopTimersTickTake.tick_row_for_take_spec
+    mem { s with clock := eff } at_ eff row row1 back read bumped
+  rw [tickedRun] at taken
+  change ok (closed, ticked) = (if relisten then do
+      let (answer, settled) ← Tcp.settle_listen mem initial at_
+      ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled)
+    else ok (TcpLayerTopTimersTickTake.stateClosed row1.state,
+      TcpLayerTopTimersTickTake.raiseFlags row1 initial)) at taken
+  have stateBeforePlan :
+      (if relisten then do
+        let (_, settled) ← Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_
+        ok settled
+      else ok (TcpLayerTopTimersTickTake.raiseFlags row1 initial)) = ok ticked := by
+    cases h : relisten
+    · simp only [h, Bool.false_eq_true, ↓reduceIte] at taken ⊢
+      rw [(Prod.mk.inj (ok_inj taken)).2]
+    · simp only [h, ↓reduceIte] at taken ⊢
+      obtain ⟨⟨answer, settled⟩, called, same⟩ := bind_ok_inv taken.symm
+      have raised := TcpLayerTopHandshakeSynRecvSettle.settle_listen_report_advice
+        (reports := row1.reports.pending || initial.reports_owed)
+        (advice := row1.retrans.negative_advice_owed || initial.advice_owed) called
+      obtain ⟨frame, _, _, _⟩ := settle_listen_facts mem rowsLawful initial settled at_ answer called
+      have keptReports := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.reports_owed) frame
+      have keptAdvice := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.advice_owed) frame
+      dsimp only at keptReports keptAdvice
+      have raisedRun : Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_ =
+          ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled) := by
+        simpa only [TcpLayerTopTimersTickTake.raiseFlags, keptReports, keptAdvice] using raised
+      rw [raisedRun, bind_ok]
+      exact congrArg ok (Prod.mk.inj (ok_inj same)).2
+  have spec := TcpLayerTopTimersTickRto.tick_if_not_deferred_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row eff (fun _ => ⟨row1, run⟩)
+  obtain ⟨after, afterRun, deferredRun⟩ := spec.2 ready
+  rw [run] at afterRun
+  obtain rfl := ok_inj afterRun
+  have deferredEq : tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff =
+        ok ((row1.reports.pending, row1.retrans.negative_advice_owed, relisten), row1) := by
+    by_cases syn : row.state = .SynReceived
+    · by_cases listen : row1.state = .Listen <;>
+        simpa [relisten, TcpLayerTopTimersTickTake.backToListen, syn, listen] using deferredRun
+    · simpa [relisten, TcpLayerTopTimersTickTake.backToListen, syn] using deferredRun
+  unfold Tcp.offer_after_tick
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair, deferredEq, bind_ok]
+  cases hr : row1.reports.pending <;> cases ha : row1.retrans.negative_advice_owed <;>
+    simp only [initial, TcpLayerTopTimersTickTake.raiseFlags, hr, ha, Bool.false_or, Bool.true_or,
+      Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at stateBeforePlan ⊢ <;>
+    rw [stateBeforePlan, bind_ok, next, bind_ok] <;> rfl
+
+#print axioms offer_after_tick_of_row_tick
+
 /-- `Tcp.offer_after_tick` on a present row, returning `none`: the clock ends between
 `eff` and `max eff now`, host metadata is untouched, and only the row at `at_` may change. -/
 theorem offer_after_tick_none_facts
@@ -519,7 +2160,8 @@ theorem offer_after_tick_none_facts
   obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 self1.rows at_
   rw [hmut1, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hr1] at hrow1; obtain rfl := ok_inj hrow1
-  obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ := offer_tail_none mem hRows self1 s1 at_ now r1 back1 hmut1 h
+  obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
+    offer_tail_none mem hRows self1 s1 at_ now r1 back1 hmut1 h
   rw [hclk1] at hA hB
   exact ⟨hA, hB, hC.trans hown1, hD.trans hdm1, hE.trans hda1, hF.trans hturn1, hG.trans hc1,
     fun j hj => (hH j hj).trans (hrest1 j hj)⟩
@@ -617,13 +2259,15 @@ theorem offer_none_facts
         rw [hread0 j]; simp [hj]
       · have hle' : ¬ (row.timers.wake <= eff) := hle
         simp only [hle', ↓reduceIte] at h
-        obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ := offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
+        obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
+          offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
         refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' _ h2 => ?_⟩
         obtain rfl := hrow_eq row' hrow'
         omega
     · have hwf' : ¬ (row.timers.wake < seq.FAR) := hwf
       simp only [hwf', ↓reduceIte] at h
-      obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ := offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
+      obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
+        offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
       refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' h1 _ => ?_⟩
       obtain rfl := hrow_eq row' hrow'
       exact absurd h1 hwf
@@ -826,6 +2470,46 @@ theorem choose_len_loop0_facts
       exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
         fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
 
+/-- The two generated cyclic row walks run the same operations, including
+early output, checked cursor additions and the final prepared marker. -/
+theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (count at_ seen : Usize) :
+    Tcp.choose_len_loop1 mem s now count at_ seen =
+      Tcp.choose_len_loop0 mem s now count at_ seen := by
+  suffices equal : ∀ (fuel : Nat) (s : Tcp M Bf Rn Rw Ow) (now : U64)
+      (count at_ seen : Usize), count.val - seen.val ≤ fuel →
+      Tcp.choose_len_loop1 mem s now count at_ seen =
+        Tcp.choose_len_loop0 mem s now count at_ seen by
+    exact equal (count.val - seen.val) s now count at_ seen (Nat.le_refl _)
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro s now count at_ seen remaining
+    have done : ¬ seen < count := by change ¬ seen.val < count.val; omega
+    rw [Tcp.choose_len_loop1, Tcp.choose_len_loop0]
+    simp only [done, ↓reduceIte]
+  | succ fuel ih =>
+    intro s now count at_ seen remaining
+    rw [Tcp.choose_len_loop1, Tcp.choose_len_loop0]
+    by_cases inside : seen < count
+    · simp only [inside, ↓reduceIte]
+      apply congrArg (fun next => Tcp.offer mem s at_ now >>= next)
+      funext result
+      obtain ⟨output, after⟩ := result
+      simp only [uncurry_apply_pair]
+      cases output with
+      | some length => rfl
+      | none =>
+        obtain ⟨seen1, added, value⟩ :=
+          ok_of_spec (UScalar.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
+        simp only [added, Std.bind_ok]
+        apply congrArg (fun next => (at_ + 1#usize) >>= next)
+        funext at1
+        split <;> exact ih after now count _ seen1 (by scalar_tac)
+    · simp only [inside, ↓reduceIte]
+
+#print axioms choose_len_loop1_eq_loop0
+
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop1`. -/
 theorem choose_len_loop1_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
@@ -850,74 +2534,11 @@ theorem choose_len_loop1_facts
           row0.timers.wake.val < seq.FAR.val →
           row0.timers.wake.val ≤ max s.clock.val now.val →
           max s.clock.val now.val ≤ s'.clock.val)) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s s' now count at_ seen o hfuel hloop
-    rw [Tcp.choose_len_loop1] at hloop
-    have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-    simp only [hge, ↓reduceIte] at hloop
-    rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-    exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
-      fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
-  | succ fuel ih =>
-    intro s s' now count at_ seen o hfuel hloop
-    rw [Tcp.choose_len_loop1] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o0, s1⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o0 with
-      | some len =>
-        rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-        obtain ⟨hclk1, hcnt1, hprep1⟩ := offer_some_facts mem hRows s s1 at_ now len hoff
-        refine ⟨hclk1, hcnt1, fun _ _ => ?_, fun hc => by cases hc⟩
-        rcases hprep1 with hres | ⟨hrow_eq, row, hrow⟩
-        · exact Or.inl hres
-        · exact Or.inr ⟨at_, row, hrow_eq, hrow⟩
-      | none =>
-        obtain ⟨hclk1, hclk1_le, how1, hdm1, hda1, _, hcnt1, hother1, hhit1⟩ :=
-          offer_none_facts mem hRows s s1 at_ now hoff
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-        let nextAt : Usize := if at1 = count then 0#usize else at1
-        have hloop' : Tcp.choose_len_loop1 mem s1 now count nextAt seen1 = ok (o, s') := by
-          dsimp [nextAt]; split at hloop
-          · rename_i he; simp only [he, ↓reduceIte]; exact hloop
-          · rename_i he; simp only [he, ↓reduceIte]; exact hloop
-        obtain ⟨hclk2, hcnt2, hsome2, hnone2⟩ := ih s1 s' now count nextAt seen1 o (by omega) hloop'
-        have hmax_eq : max s1.clock.val now.val = max s.clock.val now.val := by omega
-        refine ⟨le_trans hclk1 hclk2, hcnt2.trans hcnt1, hsome2, fun ho => ?_⟩
-        obtain ⟨hclk2_le, how2, hdm2, hda2, hhit2⟩ := hnone2 ho
-        refine ⟨by omega, how2.trans how1, hdm2.trans hdm1, hda2.trans hda1, ?_⟩
-        intro hat_lt j0 row0 hj0 hdist hrow0 hwf hwk
-        by_cases hj : j0.val = at_.val
-        · have hjeq : j0 = at_ := UScalar.eq_of_val_eq hj
-          subst hjeq
-          have := hhit1 row0 hrow0 hwf hwk
-          omega
-        · have hne : j0 ≠ at_ := fun heq => hj (congrArg UScalar.val heq)
-          have hnextv : nextAt.val = if at_.val + 1 = count.val then 0 else at_.val + 1 := by
-            dsimp [nextAt]; split
-            · rename_i heq; have h1 : at_.val + 1 = count.val := by
-                have := congrArg UScalar.val heq; omega
-              simp [h1]
-            · rename_i hne1
-              have h1 : at_.val + 1 ≠ count.val := fun he => hne1 (UScalar.eq_of_val_eq (by omega))
-              simp [h1, hat1v]
-          obtain ⟨hnext_lt, hdist_step⟩ := cycDist_step count.val at_.val nextAt.val j0.val
-            hat_lt hj0 hj hnextv
-          have hrow0' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j0 = ok (some row0) := by
-            rw [hother1 j0 hne]; exact hrow0
-          have := hhit2 hnext_lt j0 row0 hj0 (by omega) hrow0' hwf (by omega)
-          omega
-    · have hge : ¬ (seen < count) := hlt
-      simp only [hge, ↓reduceIte] at hloop
-      rcases Prod.mk.inj (ok_inj hloop) with ⟨ho, hs⟩; subst ho; subst hs
-      exact ⟨le_refl _, rfl, (fun _ hc => by cases hc),
-        fun _ => ⟨Nat.le_max_left _ _, rfl, rfl, rfl, fun _ _ _ _ hlt => by omega⟩⟩
+  intro fuel s final now count at_ seen o remaining run
+  rw [choose_len_loop1_eq_loop0 mem s now count at_ seen] at run
+  exact choose_len_loop0_facts mem hRows fuel s final now count at_ seen o remaining run
+
+#print axioms choose_len_loop1_facts
 
 /-- Complete structural facts for `Tcp.choose_len`. -/
 theorem choose_len_facts

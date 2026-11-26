@@ -1,4 +1,5 @@
 import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopTimersTickCalmMask
 
 /-! # Phase 4 `output.Conn.retransmit_timeout` specification (`TcpLayerTopTimersRetransmit`)
 
@@ -172,6 +173,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     let rowR1 : conn.Conn B E :=
       if r1Hit then
         { row with
+          cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
           retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
           reports :=
             match row.retrans.r1_advised, row.reports.enabled with
@@ -242,6 +244,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
   set rowR1 : conn.Conn B E :=
     if r1Hit then
       { row with
+        cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
         retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
         reports :=
           match row.retrans.r1_advised, row.reports.enabled with
@@ -255,7 +258,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
       helv, hpa_iff, r1Hit, zwpAns]
     tauto
-  apply bind_exists_of_ok (rowR1.retrans.r1_advised, rowR1.retrans.negative_advice_owed, rowR1.reports)
+  apply bind_exists_of_ok (rowR1.cold_mask, rowR1.retrans.r1_advised, rowR1.retrans.negative_advice_owed, rowR1.reports)
     (by
       by_cases h1 : r1Hit
       · have ht := hr1_cond_iff.mpr h1
@@ -264,11 +267,11 @@ private theorem retransmit_timeout_r2 {B E : Type}
         cases ha : row.retrans.r1_advised with
         | true => simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
+          simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
           cases he : row.reports.enabled with
           | Off =>
             simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-            congr 1; congr 1; cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
+            cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
           | On => simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
       · have hf : ¬ (((decide (since < seq.FAR) && decide (el >= row.retrans.r1_ms)) &&
             decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
@@ -285,6 +288,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     tauto
   have hrowR1_eq : { row with
       state := row.state,
+      cold_mask := rowR1.cold_mask,
       retrans := { row.retrans with
         r1_advised := rowR1.retrans.r1_advised,
         negative_advice_owed := rowR1.retrans.negative_advice_owed },
@@ -295,6 +299,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     · rw [ite_eq_right h1]
   have hrowR1_eq2 : { row with
       state := row.state,
+      cold_mask := rowR1.cold_mask,
       opened := row.opened,
       retrans := { row.retrans with
         r1_advised := rowR1.retrans.r1_advised,
@@ -361,6 +366,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
           sacked := { rowR1.sacked with len := 0#usize } }
       have hmid_eq : { row with
           state := row.state,
+          cold_mask := rowR1.cold_mask,
           send := { row.send with buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
           recv := { row.recv with
             buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
@@ -386,7 +392,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
     (_huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (_hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hmss : row.congestion.mss.val ≤ 65535)
     (hcfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                                minimum := 1000#u64, maximum := some 60000#u64 })
@@ -410,6 +416,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     let rowR1 : conn.Conn B E :=
       if r1Hit then
         { row with
+          cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
           retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
           reports :=
             match row.retrans.r1_advised, row.reports.enabled with
@@ -445,12 +452,14 @@ private theorem retransmit_timeout_backoff {B E : Type}
           (row.cc.algorithm = .Reno →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
-              congestion.timeout row.congestion fl row.send.max = ok c' ∧
+              congestion.timeout row.congestion fl row.send.max
+                (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
               cb' = row.cc.cubic) ∧
           (row.cc.algorithm = .Cubic →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
-              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb'))) ∧
+              congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
         (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
             0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
           then now else row.timers.persist) ∧
@@ -468,7 +477,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
             ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
           sacked := { rowR1.sacked with len := 0#usize },
-          cc := { rowR1.cc with cubic := cb' } } := by
+          cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row' := by
   dsimp only at h2 ⊢
   unfold output.Conn.retransmit_timeout
   set syn : Bool := decide (row.send.una = row.send.iss)
@@ -497,6 +506,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
   set rowR1 : conn.Conn B E :=
     if r1Hit then
       { row with
+        cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
         retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
         reports :=
           match row.retrans.r1_advised, row.reports.enabled with
@@ -510,7 +520,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
       helv, hpa_iff, r1Hit, zwpAns]
     tauto
-  apply bind_exists_of_ok (rowR1.retrans.r1_advised, rowR1.retrans.negative_advice_owed, rowR1.reports)
+  apply bind_exists_of_ok (rowR1.cold_mask, rowR1.retrans.r1_advised, rowR1.retrans.negative_advice_owed, rowR1.reports)
     (by
       by_cases h1 : r1Hit
       · have ht := hr1_cond_iff.mpr h1
@@ -519,11 +529,11 @@ private theorem retransmit_timeout_backoff {B E : Type}
         cases ha : row.retrans.r1_advised with
         | true => simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
+          simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
           cases he : row.reports.enabled with
           | Off =>
             simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-            congr 1; congr 1; cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
+            cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
           | On => simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
       · have hf : ¬ (((decide (since < seq.FAR) && decide (el >= row.retrans.r1_ms)) &&
             decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
@@ -548,12 +558,13 @@ private theorem retransmit_timeout_backoff {B E : Type}
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
       simp [zwp, syn, h1, h2']
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec row.send.una row.send.max
-  have hfl_le : fl.val ≤ 1073741826 := by omega
   obtain ⟨span, hspan, hspanv⟩ := seq_max64_spec row.send_cold.loss_flight 1#u64
   obtain ⟨recover, hrecover, hrecoverv⟩ := seq_sub0_spec row.send.max 1#u64
-  obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ := congestion_timeout_spec row.congestion fl row.send.max hmss
+  let resent : Bool := row.send.una < row.send_cold.timer_resent_end
+  obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ :=
+    congestion_timeout_spec row.congestion fl row.send.max resent hmss
   obtain ⟨cCubic, cbCubic, hcCubic, _, _, _, _, _, _⟩ :=
-    congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max hfl_le hmss
+    congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max resent hmss
   set ecnOn : Bool := match row.agreed.ecn with | .On => true | .Off => false
   set recFast : Bool := match row.congestion.recovery with | .Fast => true | _ => false
   set c' : congestion.Congestion :=
@@ -603,20 +614,22 @@ private theorem retransmit_timeout_backoff {B E : Type}
       (row.cc.algorithm = .Reno →
         ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
           fl.val = row.send.max.val - row.send.una.val ∧
-          congestion.timeout row.congestion fl row.send.max = ok c' ∧
+          congestion.timeout row.congestion fl row.send.max
+            (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
           cb' = row.cc.cubic) ∧
       (row.cc.algorithm = .Cubic →
         ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
           fl.val = row.send.max.val - row.send.una.val ∧
-          congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb')) := by
+          congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+            (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb')) := by
     intro hz
     refine ⟨?_, ?_, ?_, ?_⟩
     · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
     · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
     · intro ha
-      exact ⟨fl, hfl, hflv, by simpa [c', hz, ha] using hcReno, by simp [cb', hz, ha]⟩
+      exact ⟨fl, hfl, hflv, by simpa [c', hz, ha, resent] using hcReno, by simp [cb', hz, ha]⟩
     · intro ha
-      exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha] using hcCubic⟩
+      exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha, resent] using hcCubic⟩
   apply bind_exists_of_ok (row.congestion.recovery, recFast)
     (by dsimp only [recFast]; cases row.congestion.recovery <;> rfl)
   simp only [uncurry_apply_pair]
@@ -647,6 +660,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
         rw [hfl, bind_ok]
         have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
         have hag_eq : { row.agreed with ecn := row.agreed.ecn } = row.agreed := rfl
+        dsimp only [resent] at hcReno hcCubic
         cases halg : row.cc.algorithm with
         | Reno =>
           simp only [c', cb', hz, halg, Bool.false_eq_true, ↓reduceIte, hcong_eq, hcReno, bind_ok,
@@ -667,16 +681,20 @@ private theorem retransmit_timeout_backoff {B E : Type}
       sacked := { rowR1.sacked with len := 0#usize },
       cc := { rowR1.cc with cubic := cb' } }
   have hrowR1_fields :
-      rowR1.cold_mask = row.cold_mask ∧ rowR1.rtt_config = row.rtt_config ∧
+      (rowR1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      rowR1.rtt_config = row.rtt_config ∧
       rowR1.rtt = row.rtt ∧ rowR1.send = row.send ∧ rowR1.timers = row.timers ∧
       rowR1.karn = row.karn ∧ rowR1.ecn = row.ecn ∧ rowR1.send_cold = row.send_cold ∧
       rowR1.sacked = row.sacked ∧ rowR1.cc = row.cc := by
     dsimp only [rowR1]
     by_cases h1 : r1Hit
-    · rw [ite_eq_left h1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [ite_eq_left h1]
+      refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact r1_cold_mask_deferred row.retrans.r1_advised row.cold_mask
     · rw [ite_eq_right h1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hpm_eq : { row with
       agreed := row.agreed,
+      cold_mask := rowR1.cold_mask,
       congestion := c',
       retrans := { row.retrans with
         r1_advised := rowR1.retrans.r1_advised,
@@ -698,8 +716,9 @@ private theorem retransmit_timeout_backoff {B E : Type}
   apply bind_exists_of_ok_gen { rowPreMask with cold_mask := mask } (by rw [hpm_eq]; exact hmask)
   intro rowM hrowM
   have hcm_orig : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    have hpm_cm : rowPreMask.cold_mask = row.cold_mask := hrowR1_fields.1
-    rwa [hpm_cm] at hcm_eq
+    have hpm_cm : rowPreMask.cold_mask = rowR1.cold_mask := rfl
+    rw [hpm_cm] at hcm_eq
+    exact hcm_eq.trans hrowR1_fields.1
   have hcfg_m : rowM.rtt_config = row.rtt_config := (congrArg conn.Conn.rtt_config hrowM).trans hrowR1_fields.2.1
   have hrtt_m : rowM.rtt = row.rtt := (congrArg conn.Conn.rtt hrowM).trans hrowR1_fields.2.2.1
   have hsend_m : rowM.send = row.send := (congrArg conn.Conn.send hrowM).trans hrowR1_fields.2.2.2.1
@@ -723,10 +742,14 @@ private theorem retransmit_timeout_backoff {B E : Type}
   refine ⟨_, htail_eq,
     ⟨c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', persist', retrans',
      hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
-     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_⟩⟩
-  rw [hpers_m]
-  cases hrowM
-  rfl
+     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_, ?_⟩⟩
+  · rw [hpers_m]
+    cases hrowM
+    rfl
+  · have sound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound
+      bR bM eR eM _ _ hmask).2
+    cases hrowM
+    exact sound
 
 open Classical in
 theorem retransmit_timeout_spec {B E : Type}
@@ -734,7 +757,7 @@ theorem retransmit_timeout_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
     (_huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (_hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hmss : row.congestion.mss.val ≤ 65535)
     (hcfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                                minimum := 1000#u64, maximum := some 60000#u64 })
@@ -753,6 +776,7 @@ theorem retransmit_timeout_spec {B E : Type}
     let rowR1 : conn.Conn B E :=
       if r1Hit then
         { row with
+          cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
           retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
           reports :=
             match row.retrans.r1_advised, row.reports.enabled with
@@ -824,12 +848,14 @@ theorem retransmit_timeout_spec {B E : Type}
             (row.cc.algorithm = .Reno →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
-                congestion.timeout row.congestion fl row.send.max = ok c' ∧
+                congestion.timeout row.congestion fl row.send.max
+                  (row.send.una < row.send_cold.timer_resent_end) = ok c' ∧
                 cb' = row.cc.cubic) ∧
             (row.cc.algorithm = .Cubic →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
-                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb'))) ∧
+                congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max
+                  (row.send.una < row.send_cold.timer_resent_end) = ok (c', cb'))) ∧
           (persist' = if (row.send.window = 0#u64) ∧ !syn ∧
               0 < row.send.buffer.len.val - (next'.val - row.send.una.val)
             then now else row.timers.persist) ∧
@@ -847,7 +873,7 @@ theorem retransmit_timeout_spec {B E : Type}
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
               ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
             sacked := { rowR1.sacked with len := 0#usize },
-            cc := { rowR1.cc with cubic := cb' } }) := by
+            cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row') := by
   dsimp only
   by_cases h2 :
       let syn : Bool := decide (row.send.una = row.send.iss)
@@ -860,7 +886,7 @@ theorem retransmit_timeout_spec {B E : Type}
   · obtain ⟨row', hok, hr2⟩ := retransmit_timeout_r2 bR bM eR eM row now h2
     exact ⟨row', hok, fun _ => hr2, fun hn => absurd h2 hn⟩
   · obtain ⟨row', hok, hbo⟩ :=
-      retransmit_timeout_backoff bR bM eR eM row now _huna hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
+      retransmit_timeout_backoff bR bM eR eM row now _huna _hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
     exact ⟨row', hok, fun ht => absurd ht h2, fun _ => hbo⟩
 
 #print axioms retransmit_timeout_spec

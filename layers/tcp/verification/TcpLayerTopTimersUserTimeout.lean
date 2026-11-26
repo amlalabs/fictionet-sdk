@@ -147,8 +147,8 @@ theorem stalledSince_snoc {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Ent
         then (stalledSince a tr y).or (some x.t) else stalledSince a tr y
       | .received r _ =>
         let zeroNow :=
-          (match peerAckWindow a (proj tr) with | some (_, 0) => true | _ => false) ||
-          (match peerAckWindow a (proj (tr ++ [e])) with | some (_, 0) => true | _ => false)
+          zeroWindowRegime a (proj tr) ||
+          zeroWindowRegime a (proj (tr ++ [e]))
         if !outstanding (sndState a (proj (tr ++ [e]))) y then none
         else if (sndState a (proj tr)).una != (sndState a (proj (tr ++ [e]))).una ||
             (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
@@ -305,7 +305,7 @@ theorem userTimeoutExpiredAt_unpack {M : Type}
         simp only [decide_eq_true_eq] at h2
         exact ⟨ms, y, f, rfl, rfl, hf, h2⟩
 
-private theorem outstanding_of_earliestOutstanding {a : Agreed} {p : List Event} {y : UInt32}
+theorem outstanding_of_earliestOutstanding {a : Agreed} {p : List Event} {y : UInt32}
     (hy : earliestOutstanding a p = some y) :
     outstanding (sndState a p) y = true := by
   unfold earliestOutstanding at hy

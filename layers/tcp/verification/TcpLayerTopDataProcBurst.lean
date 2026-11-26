@@ -309,7 +309,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc =>
-          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
     (hloss_rec2_rx : ∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
@@ -373,7 +373,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
           match (tr3 ++ [Entry.congestion x.t c])[k]?, congestionNow ((tr3 ++ [Entry.congestion x.t c]).take k) with
           | some (Entry.congestion _ c0), some pc =>
             if cubicOn ((tr3 ++ [Entry.congestion x.t c]).take k) = false ∧ pc.ssthresh < pc.cwnd ∧
-               inRecovery a ((tr3 ++ [Entry.congestion x.t c]).take k) = false then c0.cwnd - pc.cwnd else 0
+               caGrowth a ((tr3 ++ [Entry.congestion x.t c]).take k) = true then c0.cwnd - pc.cwnd else 0
           | _, _ => 0).sum ≤ maxSmssInRange (tr3 ++ [Entry.congestion x.t c]) i tr3.length) ∧
       (∀ i x0 m0, i < tr3.length → tr3[i]? = some (.received x0 m0) → repairs a (tr3.take i) x0 = true →
         reactionEnd tr3 i < tr3.length →

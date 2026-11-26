@@ -176,16 +176,19 @@ private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}
   | user t c => cases c <;> first | rfl | simp at h
   | _ => first | rfl | simp at h
 
-/-- The LISTEN row matches the next log: its LISTEN log as it was before the
-SYN, with the listener settings made since. -/
-theorem listenRow_match {Bf Rn : Type}
+/-- The LISTEN row matches a next log `d` that starts in LISTEN with the record's
+agreed values, carries the LISTEN log as it was before the SYN with the listener
+settings made since, and has no own events yet. -/
+theorem listenRow_match_of {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc d : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
-    (x : Rx) (m : RecvMore) (rs : conn.ReopenState)
+    (hd_start : d.start = .listen) (hd_agreed : d.agreed = inc.agreed)
+    (hd_carried : d.carried = listenCarried inc.agreed inc.log) (hd_own : d.own = [])
+    (rs : conn.ReopenState)
     (hnames : nm ∈ names (toHostLog l'))
     (hawait : awaitsAt nm (toHostLog l') =
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
@@ -193,16 +196,17 @@ theorem listenRow_match {Bf Rn : Type}
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
-    RowMatchesInc lwB lwE l' nm (listenRow row rs) (listenNext inc x m) := by
+    RowMatchesInc lwB lwE l' nm (listenRow row rs) d := by
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
   obtain ⟨hnreop, hlistens, hlistening, hproj, -, hall, hboth⟩ := hf
   have hnp := (hboth Secret cfgOf secret net inc.agreed timestamps hv0 hloc).2
-  have hproto := listenNext_proto hm hst hop htw x m
-  have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
-    show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
-    rw [listenNext_carried hm hst x m, List.append_nil]
-  have hstart : (listenNext inc x m).start = .listen := rfl
+  have hlog : d.log = listenCarried inc.agreed inc.log := by
+    show d.carried ++ d.own = listenCarried inc.agreed inc.log
+    rw [hd_carried, hd_own, List.append_nil]
+  have hproto : d.proto = [] := by
+    show proj (entries d.log) = []
+    rw [hlog]; exact hproj
   have hst' : (listenRow row rs).state = .Listen := rfl
   have hnft : ¬ HasFourTuple (listenRow row rs).state := by rw [hst']; exact id
   have hss := hm.settings_sync
@@ -213,13 +217,13 @@ theorem listenRow_match {Bf Rn : Type}
       not_pending_abort := by rw [hproto]; rfl
       no_abort_call := ?_
       no_owed_rst := by rw [hproto]; intro o ho; simp [owedReplies, withPrefix, withPrefixAux] at ho
-      no_pending_obl := by rw [hlog]; exact hnp
+      no_pending_obl := by rw [hlog, hd_agreed, hd_start]; exact hnp
       sent_le_now := by intro t _; rw [hproto]; rfl
       pair_eq := fun h => absurd h hnft
-      phase_eq := by rw [hproto]; rfl
+      phase_eq := by rw [hproto, hd_agreed]; rfl
       listening_eq := by rw [hlog]; exact hlistening
       listen_sync := fun _ => ⟨by rw [hlog]; exact hlistens, by rw [hlog]; exact hlistening, hproto,
-        hawait, by rw [hlog]; exact hall, fun y hy => by simp [listenNext] at hy⟩
+        hawait, by rw [hlog]; exact hall, fun y hy => by rw [hd_own] at hy; simp at hy⟩
       syn_sent_syns := fun h => by cases h
       syn_recv_passive := fun h => by cases h
       syn_recv_reopened := fun h => by cases h
@@ -253,6 +257,9 @@ theorem listenRow_match {Bf Rn : Type}
       urgent_sync := fun h => absurd h hnft
       alive_sync := fun h => absurd h hnft
       ack_allowance_sync := fun h => absurd h hnft
+      ack_timer_unacked := fun h => absurd h hnft
+      syn_probe_unanswered := fun h => absurd h hnft
+      tw_una_max := fun h => False.elim (hnft (by rw [h]; trivial))
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft
@@ -275,5 +282,26 @@ theorem listenRow_match {Bf Rn : Type}
       (match row.opened with | .Passive => true | .Active => false)
     rw [hop]
     exact hlistens
+
+/-- The LISTEN row matches the next log: its LISTEN log as it was before the
+SYN, with the listener settings made since. -/
+theorem listenRow_match {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (x : Rx) (m : RecvMore) (rs : conn.ReopenState)
+    (hnames : nm ∈ names (toHostLog l'))
+    (hawait : awaitsAt nm (toHostLog l') =
+      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
+    {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
+    (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
+    (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
+    RowMatchesInc lwB lwE l' nm (listenRow row rs) (listenNext inc x m) :=
+  listenRow_match_of (d := listenNext inc x m) hm hst hop htw rfl rfl (listenNext_carried hm hst x m) rfl rs hnames hawait
+    cfgOf secret net timestamps hv0 hloc
 
 end TcpLayerTopHandshakeSynRecvEndNextListen

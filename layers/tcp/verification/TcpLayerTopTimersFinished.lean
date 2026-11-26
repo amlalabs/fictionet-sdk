@@ -7,10 +7,8 @@ given `prepare s now = ok (none, s')`, `pull s' now = ok (.Nothing, s'')`,
 `wake s' = ok w` with `w.val = U64.max`, `TcpTopRel` at `s'` and `l ++ es`, and
 `Recoverable (l ++ es) (latest (l ++ es))`, proves `(tcpHostForm ...).Finished (l ++ es)`.
 
-Structured cleanly around the two Micro-Bundle 2G Item 15 properties (`#252`/`#253`):
-* `hno_def`: `w = seq.FAR` implies no slot in `s'` carries `COLD_DEFERRED` (discharged
-  unconditionally once Bug #27 lands in `earliest_deferred`),
-* `hfin_prog`: `DueInv.fin_queued_progress` strengthened with `una < max ∨ persist ≠ FAR ∨ FAR ≤ clock + max 1000 rto`.
+Deferred rows are excluded by the actual FAR wake. Queued FIN progress comes
+from the same chosen post-state incarnation histories and their `DueInv`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -816,11 +814,8 @@ private theorem getLast?_of_not_ended {xs : List (Inc Msg)} {c : Inc Msg}
 /-- Complete proof of `prepare_step`'s `o = none` `Finished` obligation:
 when `prepare s now = ok (none, s')`, `pull s' now = ok (.Nothing, s'')`,
 `wake s' = ok w` with `w.val = U64.max`, `TcpTopRel` holds at `(s', l ++ es, h)`,
-and `Recoverable (l ++ es) (latest (l ++ es))` holds, the log `l ++ es` is `Finished`!
-
-Parameterized only on the two Micro-Bundle 2G Item 15 properties (`hno_def` from Bug #27
-and `hfin_prog` from `DueInv.fin_queued_progress`). -/
-theorem prepare_none_finished
+and `Recoverable (l ++ es) (latest (l ++ es))` holds, the log `l ++ es` is `Finished`! -/
+theorem prepare_none_finished_of_rel
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
@@ -831,16 +826,13 @@ theorem prepare_none_finished
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_max : w.val = U64.max)
     (hrec : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-      ((tcpHostForm config.receive_bytes key).latest (l ++ es)))
-    (hno_def : ∀ i row, SlotSome mem s' i row →
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hfin_prog : ∀ cs' i row inc,
-      ActiveRowInc mem laws s' cs' (l ++ es) i row inc →
-      row.send.fin = conn.Fin.Queued →
-      RowReadyOrDeferred row ∨ row.send.una.val < row.send.max.val ∨
-        row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) :
+      ((tcpHostForm config.receive_bytes key).latest (l ++ es))) :
     (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
   obtain ⟨cs', hR', hRows', hNB', hDue'⟩ := hRel'.witness
+  have hw_far : w = seq.FAR :=
+    UScalar.eq_of_val_eq (hw_max.trans u64_max_eq_far)
+  have hno_def := TcpLayerTopTimersWakeStep.wake_far_no_deferred mem hRows' hRel'.host_queue
+    (hw_far ▸ hwake)
   obtain ⟨howed0, hslots⟩ := wake_far_facts mem now w hRel hprep hRows' hNB' hDue' hwake hw_max hno_def
   have hrec_clk : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es) s'.clock.val := by
     rw [hRel'.clock_inv.clock_eq]; exact hrec
@@ -999,7 +991,7 @@ theorem prepare_none_finished
         | Queued =>
           exfalso
           have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-          rcases hfin_prog cs' i row inc hact hf with hrd | huna_lt | hne_pers | hsat
+          rcases hDue'.fin_queued_progress i row inc hact hf with hrd | huna_lt | hne_pers | hsat
           · exact hnr hrd
           · have hiss_lt : row.send.iss.val < row.send.max.val := by have := hwf.2.1; omega
             have hsnd := hmatch.snd_sync hft hiss_lt
@@ -1077,6 +1069,32 @@ theorem prepare_none_finished
     obtain ⟨hack_c, hfin_c⟩ := hrec_ack hrec
     exact ⟨net, hnet, het, hack_c, how, hpa, hfin_c, htw, hno, hcc, hab, hre, hao⟩
 
+
+/-- Compatibility wrapper for callers carrying the former explicit progress facts. -/
+theorem prepare_none_finished
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now w : U64)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
+    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (hpull : (tcpTakes mem).pull s' now = ok (.Nothing, s''))
+    (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
+    (hw_max : w.val = U64.max)
+    (hrec : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes key).latest (l ++ es)))
+    (hno_def : ∀ i row, SlotSome mem s' i row →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hfin_prog : ∀ cs' i row inc,
+      ActiveRowInc mem laws s' cs' (l ++ es) i row inc →
+      row.send.fin = conn.Fin.Queued →
+      RowReadyOrDeferred row ∨ row.send.una.val < row.send.max.val ∨
+        row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) :
+    (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
+  exact (fun _ _ => prepare_none_finished_of_rel mem now w hRel hprep hRel' hpull hwake hw_max hrec)
+    hno_def hfin_prog
+
+#print axioms prepare_none_finished_of_rel
 #print axioms prepare_none_finished
 
 end Main

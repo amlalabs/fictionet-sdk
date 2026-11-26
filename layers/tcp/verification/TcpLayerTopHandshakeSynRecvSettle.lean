@@ -288,6 +288,50 @@ theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   rw [hrm, bind_ok]
   simp only [uncurry_apply_pair, hcl, bind_ok]
 
+/-- The listen conflict scan and closing writeback depend only on the rows.
+The host can raise its report and advice flags before or after settling. -/
+theorem settle_listen_report_advice {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {closed reports advice : Bool}
+    (settled : Tcp.settle_listen mem s at_ = ok (closed, s')) :
+    Tcp.settle_listen mem { s with reports_owed := reports, advice_owed := advice } at_ =
+      ok (closed, { s' with reports_owed := reports, advice_owed := advice }) := by
+  unfold Tcp.settle_listen at settled ⊢
+  obtain ⟨o, read, settled⟩ := bind_ok_inv settled
+  rw [read, bind_ok]
+  cases o with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj settled)
+    rfl
+  | some row =>
+    dsimp only at settled ⊢
+    obtain ⟨conflict, called, settled⟩ := bind_ok_inv settled
+    have unchanged :
+        Tcp.has_listen_conflict mem { s with reports_owed := reports, advice_owed := advice }
+          at_ row.ends.local_port row.bound =
+        Tcp.has_listen_conflict mem s at_ row.ends.local_port row.bound := rfl
+    rw [unchanged, called, bind_ok]
+    cases conflict with
+    | false =>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj settled)
+      rfl
+    | true =>
+      simp only [↓reduceIte] at settled ⊢
+      obtain ⟨⟨present, back⟩, mutable, settled⟩ := bind_ok_inv settled
+      rw [mutable, bind_ok]
+      simp only [uncurry_apply_pair] at settled ⊢
+      cases present with
+      | none =>
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj settled)
+        rfl
+      | some live =>
+        dsimp only at settled ⊢
+        obtain ⟨closedRow, closedRun, settled⟩ := bind_ok_inv settled
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj settled)
+        rw [closedRun, bind_ok]
+
+#print axioms settle_listen_report_advice
+
 /-- No conflicting listener, in both orders of `bounds_overlap`: the form the
 LISTEN step takes. -/
 theorem no_conflict_both {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}

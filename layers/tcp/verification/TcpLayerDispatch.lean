@@ -1,6 +1,7 @@
 import TcpLayerHost
 import TcpLayerArrive
 import AddressesRoutes
+import TcpLayerTier1
 
 /-! # Host dispatch, CLOSED and LISTEN, against `rfc/tcp`
 
@@ -490,21 +491,8 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
       rw [← ok_inj hacc]
       have hr3_st : r3.state = .SynReceived := by
-        unfold conn.Conn.refresh_cold_mask at hr3
-        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨⟨st, _⟩, hst', hr3⟩ := bind_ok_inv hr3
-        have hst_eq : st = .SynReceived := (Prod.mk.inj (ok_inj hst')).1.symm
-        subst hst_eq
-        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
-        simp only [lift, bind_ok] at hr3
-        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
-        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
-        rw [← ok_inj hr3]
+        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hr3
+        rfl
       unfold arrive.Conn.offer_window at hr4
       obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
       obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4

@@ -93,10 +93,12 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (((n, r) ∈ prs ∧ n ≠ slotRecordId at_ row) ∨
             (n = slotRecordId at_ row ∧ r ∈ rowPendingReports row')))
     (hpend : row'.reports.pending = true ↔ rowPendingReports row' ≠ [])
-    (hnew : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+    {cs : Nat → List (Inc Msg)} {recordsFit : (Nat → List (Inc Msg)) → Prop}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdue : DueInv mem laws s cs l)
+    (hnew : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∃ cs' inc',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
@@ -115,9 +117,16 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
         (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) inc') ∧
         (row'.state ≠ .Closed →
-          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' inc')) :
-    TcpTopRel mem laws config key s' (l ++ es) h := by
-  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
+          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' inc') ∧
+        recordsFit cs') :
+    TcpTopRel mem laws config key s' (l ++ es) h ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        RowsInv mem laws config key s' cs' (l ++ es) ∧
+        NotBeforeInv mem laws s' cs' (l ++ es) ∧
+        DueInv mem laws s' cs' (l ++ es) ∧
+        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ recordsFit cs' := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid0 : slotRecordId at_ row' = slotRecordId at_ row := by unfold slotRecordId; rw [hgen]
@@ -125,8 +134,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hid : slotRecordId at_ row' = nm := hid0
   have hcases := slot_cases hup hslot
   have hold := slotInv_of_invs hci hq hRows hnb hdue hslot
-  obtain ⟨cs', inc', hR', hcs_ne, hcs_nm, hnsd, hlsc, hasw, hnw, hclosed', hrmi'⟩ :=
-    hnew cs hR hRows hold
+  obtain ⟨cs', inc', hR', hcs_ne, hcs_nm, hnsd, hlsc, hasw, hnw, hclosed', hrmi', hsFit⟩ :=
+    hnew hold
   have hL : toHostLog (l ++ es) = toHostLog l ++ xs.map (HostEv.conn nm) := by
     rw [toHostLog_append, hhost]
   have hnames : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l) ∨ n = nm := by
@@ -416,7 +425,10 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h :=
     TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
       ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd'⟩
-  exact ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩
+  exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩,
+    cs', hR', hRows', hnb', hdue', hcs_ne, hsFit⟩
+
+#print axioms rel_of_slot_update_log
 
 end
 

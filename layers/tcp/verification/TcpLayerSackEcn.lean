@@ -4,6 +4,7 @@ import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Cubic
 import TcpLayerCubic
 import Pool
+import TcpLayerTier1
 
 /-! # SACK (RFC 2018 / RFC 6675) and ECN (RFC 3168 / RFC 9438) against `rfc/tcp`
 
@@ -293,39 +294,7 @@ private theorem refresh_cold_mask_eq
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     ∃ m, c' = { c with cold_mask := m } := by
-  unfold conn.Conn.refresh_cold_mask at h
-  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h
-  obtain ⟨⟨o, b⟩, ho, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e, b1⟩, he, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e1, b2⟩, he1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s1, _⟩, hs1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨a, b3⟩, ha, h⟩ := bind_ok_inv h
-  obtain ⟨b4, -, h⟩ := bind_ok_inv h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨i, -, h⟩ := bind_ok_inv h
-  obtain ⟨i1, -, h⟩ := bind_ok_inv h
-  obtain ⟨i2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨i4, -, h⟩ := bind_ok_inv h
-  obtain ⟨i5, -, h⟩ := bind_ok_inv h
-  have hc' := ok_inj h
-  have hr_eq : r = c.congestion.recovery := by
-    cases hh : c.congestion.recovery <;> rw [hh] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
-  have ho_eq : o = c.hop_limit := by
-    cases hh : c.hop_limit <;> rw [hh] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
-  have he_eq : e = c.ecn.enabled := by
-    cases hh : c.ecn.enabled <;> rw [hh] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
-  have he1_eq : e1 = c.agreed.ecn := by
-    cases hh : c.agreed.ecn <;> rw [hh] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
-  have hs_eq : s = c.state := by
-    cases hh : c.state <;> rw [hh] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  have hs1_eq : s1 = c.agreed.stamps := by
-    cases hh : c.agreed.stamps <;> rw [hh] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
-  have ha_eq : a = c.cc.algorithm := by
-    cases hh : c.cc.algorithm <;> rw [hh] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
-  refine ⟨i5, ?_⟩
-  rw [← hc', hr_eq, ho_eq, he_eq, he1_eq, hs_eq, hs1_eq, ha_eq]
+  exact TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
 
 private theorem set_retransmit_spec
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

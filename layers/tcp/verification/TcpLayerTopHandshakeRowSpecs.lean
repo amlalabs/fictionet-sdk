@@ -474,7 +474,9 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
-        persist_at_una := fun i r inc ha => hnb.persist_at_una i r inc ((hact_iff i r inc).mp ha)
+        persist_at_una := fun i r inc ha => by
+          rw [hclk]
+          exact hnb.persist_at_una i r inc ((hact_iff i r inc).mp ha)
         time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hact_iff i r inc).mp ha)
         time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
         user_timeout_valid := fun i r hs => hnb.user_timeout_valid i r ((hslot_iff i r).mp hs)

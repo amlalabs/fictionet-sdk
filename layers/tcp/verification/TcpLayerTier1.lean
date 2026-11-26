@@ -185,34 +185,42 @@ theorem refresh_cold_mask_eq {B E : Type}
     apply mkMatch
     · refine ⟨(c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false),
         by cases c.congestion.recovery <;> rfl, ?_⟩
+      have htimeout : (match c.congestion.recovery with
+          | .None => ok false
+          | .Fast => ok false
+          | .Timeout => ok true : Result Bool) =
+          ok (match c.congestion.recovery with | .Timeout => true | _ => false) := by
+        cases c.congestion.recovery <;> rfl
       apply mkMatch
-      · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
+      · refine ⟨_, htimeout, ?_⟩
         apply mkMatch
-        · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
-            by cases c.ecn.enabled <;> rfl, ?_⟩
+        · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
           apply mkMatch
-          · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
-              by cases c.agreed.ecn <;> rfl, ?_⟩
+          · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
+              by cases c.ecn.enabled <;> rfl, ?_⟩
             apply mkMatch
-            · refine ⟨(c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false),
-                by cases c.state <;> rfl, ?_⟩
+            · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
+                by cases c.agreed.ecn <;> rfl, ?_⟩
               apply mkMatch
-              · refine ⟨(c.agreed.stamps, match c.agreed.stamps with | .Off => false | .On => true),
-                  by cases c.agreed.stamps <;> rfl, ?_⟩
+              · refine ⟨(c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false),
+                  by cases c.state <;> rfl, ?_⟩
                 apply mkMatch
-                · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
-                    by cases c.cc.algorithm <;> rfl, ?_⟩
+                · refine ⟨(c.agreed.stamps, match c.agreed.stamps with | .Off => false | .On => true),
+                    by cases c.agreed.stamps <;> rfl, ?_⟩
                   apply mkMatch
-                  · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
-                      by cases c.agreed.ecn <;> rfl, ?_⟩
+                  · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
+                      by cases c.cc.algorithm <;> rfl, ?_⟩
                     apply mkMatch
-                    · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
-                        by cases c.cc.algorithm <;> rfl, ?_⟩
-                      simp only [lift, bind_ok]
-                      obtain ⟨y, hy, _⟩ := ok_of_spec
-                        (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
-                      rw [hy, bind_ok]
-                      exact ⟨_, rfl⟩
+                    · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
+                        by cases c.agreed.ecn <;> rfl, ?_⟩
+                      apply mkMatch
+                      · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
+                          by cases c.cc.algorithm <;> rfl, ?_⟩
+                        simp only [lift, bind_ok]
+                        obtain ⟨y, hy, _⟩ := ok_of_spec
+                          (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
+                        rw [hy, bind_ok]
+                        exact ⟨_, rfl⟩
   obtain ⟨d, hd⟩ := hex
   have hmask : ∃ mask : U8, d = { c with cold_mask := mask } := by
     unfold conn.Conn.refresh_cold_mask at hd
@@ -220,6 +228,7 @@ theorem refresh_cold_mask_eq {B E : Type}
     have hr_eq : r = c.congestion.recovery := by
       cases hx : c.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
     subst hr_eq
+    obtain ⟨_, _, hd⟩ := bind_ok_inv hd
     obtain ⟨⟨o, b⟩, ho, hd⟩ := bind_ok_inv hd
     have ho_eq : o = c.hop_limit := by
       cases hx : c.hop_limit <;> rw [hx] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
@@ -251,6 +260,16 @@ theorem refresh_cold_mask_eq {B E : Type}
     exact ⟨_, (ok_inj hd).symm⟩
   obtain ⟨mask, rfl⟩ := hmask
   exact ⟨mask, hd⟩
+
+/-- A successful cold-mask refresh changes only its summary byte. -/
+theorem refresh_cold_mask_result {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (run : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
+    ∃ mask : U8, c' = { c with cold_mask := mask } := by
+  obtain ⟨mask, selected⟩ := refresh_cold_mask_eq iR iM eR eM c
+  rw [selected] at run
+  exact ⟨mask, (ok_inj run).symm⟩
 
 private theorem refresh_has_report_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -465,7 +484,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not, hb_iff]
     exact ⟨fun ⟨⟨hs, hw⟩, hp⟩ => ⟨hw, hp, hs⟩, fun ⟨hw, hp, hs⟩ => ⟨⟨hs, hw⟩, hp⟩⟩
-  obtain ⟨⟨b1, b2, rep⟩, hr1_eq, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, b1, b2, rep⟩, hr1_eq, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have hr1_post :
       (since.val < seq.FAR.val ∧ c.retrans.r1_ms.val ≤ now.val - since.val ∧
@@ -477,25 +496,25 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     have hlt_since : since < seq.FAR := hsince_lt
     have hge_r1 : el ≥ c.retrans.r1_ms := by show c.retrans.r1_ms.val ≤ el.val; rw [hel_val]; exact hel_r1
     split at hr1_eq
-    · obtain ⟨⟨b3', r1'⟩, hinner, hr1_eq⟩ := bind_ok_inv hr1_eq
-      have hpair := ok_inj hr1_eq
+    · obtain ⟨⟨_, b3', r1'⟩, hinner, hr1_eq⟩ := bind_ok_inv hr1_eq
+      have hpair := (Prod.mk.inj (ok_inj hr1_eq)).2
       have hb1 : b1 = b3' := (Prod.mk.inj hpair).1.symm
       have hb2 : b2 = true := (Prod.mk.inj (Prod.mk.inj hpair).2).1.symm
       have hrep_eq : rep = r1' := (Prod.mk.inj (Prod.mk.inj hpair).2).2.symm
       subst hb1; subst hb2; subst hrep_eq
       cases hadv : c.retrans.r1_advised
-      · simp only [hadv, Bool.false_eq_true, ↓reduceIte] at hinner
+      · simp only [hadv, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hinner
         cases henab : c.reports.enabled
         · rw [henab] at hinner
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hinner
-          have hp2 := ok_inj hinner
+          have hp2 := (Prod.mk.inj (ok_inj hinner)).2
           exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun _ hOn => by cases hOn⟩
         · rw [henab] at hinner
           simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at hinner
-          have hp2 := ok_inj hinner
+          have hp2 := (Prod.mk.inj (ok_inj hinner)).2
           exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun _ _ => by rw [← (Prod.mk.inj hp2).2]; exact ⟨rfl, rfl⟩⟩
       · simp only [hadv, ↓reduceIte] at hinner
-        have hp2 := ok_inj hinner
+        have hp2 := (Prod.mk.inj (ok_inj hinner)).2
         exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun hf => by cases hf⟩
     · rename_i hno_r1
       exfalso; apply hno_r1
@@ -2164,14 +2183,25 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
               have hpr2 := Prod.mk.inj hpr.2
               rw [← hpr2.1]; exact h2_iss
           · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-            split at h_plan
-            · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+            obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+            obtain ⟨ack, -, h_plan⟩ := bind_ok_inv h_plan
+            cases ack with
+            | none =>
               have hpr := Prod.mk.inj (ok_inj h_plan)
               have hpr2 := Prod.mk.inj hpr.2
               rw [← hpr2.1]; exact h2_iss
-            · have hpr := Prod.mk.inj (ok_inj h_plan)
-              have hpr2 := Prod.mk.inj hpr.2
-              rw [← hpr2.1]; exact h2_iss
+            | some ack =>
+              obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+              obtain ⟨o, -, h_plan⟩ := bind_ok_inv h_plan
+              cases o with
+              | none =>
+                have hpr := Prod.mk.inj (ok_inj h_plan)
+                have hpr2 := Prod.mk.inj hpr.2
+                rw [← hpr2.1]; exact h2_iss
+              | some b1 =>
+                have hpr := Prod.mk.inj (ok_inj h_plan)
+                have hpr2 := Prod.mk.inj hpr.2
+                rw [← hpr2.1]; exact h2_iss
         · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
           cases o with

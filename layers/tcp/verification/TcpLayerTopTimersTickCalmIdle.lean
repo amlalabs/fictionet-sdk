@@ -1,0 +1,343 @@
+import TcpLayerTopTimersTickNow
+
+/-! # Phase 4 (`TcpLayerTopTimersTickCalmIdle`): the first steps of a tick that logs nothing
+
+When the wake is reached and TIME-WAIT is not due, `Conn::tick` sets `owes := true`
+and runs `idle_due`. This file carries a slot's facts across both steps when
+`idle_due` does not close the row:
+* `slotInv_owes_true`: `SlotInv` holds for `{ row with owes := true }`;
+* `idle_due_kept_of`: `idle_due` answers `closed = false` exactly when the user
+  timeout is not reached and the `now = FAR` user-timeout branch does not apply;
+* `idle_due_kept`: the rows `idle_due` returns with `closed = false` (`IdleKept`);
+* `idleKept_fields`: the fields such a row keeps;
+* `rmi_idle_kept`, `slotInv_idle_kept`: `RowMatchesInc` and `SlotInv` across it.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopTimersTickSlot
+open TcpLayerTopTimersTickNow
+open TcpLayerTopTimersTickRow
+open TcpLayerScoreboard (ok_inj)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopTimersTickCalmIdle
+
+theorem ne_closed_of_ft {s : conn.State} (h : HasFourTuple s) : s ≠ .Closed := by
+  intro hc; subst hc; exact h
+
+theorem ne_listen_of_ft {s : conn.State} (h : HasFourTuple s) : s ≠ .Listen := by
+  intro hc; subst hc; exact h
+
+/-- The rows `alive.Conn.idle_due` returns with `closed = false` at `now`: the row
+itself, or the row with the keep-alive owed (or its idle clock restarted at `now`)
+and the idle deadlines re-armed (`arm_idle`). -/
+def IdleKept {B E : Type} (row row' : conn.Conn B E) (now : U64) : Prop :=
+  row' = row ∨
+  (row.idle = conn.Idle.On ∧
+   ∃ (r1 : conn.Conn B E) (ka ut idle_t wake_t : U64),
+     (r1 = row ∨
+      (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
+       ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
+         row.send.max = row.send.una ∧
+         r1 = { row with keep_alive_owed := conn.KeepAlive.Owed } ∨
+        r1 = { row with keep_alive_from := now }))) ∧
+     row' = { r1 with
+       timers := { r1.timers with idle := idle_t, wake := wake_t },
+       keep_alive_at := ka,
+       user_timeout_at := ut } ∧
+     ka.val = keepAliveDeadline r1 ∧
+     ut.val = userTimeoutDeadline r1 ∧
+     idle_t.val = min ka.val ut.val ∧
+     wake_t.val = min r1.timers.retransmit.val
+       (min r1.timers.ack.val (min r1.timers.time_wait.val
+         (min r1.timers.persist.val idle_t.val))))
+
+/-- The user timeout is neither reached nor due by the `now = FAR` branch. -/
+def IdleNoClose {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
+  ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
+  ¬ idleUtAtFar row now
+
+/-- `idle_due` returning `closed = false` gives `IdleKept` and `IdleNoClose`. -/
+theorem idle_due_kept {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (now : U64)
+    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (hidle_exact :
+      row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+      (row.idle = conn.Idle.Off →
+        row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+      (row.idle = conn.Idle.On →
+        row.keep_alive_at.val = keepAliveDeadline row ∧
+        row.user_timeout_at.val = userTimeoutDeadline row))
+    (h : alive.Conn.idle_due bR bM eR eM row now = ok (false, row')) :
+    IdleKept row row' now ∧ IdleNoClose row now := by
+  obtain ⟨closed, r', heq, _, hf⟩ := idle_due_spec bR bM eR eM row now hiss hidle_exact
+  rw [h] at heq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj heq)
+  obtain ⟨⟨hut, hfar⟩, hshape⟩ := hf rfl
+  refine ⟨?_, hut, hfar⟩
+  rcases hshape with ⟨_, rfl⟩ | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut', hit, hwt⟩
+  · exact Or.inl rfl
+  · exact Or.inr ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut', hit, hwt⟩
+
+/-- `idle_due` does not close the row when the user timeout is neither reached nor
+due by the `now = FAR` branch. -/
+theorem idle_due_kept_of {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (now : U64)
+    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (hidle_exact :
+      row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+      (row.idle = conn.Idle.Off →
+        row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+      (row.idle = conn.Idle.On →
+        row.keep_alive_at.val = keepAliveDeadline row ∧
+        row.user_timeout_at.val = userTimeoutDeadline row))
+    (hno : IdleNoClose row now) :
+    ∃ row', alive.Conn.idle_due bR bM eR eM row now = ok (false, row') := by
+  obtain ⟨closed, r', heq, ht, _⟩ := idle_due_spec bR bM eR eM row now hiss hidle_exact
+  cases closed with
+  | false => exact ⟨r', heq⟩
+  | true =>
+    exfalso
+    obtain ⟨hcase, _⟩ := ht rfl
+    rcases hcase with ⟨_, h1, h2, _⟩ | hfar
+    · exact hno.1 ⟨h1, h2⟩
+    · exact hno.2 hfar
+
+/-- The fields a row kept by `idle_due` shares with its input. -/
+theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (h : IdleKept row row' now) :
+    row'.state = row.state ∧ row'.generation = row.generation ∧ row'.ends = row.ends ∧
+    row'.bound = row.bound ∧ row'.reset = row.reset ∧ row'.reports = row.reports ∧
+    row'.retrans = row.retrans ∧ row'.cold_mask = row.cold_mask ∧ row'.owes = row.owes ∧
+    row'.send = row.send ∧ row'.recv = row.recv ∧ row'.ecn = row.ecn ∧
+    row'.ack_owed = row.ack_owed ∧ row'.now = row.now ∧
+    row'.timers.retransmit = row.timers.retransmit ∧ row'.timers.ack = row.timers.ack ∧
+    row'.timers.persist = row.timers.persist ∧ row'.timers.time_wait = row.timers.time_wait ∧
+    row'.congestion = row.congestion ∧ row'.rtt = row.rtt ∧ row'.rtt_config = row.rtt_config := by
+  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl⟩
+  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl⟩
+
+/-- `RowMatchesInc` across `idle_due` with `closed = false`. -/
+theorem rmi_idle_kept {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hnow_ge : row.now.val ≤ now.val)
+    (hka_le : HasFourTuple row.state → row.keep_alive_from.val ≤ row.now.val)
+    (h : IdleKept row row' now) :
+    RowMatchesInc lwB lwE l nm row' inc := by
+  refine TcpLayerTopTimersTickRfc.rmi_idle_false hrm hnow_ge hka_le ?_
+  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  · exact Or.inl rfl
+  · refine Or.inr ⟨r1, ka, ut, it, wt, ?_, rfl⟩
+    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr rfl)
+
+section
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- `activeAt_back` with the activity premise first, so the updated row is read off it. -/
+theorem activeAt_back' {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : SlotInv laws config key cs l clk ro ao i row) (ha : ActiveAt laws cs l i row' inc)
+    (hst : row'.state = row.state) (hgen : row'.generation = row.generation) :
+    ActiveAt laws cs l i row inc :=
+  activeAt_back h hst hgen ha
+
+/-- The slot facts hold after `owes := true` on a row with a four-tuple. -/
+theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state) :
+    SlotInv laws config key cs l clk ro ao i { row with owes := true } := by
+  have hback : ∀ inc, ActiveAt laws cs l i { row with owes := true } inc →
+      ActiveAt laws cs l i row inc := fun inc ha =>
+    activeAt_back (row' := { row with owes := true }) h rfl rfl ha
+  have hrd : RowReadyOrDeferred ({ row with owes := true } : conn.Conn Bf Rn) := Or.inl rfl
+  refine
+    { row_now_le := h.row_now_le
+      reports_owed_sound := h.reports_owed_sound
+      advice_owed_sound := h.advice_owed_sound
+      cold_mask_sound := h.cold_mask_sound
+      live_no_reset := h.live_no_reset
+      live_no_close_report := h.live_no_close_report
+      rx_shift_eq := h.rx_shift_eq
+      retrans_limits_wf := h.retrans_limits_wf
+      syn_una_iss_sync := h.syn_una_iss_sync
+      ts_offset_sync := h.ts_offset_sync
+      receive_shift_sync := h.receive_shift_sync
+      pre_sync_clean := h.pre_sync_clean
+      send_max_le_buf := h.send_max_le_buf
+      slot_wf := ?_
+      reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
+      rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
+      persist_floor := fun inc ha => h.persist_floor inc (hback inc ha)
+      persist_at_una := fun inc ha => h.persist_at_una inc (hback inc ha)
+      time_wait_exact := fun inc ha => h.time_wait_exact inc (hback inc ha)
+      time_wait_only := h.time_wait_only
+      user_timeout_valid := h.user_timeout_valid
+      idle_positive_and_eligible := h.idle_positive_and_eligible
+      idle_deadlines_exact := h.idle_deadlines_exact
+      rtt_min_floor := h.rtt_min_floor
+      timers_wake_eq := h.timers_wake_eq
+      owed_conn_replies := fun _ _ _ => hrd
+      active_open_syn_due := fun _ _ _ _ => hrd
+      ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
+        obtain ⟨n1, n2, n3, hd⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
+        exact ⟨n1, n2, n3, hd.imp (fun hh => ⟨hh.1, rfl⟩) id⟩
+      unacked_rto_armed := fun inc t0 ha ht0 =>
+        ⟨(h.unacked_rto_armed inc t0 (hback inc ha) ht0).1, Or.inl hrd⟩
+      zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
+      fin_queued_progress := fun _ _ _ => Or.inl hrd
+      fin_queued_ready := fun _ _ _ _ _ => hrd
+      unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
+      pending_reset_tracked := fun _ => rfl
+      pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+    fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
+    fun hf => ?_⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
+    a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
+  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
+    a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
+    TcpLayerTopTimersTickRfc.rmi_owes_true hm, c⟩
+
+/-- The slot facts hold across `idle_due` with `closed = false`, run at the row's own
+clock `now = row.now`. -/
+theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {now : U64}
+    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (hnow : row.now = now) (hk : IdleKept row row' now) :
+    SlotInv laws config key cs l clk ro ao i row' := by
+  rcases hk with rfl | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩
+  · exact h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
+  have hkf : HasFourTuple row.state → r1.keep_alive_from.val ≤ row.now.val := by
+    intro hf
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a21, _⟩ := hfr hf
+    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+    · exact a21
+    · exact a21
+    · exact Nat.le_of_eq (congrArg UScalar.val hnow.symm)
+  have hown : r1.keep_alive_ms = seq.FAR → r1.keep_alive_owed = conn.KeepAlive.No := by
+    intro hms
+    rcases hr1 with rfl | ⟨hkr, hkr2, ⟨_, _, rfl⟩ | rfl⟩
+    · exact h.idle_deadlines_exact.2.1 hms
+    · exfalso
+      have hka_eq := (h.idle_deadlines_exact.2.2.2 hon).1
+      rw [hka_eq] at hkr2
+      unfold keepAliveDeadline at hkr2
+      have hms' : row.keep_alive_ms = seq.FAR := hms
+      simp [hms'] at hkr2
+    · exact h.idle_deadlines_exact.2.1 hms
+  have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
+        { r1 with
+          timers := { r1.timers with idle := it, wake := wt },
+          keep_alive_at := ka,
+          user_timeout_at := ut } inc := fun inc hm =>
+    rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) (fun hf => (hfr hf).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+      (Or.inr ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hka, hut, hit, hwt⟩)
+  have hft_bounds : HasFourTuple r1.state →
+      r1.send.iss.val ≤ r1.send.una.val ∧
+      r1.keep_alive_from.val ≤ r1.now.val ∧
+      r1.outstanding_since.val ≤ r1.now.val ∧
+      r1.last_heard.val ≤ r1.now.val ∧
+      1000 ≤ r1.rtt.rto.val := by
+    intro hf
+    have hf0 : HasFourTuple row.state := by
+      rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hf
+    obtain ⟨_, a2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, a19, _, _, _, a23, a24, _⟩ :=
+      hfr hf0
+    have hk := hkf hf0
+    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+    · exact ⟨a2, hk, a23, a24, a19⟩
+    · exact ⟨a2, hk, a23, a24, a19⟩
+    · exact ⟨a2, hk, a23, a24, a19⟩
+  have hon1 : r1.idle = conn.Idle.On := by
+    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hon
+  have hms1 : r1.keep_alive_ms = seq.FAR ∨
+      (1 ≤ r1.keep_alive_ms.val ∧ r1.keep_alive_ms.val ≤ seq.FAR.val / 4) := by
+    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact h11
+  have hut1 : r1.user_timeout_ms = seq.FAR ∨
+      (1 ≤ r1.user_timeout_ms.val ∧ r1.user_timeout_ms.val ≤ seq.FAR.val / 4) := by
+    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact h12
+  have hnb := arm_idle_notBefore r1 _ ka ut it wt rfl hon1 hka hut hit hms1 hut1 hft_bounds
+  rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+  all_goals
+    exact
+      { row_now_le := h.row_now_le
+        reports_owed_sound := h.reports_owed_sound
+        advice_owed_sound := h.advice_owed_sound
+        cold_mask_sound := h.cold_mask_sound
+        live_no_reset := h.live_no_reset
+        live_no_close_report := h.live_no_close_report
+        rx_shift_eq := h.rx_shift_eq
+        retrans_limits_wf := h.retrans_limits_wf
+        syn_una_iss_sync := h.syn_una_iss_sync
+        ts_offset_sync := h.ts_offset_sync
+        receive_shift_sync := h.receive_shift_sync
+        pre_sync_clean := h.pre_sync_clean
+        send_max_le_buf := h.send_max_le_buf
+        slot_wf := ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+          fun hc => absurd hc (ne_closed_of_ft hft), fun hl => absurd hl (ne_listen_of_ft hft),
+          fun hf => by
+            obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+              a18, a19, a20, _, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
+            exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
+              a18, a19, a20, hkf hf, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
+              hrmi inc hm, c⟩⟩
+        reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
+        rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
+        persist_floor := fun inc ha => h.persist_floor inc (activeAt_back' h ha rfl rfl)
+        persist_at_una := fun inc ha => h.persist_at_una inc (activeAt_back' h ha rfl rfl)
+        time_wait_exact := fun inc ha => h.time_wait_exact inc (activeAt_back' h ha rfl rfl)
+        time_wait_only := h.time_wait_only
+        user_timeout_valid := hnb.1
+        idle_positive_and_eligible := hnb.2
+        idle_deadlines_exact := ⟨hit, hown,
+          fun hoff => absurd (hon.symm.trans hoff) (by intro he; cases he),
+          fun _ => ⟨hka, hut⟩⟩
+        rtt_min_floor := h.rtt_min_floor
+        timers_wake_eq := hwt
+        owed_conn_replies := fun inc ha => h.owed_conn_replies inc (activeAt_back' h ha rfl rfl)
+        active_open_syn_due := fun inc ha => h.active_open_syn_due inc (activeAt_back' h ha rfl rfl)
+        ack_deadline_armed := fun inc idx rx ha => h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl)
+        unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl)
+        zwp_armed := fun inc b ha => h.zwp_armed inc b (activeAt_back' h ha rfl rfl)
+        fin_queued_progress := fun inc ha => h.fin_queued_progress inc (activeAt_back' h ha rfl rfl)
+        fin_queued_ready := fun inc ha => h.fin_queued_ready inc (activeAt_back' h ha rfl rfl)
+        unsent_progress := fun inc ha => h.unsent_progress inc (activeAt_back' h ha rfl rfl)
+        pending_reset_tracked := h.pending_reset_tracked
+        pending_report_pullable := fun inc ha => h.pending_report_pullable inc (activeAt_back' h ha rfl rfl) }
+
+end
+
+#print axioms idle_due_kept
+#print axioms idle_due_kept_of
+#print axioms idleKept_fields
+#print axioms rmi_idle_kept
+#print axioms slotInv_owes_true
+#print axioms slotInv_idle_kept
+
+end TcpLayerTopTimersTickCalmIdle

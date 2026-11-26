@@ -1077,11 +1077,12 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
         · rw [htm_eq, hnow_eq]; exact hnb.persist_floor at_ row c0 ha0 (htm_eq ▸ hne)
         · exact hnb.persist_floor j rj c0 ha0 hne
-      persist_at_una := fun j rj c0 ha hne => by
+      persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-        · rw [hsnd_eq]
-          exact hnb.persist_at_una at_ row c0 ha0 (htm_eq ▸ hne)
-        · exact hnb.persist_at_una j rj c0 ha0 hne
+        · unfold PersistWake
+          rw [htm_eq, hsnd_eq, hag_other.2.2.1]
+          exact (hnb.persist_at_una at_ row c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
         · rw [htm_eq, hreop_eq]; exact hnb.time_wait_exact at_ row c0 ha0 (hst_eq ▸ htw)
@@ -1549,7 +1550,9 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
-        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := hrm.cong_sync hft0 hest
+        have previous := hrm.cong_sync hft0 hest
+        unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
+        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := previous
         refine ⟨by rw [hinc'_ent, congestionNow_append2_icmp_report]; exact c1,
           c2, c3,
           by rw [hinc'_ent, dupAcks_append2_icmp_report]; exact c4,
@@ -1598,13 +1601,13 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,
           by rw [hinc'_ent, lossEpisode_append2_icmp_report]; exact c12,
-          fun hnr i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_⟩
+          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_⟩
         rw [hinc'_ent] at hi0 hget hss ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
         rw [getElem?_append2_lt hi0_lt] at hget
         rw [take_append2_le _ _ _ (by omega)] at hss
-        have hres := c13 hnr i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc
+        have hres := c13 i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc
         dsimp only [inc', row'] at hres ⊢
         refine ⟨fun h => Eq.trans ?_ (hres.1 h), fun h => ?_⟩
         · apply sum_range_append2 (entries inc.log) (.icmp t ie) (.report t rep) i0 hi0_lt
@@ -2063,10 +2066,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact hnb.persist_floor at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
         · exact hnb.persist_floor j rj c0 ha0 hne
-      persist_at_una := fun j rj c0 ha finite => by
+      persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ finite
-        · exact hnb.persist_at_una j rj c0 ha0 finite
+        · exact (hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono
+            (by rw [hf_clk]; exact hclk_le)
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto]; exact hnb.time_wait_exact at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ htw
@@ -2565,7 +2569,9 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           ttlNow, openedPassively, hlc] using hrm.settings_sync
       cong_sync := fun hft0 hest => by
         rw [hinc'_proto] at hest
-        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := hrm.cong_sync hft0 hest
+        have previous := hrm.cong_sync hft0 hest
+        unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
+        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := previous
         refine ⟨⟨cv, by rw [hinc'_ent, congestionNow_append2_icmp_cong], hpc_cwnd, hpc_ssth, rfl⟩,
           hsm_cm c2, Nat.le_trans hcm c3,
           by rw [hinc'_ent, dupAcks_append2_icmp_cong]; exact c4,
@@ -2635,13 +2641,13 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,
           by rw [hinc'_ent, lossEpisode_append2_icmp_cong]; exact c12,
-          fun hnr i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_⟩
+          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_⟩
         rw [hinc'_ent] at hi0 hget hss ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
         rw [getElem?_append2_lt hi0_lt] at hget
         rw [take_append2_le _ _ _ (by omega)] at hss
-        have hres := c13 hnr i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc
+        have hres := c13 i0 s0 n0 hi0_lt hget hss y hy1 hy2 hocc
         have hcong_tk : congestionNow ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take ((entries inc.log).length + 1)) = some pc := by
           have htk : (entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take ((entries inc.log).length + 1) =
               entries inc.log ++ [.icmp t ie] := by rw [List.take_append]; simp
@@ -2654,14 +2660,14 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
                 | some (.congestion _ c), some pc0 =>
                   if cubicOn ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take k) = false ∧
                      pc0.ssthresh ≤ pc0.cwnd ∧
-                     inRecovery inc.agreed ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take k) = false
+                     caGrowth inc.agreed ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take k) = true
                   then c.cwnd - pc0.cwnd else 0
                 | _, _ => 0).sum =
             (((List.range (entries inc.log).length).filter (fun k => i0 < k ∧ k ≤ (entries inc.log).length - 1)).map
               fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
                 | some (.congestion _ c), some pc0 =>
                   if cubicOn ((entries inc.log).take k) = false ∧ pc0.ssthresh ≤ pc0.cwnd ∧
-                     inRecovery inc.agreed ((entries inc.log).take k) = false
+                     caGrowth inc.agreed ((entries inc.log).take k) = true
                   then c.cwnd - pc0.cwnd else 0
                 | _, _ => 0).sum := by
           apply sum_range_append2 (entries inc.log) (.icmp t ie) (.congestion t cv) i0 hi0_lt
@@ -3062,10 +3068,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact hnb.persist_floor at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
         · exact hnb.persist_floor j rj c0 ha0 hne
-      persist_at_una := fun j rj c0 ha hne => by
+      persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
-        · exact hnb.persist_at_una j rj c0 ha0 hne
+        · exact (hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono
+            (by rw [hf_clk]; exact hclk_le)
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto]; exact hnb.time_wait_exact at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ htw

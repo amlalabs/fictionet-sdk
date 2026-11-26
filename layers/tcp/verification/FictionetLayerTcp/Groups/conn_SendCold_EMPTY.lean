@@ -38,6 +38,7 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     ep_seg_budget := 0#u64,
     ep_seg_sent := 0#u64,
     ep_round_end := 0#u64,
+    timer_resent_end := 0#u64,
     path_mss := seq.FAR,
     ts_bytes_at := 0#u64,
     ts_bytes := 0#u32,

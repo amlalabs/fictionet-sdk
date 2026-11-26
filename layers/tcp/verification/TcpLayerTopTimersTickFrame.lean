@@ -83,10 +83,14 @@ theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         obtain ⟨h1, h2⟩ := h.pending_report_pullable inc ha hnp
         exact ⟨h1, hro h2⟩ }
 
-/-- **Frame A.** One slot changes, nothing is logged. -/
-theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+/-- An unchanged log keeps the caller's record histories through the slot update. -/
+theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ row')
     (hro : s.reports_owed = true → s'.reports_owed = true)
@@ -102,19 +106,16 @@ theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
-    (hnew : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+    (hnew : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed at_ row') :
-    TcpTopRel mem laws config key s' l h := by
-  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
+    TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid : slotRecordId at_ row' = slotRecordId at_ row := by
     unfold slotRecordId; rw [hgen]
   have hcases := slot_cases hup hslot
-  have hnw := hnew cs hR hRows (slotInv_of_invs hci hq hRows hnb hdue hslot)
+  have hnw := hnew (slotInv_of_invs hci hq hRows hnb hdue hslot)
   have hall : ∀ j r, SlotSome mem s' j r →
       SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed j r := by
     intro j r hs
@@ -275,7 +276,36 @@ theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩⟩
+  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩⟩, hRows', hnb', hdue'⟩
+
+/-- One slot changes and the host log is unchanged. -/
+theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hslot : SlotSome mem s at_ row)
+    (hup : SlotUpdate mem s s' at_ row')
+    (hro : s.reports_owed = true → s'.reports_owed = true)
+    (hao : s.advice_owed = true → s'.advice_owed = true)
+    (hgen : row'.generation = row.generation)
+    (hends : row'.ends = row.ends)
+    (hbound : row'.bound = row.bound)
+    (hstate : row'.state = row.state)
+    (hreset : row'.reset = row.reset)
+    (hpend : row'.reports.pending = row.reports.pending)
+    (hpendR : rowPendingReports row' = rowPendingReports row)
+    (hdef : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
+    (hnew : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+      SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed at_ row') :
+    TcpTopRel mem laws config key s' l h := by
+  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
+  exact (rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup hro hao
+    hgen hends hbound hstate hreset hpend hpendR hdef hrmi (hnew cs hR hRows)).1
 
 end
 

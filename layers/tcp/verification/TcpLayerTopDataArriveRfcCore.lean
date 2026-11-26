@@ -1306,12 +1306,14 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       cong_sync := fun _ hest => by
         have hest0 : established inc.agreed inc.proto = true := by
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest
-        obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13⟩ := hm.cong_sync hft hest0
+        have previous := hm.cong_sync hft hest0
+        unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
+        obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13⟩ := previous
         rw [hent_eq, hproto_eq, hcong_obs.1, hcong_obs.2.1, hcong_obs.2.2.1, hcong_obs.2.2.2.1,
             rtoRecoveryPoint_snoc_nonProcess _ _ _ _ hne, rxs_process_ack_snoc_nonProcess _ _ hne,
             hcong, hagreed, hends, hsend, hscold, hhas_rxw, hlast_rxw]
         refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, ?_, hc9, hc10, hc11, hc12,
-          fun hrec i s n hilt hi hss y hy1 hy2 hocc => ?_⟩
+          fun i s n hilt hi hss y hy1 hy2 hocc => ?_⟩
         · intro ep hep
           dsimp only [inc']
           obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hc8 ep hep
@@ -1389,7 +1391,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
               apply List.filterMap_congr
               intro k hk
               rw [getElem?_snoc_lt (List.mem_range.mp (List.mem_filter.mp hk).1)]
-          obtain ⟨hca1, hca2⟩ := hc13 hrec i s n hlt_tr hi hss y hy1 hy2 hocc
+          obtain ⟨hca1, hca2⟩ := hc13 i s n hlt_tr hi hss y hy1 hy2 hocc
           dsimp only [inc'] at hca1 hca2 ⊢
           refine ⟨fun h1 => ?_, fun h2 => ?_⟩
           · exact Eq.trans (hsum_gen _ _ (by simp [e_rx])
@@ -1469,6 +1471,16 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         · have hz := (hm.ack_allowance_sync hft hne_ss0).2.1 hb
           rw [hz]; exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
         · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
+      ack_timer_unacked := fun _ hne_ss hack => by
+        rw [hrecv]
+        exact hm.ack_timer_unacked hft (hstate ▸ hne_ss) (by rwa [htimers] at hack)
+      syn_probe_unanswered := fun _ hsyn => by
+        rw [hprobe_ans]
+        rw [hsend] at hsyn
+        exact hm.syn_probe_unanswered hft hsyn
+      tw_una_max := fun htw => by
+        rw [hsend]
+        exact hm.tw_una_max (by rw [← hstate]; exact htw)
       retrans_sync := fun _ hlt => by
         have hlt0 : row.send.una.val < row.send.max.val := by rw [hsend] at hlt; exact hlt
         have hss := hm.snd_sync hft (by omega)
@@ -2434,12 +2446,14 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         obtain ⟨ta, hta1, hta2⟩ := hNB.persist_floor at_ row inc hact0_at hper_ne
         exact ⟨ta, Nat.le_trans hta1 hnow_ge, hta2⟩
       · exact hNB.persist_floor i r0 inc0 hact0 hper_ne
-    · intro i r0 inc0 hact_i hper_ne
+    · intro i r0 inc0 hact_i
+      have clock : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; exact Nat.le_max_right _ _
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        rw [htimers] at hper_ne; rw [hsend]
-        exact hNB.persist_at_una at_ row inc hact0_at hper_ne
-      · exact hNB.persist_at_una i r0 inc0 hact0 hper_ne
+        unfold PersistWake
+        rw [htimers, hsend, hagreed]
+        exact (hNB.persist_at_una at_ row inc hact0_at).clock_mono clock
+      · exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono clock
     · intro i r0 inc0 hact_i htw
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact absurd (hstate ▸ htw) hnot_tw

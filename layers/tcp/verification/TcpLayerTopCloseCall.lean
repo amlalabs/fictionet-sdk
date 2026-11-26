@@ -1024,7 +1024,9 @@ private theorem call_close_sync
         exact hm.settings_sync
       cong_sync := fun _ hest => by
         rw [hinc1_proto, established_snoc_closeRequested] at hest
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := hm.cong_sync hft_r hest
+        have previous := hm.cong_sync hft_r hest
+        unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := previous
         refine ⟨by rw [hinc1_ent, congestionNow_snoc_close, hr1_eq']; exact h1,
           by rw [hr1_eq']; exact h2, by rw [hr1_eq']; exact h3,
           by rw [hinc1_ent, dupAcks_snoc_close, hr1_eq']; exact h4,
@@ -1036,7 +1038,7 @@ private theorem call_close_sync
           by rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact h10,
           by rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact h11,
           by rw [hinc1_ent, lossEpisode_snoc_close, hr1_eq']; exact h12,
-          fun hnf i s0 n hi hget hss y hy1 hy2 hocc => ?_⟩
+          fun i s0 n hi hget hss y hy1 hy2 hocc => ?_⟩
         · rw [hinc1_ent, lossEpisode_snoc_close] at hep
           obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := h8 ep hep
           refine ⟨by rw [hr1_eq']; exact e1, by rw [hr1_eq']; exact e2,
@@ -1062,7 +1064,7 @@ private theorem call_close_sync
           refine le_trans (le_of_eq (congrArg List.length (List.filter_congr fun k hk => ?_))) hbase
           have hklt := List.mem_range.mp hk
           rw [List.getElem?_append_left hklt, List.take_append_of_le_length (Nat.le_of_lt hklt)]; rfl
-        · rw [hr1_eq'] at hnf hy1 hy2
+        · rw [hr1_eq'] at hy1 hy2
           rw [hinc1_ent] at hi hget hss ⊢
           have hilt : i < (entries inc.log).length := by
             simp only [List.length_append, List.length_singleton] at hi
@@ -1071,7 +1073,7 @@ private theorem call_close_sync
             subst hieq; simp at hget
           rw [List.getElem?_append_left hilt] at hget
           rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-          have hbase := h13 hnf i s0 n hilt hget hss y hy1 hy2 hocc
+          have hbase := h13 i s0 n hilt hget hss y hy1 hy2 hocc
           have hlen_sub : (entries inc.log ++ [Entry.user t .close]).length - 1 = (entries inc.log).length := by simp
           have hlen_succ : (entries inc.log ++ [Entry.user t .close]).length = (entries inc.log).length + 1 := by simp
           have hsum_gen : ∀ (n : Nat) (f g : Nat → Nat) (p1 p2 : Nat → Bool),
@@ -1123,13 +1125,13 @@ private theorem call_close_sync
               | some (Entry.congestion _ c), some pc =>
                 if cubicOn ((entries inc.log ++ [Entry.user t .close]).take k) = false ∧
                    pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery inc1.agreed ((entries inc.log ++ [Entry.user t .close]).take k) = false
+                   caGrowth inc1.agreed ((entries inc.log ++ [Entry.user t .close]).take k) = true
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0)
             (fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
               | some (Entry.congestion _ c), some pc =>
                 if cubicOn ((entries inc.log).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery inc.agreed ((entries inc.log).take k) = false
+                   caGrowth inc.agreed ((entries inc.log).take k) = true
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0)
             (fun k => decide (i < k ∧ k ≤ (entries inc.log).length))
@@ -1216,6 +1218,19 @@ private theorem call_close_sync
       ack_allowance_sync := fun _ _ => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested, owedReplies_snoc_closeRequested, hr1_eq']
         exact hm.ack_allowance_sync hft_r hr_ne_ss
+      ack_timer_unacked := fun _ _ hack => by
+        have hack1 : r1.timers.ack = r.timers.ack := by rw [hr1_eq']; exact htm_ack
+        have hrecv1 : r1.recv = r.recv := by rw [hr1_eq']
+        rw [hrecv1]
+        exact hm.ack_timer_unacked hft_r hr_ne_ss (by rwa [hack1] at hack)
+      syn_probe_unanswered := fun _ huna => by
+        rw [hr1_eq'] at huna ⊢
+        exact hm.syn_probe_unanswered hft_r huna
+      tw_una_max := fun htw => by
+        exfalso
+        rw [hr1_eq'] at htw
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0
@@ -1647,12 +1662,11 @@ private theorem call_close_sync
             obtain ⟨ta, hta, hle0⟩ := hnb.persist_floor nm.row r inc ha0 hne0
             exact ⟨ta, Nat.le_trans hta hX.1, hle0⟩
           · exact hnb.persist_floor j r' c ha0 hne0
-        persist_at_una := fun j r' c hact hne0 => by
+        persist_at_una := fun j r' c hact => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-          · rw [hr1_eq', htm_per] at hne0
-            rw [hr1_eq']
-            exact hnb.persist_at_una nm.row r inc ha0 hne0
-          · exact hnb.persist_at_una j r' c ha0 hne0
+          · have wake := (hnb.persist_at_una nm.row r inc ha0).clock_mono (after := now1) hle
+            simpa only [PersistWake, hr1_eq', htm_per] using wake
+          · exact (hnb.persist_at_una j r' c ha0).clock_mono hle
         time_wait_exact := fun j r' c hact htw => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at htw; cases htw)
@@ -2686,7 +2700,8 @@ theorem call_close
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-                persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+                persist_at_una := fun j r' c hact =>
+                  (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
                 time_wait_only := fun j r' hsl hntw => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -3200,7 +3215,8 @@ theorem call_close
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-                persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+                persist_at_una := fun j r' c hact =>
+                  (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
                 time_wait_only := fun j r' hsl hntw => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

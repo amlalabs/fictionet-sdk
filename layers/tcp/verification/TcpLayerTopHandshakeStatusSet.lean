@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeUserTrace
 import TcpLayerTopHandshakeHostLog
 import RfcFormTcpUniq
+import TcpLayerTopTimersTickSlot
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.Status` and `TcpHostCall.Set`
 
@@ -501,7 +502,7 @@ private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry 
     · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
       exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
-private theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event),
+theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event),
     ev ∈ proj tr → ∃ e ∈ tr, e.time = ev.time
   | [], _, h => by simp [proj] at h
   | e :: rest, ev, h => by
@@ -524,14 +525,14 @@ private theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event
       · obtain ⟨e', he', ht⟩ := mem_proj_time rest ev hr
         exact ⟨e', List.mem_cons_of_mem _ he', ht⟩
 
-private theorem mem_rxs_event {p : List Event} {r : Rx} (hr : r ∈ rxs p) :
+theorem mem_rxs_event {p : List Event} {r : Rx} (hr : r ∈ rxs p) :
     Event.received r ∈ p := by
   unfold rxs at hr
   obtain ⟨ev, hev, hfev⟩ := List.mem_filterMap.mp hr
   cases ev <;> simp [Event.rx?] at hfev
   subst hfev; exact hev
 
-private theorem lastKeepAliveTime_mem {a : Agreed} {p : List Event} {t0 : Nat}
+theorem lastKeepAliveTime_mem {a : Agreed} {p : List Event} {t0 : Nat}
     (h : lastKeepAliveTime a p = some t0) :
     ∃ x : Tx, Event.sent x ∈ p ∧ x.t = t0 := by
   have hgen : ∀ (xs : List (List Event × Event)) (acc : Option Nat),
@@ -2091,7 +2092,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     · subst hnn; exact awaitsAt_snoc_non_open nm (toHostLog l) tg (by cases uc <;> simp [IsStatusOrSetting] at huc <;> rfl)
     · exact awaitsAt_snoc_ne (Ne.symm hnn) (toHostLog l) tg
   -- `RowMatchesInc` for the updated row `(row', inc')`
-  have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' := by
+  have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' := by as_aux_lemma =>
     have hst_eq : row'.state = row.state := hpres.state
     have hset_old : SettingsMatch (entries inc.log) row :=
       ⟨hrm.settings_sync.1, hrm.settings_sync.2.1, hrm.settings_sync.2.2.1,
@@ -2266,7 +2267,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                exact hrm.settings_sync.2.2.2.2.2.2.2.2.2.2⟩
         cong_sync := fun hft hest => by
           rw [hinc'_proto] at hest
-          obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := hrm.cong_sync (hst_eq ▸ hft) hest
+          have before := hrm.cong_sync (hst_eq ▸ hft) hest
+          unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at before ⊢
+          obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := before
           rw [hinc'_entries, hinc'_proto]
           refine ⟨by rw [congestionNow_snoc_user, hpres.congestion]; exact c1,
             by rw [hpres.agreed, hpres.congestion]; exact c2,
@@ -2303,20 +2306,20 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             apply List.filter_congr; intro k hk
             have hklt := List.mem_range.mp hk
             rw [getElem?_snoc_lt hklt, take_snoc_le _ _ (Nat.le_of_lt hklt)]
-          · intro hnf tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
+          · intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc caSum
             dsimp only [tr] at hidx hget hss
             have hlt_old : idx < (entries inc.log).length := lt_of_getElem?_snoc_ne hget (by simp)
             rw [getElem?_snoc_lt hlt_old] at hget
             rw [take_snoc_le _ _ (Nat.le_of_lt hlt_old)] at hss
             rw [hpres.send] at hy1 hy2
-            have h13 := c13 (hpres.congestion ▸ hnf) idx s0 n0 hlt_old hget hss y hy1 hy2 hocc
+            have h13 := c13 idx s0 n0 hlt_old hget hss y hy1 hy2 hocc
             have hca_eq : caSum =
                 (((List.range (entries inc.log).length).filter
                     (fun k => idx < k ∧ k ≤ (entries inc.log).length - 1)).map
                   fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
                     | some (Entry.congestion _ c), some pc =>
                       if cubicOn ((entries inc.log).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                         inRecovery inc.agreed ((entries inc.log).take k) = false
+                         caGrowth inc.agreed ((entries inc.log).take k) = true
                       then c.cwnd - pc.cwnd else 0
                     | _, _ => 0).sum := by
               dsimp only [caSum, tr, inc']
@@ -2414,6 +2417,18 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         ack_allowance_sync := fun hft hns => by
           rw [hinc'_proto, hpres.recv, hpres.ack_owed, hpres.agreed]
           exact hrm.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
+        ack_timer_unacked := fun hft hns hne => by
+          have hack : row'.timers.ack = row.timers.ack := hpres.timer_ack
+          have hrecv : row'.recv = row.recv := hpres.recv
+          rw [hrecv]
+          exact hrm.ack_timer_unacked (hst_eq ▸ hft) (hst_eq ▸ hns) (by rwa [hack] at hne)
+        syn_probe_unanswered := fun hft huna => by
+          rw [hstep.probe_ans_eq]
+          rw [hpres.send] at huna
+          exact hrm.syn_probe_unanswered (hst_eq ▸ hft) huna
+        tw_una_max := fun htw => by
+          rw [hpres.send]
+          exact hrm.tw_una_max (by rw [← hst_eq]; exact htw)
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
@@ -2531,7 +2546,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hrow'_pend : rowPendingReports row' = rowPendingReports row := by
     simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hstep.reports_urg_rem, hpres.reports_icmp, hpres.reports_r1]
   have hrec_pre := hrec hRel
-  have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
+  have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
     refine
       { kept := hKept'
         clock_inv :=
@@ -2866,25 +2881,15 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 exact List.append_inj_left' h1' rfl
               refine ⟨by rw [hpres.state]; exact h1, by rw [hpres.reopen]; exact h2, h3, pre, prev, ?_, ?_⟩
               · rw [hslot_id_eq]; simp only [cs', ↓reduceIte, hinit_eq, List.append_assoc]; rfl
-              · simp only [hpres.reopen, hpres.recv, hpres.ends]
-                have hts_mono : ∀ P : Prop, P → P := fun _ h => h
-                rcases hrest with
-                  ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20,
-                   q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31, q32, q33, q34, q35, q36, q37, q38, q39,
-                   q40, q41, q42, q43, q44, q45, q46, q47, q48, q49, q50, q51, q52, q53, q54, q55, q56, q57, q58,
-                   q59, q60, q61, q62, q63, q64, q65, q66, q67, q68, q69, q70, q71, q72, q73, q74, q75, q76, q77, q78,
-                   q79, q80, q81, q82, q83, q84, q85, q86, q87, q88, q89, q90, qrest⟩
-                refine ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20,
-                  q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31, q32, q33, q34, q35, q36, q37, q38, q39, q40, ?_,
-                  q42, q43, q44, q45, q46, q47, q48, q49, q50, q51, q52, q53, q54, q55, q56, q57, q58,
-                  q59, q60, q61, q62, q63, q64, q65, q66, q67, q68, q69, q70, q71, q72, q73, q74, q75, q76, q77, q78,
-                  q79, q80, q81, q82, q83, q84, q85, q86, q87, q88, q89,
-                  fun t0 ht0 => by rw [q90 t0 (Nat.le_trans hnow_ge ht0), q90 _ hnow_ge], qrest⟩
-                intro hst_on
-                obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := q41 hst_on
-                refine ⟨t1, t2, Nat.le_trans t3 hnow_ge, t4, t5, t6, fun tc htc => ?_⟩
-                obtain ⟨u1, u2, u3, u4, u5, u6⟩ := t7 tc htc
-                exact ⟨u1, u2, u3, fun hvf => by have := u4 hvf; omega, u5, u6⟩
+              · have oldBody : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev
+                    row.reopen.saved row.reopen.prev_max row.ends
+                    ((bufLaw laws).view row.recv.buffer.storage).length row.now.val := hrest
+                have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono oldBody hnow_ge
+                change TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev
+                  row'.reopen.saved row'.reopen.prev_max row'.ends
+                  ((bufLaw laws).view row'.recv.buffer.storage).length row'.now.val
+                simpa only [TcpLayerTopTimersTickSlot.ReopenBody, hpres.reopen, hpres.recv,
+                  hpres.ends] using retimed
             · have hne_id := hslot_ne_nm j rj hji ha0.1
               have hre := hrows.reopen_saved_sync j rj c0 ha0 hftw
               simpa [cs', hne_id] using hre }
@@ -2902,12 +2907,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 (by rwa [← hpres.timer_persist])
               exact ⟨t_arm, Nat.le_trans hle hnow_ge, by rw [hpres.timer_persist]; exact hfl⟩
             · exact hnb.persist_floor j rj c0 ha0 hne
-          persist_at_una := fun j rj c0 ha hne => by
+          persist_at_una := fun j rj c0 ha => by
+            rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hpres.send]
-              exact hnb.persist_at_una i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-                (by rwa [← hpres.timer_persist])
-            · exact hnb.persist_at_una j rj c0 ha0 hne
+            · unfold PersistWake
+              rw [hpres.send, hpres.agreed, hpres.timer_persist]
+              exact (hnb.persist_at_una i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono hclk_le
+            · exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha htw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hpres.timer_tw, hpres.reopen, hinc'_proto]
@@ -3241,8 +3247,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         settings_sync := by
           simpa only [hnagle, hcubic, hr2, hr1_ms, hut, hka, hrep_en, htos, hhl, hpres.opened] using hm0.settings_sync
         cong_sync := fun hft hest => by
-          simpa only [hpres.congestion, hpres.agreed, hpres.ends, hpres.send, hpres.send_cold,
-            hwf.has_rx_ack, hwf.last_rx_ack] using hm0.cong_sync (hst_eq ▸ hft) hest
+          simpa only [rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, hpres.congestion, hpres.agreed, hpres.ends, hpres.send,
+            hpres.send_cold, hwf.has_rx_ack, hwf.last_rx_ack] using hm0.cong_sync (hst_eq ▸ hft) hest
         ecn_sync := fun hft => by
           simpa only [hpres.agreed, hwf.ecn_ece, hwf.ecn_cwr, hpres.send, hwf.ecn_red, hst_eq,
             hwf.ecn_th, hpres.timer_retx] using hm0.ecn_sync (hst_eq ▸ hft)
@@ -3262,6 +3268,18 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           simpa only [hpr_eq, hidle_eq, hlh_eq, hkaf_eq, hpres.send, hwf.probe_ans_eq] using hm0.alive_sync (hst_eq ▸ hft)
         ack_allowance_sync := fun hft hns => by
           rw [hpres.recv, hpres.ack_owed, hpres.agreed]; exact hm0.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
+        ack_timer_unacked := fun hft hns hne => by
+          have hack : row'.timers.ack = row.timers.ack := hpres.timer_ack
+          have hrecv : row'.recv = row.recv := hpres.recv
+          rw [hrecv]
+          exact hm0.ack_timer_unacked (hst_eq ▸ hft) (hst_eq ▸ hns) (by rwa [hack] at hne)
+        syn_probe_unanswered := fun hft huna => by
+          rw [hwf.probe_ans_eq]
+          rw [hpres.send] at huna
+          exact hm0.syn_probe_unanswered (hst_eq ▸ hft) huna
+        tw_una_max := fun htw => by
+          rw [hpres.send]
+          exact hm0.tw_una_max (by rw [← hst_eq]; exact htw)
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
@@ -3581,11 +3599,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             · obtain ⟨t_arm, hle, hfl⟩ := hnb.persist_floor nm.row row c0 ha0 (by rwa [← hpres.timer_persist])
               exact ⟨t_arm, Nat.le_trans hle hnow_ge, by rw [hpres.timer_persist]; exact hfl⟩
             · exact hnb.persist_floor j rj c0 ha0 hne
-          persist_at_una := fun j rj c0 ha hne => by
+          persist_at_una := fun j rj c0 ha => by
+            rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · rw [hpres.send]
-              exact hnb.persist_at_una nm.row row c0 ha0 (by rwa [← hpres.timer_persist])
-            · exact hnb.persist_at_una j rj c0 ha0 hne
+            · unfold PersistWake
+              rw [hpres.send, hpres.agreed, hpres.timer_persist]
+              exact (hnb.persist_at_una nm.row row c0 ha0).clock_mono hclk_le
+            · exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha htw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rw [hpres.timer_tw, hpres.reopen]; exact hnb.time_wait_exact nm.row row c0 ha0 (hpres.state ▸ htw)
@@ -4273,5 +4293,11 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           unfold conn.Conn.set_challenge_ack_interval at happly
           split at happly <;> (obtain rfl := ok_inj happly; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
         exact hdispatch_local rfl hleq
+
+#print axioms mem_proj_time
+
+#print axioms mem_rxs_event
+
+#print axioms lastKeepAliveTime_mem
 
 end TcpLayerTopHandshakeStatusSet

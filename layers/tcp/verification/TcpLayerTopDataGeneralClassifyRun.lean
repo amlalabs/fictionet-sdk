@@ -1,6 +1,7 @@
 import TcpLayerTopDataGeneralClassify
 import TcpLayerTopCloseArriveSyncSpec
 import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopDataProcText
 
 /-! # Classifying a run of `arrive_open_general_with` (`TcpLayerTopDataGeneralClassifyRun`)
 
@@ -9,7 +10,7 @@ import TcpLayerTopCloseArriveAckSyncSpec
 read branch by branch through `TcpLayerTopDataGeneralOpenBranch`, the
 callees through their own specs (`arrive_reset_eq`, `owe_challenge_ack_spec`,
 `arrive_open_syn_sync_spec`, `refresh_cold_mask_spec`, `time_wait_again_eq`,
-`arrive_ack_with_sync_total_spec`), and each branch's decision against
+`arrive_ack_with_sync_total_retransmit_spec`), and each branch's decision against
 `rfc/tcp` through `TcpLayerTopDataGeneralRxAction` and
 `TcpLayerTopDataGeneralRxBridge`.
 -/
@@ -216,8 +217,8 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
                 rw [UScalarTy.Usize_numBits_eq]
                 have := env.flight_le
                 rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-              obtain ⟨ack, step', c2', hstep', hack_l, hout, _⟩ :=
-                TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+              obtain ⟨ack, step', c2', hstep', hack_l, hout, _, harm, _, _⟩ :=
+                TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE
                   c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
                   (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
                   env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -242,6 +243,13 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
               · -- In range: the segment goes on to be processed.
                 refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
                   ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
+                  (by
+                    intro actualAck actualStep actual run lifted
+                    rw [hstep] at run
+                    obtain ⟨rfl, rfl⟩ := ok_pair_inj run
+                    rw [hack_l] at lifted
+                    obtain rfl := TcpLayerArrive.ok_inj lifted
+                    exact harm)
                 refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
                 refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
                 show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
@@ -315,5 +323,148 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           rintro ⟨hw0, hsy, hsq, hu⟩
           have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
           rw [hgo'.2] at this; cases this
+
+/-- The actual advancing ACK continuation retains its timer up to text processing. -/
+theorem ack_stage_text_retransmit_with_frame
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    (retained : ∀ selected step row,
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, row) →
+      seq.lift_seq c.send.una sg.ack = ok selected →
+      c.send.una.val < selected.val → selected.val < c.send.max.val →
+      row.state ≠ .Closed → row.state ≠ .TimeWait →
+      row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val)
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, final))
+    (notReset : (Flags.ofNat sg.flags.val).rst = false)
+    (notMissing : missingStamp c sg = false)
+    (passed : ChecksPass iR iM eR eM c sg)
+    (notSyn : (Flags.ofNat sg.flags.val).syn = false)
+    (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (advanced : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, afterAck))
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
+    (notClosed : afterAck.state ≠ .Closed) (notWait : afterAck.state ≠ .TimeWait)
+    (bounded : afterAck.recv.next.val < seq.LIMIT.val) :
+    ∃ textInput textOutput,
+      arrive.Conn.arrive_text iR iM eR eM textInput sg bytes = ok textOutput ∧
+      (textInput.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ textInput.now.val + max 1000 textInput.rtt.rto.val) ∧
+      final.timers.retransmit = textOutput.timers.retransmit ∧
+      final.now = textOutput.now ∧ final.rtt = textOutput.rtt ∧
+      textInput.recv = afterAck.recv ∧ textInput.state = afterAck.state := by
+  obtain ⟨step, row, actual, _, continued⟩ :=
+    aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply final c
+      run notReset notMissing passed (Or.inl ⟨notSyn, rfl⟩) hasAck
+  rw [advanced] at actual
+  obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
+  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered⟩ := (continued rfl).2.2
+  have armed := retained ack .Go afterAck advanced lifted increased notFull notClosed notWait
+  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState⟩ := entered bounded
+  refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState⟩
+  rw [inputTimer, inputClock, inputRtt]
+  exact armed
+
+theorem ack_stage_text_retransmit
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    (retained : ∀ selected step row,
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, row) →
+      seq.lift_seq c.send.una sg.ack = ok selected →
+      c.send.una.val < selected.val → selected.val < c.send.max.val →
+      row.state ≠ .Closed → row.state ≠ .TimeWait →
+      row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val)
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, final))
+    (notReset : (Flags.ofNat sg.flags.val).rst = false)
+    (notMissing : missingStamp c sg = false)
+    (passed : ChecksPass iR iM eR eM c sg)
+    (notSyn : (Flags.ofNat sg.flags.val).syn = false)
+    (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (advanced : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, afterAck))
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
+    (notClosed : afterAck.state ≠ .Closed) (notWait : afterAck.state ≠ .TimeWait)
+    (bounded : afterAck.recv.next.val < seq.LIMIT.val) :
+    ∃ textInput textOutput,
+      arrive.Conn.arrive_text iR iM eR eM textInput sg bytes = ok textOutput ∧
+      (textInput.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ textInput.now.val + max 1000 textInput.rtt.rto.val) ∧
+      final.timers.retransmit = textOutput.timers.retransmit ∧
+      final.now = textOutput.now ∧ final.rtt = textOutput.rtt := by
+  obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, _⟩ :=
+    ack_stage_text_retransmit_with_frame retained run notReset notMissing passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
+  exact ⟨textInput, textOutput, textRun, armed, timer, clock, rtt⟩
+
+theorem ack_stage_post_fin_retransmit
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    (retained : ∀ selected step row,
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, row) →
+      seq.lift_seq c.send.una sg.ack = ok selected →
+      c.send.una.val < selected.val → selected.val < c.send.max.val →
+      row.state ≠ .Closed → row.state ≠ .TimeWait →
+      row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val)
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, final))
+    (notReset : (Flags.ofNat sg.flags.val).rst = false)
+    (notMissing : missingStamp c sg = false)
+    (passed : ChecksPass iR iM eR eM c sg)
+    (notSyn : (Flags.ofNat sg.flags.val).syn = false)
+    (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (advanced : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, afterAck))
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
+    (notClosed : afterAck.state ≠ .Closed) (notWait : afterAck.state ≠ .TimeWait)
+    (bounded : afterAck.recv.next.val < seq.LIMIT.val)
+    (state : afterAck.state = .CloseWait ∨ afterAck.state = .Closing ∨ afterAck.state = .LastAck)
+    (noFin : (sg.flags &&& arrive.FIN) = 0#u8) :
+    final.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ final.now.val + max 1000 final.rtt.rto.val := by
+  obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState⟩ :=
+    ack_stage_text_retransmit_with_frame retained run notReset notMissing passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
+  have idle := TcpLayerTopDataProcText.arrive_text_nofin_after_fin_spec
+    iR iM eR eM textInput sg bytes
+    (by
+      rw [inputState]
+      rcases state with same | same | same
+      · exact Or.inl same
+      · exact Or.inr (Or.inl same)
+      · exact Or.inr (Or.inr (Or.inl same)))
+    noFin (by rw [inputRecv]; exact bounded)
+  rw [textRun] at idle
+  obtain rfl := TcpLayerArrive.ok_inj idle
+  rw [timer, clock, rtt]
+  exact armed
+
+/-- A supplied actual open-text postcondition carries the armed timer to its output. -/
+theorem text_open_post_retransmit
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {textInput textOutput : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    (text : arrive.Conn.arrive_text iR iM eR eM textInput sg bytes = ok textOutput ∧
+      TcpLayerTopDataProcText.ArriveTextOpenPost lwB lwE textInput textOutput sg bytes)
+    (armed : textInput.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ textInput.now.val + max 1000 textInput.rtt.rto.val) :
+    textOutput.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ textOutput.now.val + max 1000 textOutput.rtt.rto.val := by
+  obtain ⟨shape, _, _, _, _, _, _, taken⟩ := text.2
+  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at taken
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timer, _⟩ := taken
+  have clock : textOutput.now = textInput.now := by rw [shape]
+  have rtt : textOutput.rtt = textInput.rtt := by rw [shape]
+  rw [timer, clock, rtt]
+  exact armed
+
+#print axioms ack_stage_text_retransmit_with_frame
+#print axioms ack_stage_post_fin_retransmit
+#print axioms text_open_post_retransmit
+#print axioms ack_stage_text_retransmit
+#print axioms classify_general_with
 
 end TcpLayerTopDataGeneralClassifyRun

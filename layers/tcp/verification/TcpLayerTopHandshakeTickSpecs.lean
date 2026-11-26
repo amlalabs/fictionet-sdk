@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopInv
+import TcpLayerTopTimersRtoSpecs
 
 /-! # Phase 1 (`Handshake`) per-function `*_spec` lemmas for `tick`, `idle_due`, `retransmit_timeout`
 
@@ -156,92 +157,33 @@ private theorem coldRx_eq_of_fields {B E : Type} (c1 c2 : conn.Conn B E)
 
 /-! ## `congestion.timeout` and `congestion.cubic_timeout` -/
 
-private theorem loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
-    ∃ th : U64, congestion.loss_threshold flight mss = ok th ∧
-      th.val = max (flight.val / 2) (2 * mss.val) := by
-  unfold congestion.loss_threshold
-  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := flight) (y := 2#u64) (by decide)
-  obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
-  obtain ⟨r, hr, hrv⟩ := max64_spec q m2
-  rw [hq, bind_ok, hm2, bind_ok, hr]
-  exact ⟨r, rfl, by rw [hrv, hqv, hm2v]; rfl⟩
-
-private theorem cubic_ssthresh_spec (flight mss : U64) (hmss : mss.val ≤ 65535) :
-    ∃ th : U64, congestion.cubic_ssthresh flight mss = ok th ∧
-      th.val = max (flight.val * 7 / 10) (2 * mss.val) := by
-  unfold congestion.cubic_ssthresh
-  simp only [lift, bind_ok]
-  have hcast1 : (UScalar.cast .U128 flight).val = flight.val := by
-    rw [UScalar.cast_val_eq]
-    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; have := flight.hBounds; scalar_tac)
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-    (UScalar.mul_spec (x := UScalar.cast .U128 flight) (y := 7#u128) (by
-      have := flight.hBounds; rw [hcast1]; scalar_tac))
-  obtain ⟨i2, hi2, hi2v⟩ := UScalar.div_spec (x := i1) (y := 10#u128) (by decide)
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
-    (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
-  obtain ⟨r, hr, hrv⟩ := max64_spec (UScalar.cast .U64 i2) i3
-  rw [hi1, bind_ok, hi2, bind_ok, hi3, bind_ok, hr]
-  have hi2_lt : i2.val < 2 ^ 64 := by
-    have := flight.hBounds
-    rw [hi2v, hi1v, hcast1]; scalar_tac
-  have hcast2 : (UScalar.cast .U64 i2).val = i2.val := by
-    rw [UScalar.cast_val_eq]
-    exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using hi2_lt)
-  refine ⟨r, rfl, ?_⟩
-  rw [hrv, hcast2, hi2v, hi1v, hcast1, hi3v]; rfl
-
 theorem congestion_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
-    (flight next : U64)
+    (flight next : U64) (resent : Bool)
     (hmss : c.mss.val ≤ 65535)
     (hnext_lo : seq.CYCLE.val < next.val) (hnext_hi : next.val < seq.LIMIT.val) :
     ∃ c' : congestion.Congestion,
-      congestion.timeout c flight next = ok c' ∧
+      congestion.timeout c flight next resent = ok c' ∧
       CongestionWf c' cb ∧
       c'.mss = c.mss ∧ c'.cwnd = c.mss ∧ c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 := by
-  unfold congestion.timeout
-  obtain ⟨r, hr, hrv⟩ := sub0_spec next 1#u64
-  have hrv' : r.val = next.val - 1 := by simpa using hrv
-  cases hrec : c.recovery with
-  | Timeout =>
-    simp only [bind_ok, ↓reduceIte, hr]
-    exact ⟨_, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | None =>
-    obtain ⟨th, hth, -⟩ := loss_threshold_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | Fast =>
-    obtain ⟨th, hth, -⟩ := loss_threshold_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
+  obtain ⟨c1, run, cwnd, mss, dup, recovery, recover, _⟩ :=
+    TcpLayerTopTimersTickRto.congestion_timeout_spec c flight next resent hmss
+  refine ⟨c1, run, ⟨by simpa only [mss] using hmss, by omega, by omega⟩, mss, cwnd, dup, recovery, recover⟩
 
 theorem congestion_cubic_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
-    (flight next : U64)
+    (flight next : U64) (resent : Bool)
     (hmss : c.mss.val ≤ 65535)
     (hnext_lo : seq.CYCLE.val < next.val) (hnext_hi : next.val < seq.LIMIT.val) :
     ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic),
-      congestion.cubic_timeout c cb flight next = ok (c', cb') ∧
+      congestion.cubic_timeout c cb flight next resent = ok (c', cb') ∧
       CongestionWf c' cb' ∧
       c'.mss = c.mss ∧ c'.cwnd = c.mss ∧ c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 := by
-  unfold congestion.cubic_timeout
-  obtain ⟨r, hr, hrv⟩ := sub0_spec next 1#u64
-  have hrv' : r.val = next.val - 1 := by simpa using hrv
-  cases hrec : c.recovery with
-  | Timeout =>
-    simp only [bind_ok, ↓reduceIte, uncurry_apply_pair, hr]
-    exact ⟨_, _, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | None =>
-    obtain ⟨th, hth, -⟩ := cubic_ssthresh_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-    exact ⟨_, _, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
-  | Fast =>
-    obtain ⟨th, hth, -⟩ := cubic_ssthresh_spec flight c.mss hmss
-    simp only [hth, hr, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-    exact ⟨_, _, rfl, ⟨hmss, by dsimp only; omega, by dsimp only; omega⟩, rfl, rfl, rfl, rfl, hrv'⟩
+  obtain ⟨c1, cb1, run, cwnd, mss, dup, recovery, recover, _⟩ :=
+    TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec c cb flight next resent hmss
+  refine ⟨c1, cb1, run, ⟨by simpa only [mss] using hmss, by omega, by omega⟩, mss, cwnd, dup, recovery, recover⟩
 
 /-! ## `alive.Conn.idle_due` on `SynSent` / `SynReceived` -/
 
@@ -521,6 +463,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         pending := if r1On then true else c.reports.pending }
     let c_r1 : conn.Conn B E :=
       { c with
+        cold_mask := if r1New then c.cold_mask ||| conn.COLD_RX else c.cold_mask,
         retrans := { c.retrans with
           r1_advised := if r1Fire then true else c.retrans.r1_advised,
           negative_advice_owed := if r1Fire then true else c.retrans.negative_advice_owed },
@@ -548,7 +491,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             c' = { c_r1 with
               state := .Closed, owes := false, ack_owed := false, changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := c_r1.cold_mask &&& ~~~conn.COLD_DEFERRED,
               timers := conn.Timers.NONE,
               send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
               recv := { c.recv with
@@ -621,33 +564,42 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     { c.reports with
       r1 := if r1On then true else c.reports.r1,
       pending := if r1On then true else c.reports.pending }
+  let cm1 : U8 := if r1New then c.cold_mask ||| conn.COLD_RX else c.cold_mask
   let c_r1 : conn.Conn B E :=
     { c with
+      cold_mask := cm1,
       retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
       reports := rep1 }
+  have hcm1_def : (cm1 &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
+    dsimp only [cm1]
+    split
+    · exact UScalar.eq_of_val_eq (or_cold_rx_deferred c.cold_mask)
+    · rfl
   have hr1_cond : ((c.retrans.una_since < seq.FAR) && (el >= c.retrans.r1_ms)) = r1Fire := by
     dsimp only [r1Fire]
     congr 1
     exact decide_eq_decide.mpr (by change c.retrans.r1_ms.val ≤ el.val ↔ _; rw [helv])
   have hr1_step :
       (if ((c.retrans.una_since < seq.FAR) && (el >= c.retrans.r1_ms)) = true then do
-        let (b3, r1) ←
-          if c.retrans.r1_advised then ok (c.retrans.r1_advised, c.reports)
+        let (i1, b3, r1) ←
+          if c.retrans.r1_advised then ok (c.cold_mask, c.retrans.r1_advised, c.reports)
           else do
+            let i2 ← lift (c.cold_mask ||| conn.COLD_RX)
             let b4 ← match c.reports.enabled with | .Off => ok false | .On => ok true
             let (b5, b6) ← if b4 then ok (true, true) else ok (c.reports.r1, c.reports.pending)
-            ok (true, { c.reports with r1 := b5, pending := b6 })
-        ok (b3, true, r1)
-       else ok (c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports)) = ok (b1, b2, rep1) := by
+            ok (i2, true, { c.reports with r1 := b5, pending := b6 })
+        ok (i1, b3, true, r1)
+       else ok (c.cold_mask, c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports)) =
+        ok (cm1, b1, b2, rep1) := by
     rw [hr1_cond]
     cases hf : r1Fire with
-    | false => simp [b1, b2, rep1, r1On, r1New, hf]
+    | false => simp [cm1, b1, b2, rep1, r1On, r1New, hf]
     | true =>
-      simp only [↓reduceIte, b1, b2, rep1, r1On, r1New, hf, Bool.true_and]
+      simp only [↓reduceIte, cm1, b1, b2, rep1, r1On, r1New, hf, Bool.true_and]
       cases ha : c.retrans.r1_advised with
       | true => simp
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, lift, bind_ok]
         cases he : c.reports.enabled <;> simp [repOn]
   by_cases hr2 : (((c.retrans.una_since < seq.FAR) && (c.retrans.r2_syn_ms < seq.FAR)) &&
       (el >= c.retrans.r2_syn_ms)) = true
@@ -685,7 +637,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte, bind_ok, hel]
       apply bind_ok_congr (a := match c.probe_answered with | .No => false | .Yes => true)
       · cases c.probe_answered <;> rfl
-      · apply bind_ok_congr (a := (b1, b2, rep1))
+      · apply bind_ok_congr (a := (cm1, b1, b2, rep1))
         · exact hr1_step
         · simp only [uncurry_apply_pair, hr2, Bool.false_eq_true, ↓reduceIte]
           apply bind_ok_congr (a := (c.state, match c.state with | .SynReceived => true | _ => false))
@@ -697,7 +649,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               · simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
                 cases c.opened <;> rfl
             · split
-              · have hce : ({ c with state := conn.State.SynReceived, retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }, reports := rep1 } : conn.Conn B E) = c_r1 := by
+              · have hce : ({ c with state := conn.State.SynReceived, cold_mask := cm1, retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }, reports := rep1 } : conn.Conn B E) = c_r1 := by
                   cases hc_eq : c
                   simp only [hc_eq] at h
                   simp only [c_r1, hc_eq, h]
@@ -714,7 +666,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         { c_r1 with
           state := .Closed, owes := false, ack_owed := false, changed := true,
           keep_alive_owed := conn.KeepAlive.No,
-          cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+          cold_mask := cm1 &&& ~~~conn.COLD_DEFERRED,
           timers := conn.Timers.NONE,
           send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
           recv := { c.recv with
@@ -780,7 +732,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             { c_r1 with
               state := .Closed, owes := false, ack_owed := false, changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := cm1 &&& ~~~conn.COLD_DEFERRED,
               timers := conn.Timers.NONE,
               send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
               recv := { c.recv with
@@ -826,22 +778,29 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       rw [← huna_eq]; unfold congestion.flight; exact hfl
     have hcg_ex : ∃ (cg1 : congestion.Congestion) (cb1 : congestion.Cubic),
         (match c.cc.algorithm with
-          | .Reno => do let c4 ← congestion.timeout c.congestion fl c.send.max; ok (c4, c.cc.cubic)
-          | .Cubic => congestion.cubic_timeout c.congestion c.cc.cubic fl c.send.max) = ok (cg1, cb1) ∧
+          | .Reno => do
+              let c4 ← congestion.timeout c.congestion fl c.send.max
+                (c.send.una < c.send_cold.timer_resent_end)
+              ok (c4, c.cc.cubic)
+          | .Cubic => congestion.cubic_timeout c.congestion c.cc.cubic fl c.send.max
+              (c.send.una < c.send_cold.timer_resent_end)) = ok (cg1, cb1) ∧
         CongestionWf cg1 cb1 ∧ cg1.mss = c.congestion.mss ∧ cg1.cwnd = c.congestion.mss ∧
         cg1.recovery = congestion.Recovery.Timeout := by
       cases halg : c.cc.algorithm with
       | Reno =>
         obtain ⟨cg1, hcg1, hwf1, hmss1, hcwnd1, -, hrec1, -⟩ :=
-          congestion_timeout_spec c.congestion c.cc.cubic fl c.send.max hcg.1 hmax_lo hmax_hi
+          congestion_timeout_spec c.congestion c.cc.cubic fl c.send.max
+            (c.send.una < c.send_cold.timer_resent_end) hcg.1 hmax_lo hmax_hi
         rw [hcg1, bind_ok]; exact ⟨cg1, c.cc.cubic, rfl, hwf1, hmss1, hcwnd1, hrec1⟩
       | Cubic =>
         obtain ⟨cg1, cb1, hcg1, hwf1, hmss1, hcwnd1, -, hrec1, -⟩ :=
-          congestion_cubic_timeout_spec c.congestion c.cc.cubic fl c.send.max hcg.1 hmax_lo hmax_hi
+          congestion_cubic_timeout_spec c.congestion c.cc.cubic fl c.send.max
+            (c.send.una < c.send_cold.timer_resent_end) hcg.1 hmax_lo hmax_hi
         rw [hcg1]; exact ⟨cg1, cb1, rfl, hwf1, hmss1, hcwnd1, hrec1⟩
     obtain ⟨cg1, cb1, hcg_eq, hwf1, hmss1, hcwnd1, hrec1⟩ := hcg_ex
     let pre1 : conn.Conn B E :=
       { c with
+        cold_mask := cm1,
         congestion := cg1,
         retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
         karn := { c.karn with active := false },
@@ -873,7 +832,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte, bind_ok, hel]
       apply bind_ok_congr (a := match c.probe_answered with | .No => false | .Yes => true)
       · cases c.probe_answered <;> rfl
-      · apply bind_ok_congr (a := (b1, b2, rep1))
+      · apply bind_ok_congr (a := (cm1, b1, b2, rep1))
         · exact hr1_step
         · simp only [uncurry_apply_pair, hr2, Bool.false_eq_true, ↓reduceIte]
           unfold assemble.Runs.clear; simp only [bind_ok]
@@ -892,11 +851,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               · simp only [uncurry_apply_pair]
                 rw [hfl_eq, bind_ok]
                 apply bind_ok_congr (a := (cg1, cb1))
-                · cases halg : c.cc.algorithm <;> simpa [halg] using hcg_eq
+                · cases halg : c.cc.algorithm <;> simpa [halg, huna_eq] using hcg_eq
                 · simp only [uncurry_apply_pair]
           · simp only [uncurry_apply_pair, bind_ok]
             have hpre_eq :
                 ({ c with
+                  cold_mask := cm1,
                   agreed := c.agreed,
                   congestion := cg1,
                   retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
@@ -925,7 +885,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       exact ⟨fun h => by rw [htx] at h; exact hcms1.1 h, fun h => by rw [hrx] at h; exact hcms1.2 h⟩
     refine ⟨c_out, hrun, (fun hbad => by rcases hr2_f with h1 | h2 | h3 <;> omega), fun _ => ?_⟩
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def, hcms_out,
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def.trans hcm1_def, hcms_out,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, by dsimp only [c_out]; rw [sat_add_val, hrto1_v],
       rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
@@ -1050,7 +1010,8 @@ theorem tick_syn_spec {B E : Type}
        | .r2Expired _ _ _ =>
            (c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.active = true →
              ∃ s1 : conn.Conn B E,
-               s1.now = now ∧ s1.owes = true ∧ s1.reopen = c.reopen ∧ s1.cold_mask = c.cold_mask ∧
+               s1.now = now ∧ s1.owes = true ∧ s1.reopen = c.reopen ∧
+                 s1.cold_mask = (if r1New then c.cold_mask ||| conn.COLD_RX else c.cold_mask) ∧
                s1.send = c.send ∧ s1.recv = c.recv ∧ s1.retrans = { c.retrans with
                  r1_advised := if r1Fire then true else c.retrans.r1_advised,
                  negative_advice_owed := if r1Fire then true else c.retrans.negative_advice_owed } ∧
@@ -1302,6 +1263,8 @@ theorem tick_syn_spec {B E : Type}
           let r1On1 := (r1Fire1 && (!s1.retrans.r1_advised)) && repOn s1.reports.enabled
           let s1_r1 : conn.Conn B E :=
             { s1 with
+              cold_mask := if (r1Fire1 && !s1.retrans.r1_advised) then s1.cold_mask ||| conn.COLD_RX
+                else s1.cold_mask,
               retrans := { s1.retrans with
                 r1_advised := if r1Fire1 then true else s1.retrans.r1_advised,
                 negative_advice_owed := if r1Fire1 then true else s1.retrans.negative_advice_owed },
@@ -1330,7 +1293,8 @@ theorem tick_syn_spec {B E : Type}
               have hs2_timers := post_restore_tw_timers bR bM eR eM s1_r1 c_tw s2 now hrst1 hrtw hpost_tw
               have htail : _ = ok s2 := htail_noop s2 hs2_timers.1 hs2_timers.2.1 hs2_timers.2.2
               refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2, htail,
-                (fun _ _ _ => ⟨s1_r1, hs1_now, hs1_owes, hs1_reop, hs1_cm, hs1_send, hs1_recv,
+                (fun _ _ _ => ⟨s1_r1, hs1_now, hs1_owes, hs1_reop,
+                  by simp only [s1_r1, r1Fire1, hs1_rtr, hs1_cm], hs1_send, hs1_recv,
                   by simp only [s1_r1, r1Fire1, hs1_rtr],
                   by simp only [s1_r1, r1On1, r1Fire1, hs1_rtr, hs1_rep], c_tw, hrtw, hpost_tw⟩),
                 (fun _ h _ => absurd htw_re h),

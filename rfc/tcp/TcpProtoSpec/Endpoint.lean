@@ -891,6 +891,17 @@ def Threshold.lt : Threshold → Threshold → Prop
   (MUST-28).
 -/
 
+/-- The zero-window accounting regime of RFC 9293 §3.8.6.1: our SYN is
+acknowledged and the peer's window is zero. A retransmission timer expiry
+in this regime is a zero-window probe expiry: probing a zero window is not
+loss (RFC 1122 §4.2.2.17), so it is not a congestion event
+(`rtoRecoveryPoint`, `lossEpisode`). -/
+def zeroWindowRegime (a : Agreed) (p : List Event) : Bool :=
+  (sndState a p).synAcked &&
+  match peerAckWindow a p with
+  | some (_, 0) => true
+  | _ => false
+
 /- RFC 9293 §3.8.6.2.1, verbatim:
 
   Here Fs is a fraction whose recommended value is 1/2.  The override
@@ -2198,8 +2209,8 @@ def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option 
       if streamSend a q x.seg && occupies x.seg y then acc.or (some x.t) else acc
     | .received r _ =>
       let zeroNow :=
-        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
-        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
+        zeroWindowRegime a q ||
+        zeroWindowRegime a qAfter
       if !outstanding stAfter y then none
       else if stBefore.una != stAfter.una || (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then
         some r.t
@@ -2273,8 +2284,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
       outstanding (sndState a (proj (tr.take (i + 1)))) y = true →
       (sndState a (proj (tr.take i))).una = (sndState a (proj (tr.take (i + 1)))).una ∧
       (r.seg.header.flags.ack = true → r.d.action = .process →
-        (match peerAckWindow a (proj (tr.take i)) with | some (_, 0) => true | _ => false) = false ∧
-        (match peerAckWindow a (proj (tr.take (i + 1))) with | some (_, 0) => true | _ => false) = false)) :
+        zeroWindowRegime a (proj (tr.take i)) = false ∧
+        zeroWindowRegime a (proj (tr.take (i + 1))) = false)) :
     stalledSince a tr y = (transmissions a tr y).2 := by
   induction tr using List.reverseRecOn with
   | nil => rfl
@@ -2283,8 +2294,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
         outstanding (sndState a (proj (init.take (i + 1)))) y = true →
         (sndState a (proj (init.take i))).una = (sndState a (proj (init.take (i + 1)))).una ∧
         (r.seg.header.flags.ack = true → r.d.action = .process →
-          (match peerAckWindow a (proj (init.take i)) with | some (_, 0) => true | _ => false) = false ∧
-          (match peerAckWindow a (proj (init.take (i + 1))) with | some (_, 0) => true | _ => false) = false) := by
+          zeroWindowRegime a (proj (init.take i)) = false ∧
+          zeroWindowRegime a (proj (init.take (i + 1))) = false) := by
       intro i r m hi hout
       have hlt : i < init.length := (List.getElem?_eq_some_iff.1 hi).1
       have hti : (init ++ [e]).take i = init.take i := by
@@ -2303,8 +2314,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
           then (stalledSince a init y).or (some x.t) else stalledSince a init y
         | .received r _ =>
           let zeroNow :=
-            (match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-            (match peerAckWindow a (proj (init ++ [e])) with | some (_, 0) => true | _ => false)
+            zeroWindowRegime a (proj init) ||
+            zeroWindowRegime a (proj (init ++ [e]))
           if !outstanding (sndState a (proj (init ++ [e]))) y then none
           else if (sndState a (proj init)).una != (sndState a (proj (init ++ [e]))).una ||
               (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
@@ -2340,8 +2351,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
         obtain ⟨heq, hz⟩ := hno init.length r m hget (by rw [ht2]; exact hout)
         rw [ht1, ht2] at heq hz
         have hcond : (r.seg.header.flags.ack && (r.d.action == .process) &&
-            ((match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-             (match peerAckWindow a (proj (init ++ [.received r m])) with | some (_, 0) => true | _ => false))) = false := by
+            (zeroWindowRegime a (proj init) ||
+             zeroWindowRegime a (proj (init ++ [.received r m])))) = false := by
           cases hack : r.seg.header.flags.ack <;> cases hact : r.d.action <;> try rfl
           obtain ⟨hz1, hz2⟩ := hz hack hact
           simp [hz1, hz2]
@@ -2391,8 +2402,8 @@ theorem transmissions_le_stalledSince (a : Agreed) (tr : List (Entry Message)) (
           then (stalledSince a init y).or (some x.t) else stalledSince a init y
         | .received r _ =>
           let zeroNow :=
-            (match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-            (match peerAckWindow a (proj (init ++ [e])) with | some (_, 0) => true | _ => false)
+            zeroWindowRegime a (proj init) ||
+            zeroWindowRegime a (proj (init ++ [e]))
           if !outstanding (sndState a (proj (init ++ [e]))) y then none
           else if (sndState a (proj init)).una != (sndState a (proj (init ++ [e]))).una ||
               (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
@@ -2454,8 +2465,8 @@ theorem transmissions_le_stalledSince (a : Agreed) (tr : List (Entry Message)) (
       · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         by_cases hcond : ((sndState a (proj init)).una != (sndState a (proj (init ++ [.received r m]))).una ||
             r.seg.header.flags.ack && (r.d.action == .process) &&
-              ((match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-               (match peerAckWindow a (proj (init ++ [.received r m])) with | some (_, 0) => true | _ => false))) = true
+              (zeroWindowRegime a (proj init) ||
+               zeroWindowRegime a (proj (init ++ [.received r m])))) = true
         · simp only [hcond, ↓reduceIte]
           constructor
           · intro _
@@ -2503,23 +2514,40 @@ def probeTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : N
     let qAfter := proj (pe.1 ++ [pe.2])
     match pe.2 with
     | .sent x _ =>
-      if streamSend a q x.seg && occupies x.seg y then (acc.1 + 1, acc.2.or (some x.t)) else acc
+      if zeroWindowRegime a q && !x.seg.header.flags.syn &&
+          streamSend a q x.seg && occupies x.seg y then (acc.1 + 1, acc.2.or (some x.t)) else acc
     | .received r _ =>
       let zeroNow :=
-        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
-        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
+        zeroWindowRegime a q ||
+        zeroWindowRegime a qAfter
       if !outstanding (sndState a qAfter) y || (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then
         (0, none)
       else acc
     | _ => if outstanding (sndState a qAfter) y then acc else (0, none)) (0, none)
 
+/-- A SYN or SYN,ACK cannot add to zero-window probe accounting. -/
+theorem probeTransmissions_snoc_syn (a : Agreed) (tr : List (Entry Message))
+    (x : Tx) (m : SendMore) (hsyn : x.seg.header.flags.syn = true) (y : UInt32) :
+    probeTransmissions a (tr ++ [.sent x m]) y = probeTransmissions a tr y := by
+  unfold probeTransmissions
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  simp [hsyn]
+
+/-- A transmission outside the zero-window regime cannot start a probe count. -/
+theorem probeTransmissions_snoc_outside_regime (a : Agreed) (tr : List (Entry Message))
+    (x : Tx) (m : SendMore) (hregime : zeroWindowRegime a (proj tr) = false) (y : UInt32) :
+    probeTransmissions a (tr ++ [.sent x m]) y = probeTransmissions a tr y := by
+  unfold probeTransmissions
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  simp [hregime]
+
 /-- Effective transmissions of position `y` for R1/R2 thresholds: counts only
 unanswered probes since the last processed ACK when the peer's window is
 zero (MUST-37), and all transmissions since `y` became outstanding otherwise. -/
 def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
-  match peerAckWindow a (proj tr) with
-  | some (_, 0) => probeTransmissions a tr y
-  | _ => transmissions a tr y
+  if zeroWindowRegime a (proj tr) then probeTransmissions a tr y else transmissions a tr y
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -2540,9 +2568,17 @@ from `stalledSince` (reset when `SND.UNA` advances). -/
 def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : Threshold → Bool
   | .count n => decide (n ≤ (effectiveTransmissions a tr y).1)
   | .elapsed ms =>
-    match peerAckWindow a (proj tr) with
-    | some (_, 0) => (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
-    | _ => (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
+    if zeroWindowRegime a (proj tr) then
+      (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
+    else (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
+
+/-- Before acknowledgment of the local SYN, elapsed retransmission time
+comes from the ordinary stall clock, whatever window the peer offered. -/
+theorem reached_elapsed_of_syn_unacked (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (now ms : Nat) (hsyn : (sndState a (proj tr)).synAcked = false) :
+    reached a tr y now (.elapsed ms) =
+      (stalledSince a tr y).any (fun first => decide (first + ms ≤ now)) := by
+  simp [reached, zeroWindowRegime, hsyn]
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -3042,21 +3078,34 @@ def firstTransmissionIdx (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
       if streamSend a q x.seg && occupies x.seg y then acc.or (some pe.1.length) else acc
     | _ => if outstanding (sndState a (proj (pe.1 ++ [pe.2]))) y then acc else none) none
 
-/-- The position that the timer of an expiry concerns was already resent by
-way of the timer: an earlier `.timerExpired` occurred at a log position
-strictly after `y`'s first transmission in its current outstanding run
-(RFC 5681 §3.1; comparing log indices rather than timestamps avoids conflating
-same-millisecond expiries preceding transmission). -/
+/-- Whether an earlier timer prompted a retransmission of this position in
+its current outstanding run. The fold also tracks whether a retransmission
+timeout is active at this point in the log. -/
+def timerResentPosition (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
+    Bool × Bool :=
+  (prefixes tr).foldl (fun state (pre, e) =>
+    let active := state.1
+    let resent := state.2
+    let p := proj pre
+    let zeroWindow := (peerAckWindow a p).any fun (_, w) => w == 0
+    match e with
+    | .timerExpired _ =>
+      ((earliestOutstanding a p).isSome && (!(sndState a p).synAcked || !zeroWindow), resent)
+    | .sent x _ =>
+      (active, resent ||
+        (active && retransmits a p x.seg y && (!zeroWindow || x.seg.header.flags.syn)))
+    | .received x _ =>
+      (active && !acksNew a p x,
+        resent && outstanding (sndState a (p ++ [.received x])) y)
+    | .lossDetected _ _ => (false, resent)
+    | _ => (active, resent)) (false, false)
+
+/-- RFC 5681 §3.1 holds the threshold for a position after a timer
+retransmission of that position has appeared in the send log. -/
 def resentByTimer (a : Agreed) (tr : List (Entry Message)) : Bool :=
   match earliestOutstanding a (proj tr) with
   | none => false
-  | some y =>
-    match firstTransmissionIdx a tr y with
-    | none => false
-    | some idx =>
-      (prefixes tr).any fun pe => match pe.2 with
-        | .timerExpired _ => decide (idx < pe.1.length)
-        | _ => false
+  | some y => (timerResentPosition a tr y).2
 
 /- RFC 5681 §3, verbatim:
 
@@ -3485,11 +3534,36 @@ def maxSmssInRange (tr : List (Entry Message)) (lo hi : Nat) : Nat :=
   ACKs and provides robustness against ACK Division attacks.
 -/
 
+/-- The congestion record that follows `pre` responds to an ordinary ACK of
+new data: the last non-reaction entry of `pre` is a receive that moves
+SND.UNA (`acksNew`, as in `CongestionStepOk`), and before that receive the
+connection was neither in fast recovery nor in a loss episode. RFC 5681 §3.1
+bounds the growth of cwnd "during congestion avoidance" per RTT, and that
+growth is driven by ACKs of new data. A record after a duplicate ACK, a loss
+detection or a retransmission timeout is not counted: fast-recovery
+inflation (RFC 5681 §3.2 steps 2-4, RFC 6582 §3.2) is bounded per episode by
+`LossRecoveryOk` and per step by `CongestionStepOk`, and the timeout's
+cwnd = LW (RFC 5681 §3.1) by `CongestionStepOk` and `CongestionRecordsOk`.
+The loss state is read before the trigger: an ACK that ends recovery or a
+loss episode is the end of recovery, not congestion avoidance. -/
+def caGrowth (a : Agreed) (pre : List (Entry Message)) : Bool :=
+  match lastTrigger pre with
+  | some (j, .received x _) =>
+    acksNew a (proj (pre.take j)) x && !inRecovery a (pre.take j) &&
+      (lossEpisode a (pre.take j)).1.isNone
+  | _ => false
+
 /-- RFC 5681 §3.1: "Note that during congestion avoidance, cwnd MUST NOT be
 increased by more than SMSS bytes per RTT." Between the transmission of a
 segment and the ACK that acknowledges it, with the response to that ACK
-(`inResponse`), the records made in congestion avoidance (cwnd at or above
-ssthresh, not in fast recovery) raise cwnd by at most SMSS in all. -/
+(`inResponse`), the records made in congestion avoidance (cwnd above
+ssthresh, Reno) in response to an ordinary ACK of new data (`caGrowth`)
+raise cwnd by at most SMSS in all. Records made in response to a duplicate
+ACK, a loss detection or a timer expiry count zero here (RFC 5681 §3.2
+steps 2-4 and the timeout's cwnd = LW are bounded by their own rules, see
+`caGrowth`); so do records of an ACK that arrives in fast recovery or in a
+loss episode, since RFC 6582 §3.2 keeps fast recovery across partial ACKs
+("Do not exit the fast recovery procedure"). -/
 def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
     streamSend a (proj (tr.take i)) s.seg = true →
@@ -3499,7 +3573,7 @@ def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     (((List.range tr.length).filter (fun k => i < k ∧ k ≤ hi)).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
       | some (.congestion _ c), some pc =>
-        if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then
           c.cwnd - pc.cwnd
         else 0
       | _, _ => 0).sum ≤ maxSmssInRange tr i hi
@@ -6667,3 +6741,7 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   MssFromSmallestMtuOk net tr
 
 end TcpProtoSpec
+
+#print axioms TcpProtoSpec.probeTransmissions_snoc_syn
+#print axioms TcpProtoSpec.probeTransmissions_snoc_outside_regime
+#print axioms TcpProtoSpec.reached_elapsed_of_syn_unacked

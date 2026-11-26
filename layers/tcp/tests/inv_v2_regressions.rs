@@ -6237,6 +6237,89 @@ fn peer_fin_before_local_close_requires_a_syn_acknowledgment() {
     assert_eq!(host.rows[0].send.una, iss + 1);
 }
 
+#[test]
+fn denied_retransmission_still_acknowledges_received_data() {
+    let mut a = make_host(1, RESETS, 90);
+    let mut b = make_host(1, RESETS, 91);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    let mut buf = [0u8; 256];
+    let sent = a.pull(&mut buf, 100).expect("SYN");
+    let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 100);
+    let sent = b.pull(&mut buf, 100).expect("SYN ACK");
+    let _ = a.take(&sent.1, &buf[..sent.0], Syns::Taken, 500);
+    while let Some(sent) = a.pull(&mut buf, 500) {
+        let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, 500);
+    }
+    assert_eq!(a.rows[0].state, State::Established);
+    let rto = a.rows[0].rto_ms();
+    a.rows[0].set_r2(3_050);
+    a.rows[0].send(b"data").expect("send");
+    a.pull(&mut buf, 600).expect("data");
+    let since = a.rows[0].retrans.una_since;
+    let expiry = 600 + rto;
+    a.prepare(expiry).expect("retransmission");
+    a.deferred(expiry);
+    assert!(!a.rows[0].retrans.r1_advised);
+    let next_expiry = a.rows[0].timers.retransmit;
+    let advise_at = since + 3_025;
+    assert!(advise_at < next_expiry);
+    a.unblocked();
+    a.prepare(advise_at)
+        .expect("retransmission before refusal bound");
+    assert!(a.rows[0].retrans.r1_advised && a.rows[0].reports.r1);
+    assert!(a.reports_owed && a.advice_owed);
+    assert!(a.take_negative_advice().is_some());
+    a.deferred(advise_at);
+
+    let now = since + 3_051;
+    assert!(now < next_expiry);
+    a.unblocked();
+    let una = a.rows[0].send.una;
+    let maximum = a.rows[0].send.max;
+    b.rows[0].send(b"peer").expect("peer SEND");
+    let sent = b.pull(&mut buf, now).expect("peer data");
+    let _ = a.take(&sent.1, &buf[..sent.0], Syns::Taken, now);
+    assert_eq!(a.rows[0].send.una, una);
+    assert_eq!(a.rows[0].timers.retransmit, next_expiry);
+    assert!(a.rows[0].ack_owed && a.rows[0].owes);
+    let sent = a
+        .pull(&mut buf, now)
+        .expect("pure ACK despite denied retransmission");
+    assert_eq!(sent.0, usize::from(buf[12] >> 4) * 4);
+    assert_eq!(buf[13], ACK);
+    assert_eq!(
+        u32::from_be_bytes(buf[4..8].try_into().unwrap()),
+        wire(maximum)
+    );
+    assert_eq!(
+        u32::from_be_bytes(buf[8..12].try_into().unwrap()),
+        wire(b.rows[0].send.max)
+    );
+    let _ = b.take(&sent.1, &buf[..sent.0], Syns::Taken, now);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.max);
+    assert_eq!(a.rows[0].send.una, una);
+    assert_eq!(a.rows[0].send.max, maximum);
+    assert_eq!(a.rows[0].timers.retransmit, next_expiry);
+    assert!(!a.rows[0].ack_owed);
+    assert!(a.rows[0].reports.r1 && a.reports_owed);
+    assert!(a.pull(&mut buf, now).is_none(), "denied data stays unsent");
+    let _ = a.pull(&mut buf, next_expiry);
+    assert_eq!(a.rows[0].state, State::Closed);
+}
+
 /// With timestamps on and the RFC 7323 section 5.4 per-millisecond byte
 /// budget spent, a fast retransmit is held until the next millisecond. An
 /// acknowledgment owed at the same moment goes now, as a pure ACK, and the
