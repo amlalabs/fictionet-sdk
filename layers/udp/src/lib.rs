@@ -87,6 +87,11 @@ pub const DHCP_CLIENT_PORT: u16 = 68;
 /// `548 = 576 - 20 - 8`, RFC 1122 section 3.3.2).
 pub const MIN_RECEIVE_BUFFER: usize = 1452;
 
+/// `Udp::send_error_at` when the SEND error owed is a datagram UDP dropped
+/// because it no longer fit IP's `MMS_S` ([`Udp::set_sizes`]), which `pull`
+/// reports as `SendRefusal::DoesNotFit`.
+pub const UNFIT: usize = usize::MAX;
+
 /// 32-bit pseudo-random draw for RFC 6056 Algorithm 1 ephemeral port selection
 /// from `seed` and ephemeral bind counter `step`.
 #[must_use]
@@ -658,7 +663,8 @@ pub struct Udp<M: Memory> {
     /// Pending IP SEND refusal from `unsent`, handed up by `pull`
     /// (RFC 1122 3.4, 4.1.4).
     pub send_error: Option<SendRefusal>,
-    /// The socket row whose queued datagram elicited `send_error`.
+    /// The socket row whose queued datagram elicited `send_error`, or
+    /// [`UNFIT`] for a datagram dropped because it no longer fit.
     pub send_error_at: usize,
     /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
     pub ephemeral_seed: u32,
@@ -1494,6 +1500,42 @@ impl<M: Memory> Udp<M> {
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
+    /// IP's `MMS_S` is now `size4_max` and `size6_max` (the link MTU or the
+    /// stack's configuration changed; RFC 1122 section 3.3.3). A datagram
+    /// queued at the front of a socket that no longer fits is dropped, and
+    /// its `DoesNotFit` owed to `pull` as a pending SEND error; as `pull`
+    /// hands that up it drops the next one, so the datagrams behind them go.
+    /// `prepare` is unchanged.
+    #[cold]
+    #[inline(never)]
+    pub fn set_sizes(&mut self, size4_max: usize, size6_max: usize) {
+        self.size4_max = size4_max;
+        self.size6_max = size6_max;
+        if self.send_error.is_none() {
+            self.drop_unfit();
+        }
+    }
+
+    /// Drops the first datagram at the front of a socket's queue that does
+    /// not fit `size4_max` or `size6_max`, owing its `DoesNotFit` to `pull`.
+    #[cold]
+    #[inline(never)]
+    fn drop_unfit(&mut self) {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(m) = self.first(at)
+                && !fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+            {
+                self.refuse(at);
+                self.send_error = Some(SendRefusal::TooLarge);
+                self.send_error_at = UNFIT;
+                return;
+            }
+            at += 1;
+        }
+    }
+
     /// Drops the first datagram queued on the socket at `at`.
     #[cold]
     #[inline(never)]
@@ -1920,8 +1962,9 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     fn held_refused(&self, _why: RecvError) {}
 
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
-    /// 4.1.4), or refuses a queued datagram UDP may not send (`sendable`);
-    /// otherwise nothing.
+    /// 4.1.4) or `DoesNotFit` for a datagram [`Udp::set_sizes`] dropped, or
+    /// refuses a queued datagram UDP may not send (`sendable`); otherwise
+    /// nothing.
     #[allow(
         clippy::inline_always,
         reason = "asked before every prepare: fast check on an option"
@@ -1930,6 +1973,12 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     fn pull(&mut self, now: u64) -> Pulled<ToUser<'a>> {
         if let Some(why) = self.send_error {
             self.send_error = None;
+            if self.send_error_at == UNFIT {
+                self.drop_unfit();
+                return Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                    UdpSendRefusal::DoesNotFit,
+                )));
+            }
             return Pulled::Up(FromUdp::IpResult {
                 handle: Some(self.send_error_at),
                 result: SendResult::Refused(why),

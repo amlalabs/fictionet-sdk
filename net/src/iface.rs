@@ -332,8 +332,7 @@ impl Interface {
         sockets.udp.source4 = v4;
         sockets.udp.source6 = v6;
         sockets.udp_addresses = self.stack.addresses();
-        sockets.udp.size4_max = s4;
-        sockets.udp.size6_max = s6;
+        sockets.set_udp_sizes(s4, s6, self.stack.last_now());
         sockets.tcp.link_mtu = self.stack.link_mtu();
         sockets.sync_udp_payload_max();
         if !sockets.seeded {
@@ -2053,6 +2052,38 @@ impl<'a> SocketSet<'a> {
             }
         }
         total
+    }
+
+    /// IP's `MMS_S` changed with the interface's configuration or link MTU:
+    /// UDP drops the queued datagrams that no longer fit, each with its
+    /// `DoesNotFit` handed up here and dropped ([`Udp::set_sizes`]).
+    #[cold]
+    #[inline(never)]
+    fn set_udp_sizes(&mut self, size4_max: usize, size6_max: usize, now: u64) {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        if udp_reverse(&self.bounds) {
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
+            while udp.send_error.is_some() {
+                let _ = udp.pull(now);
+            }
+            udp.set_sizes(size4_max, size6_max);
+            while udp.send_error.is_some() {
+                let _ = udp.pull(now);
+            }
+            self.udp.save_full_view(&udp);
+        } else {
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
+            while udp.send_error.is_some() {
+                let _ = udp.pull(now);
+            }
+            udp.set_sizes(size4_max, size6_max);
+            while udp.send_error.is_some() {
+                let _ = udp.pull(now);
+            }
+            self.udp.save_full_view(&udp);
+        }
+        self.udp.size4_max = size4_max;
+        self.udp.size6_max = size6_max;
     }
 
     /// After a UDP drain that sent nothing: drops, through UDP's `pull`, the
