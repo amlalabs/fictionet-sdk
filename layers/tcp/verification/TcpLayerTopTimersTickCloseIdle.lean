@@ -172,7 +172,7 @@ theorem tick_row_idle_rel_with_timing
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
         (by rw [hrow]) (by subst hrow; rfl) (by rw [hrow])
-        (by rw [hrow]; exact TcpLayerTopTimersDeferred.cleared_bit_zero _)
+        (by rw [hrow]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
         (by rw [hrow]; exact htwf0) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))
     (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
       have hsyn_no_pa : row.send.una = row.send.iss →
