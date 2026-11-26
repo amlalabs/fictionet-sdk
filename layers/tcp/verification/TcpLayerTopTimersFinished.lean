@@ -18,7 +18,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
 open TcpLayerTopTimersWake (Hot planOf walk MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersChosen (earliest_spec)
+open TcpLayerTopTimersChosen (earliest_spec effNow)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
   earliest_deferred_loop_spec dwalk dwalkEnd)
@@ -1093,6 +1093,81 @@ theorem prepare_none_finished
     (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
   exact (fun _ _ => prepare_none_finished_of_rel mem now w hRel hprep hRel' hpull hwake hw_max hrec)
     hno_def hfin_prog
+
+/-- Once the native row walk returns no header, these are its quiet and
+finished continuations from the actual post-prepare relation. -/
+theorem prepare_none_continuations
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
+    (kept : TcpTopRel mem laws config key after (l ++ es) h)
+    (timed : let r := tcpHostForm config.receive_bytes key
+      OnTime r l es (r.clock l now) (r.clock l now)) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+      ((∃ next, m.pull after now = ok (.Nothing, next)) →
+        (∀ w : U64, m.LayerInst.wake after = ok w → r.clock l now < w.val →
+          ¬ r.Due (l ++ es) (r.clock l now)) ∧
+        ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) := by
+  refine ⟨TcpLayerTopTimersQuiet.prepare_none_onTime now rel run kept timed, ?_⟩
+  rintro ⟨next, pull⟩
+  exact ⟨fun _ _ _ => TcpLayerTopTimersQuiet.prepare_none_not_due l es now,
+    fun w wake far recovers => prepare_none_finished_of_rel mem now w rel run kept pull wake far recovers⟩
+
+#print axioms prepare_none_continuations
+
+/-- The full prepare step for a scan of quiet slots and pending resets,
+including exhaustion without a packet. -/
+theorem prepare_mixed_quiet_reset_step
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+      (row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧
+      (row.owes = true → row.reset ≠ .None)) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ o after es, m.LayerInst.prepare s now = ok (o, after) ∧
+      Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
+        OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
+            out'.length = hd.len.val ∧
+            Rel after' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
+          Rel after' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
+          Rel after' (l ++ es ++ es') h ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
+      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        ((∃ next, m.pull after now = ok (.Nothing, next)) →
+          (∀ w : U64, m.LayerInst.wake after = ok w → r.clock l now < w.val →
+            ¬ r.Due (l ++ es) (r.clock l now)) ∧
+          ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
+  intro m r Rel
+  obtain ⟨result, after, es, run, kept, atNow, onTime, selected⟩ :=
+    TcpLayerTopTimersProgressWrap.prepare_mixed_quiet_reset_rows mem now rel empty clear rows
+  refine ⟨result, after, es, run, kept, atNow, ?_, ?_⟩
+  · intro hd someHeader
+    obtain ⟨limit, emit, unsent, deferred⟩ := selected hd someHeader
+    exact ⟨limit, trivial, onTime, emit, unsent, deferred⟩
+  · intro noHeader
+    subst result
+    exact prepare_none_continuations mem now rel run kept onTime
+
+#print axioms prepare_mixed_quiet_reset_step
 
 #print axioms prepare_none_finished_of_rel
 #print axioms prepare_none_finished
