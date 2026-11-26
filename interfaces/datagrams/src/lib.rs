@@ -57,6 +57,8 @@ pub struct Datagram<P> {
     /// `link`: how the link frame carrying it was addressed (RFC 1122 2.4,
     /// 3.2.2; RFC 4443 2.4 (e.4), (e.5)).
     pub link: LinkCast,
+    /// The IP destination and its link frame both address this host alone.
+    pub destination_unicast: bool,
     /// `replyAllowed`: IP's verdict that an ICMP error may answer this
     /// datagram (RFC 1122 3.2.2, RFC 4443 2.4 (e)).
     pub reply_allowed: bool,
@@ -231,6 +233,24 @@ impl<P: AsRef<[u8]>> Datagram<P> {
 }
 
 impl<'a> Datagram<&'a [u8]> {
+    /// The IPv4 source and destination in network byte order.
+    #[must_use]
+    pub const fn ipv4_endpoints(self) -> (u32, u32) {
+        (
+            u32::from_be_bytes(four(self.packet, 12)),
+            u32::from_be_bytes(four(self.packet, 16)),
+        )
+    }
+
+    /// The IPv6 source and destination in network byte order.
+    #[must_use]
+    pub const fn ipv6_endpoints(self) -> (u128, u128) {
+        (
+            u128::from_be_bytes(sixteen(self.packet, 8)),
+            u128::from_be_bytes(sixteen(self.packet, 24)),
+        )
+    }
+
     /// `source` and `destination`, read once in the packet: the addresses
     /// of the IP header.
     #[must_use]
