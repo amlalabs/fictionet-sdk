@@ -212,3 +212,56 @@ fn partial_ack_deflates(algorithm: Algorithm) {
     }
     assert!(cwnd_after[1] <= cwnd_after[0]);
 }
+
+/// RFC 6582 section 3.2 step 3, on every partial ACK: "Retransmit the first
+/// unacknowledged segment". Twelve segments in flight, the first, fifth and
+/// ninth lost, no SACK, more text queued, every ACK sent twice: the
+/// duplicate ACKs inflate cwnd and new text goes out in fast recovery,
+/// spending the RFC 5681 section 4.3 round budget. Each partial ACK still sends the next hole at once,
+/// never leaving it for the retransmission timer.
+#[test]
+fn each_partial_ack_retransmits_the_next_hole() {
+    let (mut a, iss) = open(false, 65536);
+    // Grow cwnd in slow start until twelve segments fit.
+    let mut acked = 1u64;
+    let mut now = 20;
+    while a.rows[0].congestion.cwnd < 12 * MSS {
+        a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+        assert_eq!(pull_all(&mut a, now).len(), 1);
+        acked += MSS;
+        now += 10;
+        ack(&mut a, iss, acked, 0, now);
+        now += 10;
+    }
+    let base = acked;
+    a.rows[0].send(&[2u8; 40 * MSS as usize]).expect("send");
+    let sent = pull_all(&mut a, now);
+    assert!(sent.len() >= 12, "twelve segments in flight");
+    // Nine of the twelve arrive, each ACK sent twice: eighteen duplicate
+    // ACKs of `base`.
+    let mut resent = Vec::new();
+    for _ in 0..18 {
+        now += 1;
+        ack(&mut a, iss, base, 0, now);
+        resent.extend(pull_all(&mut a, now));
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    assert!(
+        resent
+            .iter()
+            .any(|s| s.seq == iss.wrapping_add(base as u32))
+    );
+    // The peer receives each repair and acknowledges up to the next hole.
+    for hole in [4u64, 8] {
+        now += 10;
+        let una = base + hole * MSS;
+        ack(&mut a, iss, una, 0, now);
+        assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+        let out = pull_all(&mut a, now);
+        assert!(
+            out.iter()
+                .any(|s| s.seq == iss.wrapping_add(una as u32) && s.text > 0),
+            "partial ACK of {una}: the hole at {una} is retransmitted at once"
+        );
+    }
+}

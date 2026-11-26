@@ -1606,9 +1606,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         self.send_cold.ep_partial = PartialAck::Seen;
+        // One retransmission per partial ACK, as RFC 6582 section 3.2 step 3
+        // says, whatever the RFC 5681 section 4.3 round budget has counted.
         let una = self.send.una;
         let rxt = self.send_cold.rxt;
-        if (una >= rxt) & (self.send_cold.ep_seg_sent < self.send_cold.ep_seg_budget) {
+        if una >= rxt {
             self.resend = Resend::First;
         } else {
             self.resend = Resend::No;
