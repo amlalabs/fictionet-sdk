@@ -571,3 +571,28 @@ fn decline_and_release_carry_no_outgoing_options() {
     let (_, _, _, p) = parse(&rel[0]);
     assert_eq!(has_host_name(&p), (dhcp::MessageType::Release, false));
 }
+
+#[test]
+fn dns_servers_that_are_not_unicast_are_left_out() {
+    // A DNS server address is a query's destination; 0.0.0.0, the limited
+    // broadcast address and multicast addresses are not unicast host
+    // addresses (RFC 1122 section 3.2.1.3: { 0, 0 } "MUST NOT be sent,
+    // except as a source address"). smoltcp 0.14 keeps only unicast
+    // servers (some routers send 0.0.0.0 as an unset second server).
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], DhcpSocket::new(), 0xfeed_cafe);
+    let mut opts = standard(600);
+    opts.retain(|(c, _)| *c != 6);
+    opts.push((
+        6,
+        vec![
+            1, 1, 1, 1, 0, 0, 0, 0, 255, 255, 255, 255, 224, 0, 0, 1, 8, 8, 8, 8,
+        ],
+    ));
+    rig.bind_with(CLIENT_IP, &opts, |a| bcast(&a));
+    let servers = configured(&mut rig).dns_servers;
+    assert_eq!(
+        servers.as_slice(),
+        &[Ipv4Address::new(1, 1, 1, 1), Ipv4Address::new(8, 8, 8, 8)]
+    );
+}
