@@ -42,6 +42,19 @@ local notation "board⟦" rows ", " len "⟧" =>
         UScalar.val (fictionet_layer_tcp.assemble.Run.«end» r)))
     (List.take (UScalar.val len) (rows).val)
 
+set_option quotPrecheck false in
+/-- Fresh text sent on Limited Transmit credit, within the advertised window
+and the congestion window plus two SMSS. -/
+local notation "limited⟦" c ", " pl "⟧" =>
+  (c).send.next = (c).send.max ∧
+  (c).send_cold.limited_credit ≠ 0#u8 ∧ (c).ecn.timer_hold = false ∧
+  (c).congestion.cwnd.val ≤ (c).send.max.val - (c).send.una.val ∧
+  0 < (pl).text.val ∧ (pl).text.val ≤ (c).agreed.send_mss.val ∧
+  (c).send.next.val + (pl).text.val ≤ (c).send.una.val + (c).send.window.val ∧
+  (c).send.max.val - (c).send.una.val + (pl).text.val ≤
+    (c).congestion.cwnd.val + 2 * (c).congestion.mss.val ∧
+  (pl).flags = arrive.ACK ||| arrive.PSH
+
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
@@ -289,7 +302,8 @@ theorem sendable_val (c : conn.Conn B E) (v : U64) (h : output.Conn.sendable iR 
 * at SND.NXT as the row resends from (`send.next`: new text, the SYN or
   SYN,ACK, the FIN, a retransmission after a timeout), no text, or text the
   send window, cwnd and one segment allow, or the one-octet probe of an
-  expired persist timer (RFC 9293 section 3.8.6.1);
+  expired persist timer (RFC 9293 section 3.8.6.1), or fresh Limited Transmit
+  text (RFC 5681 section 3.2);
 * an acknowledgment alone, with no text, at the highest position sent
   (rfc/tcp's SND.NXT, `send.max`);
 * a retransmission of text sent before, from SND.UNA or past it, no more
@@ -304,7 +318,8 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     (pl.text.val = 0 ∨
       (c.send.next.val + pl.text.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
         pl.text.val ≤ c.agreed.send_mss.val) ∨
-      (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true))) ∨
+      (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true) ∨
+      limited⟦c, pl⟧)) ∨
   (pl.seq = c.send.max ∧ pl.text.val = 0) ∨
   (c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
     pl.text.val ≤ c.agreed.send_mss.val ∧
@@ -312,14 +327,75 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una ∧
     pl.flags = arrive.ACK)
 
-theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
-    (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl := by
+theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
+    PlanOk c pl ∧ pl.seq = c.send.next ∧
+      pl.flags = arrive.ACK ||| arrive.PSH ∧ pl.text.val ≤ u.val := by
+  unfold output.Conn.plan_limited_transmit at h
+  obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
+  obtain ⟨f, hf, hfv⟩ := ok_of_spec (sub0_spec c.send.max c.send.una)
+  have hfv' : flight.val = c.send.max.val - c.send.una.val := by
+    rw [ok_inj (hflight.symm.trans hf)]
+    exact hfv
+  split at h
+  · simp at h
+  · rename_i hunavailable
+    have hgates : c.send_cold.limited_credit ≠ 0#u8 ∧ c.ecn.timer_hold = false ∧
+        c.send.next.val = c.send.max.val ∧ c.congestion.cwnd.val ≤ flight.val := by
+      simpa [Bool.or_eq_true, not_or, not_lt, and_assoc] using hunavailable
+    obtain ⟨mss, hmss, h⟩ := bind_ok_inv h
+    obtain ⟨avail, havail, h⟩ := bind_ok_inv h
+    obtain ⟨room, -, h⟩ := bind_ok_inv h
+    obtain ⟨text, htext, h⟩ := bind_ok_inv h
+    obtain ⟨bonus, hbonus, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨limit, hlimit, h⟩ := bind_ok_inv h
+    obtain ⟨left, hleft, h⟩ := bind_ok_inv h
+    split at h
+    · simp at h
+    · rename_i hsize
+      have hsizes : text ≠ 0#u64 ∧ text.val ≤ left.val := by
+        simpa [Bool.or_eq_true, not_or, not_lt] using hsize
+      obtain rfl := Option.some.inj (ok_inj h)
+      have hpositive : 0 < text.val := by
+        apply Nat.pos_of_ne_zero
+        intro hz
+        exact hsizes.1 (UScalar.eq_of_val_eq hz)
+      have hmss' := data_mss_cold_le iR iM eR eM c mss hmss
+      have havail' := min64_val _ _ _ havail
+      have htext' := min64_val _ _ _ htext
+      have hlimit' := min64_val _ _ _ hlimit
+      have hbonus' := mul_ok _ _ _ hbonus
+      have htwo : (2#u64 : U64).val = 2 := rfl
+      rw [htwo] at hbonus'
+      rw [core.num.U64.saturating_add_val_eq] at hlimit'
+      obtain ⟨capacity, hcapacity, hcapacityVal⟩ := ok_of_spec (sub0_spec limit flight)
+      have hleft' : left.val = limit.val - flight.val := by
+        rw [ok_inj (hleft.symm.trans hcapacity)]
+        exact hcapacityVal
+      obtain ⟨credit, unheld, nextVal, cwnd⟩ := hgates
+      have next : c.send.next = c.send.max := UScalar.eq_of_val_eq nextVal
+      refine ⟨Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr
+        ⟨next, credit, unheld, hfv' ▸ cwnd, hpositive, by dsimp only; omega, ?_, ?_, rfl⟩))⟩,
+        rfl, rfl, by dsimp only; omega⟩
+      · dsimp only
+        omega
+      · dsimp only
+        omega
+
+private theorem plan_ack_fields (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
+    pl.seq = c.send.max ∧ pl.text.val = 0 := by
   unfold output.Conn.plan_ack at h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
   split at h
   · obtain rfl := Option.some.inj (ok_inj h)
-    exact Or.inr (Or.inl ⟨rfl, rfl⟩)
+    exact ⟨rfl, rfl⟩
   · simp at h
+
+theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl :=
+  Or.inr (Or.inl (plan_ack_fields iR iM eR eM c pl h))
 
 theorem max64_val (a b v : U64) (h : seq.max64 a b = ok v) : v.val = max a.val b.val := by
   unfold seq.max64 at h
@@ -514,7 +590,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
             exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega⟩)⟩
           · exact Or.inl ⟨rfl, Or.inl (by dsimp only; omega)⟩
         · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-          exact Or.inl ⟨rfl, Or.inr (Or.inr ⟨by simp, by rw [hb1, hbt]⟩)⟩
+          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb1, hbt]⟩))⟩
       · obtain ⟨b2, -, ht⟩ := bind_ok_inv ht
         split at ht
         · rename_i hc2
@@ -658,7 +734,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, le_trans hm hmss⟩)⟩
           · exact Or.inl ⟨rfl, Or.inl h0⟩
         · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          exact Or.inl ⟨rfl, Or.inr (Or.inr ⟨by simp, by rw [hb, hbt]⟩)⟩
+          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt]⟩))⟩
       · obtain ⟨b2, -, hs⟩ := bind_ok_inv hs
         split at hs
         · rename_i hc2
@@ -675,10 +751,8 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           · split at hs <;> simp at hs
           · rename_i p
             have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-            have hp := plan_ack_ok iR iM eR eM c' p ho
-            unfold PlanOk at hp ⊢
-            rw [hnx, huna, hmx, hwin, hcw, hmss_eq, hper, hnow] at hp
-            exact hp
+            obtain ⟨seq, text⟩ := plan_ack_fields iR iM eR eM c' p ho
+            exact Or.inr (Or.inl ⟨seq.trans hmx, text⟩)
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (a = ok r → P) → (b = ok r → P) → P := by
     intro α P p _ a b r h ha hb
@@ -746,7 +820,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
               exact Or.inl ⟨by rw [hs1], Or.inr (Or.inl ⟨by dsimp only; omega, by dsimp only; omega⟩)⟩
             · exact Or.inl ⟨by rw [hs1], Or.inl (by dsimp only; omega)⟩
           · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-            exact Or.inl ⟨by rw [hs1], Or.inr (Or.inr ⟨by simp, by rw [hb, hbt]⟩)⟩
+            exact Or.inl ⟨by rw [hs1], Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt]⟩))⟩
         · obtain ⟨b2, -, ht⟩ := bind_ok_inv ht
           split at ht
           · rename_i hc2
@@ -763,10 +837,9 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             · split at ht <;> simp at ht
             · rename_i p
               have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
-              have hp := plan_ack_ok iR iM eR eM c1 p ho
-              unfold PlanOk at hp ⊢
-              rw [hs1, hcw1, ha1, hp1, hn1] at hp
-              exact hp
+              obtain ⟨seq, text⟩ := plan_ack_fields iR iM eR eM c1 p ho
+              rw [hs1] at seq
+              exact Or.inr (Or.inl ⟨seq, text⟩)
       split at hs
       · obtain ⟨⟨s, r1, text⟩, htext, hs⟩ := bind_ok_inv hs
         have hst : s = c'.send ∧ (text.val = 0 ∨
@@ -859,7 +932,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           · exact Or.inl ⟨rfl, Or.inr (Or.inl ⟨h1, fits_mss iR iM eR eM _ _ _ _ hf⟩)⟩
           · exact Or.inl ⟨rfl, Or.inl h0⟩
         · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          exact Or.inl ⟨rfl, Or.inr (Or.inr ⟨by simp, by rw [hb, hbt]⟩)⟩
+          exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨by simp, by rw [hb, hbt]⟩))⟩
       · obtain ⟨b2, -, hs⟩ := bind_ok_inv hs
         split at hs
         · rename_i hc2
@@ -906,28 +979,36 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
     intro c' u hceq hs
     rcases hceq with rfl
     unfold output.Conn.plan_new_cold at hs
-    obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-    apply ite_ok hs
-    · intro hs
-      unfold output.Conn.plan_new_initial at hs
+    obtain ⟨limited, hlimited, hs⟩ := bind_ok_inv hs
+    cases limited with
+    | some p =>
+      have hplan := ok_inj hs
+      simp only [output.Planned.Segment.injEq] at hplan
+      subst p
+      exact (plan_limited_transmit_ok iR iM eR eM c' u pl hlimited).1
+    | none =>
       obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       apply ite_ok hs
-      · intro hs; exact handle_tx c' u true rfl hs
       · intro hs
-        obtain ⟨⟨a, t⟩, hat, hs⟩ := bind_ok_inv hs
-        simp only [uncurry_apply_pair] at hs
-        have ha_t : a = c'.agreed ∧ (t.val = 0 ∨
-            (c'.send.next.val + t.val ≤ c'.send.una.val + min c'.send.window.val c'.congestion.cwnd.val ∧
-              t.val ≤ c'.agreed.send_mss.val)) := by
-          split at hat
-          · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-            exact ⟨rfl, sendable_counted_val iR iM eR eM c' u c'.agreed.send_mss t1 ht1⟩
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-            exact ⟨rfl, Or.inl rfl⟩
-        obtain ⟨rfl, htv⟩ := ha_t
-        exact handle_text u t htv hs
-    · intro hs; exact handle_tx c' u false rfl hs
+        unfold output.Conn.plan_new_initial at hs
+        obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+        apply ite_ok hs
+        · intro hs; exact handle_tx c' u true rfl hs
+        · intro hs
+          obtain ⟨⟨a, t⟩, hat, hs⟩ := bind_ok_inv hs
+          simp only [uncurry_apply_pair] at hs
+          have ha_t : a = c'.agreed ∧ (t.val = 0 ∨
+              (c'.send.next.val + t.val ≤ c'.send.una.val + min c'.send.window.val c'.congestion.cwnd.val ∧
+                t.val ≤ c'.agreed.send_mss.val)) := by
+            split at hat
+            · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
+              exact ⟨rfl, sendable_counted_val iR iM eR eM c' u c'.agreed.send_mss t1 ht1⟩
+            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
+              exact ⟨rfl, Or.inl rfl⟩
+          obtain ⟨rfl, htv⟩ := ha_t
+          exact handle_text u t htv hs
+      · intro hs; exact handle_tx c' u false rfl hs
   have nw : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
     unfold output.Conn.plan_new at hs
@@ -952,10 +1033,12 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       · intro hs
         obtain ⟨_, -, hs⟩ := bind_ok_inv hs
         obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+        obtain ⟨_, -, hs⟩ := bind_ok_inv hs
         apply ite_ok hs
         · intro hs; exact handle_cold _ u rfl hs
         · intro hs; exact handle_fast _ u rfl hs
     · intro hs
+      obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       apply ite_ok hs
@@ -2364,7 +2447,8 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     pl.seq.val ≤ c.send.max.val ∧ pl.text.val ≤ 1073741826 ∧
       pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
   have htlt : pl.text.val ≤ 1073741826 := by
-    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
+    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩ | limited⟩ |
+      ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
   have hsq : pl.seq.val ≤ c.send.max.val := by
     rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
     · rw [e]; exact hX
@@ -2373,10 +2457,14 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     · omega
     · omega
   have endpoint : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
-    rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
+    rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩ | limited⟩ |
+      ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
     · rw [h1]; omega
     · rw [h1]; omega
     · rw [h1]; omega
+    · obtain ⟨_, _, _, _, _, _, hwin, _, _⟩ := limited
+      rw [h1]
+      omega
     · rw [h1]; omega
     · omega
     · omega
@@ -2452,7 +2540,8 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           (c.send.next.val + pl.text.val ≤
               c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
             pl.text.val ≤ c.agreed.send_mss.val) ∨
-          (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true))) ∨
+          (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true) ∨
+          limited⟦c, pl⟧)) ∨
       (pl.seq = c.send.max ∧ pl.text.val = 0) ∨
       (c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
         pl.text.val ≤ c.agreed.send_mss.val ∧
