@@ -24,8 +24,8 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (time : row.now.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (quiet : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
@@ -133,17 +133,28 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
     rw [phase]
     dsimp only [x, Rx.seg, dgArrival]
     simp [resetFalse, synFalse, ackFalse]
-  have nativeFind : Tcp.find_for mem { base with clock := row.now } net decoded.fields.source_port
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
+    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+    nativeTime.trans (Nat.max_comm _ _)
+  have callTime : nativeClock.val = t := by
+    rw [clockAtMax, baseRel.clock_inv.clock_eq]
+    exact clock
+  have oldClock : row.now.val ≤ nativeClock.val :=
+    (baseRel.clock_inv.row_now_le at_ row slot).trans (by rw [clockAtMax]; exact Nat.le_max_right _ _)
+  have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
+    rintro ⟨due, finite⟩
+    have dueTime : row.timers.wake.val ≤ nativeClock.val := due
+    rw [callTime] at dueTime
+    exact quiet ⟨dueTime, finite⟩
+  have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
     TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ find
-  have nativeTime : row.now.val = max effective.val base.clock.val := by
-    rw [baseRel.clock_inv.clock_eq]
-    exact time.trans clock.symm
   have notTimeWait : row.state ≠ .TimeWait := by
     rw [state]
     intro impossible
     cases impossible
-  have far : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+  have far : ¬ (nativeClock = seq.FAR ∧ row.reopen.tw_at_far = true) := by
     rintro ⟨_, flag⟩
     rw [(notBefore.time_wait_only at_ row slot notTimeWait).2] at flag
     cases flag
@@ -155,7 +166,7 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
       rfl rfl rfl rfl rfl (fun _ _ => by split <;> first | rfl | exact action)
       rfl (by change false = spec.header.flags.syn; rw [synFalse])
       clock.symm reading ports (by change false = true → _; intro impossible; cases impossible)
-      dispatch net bytes sy ce decode segment notIgnored nativeFind nativeTime quiet far
+      dispatch net bytes sy ce decode segment notIgnored nativeFind clockAtMax oldClock quietAtClock far
       noReset noSyn noAck
   rw [clock] at atTime onTime
   exact ⟨at_, after, _, take, related, atTime, onTime⟩
@@ -163,8 +174,7 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
 /-- True when the matching SYN-SENT row can take the checked drop branch. -/
 def QuietSynSentDrop {Bf Rn : Type} (time : Nat) (row : conn.Conn Bf Rn) (flags : U8) : Prop :=
   row.send.iss.val < row.send.max.val ∧
-  row.now.val = time ∧
-  ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR) ∧
+  ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR) ∧
   ((flags &&& arrive.RST) != 0#u8) = false ∧
   ((flags &&& arrive.SYN) != 0#u8) = false ∧
   ((flags &&& arrive.ACK) != 0#u8) = false
@@ -204,7 +214,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
         syns, ignore, find, selected, rfl⟩
-    refine arrive_synSent_no_controls rel target state quiet.1 quiet.2.1 quiet.2.2.1 ?_
+    refine arrive_synSent_no_controls rel target state quiet.1 quiet.2.1 ?_
     intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode' sg segment
     have sameDatagram : dg' = dg := by cases transport; rfl
     subst dg'
@@ -225,7 +235,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     rw [knownSpec] at segment
     obtain rfl := TcpLayerArrive.ok_inj segment
     rw [knownFlags]
-    exact quiet.2.2.2
+    exact quiet.2.2
   · exact remainder proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       syns ignore find selected state quiet
 
