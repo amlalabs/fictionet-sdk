@@ -568,3 +568,38 @@ fn text_past_a_held_fin_does_not_extend_the_stream() {
         );
     }
 }
+
+/// A FIN kept ahead of RCV.NXT is forgotten with its held text when a full
+/// run table evicts that text (RFC 2018 section 8 reneging); the peer
+/// resends both. After the eviction no FIN is kept, and later in-order text
+/// is taken normally.
+#[test]
+fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
+    let (mut a, mut b) = pair(made(4096, 4096, 1, 1), made(4096, 4096, 1, 2), false);
+    let segs = small_segments(&mut a, &mut b, 2);
+    let mut out = vec![0u8; 1600];
+    a.rows[0].close().unwrap();
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let fin = out[..n].to_vec();
+    let first = word(&segs[0], 4);
+    let fin_seq = word(&fin, 4);
+    assert_eq!(fin_seq, first.wrapping_add(40));
+    // [20, 40) and the FIN at 40 are held: the FIN is kept.
+    let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
+    let _ = b.take(&up(), &fin, Syns::Taken, 3);
+    assert_ne!(b.rows[0].recv_cold.early_fin, fictionet_layer_tcp::FAR);
+    // [5, 10) arrives; the one-run table is full, so [20, 40) is evicted,
+    // and the FIN with it.
+    let _ = b.take(&up(), &text_at(&segs[0], first.wrapping_add(5), 5), Syns::Taken, 3);
+    assert_eq!(
+        b.rows[0].recv_cold.early_fin,
+        fictionet_layer_tcp::FAR,
+        "no FIN is kept once its text is evicted"
+    );
+    // [0, 5) joins [5, 10): RCV.NXT is 10 and no text is held.
+    let _ = b.take(&up(), &text_at(&segs[0], first, 5), Syns::Taken, 3);
+    // Text from RCV.NXT that runs 60 octets is taken whole.
+    let _ = b.take(&up(), &text_at(&segs[0], first.wrapping_add(10), 60), Syns::Taken, 3);
+    assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
+    assert_eq!(b.rows[0].state, State::Established, "no FIN was taken");
+}

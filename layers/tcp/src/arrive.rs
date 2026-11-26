@@ -2029,7 +2029,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let added = if let Some(idx) = self.recv.early.add_at(position, position + count) {
                 Some(idx)
             } else {
-                self.recv.early.len -= 1;
+                self.evict_highest_run();
                 self.recv.early.add_at(position, position + count)
             };
             if let Some(idx) = added {
@@ -2039,6 +2039,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.refresh_cold_mask();
             }
         }
+    }
+
+    /// A full run table drops its highest run (RFC 2018 section 8
+    /// reneging). A FIN kept at that run's end is forgotten with it, so the
+    /// peer resends both.
+    #[cold]
+    #[inline(never)]
+    fn evict_highest_run(&mut self) {
+        let last = self.recv.early.len - 1;
+        if self.recv.early.rows.as_ref()[last].end == self.recv_cold.early_fin {
+            self.recv_cold.early_fin = FAR;
+        }
+        self.recv.early.len = last;
     }
 
     #[cold]
