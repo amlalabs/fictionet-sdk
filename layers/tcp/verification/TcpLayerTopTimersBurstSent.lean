@@ -1055,7 +1055,8 @@ private theorem sent_cold_tail_fields {B E : Type}
     c'.send_cold.rxt = c.send_cold.rxt ∧
     (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (c'.probe_answered = c.probe_answered ∨
-      (c.probe_answered = conn.Answered.Yes ∧ c'.probe_answered = conn.Answered.No)) := by
+      (c.probe_answered = conn.Answered.Yes ∧ c'.probe_answered = conn.Answered.No)) ∧
+    c'.send_cold.iw_sent = c.send_cold.iw_sent := by
   unfold TcpLayerTopTimersEmitSent.sentColdTail at h
   obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
   have hs1_f : self1 = { c with probe_answered := self1.probe_answered, retrans := self1.retrans } ∧
@@ -1093,25 +1094,28 @@ private theorem sent_cold_tail_fields {B E : Type}
   rw [timedRun, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
-  have hsc_rxt : sc.rxt = self2.send_cold.rxt := by
-    have timedRxt : timed.rxt = self2.send_cold.rxt := by rw [timedFrame]
+  have hsc_fields : sc.rxt = self2.send_cold.rxt ∧ sc.iw_sent = self2.send_cold.iw_sent := by
+    have timedFields : timed.rxt = self2.send_cold.rxt ∧ timed.iw_sent = self2.send_cold.iw_sent := by
+      rw [timedFrame]
+      exact ⟨rfl, rfl⟩
     split at hsc
     · obtain ⟨_, _, hsc⟩ := bind_ok_inv hsc
-      obtain rfl := ok_inj hsc; exact timedRxt
-    · obtain rfl := ok_inj hsc; exact timedRxt
+      obtain rfl := ok_inj hsc; exact timedFields
+    · obtain rfl := ok_inj hsc; exact timedFields
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hs_eq : s = self2.agreed.stamps := by
     cases hs0 : self2.agreed.stamps <;> rw [hs0] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  have hfin : c' = { self2 with send_cold := c'.send_cold } ∧ c'.send_cold.rxt = sc.rxt := by
+  have hfin : c' = { self2 with send_cold := c'.send_cold } ∧ c'.send_cold.rxt = sc.rxt ∧ c'.send_cold.iw_sent = sc.iw_sent := by
     split at h
     · split at h
-      · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl⟩
-      · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl⟩
-    · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl⟩
-  refine ⟨by rw [hfin.1, hs2_f.1, hs1_f.1], by rw [hfin.2, hsc_rxt, hs2_f.1, hs1_f.1],
-    by rw [hfin.1, hs2_f.2, hs1_f.1], by rw [hfin.1, hs2_f.1]; exact hs1_f.2⟩
+      · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl, rfl⟩
+      · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl, rfl⟩
+    · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl, rfl⟩
+  refine ⟨by rw [hfin.1, hs2_f.1, hs1_f.1], by rw [hfin.2.1, hsc_fields.1, hs2_f.1, hs1_f.1],
+    by rw [hfin.1, hs2_f.2, hs1_f.1], by rw [hfin.1, hs2_f.1]; exact hs1_f.2,
+    by rw [hfin.2.2, hsc_fields.2, hs2_f.1, hs1_f.1]⟩
 
 private theorem sent_cold_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1132,9 +1136,37 @@ private theorem sent_cold_fields {B E : Type}
   · split at h
     · obtain rfl := ok_inj h
       exact ⟨rfl, hrxt, rfl, Or.inl rfl⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
+    · obtain ⟨h1, h2, h3, h4, _⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
       exact ⟨h1, h2.trans hrxt, h3, h4⟩
-  · exact sent_cold_tail_fields iR iM eR eM c c' pl pm endSeq now h
+  · obtain ⟨h1, h2, h3, h4, _⟩ := sent_cold_tail_fields iR iM eR eM c c' pl pm endSeq now h
+    exact ⟨h1, h2, h3, h4⟩
+
+private theorem sent_cold_count {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (pl : output.Plan) (pm endSeq now : U64)
+    (run : output.Conn.sent_cold iR iM eR eM c pl pm endSeq now = ok c') :
+    c'.send_cold.iw_sent =
+      if (c.cold_mask &&& conn.COLD_IW) != 0#u8
+      then (TcpLayerTopTimersEmitSent.scIW c pl pm endSeq).iw_sent
+      else c.send_cold.iw_sent := by
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at run
+  split at run
+  · rw [ite_eq_left (by assumption)]
+    split at run
+    · obtain rfl := ok_inj run
+      rfl
+    · exact (sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now run).2.2.2.2
+  · rw [ite_eq_right (by assumption)]
+    exact (sent_cold_tail_fields iR iM eR eM c c' pl pm endSeq now run).2.2.2.2
+
+private theorem scIW_count_congr {B E : Type} (c d : conn.Conn B E)
+    (pl : output.Plan) (prevMax endSeq : U64)
+    (same : c.send_cold.iw_sent = d.send_cold.iw_sent) :
+    (TcpLayerTopTimersEmitSent.scIW c pl prevMax endSeq).iw_sent =
+      (TcpLayerTopTimersEmitSent.scIW d pl prevMax endSeq).iw_sent := by
+  unfold TcpLayerTopTimersEmitSent.scIW
+  split <;> simp only [same]
 
 private theorem sent_idle_restart_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1389,7 +1421,14 @@ private theorem sent_tup_facts_with_timer {B E : Type}
      (cp.timers.retransmit = self5.timers.retransmit ∨
        cp.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
      (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
-       cp.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max)) := by
+       cp.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max)) ∧
+    (tupToConn tup).send_cold.iw_sent = if plan.text > 0#u64 then
+       if (self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+         if (self5.cold_mask &&& conn.COLD_IW) != 0#u8
+         then (TcpLayerTopTimersEmitSent.scIW self5 plan prev_max end1).iw_sent
+         else self5.send_cold.iw_sent
+       else self5.send_cold.iw_sent
+     else self5.send_cold.iw_sent := by
   unfold sentTupStep at htup
   split at htup
   · obtain ⟨rto, hrto_eq, htup⟩ := bind_ok_inv htup
@@ -1412,7 +1451,14 @@ private theorem sent_tup_facts_with_timer {B E : Type}
         c2.send_cold.rxt = self5.send_cold.rxt ∧ c2.timers.retransmit = self5.timers.retransmit ∧
         c2.timers.time_wait = self5.timers.time_wait ∧ c2.timers.ack = self5.timers.ack ∧
         c2.timers.idle = self5.timers.idle ∧
-        (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+        (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        c2.send_cold.iw_sent = if plan.text > 0#u64 then
+       if (self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+         if (self5.cold_mask &&& conn.COLD_IW) != 0#u8
+         then (TcpLayerTopTimersEmitSent.scIW self5 plan prev_max end1).iw_sent
+         else self5.send_cold.iw_sent
+       else self5.send_cold.iw_sent
+     else self5.send_cold.iw_sent := by
       split at htup2
       · obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
         have hs6_f : self6_t = { self5 with
@@ -1425,6 +1471,18 @@ private theorem sent_tup_facts_with_timer {B E : Type}
           split at hs6_t
           · exact sent_cold_fields iR iM eR eM self5 self6_t plan prev_max end1 now hs6_t
           · obtain rfl := ok_inj hs6_t; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
+        have hs6_count : self6_t.send_cold.iw_sent =
+            if (self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+              if (self5.cold_mask &&& conn.COLD_IW) != 0#u8
+              then (TcpLayerTopTimersEmitSent.scIW self5 plan prev_max end1).iw_sent
+              else self5.send_cold.iw_sent
+            else self5.send_cold.iw_sent := by
+          split at hs6_t
+          · rw [ite_eq_left (by assumption)]
+            exact sent_cold_count iR iM eR eM self5 self6_t plan prev_max end1 now hs6_t
+          · rw [ite_eq_right (by assumption)]
+            obtain rfl := ok_inj hs6_t
+            rfl
         obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
         obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
         have hs7_f : self7_t = { self6_t with congestion := self7_t.congestion, cc := self7_t.cc, ecn := self7_t.ecn, cold_mask := self7_t.cold_mask } ∧
@@ -1443,10 +1501,13 @@ private theorem sent_tup_facts_with_timer {B E : Type}
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.1, by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.2, hs6_f.2.2.1]⟩
+          by rw [hs7_f.2, hs6_f.2.2.1], by
+            rw [ite_eq_left (by assumption)]
+            rw [hs7_f.1]
+            exact hs6_count⟩
       · obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl⟩
     rcases tup2 with ⟨s3_t, b7_t, b8_t, b9_t, n1_t, i30_t, r6_t, ka1_t, i31_t, i32_t,
       b_hrx2, i_lrx2,
       i33_t, i34_t, i35_t, i36_t, e1_t, i37_t, i38_t, a2_t, i39_t, i40_t,
@@ -1502,14 +1563,21 @@ private theorem sent_tup_facts_with_timer {B E : Type}
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
-      hi56_le⟩, timer_info⟩
+      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hi56_le⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
   · obtain rfl := ok_inj htup
     refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, le_refl _⟩, Or.inl rfl, ?_⟩
-    intro occupies was_far
-    rename_i no_step
-    simp [bne_iff_ne.mpr occupies, was_far] at no_step
+      rfl, rfl, rfl, rfl, le_refl _⟩, ⟨Or.inl rfl, ?_⟩, ?_⟩
+    · intro occupies was_far
+      rename_i no_step
+      simp [bne_iff_ne.mpr occupies, was_far] at no_step
+    · rename_i no_step
+      have no_text : ¬ plan.text > 0#u64 := by
+        intro text
+        apply no_step
+        simp only [text, decide_true, Bool.true_or]
+      rw [ite_eq_right no_text]
+      rfl
 
 /-! ### The sender cursor through the steps of `output.Conn.sent` -/
 
@@ -1529,19 +1597,20 @@ private theorem resent_cursor_fields {B E : Type}
     (c c' : conn.Conn B E) (start text prevMax : U64)
     (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
     c'.congestion.recovery = c.congestion.recovery ∧
-    c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end := by
+    c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+    c'.send_cold.iw_sent = c.send_cold.iw_sent := by
   unfold output.Conn.resent at h
   split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩)
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩)
 
 /-- `Conn::sent_idle_restart` changes cwnd only: the recovery phase stays. -/
 private theorem sent_idle_restart_recovery {B E : Type}
@@ -2572,13 +2641,14 @@ private theorem sent_resent_facts {B E : Type}
     (c.resend = .No → self1.resend = .No) ∧
     SendResendFrame c self1 built.plan ∧
     (self1.congestion.recovery = c.congestion.recovery ∧
-      self1.send_cold.timer_resent_end = c.send_cold.timer_resent_end) := by
+      self1.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
+      self1.send_cold.iw_sent = c.send_cold.iw_sent) := by
   cases b0 with
   | true =>
     have no := hb0_iff.1 rfl
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no, Or.inr ⟨?_, ?_, ?_⟩, rfl, rfl⟩
+    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no, Or.inr ⟨?_, ?_, ?_⟩, rfl, rfl, rfl⟩
     · exact fun _ => hr0_eq.trans no
     · intro first
       rw [no] at first
@@ -2604,7 +2674,7 @@ private theorem sent_resent_facts {B E : Type}
         · obtain rfl := ok_inj result
           exact Or.inl ⟨rfl, resend_waits_ack iR iM eR eM c built.plan guard⟩
     rcases branch with ⟨rfl, owed, ack⟩ | resent
-    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack⟩, rfl, rfl⟩
+    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack⟩, rfl, rfl, rfl⟩
     · obtain ⟨shape, frame⟩ := resent_frame iR iM eR eM c self2 built.plan pending resent
       exact ⟨rfl, shape, fun no => (pending no).elim, frame,
         resent_cursor_fields iR iM eR eM _ _ _ _ _ resent⟩
@@ -2812,7 +2882,8 @@ private theorem sent_syn_fin_cold {B E : Type}
         TcpLayerTopTimersEmitSent.timerResentEndAfter cp.send_cold cp.send.una plan.seq prevMax end1
           cp.send.window (plan.flags &&& arrive.SYN)
           (match cp.congestion.recovery with | .Timeout => true | _ => false)
-      else cp.send_cold.timer_resent_end.val) := by
+      else cp.send_cold.timer_resent_end.val) ∧
+    k.send_cold.iw_sent = cp.send_cold.iw_sent := by
   split at h
   · rename_i hsf
     split at h
@@ -2820,18 +2891,27 @@ private theorem sent_syn_fin_cold {B E : Type}
       split at h
       · rename_i htx
         have hf := (sent_cold_fields iR iM eR eM cp k plan prevMax end1 now h).1
-        refine ⟨by rw [hf], by rw [hf], by rw [hf], ?_⟩
-        rw [sent_cold_end iR iM eR eM cp k plan prevMax end1 now (bne_iff_ne.mp htx) h,
+        refine ⟨by rw [hf], by rw [hf], by rw [hf], ?_, ?_⟩
+        · rw [sent_cold_end iR iM eR eM cp k plan prevMax end1 now (bne_iff_ne.mp htx) h,
           ite_eq_left ⟨bne_iff_ne.mp hsf, ht0, (cold_tx_ne_iff _).mp htx⟩]
+        · have count := sent_cold_count iR iM eR eM cp k plan prevMax end1 now h
+          have same : (TcpLayerTopTimersEmitSent.scIW cp plan prevMax end1).iw_sent =
+              cp.send_cold.iw_sent := by
+            unfold TcpLayerTopTimersEmitSent.scIW
+            have notText : ¬ (0#u64 : U64) > 0#u64 := by decide
+            simp only [ht0, notText, decide_false, Bool.false_and,
+              Bool.false_eq_true, ↓reduceIte]
+          rw [same] at count
+          simpa only [ite_self] using count
       · rename_i htx
         obtain rfl := ok_inj h
-        exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => htx ((cold_tx_ne_iff _).mpr hc.2.2))).symm⟩
+        exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => htx ((cold_tx_ne_iff _).mpr hc.2.2))).symm, rfl⟩
     · rename_i ht0
       obtain rfl := ok_inj h
-      exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => ht0 hc.2.1)).symm⟩
+      exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => ht0 hc.2.1)).symm, rfl⟩
   · rename_i hsf
     obtain rfl := ok_inj h
-    exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => hsf (bne_iff_ne.mpr hc.1))).symm⟩
+    exact ⟨rfl, rfl, rfl, (ite_eq_right (fun hc => hsf (bne_iff_ne.mpr hc.1))).symm, rfl⟩
 
 /-- `Conn::arm_idle`, when `output.Conn.sent` calls it, keeps the sender. -/
 private theorem sent_arm_idle_keep {B E : Type}
@@ -2968,7 +3048,14 @@ private theorem sent_walk {B E : Type}
         (c1.timers.retransmit = c.timers.retransmit ∨
           c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
         (endSeq ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
-          c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max))) ∧
+          c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max)) ∧
+      (1000 ≤ c.rtt.rto.val → c1.send_cold.iw_sent = if built.plan.text > 0#u64 then
+          if (c.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+            if (c.cold_mask &&& conn.COLD_IW) != 0#u8
+            then (TcpLayerTopTimersEmitSent.scIW c built.plan c.send.max endSeq).iw_sent
+            else c.send_cold.iw_sent
+          else c.send_cold.iw_sent
+        else c.send_cold.iw_sent)) ∧
     (c.send.next.val < seq.LIMIT.val →
      c.send.max.val < seq.LIMIT.val →
      c.send.iss.val ≤ c.send.una.val →
@@ -3136,25 +3223,29 @@ private theorem sent_walk {B E : Type}
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
     s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm⟩ := hs5_core
+  have tailShape := sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+  have armShape := sent_arm_idle_keep iR iM eR eM idle c_pre6 self6 hs6_op
   -- The sender cursor: no burst premise is used for `hcur`.
   have hcur : SentCursor c built.plan c1 end1 := by
     have rec5 : self5.congestion.recovery = c.congestion.recovery := by
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]; exact hs1_cur.1
     have end5 : self5.send_cold.timer_resent_end.val = c.send_cold.timer_resent_end.val := by
-      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]; exact congrArg UScalar.val hs1_cur.2
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]; exact congrArg UScalar.val hs1_cur.2.1
     have cm5 : self5.cold_mask = c.cold_mask := by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     obtain ⟨hc1_shape, hs7_shape, _⟩ :=
-      sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+      tailShape
     exact sent_cursor_assemble c self1 self5 c_tup self6_cold c_pre6 self6 self7 c1 built.plan
       end1 next1 max1 hend1_v hend1_ne hnext1_v hmax1_v hs1_no rec5 end5 cm5 s5_una s5_nxt s5_max
       s5_win s5_res htup_cur
-      (sent_syn_fin_cold iR iM eR eM c_tup self6_cold built.plan syn_fin c.send.max end1 now
-        hs6_cold)
-      ⟨rfl, rfl, rfl, rfl⟩ (sent_arm_idle_keep iR iM eR eM idle c_pre6 self6 hs6_op)
+      (by
+        have shape := sent_syn_fin_cold iR iM eR eM c_tup self6_cold built.plan syn_fin
+          c.send.max end1 now hs6_cold
+        exact ⟨shape.1, shape.2.1, shape.2.2.1, shape.2.2.2.1⟩)
+      ⟨rfl, rfl, rfl, rfl⟩ armShape
       hc1_shape hs7_shape
   have final_timer : c1.timers.retransmit = c_tup.timers.retransmit := by
     obtain ⟨tail_state, _, _, _, tail_timer, _⟩ :=
-      sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+      tailShape
     have arm_timer : self6.timers.retransmit = c_pre6.timers.retransmit := by
       cases idle with
       | false =>
@@ -3178,7 +3269,7 @@ private theorem sent_walk {B E : Type}
     have stage := htup_all (by rw [s5_rtt]; exact hrto)
     have final_rtt : c1.rtt = c.rtt := by
       obtain ⟨tail_state, tail_shape, _⟩ :=
-        sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+        tailShape
       have arm_rtt : self6.rtt = c_pre6.rtt := by
         cases idle with
         | false =>
@@ -3195,14 +3286,37 @@ private theorem sent_walk {B E : Type}
       rw [hs6_cold_f.1]
       exact (stage.1.2.2.2.2.2.1).trans s5_rtt
     refine ⟨final_rtt, ?_⟩
-    have info := stage.2
+    have info := stage.2.1
     change (c_tup.timers.retransmit = self5.timers.retransmit ∨
       c_tup.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → self5.timers.retransmit = seq.FAR →
         c_tup.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) at info
     rw [final_timer]
     simpa only [s5_ret, s5_rtt] using info
-  refine ⟨⟨end1, hcur, htimer⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
+  have hcount (hrto : 1000 ≤ c.rtt.rto.val) : c1.send_cold.iw_sent = if built.plan.text > 0#u64 then
+          if (c.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+            if (c.cold_mask &&& conn.COLD_IW) != 0#u8
+            then (TcpLayerTopTimersEmitSent.scIW c built.plan c.send.max end1).iw_sent
+            else c.send_cold.iw_sent
+          else c.send_cold.iw_sent
+        else c.send_cold.iw_sent := by
+    have tupleCount := (htup_all (by rw [s5_rtt]; exact hrto)).2.2
+    have coldCount := (sent_syn_fin_cold iR iM eR eM c_tup self6_cold built.plan syn_fin
+      c.send.max end1 now hs6_cold).2.2.2.2
+    have armCount : self6.send_cold = c_pre6.send_cold := armShape.2.2.2
+    obtain ⟨tailState, tailShape, _⟩ := tailShape
+    rw [tailState, tailShape, armCount]
+    change self6_cold.send_cold.iw_sent = _
+    rw [coldCount]
+    change c_tup.send_cold.iw_sent = _ at tupleCount
+    have mask5 : self5.cold_mask = c.cold_mask := by
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+    have count5 : self5.send_cold.iw_sent = c.send_cold.iw_sent := by
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]
+      exact hs1_cur.2.2
+    have initial5 := scIW_count_congr self5 c built.plan c.send.max end1 count5
+    simpa only [mask5, count5, initial5] using tupleCount
+  refine ⟨⟨end1, hcur, htimer, hcount⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
     hut_ms hidle hpf => ?_⟩
   have htup_all := htup_all (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto)
   obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
@@ -3277,6 +3391,27 @@ theorem sent_burst_lt {B E : Type}
   exact (sent_walk iR iM eR eM now c c1 built h).2 hnext_lt hmax_lt _hiss_una hiss_next hnext_max
     huna_max hrto hka_ms hut_ms hidle hpf
 
+/-- The actual sent callback retains its initial-window counter through
+text housekeeping, SYN/FIN handling, idle arming and the final row write. -/
+theorem sent_initial_count {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (rto_lower : 1000 ≤ c.rtt.rto.val)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1) :
+    ∃ endSeq, SentCursor c built.plan c1 endSeq ∧
+      c1.send_cold.iw_sent = if built.plan.text > 0#u64 then
+          if (c.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+            if (c.cold_mask &&& conn.COLD_IW) != 0#u8
+            then (TcpLayerTopTimersEmitSent.scIW c built.plan c.send.max endSeq).iw_sent
+            else c.send_cold.iw_sent
+          else c.send_cold.iw_sent
+        else c.send_cold.iw_sent := by
+  obtain ⟨endSeq, cursor, _, count⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  exact ⟨endSeq, cursor, count rto_lower⟩
+
+#print axioms sent_initial_count
+
 /-- **The sender cursor after `output.Conn.sent`** (`layers/tcp/src/output.rs`, `Conn::sent`):
 SND.UNA, SND.NXT, SND.MAX, the window, the recovery phase, `Resend::No`, and the timer
 resend end, read from the translated function. -/
@@ -3302,7 +3437,7 @@ theorem sent_retransmit_timer {B E : Type}
         c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
       (endSeq ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
         c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) := by
-  obtain ⟨endSeq, cursor, timer⟩ := (sent_walk iR iM eR eM now c c1 built h).1
+  obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
 
 /-- The actual sender transition arms a sequence-occupying write and
@@ -3317,7 +3452,7 @@ theorem sent_retransmit_armed {B E : Type}
     (run : output.Conn.sent iR iM eR eM old built now = ok row) :
     ∃ endSeq, SentCursor old built.plan row endSeq ∧ row.rtt = old.rtt ∧
       (row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) := by
-  obtain ⟨endSeq, cursor, result⟩ := (sent_walk iR iM eR eM now old row built run).1
+  obtain ⟨endSeq, cursor, result, _⟩ := (sent_walk iR iM eR eM now old row built run).1
   obtain ⟨sameRtt, timer, allocates⟩ := result rto_lower
   refine ⟨endSeq, cursor, sameRtt, ?_⟩
   by_cases finite : row.timers.retransmit ≠ seq.FAR
