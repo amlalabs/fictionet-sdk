@@ -1173,4 +1173,27 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
 
 #print axioms endpointTraceUntimed_and_noPending_snoc_sent
 
+
+/-- The canonical send entry adds exactly one new-segment count when its
+actual payload extends the sent stream in an established connection. -/
+theorem initial_count_snoc_new_text {M : Type} (a : Agreed)
+    (tr : List (Entry M)) (x : Tx) (m : SendMore)
+    (live : established a (proj tr) = true)
+    (stream : streamSend a (proj tr) x.seg = true)
+    (fresh : 0 < newOctets a (proj tr) x.seg) :
+    let count := fun p : List Event =>
+      ((withPrefix p).filter fun q => match q.2 with
+        | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
+        | _ => false).length
+    count (proj (tr ++ [Entry.sent x m])) = count (proj tr) + 1 := by
+  dsimp only
+  have projected : proj (tr ++ [Entry.sent x m]) = proj tr ++ [.sent x] := by
+    simp only [proj, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+      Entry.event?, List.cons_append, List.nil_append]
+  rw [projected, withPrefix_snoc, List.filter_append, List.length_append]
+  simp only [List.filter_cons, List.filter_nil, live, stream, Bool.true_and,
+    decide_eq_true fresh, ↓reduceIte, List.length_cons, List.length_nil]
+
+#print axioms initial_count_snoc_new_text
+
 end TcpLayerTopTimersSendEndpoint

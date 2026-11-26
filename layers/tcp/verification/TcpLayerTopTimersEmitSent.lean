@@ -1290,6 +1290,34 @@ theorem offered_spec {B E : Type}
 #print axioms after_fin_sent_spec
 #print axioms sent_karn_spec
 #print axioms sent_zwp_spec
+
+/-- The initial-only cold callback counts exactly one newly extended text
+segment and retains every other row field. The counter saturates natively. -/
+theorem sent_cold_initial_count {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (initial : row.cold_mask &&& conn.COLD_IW ≠ 0#u8)
+    (quiet : row.cold_mask &&& conn.COLD_TX = 0#u8)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok row') :
+    row' = { row with send_cold := scIW row plan prevMax endSeq } ∧
+    row'.send_cold.iw_sent.val =
+      if 0 < plan.text.val ∧ prevMax.val < endSeq.val
+      then min (row.send_cold.iw_sent.val + 1) U64.max
+      else row.send_cold.iw_sent.val := by
+  rw [sent_cold_eq] at run
+  rw [ite_eq_left (bne_iff_ne.mpr initial), ite_eq_left quiet] at run
+  obtain rfl := ok_inj run
+  refine ⟨rfl, ?_⟩
+  unfold scIW
+  simp only [Bool.and_eq_true, decide_eq_true_eq, uscalar_gt_iff]
+  split
+  · rw [ite_eq_left (by assumption), core.num.U64.saturating_add_val_eq, Nat.min_comm]
+    simp [U64.max]
+  · rw [ite_eq_right (by assumption)]
+
+#print axioms sent_cold_initial_count
+
 #print axioms sent_cold_spec
 #print axioms initial_window_spec
 #print axioms idle_restart_spec
