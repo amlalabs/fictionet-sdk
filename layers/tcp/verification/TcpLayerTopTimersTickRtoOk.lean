@@ -2074,8 +2074,13 @@ def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
     (i : Usize) (r row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   let es := rtoEntries inc r row.congestion s.clock
   let suffix := es.map (closeEv (slotRecordId i r) inc.pair)
-  TimerResentRange row (Inc.appendOwn inc (es.map Ev.entry)) ∧
+  let after := Inc.appendOwn inc (es.map Ev.entry)
+  TimerResentRange row after ∧
   TimerResendCursor row ∧
+  (RttSpec.Precision.ContainsEstimate (RttProofs.tcp r.rtt).estimate
+    (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) ∧
   SlotSome mem s' i row ∧
   TcpTopRel mem laws config key s' (l ++ suffix) h ∧
   (tcpHostForm config.receive_bytes key).At s.clock.val suffix ∧
@@ -2106,7 +2111,7 @@ theorem TickBackoffOut.other_timer_resent_range
       NotBeforeInv mem laws s' cs' (l ++ suffix) ∧ DueInv mem laws s' cs' (l ++ suffix) ∧
       ∀ j later, i < j → SlotSome mem s' j later → ∀ init next,
         cs' (slotRecordId j later) = init ++ [next] → TimerResentRange later next := by
-  obtain ⟨_, _, _, _, _, _, frame, _, cs', reads, rows, notBefore, due, records⟩ := tick
+  obtain ⟨_, _, _, _, _, _, _, frame, _, cs', reads, rows, notBefore, due, records⟩ := tick
   refine ⟨cs', reads, rows, notBefore, due, ?_⟩
   intro j later laterIndex present init next latest
   have other : j ≠ i := fun same => (lt_irrefl i) (same ▸ laterIndex)
@@ -2182,7 +2187,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     exact rowAvoidanceHistory_backoff r row inc s.clock.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
       prior.2 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
-  obtain ⟨validAfter, _, matchAfter, _⟩ :=
+  obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent episodeSpan historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended validAfter
@@ -2284,8 +2289,8 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have timed : Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l evs s.clock.val s.clock.val :=
     (TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step rel reads rows framed.1
       postReads postRows step update.clock live state logEq atClock own).2.2
-  refine ⟨rowOut, afterRange, timer_resend_cursor_backoff slot branch run, ?_,
-    ?_, atClock, own, ?_, timed, ?_⟩
+  refine ⟨rowOut, afterRange, timer_resend_cursor_backoff slot branch run, containsAfter,
+    ?_, ?_, atClock, own, ?_, timed, ?_⟩
   · rw [installedEq]
     exact TcpLayerTopFrameHost.slot_at step
   · simpa only [installedEq] using framed.1
@@ -2482,7 +2487,7 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
             obtain ⟨init, last⟩ := List.getLast?_eq_some_iff.mp latest
-            obtain ⟨out, _, _, _, kept, atNow, own, _, timed, cs', postReads,
+            obtain ⟨out, _, _, _, _, kept, atNow, own, _, timed, cs', postReads,
               postRows, postNotBefore, postDue, otherRecords⟩ :=
                 tick_row_out_backoff rel reads rows notBefore dueBefore present mutable last
                   branch run tick (range branch init inc last)
