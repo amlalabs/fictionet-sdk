@@ -2177,6 +2177,59 @@ theorem TwPreserved.cannot_reopen {r0 r1 : conn.Conn B E} {now1 : U64}
     (cannot : canReopenTw r0 seg = false) : canReopenTw r1 seg = false :=
   (pres.reopen_eq tw seg).trans cannot
 
+theorem reopen_timestamps_readback
+    {read : core.convert.AsRef B (Slice U8)} {write : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful read write}
+    {row live next : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (frame : TwPreserved row live now)
+    (opened : ReopenNativeFacts lwB live next decoded seg ends now)
+    {prior : List (Ev Msg)} (syn : Rx) (more : RecvMore)
+    (ts : row.settings.offer_timestamps = (Settings.read {} (entries prior)).timestamps) :
+    next.settings.offer_timestamps =
+      (Settings.read {} (entries (reopenCarried prior syn more))).timestamps := by
+  have native := congrArg conn.Settings.offer_timestamps (opened.settings.trans frame.settings)
+  have model := congrArg Settings.timestamps (reopenCarried_read {} prior syn more)
+  exact native.trans (ts.trans model.symm)
+
+theorem reopen_no_send_room_of_zero
+    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (segment : TcpProtoSpec.Segment) (length : Usize)
+    (rep : TcpSegmentRfc.Rep decoded.options segment.options)
+    (decodedSeg : arrive.seg_of decoded length = ok seg)
+    (zero : min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss row.ends.network) -
+      (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0) :
+    noSendRoom (tsUsedWith row.settings.offer_timestamps segment) segment = true := by
+  have localRoom : 12 < TcpLayerTier1.ownMss row.ends.network := by
+    cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+  have reduction : (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) ≤ 12 := by
+    split <;> omega
+  cases mss : decoded.options.mss with
+  | none =>
+    have defaultRoom : 12 < TcpLayerTier1.peerSendMss row.ends.network none := by
+      cases row.ends.network <;> simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+    rw [mss] at zero
+    omega
+  | some mssValue =>
+    obtain ⟨mssMember, timestampPresent⟩ :=
+      TcpLayerDispatch.decoded_mss_ts decoded segment length seg rep decodedSeg
+    refine List.any_eq_true.mpr ⟨mssValue.val, mssMember mssValue mss, decide_eq_true ?_⟩
+    rw [mss] at zero
+    change min mssValue.val (TcpLayerTier1.ownMss row.ends.network) - _ = 0 at zero
+    unfold synHdrSize tsUsedWith
+    by_cases stamps : (row.settings.offer_timestamps && seg.stamps.isSome) = true
+    · obtain ⟨offer, present⟩ := Bool.and_eq_true_iff.mp stamps
+      have nonempty : segment.tsValues.isEmpty = false := by
+        cases values : segment.tsValues with
+        | nil => exact absurd values (timestampPresent present)
+        | cons => rfl
+      simp only [nonempty, offer, Bool.not_false, Bool.and_self, ↓reduceIte]
+      simp only [stamps, ↓reduceIte] at zero
+      omega
+    · simp only [stamps, Bool.false_eq_true, ↓reduceIte] at zero
+      split <;> omega
+
 theorem tickAck_inactive (owed : Bool) (timer now : U64) :
     let due := decide (timer.val < seq.FAR.val ∧ timer.val ≤ now.val)
     (((if due then true else owed) = false) ∧
