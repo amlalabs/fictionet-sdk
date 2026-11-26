@@ -20,6 +20,10 @@ use crate::conn::{
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
+/// The longest the sender's SWS override timeout runs, in milliseconds (RFC
+/// 9293 section 3.8.6.2.1: "in the range 0.1 - 1.0 seconds").
+pub const SWS_OVERRIDE_MS: u64 = 1_000;
+
 /// The window scale this end offers: the receive buffer's capacity over
 /// 65535, rounded up to a power of two (RFC 7323 section 2.2).
 #[must_use]
@@ -1293,7 +1297,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 timer_changed = true;
             }
         } else if self.timers.persist == FAR {
-            self.timers.persist = now.saturating_add(self.rto_ms());
+            self.timers.persist = now.saturating_add(self.persist_ms());
             timer_changed = true;
         }
         if idle {
@@ -1355,7 +1359,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         if (self.timers.persist == FAR) | reached(self.timers.persist, now) {
-            self.timers.persist = now.saturating_add(self.rto_ms());
+            self.timers.persist = now.saturating_add(self.persist_ms());
+        }
+    }
+
+    /// How long the persist timer runs: the RTO on a zero window (section
+    /// 3.8.6.1), and with a nonzero one, text held back by the sender's SWS
+    /// avoidance, the override timeout, at most a second (section
+    /// 3.8.6.2.1: "The override timeout should be in the range 0.1 - 1.0
+    /// seconds").
+    #[inline]
+    const fn persist_ms(&self) -> u64 {
+        let rto = self.rto_ms();
+        if (self.send.window != 0) & (rto > SWS_OVERRIDE_MS) {
+            SWS_OVERRIDE_MS
+        } else {
+            rto
         }
     }
 
