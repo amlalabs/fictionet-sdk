@@ -338,16 +338,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         (p.text > 0) & (p.text > self.ts_byte_room())
     }
 
-    /// Whether the segment owed again waits for the next millisecond's
-    /// timestamp byte budget, so that an empty segment going now is the
-    /// acknowledgment [`plan_owed`](Self::plan_owed) sends in its place.
+    /// Whether this pure ACK was selected while a data resend was held.
+    /// The prepare clock can advance after planning. The pending resend
+    /// still identifies the fallback even if the byte budget has renewed.
     #[cold]
     #[inline(never)]
-    fn resend_waits(&self) -> bool {
-        match self.plan_resend() {
-            Some(p) => self.stamp_held(&p),
-            None => false,
+    fn resend_waits(&self, plan: &Plan) -> bool {
+        if plan.flags != ACK
+            || plan.seq != self.send.max
+            || !self.ack_owed
+            || !matches!(self.agreed.stamps, Stamps::On)
+            || matches!(
+                self.state,
+                State::Closed
+                    | State::Listen
+                    | State::SynSent
+                    | State::SynReceived
+                    | State::TimeWait
+            )
+        {
+            return false;
         }
+        matches!(self.plan_resend(), Some(resend) if resend.text > 0)
     }
 
     /// New text, the FIN, a probe, a keep-alive or an owed acknowledgment.
@@ -1075,7 +1087,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.send.max;
-        if !matches!(self.resend, Resend::No) && ((plan.text > 0) || !self.resend_waits()) {
+        if !matches!(self.resend, Resend::No) && ((plan.text > 0) || !self.resend_waits(plan)) {
             self.resent(plan.seq, plan.text, prev_max);
         }
         let syn_fin = plan.flags & (SYN | FIN);
