@@ -124,10 +124,14 @@ def prefixes {α : Type} (l : List α) : List (List α × α) := prefixesAux [] 
 might be measured in time units or as a count of retransmissions (with the
 current RTO and corresponding backoffs as a conversion factor, if
 needed)". `count n` is reached at the n-th transmission of the segment,
-`elapsed ms` once `ms` milliseconds have passed since its first. -/
+`elapsed ms` once `ms` milliseconds have passed since its first.
+`timeouts n` counts each due retransmission timeout once, and
+`timeoutsAndElapsed n ms` requires both limits. -/
 inductive Threshold where
   | count (transmissions : Nat)
   | elapsed (ms : Nat)
+  | timeouts (expiries : Nat)
+  | timeoutsAndElapsed (expiries ms : Nat)
 deriving DecidableEq, Repr
 
 /-- An ICMP or ICMPv6 error passed up by IP for this connection (RFC 9293
@@ -848,6 +852,7 @@ structure EndpointConfig where
 def Threshold.lt : Threshold → Threshold → Prop
   | .count a, .count b => a < b
   | .elapsed a, .elapsed b => a < b
+  | .timeouts a, .timeouts b => a < b
   | _, _ => True
 
 /- RFC 6298 §2, verbatim:
@@ -2566,6 +2571,67 @@ outstanding otherwise. -/
 def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
   if zeroWindowRegime a (proj tr) then probeTransmissions a tr y else transmissions a tr y
 
+/-- Due retransmission timeouts during the current stall at SND.UNA.
+A processed acknowledgment resets the probe stall while the window is zero.
+A timer expiration with no segment outstanding does not count. -/
+def retransmissionTimeouts (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat :=
+  (prefixes tr).foldl (fun count (pre, e) =>
+    let q := proj pre
+    let qAfter := proj (pre ++ [e])
+    if earliestOutstanding a qAfter != some y then 0
+    else match e with
+    | .timerExpired _ =>
+      if zeroWindowRegime a q && !(probeTransmissions a pre y).2.isSome then count
+      else count + 1
+    | .received r _ =>
+      if r.seg.header.flags.ack && r.d.action == .process &&
+          (zeroWindowRegime a q || zeroWindowRegime a qAfter) then 0
+      else count
+    | _ => count) 0
+
+/-- A due timeout counts once for the current stall. -/
+theorem retransmissionTimeouts_snoc_timeout (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (t : Nat) :
+    retransmissionTimeouts a (tr ++ [.timerExpired t]) y =
+      if earliestOutstanding a (proj tr) != some y then 0
+      else if zeroWindowRegime a (proj tr) && !(probeTransmissions a tr y).2.isSome then
+        retransmissionTimeouts a tr y
+      else retransmissionTimeouts a tr y + 1 := by
+  have hproj : proj (tr ++ [.timerExpired t]) = proj tr := by
+    unfold proj
+    rw [List.filterMap_append]
+    exact List.append_nil _
+  unfold retransmissionTimeouts
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  rw [hproj]
+
+/-- Receiving an ACK can restart a zero-window stall and can advance the
+first outstanding position. -/
+theorem retransmissionTimeouts_snoc_received (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (r : Rx) (m : RecvMore) :
+    retransmissionTimeouts a (tr ++ [.received r m]) y =
+      if earliestOutstanding a (proj (tr ++ [.received r m])) != some y then 0
+      else if r.seg.header.flags.ack && r.d.action == .process &&
+          (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received r m]))) then 0
+      else retransmissionTimeouts a tr y := by
+  unfold retransmissionTimeouts
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- Sending a segment or delivering a report cannot add another timeout. -/
+theorem retransmissionTimeouts_snoc_other (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (e : Entry Message)
+    (ht : ∀ t, e ≠ .timerExpired t) (hr : ∀ r m, e ≠ .received r m) :
+    retransmissionTimeouts a (tr ++ [e]) y =
+      if earliestOutstanding a (proj (tr ++ [e])) != some y then 0
+      else retransmissionTimeouts a tr y := by
+  unfold retransmissionTimeouts
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | timerExpired t => exact (ht t rfl).elim
+  | received r m => exact (hr r m rfl).elim
+  | _ => rfl
+
 /- RFC 9293 §3.8.3, verbatim:
 
   (b)  When the number of transmissions of the same segment reaches or
@@ -2588,6 +2654,19 @@ def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : 
     if zeroWindowRegime a (proj tr) then
       (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
     else (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
+  | .timeouts n => decide (n ≤ retransmissionTimeouts a tr y)
+  | .timeoutsAndElapsed n ms =>
+    decide (n ≤ retransmissionTimeouts a tr y) &&
+      (if zeroWindowRegime a (proj tr) then
+        (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
+      else (stalledSince a tr y).any fun f => decide (f + ms ≤ now))
+
+/-- The elapsed component still uses the original stall clock when R2
+also requires the R1 timeout count. -/
+theorem reached_timeoutsAndElapsed (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (now n ms : Nat) :
+    reached a tr y now (.timeoutsAndElapsed n ms) =
+      (reached a tr y now (.timeouts n) && reached a tr y now (.elapsed ms)) := rfl
 
 /-- Before acknowledgment of the local SYN, elapsed retransmission time
 comes from the ordinary stall clock, whatever window the peer offered. -/
@@ -2612,14 +2691,16 @@ theorem reached_elapsed_of_syn_unacked (a : Agreed) (tr : List (Entry Message))
   give up on the open attempt) sooner, of course.
 -/
 
-/-- Enforces RFC 9293 §3.8.3 (c) ("threshold R2 greater than R1") when both
-thresholds share the same unit. -/
+/-- Keep R2 beyond R1. An elapsed R2 following a counted R1 requires both
+the R1 count and expiry of the R2 deadline (RFC 9293 §3.8.3 (c)). -/
 def r2AboveR1 (r1 : Threshold) : Option Threshold → Option Threshold
   | none => none
   | some r2 =>
     match r1, r2 with
     | .count n1, .count n2 => some (.count (max n2 (n1 + 1)))
     | .elapsed m1, .elapsed m2 => some (.elapsed (max m2 (m1 + 1)))
+    | .timeouts n1, .timeouts n2 => some (.timeouts (max n2 (n1 + 1)))
+    | .timeouts n, .elapsed ms => some (.timeoutsAndElapsed n ms)
     | _, _ => some r2
 
 /-- R1 and R2 for position `y`: the SYN's, or the data's, keeping R2 strictly
@@ -2780,6 +2861,53 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
   noted in [41].
 -/
 
+/-- Evaluate the R2 threshold at the expiry itself. The current timeout
+contributes to a timeout-count threshold. -/
+def r2ReachedAtTimeout (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
+    (t : Nat) (r2 : Threshold) : Bool :=
+  match r2 with
+  | .timeouts _ | .timeoutsAndElapsed _ _ => reached a (tr ++ [.timerExpired t]) y t r2
+  | .count _ | .elapsed _ => reached a tr y t r2
+
+/-- A retransmission timeout leaves both elapsed clocks unchanged while the
+position is still outstanding. -/
+theorem reached_elapsed_snoc_timeout (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (t ms : Nat)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    reached a (tr ++ [.timerExpired t]) y t (.elapsed ms) = reached a tr y t (.elapsed ms) := by
+  have hp : proj (tr ++ [.timerExpired t]) = proj tr := by
+    unfold proj
+    rw [List.filterMap_append]
+    exact List.append_nil _
+  have hs : stalledSince a (tr ++ [.timerExpired t]) y = stalledSince a tr y := by
+    unfold stalledSince
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [hp, hout]
+    rfl
+  have hz : probeTransmissions a (tr ++ [.timerExpired t]) y = probeTransmissions a tr y := by
+    unfold probeTransmissions
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [hp, hout]
+    rfl
+  simp only [reached, hp, hs, hz]
+
+/-- At an outstanding position the current RTO contributes exactly one to
+the R2 count unless a zero-window probe is still waiting to be started. -/
+theorem r2ReachedAtTimeout_timeoutsAndElapsed (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (t n ms : Nat)
+    (holdest : earliestOutstanding a (proj tr) = some y)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    r2ReachedAtTimeout a tr y t (.timeoutsAndElapsed n ms) =
+      (decide (n ≤ if zeroWindowRegime a (proj tr) && !(probeTransmissions a tr y).2.isSome
+          then retransmissionTimeouts a tr y else retransmissionTimeouts a tr y + 1) &&
+        reached a tr y t (.elapsed ms)) := by
+  unfold r2ReachedAtTimeout
+  rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout a tr y t ms hout]
+  change (_ && reached a tr y t (.elapsed ms)) = _
+  simp [reached, retransmissionTimeouts_snoc_timeout, holdest]
+
 /-- RFC 9293 §3.8.3: "(c) When the number of transmissions of the same
 segment reaches a threshold R2 greater than R1, close the connection." Once
 R2 is reached, the segment is not transmitted again; when the timer next
@@ -2794,11 +2922,12 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     ∀ r2, (thresholds cfg a (tr.take j) y).2 = some r2 →
       (match r2 with
        | .count n => (effectiveTransmissions a (tr.take j) y).1 < n
-       | .elapsed _ => reached a (tr.take j) y z.t r2 = false) ∨
+       | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ =>
+         reached a (tr.take j) y z.t r2 = false) ∨
       probesAnswered a (proj (tr.take j)) = true) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) → i + 1 < tr.length →
     ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
-    ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → reached a (tr.take i) y t r2 = true →
+    ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → r2ReachedAtTimeout a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
     ∃ k t', inResponse tr i k = true ∧
       (tr[k]? = some (.wire (.closed t' .timeout)) ∨
@@ -5972,7 +6101,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length)) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
-    ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → reached a (tr.take i) y t r2 = true →
+    ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → r2ReachedAtTimeout a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
     i + 1 < tr.length) ∧
   (∀ i t y, tr[i]? = some (.lossDetected t y) →
