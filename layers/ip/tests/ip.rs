@@ -269,6 +269,50 @@ fn what_ip_says_of_a_datagram_follows_rfc_1122() {
 }
 
 #[test]
+fn transport_receives_ip_and_link_destination_class() {
+    let mut ip = ip();
+    for (destination, link, unicast) in [
+        (ME, LinkCast::Unicast, true),
+        (ME, LinkCast::Multicast, false),
+        (0x0a00_00ff, LinkCast::Unicast, false),
+        (u32::MAX, LinkCast::Unicast, false),
+        (0xe000_0001, LinkCast::Unicast, false),
+    ] {
+        let packet = v4(6, YOU, destination, &[0; 20]);
+        let Up::Upward(Upward::Transport { d, .. }) = handed(arrive4_as(&mut ip, link, &packet))
+        else {
+            panic!("a datagram");
+        };
+        assert_eq!(
+            d.to_host() && matches!(d.link, LinkCast::Unicast),
+            unicast,
+            "IPv4 {destination:#x}"
+        );
+    }
+    for (destination, multicast, unicast) in [
+        (ME6, false, true),
+        (ME6, true, false),
+        (0xff02 << 112 | 1, false, false),
+    ] {
+        let packet = v6(6, YOU6, destination, &[0; 20]);
+        let Up::Upward(Upward::Transport { d, .. }) = handed(ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv6 {
+                bytes: &packet,
+                multicast,
+            }),
+        )) else {
+            panic!("a datagram");
+        };
+        assert_eq!(
+            d.to_host() && matches!(d.link, LinkCast::Unicast),
+            unicast,
+            "IPv6 {destination:#x}"
+        );
+    }
+}
+
+#[test]
 fn a_send_with_mixed_versions_gets_no_header() {
     let l = ip();
     let mut d = send(ME, YOU);
@@ -568,6 +612,60 @@ fn source_quench_is_discarded_and_unknown_icmp6_error_goes_up() {
         arrive6(&mut l, &v6(58, YOU6, ME6, &err6)),
         Arrival::Up(Up::Upward(Upward::Error { protocol: 17, .. }))
     ));
+}
+
+#[test]
+fn ipv4_icmp_requires_the_complete_tcp_sequence_before_delivery() {
+    let mut l = ip();
+    for (protocol, length) in [(6, 4), (6, 5), (6, 6), (6, 7), (6, 8), (17, 7)] {
+        let original = v4(protocol, ME, YOU, &[0; 20]);
+        let mut message = vec![3, 3, 0, 0, 0, 0, 0, 0];
+        message.extend_from_slice(&original[..20 + length]);
+        let checksum = internet(&message);
+        message[2..4].copy_from_slice(&checksum.to_be_bytes());
+        let outer = v4(1, YOU, ME, &message);
+        let outcome = arrive4(&mut l, &outer);
+        if protocol == 6 && length < 8 {
+            assert!(matches!(outcome, Arrival::Done), "{length} quoted octets");
+        } else {
+            let Up::Upward(Upward::Error {
+                protocol: actual,
+                e,
+            }) = handed(outcome)
+            else {
+                panic!("an error for the quoted transport");
+            };
+            assert_eq!(actual, protocol);
+            assert_eq!(e.quoted(), &original[20..20 + length]);
+        }
+    }
+}
+
+#[test]
+fn ipv6_icmp_requires_the_complete_tcp_sequence_before_delivery() {
+    let mut l = ip();
+    for (protocol, length) in [(6, 4), (6, 5), (6, 6), (6, 7), (6, 8), (17, 7)] {
+        let original = v6(protocol, ME6, YOU6, &[0; 20]);
+        let mut message = vec![1, 4, 0, 0, 0, 0, 0, 0];
+        message.extend_from_slice(&original[..40 + length]);
+        let checksum = fictionet_proto_ip::icmp::checksum6(YOU6, ME6, &message);
+        message[2..4].copy_from_slice(&checksum.to_be_bytes());
+        let outer = v6(58, YOU6, ME6, &message);
+        let outcome = arrive6(&mut l, &outer);
+        if protocol == 6 && length < 8 {
+            assert!(matches!(outcome, Arrival::Done), "{length} quoted octets");
+        } else {
+            let Up::Upward(Upward::Error {
+                protocol: actual,
+                e,
+            }) = handed(outcome)
+            else {
+                panic!("an error for the quoted transport");
+            };
+            assert_eq!(actual, protocol);
+            assert_eq!(e.quoted(), &original[40..40 + length]);
+        }
+    }
 }
 
 #[test]

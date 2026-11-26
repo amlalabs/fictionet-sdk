@@ -6,7 +6,7 @@ use fictionet_core::layer::Arrival;
 use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
-use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
@@ -597,6 +597,9 @@ fn quoted<'a, M: Memory>(
     } else {
         quote.len()
     };
+    if protocol == protocol::TCP && quote.len() - header < 8 {
+        return None;
+    }
     Some(Up::Upward(Upward::Error {
         protocol,
         e: Errored {

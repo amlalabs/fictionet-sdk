@@ -1141,19 +1141,18 @@ fn options_in(d: Datagram<&[u8]>) -> &[u8] {
 /// broadcast or multicast destination the host's own IPv4 address on the
 /// arrival interface or `None` when that interface has none.
 const fn specific(destination: &Address, d: Datagram<&[u8]>) -> Option<Address> {
+    if matches!(d.specific, Specific::Destination) {
+        return Some(*destination);
+    }
     match *destination {
-        Address::V4(dst) => {
-            if group4(u32::from_be_bytes(dst)) | d.directed_broadcast {
-                match d.specific {
-                    Specific::Destination => Some(*destination),
-                    Specific::Own4(a) => Some(Address::V4(a)),
-                    Specific::Unknown => None,
-                }
-            } else {
-                Some(*destination)
+        Address::V4(dst) if group4(u32::from_be_bytes(dst)) | d.directed_broadcast => {
+            match d.specific {
+                Specific::Destination => Some(*destination),
+                Specific::Own4(a) => Some(Address::V4(a)),
+                Specific::Unknown => None,
             }
         }
-        Address::V6(_) => Some(*destination),
+        _ => Some(*destination),
     }
 }
 
