@@ -53,8 +53,13 @@ def output.Conn.sendable_counted
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self unsent mss
   let i ← self.send.iss + 1#u64
+  let b ←
+    match self.congestion.recovery with
+    | congestion.Recovery.None => ok false
+    | congestion.Recovery.Fast => ok true
+    | congestion.Recovery.Timeout => ok false
   let i1 ← congestion.initial_window_segments self.congestion.mss
-  if (self.send.una = i) && (self.send_cold.iw_sent >= i1)
+  if ((self.send.una = i) && (¬ b)) && (self.send_cold.iw_sent >= i1)
   then let i2 ← seq.sub0 self.send.max self.send.next
        seq.min64 text i2
   else ok text
