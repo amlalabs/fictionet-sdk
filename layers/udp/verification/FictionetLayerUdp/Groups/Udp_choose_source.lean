@@ -102,16 +102,16 @@ def Udp.send
     let b1 ← fits_family req.destination i self.size4_max self.size6_max
     if b1
     then
-      let (o, acquiring) ←
+      let (o, acquiring1) ←
         match req.source with
         | none => ok (none, none)
         | some a =>
           do
-          let acquiring1 ←
+          let acquiring2 ←
             Udp.acquiring_sender memoryMemoryInst self req.src_port a
               req.destination
-          ok (req.source, acquiring1)
-      match acquiring with
+          ok (req.source, acquiring2)
+      match acquiring1 with
       | none =>
         let r ← Udp.choose_source memoryMemoryInst self o req.destination
         match r with

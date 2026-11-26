@@ -22,6 +22,7 @@ public import FictionetLayerUdp.Groups.not_single_host
 public import FictionetLayerUdp.Groups.checksummed
 public import FictionetLayerUdp.Groups.options_in
 public import FictionetLayerUdp.Groups.specific
+public import FictionetLayerUdp.Groups.acquiring
 public import FictionetLayerUdp.Groups.Udp_find_loop
 public import FictionetLayerUdp.Groups.Udp_find_acquiring_loop
 @[expose] public section
@@ -150,57 +151,45 @@ def Udp.take
     (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let (s, b) ←
-    match d.specific with
-    | fictionet_interface_datagrams.Specific.Destination =>
-      ok (fictionet_interface_datagrams.Specific.Destination, false)
-    | fictionet_interface_datagrams.Specific.Own4 _ => ok (d.specific, false)
-    | fictionet_interface_datagrams.Specific.Unknown =>
-      ok (fictionet_interface_datagrams.Specific.Unknown, false)
-    | fictionet_interface_datagrams.Specific.Acquiring =>
-      ok (fictionet_interface_datagrams.Specific.Acquiring, true)
+  let b ← acquiring d.specific
   if b
-  then Udp.take_acquiring memoryMemoryInst self { d with specific := s }
+  then Udp.take_acquiring memoryMemoryInst self d
   else
     let (source, destination) ←
-      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
-        { d with specific := s }
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d
     let bytes ←
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-        { d with specific := s }
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
     let r ← fictionet_proto_udp.datagram.read bytes
     match r with
     | core.result.Result.Ok d1 =>
       let length := Slice.len d1.octets
-      let s1 ←
+      let s ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
           { «end» := length }
-      let b1 ← checksum_ok source destination s1
+      let b1 ← checksum_ok source destination s
       if b1
       then
-        let b2 ← source_invalid source { d with specific := s }
+        let b2 ← source_invalid source d
         if b2
         then ok (fictionet_core.layer.Arrival.Done, self)
         else
           let source_port ← fictionet_pz.byteorder.U16.get d1.header.source
           let port ← fictionet_pz.byteorder.U16.get d1.header.destination
-          let specific1 ← specific destination { d with specific := s }
+          let specific1 ← specific destination d
           let o ←
             Udp.find memoryMemoryInst self port specific1 source source_port
           match o with
           | none =>
-            let b3 ← unanswerable source destination { d with specific := s }
+            let b3 ← unanswerable source destination d
             if b3
             then ok (fictionet_core.layer.Arrival.Done, self)
             else
-              ok (fictionet_core.layer.Arrival.Refused
-                { datagram := { d with specific := s } }, self)
+              ok (fictionet_core.layer.Arrival.Refused { datagram := d }, self)
           | some «at» =>
             let self1 ←
-              Udp.queue_arrival memoryMemoryInst self «at»
-                { d with specific := s } s1 (source, destination) source_port
-                specific1
+              Udp.queue_arrival memoryMemoryInst self «at» d s (source,
+                destination) source_port specific1
             ok (fictionet_core.layer.Arrival.Done, self1)
       else ok (fictionet_core.layer.Arrival.Done, self)
     | core.result.Result.Err _ => ok (fictionet_core.layer.Arrival.Done, self)

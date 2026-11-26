@@ -1217,6 +1217,12 @@ const fn takes(address: Option<Address>, specific: Option<Address>) -> bool {
     }
 }
 
+/// Whether IP took a datagram only because the host acquires its address
+/// (`Specific::Acquiring`).
+const fn acquiring(specific: Specific) -> bool {
+    matches!(specific, Specific::Acquiring)
+}
+
 /// Whether a socket that filters on `remote` takes a datagram from
 /// `source`, port `source_port`: it names none, or that address and that
 /// port, which a datagram with a zero Source Port has not (RFC 768: "If not
@@ -1419,7 +1425,7 @@ impl<M: Memory> Udp<M> {
         &mut self,
         d: Datagram<&'a [u8]>,
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
-        if matches!(d.specific, Specific::Acquiring) {
+        if acquiring(d.specific) {
             return self.take_acquiring(d);
         }
         let (source, destination) = d.addresses();

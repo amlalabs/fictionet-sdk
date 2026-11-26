@@ -60,6 +60,7 @@ public import FictionetLayerUdp.Groups.checksummed
 public import FictionetLayerUdp.Groups.options_in
 public import FictionetLayerUdp.Groups.specific
 public import FictionetLayerUdp.Groups.takes
+public import FictionetLayerUdp.Groups.acquiring
 public import FictionetLayerUdp.Groups.from_remote
 public import FictionetLayerUdp.Groups.source_ok
 public import FictionetLayerUdp.Groups.bootstrap_send
