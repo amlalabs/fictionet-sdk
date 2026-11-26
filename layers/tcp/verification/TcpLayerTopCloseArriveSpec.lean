@@ -1715,35 +1715,39 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
   exact ⟨mssU64, cg, cm2, hrun, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hcg_rep, hcg_ry, hcg_da, hcg_ss,
     by rw [hcg_cw, hmss_eq], hdef2⟩
 
+private def reopenEcn (settings : conn.Settings) (seg : arrive.Seg) : conn.Ecn :=
+  if (match settings.offer_ecn with | .On => true | .Off => false) &&
+      ((seg.flags &&& arrive.ECE) != 0#u8) && ((seg.flags &&& arrive.CWR) != 0#u8)
+  then .On else .Off
+
 private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     (c : conn.Conn B E)
-    (hka : c.keep_alive_ms = seq.FAR) (hut : c.user_timeout_ms = seq.FAR)
-    (hecn_off : c.ecn = conn.EcnState.OFF)
+    (hclosed : c.incarnation.state = .Closed)
     (mss : Option U16) (window_scale : Option U8) (sack_permitted : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
-    let cap := (lwB.view c.recv.buffer.storage).length
+    let cap := (lwB.view c.recv_buffer.storage).length
     let sh := TcpProtoSpec.HostCalls.tcpShiftFor cap
     let ours : U64 := netOursMss ends.network
     let defMss : U64 := netDefMss ends.network
     let peer : Nat := match mss with | none => defMss.val | some m => m.val
-    let stamp := negotiatedStamp c.offer_timestamps seg.stamps
+    let stamp := negotiatedStamp c.settings.offer_timestamps seg.stamps
     let sendMss : Nat := min peer ours.val - (stampBytes stamp).val
     ∃ txSum txMaxLen shU8 mssU64 cg cm3 irsU64 nxtU64 edge,
       user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now =
         ok { c with
-          state := conn.State.SynReceived,
+          incarnation.state := conn.State.SynReceived,
           owes := true,
-          ack_owed := false,
+          incarnation.ack_owed := false,
           changed := true,
-          keep_alive_owed := conn.KeepAlive.No,
-          cold_mask := cm3,
-          ts_recent := stamp.getD c.ts_recent,
+          incarnation.keep_alive_owed := conn.KeepAlive.No,
+          incarnation.cold_mask := cm3,
+          incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
           now := now,
-          last_ack_sent := nxtU64,
-          ends := ends,
-          tx_base_sum := txSum,
-          tx_max_len := txMaxLen,
-          agreed := { c.agreed with
+          incarnation.last_ack_sent := nxtU64,
+          incarnation.ends := ends,
+          incarnation.tx_base_sum := txSum,
+          incarnation.tx_max_len := txMaxLen,
+          incarnation.agreed := { c.incarnation.agreed with
             send_mss := mssU64,
             receive_mss := ours,
             send_shift := optSndShift window_scale,
@@ -1751,47 +1755,46 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
             stamps := stampMode stamp,
             scaling := optScaling window_scale,
             sack := optSack sack_permitted,
-            ecn := conn.Ecn.Off },
-          timers := conn.Timers.NONE,
-          send := { c.send with
+            ecn := reopenEcn c.settings seg },
+          incarnation.timers := conn.Timers.NONE,
+          incarnation.send := { c.incarnation.send with
             iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
             window := core.convert.num.FromU64U16.from seg.window,
             max_window := 0#u64,
             wl1 := irsU64,
-            buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
             fin := conn.Fin.None },
-          recv := { c.recv with
+          incarnation.recv := { c.incarnation.recv with
             irs := irsU64,
             next := nxtU64,
             edge := edge,
             urgent := nxtU64,
-            buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-            unacknowledged := 0#u8,
-            fin := false,
-            early := { c.recv.early with len := 0#usize } },
-          congestion := cg,
-          rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-          rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
-          isn := conn.Isn.Due,
-          probes_unanswered := 0#u8,
-          probe_answered := conn.Answered.No,
-          last_heard := now,
-          keep_alive_from := now,
-          outstanding_since := now,
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          retrans := { c.retrans with
+            unacknowledged := 0#u8, fin := false },
+          early := { c.early with len := 0#usize },
+          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+          incarnation.congestion := cg,
+          incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+          incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+          incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := reopenIdle c.settings,
+          incarnation.probes_unanswered := 0#u8,
+          incarnation.probe_answered := conn.Answered.No,
+          incarnation.last_heard := now,
+          incarnation.keep_alive_from := now,
+          incarnation.outstanding_since := now,
+          incarnation.keep_alive_at := seq.FAR,
+          incarnation.user_timeout_at := seq.FAR,
+          incarnation.retrans := { c.incarnation.retrans with
             una_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
             r1_advised := false, negative_advice_owed := false },
-          karn := { c.karn with active := false },
-          ecn := conn.EcnState.OFF,
-          send_cold := conn.SendCold.EMPTY,
-          has_rx_ack_window := false,
-          last_rx_ack_window := 0#u16,
+          incarnation.karn := { c.incarnation.karn with active := false },
+          incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
+          incarnation.send_cold := conn.SendCold.EMPTY,
+          incarnation.has_rx_ack_window := false,
+          incarnation.last_rx_ack_window := 0#u16,
           sacked := { c.sacked with len := 0#usize },
-          recv_cold := { conn.RecvCold.EMPTY with
+          incarnation.recv_cold := { conn.RecvCold.EMPTY with
             consumed := nxtU64, ts_recent_at := if stamp.isSome then now else conn.RecvCold.EMPTY.ts_recent_at },
-          cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
+          incarnation.cc := { cubic := congestion.Cubic.INITIAL } } ∧
       (∃ pc, fictionet_proto_tcp.segment.pseudo_const ends.network = ok pc ∧
         txSum.val = pc.val + ends.local_port.val + ends.remote_port.val) ∧
       fictionet_proto_tcp.segment.max_segment_len ends.network = ok txMaxLen ∧
@@ -1841,109 +1844,115 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     (y := core.convert.num.FromU64U32.from seg.seq) (by rw [hmax64, hcyc, hseqv]; omega))
   obtain ⟨nxtU64, hnxt, hnxtv⟩ := ok_of_spec (UScalar.add_spec (x := irsU64) (y := 1#u64)
     (by rw [hmax64, hirsv, hcyc, hseqv]; change _ + 1 ≤ _; omega))
-  let c1 : conn.Conn B E := { c with owes := true, ends := ends, tx_base_sum := txSum, tx_max_len := txMaxLen, now := now }
+  let c1 : conn.Conn B E := { c with owes := true, incarnation.ends := ends, incarnation.tx_base_sum := txSum, incarnation.tx_max_len := txMaxLen, now := now }
   obtain ⟨shU8, cm1, cg0, hss_ok, hsh_eq, hsh_le, hdef1_zero, hcg0_ry⟩ :=
-    start_sending_reset_spec iR iM eR eM lwB c1 hka hut
-  have hecn_id : ({ conn.EcnState.OFF with enabled := c.ecn.enabled } : conn.EcnState) = conn.EcnState.OFF := by
-    rw [hecn_off]
+    start_sending_reset_spec iR iM eR eM lwB c1 hclosed
   let c2 : conn.Conn B E := { c with
-    owes := true, ack_owed := false, keep_alive_owed := conn.KeepAlive.No,
-    cold_mask := cm1, now := now, last_ack_sent := nxtU64,
-    ends := ends, tx_base_sum := txSum, tx_max_len := txMaxLen,
-    agreed := { c.agreed with
+    owes := true, incarnation.ack_owed := false, incarnation.keep_alive_owed := conn.KeepAlive.No,
+    incarnation.cold_mask := cm1, now := now, incarnation.last_ack_sent := nxtU64,
+    incarnation.ends := ends, incarnation.tx_base_sum := txSum, incarnation.tx_max_len := txMaxLen,
+    incarnation.agreed := { c.incarnation.agreed with
       send_shift := 0#u8, receive_shift := shU8,
       stamps := conn.Stamps.Off, scaling := conn.Scaling.Off, sack := conn.Sack.Off, ecn := conn.Ecn.Off },
-    timers := conn.Timers.NONE,
-    send := { c.send with
+    incarnation.timers := conn.Timers.NONE,
+    incarnation.send := { c.incarnation.send with
       iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
       window := 0#u64, max_window := 0#u64,
-      buffer := { c.send.buffer with start := 0#usize, len := 0#usize }, fin := conn.Fin.None },
-    recv := { c.recv with
+            fin := conn.Fin.None },
+    incarnation.recv := { c.incarnation.recv with
       irs := irsU64, next := nxtU64, edge := nxtU64, urgent := nxtU64,
-      buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-      unacknowledged := 0#u8, fin := false, early := { c.recv.early with len := 0#usize } },
-    congestion := cg0,
-    rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-    rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
-    isn := conn.Isn.Due, probes_unanswered := 0#u8, probe_answered := conn.Answered.No,
-    last_heard := now, keep_alive_from := now, outstanding_since := now,
-    keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-    retrans := { c.retrans with
+      unacknowledged := 0#u8, fin := false },
+    early := { c.early with len := 0#usize },
+    send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+    recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+    incarnation.congestion := cg0,
+    incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+    incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := reopenIdle c.settings, incarnation.probes_unanswered := 0#u8, incarnation.probe_answered := conn.Answered.No,
+    incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.outstanding_since := now,
+    incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+    incarnation.retrans := { c.incarnation.retrans with
       una_since := now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false },
-    karn := { c.karn with active := false }, ecn := conn.EcnState.OFF,
-    send_cold := conn.SendCold.EMPTY, has_rx_ack_window := false, last_rx_ack_window := 0#u16,
+    incarnation.karn := { c.incarnation.karn with active := false }, incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
+    incarnation.send_cold := conn.SendCold.EMPTY, incarnation.has_rx_ack_window := false, incarnation.last_rx_ack_window := 0#u16,
     sacked := { c.sacked with len := 0#usize },
-    recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
-    cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
+    incarnation.recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
+    incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
     agree_reopen_spec iR iM eR eM c2 (by simp [c2, hcg0_ry])
       (by simp [c2, conn.SendCold.EMPTY])
-      (by simp [TcpLayerUser.connSynTimestampOffer, c2, conn.SendCold.EMPTY]) (Nat.le_refl _)
+      (by simp [TcpLayerUser.connSynTimestampOffer, c2, hclosed, conn.SendCold.EMPTY]) (Nat.le_refl _)
       (by change seq.CYCLE.val < seq.LIMIT.val; omega)
       mss window_scale seg.stamps sack_permitted shU8
   let c3 : conn.Conn B E := { c2 with
-    state := conn.State.SynReceived,
-    ts_recent := stamp.getD c.ts_recent,
-    recv_cold := if stamp.isSome then { c2.recv_cold with ts_recent_at := now } else c2.recv_cold,
-    karn := if stamp.isSome then { c2.karn with active := false } else c2.karn,
-    cold_mask := cm2,
-    agreed := { c.agreed with
+    incarnation.state := conn.State.SynReceived,
+    incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
+    incarnation.recv_cold := if stamp.isSome then { c2.incarnation.recv_cold with ts_recent_at := now } else c2.incarnation.recv_cold,
+    incarnation.karn := if stamp.isSome then { c2.incarnation.karn with active := false } else c2.incarnation.karn,
+    incarnation.cold_mask := cm2,
+    incarnation.agreed := { c.incarnation.agreed with
       send_mss := mssU64, receive_mss := ours,
       send_shift := optSndShift window_scale, receive_shift := optRcvShift window_scale shU8,
       stamps := stampMode stamp, scaling := optScaling window_scale,
-      sack := optSack sack_permitted, ecn := conn.Ecn.Off },
-    send := { c2.send with
+      sack := optSack sack_permitted, ecn := reopenEcn c.settings seg },
+    incarnation.send := { c2.incarnation.send with
       window := core.convert.num.FromU64U16.from seg.window,
       max_window := 0#u64,
       wl1 := irsU64 },
-    congestion := cg }
+    incarnation.congestion := cg }
   obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
-  let c4 : conn.Conn B E := { c3 with cold_mask := cm3 }
+  let c4 : conn.Conn B E := { c3 with incarnation.cold_mask := cm3 }
   have hrcvSh_le : (optRcvShift window_scale shU8).val ≤ 14 := by
     unfold optRcvShift; cases window_scale with | none => simp | some _ => exact hsh_le
   have hnxt_lt34 : nxtU64.val < 2 ^ 34 := by
     have h1v : (1#u64).val = 1 := rfl; omega
   obtain ⟨edge, hedge_ok, hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap⟩ :=
     offer_window_fresh_ok iR iM eR eM lwB c4 rfl rfl hnxt_lt34 hrcvSh_le
-  let c_out : conn.Conn B E := { c4 with recv := { c2.recv with edge := edge }, changed := true }
+  let c_out : conn.Conn B E := { c4 with incarnation.recv := { c2.incarnation.recv with edge := edge }, changed := true }
   have hrun : user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now = ok c_out := by
     unfold user.Conn.accept_syn
     rw [hpc, bind_ok, lift, bind_ok, hi2, bind_ok, lift, bind_ok, htxSum, bind_ok, htxMaxLen, bind_ok]
     change Std.bind (user.Conn.start_sending iR iM eR eM c1) _ = _
-    have hcap_ok : ring.Ring.capacity iR iM { c.recv.buffer with start := 0#usize, len := 0#usize } =
-        ok (Slice.len (lwB.view c.recv.buffer.storage)) := by
+    have hcap_ok : ring.Ring.capacity iR iM { c.recv_buffer with start := 0#usize, len := 0#usize } =
+        ok (Slice.len (lwB.view c.recv_buffer.storage)) := by
       unfold ring.Ring.capacity; rw [lwB.as_ref, bind_ok]
-    have hsf_ok : output.shift_for (Slice.len (lwB.view c.recv.buffer.storage)) = ok shU8 := by
+    have hsf_ok : output.shift_for (Slice.len (lwB.view c.recv_buffer.storage)) = ok shU8 := by
       unfold output.shift_for
       obtain ⟨sh2, hsh2_ok, _⟩ :=
-        shift_for_loop_ok (Slice.len (lwB.view c.recv.buffer.storage)) 0#u8 14 (by simp) (by simp)
-      have hsh2_eq := TcpLayerTopStart.output_shift_for_spec (Slice.len (lwB.view c.recv.buffer.storage)) sh2 hsh2_ok
+        shift_for_loop_ok (Slice.len (lwB.view c.recv_buffer.storage)) 0#u8 14 (by simp) (by simp)
+      have hsh2_eq := TcpLayerTopStart.output_shift_for_spec (Slice.len (lwB.view c.recv_buffer.storage)) sh2 hsh2_ok
       rw [Slice.len_val] at hsh2_eq
       have hEq : sh2 = shU8 := UScalar.eq_of_val_eq (hsh2_eq.trans hsh_eq.symm)
       rw [hsh2_ok, hEq]
     rw [hss_ok, bind_ok, hcap_ok, bind_ok, hsf_ok, bind_ok, lift, bind_ok, hirs, bind_ok, hnxt, bind_ok]
     have hss_eq : ({ c1 with
-      ack_owed := false, cold_mask := cm1, keep_alive_owed := conn.KeepAlive.No,
-      probes_unanswered := 0#u8, probe_answered := conn.Answered.No,
-      last_heard := now, keep_alive_from := now, outstanding_since := now,
-      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-      agreed := c2.agreed, timers := conn.Timers.NONE, send := c2.send,
-      recv := c2.recv, congestion := cg0, rtt := c2.rtt, rtt_config := c2.rtt_config,
-      isn := conn.Isn.Due, reset := c.reset, retrans := c2.retrans, karn := c2.karn,
-      ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
-      send_cold := conn.SendCold.EMPTY, has_rx_ack_window := false, last_rx_ack_window := 0#u16,
+      incarnation.ack_owed := false, incarnation.cold_mask := cm1, incarnation.keep_alive_owed := conn.KeepAlive.No,
+      incarnation.probes_unanswered := 0#u8, incarnation.probe_answered := conn.Answered.No,
+      incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.outstanding_since := now,
+      incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+      incarnation.agreed := c2.incarnation.agreed, incarnation.timers := conn.Timers.NONE, incarnation.send := c2.incarnation.send,
+      incarnation.recv := c2.incarnation.recv, early := c2.early, send_buffer := c2.send_buffer,
+      recv_buffer := c2.recv_buffer, incarnation.congestion := cg0, incarnation.rtt := c2.incarnation.rtt, incarnation.rtt_config := c2.incarnation.rtt_config,
+      incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := reopenIdle c.settings, reset := c.reset, incarnation.retrans := c2.incarnation.retrans, incarnation.karn := c2.incarnation.karn,
+      incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
+      incarnation.send_cold := conn.SendCold.EMPTY, incarnation.has_rx_ack_window := false, incarnation.last_rx_ack_window := 0#u16,
       sacked := c2.sacked,
-      recv_cold := c2.recv_cold, last_ack_sent := nxtU64, cc := c2.cc } : conn.Conn B E) = c2 := by
-      simp only [c1, c2, hecn_id]
+      incarnation.recv_cold := c2.incarnation.recv_cold, incarnation.last_ack_sent := nxtU64, incarnation.cc := c2.incarnation.cc } : conn.Conn B E) = c2 := by
+      rfl
     change Std.bind (arrive.Conn.agree iR iM eR eM _ mss window_scale seg.stamps sack_permitted shU8) _ = _
     rw [hss_eq, hagree_ok, bind_ok]
-    have hecn_en : c2.ecn.enabled = conn.Ecn.Off := by simp [c2, conn.EcnState.OFF]
-    simp only [hecn_en, bind_ok, arrive_has_spec, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift]
-    change Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM c3) _ = _
-    rw [hrcm3, bind_ok]
-    change Std.bind (arrive.Conn.offer_window iR iM eR eM c4) _ = _
-    rw [hedge_ok, bind_ok]
+    simp only [c2, arrive_has_spec, lift, bind_ok]
+    cases hecn : c.settings.offer_ecn <;>
+      by_cases hflags : (((seg.flags &&& arrive.ECE) != 0#u8) &&
+        ((seg.flags &&& arrive.CWR) != 0#u8)) = true <;>
+      simp only [hecn, bind_ok, Bool.false_and, Bool.true_and, Bool.false_eq_true, hflags, ↓reduceIte]
+    all_goals
+      simp only [c4, c3, c2, reopenEcn, hecn, Bool.true_and, Bool.false_and,
+        Bool.false_eq_true, hflags, ↓reduceIte] at hrcm3 hedge_ok
+      rw [hrcm3, bind_ok, hedge_ok, bind_ok]
+      simp only [c_out, c4, c3, c2, reopenEcn, hecn, Bool.true_and, Bool.false_and,
+        Bool.false_eq_true, hflags, ↓reduceIte]
   have hdef_zero : (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef3, hdef2]; exact hdef1_zero
   refine ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
@@ -1951,7 +1960,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     hcg_ry, hcg_da, hcg_ss, hcg_cw, by omega, by have h1v : (1#u64).val = 1 := rfl; omega,
     hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap, hdef_zero⟩
   rw [hrun]
-  cases hh : (negotiatedStamp c.offer_timestamps seg.stamps).isSome <;>
+  cases hh : (negotiatedStamp c.settings.offer_timestamps seg.stamps).isSome <;>
     simp [c_out, c4, c3, c2, stamp, hh]
 
 /-- Total, named-projection specification of `arrive.Conn.reopen_from_time_wait`
