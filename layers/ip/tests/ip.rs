@@ -1092,7 +1092,7 @@ fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
     let p = offer_to(offered);
     // Not acquiring: discarded.
     assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
-    l.host.acquiring4 = Acquiring::OnLink;
+    l.set_acquiring4(true);
     match handed(arrive4(&mut l, &p)) {
         Up::Upward(Upward::Transport { protocol: 17, d }) => {
             assert_eq!(d.specific, Specific::Acquiring);
@@ -1133,7 +1133,7 @@ fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
         assert!(matches!(arrive4(&mut l, &q), Arrival::Done), "{to:x}");
     }
     // The acquisition ended: discarded.
-    l.host.acquiring4 = Acquiring::No;
+    l.set_acquiring4(false);
     assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
 }
 
