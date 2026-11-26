@@ -79,13 +79,7 @@ def v4.datagram
     if b1
     then ok fictionet_interface_datagrams.Specific.Acquiring
     else v4.specific memoryMemoryInst host ours
-  let i2 ← h.destination >>> 28#i32
-  let b2 ←
-    match link with
-    | fictionet_interface_packets.LinkCast.Unicast => ok true
-    | fictionet_interface_packets.LinkCast.Multicast => ok false
-    | fictionet_interface_packets.LinkCast.Broadcast => ok false
-  let b3 ← v4.may_report4 h.source cast link
+  let b2 ← v4.may_report4 h.source cast link
   ok
     {
       packet,
@@ -93,8 +87,7 @@ def v4.datagram
       «end» := i1,
       specific := s,
       link,
-      destination_unicast := ((ours && (i2 != 14#u32)) && b2),
-      reply_allowed := b3,
+      reply_allowed := b2,
       directed_broadcast := (b && (h.destination != core.num.U32.MAX)),
       source_directed_broadcast := false,
       from_outside := true,

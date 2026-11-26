@@ -5,6 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
+public import FictionetProtoIp.Groups.ip_protocol_TCP
 public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
@@ -207,46 +208,95 @@ def v6.quoted
           if upper > i2
           then ok none
           else
-            let o2 ← fictionet_proto_ip.ipv6.fixed d
-            match o2 with
-            | none => ok none
-            | some fixed =>
-              let i3 ← lift (UScalar.cast .Usize core.num.U32.MAX)
-              if h.end > i3
+            if protocol = fictionet_proto_ip.ip.protocol.TCP
+            then
+              let i3 := Slice.len q
+              let i4 ← i3 - upper
+              if i4 < 8#usize
               then ok none
               else
-                let (fixed1, frag_hdr) ←
-                  if fragments
-                  then ok (fixed, true)
+                let o2 ← fictionet_proto_ip.ipv6.fixed d
+                match o2 with
+                | none => ok none
+                | some fixed =>
+                  let i5 ← lift (UScalar.cast .Usize core.num.U32.MAX)
+                  if h.end > i5
+                  then ok none
                   else
-                    do
+                    let (fixed1, frag_hdr) ←
+                      if fragments
+                      then ok (fixed, true)
+                      else
+                        do
+                        let s ←
+                          core.slice.index.Slice.index
+                            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                            d { start := v6.HEADER, «end» := h.end }
+                        let frag_hdr1 ←
+                          v6.has_fragment_header fixed.next_header s
+                        ok (fixed, frag_hdr1)
                     let s ←
                       core.slice.index.Slice.index
-                        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
-                        { start := v6.HEADER, «end» := h.end }
-                    let frag_hdr1 ←
-                      v6.has_fragment_header fixed.next_header s
-                    ok (fixed, frag_hdr1)
-                let s ←
-                  core.slice.index.Slice.index
-                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-                    { «end» := h.end }
-                let i4 ← lift (UScalar.cast .U32 «at»)
-                let i5 ← i1 + upper
-                let i6 ← lift (UScalar.cast .U32 i5)
-                let i7 ← lift (UScalar.cast .U32 h.end)
-                ok (some (fictionet_interface_datagrams.Up.Upward
-                  (fictionet_interface_datagrams.Upward.Error protocol
-                  {
-                    packet := s,
-                    start := i4,
-                    upper := i6,
-                    «end» := i7,
-                    protocol,
-                    hop_limit := fixed1.hop_limit,
-                    fragment_header := frag_hdr,
-                    specific :=
-                      fictionet_interface_datagrams.Specific.Destination
-                  })))
+                        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                        { «end» := h.end }
+                    let i6 ← lift (UScalar.cast .U32 «at»)
+                    let i7 ← i1 + upper
+                    let i8 ← lift (UScalar.cast .U32 i7)
+                    let i9 ← lift (UScalar.cast .U32 h.end)
+                    ok (some (fictionet_interface_datagrams.Up.Upward
+                      (fictionet_interface_datagrams.Upward.Error protocol
+                      {
+                        packet := s,
+                        start := i6,
+                        upper := i8,
+                        «end» := i9,
+                        protocol,
+                        hop_limit := fixed1.hop_limit,
+                        fragment_header := frag_hdr,
+                        specific :=
+                          fictionet_interface_datagrams.Specific.Destination
+                      })))
+            else
+              let o2 ← fictionet_proto_ip.ipv6.fixed d
+              match o2 with
+              | none => ok none
+              | some fixed =>
+                let i3 ← lift (UScalar.cast .Usize core.num.U32.MAX)
+                if h.end > i3
+                then ok none
+                else
+                  let (fixed1, frag_hdr) ←
+                    if fragments
+                    then ok (fixed, true)
+                    else
+                      do
+                      let s ←
+                        core.slice.index.Slice.index
+                          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                          { start := v6.HEADER, «end» := h.end }
+                      let frag_hdr1 ←
+                        v6.has_fragment_header fixed.next_header s
+                      ok (fixed, frag_hdr1)
+                  let s ←
+                    core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                      { «end» := h.end }
+                  let i4 ← lift (UScalar.cast .U32 «at»)
+                  let i5 ← i1 + upper
+                  let i6 ← lift (UScalar.cast .U32 i5)
+                  let i7 ← lift (UScalar.cast .U32 h.end)
+                  ok (some (fictionet_interface_datagrams.Up.Upward
+                    (fictionet_interface_datagrams.Upward.Error protocol
+                    {
+                      packet := s,
+                      start := i4,
+                      upper := i6,
+                      «end» := i7,
+                      protocol,
+                      hop_limit := fixed1.hop_limit,
+                      fragment_header := frag_hdr,
+                      specific :=
+                        fictionet_interface_datagrams.Specific.Destination
+                    })))
 
 end fictionet_layer_ip
