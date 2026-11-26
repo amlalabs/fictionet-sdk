@@ -254,7 +254,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -262,7 +262,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. ShapeOk
   · intro x hx
     rcases List.mem_append.mp hx with hx | hx
@@ -1264,6 +1264,9 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
               by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hexp⟩
       · have : (tr ++ [e]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
+
+  · exact timestampOfferOk_snoc (fun x m h => (nwr_ne_sent he x m h).elim)
+      (fun x m h => (nwr_ne_received he x m h).elim) hTsOffer
 
 #print axioms endpointTraceUntimed_snoc_nonWireReact
 
