@@ -603,3 +603,38 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
     assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
     assert_eq!(b.rows[0].state, State::Established, "no FIN was taken");
 }
+
+/// RFC 9293 section 3.10.7.4: a FIN exactly at the right window edge is
+/// outside the window, so it is not acceptable and not kept with the held
+/// text that ends there; once the window opens, text past that point is
+/// taken.
+#[test]
+fn a_fin_at_the_right_window_edge_is_not_kept() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+    let segs = small_segments(&mut a, &mut b, 1);
+    let first = word(&segs[0], 4);
+    let room = (b.rows[0].recv.edge - b.rows[0].recv.next) as u32;
+    assert!(room > 20);
+    // Held text [20, room) with a FIN at room, the right window edge.
+    let mut held = text_at(&segs[0], first.wrapping_add(20), (room - 20) as usize);
+    held[13] |= 1;
+    let sum = checksum_up(&held);
+    held[16..18].copy_from_slice(&sum.to_be_bytes());
+    let _ = b.take(&up(), &held, Syns::Taken, 3);
+    assert_eq!(
+        b.rows[0].recv_cold.early_fin,
+        fictionet_layer_tcp::FAR,
+        "a FIN at the window edge is not kept"
+    );
+    // [0, 20) fills the gap; the window is now closed.
+    let _ = b.take(&up(), &text_at(&segs[0], first, 20), Syns::Taken, 3);
+    assert_eq!(b.rows[0].receive_queue(), room as usize);
+    assert_eq!(b.rows[0].state, State::Established);
+    // The application reads it all and the window opens.
+    b.rows[0].consume(room as usize);
+    let mut out = vec![0u8; 1600];
+    while b.pull(&mut out, 4).is_some() {}
+    let _ = b.take(&up(), &text_at(&segs[0], first.wrapping_add(room), 10), Syns::Taken, 5);
+    assert_eq!(b.rows[0].receive_queue(), 10, "text past the edge is taken");
+    assert_eq!(b.rows[0].state, State::Established);
+}
