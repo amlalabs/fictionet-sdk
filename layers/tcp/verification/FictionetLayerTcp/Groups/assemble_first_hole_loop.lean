@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
@@ -11,8 +12,11 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_covers
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
@@ -179,7 +183,8 @@ def arrive.Conn.duplicate
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool) :
+  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
+  (new_sack : Bool) :
   Result (conn.Conn B E)
   := do
   if (¬ self.has_rx_ack_window) || (self.last_rx_ack_window != window)
@@ -191,19 +196,26 @@ def arrive.Conn.duplicate
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    let (sc, loss_flight) ←
+      if (¬ was_fast) && (self.congestion.duplicate_acks = 2#u64)
+      then
+        do
+        let loss_flight1 ← seq.sub0 flight self.send_cold.limited_sent
+        ok (self.send_cold, loss_flight1)
+      else ok (self.send_cold, flight)
     let (c, c1, algo, resend) ←
       match self.cc.algorithm with
       | congestion.Algorithm.Reno =>
         do
         let (c2, r1) ←
           congestion.duplicate_ack { self.congestion with recovery := r }
-            flight self.send.una self.send.max
+            loss_flight self.send.una self.send.max
         ok (c2, self.cc.cubic, congestion.Algorithm.Reno, r1)
       | congestion.Algorithm.Cubic =>
         do
         let (c2, cb, r1) ←
           congestion.cubic_duplicate_ack { self.congestion with recovery := r }
-            self.cc.cubic flight self.send.una self.send.max
+            self.cc.cubic loss_flight self.send.una self.send.max
         ok (c2, cb, congestion.Algorithm.Cubic, r1)
     let c2 ←
       if ece_block
@@ -213,107 +225,153 @@ def arrive.Conn.duplicate
         let i1 ← seq.min64 c.ssthresh self.congestion.ssthresh
         ok { c with cwnd := i, ssthresh := i1 }
       else ok c
+    let self1 ←
+      if c2.duplicate_acks >= 3#u64
+      then
+        conn.Conn.clear_limited_transmit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              congestion := c2,
+              send_cold := sc,
+              cc := { self.cc with cubic := c1 }
+          }
+      else
+        do
+        let (s, b) ←
+          match self.agreed.sack with
+          | conn.Sack.Off => ok (conn.Sack.Off, true)
+          | conn.Sack.On => ok (conn.Sack.On, false)
+        let i ←
+          conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                agreed := { self.agreed with sack := s },
+                congestion := c2,
+                send_cold := sc,
+                cc := { self.cc with cubic := c1 }
+            }
+        let (i1, i2) ←
+          if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
+            0#u64)) && (b || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
+            0#u64)
+          then
+            do
+            let i3 ← sc.limited_credit + 1#u8
+            let i4 ← lift (self.cold_mask ||| conn.COLD_LIMITED)
+            ok (i4, i3)
+          else ok (self.cold_mask, sc.limited_credit)
+        ok
+          {
+            self
+              with
+              cold_mask := i1,
+              agreed := { self.agreed with sack := s },
+              congestion := c2,
+              send_cold := { sc with limited_credit := i2 },
+              cc := { self.cc with cubic := c1 }
+          }
     let b ←
       match resend with
       | conn.Resend.No => ok false
       | conn.Resend.First => ok true
       | conn.Resend.Lost => ok false
-    let self1 ←
+    let self2 ←
       if b
       then
         do
-        let self2 ←
+        let self3 ←
           if was_fast
           then
             ok
               {
-                self
+                self1
                   with
-                  congestion := c2,
                   send_cold :=
                     {
-                      self.send_cold
+                      self1.send_cold
                         with
                         loss_flight := flight, sack_resent := 0#u64
-                    },
-                  cc := { self.cc with cubic := c1 }
+                    }
               }
           else
             arrive.Conn.init_recovery_budget coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
-                self
+                self1
                   with
-                  congestion := c2,
                   send_cold :=
                     {
-                      self.send_cold
+                      self1.send_cold
                         with
                         loss_flight := flight, sack_resent := 0#u64
-                    },
-                  cc := { self.cc with cubic := c1 }
+                    }
               } flight self.send.una self.send.max
         let c3 ←
-          if (((¬ was_fast) && (self2.send_cold.prev_loss_end != 0#u64)) &&
-            (self.send.una >= self2.send_cold.prev_loss_start)) &&
-            (self.send.una < self2.send_cold.prev_loss_end)
+          if (((¬ was_fast) && (self3.send_cold.prev_loss_end != 0#u64)) &&
+            (self.send.una >= self3.send_cold.prev_loss_start)) &&
+            (self.send.una < self3.send_cold.prev_loss_end)
           then
             do
             let i ← seq.sub0 self.congestion.ssthresh 1#u64
-            let i1 ← 2#u64 * self2.congestion.mss
+            let i1 ← 2#u64 * self3.congestion.mss
             let ssthresh_cap ← seq.max64 i i1
-            let ssthresh ← seq.min64 self2.congestion.ssthresh ssthresh_cap
+            let ssthresh ← seq.min64 self3.congestion.ssthresh ssthresh_cap
             let cwnd_cap ←
               match algo with
               | congestion.Algorithm.Reno =>
                 do
                 let i2 ← self.congestion.cwnd / 2#u64
-                seq.max64 i2 self2.congestion.mss
+                seq.max64 i2 self3.congestion.mss
               | congestion.Algorithm.Cubic =>
-                if self.congestion.cwnd > self2.congestion.mss
+                if self.congestion.cwnd > self3.congestion.mss
                 then self.congestion.cwnd - 1#u64
                 else ok self.congestion.cwnd
             let i2 ← seq.min64 ssthresh cwnd_cap
-            ok { self2.congestion with cwnd := i2, ssthresh }
-          else ok self2.congestion
+            ok { self3.congestion with cwnd := i2, ssthresh }
+          else ok self3.congestion
         let (e, b1) ←
-          match self2.agreed.ecn with
+          match self3.agreed.ecn with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
           | conn.Ecn.On => ok (conn.Ecn.On, true)
         let (s, es) ←
           if b1
           then
-            ok (self2.send,
+            ok (self3.send,
               {
-                self2.ecn
+                self3.ecn
                   with
-                  cwr_owed := true, reduced_until := self2.send.max
+                  cwr_owed := true, reduced_until := self3.send.max
               })
-          else ok (self2.send, self2.ecn)
+          else ok (self3.send, self3.ecn)
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
-            self2
+            self3
               with
               resend := conn.Resend.First,
-              agreed := { self2.agreed with ecn := e },
+              agreed := { self3.agreed with ecn := e },
               send := s,
               congestion := c3,
-              karn := { self2.karn with active := false },
+              karn := { self3.karn with active := false },
               ecn := es,
-              send_cold := { self2.send_cold with rxt := self.send.una }
+              send_cold := { self3.send_cold with rxt := self.send.una }
           }
-      else
-        ok { self with congestion := c2, cc := { self.cc with cubic := c1 } }
+      else ok self1
     let (r1, b1) ←
-      match self1.congestion.recovery with
+      match self2.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
     let (r2, b2) ←
-      match self1.congestion.repair with
+      match self2.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
     if b1 && b2
@@ -322,18 +380,18 @@ def arrive.Conn.duplicate
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self1
+          self2
             with
             congestion :=
-              { self1.congestion with recovery := r1, repair := r2 }
+              { self2.congestion with recovery := r1, repair := r2 }
         }
     else
       ok
         {
-          self1
+          self2
             with
             congestion :=
-              { self1.congestion with recovery := r1, repair := r2 }
+              { self2.congestion with recovery := r1, repair := r2 }
         }
 
 end fictionet_layer_tcp

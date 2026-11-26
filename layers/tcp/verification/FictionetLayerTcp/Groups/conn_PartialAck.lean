@@ -40,6 +40,8 @@ structure conn.SendCold where
   sack_resent : Std.U64
   ep_seg_budget : Std.U64
   ep_seg_sent : Std.U64
+  limited_sent : Std.U64
+  limited_credit : Std.U8
   iw_sent : Std.U64
   ep_round_end : Std.U64
   timer_resent_end : Std.U64
