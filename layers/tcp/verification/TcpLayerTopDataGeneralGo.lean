@@ -5084,7 +5084,7 @@ end SliceArmHost
 
 section SliceRow
 
-private theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
+theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
   unfold TcpLayerTopCloseSpec.connRtoU64
   have hfar : seq.FAR.val = 18446744073709551615 := by
