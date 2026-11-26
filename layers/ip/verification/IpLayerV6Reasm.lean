@@ -1836,6 +1836,24 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   reasm6Inv : ReasmV6Inv storedCfg
     (q.reasm.filter (fun e => decide (e.1 ≠ toV6HeldStoredData.k)))
 
+/-- The actual held datagram carries stored remainder facts unconditionally
+and the old live remainder only under its original incoming guard. -/
+def V6HeldCarried {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (live : Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) : Prop :=
+  ∃ data : V6HeldStoredData mem c e4 e6 g4 g6 s q,
+    live → ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ data.k)))
+
+theorem v6HeldCarried_live {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {live : Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (input : live) (held : V6HeldCarried mem c e4 e6 g4 g6 live s q) :
+    Nonempty (V6HeldData mem c e4 e6 g4 g6 s q) := by
+  obtain ⟨data, admitted⟩ := held
+  exact ⟨{ toV6HeldStoredData := data, reasm6Inv := admitted input }⟩
+
 /-- Current packet admission governs completion; retained entries need
 only their stored packet facts and original slot semantics. -/
 theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
