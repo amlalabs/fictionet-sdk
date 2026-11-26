@@ -69,8 +69,10 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
   have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
   obtain ⟨step, c2, hstep, hng, hg⟩ :=
     aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack
-  have hU : 4294967296 ≤ c.send.una.val :=
-    Nat.le_trans env.iss_lo env.iss_le_una
+  have hcycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hU : 4294967296 ≤ c.send.una.val := by
+    rw [← hcycle]
+    exact Nat.le_trans env.iss_lo env.iss_le_una
   have hUnaLim := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hU2 : c.send.una.val < 2 ^ 62 := by
     rw [← limit_eq]
