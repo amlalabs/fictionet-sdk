@@ -1227,6 +1227,106 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     refine ⟨fmss, by rw [hpss]; exact fss, ?_, Or.inl (by rw [hpcw]; exact fcw)⟩
     rw [hpcw]; omega
 
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveUnaSpec in
+open TcpLayerTopDataGeneralGoReact (ReactionStep) in
+/-- The reaction of a same-ACK arrival that starts no fast retransmit and
+changes the congestion values: the record `.congestion x.t cv` of the values
+the ACK check left (and `cwndReduced` when `reduced`) keeps the endpoint
+rules after the receive and its optional urgent report. Composed from
+`same_ack_record_bounds`, `congestionStepOk_same_ack` and
+`same_ack_congestion_step`. Two premises remain: `hthird`, the RFC 5681
+section 3.2 step 2 bound on a third duplicate ACK outside fast recovery and
+a loss episode, and `hcwr`, the cause of `cwndReduced`. -/
+theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {optUrg : Option Nat} {reduced : Bool}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
+    (hseg : SegRel seg x.seg)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hquiet : ¬ (seg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+      DuplicateFirstGuard c seg.window))
+    (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
+    (hthird : isDuplicateAck inc.agreed inc.proto x = true →
+      dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) = 3 →
+      inRecovery inc.agreed (entries inc.log) = false →
+      (lossEpisode inc.agreed (entries inc.log)).1 = none →
+      c2.congestion.ssthresh.val ≤ lossThresholdFor (cubicOn (entries inc.log))
+          (flightSize inc.agreed inc.proto - limitedSent inc.agreed (entries inc.log))
+          c2.congestion.mss.val ∧
+        c2.congestion.cwnd.val ≤ c2.congestion.ssthresh.val + 3 * c2.congestion.mss.val)
+    (hcwr : reduced = true →
+      let tr := entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+      let cv : CongestionVars :=
+        ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩
+      ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
+      pendingAbort inc.agreed (proj tr) = false ∧ lastAck inc.agreed (proj tr) = false ∧
+      timeWait inc.agreed (proj tr) = false ∧
+      let tr1 := tr ++ [Entry.congestion x.t cv]
+      ∃ j < tr1.length,
+        (∀ k, j < k → k < tr1.length → ∀ t', tr1[k]? ≠ some (.wire (.cwndReduced t'))) ∧
+        ((∃ t' c pc, tr1[j]? = some (.congestion t' c) ∧ congestionNow (tr1.take j) = some pc ∧
+            c.cwnd < pc.cwnd ∧ isRecoveryDeflation inc.agreed (tr1.take j) = false) ∨
+         (∃ t', tr1[j]? = some (.timerExpired t')) ∨
+         (∃ t' y, tr1[j]? = some (.lossDetected t' y)) ∨
+         (∃ x m, tr1[j]? = some (.received x m) ∧
+            x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
+            ecnMayMark (proj (tr1.take j)) = true ∧
+            reducedThisWindow inc.agreed (tr1.take j) = false))) :
+    ReactionStep rb key net inc.agreed inc.start.isReopened
+      (entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+      (Entry.congestion x.t
+          ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩ ::
+        TcpLayerTopDataProcBurst.optCwnd reduced x.t) := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hestL : established inc.agreed inc.proto = true := by
+    have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+      have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+      rw [hss.2.2.2.1]; exact decide_eq_true hiu
+    unfold established; rw [env.peer_syn, hsynA]; rfl
+  obtain ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, hss, hgrow, hcw⟩ :=
+    same_ack_record_bounds lwB lwE env hm hest hiu hgo hseg hact hack hsyn hfin hak hquiet
+  have hproj : proj (entries inc.log) = inc.proto := rfl
+  have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una := hak.trans env.snd_una.symm
+  have hun := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have hnew : acksNew inc.agreed inc.proto x = false := by
+    unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
+  have hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
+      ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤
+        2147483648 := by
+    intro _
+    rw [env.snd_una, env.snd_nxt, TcpLayerTopDataProcPos.ofNat32_sub_toNat env.una_le_max
+      (by have := env.flight_le; omega)]
+    have := env.flight_le; omega
+  have hmss : c2.congestion.mss.val ≤ sendMssNow net.version inc.agreed (inc.proto ++ [.received x]) := by
+    have hps : (peerSyn (inc.proto ++ [.received x])).isSome = true := by
+      rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn).1]
+      exact env.peer_syn
+    have hle := (hm.cong_sync hft hestL).2.2.1
+    rw [hmss2]
+    unfold sendMssNow
+    rw [hps]
+    simp only [↓reduceIte]
+    omega
+  have hstep := congestionStepOk_same_ack (a := inc.agreed) (trB := entries inc.log) (x := x) (m := m)
+    (optUrg := optUrg)
+    (c := ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩)
+    hpc (by rw [hproj]; exact hnew) hss (by rw [hproj]; exact hcw) (by rw [hproj]; exact hthird)
+  refine same_ack_congestion_step rb key net htime (by rw [hproj]; exact hun) (by rw [hproj]; exact hflt)
+    hstep (by rw [hproj]; exact hmss) (fun pc' hpc' => ?_) hcwr
+  rw [hpc] at hpc'
+  obtain rfl := Option.some.inj hpc'
+  exact hgrow
+
 end SameAckBounds
 
 #print axioms noPending_append_reactions
@@ -1240,5 +1340,6 @@ end SameAckBounds
 #print axioms same_ack_congestion_step
 #print axioms same_ack_isDuplicateAck
 #print axioms same_ack_record_bounds
+#print axioms same_ack_record_step
 
 end TcpLayerTopDataGeneralGoReactCong
