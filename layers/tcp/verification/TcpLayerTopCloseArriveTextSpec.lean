@@ -1440,16 +1440,23 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) ∧
       rcold'.consumed = c.recv_cold.consumed ∧ rcold'.urgent_signaled = c.recv_cold.urgent_signaled ∧
-      rcold'.ts_recent_at = c.recv_cold.ts_recent_at := by
+      rcold'.ts_recent_at = c.recv_cold.ts_recent_at ∧
+      (position = c.recv.next → 0 < seg.text.val → (seg.flags &&& arrive.FIN) != 0#u8 →
+        c.recv.next.val + seg.text.val < c.recv.edge.val →
+        seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val →
+        whole = true ∧ nxt'.val = c.recv.next.val + seg.text.val) := by
   unfold arrive.Conn.take_text
   by_cases hgt : position > c.recv.next
   · have hgtv : c.recv.next.val < position.val := hgt
     obtain ⟨cm, buf', early', rcold', hhe, _, hln, hcp, hwf', hby, hearly', hcapE, hdef, hcms', hrc1, hrc2, hrc3⟩ :=
       hold_early_total_spec iR iM eR eM lwB lwE c seg.at seg.text bytes position hcms hwfB hearly
         hnext_le hedge_lim hgtv hat_fit
-    exact ⟨false, true, c.changed, cm, c.timers, c.recv.next, buf', c.recv.unacknowledged, early', rcold',
+    refine ⟨false, true, c.changed, cm, c.timers, c.recv.next, buf', c.recv.unacknowledged, early', rcold',
       by simp only [hgt, ↓reduceIte, hhe, bind_ok], Nat.le_refl _, hnext_le, hcp, hwf', by rw [hln]; omega,
-      hby, Or.inr hearly', hcapE, hdef, hcms', rfl, rfl, rfl, rfl, Or.inr rfl, hrc1, hrc2, hrc3⟩
+      hby, Or.inr hearly', hcapE, hdef, hcms', rfl, rfl, rfl, rfl, Or.inr rfl, hrc1, hrc2, hrc3, ?_⟩
+    intro heq
+    subst position
+    omega
   · have hle : position.val ≤ c.recv.next.val := by have : ¬ (c.recv.next.val < position.val) := hgt; omega
     obtain ⟨diff, hdiff, hdiffv⟩ := sub_ok c.recv.next position hle
     have hskip_v : (UScalar.cast .Usize diff).val = diff.val := by
@@ -1461,9 +1468,14 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       refine ⟨decide (skip = seg.text), true, c.changed, c.cold_mask, c.timers, c.recv.next, c.recv.buffer,
         c.recv.unacknowledged, c.recv.early, c.recv_cold, ?_,
         Nat.le_refl _, hnext_le, rfl, hwfB, by omega, fun _ _ => rfl, Or.inr hearly, rfl, rfl, hcms',
-        rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
-      change (if skip >= seg.text then _ else _) = _
-      simp only [hsk, ↓reduceIte]; rfl
+        rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, ?_⟩
+      · change (if skip >= seg.text then _ else _) = _
+        simp only [hsk, ↓reduceIte]; rfl
+      · intro halign htext
+        have hskv : seg.text.val ≤ skip.val := hsk
+        change skip.val = diff.val at hskip_v
+        rw [halign] at hdiffv
+        omega
     · have hsk_lt : skip.val < seg.text.val := by have : ¬ (seg.text.val ≤ skip.val) := hsk; omega
       obtain ⟨win, hwin, hwinv⟩ := receive_window_total iR iM eR eM c
       obtain ⟨offd, hoffd, hoffdv⟩ := sub_ok seg.text skip (by omega)
@@ -1486,6 +1498,20 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
       have hcnt_u64 : (UScalar.cast .U64 cnt).val = cnt.val := cast_u64_usize cnt
       obtain ⟨nxt1, hnxt1, hnxt1v⟩ := add_ok c.recv.next (UScalar.cast .U64 cnt) (by rw [u64_max_eq]; omega)
+      have hatNext (halign : position = c.recv.next)
+          (hwinFit : c.recv.next.val + seg.text.val < c.recv.edge.val)
+          (hroomFit : seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) :
+          cnt = offd ∧ nxt1.val = c.recv.next.val + seg.text.val ∧ nxt1 < c.recv.edge := by
+        have hdiff0 : diff.val = 0 := by rw [halign] at hdiffv; omega
+        have hskip0 : skip.val = 0 := hskip_v.trans hdiff0
+        have hoffd_text : offd.val = seg.text.val := by omega
+        have hwin_text : offd.val ≤ win.val := by omega
+        have hi2_text : i2.val = seg.text.val := by
+          rw [hi2v, hoffd_u64, Nat.min_eq_left hwin_text, hoffd_text]
+        have hi4_text : i4.val = seg.text.val := by
+          rw [hi4v, hi2_text, Nat.min_eq_left (by omega)]
+        have hcnt_eq : cnt = offd := UScalar.eq_of_val_eq (by omega)
+        exact ⟨hcnt_eq, by omega, by change nxt1.val < c.recv.edge.val; omega⟩
       have hmid : ∃ (ao1 : Bool) (cm1 : U8) (nxt' : U64) (buf' : ring.Ring B) (early' : assemble.Runs E),
           (if c.recv.early.len = 0#usize then do
             let i5 ← fr + cnt
@@ -1516,7 +1542,11 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
               (min c.recv.edge.val (nxt'.val + ((lwB.view buf'.storage).length - buf'.len.val)))) ∧
           (lwE.view early'.rows).length = (lwE.view c.recv.early.rows).length ∧
           (cm1.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-          ColdMaskSound { c with ack_owed := ao1, cold_mask := cm1, recv := { c.recv with next := nxt', buffer := buf', early := early' } } := by
+          ColdMaskSound { c with ack_owed := ao1, cold_mask := cm1, recv := { c.recv with next := nxt', buffer := buf', early := early' } } ∧
+          (position = c.recv.next → (seg.flags &&& arrive.FIN) != 0#u8 →
+            c.recv.next.val + seg.text.val < c.recv.edge.val →
+            seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val →
+            cnt = offd ∧ nxt'.val = c.recv.next.val + seg.text.val) := by
         by_cases he0 : c.recv.early.len = 0#usize
         · obtain ⟨buf', hwr, _, hln', hcp', hwf', hby', _⟩ :=
             ring_write_total_spec iR iM lwB c.recv.buffer sl hwfB (by omega)
@@ -1528,10 +1558,13 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
           have hcms' : ColdMaskSound { c with recv := { c.recv with next := nxt1, buffer := buf' } } := by
             constructor <;> [exact hcms.1; exact hcms.2]
           refine ⟨c.ack_owed, c.cold_mask, nxt1, buf', c.recv.early, ?_,
-            by omega, by omega, hcp', hwf', by omega, hby', Or.inr hearly', rfl, rfl, hcms'⟩
-          simp only [he0, ↓reduceIte, hto, bind_ok,
-            core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwr, hsl_eq, lift, hnxt1,
-            uncurry_apply_pair]
+            by omega, by omega, hcp', hwf', by omega, hby', Or.inr hearly', rfl, rfl, hcms', ?_⟩
+          · simp only [he0, ↓reduceIte, hto, bind_ok,
+              core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwr, hsl_eq, lift, hnxt1,
+              uncurry_apply_pair]
+          · intro halign _ hw hr
+            have h := hatNext halign hw hr
+            exact ⟨h.1, h.2.1⟩
         · obtain ⟨buf1, hwu, hst1, hln1, hcp1, hwf1, hby1⟩ :=
             write_uncovered_total_spec iR iM eR eM lwB lwE c c.recv.next sl hwfB hearly.len_le
               (Nat.le_refl _) (by omega) (by omega)
@@ -1552,10 +1585,12 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hsp
             refine ⟨c.ack_owed, c.cold_mask, nxt1, buf2, c.recv.early, ?_,
               by omega, by omega, by rw [hst2, hcp1], hwf2, by rw [hln2, hln1]; omega, hby2,
-              Or.inl ⟨hsp.1.1, decide_eq_true hsp.1.2, hsp.2⟩, rfl, rfl, hcms_mid⟩
-            simp only [he0, ↓reduceIte, hto, bind_ok,
-              core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-              hnxt1, arrive_has_spec, hskip_join]
+              Or.inl ⟨hsp.1.1, decide_eq_true hsp.1.2, hsp.2⟩, rfl, rfl, hcms_mid, ?_⟩
+            · simp only [he0, ↓reduceIte, hto, bind_ok,
+                core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
+                hnxt1, arrive_has_spec, hskip_join]
+            · intro halign _ hw hr
+              exact ⟨(hatNext halign hw hr).1, (hatNext halign hw hr).2.1⟩
           · obtain ⟨cm', nxt', buf', early', hje, hge', hle', hst', hstart', hlen', hwf', hearly', hcapE', hdef', hcms'⟩ :=
               join_early_held_total_spec iR iM eR eM lwB lwE c_mid c.recv.next.val hcms_mid hwf2
                 (by dsimp only [c_mid]; rw [hhi_eq]; exact hearly) (by dsimp only [c_mid]; omega) (by dsimp only [c_mid]; omega)
@@ -1567,11 +1602,14 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
               exact h1.trans (hby2 k hk)
             refine ⟨true, cm', nxt', buf', early', ?_, by omega, by omega,
               by rw [hst', hst2, hcp1], hwf', by rw [hlen', hln2, hln1]; omega, hby',
-              Or.inr hearly', hcapE', hdef', hcms'⟩
-            simp only [he0, ↓reduceIte, hto, bind_ok,
-              core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
-              hnxt1, arrive_has_spec, hskip_join, Bool.false_eq_true, hje, c_mid]
-      obtain ⟨ao1, cm1, nxt', buf', early', hmid_ok, hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms1⟩ := hmid
+              Or.inr hearly', hcapE', hdef', hcms', ?_⟩
+            · simp only [he0, ↓reduceIte, hto, bind_ok,
+                core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
+                hnxt1, arrive_has_spec, hskip_join, Bool.false_eq_true, hje, c_mid]
+            · intro halign hfin hw hr
+              obtain ⟨hc, _, hn⟩ := hatNext halign hw hr
+              exact (hskip_join (by simp [hfin, hc, hn])).elim
+      obtain ⟨ao1, cm1, nxt', buf', early', hmid_ok, hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms1, hordered⟩ := hmid
       let c1 : conn.Conn B E := { c with
         ack_owed := ao1, changed := true, cold_mask := cm1,
         recv := { c.recv with next := nxt', buffer := buf', early := early' } }
@@ -1582,13 +1620,16 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
         constructor <;> [exact hcms1.1; exact hcms1.2]
       refine ⟨decide (cnt = offd), ao2, true, cm1, tm2, nxt', buf',
         core.num.U8.saturating_add c.recv.unacknowledged 1#u8, early', c.recv_cold, ?_,
-        hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms2, hr, htw, hp, hi, hwk, rfl, rfl, rfl⟩
-      dsimp only [skip] at hsk hoffd hfr
-      dsimp only [cnt] at hmid_ok
-      simp only [hsk, ↓reduceIte, hwin, bind_ok, hoffd, lift, hi2, hrm, hi4, hfr]
-      refine (congrArg (fun x => Std.bind x _) (by simpa only [lift, bind_ok] using hmid_ok)).trans ?_
-      simp only [bind_ok, uncurry_apply_pair]
-      rw [htt, bind_ok]
+        hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms2, hr, htw, hp, hi, hwk, rfl, rfl, rfl, ?_⟩
+      · dsimp only [skip] at hsk hoffd hfr
+        dsimp only [cnt] at hmid_ok
+        simp only [hsk, ↓reduceIte, hwin, bind_ok, hoffd, lift, hi2, hrm, hi4, hfr]
+        refine (congrArg (fun x => Std.bind x _) (by simpa only [lift, bind_ok] using hmid_ok)).trans ?_
+        simp only [bind_ok, uncurry_apply_pair]
+        rw [htt, bind_ok]
+      · intro halign _ hfin hw hroom
+        obtain ⟨he, hn⟩ := hordered halign hfin hw hroom
+        exact ⟨decide_eq_true he, hn⟩
 
 /-- FIN retains the sender, clock and RTT. Entering TIME-WAIT clears the timers. -/
 theorem arrive_fin_open_timer_frame (c final : conn.Conn B E)
@@ -1752,7 +1793,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       · have hsk_u : s1.recv.next.val - tpos.val < 2 ^ UScalarTy.Usize.numBits := by
           rw [h1_nxt]; have := hskip_usize pos hpos; omega
         obtain ⟨whole, ao, ch, cm2, tm2, nxt2, buf2, unack2, ear2, rc2, htt,
-          _, hle2, hcp2, hwf2, _, _, hear2, hcapE2, hdef2, hcms2, retransmit2, _, persist2, _, _, _, _, _⟩ :=
+          _, hle2, hcp2, hwf2, _, _, hear2, hcapE2, hdef2, hcms2, retransmit2, _, persist2, _, _, _, _, _, _⟩ :=
           take_text_total_spec iR iM eR eM lwB lwE s1 seg bytes tpos h1_cms
             (by rw [h1_buf]; exact hwfB) (by rw [h1_ear, h1_nxt, h1_ed, h1_buf]; exact hearly)
             (by rw [h1_nxt, h1_ed]; exact hnext_le) (by rw [h1_ed]; omega) hat_fit hsk_u
