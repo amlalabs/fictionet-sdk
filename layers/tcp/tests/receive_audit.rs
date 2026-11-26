@@ -224,6 +224,47 @@ fn ce_on_an_out_of_window_segment_is_ignored() {
 }
 
 #[test]
+fn ce_on_a_zero_window_ack_allowance_is_ignored() {
+    let (_, mut b) = pair(made(4096, 4096, 8, 67), made(4096, 4096, 8, 68), true);
+    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
+    b.rows[0].recv.edge = b.rows[0].recv.next;
+    let next = b.rows[0].recv.next as u32;
+    let acknowledgment = b.rows[0].send.una as u32;
+    let ack = |sequence, window| {
+        let outgoing = segment::Outgoing {
+            source_port: 20000,
+            destination_port: 80,
+            sequence,
+            acknowledgment,
+            flags: fictionet_layer_tcp::ACK,
+            window,
+            urgent: 0,
+            options: segment::Summary::absent(),
+        };
+        let header = segment::header_len(&up(), &outgoing, 0, 0).unwrap();
+        let mut bytes = vec![0; header];
+        assert!(segment::write(&up(), &outgoing, &[], header, &mut bytes));
+        bytes
+    };
+
+    let allowed = ack(next.wrapping_add(1), 321);
+    b.take_with_ce(&up(), &allowed, Syns::Taken, true, 2);
+    assert_eq!(b.rows[0].last_rx_ack_window, 321);
+    assert!(
+        !b.rows[0].ecn.ece_owed,
+        "CE outside the window must be ignored"
+    );
+
+    let acceptable = ack(next, 654);
+    b.take_with_ce(&up(), &acceptable, Syns::Taken, true, 2);
+    assert_eq!(b.rows[0].last_rx_ack_window, 654);
+    assert!(
+        b.rows[0].ecn.ece_owed,
+        "CE on the acceptable ACK must be echoed"
+    );
+}
+
+#[test]
 fn ce_on_data_without_ack_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 65), made(4096, 4096, 8, 66), true);
     assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));

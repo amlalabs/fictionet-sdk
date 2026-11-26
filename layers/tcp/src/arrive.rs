@@ -1048,7 +1048,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, CWR) {
             self.ecn.ece_owed = false;
         }
-        if ce & matches!(self.agreed.ecn, Ecn::On) {
+        if ce & is_acc & matches!(self.agreed.ecn, Ecn::On) {
             self.ecn.ece_owed = true;
             self.refresh_cold_mask();
         }
