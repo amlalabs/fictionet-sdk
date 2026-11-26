@@ -75,10 +75,33 @@ theorem effectiveTransmissions_noProc {q : List (Entry Message)} (h : NoProc (pr
   unfold effectiveTransmissions
   rw [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h, transmissions_noProc a a' h]
 
+theorem retransmissionTimeouts_noProc {q : List (Entry Message)} (h : NoProc (proj q))
+    (y : UInt32) : retransmissionTimeouts a q y = retransmissionTimeouts a' q y := by
+  unfold retransmissionTimeouts
+  apply foldl_congr_mem
+  intro pe hpe count
+  obtain ⟨r, e⟩ := pe
+  have before : NoProc (proj r) := noProc_pe1 h hpe
+  have after : NoProc (proj (r ++ [e])) := noProc_pe h hpe
+  cases e <;> simp only [earliestOutstanding_noProc a a' after,
+    zeroWindowRegime_agreed_noProc a a' before, zeroWindowRegime_agreed_noProc a a' after,
+    probeTransmissions_noProc a a' before]
+
 theorem reached_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) (now : Nat)
     (th : Threshold) : reached a q y now th = reached a' q y now th := by
   cases th <;> simp only [reached, effectiveTransmissions_noProc a a' h,
-    zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h, stalledSince_noProc a a' h]
+    zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
+    stalledSince_noProc a a' h, retransmissionTimeouts_noProc a a' h]
+
+theorem r2ReachedAtTimeout_noProc {q : List (Entry Message)} (h : NoProc (proj q))
+    (y : UInt32) (now : Nat) (threshold : Threshold) :
+    r2ReachedAtTimeout a q y now threshold = r2ReachedAtTimeout a' q y now threshold := by
+  have same : proj (q ++ [.timerExpired now]) = proj q := by
+    unfold proj
+    rw [List.filterMap_append]
+    exact List.append_nil _
+  have after : NoProc (proj (q ++ [.timerExpired now])) := same ▸ h
+  cases threshold <;> simp only [r2ReachedAtTimeout, reached_noProc a a' h, reached_noProc a a' after]
 
 theorem thresholds_noProc (cfg : EndpointConfig) {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) : thresholds cfg a q y = thresholds cfg a' q y := by
@@ -165,6 +188,11 @@ theorem take_effectiveTransmissions (n : Nat) (y : UInt32) :
 theorem take_reached (n : Nat) (y : UInt32) (now : Nat) (th : Threshold) :
     reached a (tr.take n) y now th = reached a' (tr.take n) y now th :=
   reached_noProc a a' (noProc_take h n) y now th
+
+theorem take_r2ReachedAtTimeout (n : Nat) (y : UInt32) (now : Nat) (threshold : Threshold) :
+    r2ReachedAtTimeout a (tr.take n) y now threshold =
+      r2ReachedAtTimeout a' (tr.take n) y now threshold :=
+  r2ReachedAtTimeout_noProc a a' (noProc_take h n) y now threshold
 
 theorem take_thresholds (cfg : EndpointConfig) (n : Nat) (y : UInt32) :
     thresholds cfg a (tr.take n) y = thresholds cfg a' (tr.take n) y :=
@@ -266,8 +294,9 @@ theorem r2Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (H : R2Ok cfg a tr) : R2Ok cfg a' tr := by
   unfold R2Ok at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
-    take_effectiveTransmissions a a' h, take_reached a a' h, take_probesAnswered a a' h,
-    take_earliestOutstanding a a' h, TcpLayerTopDataAgreedIndep.phase_agreed_indep a a'] using H
+    take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
+    take_probesAnswered a a' h, take_earliestOutstanding a a' h,
+    TcpLayerTopDataAgreedIndep.phase_agreed_indep a a'] using H
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
 R2, the user timeout or keep-alives, for any `Agreed` before a segment is
