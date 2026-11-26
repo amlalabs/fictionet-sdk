@@ -85,14 +85,13 @@ pub enum Medium {
 /// What an IPv4 neighbour place holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
-    /// Nothing: the place is free.
+    /// No neighbour address mapping. A failed resolution may reserve its
+    /// place until `until`.
     Empty,
     /// An address being resolved: no link address yet.
     Unresolved,
     /// An address with its link address, kept until `until`.
     Resolved,
-    /// Resolution failed and the address is held until its retry delay ends.
-    Failed,
 }
 
 /// Whether an ARP request is to go for a place's address.
@@ -538,8 +537,8 @@ impl<M: Memory> Link<M> {
         let n = self.neighbours.as_ref()[at];
         match n.kept {
             Kept::Unresolved => false,
-            Kept::Failed => now >= n.until,
-            Kept::Empty | Kept::Resolved => spaced(n.asked, now),
+            Kept::Empty => now >= n.until && spaced(n.asked, now),
+            Kept::Resolved => spaced(n.asked, now),
         }
     }
 
@@ -556,14 +555,14 @@ impl<M: Memory> Link<M> {
         self.first_free(now)
     }
 
-    /// The first empty place, or `neighbours_len()`.
+    /// The first unused place, or `neighbours_len()`.
     #[must_use]
     pub fn first_empty(&self) -> usize {
         let neighbours = self.neighbours.as_ref();
         let mut at = 0;
         while at < neighbours.len() {
-            let kept = neighbours[at].kept;
-            if matches!(kept, Kept::Empty) {
+            let n = neighbours[at];
+            if matches!(n.kept, Kept::Empty) && n.until == 0 {
                 return at;
             }
             at += 1;
@@ -599,7 +598,7 @@ impl<M: Memory> Link<M> {
                 free_at = self.ready_at(at).saturating_add(
                     u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS + UNREACHABLE_MS,
                 );
-            } else if matches!(kept, Kept::Resolved | Kept::Failed) & (n.until > free_at) {
+            } else if n.until > free_at {
                 free_at = n.until;
             }
             if free_at < earliest {
@@ -777,6 +776,9 @@ impl<M: Memory> Link<M> {
         if (address == u32::MAX) | ((address >> 28) == 14) {
             return;
         }
+        if self.failed4(now, address) {
+            return;
+        }
         if self.addresses_len == 0 {
             if self.unheld_live(now) {
                 self.ask_at(when_ready_at(self.unheld_since, self.keep_ms));
@@ -802,9 +804,6 @@ impl<M: Memory> Link<M> {
             self.neighbours.as_mut()[at] = fresh;
         }
         let n = &mut self.neighbours.as_mut()[at];
-        if matches!(n.kept, Kept::Failed) & (now < n.until) {
-            return;
-        }
         if !matches!(n.kept, Kept::Unresolved) {
             n.sent = 0;
         }
@@ -899,11 +898,7 @@ impl<M: Memory> Link<M> {
     #[inline(never)]
     pub fn resolution_failed(&self, hop: Address) -> bool {
         match hop {
-            Address::V4(a) => self.neighbours.as_ref().iter().any(|n| {
-                matches!(n.kept, Kept::Failed)
-                    && n.address == u32::from_be_bytes(a)
-                    && self.now < n.until
-            }),
+            Address::V4(a) => self.failed4(self.now, u32::from_be_bytes(a)),
             Address::V6(a) => self
                 .nd
                 .cache
@@ -911,6 +906,19 @@ impl<M: Memory> Link<M> {
                 .get(self.nd.place(u128::from_be_bytes(a)))
                 .is_some_and(|n| n.failed && self.now < n.deadline),
         }
+    }
+
+    fn failed4(&self, now: u64, address: u32) -> bool {
+        let neighbours = self.neighbours.as_ref();
+        let mut at = 0;
+        while at < neighbours.len() {
+            let n = &neighbours[at];
+            if matches!(n.kept, Kept::Empty) && n.address == address && now < n.until {
+                return true;
+            }
+            at += 1;
+        }
+        false
     }
 
     /// The link address an Ethernet frame to the next hop `hop` goes to, at
@@ -1203,7 +1211,7 @@ impl<M: Memory> Link<M> {
                 && self.owe_up(OwedUp::Unreachable4(n.address))
             {
                 let n = &mut self.neighbours.as_mut()[at];
-                n.kept = Kept::Failed;
+                n.kept = Kept::Empty;
                 n.want = Want::No;
                 n.until = now.saturating_add(UNREACHABLE_MS);
             }
