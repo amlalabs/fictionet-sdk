@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_SackBlock
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.conn_Sending
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -20,6 +22,7 @@ public import FictionetLayerTcp.Groups.assemble_first_from_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
 public import FictionetLayerTcp.Groups.arrive_Step
@@ -62,18 +65,19 @@ def assemble.Runs.add
 def arrive.Conn.ingest_sack_blocks_loop
   {B : Type _} {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef
   E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E
-  (Slice assemble.Run)) (self : conn.Conn B E)
+  (Slice assemble.Run)) (s : conn.Sending B) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (i : Std.Usize) (learned : Bool) :
-  Result ((conn.Conn B E) × Bool)
+  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (first : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool) :
+  Result ((conn.Sending B) × (assemble.Runs E) × Bool × Bool)
   := do
   if i < limit
   then
     let block ← Array.index_usize sack i
-    let left ← seq.lift_seq self.send.una block.left
-    let right ← seq.lift_seq self.send.una block.right
-    let (r, learned1) ←
-      if ((left > self.send.una) && (left < right)) && (right <= self.send.max)
+    let left ← seq.lift_seq s.una block.left
+    let right ← seq.lift_seq s.una block.right
+    let (r1, covered1, learned1) ←
+      if ((left > s.una) && (left < right)) && (right <= s.max)
       then
         do
         let is_new ←
@@ -85,19 +89,20 @@ def arrive.Conn.ingest_sack_blocks_loop
               do
               let (i1, i2) ←
                 assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self.sacked left right
+                  coreconvertAsMutESliceRunInst r left right
               ok (i1 < i2)
           else ok false
-        let (b, r1) ←
+        let (b, r2) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self.sacked left right
-        ok (r1, learned || (b && is_new))
-      else ok (self.sacked, learned)
+            coreconvertAsMutESliceRunInst r left right
+        ok (r2, covered || (((left <= last) && (last < right)) || ((left <=
+          first) && (first < right))), learned || (b && is_new))
+      else ok (r, covered, learned)
     let i1 ← i + 1#usize
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with sacked := r } sack inspect_new
-      limit i1 learned1
-  else ok (self, learned)
+      coreconvertAsMutESliceRunInst s r1 sack inspect_new limit last first
+      covered1 i1 learned1
+  else ok (s, r, covered, learned)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ingest_sack_blocks]:
@@ -116,9 +121,38 @@ def arrive.Conn.ingest_sack_blocks
   let limit ← if count <= 4#usize
                 then ok count
                 else ok 4#usize
-  let (self1, learned) ←
+  let (s, r, covered, learned) ←
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self sack inspect_new limit 0#usize false
+      coreconvertAsMutESliceRunInst self.send self.sacked sack inspect_new
+      limit self.send_cold.ep_last_seq self.send_cold.ep_first_seq false
+      0#usize false
+  let (r1, b) ←
+    match self.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  let self1 ←
+    if b
+    then
+      arrive.Conn.ep_round_check coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            send := s,
+            congestion := { self.congestion with recovery := r1 },
+            sacked := r
+        } covered
+    else
+      ok
+        {
+          self
+            with
+            send := s,
+            congestion := { self.congestion with recovery := r1 },
+            sacked := r
+        }
   let self2 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

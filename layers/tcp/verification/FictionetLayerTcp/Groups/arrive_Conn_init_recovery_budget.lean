@@ -71,7 +71,6 @@ def arrive.Conn.init_recovery_budget
               with
               ep_seg_budget := i2,
               ep_seg_sent := 0#u64,
-              ep_round_end := una,
               ep_partial := conn.PartialAck.NotYet
           }
     }
