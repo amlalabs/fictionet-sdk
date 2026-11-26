@@ -154,8 +154,8 @@ theorem peerAckWindow_snoc_np (a : Agreed) (p : List Event) :
 
 theorem probesAnswered_snoc_np (a : Agreed) (p : List Event) :
     probesAnswered a (p ++ [.received x]) = probesAnswered a p := by
-  unfold probesAnswered
-  rw [peerAckWindow_snoc_np hne, Progress.withPrefix_append, List.filter_append]
+  unfold probesAnswered adoptedZero effectiveWindow
+  rw [sndState_snoc_np hne, Progress.withPrefix_append, List.filter_append]
   simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
   congr 1
   split

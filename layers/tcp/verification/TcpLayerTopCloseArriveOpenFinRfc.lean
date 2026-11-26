@@ -112,7 +112,7 @@ theorem inRecovery_snoc_nonCong_reaction {M : Type} (a : Agreed) (tr : List (Ent
 
 theorem inRecovery_snoc_congestion {M : Type} (a : Agreed) (tr : List (Entry M))
     (t : Nat) (c : CongestionVars) :
-    inRecovery a (tr ++ [.congestion t c]) = (inRecovery a tr || decide (3 ≤ dupAcks a tr)) := by
+    inRecovery a (tr ++ [.congestion t c]) = (inRecovery a tr || fastRetransmitRecord a tr) := by
   unfold inRecovery
   rw [prefixes_snoc_of, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
