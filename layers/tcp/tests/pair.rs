@@ -898,6 +898,105 @@ fn syns_follow_ip_facts() {
     assert!(!syn_ignored(ACK, Syns::Ignored, &to_group), "only a SYN");
 }
 
+#[test]
+fn a_tcp_datagram_to_a_group_has_no_reply() {
+    use fictionet_core::layer::Takes;
+    use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+    use fictionet_layer_tcp::{ACK, Bound};
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+
+    let segment = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 123,
+        acknowledgment: 321,
+        flags: ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let v4 = |destination| Network::V4 {
+        source: A,
+        destination,
+    };
+    let v6 = |destination| Network::V6 {
+        source: 0xfe80 << 112 | 1,
+        destination,
+    };
+    let unicast6 = 0xfe80 << 112 | 2;
+    for (network, directed_broadcast, link, unicast) in [
+        (v4(u32::MAX), false, LinkCast::Unicast, false),
+        (v4(0x0a00_00ff), true, LinkCast::Unicast, false),
+        (v4(0xe000_0001), false, LinkCast::Unicast, false),
+        (v6(0xff02 << 112 | 1), false, LinkCast::Unicast, false),
+        (v4(B), false, LinkCast::Broadcast, false),
+        (v6(unicast6), false, LinkCast::Multicast, false),
+        (v4(B), false, LinkCast::Unicast, true),
+        (v6(unicast6), false, LinkCast::Unicast, true),
+    ] {
+        let mut bytes = [0; 60];
+        let start = match network {
+            Network::V4 {
+                source,
+                destination,
+            } => {
+                bytes[0] = 0x45;
+                bytes[12..16].copy_from_slice(&source.to_be_bytes());
+                bytes[16..20].copy_from_slice(&destination.to_be_bytes());
+                20
+            }
+            Network::V6 {
+                source,
+                destination,
+            } => {
+                bytes[0] = 0x60;
+                bytes[8..24].copy_from_slice(&source.to_be_bytes());
+                bytes[24..40].copy_from_slice(&destination.to_be_bytes());
+                40
+            }
+        };
+        let end = start + 20;
+        assert!(segment::write(
+            &network,
+            &segment,
+            &[],
+            20,
+            &mut bytes[start..end]
+        ));
+        let datagram = Datagram {
+            packet: &bytes[..end],
+            start: start as u32,
+            end: end as u32,
+            specific: Specific::Destination,
+            link,
+            reply_allowed: unicast,
+            directed_broadcast,
+            source_directed_broadcast: false,
+            from_outside: true,
+            source_anycast: false,
+        };
+        for listen in [false, true] {
+            let mut receiver = host(1, 1000);
+            if listen {
+                receiver.listen(0, 80, Bound::Any).unwrap();
+            }
+            let _ = receiver.arrive(
+                1,
+                Up::Upward(Upward::Transport {
+                    protocol: 6,
+                    d: datagram,
+                }),
+            );
+            let mut reply = [0; 64];
+            assert_eq!(
+                receiver.pull(&mut reply, 1).is_some(),
+                unicast,
+                "network {network:?}, link {link:?}, listening {listen}"
+            );
+        }
+    }
+}
+
 /// The API entry point: calls on a name; a name from before an OPEN of the
 /// row names no connection (MUST-41); refusals carry RFC 9293 3.10's
 /// errors, "error: insufficient resources" among them.
