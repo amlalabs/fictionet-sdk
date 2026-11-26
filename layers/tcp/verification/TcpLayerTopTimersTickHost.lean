@@ -181,7 +181,7 @@ theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
         (by intro other eq; obtain rfl := Option.some.inj eq; exact quiet)
     · intro row1 closed after due run taken
       have trigger : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-          (now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+          (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
         rcases due with wake | ⟨_, finite | far⟩
         · exact Or.inl wake
         · have order := wakeOrder row present
@@ -225,28 +225,30 @@ theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
       obtain ⟨tw, timeWait, twIff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now
-      have rowState : ∀ st, row.state = st → ({ row with state := st } : conn.Conn Bf Rn) = row := by
+      have rowState : ∀ st, row.incarnation.state = st →
+          ({ row with incarnation.state := st } : conn.Conn Bf Rn) = row := by
         intro st eq; rw [← eq]
-      have resultState : ∀ st, row1.state = st → ({ row1 with state := st } : conn.Conn Bf Rn) = row1 := by
+      have resultState : ∀ st, row1.incarnation.state = st →
+          ({ row1 with incarnation.state := st } : conn.Conn Bf Rn) = row1 := by
         intro st eq; rw [← eq]
       rw [Tcp.tick_loop, ite_eq_left inside, read, bind_ok]
       simp only [uncurry_apply_pair]
       rw [TcpLayerTopTimersTickRow.seq_reached_eq, bind_ok]
       by_cases wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
       · simp only [wake, decide_true, ↓reduceIte]
-        cases state : row.state <;>
+        cases state : row.incarnation.state <;>
           simp only [bind_ok, uncurry_apply_pair, rowState _ state, run] <;>
-          cases state' : row1.state <;>
+          cases state' : row1.incarnation.state <;>
           simp only [bind_ok, uncurry_apply_pair, resultState _ state', backToListen, state, state', base,
-            Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
+            conn.Conn.state, Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
             and_true, true_and, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at tail ⊢ <;> exact tail
       · have isTw : tw = true := twIff.mpr (due.resolve_left wake)
         simp only [wake, decide_false, Bool.false_eq_true, ↓reduceIte, timeWait, bind_ok, isTw]
-        cases state : row.state <;>
+        cases state : row.incarnation.state <;>
           simp only [bind_ok, uncurry_apply_pair, rowState _ state, run] <;>
-          cases state' : row1.state <;>
+          cases state' : row1.incarnation.state <;>
           simp only [bind_ok, uncurry_apply_pair, resultState _ state', backToListen, state, state', base,
-            Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
+            conn.Conn.state, Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
             and_true, true_and, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at tail ⊢ <;> exact tail
 
 
