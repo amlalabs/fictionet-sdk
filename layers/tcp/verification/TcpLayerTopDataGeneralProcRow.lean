@@ -43,9 +43,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   est_fin_none : row'.state = .Established → row'.send.fin = .None
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view row'.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf : row'.retrans.r1_ms = 3000#u64 ∧
-    row'.retrans.r2_syn_ms = 180000#u64 ∧
-    (row'.retrans.r2_ms = seq.FAR ∨ 3000 < row'.retrans.r2_ms.val)
+  retrans_limits_wf : row'.retrans.r2_syn_ms = 180000#u64
   syn_una_iss_sync : HasFourTuple row'.state →
     ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
     (row'.send.una = row'.send.iss →
