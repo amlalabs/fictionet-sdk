@@ -1856,7 +1856,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         obtain ⟨hdup0, hir0, hle0⟩ := hcong_clean hft hest
         have previous := hrm.cong_sync hft hest
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
-        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := previous
+        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, -⟩ := previous
         have hdup' : dupAcks inc'.agreed (entries inc'.log) = 0 := by
           unfold dupAcks; rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
         have hinrec' : inRecovery inc'.agreed (entries inc'.log) = false := by
@@ -1881,7 +1881,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           (by rw [hinrec', hloss', ← hir0]; exact c6), (by rw [hinrec', hloss', ← hir0]; exact c7),
           (fun ep hep => by rw [hloss', hle0] at hep; cases hep),
           (by rw [hrtorec']; exact c9), (by rw [hproto']; exact c10), (by rw [hproto']; exact c11),
-          (by rw [hloss']; exact c12), ?_⟩
+          (by rw [hloss']; exact c12), ?_,
+          rowRepairHistory_after_timer (entries inc.log) [] now.val htr' (by simp)⟩
         intro tr i s n hi hget hss y hy1 hy2 hocc
         dsimp only at hy1 hy2
         rw [huna_eq] at hy1; omega

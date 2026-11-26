@@ -1027,7 +1027,14 @@ private theorem call_close_sync
         rw [hinc1_proto, established_snoc_closeRequested] at hest
         have previous := hm.cong_sync hft_r hest
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := previous
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := previous
+        have hrep : rowRepairHistory r1 inc1 :=
+          rowRepairHistory_append [Entry.user t .close] h14 hinc1_ent rfl
+            (le_of_eq (by rw [hr1_eq'])) (le_of_eq (by rw [hr1_eq'])) (Or.inl (by rw [hr1_eq']))
+            (by rw [hr1_eq']) (by rw [hr1_eq'])
+            (fun _ => by rcases hsync_st with hst | hst | hst <;> rw [hst] <;> intro h <;> cases h)
+            (fun j x m hj => by cases j <;> simp at hj)
+            (fun j t' cv pc hj => by cases j <;> simp at hj)
         refine ⟨by rw [hinc1_ent, congestionNow_snoc_close, hr1_eq']; exact h1,
           by rw [hr1_eq']; exact h2, by rw [hr1_eq']; exact h3,
           by rw [hinc1_ent, dupAcks_snoc_close, hr1_eq']; exact h4,
@@ -1039,7 +1046,7 @@ private theorem call_close_sync
           by rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact h10,
           by rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact h11,
           by rw [hinc1_ent, lossEpisode_snoc_close, hr1_eq']; exact h12,
-          fun i s0 n hi hget hss y hy1 hy2 hocc => ?_⟩
+          fun i s0 n hi hget hss y hy1 hy2 hocc => ?_, hrep⟩
         · rw [hinc1_ent, lossEpisode_snoc_close] at hep
           obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := h8 ep hep
           refine ⟨by rw [hr1_eq']; exact e1, by rw [hr1_eq']; exact e2,
