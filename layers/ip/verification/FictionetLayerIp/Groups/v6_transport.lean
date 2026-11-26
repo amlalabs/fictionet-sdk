@@ -61,6 +61,7 @@ def v6.transport
       «end» := i1,
       specific := fictionet_interface_datagrams.Specific.Destination,
       link,
+      destination_unicast := ((¬ group) && unicast),
       reply_allowed := (((¬ group) && unicast) && (h.source != 0#u128)),
       directed_broadcast := false,
       source_directed_broadcast := false,

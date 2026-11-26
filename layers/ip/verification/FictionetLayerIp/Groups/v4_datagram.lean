@@ -67,7 +67,13 @@ def v4.datagram
   let i ← lift (UScalar.cast .U32 h.header_len)
   let i1 ← lift (UScalar.cast .U32 h.total_len)
   let s ← v4.specific memoryMemoryInst host ours
-  let b1 ← v4.may_report4 h.source cast link
+  let i2 ← h.destination >>> 28#i32
+  let b1 ←
+    match link with
+    | fictionet_interface_packets.LinkCast.Unicast => ok true
+    | fictionet_interface_packets.LinkCast.Multicast => ok false
+    | fictionet_interface_packets.LinkCast.Broadcast => ok false
+  let b2 ← v4.may_report4 h.source cast link
   ok
     {
       packet,
@@ -75,7 +81,8 @@ def v4.datagram
       «end» := i1,
       specific := s,
       link,
-      reply_allowed := b1,
+      destination_unicast := ((ours && (i2 != 14#u32)) && b1),
+      reply_allowed := b2,
       directed_broadcast := (b && (h.destination != core.num.U32.MAX)),
       source_directed_broadcast := false,
       from_outside := true,
