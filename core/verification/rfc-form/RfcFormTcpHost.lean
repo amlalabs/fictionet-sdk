@@ -562,6 +562,19 @@ def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
     addrs?.map fun (src, dst) => ⟨⟨src, srcPort⟩, ⟨dst, dstPort⟩⟩
   else none
 
+/-- Ending a connection on a hard ICMP error requires the actual preceding
+error of that record, its complete quote, and an in-flight sequence. IPv4
+Fragmentation Needed is handled as path feedback. -/
+def HardIcmpCloseOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (nm t : Nat) (passive : Bool) : Prop :=
+  ∃ tag e c evs,
+    (subLog nm pre).getLast? = some tag ∧ tag.ev = .entry (.icmp t e) ∧
+    current (cs nm) (subLog nm pre).length = some (c, evs) ∧
+    e.protocol = 6 ∧ icmpQuotedPair e = some c.pair ∧ e.hard = true ∧
+    (e.ipv6 = true ∨ e.code ≠ 4) ∧ e.seqInFlight c.agreed (proj (entries evs)) = true ∧
+    openedPassively (entries evs) = passive ∧
+    CloseOk c.agreed (proj (entries evs)) t (.hardIcmp passive)
+
 /-- The host rules of one event after the events `pre`: a segment a record
 received went there by `Lookup.Dispatch`, and if it went to a record in
 LISTEN what the record did meets `ListenOk` (`ListenLogged`); an ICMP error
@@ -582,6 +595,8 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
+    | .entry (.wire (.closed t (.hardIcmp passive))), _ =>
+      HardIcmpCloseOk cs pre nm t passive
     | .dropped .., some p | .reset .., some p => Holds cs pre nm (.tcb p)
     | _, _ => True
   | .closed _ a reply =>

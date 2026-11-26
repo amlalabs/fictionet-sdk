@@ -8313,11 +8313,15 @@ def IcmpRecommendedOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Mess
     (e.hard = true → !(pmtudActive (tr.take i) e && !e.ipv6 && e.type == 3 && e.code == 4) = true →
       if established a (proj (tr.take i)) = false then
         (∃ t', tr[i + 1]? = some (.wire (.closed t' .abort))) ∨
+        (∃ t' passive, tr[i + 1]? = some (.wire (.closed t' (.hardIcmp passive))) ∧
+          (passive = false → reportsOn cfg (tr.take i) = true →
+            ∃ rt, tr[i + 2]? = some (.report rt (.icmp e.ipv6 e.type e.code)))) ∨
         (∃ x m, tr[i + 1]? = some (.sent x m) ∧ x.seg.header.flags.rst = true)
       else
         (reportsOn cfg (tr.take i) = true →
           ∃ t', tr[i + 1]? = some (.report t' (.icmp e.ipv6 e.type e.code))) ∧
-        (∀ t', tr[i + 1]? ≠ some (.wire (.closed t' .abort))))
+        (∀ t', tr[i + 1]? ≠ some (.wire (.closed t' .abort))) ∧
+        (∀ t' passive, tr[i + 1]? ≠ some (.wire (.closed t' (.hardIcmp passive)))))
 
 /- RFC 9293 §3.9.1.8, verbatim:
 

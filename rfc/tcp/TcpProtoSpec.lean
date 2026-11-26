@@ -3220,6 +3220,9 @@ inductive CloseCause where
   and returned to LISTEN or resumed TIME-WAIT without aborting the listener or
   the prior TIME-WAIT incarnation (RFC 9293 §3.8.3, §3.10.7.3, §3.6.1 MAY-2). -/
   | toListenTimeout
+  /-- A validated hard ICMP error ends an opening connection. A passive
+  record is eligible to return to LISTEN. -/
+  | hardIcmp (passive : Bool)
 deriving DecidableEq, Repr
 
 /-- One entry of the log. -/
@@ -7737,6 +7740,7 @@ def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .timeWaitDone => timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t
   | .userClose => phase a p = .start ∨ phase a p = .synSent
   | .toListenTimeout => phase a p = .synReceived ∧ passiveOpen p = true
+  | .hardIcmp _ => phase a p = .synSent ∨ phase a p = .synReceived
 
 /- RFC 9293 §3.10.7.4, verbatim:
 

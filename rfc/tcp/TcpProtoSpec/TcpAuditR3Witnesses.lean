@@ -2626,7 +2626,7 @@ theorem h2_i4_estab_hard_report_pos : IcmpRecommendedOk ecfg agreed i4EstabRepor
   refine ⟨fun hs _ => absurd hs (by decide +kernel), fun _ _ => ?_⟩
   rw [show established agreed (proj (i4EstabReportPosTr.take 4)) = true from by decide +kernel]
   simp only [Bool.true_eq_false, ↓reduceIte]
-  exact ⟨fun _ => ⟨15, rfl⟩, fun _ h => by cases h⟩
+  exact ⟨fun _ => ⟨15, rfl⟩, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
 
 /-- **2H I4 Negative:** In ESTABLISHED (synchronized state), aborting on an
 in-flight ICMP hard error FAILS `IcmpRecommendedOk` (RFC 5927 §5.2 blind-reset
@@ -2637,7 +2637,17 @@ theorem h2_i4_estab_hard_abort_neg : ¬ IcmpRecommendedOk ecfg agreed i4EstabAbo
     (by decide +kernel) (by decide +kernel)
   rw [show established agreed (proj (i4EstabAbortNegTr.take 4)) = true from by decide +kernel] at h2
   simp only [Bool.true_eq_false, ↓reduceIte] at h2
-  exact h2.2 15 rfl
+  exact h2.2.1 15 rfl
+
+theorem established_hard_icmp_is_not_an_opening_close :
+    let tr := i4EstabAbortNegTr.dropLast ++ [.wire (.closed 15 (.hardIcmp false))]
+    ¬ IcmpRecommendedOk ecfg agreed tr := by
+  intro tr h
+  have rule := (h 4 15 i4HardInFlight rfl (by decide) (by decide +kernel)).2
+    (by decide +kernel) (by decide +kernel)
+  rw [show established agreed (proj (tr.take 4)) = true from by decide +kernel] at rule
+  simp only [Bool.true_eq_false, ↓reduceIte] at rule
+  exact rule.2.2 15 false rfl
 
 #print axioms h2_i4_estab_hard_report_pos
 #print axioms h2_i4_estab_hard_abort_neg

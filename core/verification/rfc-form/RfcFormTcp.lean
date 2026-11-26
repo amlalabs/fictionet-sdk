@@ -288,6 +288,8 @@ def nextStart (c : Conn Message) (before : Option (Conn Message) := none)
     else .fresh
   | some (.closed _ .toListenTimeout) =>
     if c.start = .reopened then resumedStart else listenTarget
+  | some (.closed _ (.hardIcmp passive)) =>
+    if passive then listenTarget else .fresh
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`

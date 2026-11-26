@@ -955,7 +955,8 @@ theorem claude_m12_neg :
     (by decide +kernel) (by decide +kernel)
   rw [show established agreedTs (proj (m12NegNoPmtudTr.take 1)) = false from by decide +kernel] at h2
   simp only [↓reduceIte] at h2
-  rcases h2 with ⟨_, hc⟩ | ⟨_, _, hs, _⟩
+  rcases h2 with ⟨_, hc⟩ | ⟨_, _, hc, _⟩ | ⟨_, _, hs, _⟩
+  · cases hc
   · cases hc
   · cases hs
 
