@@ -168,8 +168,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// always lie strictly in the future and below `FAR`.
     pub const fn set_keep_alive(&mut self, interval_ms: u64) {
         self.start_keeping();
-        if self.keep_alive_ms == FAR {
+        let was_off = self.keep_alive_ms == FAR;
+        if was_off {
             self.keep_alive_from = self.now;
+        }
+        if was_off || interval_ms == FAR {
             self.probes_unanswered = 0;
         }
         self.keep_alive_ms = clamp_idle_ms(interval_ms);
