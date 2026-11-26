@@ -692,6 +692,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) -> bool {
         let count = sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
+        let last = self.send_cold.ep_last_seq;
+        let first = self.send_cold.ep_first_seq;
+        let mut covered = false;
         let mut i = 0;
         let mut learned = false;
         while i < limit {
@@ -706,11 +709,51 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     false
                 };
                 learned |= self.sacked.add(left, right) & is_new;
+                // A block holds the whole run a segment arrived in.
+                covered |= ((left <= last) & (last < right)) | ((left <= first) & (first < right));
             }
             i += 1;
         }
+        if matches!(self.congestion.recovery, Recovery::Fast) {
+            self.ep_round_check(covered);
+        }
         self.refresh_cold_mask();
         learned
+    }
+
+    /// RFC 5681 section 4.3: "the number of segments transmitted in each
+    /// RTT MUST be no more than half the number of outstanding segments when
+    /// the loss was detected". The episode's round of `ep_seg_budget`
+    /// segments ends one RTT after the last segment it sent: at an ACK that
+    /// acknowledges, cumulatively or by a SACK block (`covered`), that
+    /// segment or the first one sent in the same millisecond. Either comes
+    /// whatever holes remain below them. With SACK, when those segments were
+    /// lost, the ACKs of earlier ones still arrive, and the round ends at the
+    /// first a smoothed RTT after the last segment went. Without SACK the
+    /// repairs follow partial ACKs, each of which acknowledges the repair
+    /// before it, the round's last segment.
+    #[cold]
+    #[inline(never)]
+    const fn ep_round_check(&mut self, covered: bool) {
+        let srtt = match self.rtt.smoothed_rtt() {
+            Some(r) => r,
+            None => self.rto_ms(),
+        };
+        let timed = matches!(self.congestion.repair, Repair::Sack)
+            & (self.now >= self.send_cold.ep_last_at.saturating_add(srtt));
+        if covered | timed {
+            self.send_cold.ep_seg_sent = 0;
+        }
+    }
+
+    /// [`ep_round_check`](Self::ep_round_check) for an ACK that moves SND.UNA
+    /// to `ack`: it acknowledges the round's last segment, or the first one
+    /// sent in the same millisecond, when it passes the start of either.
+    #[cold]
+    #[inline(never)]
+    const fn ep_round_ack(&mut self, ack: u64) {
+        let first = min64(self.send_cold.ep_first_seq, self.send_cold.ep_last_seq);
+        self.ep_round_check(ack > first);
     }
 
     /// In fast recovery with SACK, the scoreboard's answer to an ACK (RFC
@@ -1424,8 +1467,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.sample_from_ack(stamps, ack);
         let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
         let prev_recover = self.congestion.recover;
-        if was_fast & (ack >= self.send_cold.ep_round_end) {
-            self.send_cold.ep_seg_sent = 0;
+        if was_fast {
+            self.ep_round_ack(ack);
         }
         if ece_block {
             self.congestion.duplicate_acks = 0;
@@ -1470,7 +1513,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.send_cold.sack_resent = 0;
             self.send_cold.ep_seg_budget = 0;
             self.send_cold.ep_seg_sent = 0;
-            self.send_cold.ep_round_end = 0;
             self.send_cold.prev_loss_start = ack;
             let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
             self.send_cold.prev_loss_end = max64(end_est, self.send.max);
@@ -1612,9 +1654,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     fn recovery_ack(&mut self, acked: u64, ack: u64) {
         let prev_recover = self.congestion.recover;
-        if ack >= self.send_cold.ep_round_end {
-            self.send_cold.ep_seg_sent = 0;
-        }
+        self.ep_round_ack(ack);
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
         self.recovery_acked();
         if ack > prev_recover {
@@ -1622,7 +1662,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.send_cold.sack_resent = 0;
             self.send_cold.ep_seg_budget = 0;
             self.send_cold.ep_seg_sent = 0;
-            self.send_cold.ep_round_end = 0;
             self.send_cold.prev_loss_start = ack;
             let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
             self.send_cold.prev_loss_end = max64(end_est, self.send.max);
@@ -1719,7 +1758,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         self.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
         self.send_cold.ep_seg_sent = 0;
-        self.send_cold.ep_round_end = una;
         self.send_cold.ep_partial = PartialAck::NotYet;
     }
 
@@ -1732,7 +1770,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn duplicate(&mut self, window: u16, ece_block: bool, new_sack: bool) {
+        let fast = matches!(self.congestion.recovery, Recovery::Fast);
+        if fast {
+            self.ep_round_check(false);
+        }
         if !self.has_rx_ack_window | (self.last_rx_ack_window != window) {
+            // Not a duplicate as RFC 5681 counts them (the window moved), but
+            // in SACK loss recovery every ACK is answered from the scoreboard
+            // (RFC 6675 section 5, step C).
+            if fast & matches!(self.congestion.repair, Repair::Sack) {
+                self.sack_recovery();
+            }
             return;
         }
         let una = self.send.una;
