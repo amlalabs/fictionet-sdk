@@ -4,6 +4,7 @@ import TcpLayerTopTimersReset
 import TcpLayerTopCloseSpec
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopHandshakeSynRecvTake
+import TcpLayerTopHandshakeSynRecvFront
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -13,6 +14,7 @@ open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersTickEarly
 open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickRelCalm
 open TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
+open TcpLayerTopHandshakeSpecs
 
 set_option autoImplicit false
 
@@ -126,6 +128,7 @@ def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
         (tcpHostForm config.receive_bytes key).At clock.val events ∧
         OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val ∧
         ((∃ next nextRow, SlotSome mem after next nextRow ∧
+          MatchesPeerListen nextRow net decoded.fields.destination_port ∧
           Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
             ok (some next)) ∨
          (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
@@ -133,8 +136,9 @@ def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
           ∀ ce, Tcp.take_general mem s net bytes sy ce now =
             Tcp.take_general mem after net bytes sy ce clock))
 
-/-- Reuse the actual decoded segment for the second lookup. When it finds
-no matching row, the native receive continues on the ticked host. -/
+/-- The second lookup finds a listener or continues on the ticked host
+with no matching row. The original connection is the only matching
+four-tuple and the tick closed it. -/
 theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -166,10 +170,57 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
   refine ⟨proto, dg, src, dst, net, bytes, decoded, seg, sy, input, addresses, network,
     datagram, decode, segment, syns, keepSegment, findBefore, after, current, events,
     step, tick, frame, currentSlot, closed, kept, atEvents, onTime, ?_⟩
-  rcases TcpLayerTopHandshakeSynRecvTake.find_after_tick_spec laws after i current true net
-    decoded.fields.source_port decoded.fields.destination_port currentSlot with next | ⟨_, noMatch⟩
-  · exact Or.inl next
-  · refine Or.inr ⟨noMatch, ?_⟩
+  obtain ⟨state, _⟩ := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row clock).mp deadline
+  obtain ⟨_, _, rows, _, _⟩ := rel.witness
+  obtain ⟨countBefore, countedBefore, _, rowBefore⟩ := slot
+  obtain ⟨resultBefore, lookupBefore, matchedBefore, _⟩ :=
+    find_for_spec laws.rows s countBefore countedBefore net
+      decoded.fields.source_port decoded.fields.destination_port
+  rw [find] at lookupBefore
+  obtain rfl := Result.ok_injective lookupBefore
+  obtain ⟨rowFound, foundBefore, matchBefore⟩ := matchedBefore i rfl
+  have sameRow : rowFound = row := by
+    obtain ⟨_, _, _, found⟩ := foundBefore
+    rw [rowBefore] at found
+    exact (Option.some.inj (Result.ok_injective found)).symm
+  subst rowFound
+  have connection : MatchesPeerConn row net decoded.fields.source_port
+      decoded.fields.destination_port := by
+    rcases matchBefore with conn | ⟨listener, _⟩
+    · exact conn
+    · have listening := listener.1
+      rw [state] at listening
+      cases listening
+  obtain ⟨countAfter, countedAfter, _, rowAfter⟩ := currentSlot
+  obtain ⟨resultAfter, lookupAfter, matchedAfter, _⟩ :=
+    find_for_spec laws.rows after countAfter countedAfter net
+      decoded.fields.source_port decoded.fields.destination_port
+  cases resultAfter with
+  | some next =>
+    obtain ⟨nextRow, nextSlot, conn | ⟨listener, _⟩⟩ := matchedAfter next rfl
+    · exfalso
+      have distinct : next ≠ i := by
+        intro same
+        subst next
+        obtain ⟨_, _, _, found⟩ := nextSlot
+        rw [rowAfter] at found
+        have sameRow := Option.some.inj (Result.ok_injective found)
+        have four := conn.1
+        rw [← sameRow, closed] at four
+        cases four
+      have before : SlotSome mem s next nextRow := by
+        have unchanged := (frame.slotSome_iff_of_ne distinct).mp nextSlot
+        unfold SlotSome at unchanged
+        rwa [rowsSame] at unchanged
+      obtain ⟨ends, endsRun, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+        decoded.fields.source_port decoded.fields.destination_port
+      have firstEnds := TcpLayerTopHandshakeSynRecvFront.ends_of_matchesPeerConn connection endsRun
+      have nextEnds := TcpLayerTopHandshakeSynRecvFront.ends_of_matchesPeerConn conn endsRun
+      exact rows.unique_tcb next i nextRow row distinct before foundBefore conn.1 connection.1
+        (nextEnds.trans firstEnds.symm)
+    · exact Or.inl ⟨next, nextRow, nextSlot, listener, lookupAfter⟩
+  | none =>
+    refine Or.inr ⟨lookupAfter, ?_⟩
     have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
     have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
       simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
@@ -177,7 +228,7 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
     intro ce
     exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem
       s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
-      decode segment keepSegment findBefore tick noMatch
+      decode segment keepSegment findBefore tick lookupAfter
 
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
