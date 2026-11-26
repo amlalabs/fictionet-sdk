@@ -1428,13 +1428,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | (self.cold_mask & (COLD_DEFERRED | COLD_IW | COLD_LIMITED));
     }
 
-    /// Enables or disables offering and negotiating RFC 7323 Timestamps in
-    /// the handshake (disabled by default). Ignored once `<SYN>` has been
-    /// emitted or the connection has left `Closed`/`Listen`/`SynSent`
-    /// (RFC 7323 §3.2).
+    /// Enables or disables offering RFC 7323 Timestamps in the next
+    /// handshake. A passive handshake keeps its agreed Timestamps while
+    /// retaining the setting for a return to LISTEN.
     pub const fn set_timestamps(&mut self, enabled: bool) {
         if matches!(self.state, State::Closed | State::Listen)
             || (matches!(self.state, State::SynSent) && self.send.max == self.send.iss)
+            || (matches!(self.state, State::SynReceived) && matches!(self.opened, Opened::Passive))
         {
             self.offer_timestamps = enabled;
         }

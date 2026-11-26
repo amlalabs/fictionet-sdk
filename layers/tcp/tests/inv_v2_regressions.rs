@@ -6488,6 +6488,73 @@ fn syn_received_with_second_listener(seed: u32, second: bool) -> (Host, Network)
     (srv, net_ba)
 }
 
+#[test]
+fn timestamp_setting_during_passive_handshake_applies_after_return_to_listen() {
+    use fictionet_interface_streams::tcp::{TcpName, TcpSetting};
+    use fictionet_layer_tcp::{Arrived, RST};
+
+    let net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let mut options = Summary::absent();
+    options.timestamps = Some(Timestamps { value: 9, echo: 0 });
+
+    for initial_offer in [false, true] {
+        let mut host = make_host(1, RESETS, 275);
+        let name = host.listen(0, 80, Bound::Any).expect("listen");
+        let setting = |value| TcpHostCall::Set {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+            setting: TcpSetting::Timestamps(value),
+        };
+        assert_eq!(
+            host.host_call(1, setting(initial_offer), &[], &mut []),
+            TcpHostAnswer::Taken,
+        );
+
+        let syn = build_seg_2h(&net, 19103, 80, 7000, 0, SYN, 4096, options, &[]);
+        assert_eq!(host.take(&net, &syn, Syns::Taken, 10), Arrived::Row(0));
+        assert_eq!(host.rows[0].state, State::SynReceived);
+        let first = drain_2h(&mut host, 10);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].2, SYN | ACK);
+        assert_eq!(first[0].4.is_some(), initial_offer);
+
+        let next_offer = !initial_offer;
+        assert_eq!(
+            host.host_call(11, setting(next_offer), &[], &mut []),
+            TcpHostAnswer::Taken,
+        );
+
+        let retry_at = host.rows[0].timers.retransmit;
+        let retry = drain_2h(&mut host, retry_at);
+        assert_eq!(retry.len(), 1);
+        assert_eq!(retry[0].2, SYN | ACK);
+        assert_eq!(retry[0].0, first[0].0);
+        assert_eq!(retry[0].4.is_some(), initial_offer);
+
+        let rst = build_seg(&net, 19103, 80, 7001, 0, RST, 0, &[]);
+        assert_eq!(
+            host.take(&net, &rst, Syns::Taken, retry_at + 1),
+            Arrived::Row(0)
+        );
+        assert_eq!(host.rows[0].state, State::Listen);
+
+        let syn = build_seg_2h(&net, 19104, 80, 8000, 0, SYN, 4096, options, &[]);
+        assert_eq!(
+            host.take(&net, &syn, Syns::Taken, retry_at + 2),
+            Arrived::Row(0)
+        );
+        let next = drain_2h(&mut host, retry_at + 2);
+        assert_eq!(next.len(), 1);
+        assert_eq!(next[0].2, SYN | ACK);
+        assert_eq!(next[0].4.is_some(), next_offer);
+    }
+}
+
 fn listeners_on(srv: &Host, port: u16) -> usize {
     srv.rows
         .iter()
