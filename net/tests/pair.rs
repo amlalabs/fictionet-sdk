@@ -335,11 +335,11 @@ fn intercept(w: &mut World) -> Vec<Vec<u8>> {
 }
 
 /// An ICMP Destination Unreachable with `code` and `mtu` from the server's
-/// address, quoting `frame`'s header and eight octets.
-fn unreachable(code: u8, mtu: u16, frame: &[u8]) -> Vec<u8> {
+/// address, carrying the supplied quote.
+fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
     let mut icmp = vec![3, code, 0, 0, 0, 0];
     icmp.extend_from_slice(&mtu.to_be_bytes());
-    icmp.extend_from_slice(&frame[..28]);
+    icmp.extend_from_slice(quote);
     let sum = ones(&[&icmp]);
     icmp[2..4].copy_from_slice(&sum.to_be_bytes());
     let mut p = ipv4(1, 7, 0, [10, 0, 0, 2], [10, 0, 0, 1], 20 + icmp.len());
@@ -358,7 +358,9 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     assert_eq!(sent.len(), 1);
     // A soft error (RFC 1122 4.2.3.9): kept for the application, the
     // connection goes on.
-    w.da.rx.borrow_mut().push_back(unreachable(1, 0, &sent[0]));
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(1, 0, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
     let error = client.take_icmp_error().expect("a soft error kept");
@@ -368,7 +370,7 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     // fit it.
     w.da.rx
         .borrow_mut()
-        .push_back(unreachable(4, 576, &sent[0]));
+        .push_back(unreachable(4, 576, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     let more: Vec<u8> = (0..2000).map(|i| i as u8).collect();
     w.sa.get_mut::<tcp::Socket<'_>>(w.client)
@@ -401,12 +403,44 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     assert_eq!(got, want, "every octet arrives, the lost segment resent");
     // An error quoting a sequence number not in flight is ignored (RFC
     // 5927 section 4.1).
-    w.da.rx.borrow_mut().push_back(unreachable(1, 0, &sent[0]));
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(1, 0, &sent[0][..28]));
     w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
     assert_eq!(
         w.sa.get_mut::<tcp::Socket<'_>>(w.client).take_icmp_error(),
         None
     );
+}
+
+#[test]
+fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
+    let mut w = World::new(Medium::Ip);
+    w.now += 1;
+    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+        .send_slice(&[1; 100])
+        .unwrap();
+    let sent = intercept(&mut w);
+    assert_eq!(sent.len(), 1);
+    let now = Instant::from_millis(w.now);
+    for quoted_len in 4..8 {
+        w.da.rx
+            .borrow_mut()
+            .push_back(unreachable(1, 0, &sent[0][..20 + quoted_len]));
+        w.a.poll(now, &mut w.da, &mut w.sa);
+        let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
+        assert_eq!(client.take_icmp_error(), None, "{quoted_len} quoted octets");
+        assert_eq!(client.state(), tcp::State::Established);
+    }
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(1, 0, &sent[0][..28]));
+    w.a.poll(now, &mut w.da, &mut w.sa);
+    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
+    let error = client
+        .take_icmp_error()
+        .expect("a complete quote is delivered");
+    assert_eq!((error.kind, error.code), (3, 1));
 }
 
 #[test]
