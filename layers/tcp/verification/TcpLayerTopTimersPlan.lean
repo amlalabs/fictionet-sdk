@@ -897,9 +897,9 @@ theorem first_hole_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (
         (by simp) (by omega)
     exact ⟨hs, he, by simp [hge', heq], fun h => ⟨hcur h, hmx⟩⟩
 
-theorem plan_again_total (row : conn.Conn B E) (start text : U64)
+private theorem plan_again_total_with_text (row : conn.Conn B E) (start text : U64)
     (hsum : start.val + text.val ≤ U64.max) :
-    ∃ p, output.Conn.plan_again iR iM eR eM row start text = ok p := by
+    ∃ p, output.Conn.plan_again iR iM eR eM row start text = ok p ∧ p.text = text := by
   unfold output.Conn.plan_again
   have hm_u64 := uscalar_u64_max
   have hu64 := u64_max_val
@@ -907,7 +907,7 @@ theorem plan_again_total (row : conn.Conn B E) (start text : U64)
       ∃ p : output.Plan, (do
         let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
         if fn then do let flags1 ← lift (flags ||| arrive.FIN); ok ({ seq := start, text, flags := flags1 } : output.Plan)
-        else ok ({ seq := start, text, flags } : output.Plan)) = ok p := by
+        else ok ({ seq := start, text, flags } : output.Plan)) = ok p ∧ p.text = text := by
     intro fn
     have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
       split <;> exact ⟨_, rfl⟩
@@ -922,11 +922,18 @@ theorem plan_again_total (row : conn.Conn B E) (start text : U64)
     simp only [hs, bind_ok]
     exact hfin_body (decide (s = at'))
 
-theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+theorem plan_again_total (row : conn.Conn B E) (start text : U64)
+    (hsum : start.val + text.val ≤ U64.max) :
+    ∃ p, output.Conn.plan_again iR iM eR eM row start text = ok p := by
+  obtain ⟨p, run, _⟩ := plan_again_total_with_text iR iM eR eM row start text hsum
+  exact ⟨p, run⟩
+
+theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
     (hmax_lt : row.send.max.val < seq.LIMIT.val)
     (huna_le : row.send.una.val ≤ row.send.max.val) :
-    ∃ p, output.Conn.plan_first iR iM eR eM row = ok p := by
+    ∃ p, output.Conn.plan_first iR iM eR eM row = ok p ∧
+      (∀ plan, p = some plan → plan.text.val ≤ row.send.buffer.len.val) := by
   unfold output.Conn.plan_first
   obtain ⟨m0, hm0, hm0v⟩ := min64_exists row.send_cold.rxt row.send.max
   obtain ⟨frm, hfrm, hfrmv⟩ := max64_exists row.send.una m0
@@ -945,23 +952,25 @@ theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
            let i2 ← lift (UScalar.cast .U64 row.send.buffer.len)
            let i3 ← seq.min64 i1 i2
            ok (row.send.una, i3)) = ok (st, av) ∧
-      st.val + av.val ≤ row.send.max.val := by
+      st.val + av.val ≤ row.send.max.val ∧ av.val ≤ row.send.buffer.len.val := by
     cases hc : ((row.sacked.len > 0#usize) && (hs < he)) with
     | true =>
       have hlt : hs.val < he.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
       have ⟨_, hhe_le⟩ := hhb hlt
       obtain ⟨i2, hi2, _⟩ := sub0_exists hs row.send.una
-      obtain ⟨held, hheld, _⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i2
+      obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i2
       obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
       have hi3v' : i3.val = he.val - hs.val := by simpa using hi3v.1
       obtain ⟨i4, hi4, hi4v⟩ := min64_exists i3 held
-      exact ⟨hs, i4, by simp [lift, hi2, hheld, hi3, hi4], by omega⟩
+      have castVal := cast_usize_u64_val row.send.buffer.len
+      exact ⟨hs, i4, by simp [lift, hi2, hheld, hi3, hi4], by omega, by omega⟩
     | false =>
       obtain ⟨i1, hi1, hi1v⟩ := sub0_exists row.send.max row.send.una
       obtain ⟨i3, hi3, hi3v⟩ := min64_exists i1 (UScalar.cast .U64 row.send.buffer.len)
-      exact ⟨row.send.una, i3, by simp [lift, hi1, hi3], by omega⟩
-  obtain ⟨st, av, hsa, hsum⟩ := hsa
+      have castVal := cast_usize_u64_val row.send.buffer.len
+      exact ⟨row.send.una, i3, by simp [lift, hi1, hi3], by omega, by omega⟩
+  obtain ⟨st, av, hsa, hsum, avBound⟩ := hsa
   rw [hsa, bind_ok]; simp only [uncurry_apply_pair]
   obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una row.send.window) st
   obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
@@ -971,16 +980,30 @@ theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
   rw [hroom, bind_ok, hdm, bind_ok, htxt, bind_ok, htxt', bind_ok]
   have hlim := limit_val
   have hu64 := u64_max_val
-  obtain ⟨p, hp⟩ := plan_again_total iR iM eR eM row st txt' (by omega)
+  obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row st txt' (by omega)
   rw [hp, bind_ok]
-  split <;> exact ⟨_, rfl⟩
+  split
+  · exact ⟨none, rfl, fun plan impossible => by cases impossible⟩
+  · exact ⟨some p, rfl, fun plan same => by
+      obtain rfl := Option.some.inj same
+      rw [textEq]
+      omega⟩
 
-theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (hsack : TcpLayerSackInv.SackBoardInv lwE row)
+    (hmax_lt : row.send.max.val < seq.LIMIT.val)
+    (huna_le : row.send.una.val ≤ row.send.max.val) :
+    ∃ p, output.Conn.plan_first iR iM eR eM row = ok p := by
+  obtain ⟨p, run, _⟩ := plan_first_total_with_buffer_bound iR iM eR eM lwE row hsack hmax_lt huna_le
+  exact ⟨p, run⟩
+
+theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
     (hmss : row.congestion.mss.val ≤ 65535)
     (hmax_lt : row.send.max.val < seq.LIMIT.val)
     (hspan : row.send.max.val - row.send.una.val ≤ 1073741826) :
-    ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o := by
+    ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o ∧
+      (∀ plan, o = some plan → plan.text.val ≤ row.send.buffer.len.val) := by
   unfold output.Conn.plan_lost
   obtain ⟨frm, hfrm, _⟩ := max64_exists row.send.una row.send_cold.rxt
   obtain ⟨edge, hedge, hedgel⟩ := lost_edge_total eR eM lwE row hsack hmss hspan
@@ -988,12 +1011,12 @@ theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
   rw [hfrm, bind_ok, hedge, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
   by_cases hge : he.val ≤ hs.val
   · have hge' : hs >= he := hge
-    exact ⟨none, by simp [hge']⟩
+    exact ⟨none, by simp [hge'], fun plan impossible => by cases impossible⟩
   · have hge' : ¬ (hs >= he) := hge
     have hlt : hs.val < he.val := by omega
     have ⟨_, hhe_le⟩ := hhb hlt
     obtain ⟨i1, hi1, _⟩ := sub0_exists hs row.send.una
-    obtain ⟨held, hheld, _⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i1
+    obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i1
     obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una row.send.window) hs
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
     have hi2v' : i2.val = he.val - hs.val := by simpa using hi2v.1
@@ -1008,13 +1031,258 @@ theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     by_cases hskip : ((txt = 0#u64) ||
         (core.num.U64.saturating_add hs txt >
           core.num.U64.saturating_add row.send.una row.congestion.cwnd)) = true
-    · exact ⟨none, by simp only [hskip, ↓reduceIte]⟩
+    · exact ⟨none, by simp only [hskip, ↓reduceIte], fun plan impossible => by cases impossible⟩
     · have hskip_f : ((txt = 0#u64) ||
           (core.num.U64.saturating_add hs txt >
             core.num.U64.saturating_add row.send.una row.congestion.cwnd)) = false :=
         Bool.eq_false_iff.mpr hskip
-      obtain ⟨p, hp⟩ := plan_again_total iR iM eR eM row hs txt (by omega)
-      exact ⟨some p, by simp only [hskip_f, Bool.false_eq_true, ↓reduceIte, hp, bind_ok]⟩
+      obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row hs txt (by omega)
+      refine ⟨some p, by simp only [hskip_f, Bool.false_eq_true, ↓reduceIte, hp, bind_ok], ?_⟩
+      intro plan same
+      obtain rfl := Option.some.inj same
+      have castVal := cast_usize_u64_val row.send.buffer.len
+      rw [textEq]
+      omega
+
+theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (hsack : TcpLayerSackInv.SackBoardInv lwE row)
+    (hmss : row.congestion.mss.val ≤ 65535)
+    (hmax_lt : row.send.max.val < seq.LIMIT.val)
+    (hspan : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o := by
+  obtain ⟨o, run, _⟩ := plan_lost_total_with_buffer_bound iR iM eR eM lwE row hsack hmss hmax_lt hspan
+  exact ⟨o, run⟩
+
+private theorem zero_output_tail_not_held (row : conn.Conn B E)
+    (run : (do
+      let keep ← match row.keep_alive_owed with
+        | .No => ok false
+        | .Owed => ok true
+      if keep && (row.send.max = row.send.una) then
+        let seq ← row.send.next - 1#u64
+        ok (output.Planned.Segment { seq := seq, text := 0#u64, flags := arrive.ACK })
+      else
+        let ack ← output.Conn.plan_ack iR iM eR eM row
+        match ack with
+        | none => ok output.Planned.Nothing
+        | some plan => ok (output.Planned.Segment plan)) = ok output.Planned.Held) : False := by
+  obtain ⟨keep, _, run⟩ := bind_ok_inv run
+  split at run
+  · obtain ⟨seq, _, run⟩ := bind_ok_inv run
+    cases ok_inj run
+  · obtain ⟨ack, _, run⟩ := bind_ok_inv run
+    cases ack <;> cases ok_inj run
+
+private theorem plan_ecn_hold_zero_not_held (row : conn.Conn B E)
+    (run : output.Conn.plan_ecn_hold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
+  unfold output.Conn.plan_ecn_hold at run
+  obtain ⟨mss, _, run⟩ := bind_ok_inv run
+  obtain ⟨room, _, run⟩ := bind_ok_inv run
+  obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
+  have falseZero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+  simp only [falseZero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte] at run
+  obtain ⟨fin, _, run⟩ := bind_ok_inv run
+  cases fin with
+  | true =>
+    simp only [↓reduceIte, lift, bind_ok] at run
+    cases ok_inj run
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨reached, _, run⟩ := bind_ok_inv run
+    exact zero_output_tail_not_held iR iM eR eM row run
+
+private theorem plan_new_cold_zero_not_held (row : conn.Conn B E)
+    (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
+  unfold output.Conn.plan_new_cold at run
+  split at run
+  · exact plan_ecn_hold_zero_not_held iR iM eR eM row run
+  · obtain ⟨mss, _, run⟩ := bind_ok_inv run
+    obtain ⟨room, _, run⟩ := bind_ok_inv run
+    obtain ⟨⟨recovery, fast⟩, _, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    have falseZero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+    simp only [falseZero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, bind_ok, uncurry_apply_pair] at run
+    split at run
+    · obtain ⟨reached, _, run⟩ := bind_ok_inv run
+      exact zero_output_tail_not_held iR iM eR eM _ run
+    · obtain ⟨fin, _, run⟩ := bind_ok_inv run
+      cases fin with
+      | true =>
+        simp only [↓reduceIte, lift, bind_ok] at run
+        cases ok_inj run
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at run
+        obtain ⟨reached, _, run⟩ := bind_ok_inv run
+        exact zero_output_tail_not_held iR iM eR eM _ run
+
+private theorem planNewBody_zero_not_held (row : conn.Conn B E)
+    (run : planNewBody iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
+  unfold planNewBody at run
+  simp only [lift, bind_ok] at run
+  split at run
+  · exact plan_new_cold_zero_not_held iR iM eR eM row run
+  · have falseZero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+    simp only [falseZero, ↓reduceIte, bind_ok, uncurry_apply_pair] at run
+    obtain ⟨fin, _, run⟩ := bind_ok_inv run
+    cases fin with
+    | true =>
+      simp only [Bool.or_true, ↓reduceIte, lift, bind_ok] at run
+      cases ok_inj run
+    | false =>
+      simp only [Bool.or_false, falseZero, decide_false, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at run
+      obtain ⟨reached, _, run⟩ := bind_ok_inv run
+      exact zero_output_tail_not_held iR iM eR eM _ run
+
+private theorem plan_new_held_buffer_positive (row : conn.Conn B E)
+    (run : output.Conn.plan_new iR iM eR eM row = ok output.Planned.Held) :
+    0 < row.send.buffer.len.val := by
+  by_contra absent
+  have empty : row.send.buffer.len.val = 0 := by omega
+  obtain ⟨unsent, read, value⟩ := unsent_total iR iM eR eM row
+  have zero : unsent = 0#u64 := UScalar.eq_of_val_eq (by rw [value, empty]; simp)
+  unfold output.Conn.plan_new at run
+  rw [read, bind_ok, zero] at run
+  simp only [↓reduceIte] at run
+  obtain ⟨⟨fin, noFin⟩, _, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨⟨keep, keepOwed⟩, _, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · obtain ⟨ack, _, run⟩ := bind_ok_inv run
+    cases ack <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+  · exact planNewBody_zero_not_held iR iM eR eM
+      { row with keep_alive_owed := keep, send := { row.send with fin := fin } } run
+
+private theorem plan_owed_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
+    (row : conn.Conn B E) (sack : TcpLayerSackInv.SackBoardInv lwE row)
+    (mss : row.congestion.mss.val ≤ 65535) (maximum : row.send.max.val < seq.LIMIT.val)
+    (ordered : row.send.una.val ≤ row.send.max.val)
+    (span : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (run : output.Conn.plan_owed iR iM eR eM row = ok output.Planned.Held) :
+    0 < row.send.buffer.len.val := by
+  unfold output.Conn.plan_owed at run
+  obtain ⟨candidate, selected, run⟩ := bind_ok_inv run
+  cases candidate with
+  | none => exact plan_new_held_buffer_positive iR iM eR eM row run
+  | some plan =>
+    obtain ⟨held, capped, run⟩ := bind_ok_inv run
+    cases held with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at run
+      cases ok_inj run
+    | true =>
+      have positive : 0 < plan.text.val := by
+        unfold output.Conn.stamp_held at capped
+        obtain ⟨room, _, capped⟩ := bind_ok_inv capped
+        have both := ok_inj capped
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at both
+        exact both.1
+      have bound : plan.text.val ≤ row.send.buffer.len.val := by
+        unfold output.Conn.plan_resend at selected
+        cases resend : row.resend with
+        | No =>
+          simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at selected
+          have same : ({ row with resend := .No } : conn.Conn B E) = row := by rw [← resend]
+          rw [same] at selected
+          obtain ⟨candidate, actual, bound⟩ := plan_first_total_with_buffer_bound iR iM eR eM lwE row sack maximum ordered
+          exact bound plan (ok_inj (actual.symm.trans selected))
+        | First =>
+          simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at selected
+          have same : ({ row with resend := .First } : conn.Conn B E) = row := by rw [← resend]
+          rw [same] at selected
+          obtain ⟨candidate, actual, bound⟩ := plan_first_total_with_buffer_bound iR iM eR eM lwE row sack maximum ordered
+          exact bound plan (ok_inj (actual.symm.trans selected))
+        | Lost =>
+          simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at selected
+          have same : ({ row with resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
+          rw [same] at selected
+          obtain ⟨candidate, actual, bound⟩ := plan_lost_total_with_buffer_bound iR iM eR eM lwE row sack mss maximum span
+          exact bound plan (ok_inj (actual.symm.trans selected))
+      exact positive.trans_le bound
+
+private theorem plan_open_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
+    (row : conn.Conn B E) (sack : TcpLayerSackInv.SackBoardInv lwE row)
+    (mss : row.congestion.mss.val ≤ 65535) (maximum : row.send.max.val < seq.LIMIT.val)
+    (ordered : row.send.una.val ≤ row.send.max.val)
+    (span : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (run : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Held) :
+    0 < row.send.buffer.len.val := by
+  unfold output.Conn.plan_open at run
+  split at run
+  · simp only [lift, bind_ok] at run
+    obtain ⟨candidate, _, run⟩ := bind_ok_inv run
+    cases candidate <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
+  · cases resend : row.resend with
+    | No =>
+      simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
+      exact plan_new_held_buffer_positive iR iM eR eM _ run
+    | First =>
+      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+      have same : ({ row with resend := .First } : conn.Conn B E) = row := by rw [← resend]
+      rw [same] at run
+      exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
+    | Lost =>
+      simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+      have same : ({ row with resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
+      rw [same] at run
+      exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
+
+/-- A real Held result requires buffered data; a queued empty FIN cannot take it. -/
+theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l)
+    {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
+    (held : planOf mem row = ok output.Planned.Held) :
+    0 < row.send.buffer.len.val := by
+  have wf := rows.slot_wf i row slot
+  have openCase (four : HasFourTuple row.state)
+      (run : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Held) :
+      0 < row.send.buffer.len.val := by
+    obtain ⟨_, _, _, _, _, _, sack, _, _, _, _, _, _, _, _, bounds⟩ := wf
+    obtain ⟨_, _, lower, upper, maximum, span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, _⟩ := bounds four
+    exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack congestion.1 maximum
+      (lower.trans upper) span run
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at held
+  unfold output.Conn.plan at held
+  cases state : row.state with
+  | Closed | Listen | SynSent | TimeWait =>
+    rw [state] at held
+    obtain ⟨candidate, _, held⟩ := bind_ok_inv held
+    cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
+  | SynReceived =>
+    rw [state] at held
+    unfold output.Conn.plan_syn_received at held
+    by_cases initial : row.send.next = row.send.iss
+    · simp only [initial, ↓reduceIte, lift, bind_ok] at held
+      obtain ⟨candidate, _, held⟩ := bind_ok_inv held
+      cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
+    · simp only [initial, ↓reduceIte] at held
+      cases fin : row.send.fin with
+      | None | Sent at_ =>
+        simp only [fin, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at held
+        obtain ⟨candidate, _, held⟩ := bind_ok_inv held
+        cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
+      | Queued =>
+        simp only [fin, bind_ok, uncurry_apply_pair, ↓reduceIte] at held
+        by_cases empty : row.send.buffer.len = 0#usize
+        · simp only [empty, ↓reduceIte, lift, bind_ok] at held
+          cases ok_inj held
+        · simp only [empty, ↓reduceIte] at held
+          obtain ⟨candidate, _, held⟩ := bind_ok_inv held
+          cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
+  | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+    rw [state] at held
+    exact openCase (by rw [state]; trivial) held
+
+#print axioms plan_first_total_with_buffer_bound
+#print axioms plan_lost_total_with_buffer_bound
+#print axioms plan_held_buffer_positive
 
 /-- Full unconditional totality of `planOf mem row` for every well-formed slot row. -/
 theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
