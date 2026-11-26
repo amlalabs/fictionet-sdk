@@ -71,8 +71,8 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
           | .fresh => next.carried = []
           | .listen => next.carried = listenCarried first.agreed first.log
           | .reopened => ∃ x y m, first.log.getLast? = some (.entry (.received x m)) ∧
-              next.carried = [.entry (.received y m)]
-          | .resumed r => ∃ b, previous = some b ∧ next.carried = b.log.dropLast ∧
+              next.carried = reopenCarried first.log y m
+          | .resumed r => ∃ b, previous = some b ∧ next.carried = resumeCarried b.log first.own ∧
               next.agreed = b.agreed ∧ r = b.start.isReopened) at follows
         apply ih (some first.toConn) linked.2
           (fun p equal => by cases equal; exact firstClean)
@@ -90,13 +90,18 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
         | reopened =>
           rw [start] at follows
           obtain ⟨x, y, m, _, shape⟩ := follows
-          rw [shape, List.mem_singleton] at bad
-          cases bad
+          rw [shape, reopenCarried] at bad
+          rcases List.mem_append.mp bad with hsettings | hsyn
+          · exact firstClean (List.mem_of_mem_filter hsettings)
+          · rw [List.mem_singleton] at hsyn
+            cases hsyn
         | resumed r =>
           rw [start] at follows
           obtain ⟨p, equal, shape, _, _⟩ := follows
-          rw [shape] at bad
-          exact previousClean p equal (List.mem_of_mem_dropLast bad)
+          rw [shape, resumeCarried] at bad
+          rcases List.mem_append.mp bad with hold | hsettings
+          · exact previousClean p equal (List.mem_of_mem_dropLast hold)
+          · exact own first List.mem_cons_self (List.mem_of_mem_filter hsettings)
 
 /-- A CLOSE in the wire-entry form must come from an actual event of the
 record. Reopen only synthesizes a received segment. -/
@@ -444,13 +449,39 @@ theorem pairsLinked_snoc_own_extend {M : Type} (init : List (Inc M)) (c : Inc M)
       simp only [List.cons_append, PairsLinked] at h ⊢
       exact ⟨h.1, ih h.2⟩
 
+private def hardIcmpKey {M : Type} (x : Inc M × List (Ev M)) :=
+  (x.1.agreed, x.1.pair, x.2)
+
+private theorem hardIcmpCloseOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)}
+    {pre : List (HostEv M)} {nm t : Nat} {passive : Bool}
+    (hcurrent : (current (cs1 nm) (subLog nm pre).length).map hardIcmpKey =
+      (current (cs2 nm) (subLog nm pre).length).map hardIcmpKey) :
+    HardIcmpCloseOk cs1 pre nm t passive → HardIcmpCloseOk cs2 pre nm t passive := by
+  rintro ⟨tag, e, c, evs, hlast, he, hcur, htcp, hquote, hhard, hcode, hin, hopen, hclose⟩
+  rw [hcur] at hcurrent
+  cases hc : current (cs2 nm) (subLog nm pre).length with
+  | none => rw [hc] at hcurrent; cases hcurrent
+  | some cur =>
+    obtain ⟨c', evs'⟩ := cur
+    rw [hc] at hcurrent
+    have hfields : c.agreed = c'.agreed ∧ c.pair = c'.pair ∧ evs = evs' := by
+      simpa only [hardIcmpKey, Prod.mk.injEq] using Option.some.inj hcurrent
+    obtain ⟨hagreed, hpair, hlog⟩ := hfields
+    subst evs'
+    refine ⟨tag, e, c', evs, hlast, he, hc, htcp, hpair ▸ hquote, hhard, hcode, ?_, hopen, ?_⟩
+    · rwa [← hagreed]
+    · rwa [← hagreed]
+
 private theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
     (hheld : held cs1 pre = held cs2 pre)
     (hrec : ∀ n, n ∈ names pre → recordAt cs1 pre n = recordAt cs2 pre n)
     (hconn : ∀ n x, e = .conn n x → recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, n ∈ names pre → tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
-    (hts_conn : ∀ n x, e = .conn n x → tsForNewAt cs1 pre n = tsForNewAt cs2 pre n) :
+    (hts_conn : ∀ n x, e = .conn n x → tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
+    (hcurrent : ∀ n x, e = .conn n x →
+      (current (cs1 n) (subLog n pre).length).map hardIcmpKey =
+        (current (cs2 n) (subLog n pre).length).map hardIcmpKey) :
     EvOk cs1 pre e → EvOk cs2 pre e := by
   intro hev
   cases e with
@@ -476,6 +507,13 @@ private theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Li
         obtain ⟨p, hpr, hqp, hhold, hpq⟩ := hev
         refine ⟨p, hpr, hqp, ?_, hpq⟩
         unfold Holds at hhold ⊢; rwa [← hr]
+      | wire event =>
+        cases event with
+        | closed t cause =>
+          cases cause with
+          | hardIcmp passive => exact hardIcmpCloseOk_congr (hcurrent n _ rfl) hev
+          | _ => exact hev
+        | _ => exact hev
       | _ => exact hev
     | dropped t bs e' =>
       cases xp with
@@ -794,6 +832,11 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
         have hn_mem : n ∈ names log := mem_names_of_getElem?_conn hi
         have hne : n ≠ nm := fun he => hfresh (he ▸ hn_mem)
         simp [tsForNewAt, cs', hne]
+      · intro n y heq
+        subst heq
+        have hn_mem : n ∈ names log := mem_names_of_getElem?_conn hi
+        have hne : n ≠ nm := fun he => hfresh (he ▸ hn_mem)
+        simp [cs', hne]
       · exact hev_all i e hi
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -1032,6 +1075,23 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
         rw [← htot]; exact subLog_length_take_le nm log k
       exact tsForNew_current_snoc_own_extend_le init inc x.ev hle
     · simp [cs', hn]
+  have hcurrent_pre : ∀ k n,
+      (current (cs' n) (subLog n (log.take k)).length).map hardIcmpKey =
+        (current (cs n) (subLog n (log.take k)).length).map hardIcmpKey := by
+    intro k n
+    by_cases hn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, hcs_nm]
+      generalize hk : (subLog nm (log.take k)).length = j
+      have hle : j ≤ totalOwn (init ++ [inc]) := by
+        rw [← hk, ← htot]
+        exact subLog_length_take_le nm log k
+      rw [current_snoc_own_extend_le init inc x.ev hle]
+      by_cases hj : j < totalOwn init
+      · cases current (init ++ [inc]) j <;> simp [hj]
+      · rw [current_append_right init [inc] (by simp) (by omega)]
+        simp [current, hj, hardIcmpKey]
+    · simp [cs', hn]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) := by
     intro k
     unfold held
@@ -1125,7 +1185,8 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
       exact evOk_congr (hheld_pre i).symm (fun n _ => (hrec_pre i n).symm)
         (fun n _ _ => (hrec_pre i n).symm) (fun n _ => (hts_pre i n).symm)
-        (fun n _ _ => (hts_pre i n).symm) (hev_all i e hi)
+        (fun n _ _ => (hts_pre i n).symm) (fun n _ _ => (hcurrent_pre i n).symm)
+        (hev_all i e hi)
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
         simp only [List.length_append, List.length_singleton] at hlen; omega
@@ -1138,7 +1199,8 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
         (fun n _ => by simpa using (hrec_pre log.length n).symm)
         (fun n _ _ => by simpa using (hrec_pre log.length n).symm)
         (fun n _ => by simpa using (hts_pre log.length n).symm)
-        (fun n _ _ => by simpa using (hts_pre log.length n).symm) hev
+        (fun n _ _ => by simpa using (hts_pre log.length n).symm)
+        (fun n _ _ => by simpa using (hcurrent_pre log.length n).symm) hev
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩
     · intro i n y hi hpass j hji y' hj
@@ -1551,6 +1613,15 @@ theorem hostReads_map_swapHostEv {Secret M : Type}
           | icmp t ie =>
             obtain ⟨p, h1, h2, hh, h3⟩ := hev0
             exact ⟨p, h1, h2, by unfold Holds at hh ⊢; rwa [hrec], h3⟩
+          | wire event =>
+            cases event with
+            | closed t cause =>
+              cases cause with
+              | hardIcmp passive =>
+                unfold HardIcmpCloseOk at hev0 ⊢
+                simpa only [cs', subLog_map_swapHostEv, swapId_invol] using hev0
+              | _ => exact hev0
+            | _ => exact hev0
           | _ => exact hev0
         | dropped _ _ _ =>
           cases xp with
