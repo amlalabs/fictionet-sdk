@@ -418,6 +418,10 @@ pub struct TimeWaitSaved {
     pub algorithm: Algorithm,
     /// Original open mode.
     pub opened: Opened,
+    /// Original RFC 5961 section 7 challenge-ACK limit, interval and count.
+    pub challenge: ChallengeLimit,
+    /// Original Timestamps offer, the setting RFC 6191 section 2 reads.
+    pub offer: Stamps,
 }
 
 impl TimeWaitSaved {
@@ -466,6 +470,8 @@ impl TimeWaitSaved {
         keep_alive_ms: FAR,
         algorithm: Algorithm::Reno,
         opened: Opened::Active,
+        challenge: ChallengeLimit::DEFAULT,
+        offer: Stamps::Off,
     };
 }
 

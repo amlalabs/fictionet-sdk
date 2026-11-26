@@ -186,10 +186,11 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     );
 }
 
-/// R2 closes only after its deadline and the three physical
-/// retransmissions required by R1 (RFC 9293 section 3.8.3).
+/// R2 is greater than R1 (RFC 9293 section 3.8.3 (c)): an R2 time shorter
+/// than R1 closes only once the time has passed and R1 plus one timeouts
+/// have occurred, so the negative advice and the report owed at R1 come first.
 #[test]
-fn r2_set_below_r1_waits_for_three_timeouts() {
+fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     let _ = listen(&mut b, 0);
@@ -239,8 +240,12 @@ fn r2_set_below_r1_waits_for_three_timeouts() {
     let mut sends = 0;
     let mut t = 0;
     let mut closed_at = None;
+    let mut advice = Vec::new();
     while t <= 600_000 && closed_at.is_none() {
         a.tick(t);
+        while a.take_negative_advice().is_some() {
+            advice.push((t, sends));
+        }
         while a.pull(&mut out, t).is_some() {
             sends += 1;
         }
@@ -257,16 +262,21 @@ fn r2_set_below_r1_waits_for_three_timeouts() {
     }
     let closed_at = closed_at.expect("R2 closes the connection");
     assert_eq!(
-        closed_at, 7_000,
-        "close on the third timeout once R2 time has elapsed"
+        closed_at, 15_000,
+        "close on the fourth timeout, the first after R1, once R2 time has elapsed"
     );
     assert_eq!(
-        sends, 3,
-        "original data and two retransmissions preceded the final timeout"
+        sends, 4,
+        "original data and three retransmissions preceded the final timeout"
     );
     assert_eq!(
         a.rows[0].retrans.retransmissions,
-        fictionet_layer_tcp::R1_RETRANSMISSIONS
+        fictionet_layer_tcp::R1_RETRANSMISSIONS + 1
+    );
+    assert_eq!(
+        advice.first(),
+        Some(&(7_000, 3)),
+        "negative advice at R1, before the third retransmission"
     );
     assert_eq!(
         reports,
