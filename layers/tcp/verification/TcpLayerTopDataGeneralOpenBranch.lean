@@ -357,7 +357,7 @@ theorem aogw_no_ack {B E : Type}
     exact ⟨e'.1.symm, fun hc => absurd hc hce, fun _ => by rw [← e'.2]⟩
 
 /-- With `<ACK>`: `arrive_ack_with`; a `Step` other than `Go` ends the run. -/
-theorem aogw_ack {B E : Type}
+theorem aogw_ack_with_text {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
@@ -374,7 +374,11 @@ theorem aogw_ack {B E : Type}
       arrive.Conn.arrive_ack_with iR iM eR eM c1 sg sack sack_len = ok (step, c2) ∧
       (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
       (step = .Go → reply = .None ∧
-        (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true)) := by
+        (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true) ∧
+        ∃ textInput textOutput,
+          arrive.Conn.arrive_text iR iM eR eM textInput sg bytes = ok textOutput ∧
+          c'.timers.retransmit = textOutput.timers.retransmit ∧
+          c'.now = textOutput.now ∧ c'.rtt = textOutput.rtt) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -406,8 +410,18 @@ theorem aogw_ack {B E : Type}
     obtain ⟨es, -, h⟩ := bind_ok_inv h
     obtain ⟨b9, -, h⟩ := bind_ok_inv h
     obtain ⟨c5, -, h⟩ := bind_ok_inv h
-    obtain ⟨c6, -, h⟩ := bind_ok_inv h
-    obtain ⟨c7, -, h⟩ := bind_ok_inv h
+    obtain ⟨c6, htext, h⟩ := bind_ok_inv h
+    obtain ⟨c7, hposted, h⟩ := bind_ok_inv h
+    have posted : c7.timers.retransmit = c6.timers.retransmit ∧
+        c7.now = c6.now ∧ c7.rtt = c6.rtt := by
+      split at hposted
+      · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl⟩
+      · split at hposted
+        · obtain ⟨⟨state, closed⟩, _, hposted⟩ := bind_ok_inv hposted
+          simp only [uncurry_apply_pair] at hposted
+          obtain ⟨owed, _, hposted⟩ := bind_ok_inv hposted
+          rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl⟩
+        · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     have hclosed : b10 = true → s1 = .Closed := by
@@ -416,8 +430,11 @@ theorem aogw_ack {B E : Type}
     split at h
     · rename_i hb
       obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨hr.symm, fun hn _ => ?_⟩
-      exact (hn (by rw [← hc]; exact hclosed hb)).elim
+      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_⟩
+      · exact (hn (by rw [← hc]; exact hclosed hb)).elim
+      · rw [← hc]; exact posted.1
+      · rw [← hc]; exact posted.2.1
+      · rw [← hc]; exact posted.2.2
     · obtain ⟨i1, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
@@ -430,13 +447,43 @@ theorem aogw_ack {B E : Type}
       simp only [uncurry_apply_pair] at h
       split at h
       · obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨hr.symm, fun _ _ => by rw [← hc]⟩
+        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_⟩
+        · rw [← hc]; exact posted.1
+        · rw [← hc]; exact posted.2.1
+        · rw [← hc]; exact posted.2.2
       · rename_i hnot
         obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, fun _ hq => ?_⟩
-        have hb := hqueued (by rw [← hc] at hq; exact hq)
-        simp [hb] at hnot
+        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_⟩
+        · have hb := hqueued (by rw [← hc] at hq; exact hq)
+          simp [hb] at hnot
+        · rw [← hc]; exact posted.1
+        · rw [← hc]; exact posted.2.1
+        · rw [← hc]; exact posted.2.2
 
+theorem aogw_ack {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' c1 : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hpost : PostSyn iR iM eR eM c sg c1)
+    (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
+    ∃ step c2,
+      arrive.Conn.arrive_ack_with iR iM eR eM c1 sg sack sack_len = ok (step, c2) ∧
+      (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
+      (step = .Go → reply = .None ∧
+        (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true)) := by
+  obtain ⟨step, row, run, stopped, continued⟩ :=
+    aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply c' c1
+      h hr hm hpass hpost hya
+  exact ⟨step, row, run, stopped, fun go => ⟨(continued go).1, (continued go).2.1⟩⟩
+
+#print axioms aogw_ack_with_text
 #print axioms aogw_rst
 #print axioms aogw_missing
 #print axioms aogw_checks
