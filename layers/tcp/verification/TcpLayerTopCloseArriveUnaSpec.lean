@@ -1105,7 +1105,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       (ack = c.send.max → (c.cold_mask &&& conn.COLD_RX) ≠ 0#u8 →
         c.ecn.timer_hold = true →
         if ece_block then
-          (c'.timers.retransmit = c.timers.retransmit ∧ c.timers.retransmit ≠ seq.FAR) ∨
+          (c'.timers.retransmit = c.timers.retransmit ∧ c.timers.retransmit ≠ seq.FAR ∧
+            (core.num.U64.saturating_add c'.now (connRtoU64 c')).val ≤ c'.timers.retransmit.val) ∨
           c'.timers.retransmit = core.num.U64.saturating_add c'.now (connRtoU64 c')
         else c'.timers.retransmit = c.timers.retransmit) ∧
       c'.karn.seq = c.karn.seq ∧ c'.karn.sent_at = c.karn.sent_at ∧
@@ -1339,7 +1340,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         (ack = self1.send.max → (self1.cold_mask &&& conn.COLD_RX) ≠ 0#u8 →
           self1.ecn.timer_hold = true →
           if ece_block then
-            (tm.retransmit = self1.timers.retransmit ∧ self1.timers.retransmit ≠ seq.FAR) ∨
+            (tm.retransmit = self1.timers.retransmit ∧ self1.timers.retransmit ≠ seq.FAR ∧
+              (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤ tm.retransmit.val) ∨
             tm.retransmit = core.num.U64.saturating_add self1.now (connRtoU64 self1)
           else tm.retransmit = self1.timers.retransmit) := by
     by_cases hge : ack >= self1.send.max
@@ -1388,10 +1390,19 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             · have keptFinite : self1.timers.retransmit ≠ seq.FAR := by
                 intro equal
                 simp [equal] at hc2
+              have deadlineLe : (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤
+                  self1.timers.retransmit.val := by
+                have noLater : ¬ at_ > self1.timers.retransmit := by
+                  intro later
+                  simp [later] at hc2
+                have bound : at_.val ≤ self1.timers.retransmit.val := by
+                  change ¬ self1.timers.retransmit.val < at_.val at noLater
+                  omega
+                simpa only [at_, rtoEq] using bound
               dsimp only [at_] at hc2
               exact ⟨{ base with changed := true }, by simp only [hc2, Bool.false_eq_true, ↓reduceIte]; rfl,
                 self1.timers, base.retrans, self1.outstanding_since,
-                rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inl ⟨rfl, keptFinite⟩⟩⟩
+                rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inl ⟨rfl, keptFinite, deadlineLe⟩⟩⟩
     · simp only [hge, ↓reduceIte]
       let base := { self1 with retrans := { self1.retrans with una_since := self1.now, r1_advised := false } }
       obtain ⟨rto, hrto⟩ := rto_ms_total iR iM eR eM base
@@ -1690,7 +1701,46 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
     intro zero
     have hrx := hcms.2 (by simp only [coldRx, hold, Bool.or_true, Bool.true_or])
     exact hrx (congrArg UScalar.val zero)
-  exact tail full cold hold
+  have result := tail full cold hold
+  cases ece_block
+  · exact result
+  · exact result.imp_left (fun ⟨same, finite, _⟩ => ⟨same, finite⟩)
+
+/-- A full advancing ECE ACK with the hold active retains a timer at
+least as late as its actual post-sample timeout allocation. -/
+theorem advance_una_inner_full_ack_ece_deadline (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32))
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send.buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (_hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val)
+    (huna_lt : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hacked_usize :
+      min ack.val (match c.send.fin with | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+        max c.send.una.val (c.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ row : conn.Conn B E,
+      arrive.Conn.advance_una_inner iR iM eR eM c ack stamps true = ok row ∧
+      (ack = c.send.max → c.ecn.timer_hold = true →
+        (core.num.U64.saturating_add row.now (connRtoU64 row)).val ≤ row.timers.retransmit.val) := by
+  obtain ⟨row, facts, _, tail, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps true
+    hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
+  refine ⟨row, facts.1, ?_⟩
+  intro full hold
+  have cold : (c.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by
+    intro zero
+    have rx := hcms.2 (by simp only [coldRx, hold, Bool.or_true, Bool.true_or])
+    exact rx (congrArg UScalar.val zero)
+  have result := tail full cold hold
+  simp only [↓reduceIte] at result
+  rcases result with ⟨_, _, bound⟩ | allocated
+  · exact bound
+  · rw [allocated]
+
 
 /-- An advancing ACK can keep only a previously active Karn marker beyond its edge. -/
 theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2354,4 +2404,5 @@ end ConnUna
 
 end TcpLayerTopCloseArriveUnaSpec
 
+#print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_full_ack_ece_deadline
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_full_ack_timer
