@@ -216,7 +216,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hno_abort : tr.any Entry.abortCall = false)
     (hsyn_req : phase a (proj tr) = .start → x.d.action = .process →
-      listening tr = true ∨ reopened = true ∧ tr = [])
+      listening tr = true ∨ reopened = true ∧ tr.all Entry.setting = true)
     (hca_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧

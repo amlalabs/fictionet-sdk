@@ -1036,8 +1036,7 @@ theorem recReads_prefix_proto_align {Secret : Type}
     (h2 : RecReads cfgOf secret tolPpm cfg (slog₁ ++ slog₂) cs₂)
     (hcs₁ : cs₁ = init ++ [last₁])
     (hend₁ : ended last₁.proto = false)
-    (hreop_clean : ∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
-      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hreop_clean : Uniq.AllReopenClean cs₁)
     (hlisten_clean : Uniq.AllListenStartClean cs₁)
     (hown₂ : ∀ x ∈ slog₂, x.ev.below = [])
     (hfrom₂ : ∀ x ∈ slog₂, ∀ te, x.ev.time = some te → t ≤ te) :
@@ -1175,8 +1174,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])
     (hend : ended last_l.proto = false)
-    (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
-      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hreop_clean : Uniq.AllReopenClean (cs_l nm))
     (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
     (hproto_le : ∀ e ∈ last_l.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm last_l.agreed last_l.proto ∧
@@ -1466,8 +1464,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
     (hnm : nm ∈ names (toHostLog l))
     (hinc : inc ∈ cs_l nm)
     (hend : ended inc.proto = true)
-    (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
-      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hreop_clean : Uniq.AllReopenClean (cs_l nm))
     (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
     (hproto_le : ∀ e ∈ inc.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
