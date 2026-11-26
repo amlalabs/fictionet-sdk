@@ -663,3 +663,81 @@ fn traffic_at_the_end_of_time() {
         run_from(&mut w, &o);
     }
 }
+
+/// Two UDP sockets on one interface, the device taking `budget` frames a
+/// poll: the first keeps its queue full, the second queues one datagram.
+/// The polls until the second's datagram arrives.
+fn udp_wait_behind_a_busy_udp_socket(medium: Medium, budget: usize) -> Option<usize> {
+    let o = Opts { medium, ..opts(1) };
+    let mut w = World::new(&o);
+    for _ in 0..3000 {
+        w.poll_both(&o);
+        match w.next() {
+            Some(t) if t > w.now => w.now = t,
+            Some(_) => w.now += 1,
+            None => break,
+        }
+        if w.now > 5000 {
+            break;
+        }
+    }
+    let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+    let socket = |port| {
+        let mut u = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 4096]),
+            udp::PacketBuffer::new(meta(), vec![0; 4096]),
+        );
+        u.bind(port).unwrap();
+        u
+    };
+    let busy = w.sa.add(socket(5000));
+    let quiet = w.sa.add(socket(5001));
+    let sink = w.sb.add(socket(6000));
+    let to = (v4(2), 6000);
+    // The peer's address resolved first.
+    w.sa.get_mut::<udp::Socket<'_>>(busy)
+        .send_slice(&[0; 8], to)
+        .unwrap();
+    for _ in 0..20 {
+        w.now += 1;
+        w.poll_both(&o);
+    }
+    let mut buf = [0u8; 64];
+    while w
+        .sb
+        .get_mut::<udp::Socket<'_>>(sink)
+        .recv_slice(&mut buf)
+        .is_ok()
+    {}
+    w.sa.get_mut::<udp::Socket<'_>>(quiet)
+        .send_slice(&[1; 8], to)
+        .unwrap();
+    for polls in 1..2000 {
+        let s = w.sa.get_mut::<udp::Socket<'_>>(busy);
+        while s.send_slice(&[0; 8], to).is_ok() {}
+        w.now += 1;
+        w.da.budget = budget;
+        w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+        w.db.budget = usize::MAX;
+        w.b.poll(Instant::from_millis(w.now), &mut w.db, &mut w.sb);
+        while let Ok((n, _)) = w.sb.get_mut::<udp::Socket<'_>>(sink).recv_slice(&mut buf) {
+            if buf[..n] == [1; 8] {
+                return Some(polls);
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn a_busy_udp_socket_does_not_hold_up_another() {
+    for medium in [Medium::Ethernet, Medium::Ip] {
+        for budget in [1, 2] {
+            let waited = udp_wait_behind_a_busy_udp_socket(medium, budget);
+            assert!(
+                waited.is_some_and(|p| p <= 2),
+                "{medium:?}, {budget} frames a poll: the quiet socket's datagram waited {waited:?} polls"
+            );
+        }
+    }
+}
