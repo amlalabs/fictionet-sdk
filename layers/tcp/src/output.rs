@@ -1410,10 +1410,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Starts the retransmission timer for a first segment waiting for the
-    /// link. Its sequence space advances when a send completes.
+    /// link. A callback can arrive after this offer was acknowledged or cancelled.
     pub(crate) const fn arm_deferred_first(&mut self, plan: &Plan, now: u64) {
         if self.send.max == self.send.una
             && self.timers.retransmit == FAR
+            && plan.seq == self.send.una
+            && !matches!(self.state, State::Closed | State::Listen | State::TimeWait)
             && ((plan.text != 0) | ((plan.flags & (SYN | FIN)) != 0))
         {
             self.retrans.una_since = now;

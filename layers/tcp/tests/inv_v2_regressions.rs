@@ -3168,6 +3168,51 @@ fn first_send_preserves_timeouts_while_waiting_for_the_link() {
     assert_eq!(a.rows[0].retrans.una_since, 110);
 }
 
+/// An ACK can finish the flight after its retransmission was prepared.
+#[test]
+fn deferred_already_acknowledged_bytes_do_not_restart_timer() {
+    let mut a = make_host(1, RESETS, 136);
+    let mut b = make_host(1, RESETS, 137);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    a.rows[0].send(b"data").expect("send");
+    let mut out = [0u8; 256];
+    let (len, network) = a.pull(&mut out, 110).expect("send original data");
+    let _ = b.take(&network, &out[..len], Syns::Taken, 110);
+    let expiry = a.rows[0].timers.retransmit;
+    a.prepare(expiry).expect("retransmission prepared");
+    let (len, network) = b.pull(&mut out, expiry).expect("peer ACK");
+    let _ = a.take(&network, &out[..len], Syns::Taken, expiry);
+    assert_eq!(a.rows[0].send.una, a.rows[0].send.max);
+    assert_eq!(a.rows[0].timers.retransmit, FAR);
+    a.deferred(expiry);
+    assert_eq!(a.rows[0].timers.retransmit, FAR);
+}
+
+/// A deferred callback for a cancelled opening keeps its timer stopped.
+#[test]
+fn deferred_cancelled_open_does_not_restart_timer() {
+    let mut a = make_host(1, RESETS, 138);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.prepare(100).expect("SYN prepared");
+    a.rows[0].abort().expect("abort opening");
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].timers.retransmit, FAR);
+    a.deferred(100);
+    assert_eq!(a.rows[0].timers.retransmit, FAR);
+}
+
 /// Every retransmission timeout at or past R1 queues fresh negative advice
 /// (consumable via `Tcp::take_negative_advice`), while `reports.r1` fires once
 /// per stall (RFC 9293 §3.8.3 (b)/(e)).
