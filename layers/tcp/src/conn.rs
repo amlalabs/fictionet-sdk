@@ -1658,7 +1658,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[must_use]
     pub fn update_step(&self) -> u64 {
         min64(
-            (self.recv.buffer.capacity() / 2) as u64,
+            self.recv.buffer.capacity().div_ceil(2) as u64,
             self.agreed.send_mss,
         )
     }
