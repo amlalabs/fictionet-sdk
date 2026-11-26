@@ -235,44 +235,152 @@ theorem pop_into_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨⟨r1, r2⟩, hok, rfl, hlen', hwire⟩ := ok_of_spec hstep
   exact ⟨r1, r2, hok, hlen', hwire, howes', hcnt, hsz⟩
 
+/-- Read the octets of an occupied physical ring place. -/
+theorem message_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (ms : Slice icmp.Message) (bs : Slice U8)
+    (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q.queue = ok ms)
+    (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref q.bytes = ok bs)
+    (messageRoom : q.count.val ≤ ms.length) (byteRoom : q.count.val * q.size.val ≤ bs.length)
+    (arenaBound : q.count.val * q.size.val ≤ Usize.max)
+    (at_ : Usize) (active : at_.val < q.count.val) (m : icmp.Message)
+    (metadata : ms.val[at_.val]? = some m) (size : m.len.val ≤ q.size.val) :
+    ∃ sl, icmp.Icmp.message_bytes mem q at_ = ok sl ∧
+      wire sl.val = (frameAt m bs q.size.val at_.val).bytes := by
+  have index : at_.val < ms.val.length := by
+    have : at_.val < ms.length := by omega
+    simpa only [Slice.length] using this
+  obtain ⟨actual, read, exactMeta⟩ := ok_of_spec (Slice.index_usize_spec ms at_ (by omega))
+  have present : actual = m := by
+    rw [List.getElem?_eq_getElem index, Option.some.injEq] at metadata
+    exact exactMeta.trans metadata
+  have readMessage : Slice.index_usize ms at_ = ok m := read.trans (congrArg ok present)
+  have fullPlace : (at_.val + 1) * q.size.val ≤ q.count.val * q.size.val :=
+    Nat.mul_le_mul_right _ (by omega)
+  have byteEnd : at_.val * q.size.val + q.size.val ≤ bs.length := by
+    rw [Nat.add_mul, Nat.one_mul] at fullPlace
+    omega
+  have startFits : at_.val * q.size.val ≤ Usize.max := by
+    exact le_trans (Nat.mul_le_mul_right _ (Nat.le_of_lt active)) arenaBound
+  have run : icmp.Icmp.message_bytes mem q at_ ⦃ sl =>
+      wire sl.val = (frameAt m bs q.size.val at_.val).bytes ⦄ := by
+    unfold icmp.Icmp.message_bytes
+    simp only [hms, bind_ok, readMessage]
+    step as ⟨first, firstValue⟩
+    simp only [hbs, bind_ok]
+    step as ⟨last, lastValue⟩
+    have ordered : first ≤ last := by show first.val ≤ last.val; omega
+    have endFits : last.val ≤ bs.length := by omega
+    step with core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+      { start := first, «end» := last } bs ordered endFits as ⟨sl, output, _⟩
+    rw [frameAt, output]
+    simp only [List.slice, firstValue, lastValue, Nat.add_sub_cancel_left]
+  exact ok_of_spec run
+
 /-- `Icmp.first_bytes` reads the head frame's octets in place. -/
 theorem first_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
     ∃ sl, icmp.Icmp.first_bytes mem q = ok sl ∧ wire sl.val = f.bytes := by
-  obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
-  have hidx : q.start.val < ms.length := by omega
-  obtain ⟨m, hm, hmv⟩ := ok_of_spec (Slice.index_usize_spec ms q.start hidx)
-  obtain ⟨m', hm', hml, hf0⟩ := hslot 0 (by simp)
-  simp only [Nat.add_zero, Nat.mod_eq_of_lt hs,
-    List.getElem?_eq_getElem (show q.start.val < ms.val.length by simpa [Slice.length] using hidx),
-    Option.some.injEq] at hm'
-  have hmm : m = m' := by rw [hmv, ← hm']
-  subst hmm
-  simp only [List.getElem_cons_zero, Nat.add_zero, Nat.mod_eq_of_lt hs] at hf0
-  have hmul_le : (q.start.val + 1) * q.size.val ≤ q.count.val * q.size.val :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hfrom_bound : q.start.val * q.size.val + q.size.val ≤ bs.length := by
-    rw [Nat.add_mul, Nat.one_mul] at hmul_le; omega
-  have hmul_max : q.start.val * q.size.val ≤ Usize.max := by
-    have : q.start.val * q.size.val ≤ q.count.val * q.size.val := Nat.mul_le_mul_right _ (by omega)
-    omega
-  have hstep : icmp.Icmp.first_bytes mem q ⦃ sl => wire sl.val = f.bytes ⦄ := by
-    unfold icmp.Icmp.first_bytes
-    simp only [hms, bind_ok, hm]
-    step as ⟨fr, hfr⟩
-    simp only [hbs, bind_ok]
-    step as ⟨en, hen⟩
-    have hle_fe : fr ≤ en := by show fr.val ≤ en.val; omega
-    have hle_eb : en.val ≤ bs.length := by omega
-    step with core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-      { start := fr, «end» := en } bs hle_fe hle_eb as ⟨sl, hslv, hsll⟩
-    rw [hf0, frameAt, hslv]
-    have heq : bs.val.slice fr.val en.val = (bs.val.drop (q.start.val * q.size.val)).take m.len.val := by
-      simp only [List.slice, hfr, hen, Nat.add_sub_cancel_left]
-    rw [heq]
-  exact ok_of_spec hstep
+  obtain ⟨_, start, _, bound, _, _, ms, bs, hms, hbs, messages, bytes, slots⟩ := h
+  obtain ⟨m, read, size, frame⟩ := slots 0 (by simp)
+  simp only [List.getElem_cons_zero, Nat.add_zero, Nat.mod_eq_of_lt start] at read frame
+  obtain ⟨sl, actual, payload⟩ :=
+    message_bytes_spec mem q ms bs hms hbs messages bytes bound q.start start m read size
+  exact ⟨sl, actual, payload.trans (congrArg StackBoundary.Frame.bytes frame).symm⟩
+
+open IpLayerHost in
+/-- IPv6 queue revalidation reads the saved datagram and selects its current
+next hop. An IPv4 entry keeps its stored hop. -/
+theorem revalidated_owed_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
+    (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
+    (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
+    (place : Usize) (old : fictionet_core.addresses.Address) (now : U64)
+    (packet : Slice U8) (decoded : Option fictionet_proto_ip.ipv6.Fixed)
+    (read : icmp.Icmp.message_bytes mem host.icmp place = ok packet)
+    (parse : fictionet_proto_ip.ipv6.fixed packet = ok decoded) :
+    Host.revalidated_owed_hop mem host place old now ⦃ chosen =>
+      chosen = match old with
+      | .V4 octets => some (.V4 octets)
+      | .V6 _ => decoded.bind fun header =>
+        if (header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS) ∨
+            ((addresses.val.take host.v6_len.val).any (fun c => decide (c.address = header.source))) = true
+        then (hop6Of host.config.gateway6 (addresses.val.take host.v6_len.val) header.destination).map
+          (fun hop => .V6 (core.num.U128.to_be_bytes hop))
+        else none ⦄ := by
+  unfold Host.revalidated_owed_hop
+  cases old with
+  | V4 octets => simp only [bind_ok, ↓reduceIte, WP.spec_ok]
+  | V6 octets =>
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, read, parse]
+    cases decoded with
+    | none => simp only [Option.bind_none, WP.spec_ok]
+    | some header =>
+      simp only [Option.bind_some]
+      by_cases unspecified : header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS
+      · rw [ite_eq_left (Or.inl unspecified)]
+        have special : (if header.source = 0#u128
+            then ok (header.destination = mld.ALL_MLDV2_ROUTERS) else ok false : Result Bool) = ok true := by
+          simp [unspecified.1, unspecified.2]
+        rw [special, bind_ok]
+        simp only [↓reduceIte]
+        exact next_hop6_at_spec mem host addresses addressRead addressFits noStatic header.destination now
+      · have ordinary : (if header.source = 0#u128
+          then ok (header.destination = mld.ALL_MLDV2_ROUTERS) else ok false : Result Bool) = ok false := by
+          by_cases zero : header.source = 0#u128
+          · have notMld : header.destination ≠ mld.ALL_MLDV2_ROUTERS :=
+              fun destination => unspecified ⟨zero, destination⟩
+            simp [zero, notMld]
+          · simp [zero]
+        rw [ordinary, bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte, unspecified, false_or]
+        obtain ⟨held, heldRun, heldExact⟩ :=
+          ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
+        rw [heldRun, bind_ok, ← heldExact]
+        cases held with
+        | false => simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        | true =>
+          simp only [↓reduceIte]
+          exact next_hop6_at_spec mem host addresses addressRead addressFits noStatic header.destination now
+
+#print axioms revalidated_owed_hop_spec
+
+/-- Change only the next hop in the metadata of an occupied physical place. -/
+theorem write_message_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (queue : Ms) (arena : Slice icmp.Message)
+    (arenaRead : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok arena)
+    (place : Usize) (inBounds : place.val < arena.length)
+    (message : icmp.Message) (read : arena.val[place.val]? = some message)
+    (hop : fictionet_core.addresses.Address) :
+    ∃ queue' arena',
+      (do
+        let (writable, writeArena) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue
+        let (stored, writePlace) ← Slice.index_mut_usize writable place
+        ok (writeArena (writePlace { stored with hop := hop }))) = ok queue' ∧
+      mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue' = ok arena' ∧
+      arena'.length = arena.length ∧
+      arena'.val = arena.val.set place.val { message with hop := hop } := by
+  obtain ⟨writeArena, mutableArena, readBack⟩ := laws.mutM queue arena arenaRead
+  obtain ⟨⟨stored, writePlace⟩, mutablePlace, storedAt, back⟩ :=
+    ok_of_spec (Slice.index_mut_usize_spec arena place inBounds)
+  have index : place.val < arena.val.length := by simpa only [Slice.length] using inBounds
+  have selected : stored = message := by
+    rw [List.getElem?_eq_getElem index, Option.some.injEq] at read
+    exact storedAt.trans read
+  let updated := writePlace { message with hop := hop }
+  have slots : updated.val = arena.val.set place.val { message with hop := hop } := by
+    simp only [updated, back, Slice.set_val_eq]
+  have sameLength : updated.length = arena.length := by
+    simp only [Slice.length, slots, List.length_set]
+  refine ⟨writeArena updated, updated, ?_, readBack updated sameLength, sameLength, slots⟩
+  simp only [mutableArena, mutablePlace, selected, bind_ok, uncurry_apply_pair, updated]
+
+#print axioms write_message_hop_spec
 
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
 theorem next_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}

@@ -7,7 +7,7 @@ public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_first
-public import FictionetLayerIp.Groups.icmp_Icmp_first_bytes
+public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
 public import FictionetLayerIp.Groups.Pmtu6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

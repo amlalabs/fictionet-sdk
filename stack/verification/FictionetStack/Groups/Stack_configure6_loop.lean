@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
+public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerLink.Groups.ArpOut
@@ -106,16 +107,37 @@ def Stack.configure6 (self : Stack) : Result Stack := do
   let host ←
     Stack.configure6_loop self.addrs6 self.addrs6_len self.link
       { self.ip.host with v6_len := 0#usize } 0#usize
-  let (link, gw6) ←
+  let (link, i) ←
     if self.gateway6 != 0#u128
     then ok (self.link, self.gateway6)
     else
       do
-      let gw61 ←
+      let i1 ←
         fictionet_layer_link.nd.Nd.default_router
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
           self.link.nd
-      ok (self.link, gw61)
+      ok (self.link, i1)
+  let host1 ←
+    if host.icmp.len != 0#usize
+    then
+      fictionet_layer_ip.Host.revalidate_owed6
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        {
+          host
+            with
+            config := { host.config with gateway6 := i },
+            last6 := (0#u128, 0#u128, none),
+            last6_until := core.num.U64.MAX
+        } self.last_now
+    else
+      ok
+        {
+          host
+            with
+            config := { host.config with gateway6 := i },
+            last6 := (0#u128, 0#u128, none),
+            last6_until := core.num.U64.MAX
+        }
   let p ←
     Stack.first_addresses
       {
@@ -123,66 +145,42 @@ def Stack.configure6 (self : Stack) : Result Stack := do
           with
           generation := link.nd.generation,
           link,
-          ip :=
-            {
-              self.ip
-                with
-                host :=
-                  {
-                    host
-                      with
-                      config := { host.config with gateway6 := gw6 },
-                      last6 := (0#u128, 0#u128, none),
-                      last6_until := core.num.U64.MAX
-                  }
-            }
+          ip := { self.ip with host := host1 }
       }
   let s4 ←
-    lift (core.num.Usize.saturating_sub host.config.mtu
+    lift (core.num.Usize.saturating_sub host1.config.mtu
       fictionet_layer_ip.v4.HEADER)
   let s6 ←
-    lift (core.num.Usize.saturating_sub host.config.mtu
+    lift (core.num.Usize.saturating_sub host1.config.mtu
       fictionet_layer_ip.v6.HEADER)
   let (v4, v6) := p
   let base ← config_gen_hash v4 v6 s4 s6
-  let gw4 ← lift (core.convert.num.FromU64U32.from host.config.gateway4)
-  let i ← rotl64 gw4 11#u32
-  let i1 ← lift (UScalar.cast .U64 gw6)
-  let i2 ← rotl64 i1 23#u32
-  let i3 ← lift (i ^^^ i2)
-  let i4 ← gw6 >>> 64#i32
-  let i5 ← lift (UScalar.cast .U64 i4)
-  let i6 ← rotl64 i5 41#u32
-  let i7 ← lift (i3 ^^^ i6)
-  let i8 ← rotl64 link.nd.generation 7#u32
-  let extra ← lift (i7 ^^^ i8)
-  let i9 ← lift (base ^^^ extra)
-  let i10 ← lift (i9 ||| 1#u64)
-  let i11 ← AUX_GEN_BIT
-  let i12 ← lift (~~~ i11)
-  let i13 ← lift (i10 &&& i12)
+  let gw4 ← lift (core.convert.num.FromU64U32.from host1.config.gateway4)
+  let i1 ← rotl64 gw4 11#u32
+  let i2 ← lift (UScalar.cast .U64 host1.config.gateway6)
+  let i3 ← rotl64 i2 23#u32
+  let i4 ← lift (i1 ^^^ i3)
+  let i5 ← host1.config.gateway6 >>> 64#i32
+  let i6 ← lift (UScalar.cast .U64 i5)
+  let i7 ← rotl64 i6 41#u32
+  let i8 ← lift (i4 ^^^ i7)
+  let i9 ← rotl64 link.nd.generation 7#u32
+  let extra ← lift (i8 ^^^ i9)
+  let i10 ← lift (base ^^^ extra)
+  let i11 ← lift (i10 ||| 1#u64)
+  let i12 ← AUX_GEN_BIT
+  let i13 ← lift (~~~ i12)
+  let i14 ← lift (i11 &&& i13)
   ok
     {
       self
         with
-        config_gen := i13,
+        config_gen := i14,
         generation := link.nd.generation,
         sources := p,
         sizes := (s4, s6),
         link,
-        ip :=
-          {
-            self.ip
-              with
-              host :=
-                {
-                  host
-                    with
-                    config := { host.config with gateway6 := gw6 },
-                    last6 := (0#u128, 0#u128, none),
-                    last6_until := core.num.U64.MAX
-                }
-          }
+        ip := { self.ip with host := host1 }
     }
 
 end fictionet_stack
