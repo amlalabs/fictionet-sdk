@@ -223,6 +223,39 @@ const LINUX_SETS: [[(&str, &str); 3]; 4] = [
     ],
 ];
 
+/// Runs the full product in-process, both ways round with smoltcp, split
+/// over `threads` threads per pairing.
+#[must_use]
+pub fn run_sim(options: &Options, threads: usize) -> Vec<Cell> {
+    let list: Vec<Scenario> = bases()
+        .iter()
+        .flat_map(|b| every_setting().into_iter().map(move |s| apply(b, &s)))
+        .collect();
+    let rows = suite::wanted(options, &list);
+    let chunk = rows.len().div_ceil(threads.max(1));
+    thread::scope(|scope| {
+        // Collected first, so every part runs at once before any is joined;
+        // joined pairing by pairing, each in row order, so the cells come
+        // out in the same order however many parts there are.
+        let rows = &rows;
+        let handles: Vec<_> = Pairing::config_sim()
+            .into_iter()
+            .flat_map(|pairing| {
+                rows.chunks(chunk.max(1))
+                    .map(move |part| scope.spawn(move || suite::run_sim(pairing, options, part)))
+            })
+            .collect();
+        let mut cells = Vec::new();
+        for h in handles {
+            cells.extend(
+                h.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            );
+        }
+        cells
+    })
+}
+
 /// Runs the settings: in-process the full product on every base scenario
 /// (both ways round with smoltcp), and against Linux the pairwise set.
 #[must_use]
@@ -232,29 +265,14 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         seeds: options.seeds.min(2),
         ..options.clone()
     };
-    let mut cells = Vec::new();
-    if options.sim {
-        let list: Vec<Scenario> = bases()
-            .iter()
-            .flat_map(|b| every_setting().into_iter().map(move |s| apply(b, &s)))
-            .collect();
-        let chunk = list
-            .len()
-            .div_ceil(thread::available_parallelism().map_or(8, usize::from));
-        thread::scope(|scope| {
-            let handles: Vec<_> = list
-                .chunks(chunk.max(1))
-                .flat_map(|part| {
-                    Pairing::config_sim().into_iter().map(move |pairing| {
-                        scope.spawn(move || suite::run_sim(pairing, options, part))
-                    })
-                })
-                .collect();
-            for h in handles {
-                cells.extend(h.join().unwrap_or_default());
-            }
-        });
-    }
+    let mut cells = if options.sim {
+        run_sim(
+            options,
+            thread::available_parallelism().map_or(8, usize::from),
+        )
+    } else {
+        Vec::new()
+    };
     if let Some(config) = &options.linux {
         let base = bases().into_iter().next();
         let list: Vec<Scenario> = pairwise_settings()
@@ -283,7 +301,10 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
                 })
                 .collect();
             for h in handles {
-                cells.extend(h.join().unwrap_or_default());
+                cells.extend(
+                    h.join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                );
             }
         });
     }

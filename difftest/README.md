@@ -48,11 +48,47 @@ LWIP_SRC=/path/to/lwip-2.1.3 cargo run --release -p fictionet-difftest \
   --features lwip --bin difftest -- --sim-only
 ```
 
-lwIP keeps its state in globals: one lwIP host exists at a time (runs on it
-take a lock), and no run has lwIP on both ends. What lwIP fixes at build time
+lwIP keeps its state in globals, some of which `lwip_init` does not reset,
+so it is built into a shared library that each host loads afresh: one lwIP
+host exists at a time (runs on it take a lock), no run has lwIP on both
+ends, and no run sees the ones before it. The library is loaded with
+`dlopen`, so the feature builds on Unix targets (Linux and the other ELF
+systems, and macOS) and not on Windows. What lwIP fixes at build time
 for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
 window, timestamps, delayed ACKs, the congestion controller. lwIP has no
 user timeout.
+
+## FreeRTOS-Plus-TCP (feature `freertos`, off by default)
+
+With `--features freertos`, FreeRTOS-Plus-TCP 4.4.2 runs as another stack on
+the FreeRTOS kernel 11.1.0 (the kernel it pins), built by `build.rs` from the
+release directories `FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name (the
+`V4.4.2` tag of https://github.com/FreeRTOS/FreeRTOS-Plus-TCP and the
+`V11.1.0` tag of https://github.com/FreeRTOS/FreeRTOS-Kernel). The port in
+`freertos/` runs the kernel's tasks (the IP task, an application task that
+makes the socket calls, the idle task) as coroutines in one thread, with the
+tick moved by the harness; the shim behind `src/freertos.rs` is the network
+interface and the socket calls. It adds the columns `freertos>ours`,
+`freertos>smol` (and `freertos>lwip` with the `lwip` feature too) with
+FreeRTOS under test, and `ours>freertos`, `smol>freertos` with FreeRTOS as the
+peer; the probes, the settings sweep and the in-process net cases run on it.
+
+```
+FREERTOS_TCP_SRC=/path/to/FreeRTOS-Plus-TCP-4.4.2 \
+FREERTOS_KERNEL_SRC=/path/to/FreeRTOS-Kernel-11.1.0 \
+  cargo run --release -p fictionet-difftest --features freertos \
+  --bin difftest -- --sim-only
+```
+
+The kernel and the stack keep their state in globals, so they are built into
+a shared library that each host loads afresh (with `dlopen`, so on Unix
+targets only): one FreeRTOS host exists at a time, and no run has FreeRTOS on
+both ends. FreeRTOS-Plus-TCP fixes at build
+time, for every socket, what the harness sets per socket elsewhere
+(`freertos/FreeRTOSIPConfig.h`): Nagle, timestamps, delayed ACKs, the
+congestion controller, keep-alive (off) and the hop limit. It has no user
+timeout and no ABORT (closing a socket frees it without a RST). Its DHCP and
+DNS clients are not built.
 
 ## The parts (`--part`)
 
@@ -71,6 +107,28 @@ user timeout.
   ACKs and resets, simultaneous open, TIME-WAIT's FIN, a zero-window probe.
   Each step names the RFC 9293 (and RFC 5961) answer and runs against
   Fictionet, smoltcp and Linux (column `linux`).
+- `send`: the sending path, from a crafted receiver. The stack under test
+  connects to the harness and sends a stream; the harness plays the
+  receiver segment by segment (`src/sendcases.rs`): MSS 1, 20, 536, 999,
+  1220 and 9000, window scale 0, 7 and 14 (a window just under 2^30),
+  SACK and timestamps; it loses chosen segments and takes others only in
+  part, shrinks its window, shuts it (for up to 40 s, and from the
+  SYN,ACK), loses a window update, repeats the stale window update of a
+  segment below SND.WL1, sends window updates alone, duplicate ACK
+  storms, partial, reordered and impossible ACKs, reneges on SACKed
+  data, goes dark, loses the FIN, closes at once with the stack, offers
+  a 100-octet window (sender SWS avoidance), and shuts its window in the
+  middle of timeout recovery. Cases with Nagle and small writes, a full
+  send buffer, writes during recovery, a pause (the restart window), an
+  ISS just below 2^32 (found by host seed), and random receivers (losses,
+  ACK losses, and a "chaos" receiver that does all of the above at
+  random) run over `--seeds` seeds. Each case checks that the stream
+  arrives whole, its own RFC requirement, and every monitor rule. They
+  run on each in-process stack and on Linux (column `linux`). A case that
+  finds a bug in Fictionet's TCP not fixed yet names it (`open_bug`), is
+  left out of the default run (the run prints which), and runs when
+  `--only` names it: now `snd-newreno-partial`, `snd-nagle-off-small-writes`
+  and `snd-stale-window-update`.
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),
   timestamps, Nagle, delayed ACK (default, off, 200 ms), Reno and CUBIC,
   keep-alives, hop limit, IPv4 and IPv6. In-process the full product (768
@@ -90,9 +148,21 @@ broke none of the rules `monitor.rs` checks on every frame it sent:
 checksums, MSS only on SYN, the peer's MSS, data within the peer's window,
 TCP options only as negotiated, ACKs that never go backward or acknowledge
 what never arrived, TSecr echoing a real TSval, ACKs within 0.5 s, nothing
-after FIN, retransmission backoff, and sequence numbers that never skip
-octets that were never sent. "note" marks what the RFC allows but differs from
-Linux (a FIN held back an RTO, a slow but moving run). Failed runs print their
+after FIN, retransmission and zero-window probe backoff, sequence numbers
+that never skip octets that were never sent, no new data past the window
+the peer gave last (`window-now`, RFC 9293 3.8.6 SHLD-15), the initial
+window (RFC 5681 3.1: at most 2, 3 or 4 segments by SMSS,
+`initial-window-segments`, and that many SMSS octets, `initial-window`) and
+one segment after a retransmission timeout (`loss-window`, RFC 5681 3.1).
+The sender's SMSS is known when its largest segment equals the peer's MSS;
+otherwise it lies between the two, only what no SMSS there allows is a
+rule, and what only the peer's MSS would forbid is the note
+`initial-window-unknown-smss`. The loss window is a rule when the wire
+identifies the timer (nothing delivered to the sender since the resent
+segment first went, and data past it sent); a resend only the 50 ms
+heuristic takes for the timer's is the note `loss-window-inferred`.
+"note" marks what the RFC allows but differs from Linux (a FIN held back
+an RTO, a slow but moving run), or what the wire cannot settle. Failed runs print their
 frames and leave a pcap in `target/difftest/pcap/` (`difftest --read-pcap FILE`
 prints one).
 
