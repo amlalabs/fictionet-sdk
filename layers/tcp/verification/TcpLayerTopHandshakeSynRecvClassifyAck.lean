@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvSpecs
+import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopDataTake
 import TcpLayerTopCloseArriveSyncSpec
@@ -145,39 +146,6 @@ theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
     cases c1.ack_owed <;> rfl
 
 /-! ## The ACK check -/
-
-/-- Whether no FIN was queued or sent. -/
-def finNone : conn.Fin → Bool
-  | .None => true
-  | _ => false
-
-/-- The row `arrive_ack_with` makes of a `SYN-RECEIVED` row whose ACK passes
-SND.UNA (RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE):
-ESTABLISHED, or FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4); the
-send window `w`, MAX.SND.WND `mw`, SND.WL1 `wl1` and SND.WL2 `wl2` taken, and the cold
-mask `cm` refreshed. -/
-def synAckedRow (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) : conn.Conn B E :=
-  { c with
-    state := if finNone c.send.fin then .Established else .FinWait1,
-    changed := true,
-    cold_mask := cm,
-    send := { c.send with window := w, wl1 := wl1, wl2 := wl2, max_window := mw } }
-
-theorem synAckedRow_state (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) :
-    (synAckedRow c w mw wl1 wl2 cm).state = .Established ∨
-      (synAckedRow c w mw wl1 wl2 cm).state = .FinWait1 := by
-  unfold synAckedRow
-  cases finNone c.send.fin
-  · exact Or.inr rfl
-  · exact Or.inl rfl
-
-/-- The advancing handshake ACK opens ESTABLISHED only without a queued or sent FIN. -/
-theorem synAckedRow_established_fin_none (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8)
-    (established : (synAckedRow c w mw wl1 wl2 cm).state = .Established) :
-    (synAckedRow c w mw wl1 wl2 cm).send.fin = .None := by
-  cases fin : c.send.fin <;> simp [synAckedRow, finNone, fin] at established ⊢
-
-#print axioms synAckedRow_established_fin_none
 
 /-- `arrive_ack_with` on a `SYN-RECEIVED` row. `ack` is SEG.ACK lifted near
 SND.UNA. -/
