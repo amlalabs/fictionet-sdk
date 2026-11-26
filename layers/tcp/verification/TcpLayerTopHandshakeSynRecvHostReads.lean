@@ -109,61 +109,6 @@ theorem incAt_end_next {M : Type} (init : List (Inc M)) (inc d : Inc M) (ev : Ev
       (init ++ [{ inc with own := inc.own ++ [ev] }]) ++ [d] := by simp
   rw [heq, incAt_append_left _ [d] hk]
 
-/-! ## `EvOk` depends only on what the records hold -/
-
-private theorem evOk_congr' {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
-    {e : HostEv M}
-    (hheld : held cs1 pre = held cs2 pre)
-    (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
-    (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n) :
-    EvOk cs1 pre e → EvOk cs2 pre e := by
-  intro hev
-  cases e with
-  | conn n x =>
-    have hr := hrec n
-    rcases x with ⟨xp, xo, xev⟩
-    unfold EvOk at hev ⊢
-    dsimp only at hev ⊢
-    cases xev with
-    | entry ent =>
-      cases ent with
-      | received r m =>
-        cases xp with
-        | none => exact hev
-        | some p =>
-          obtain ⟨w, hdisp, hhold, hlis⟩ := hev
-          refine ⟨w, by rwa [← hheld], ?_, by rw [← hts n]; exact hlis⟩
-          cases w with
-          | tcb q => unfold Holds at hhold ⊢; rwa [← hr]
-          | listen l => unfold Holds at hhold ⊢; rwa [← hr]
-          | _ => exact hhold
-      | icmp t ie =>
-        obtain ⟨p, hpr, hqp, hhold, hpq⟩ := hev
-        refine ⟨p, hpr, hqp, ?_, hpq⟩
-        unfold Holds at hhold ⊢; rwa [← hr]
-      | _ => exact hev
-    | dropped t bs e' =>
-      cases xp with
-      | none => exact hev
-      | some p => unfold Holds at hev ⊢; rwa [← hr]
-    | reset t bs e' =>
-      cases xp with
-      | none => exact hev
-      | some p => unfold Holds at hev ⊢; rwa [← hr]
-  | closed t a r =>
-    unfold EvOk at hev ⊢
-    rwa [← hheld]
-  | listen t n a r =>
-    unfold EvOk at hev ⊢
-    obtain ⟨h1, h2, h3, l, hdisp, hhold, hok⟩ := hev
-    refine ⟨h1, h2, h3, l, by rwa [← hheld], ?_, by rw [← hts n]; exact hok⟩
-    unfold Holds at hhold ⊢; rwa [← hrec n]
-  | ignored t a =>
-    unfold EvOk at hev ⊢
-    rwa [← hheld]
-  | discarded t src dst s e' => exact hev
-  | refused t l la why => exact hev
-
 /-- The host events before record `nm`'s event just appended are the log
 before it. -/
 theorem hostPrefixAt_snoc_self {M : Type} (nm : Nat) (log : List (HostEv M)) (x : Tagged M) :
@@ -256,6 +201,18 @@ theorem hostReads_snoc_end_next {Secret M : Type}
         rw [← htot]; exact subLog_length_take_le nm log k
       rw [current_end_next_le init inc d x.ev hle]
       exact tsForNew_current_snoc_own_extend_le init inc x.ev hle
+    · simp [cs', hn]
+  have hcurrent_pre : ∀ k n,
+      (current (cs' n) (subLog n (log.take k)).length).map hardIcmpKey =
+        (current (cs n) (subLog n (log.take k)).length).map hardIcmpKey := by
+    intro k n
+    by_cases hn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, hcs_nm]
+      have hle : (subLog nm (log.take k)).length ≤ totalOwn (init ++ [inc]) := by
+        rw [← htot]; exact subLog_length_take_le nm log k
+      rw [current_end_next_le init inc d x.ev hle]
+      exact hardIcmpKey_current_snoc_own_extend_le init inc x.ev hle
     · simp [cs', hn]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) := by
     intro k
@@ -373,8 +330,10 @@ theorem hostReads_snoc_end_next {Secret M : Type}
     by_cases hlt : i < log.length
     · rw [List.getElem?_append_left hlt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      exact evOk_congr' (hheld_pre i).symm (fun n => (hrec_pre i n).symm)
-        (fun n => (hts_pre i n).symm) (hev_all i e hi)
+      exact evOk_congr (hheld_pre i).symm (fun n _ => (hrec_pre i n).symm)
+        (fun n _ _ => (hrec_pre i n).symm)
+        (fun n _ => (hts_pre i n).symm) (fun n _ _ => (hts_pre i n).symm)
+        (fun n _ _ => (hcurrent_pre i n).symm) (hev_all i e hi)
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
         simp only [List.length_append, List.length_singleton] at hlen; omega
@@ -383,8 +342,11 @@ theorem hostReads_snoc_end_next {Secret M : Type}
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      exact evOk_congr' hheld_log.symm (fun n => (hrec_log n).symm)
-        (fun n => by simpa using (hts_pre log.length n).symm) hev
+      exact evOk_congr hheld_log.symm (fun n _ => (hrec_log n).symm)
+        (fun n _ _ => (hrec_log n).symm)
+        (fun n _ => by simpa using (hts_pre log.length n).symm)
+        (fun n _ _ => by simpa using (hts_pre log.length n).symm)
+        (fun n _ _ => by simpa using (hcurrent_pre log.length n).symm) hev
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩
     · intro i n y hi hpass j hji y' hj

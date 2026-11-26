@@ -449,8 +449,19 @@ theorem pairsLinked_snoc_own_extend {M : Type} (init : List (Inc M)) (c : Inc M)
       simp only [List.cons_append, PairsLinked] at h ⊢
       exact ⟨h.1, ih h.2⟩
 
-private def hardIcmpKey {M : Type} (x : Inc M × List (Ev M)) :=
+def hardIcmpKey {M : Type} (x : Inc M × List (Ev M)) :=
   (x.1.agreed, x.1.pair, x.2)
+
+theorem hardIcmpKey_current_snoc_own_extend_le {M : Type}
+    (init : List (Inc M)) (inc : Inc M) (ev : Ev M) {j : Nat}
+    (hle : j ≤ totalOwn (init ++ [inc])) :
+    (current (init ++ [{ inc with own := inc.own ++ [ev] }]) j).map hardIcmpKey =
+      (current (init ++ [inc]) j).map hardIcmpKey := by
+  rw [current_snoc_own_extend_le init inc ev hle]
+  by_cases hj : j < totalOwn init
+  · cases current (init ++ [inc]) j <;> simp [hj]
+  · rw [current_append_right init [inc] (by simp) (by omega)]
+    simp [current, hj, hardIcmpKey]
 
 private theorem hardIcmpCloseOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)}
     {pre : List (HostEv M)} {nm t : Nat} {passive : Bool}
@@ -472,7 +483,7 @@ private theorem hardIcmpCloseOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)
     · rwa [← hagreed]
     · rwa [← hagreed]
 
-private theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
+theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
     (hheld : held cs1 pre = held cs2 pre)
     (hrec : ∀ n, n ∈ names pre → recordAt cs1 pre n = recordAt cs2 pre n)
@@ -1086,11 +1097,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       have hle : j ≤ totalOwn (init ++ [inc]) := by
         rw [← hk, ← htot]
         exact subLog_length_take_le nm log k
-      rw [current_snoc_own_extend_le init inc x.ev hle]
-      by_cases hj : j < totalOwn init
-      · cases current (init ++ [inc]) j <;> simp [hj]
-      · rw [current_append_right init [inc] (by simp) (by omega)]
-        simp [current, hj, hardIcmpKey]
+      exact hardIcmpKey_current_snoc_own_extend_le init inc x.ev hle
     · simp [cs', hn]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) := by
     intro k
