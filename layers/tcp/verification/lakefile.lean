@@ -814,3 +814,20 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopDataGeneralPredicted
 @[default_target] lean_lib TcpLayerTopDataGeneralPredictedFall
 @[default_target] lean_lib TcpLayerTopDataGeneralPredictedStep
+
+-- Phase 1 Handshake: the SYN-RECEIVED arrival obligation from the actual take, one arm per classifier outcome.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmListenBase
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmListen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmListenTimes
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmListenRestore
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmOtherRx
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmOtherNonProc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmOtherReset
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmOtherUntaken
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmRstItem
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmRstRoom
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmRst
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchProc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch

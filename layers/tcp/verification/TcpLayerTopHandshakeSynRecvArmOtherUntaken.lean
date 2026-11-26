@@ -1,0 +1,137 @@
+import TcpLayerTopHandshakeSynRecvFront
+import TcpLayerTopHandshakeSynRecvFrontNow
+
+/-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row when the reset ring is full
+
+RFC 9293 §3.10.7.4 (fifth check, SYN-RECEIVED): an unacceptable ACK is
+answered with a reset. When the host's reset ring is full and the row would
+owe one (`Tcp.row_would_owe_reset`), `Tcp.take_general` leaves the segment
+`Untaken` (`SynRecvFront.take_spec`): only the clock steps and the row's clock
+moves to it. `ArriveObl`'s second disjunct holds: the host owes resets
+(`OwesPrepare`), the segment is one only the control path reads
+(`controlOnly_of_row_would_owe_reset`), and the log gains a clock tick.
+
+* `row_would_owe_reset_now_spec`: `row_would_owe_reset` reads the row's
+  state, flags and send positions, not its clock.
+* `synRecv_arm_untaken`: the arm.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvArmOtherUntaken
+
+open TcpLayerArrive (ok_inj)
+
+/-- `Tcp.row_would_owe_reset` is the same on two hosts whose slot `at_` holds
+the same row but for its clock. -/
+theorem row_would_owe_reset_now_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (sg : arrive.Seg) (row : conn.Conn Bf Rn) (n : U64)
+    (h1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (h2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some { row with now := n })) :
+    Tcp.row_would_owe_reset mem s' at_ sg = Tcp.row_would_owe_reset mem s at_ sg := by
+  unfold Tcp.row_would_owe_reset
+  rw [h1, h2, bind_ok, bind_ok]
+
+/-- A segment for a SYN-RECEIVED row that would owe a reset while the reset
+ring is full: `Untaken`, and `ArriveObl` by its second disjunct. -/
+theorem synRecv_arm_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hslot : SlotSome mem s at_ row)
+    (hsr : row.state = .SynReceived)
+    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
+    (hwould : Tcp.row_would_owe_reset mem s2 at_ sg = ok true)
+    (hnet_of : network_of srcA dstA = ok (some net))
+    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some at_))
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val })
+    (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
+    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  have hrow_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
+    obtain ⟨_, _, _, hr⟩ := hslot; exact hr
+  -- The take leaves the segment `Untaken` with host `s2`.
+  obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
+  have htk := (F.take_spec hsr true present ecr hmarks (fun _ => hwould)).1 ⟨hfull, rfl⟩
+  have harr := htake_arr .Untaken s2 htk
+  -- The host owes resets.
+  have hlen_eq : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
+    have hv := congrArg UScalar.val hfull
+    rw [Slice.len_val, F.owed_len, F.owed] at hv
+    exact hv
+  have howes_prep : OwesPrepare (tcpTakes mem) s now :=
+    hprep (by rw [hlen_eq]; exact hRel.clock_inv.owed_cap_pos)
+  -- Only the control path reads the segment.
+  have hwould_s : Tcp.row_would_owe_reset mem s at_ sg = ok true := by
+    rw [← row_would_owe_reset_now_spec mem s s2 at_ sg row eff hrow_at F.at2]; exact hwould
+  have hctrl : (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+    rw [hbelow_eq]
+    refine TcpLayerTopHandshakeArriveDispatch.controlOnly_of_row_would_owe_reset srcA dstA net bytes
+      segIn decoded seg at_ sg hRel hnet_of F.seg_of hfind hwould_s ?_ hrec_raw hseg_hdr hbytes_eq
+    intro r hr hss
+    obtain ⟨_, _, _, hr'⟩ := hr
+    rw [hrow_at] at hr'
+    obtain rfl := Option.some.inj (ok_inj hr')
+    rw [hsr] at hss; cases hss
+  -- The log gains a clock tick; the host is `s` at clock `eff` with the row's clock moved.
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let ev : CallsEv Msg := .clockTick t
+  have heff : eff.val = max s.clock.val now.val := by rw [F.eff_eq, Nat.max_comm]
+  obtain ⟨hRel1, hAt, hOT⟩ := TcpLayerTopHandshakeSpecs.step_noop_event
+    (xs := [.offered (.Upward (.Transport proto dg))]) now eff ev hRel heff
+    rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)
+    (by simp [ev, CallsEv.below, tookBelow])
+    (by simp [ev, CallsEv.above, tookAbove])
+    (by simp [ev, CallsEv.up, ups])
+    (by simp [ev, CallsEv.down, downs])
+  have hle : row.now.val ≤ eff.val := by
+    have := hRel.clock_inv.row_now_le at_ row hslot
+    rw [F.eff_eq]; omega
+  have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := eff } s2 at_
+      { row with now := eff } :=
+    { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
+      key_eq := F.key_eq, turn := F.turn, deferred_mask := F.deferred_mask,
+      deferred_at := F.deferred_at, count := F.count2, other := F.other2, at_row := F.at2 }
+  have hRel2 := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump hRel1 hslot hup
+    F.reports_owed F.advice_owed hle (Nat.le_refl _)
+  exact ⟨.Done, s2, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev], hRel2, hAt, hOT⟩⟩
+
+#print axioms synRecv_arm_untaken
+
+end TcpLayerTopHandshakeSynRecvArmOtherUntaken

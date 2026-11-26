@@ -1,0 +1,173 @@
+import TcpLayerTopHandshakeSynRecvArmOtherRx
+import TcpLayerTopHandshakeSynRecvClassifyEnv
+import TcpLayerTopDataArriveRfcCore
+
+/-! # Phase 1 (`Handshake`): a SYN-RECEIVED row drops a segment
+
+RFC 9293 §3.10.7.4: in SYN-RECEIVED a segment that fails the sequence test,
+an unacceptable reset, a SYN outside the window's start, or a segment without
+ACK is dropped, with an ACK owed or silently (`classify_synReceived`'s
+`nonProc` outcome: the row changes only in what it owes, `NonProcRow`). The
+log gains `.received x m` for the decision `openRx`; the host writes the row
+back and notes its report flag (`synRecv_take_none`).
+
+`synRecv_arm_nonProc` concludes `ArriveObl` by its first disjunct, through the
+shared non-processing step `TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel`.
+Its premises past the front's are the classifier's: the row's facts
+(`SynRecvEnv`), no crossing SYN,ACK, and the `nonProc` outcome.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
+open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvArmOtherRx
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvArmOtherNonProc
+
+/-- A segment the SYN-RECEIVED row drops: `ArriveObl` by its first disjunct. -/
+theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends}
+    {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hsr : row.state = .SynReceived)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hret : segIn.facts.returnRoute = none)
+    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (hnet_pair : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+    -- The reset ring has room or the row would owe no reset.
+    (wr : Bool)
+    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
+    -- The row's step and the classifier's `nonProc` outcome.
+    {c' : conn.Conn Bf Rn} {rs : ReceiveState}
+    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (hnc : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival →
+      crossingSynAck inc.proto y = false)
+    (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+        ok (.None, c'))
+    (act : RxAction) (ceHon : Bool)
+    (hact : act = .dropSilent ∨ act = .replyAck)
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act ceHon rs.queued none))
+    (hrow : NonProcRow { row with now := eff } c')
+    (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
+    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
+  have hle : row.now.val ≤ eff.val := by
+    have := hRel.clock_inv.row_now_le at_ row hslot
+    rw [F.eff_eq]; omega
+  obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
+      c' = owing { row with now := eff } ak ow ch ece cm := ⟨_, _, _, _, _, hrow.eq⟩
+  -- The take writes the row back.
+  have htk := synRecv_take_none F hsr wr hrw hnot hopen (by
+    show row.state ≠ .Listen; rw [hsr]; intro h0; cases h0)
+  have harr := htake_arr _ _ htk
+  -- The decision's host-side facts.
+  obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
+    synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
+      hnet_pair act ceHon rs.queued none
+  have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
+    intro hst
+    show (match row.agreed.stamps with | .On => true | .Off => false) = true
+    rw [hst]
+  have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
+    (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
+      rs.queued none)
+    (m := segIn.ip)
+    (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm)) } :
+      Tcp M Bf Rn Rw Ow) with
+        reports_owed := (owing { row with now := eff } ak ow ch ece cm).reports.pending || s2.reports_owed })
+    hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
+    (by rw [env.phase]; intro h0; cases h0) hcs_nm hm (hact.symm)
+    (hnc _ rfl)
+    (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
+    hxt hb hfits hretR hdisp
+    (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
+    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    F.owed F.owed_start F.owed_len F.key_eq F.turn
+    (by
+      show (row.reports.pending || s2.reports_owed) = s.reports_owed
+      rw [F.reports_owed]
+      cases hp : row.reports.pending with
+      | false => rfl
+      | true =>
+        cases hro : s.reports_owed with
+        | true => rfl
+        | false =>
+          have := hRel.host_queue.reports_owed_sound hro at_ row hslot
+          rw [hp] at this; cases this)
+    F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    hrow.challenge_le
+    (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+    hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
+    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece
+  case hts =>
+    -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
+    intro hst tc htc
+    have hT := tsState_snoc_open_stay inc.agreed inc.proto { row with now := eff }
+      (owing { row with now := eff } ak ow ch ece cm) _
+      (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) env.paws env.ts_now
+      env.ts_some env.ts_sync rfl hne rfl rfl rfl (Nat.le_refl _) (hon_of hst) tc htc
+    have hts := hm.ts_sync hft hst
+    obtain ⟨tc0, htc0⟩ := Option.isSome_iff_exists.mp (hts.1 (by rw [hsr]; intro h0; cases h0))
+    have h6 := hts.2.2.2.2.2.2 tc0 htc0
+    exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
+  case hece =>
+    -- ECN-Echo: set when the CE mark was honored, else as before.
+    show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
+    rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
+    simp only [openRx]
+    have hece' : ece = (row.ecn.ece_owed || ceHon) := hece
+    have hbeq : (act == .process) = false := by simpa using hne
+    cases ceHon with
+    | true => simp [hece']
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
+      rw [hece', Bool.or_false]
+      exact (hm.ecn_sync hft).2.2.2.1
+  obtain ⟨hR1, hAt, hOT⟩ := H
+  refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩
+  · intro h0; cases h0
+  · intro _ h0; cases h0
+
+#print axioms synRecv_arm_nonProc
+
+end TcpLayerTopHandshakeSynRecvArmOtherNonProc
