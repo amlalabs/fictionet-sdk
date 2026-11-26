@@ -446,6 +446,37 @@ theorem finWait1_fin_timeWait (c c' : conn.Conn B E) (a : Agreed) (p : List Even
   · rw [htw.state]; exact ⟨tw1, cl1, la1, fa1⟩
   · unfold TwExactAt; rw [anc, hxt]; exact ⟨htw.time_wait, htw.far⟩
 
+/-! ## 4. CLOSE-WAIT, CLOSING, LAST-ACK: stay -/
+
+/-- **A FIN on CLOSE-WAIT, CLOSING or LAST-ACK** (RFC 9293 §3.10.7.4,
+eighth check: "Remain in the … state"): the peer's FIN is already taken
+(`recv.fin`), so `arrive_fin` only owes the ACK; the row is otherwise the
+one it was given. In the log, a FIN already done keeps the receive state's
+RCV.NXT and FIN, and the peer's FIN where it was
+(`receiveState_finDone_snoc_received`).
+
+Premise: `hrs` (the row before it meets `rcv_sync`: a done FIN in the log). -/
+theorem stay_fin (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (x : Rx)
+    {rs : ReceiveState}
+    (hrun : arrive.Conn.arrive_fin iR iM eR eM c = ok c')
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hdone : c.recv.fin = true) (hlim : c.recv.next.val < seq.LIMIT.val)
+    (hrs : receiveState a p = some rs) (hrsd : rs.finDone = true) :
+    c' = { c with ack_owed := true } ∧
+      ∃ rs', receiveState a (p ++ [.received x]) = some rs' ∧
+        rs'.next = rs.next ∧ rs'.fin = rs.fin ∧ rs'.finDone = true ∧
+        peerFinSeq a (p ++ [.received x]) = peerFinSeq a p := by
+  obtain ⟨cR, run, dup, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c hlim
+  rw [hrun] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  have hne : c.state ≠ .TimeWait := by
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  obtain ⟨rs', hrs', hn, hf, hd⟩ := receiveState_finDone_snoc_received a p x hrs hrsd
+  refine ⟨(dup hdone).2 hne, rs', hrs', hn, hf, hd, ?_⟩
+  unfold peerFinSeq
+  rw [hrs', hrs]
+  simp [hd, hrsd, hf]
+
 end conn
 
 end TcpLayerTopCloseArriveFinStep
@@ -456,3 +487,4 @@ end TcpLayerTopCloseArriveFinStep
 #print axioms TcpLayerTopCloseArriveFinStep.finWait1_fin_acked_iff
 #print axioms TcpLayerTopCloseArriveFinStep.finWait1_fin_closing
 #print axioms TcpLayerTopCloseArriveFinStep.finWait1_fin_timeWait
+#print axioms TcpLayerTopCloseArriveFinStep.stay_fin
