@@ -468,21 +468,33 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
 /-- A stored packet's source legality is unchanged by configuration.
 Current destination admission can be supplied by a newly admitted packet
 with the same destination. -/
-theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
-    (storedCfg : HostConfig) (stored current : Bytes) (head40 : 40 ≤ stored.length)
-    (wasAdmitted : Addressed6 storedCfg stored)
+    (stored current : Bytes) (head40 : 40 ≤ stored.length)
+    (sourceLegal : multicast6 (source6 stored) = false ∧ loopback6 (source6 stored) = false)
     (isAdmitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
     (sameDestination : destination6 stored = destination6 current) :
     Addressed6 (hostOf c e4 e6 g4 g6) stored := by
   apply (addressed6_iff c e4 e6 g4 g6 hok stored head40).mpr
-  refine ⟨⟨wasAdmitted.2.2.1, wasAdmitted.2.2.2.1⟩, ?_⟩
+  refine ⟨sourceLegal, ?_⟩
   rw [sameDestination]
   have currentDestination := isAdmitted.2.1
   simp only [Bool.or_eq_true, Bool.and_eq_true] at currentDestination ⊢
   rcases currentDestination with own | ⟨_, group⟩
   · exact Or.inl own
   · exact Or.inr group
+
+#print axioms addressed6_of_source_and_current_destination
+
+theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (hok : ConfigOk c e4 e6 g4 g6)
+    (storedCfg : HostConfig) (stored current : Bytes) (head40 : 40 ≤ stored.length)
+    (wasAdmitted : Addressed6 storedCfg stored)
+    (isAdmitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
+    (sameDestination : destination6 stored = destination6 current) :
+    Addressed6 (hostOf c e4 e6 g4 g6) stored :=
+  addressed6_of_source_and_current_destination c e4 e6 g4 g6 hok stored current head40
+    ⟨wasAdmitted.2.2.1, wasAdmitted.2.2.2.1⟩ isAdmitted sameDestination
 
 #print axioms addressed6_of_current_destination
 
