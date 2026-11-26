@@ -1922,6 +1922,28 @@ theorem offer_tail_held_timers_spec
   · intro lwB lwE l nm inc matched
     exact row_matches_planner_writeback mem matched false row.resend row.now persist wake (Nat.le_refl _)
 
+/-- The actual held-row write cannot have a queued empty FIN: Held requires
+buffered data, which the hold operation preserves. -/
+theorem held_fin_queued_ready
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l)
+    {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
+    (held : planOf mem row = ok output.Planned.Held) (persist wake : U64) :
+    let after := { row with
+      owes := false
+      timers := { row.timers with persist := persist, wake := wake } }
+    ∀ inc, ActiveAt laws cs l i after inc →
+      after.send.fin = conn.Fin.Queued → after.send.una = after.send.max →
+      after.send.buffer.len = 0#usize → RowReadyOrDeferred after := by
+  dsimp only
+  intro inc active queued same empty
+  have positive := TcpLayerTopTimersPlan.plan_held_buffer_positive mem laws config key rows slot held
+  rw [empty] at positive
+  exact (Nat.lt_irrefl 0 positive).elim
+
+#print axioms held_fin_queued_ready
+
 #print axioms offer_tail_held_spec
 #print axioms offer_tail_held_timers_spec
 
