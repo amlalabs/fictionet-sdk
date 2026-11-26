@@ -537,9 +537,11 @@ quoted inside an ICMP error message (RFC 9293 §3.9.2.2 MUST-54): source and
 destination IP addresses from the quoted original IP header (`e.originalHeader`:
 bytes 12..19 for IPv4 per RFC 791 §3.1, bytes 8..39 for IPv6 per RFC 8200 §3),
 and source and destination TCP ports from the quoted TCP header (`e.quoted`:
-bytes 0..3 per RFC 9293 §3.1). Returns `none` if either header is too short. -/
+bytes 0..3 per RFC 9293 §3.1). Demultiplexing requires the ICMP type and code,
+the quoted TCP ports and sequence number, and matching outer and quoted IP families. -/
 def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
-  if 4 ≤ e.quoted.length then
+  if 2 ≤ e.control.bytes.length ∧ 8 ≤ e.quoted.length ∧
+      e.ipv6 = decide (byteAt e.originalHeader 0 / 16 = 6) then
     let srcPort := UInt16.ofNat (be16At e.quoted 0)
     let dstPort := UInt16.ofNat (be16At e.quoted 2)
     let addrs? : Option (Address × Address) :=

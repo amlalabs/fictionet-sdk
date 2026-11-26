@@ -1701,6 +1701,27 @@ private def icmpWrongIp : IcmpError Unit :=
 private def icmpWrongProto : IcmpError Unit :=
   mkIcmpError4 17 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 1000
 
+theorem truncated_tcp_icmp_quote_has_no_pair (n : Nat) (h : n < 8) :
+    icmpQuotedPair { icmpForP1 with quoted := icmpForP1.quoted.take n } = none := by
+  simp [icmpQuotedPair, Nat.not_le_of_lt h]
+
+theorem family_inconsistent_tcp_icmp_quote_has_no_pair :
+    icmpQuotedPair
+      { icmpForP1 with originalHeader := 0x60 :: icmpForP1.originalHeader.drop 1 } = none := by
+  decide +kernel
+
+theorem incomplete_icmp_control_has_no_pair :
+    icmpQuotedPair
+      { icmpForP1 with control := { icmpForP1.control with bytes := [3] } } = none := by
+  decide +kernel
+
+theorem complete_ipv6_tcp_icmp_quote_has_pair :
+    let e := { icmpForP1 with
+      control := { icmpForP1.control with ipv6 := true }
+      originalHeader := [0x60] ++ List.replicate 22 0 ++ [1] ++ List.replicate 15 0 ++ [2] }
+    icmpQuotedPair e = some ⟨⟨.v6 1, 12345⟩, ⟨.v6 2, 80⟩⟩ := by
+  decide +kernel
+
 /-- `M6` positive witness (MUST-54): an IPv4 ICMP error quoting `p1`'s IP addresses
 and TCP ports (`protocol = 6`) delivered to live TCB `p1` (record `1`) satisfies
 `HostForm.EvOk`. -/
