@@ -1710,7 +1710,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               List.getElem_take]
     rw [htake, heq]
 
-theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
@@ -1724,13 +1724,14 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
       h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
       h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
+      (b = false → h'.v6_len = h.v6_len) ∧
       (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
         h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]) := by
   obtain ⟨s6, hs6, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
   by_cases hge : h.v6_len >= Slice.len s6
   · refine ⟨false, { h with v6 := back s6 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), fun hc => Bool.noConfusion hc⟩
     unfold Host.add6
     rw [hmut, bind_ok]
     show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -1745,7 +1746,7 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
     refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩
+      (fun hb => Bool.noConfusion hb), fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩
     · unfold Host.add6
       rw [hmut, bind_ok]
       show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -1773,6 +1774,29 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [List.getElem_append_left (by simp only [List.length_take]; have : s6.val.length = s6.length := rfl; omega),
               List.getElem_take]
     rw [htake, heq]
+
+theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hlaws : MemLaws mem)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
+      h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
+    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧
+      h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
+      h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
+      h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
+      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
+      h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
+      (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
+        h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]) := by
+  obtain ⟨b, h', h⟩ := host_add6_with_false_frame_spec mem hlaws h e6 cidr haddr
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, -, hpost⟩ := h
+  exact ⟨b, h', h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, hpost⟩
+
+#print axioms host_add6_with_false_frame_spec
+#print axioms host_add6_spec
 
 theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
