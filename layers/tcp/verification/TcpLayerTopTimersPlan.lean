@@ -1920,53 +1920,10 @@ private theorem take_report_some_of_pending {B E : Type}
     (hp : row.reports.pending = true)
     (hne : rowPendingReports row ≠ [])
     (ht : conn.Conn.take_report iR iM eR eM row = ok (none, c)) : False := by
-  unfold conn.Conn.take_report at ht
-  simp only [hp, ↓reduceIte] at ht
-  cases hcl : row.reports.close with
-  | Normal =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | Aborted =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | Refused =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | Closing =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | UserTimeout =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | None =>
-    simp only [hcl, bind_ok, ↓reduceIte] at ht
-    cases hu : row.reports.urgent with
-    | true =>
-      simp only [hu, ↓reduceIte] at ht
-      obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-      cases (Prod.mk.inj (ok_inj ht)).1
-    | false =>
-      simp only [hu, Bool.false_eq_true, ↓reduceIte] at ht
-      cases hi : row.reports.icmp.active with
-      | true =>
-        simp only [hi, ↓reduceIte] at ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        cases (Prod.mk.inj (ok_inj ht)).1
-      | false =>
-        simp only [hi, Bool.false_eq_true, ↓reduceIte] at ht
-        cases hr : row.reports.r1 with
-        | true =>
-          simp only [hr, ↓reduceIte] at ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          cases (Prod.mk.inj (ok_inj ht)).1
-        | false =>
-          apply hne
-          simp [rowPendingReports, hcl, hu, hi, hr]
+  unfold conn.Conn.take_report conn.Conn.refresh_has_report at ht
+  cases hc : row.reports.close <;> cases hu : row.reports.urgent <;>
+    cases hi : row.reports.icmp.active <;> cases hr : row.reports.r1 <;>
+    simp [hp, hc, hu, hi, hr, conn.IcmpReport.NONE, rowPendingReports] at hne ht
 
 private theorem pull_report_loop_nothing_no_pending
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
