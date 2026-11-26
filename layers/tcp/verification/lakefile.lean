@@ -800,3 +800,6 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
+
+-- Phase 1 Handshake: the SYN-RECEIVED arrival obligation from the actual take.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArrive
