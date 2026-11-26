@@ -6909,3 +6909,31 @@ fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
     );
     assert_eq!(row.timers.retransmit, old_deadline.max(now + row.rto_ms()));
 }
+
+#[test]
+fn zero_length_ack_outside_a_zero_window_owes_ack() {
+    let mut a = make_host(1, RESETS, 1);
+    let mut b = make_host(1, RESETS, 2);
+    establish_pair(&mut a, &mut b, 0, 19000, 80, 10);
+    let net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let next = a.rows[0].recv.next;
+    a.rows[0].recv.edge = next;
+    let una = a.rows[0].send.una;
+    let ack = |sequence| build_seg(&net, 80, 19000, sequence, wire(una), ACK, 1024, &[]);
+    let mut out = [0; 1600];
+
+    let _ = a.take(&net, &ack(wire(next)), Syns::Taken, 11);
+    assert!(a.pull(&mut out, 11).is_none());
+
+    let _ = a.take(&net, &ack(wire(next).wrapping_add(1)), Syns::Taken, 12);
+    assert_eq!(a.rows[0].send.una, una);
+    let (len, send) = a
+        .pull(&mut out, 12)
+        .expect("ACK for the outside-window segment");
+    let decoded = segment::decode(&send, &out[..len]).expect("valid ACK");
+    assert_eq!(decoded.fields.flags, ACK);
+    assert_eq!(decoded.fields.acknowledgment, wire(next));
+}

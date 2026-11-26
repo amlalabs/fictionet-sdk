@@ -1057,7 +1057,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.refresh_cold_mask();
         }
         self.arrive_text(seg, bytes);
-        if !is_acc && (length > 0) && !matches!(self.state, State::Closed) {
+        if !is_acc && !matches!(self.state, State::Closed) {
             self.ack_owed = true;
         }
         if !matches!(self.state, State::Closed)
