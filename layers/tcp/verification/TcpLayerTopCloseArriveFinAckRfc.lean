@@ -3,6 +3,7 @@ import TcpProtoSpec.SendStream
 import TcpLayerTopDataRfcRx
 import TcpLayerTopDataGeneralClassify
 import TcpLayerTopCloseArriveAckSyncSpec
+import TcpLayerTopCloseArriveTwRfc
 
 /-! # Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it
 
@@ -313,6 +314,68 @@ theorem finAcked_snoc_ack (a : Agreed) (p : List Event) (x : Rx)
     simp only [hlt, ↓reduceIte]
     exact ⟨hu, hof', hfa una (le_refl _) (by omega) hu⟩
 
+
+/-- Once a log has acknowledged the local FIN, it has acknowledged everything
+sent. Both positions are exactly one past that FIN. -/
+theorem snd_una_eq_nxt_of_fin_acked {Secret M : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (acked : ourFinAcked a (proj tr) = true) :
+    (sndState a (proj tr)).iss.isSome = true ∧
+      (sndState a (proj tr)).una = (sndState a (proj tr)).nxt := by
+  obtain ⟨position, fin⟩ : ∃ position, ourFinSeq (proj tr) = some position := by
+    cases h : ourFinSeq (proj tr) with
+    | none => unfold ourFinAcked at acked; rw [h] at acked; cases acked
+    | some position => exact ⟨position, rfl⟩
+  have events : ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
+    trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  rcases TcpProtoSpec.SendStream.seqState (fun _ _ => True) tr trace.1 events
+      (fun pe _ => by split <;> intros <;> trivial) with
+    ⟨_, noSyn, _⟩ | ⟨iss, una, present, stream⟩
+  · rw [noSyn.fin] at fin
+    cases fin
+  have before := stream.fin _ fin
+  have acknowledged : lt32 (iss + UInt32.ofNat (1 + sentNew a tr))
+      (iss + UInt32.ofNat una) = true := by
+    unfold ourFinAcked at acked
+    rw [fin, before, stream.una] at acked
+    exact acked
+  have beyond : 1 + sentNew a tr < una := by
+    by_contra within
+    have le : una ≤ 1 + sentNew a tr := by omega
+    have span := stream.span
+    rw [TcpProtoSpec.SendStream.lt32_pos_rev iss le (by omega)] at acknowledged
+    cases acknowledged
+  have maximum := stream.uLe
+  rw [fin] at maximum
+  change una ≤ 1 + sentNew a tr + 1 at maximum
+  have exactNext : una = 1 + sentNew a tr + 1 := by omega
+  have sent := stream.nxt
+  rw [fin] at sent
+  change (sndState a (proj tr)).nxt = iss + UInt32.ofNat (1 + sentNew a tr + 1) at sent
+  exact ⟨by rw [present]; rfl, by rw [stream.una, sent, exactNext]⟩
+
+/-- A later synchronized arrival cannot unacknowledge a FIN already covered
+by the matched row's log. -/
+theorem our_fin_stays_acked_on_arrival {Secret M : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {reopened : Bool} {x : Rx}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (acked : ourFinAcked a (proj tr) = true) (noSyn : x.seg.header.flags.syn = false) :
+    ∃ position, ourFinSeq (proj tr) = some position ∧
+      ourFinAcked a (proj tr ++ [.received x]) = true := by
+  obtain ⟨iss, noFlight⟩ := snd_una_eq_nxt_of_fin_acked trace acked
+  have kept := TcpLayerTopCloseArriveTwRfc.sndState_snoc_tw (x := x) iss noFlight
+    (Or.inl (by simp [Segment.isInitialSyn, noSyn]))
+  cases sent : ourFinSeq (proj tr) with
+  | none => unfold ourFinAcked at acked; rw [sent] at acked; cases acked
+  | some position =>
+    refine ⟨position, rfl, ?_⟩
+    unfold ourFinAcked
+    rw [TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received, kept.2.1]
+    exact acked
+
 /-- The actual successful FIN-WAIT-1 ACK only moves to FIN-WAIT-2 when
 it crosses the sent FIN. The FIN marker, clock, and receiver are preserved. -/
 theorem finWait1_native_go {B E : Type}
@@ -443,6 +506,8 @@ theorem finWait1_fin_acked_of_go {B E : Type}
     rw [una, log]
     split <;> rfl
 
+#print axioms snd_una_eq_nxt_of_fin_acked
+#print axioms our_fin_stays_acked_on_arrival
 #print axioms finWait1_native_go
 #print axioms finWait1_fin_acked_of_go
 
