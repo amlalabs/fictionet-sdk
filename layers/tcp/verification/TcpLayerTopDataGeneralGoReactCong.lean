@@ -823,6 +823,107 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
 
 end AckCongestion
 
+/-! ## The congestion record after the same-ACK receive against the RFC rule -/
+
+section SameAckStep
+
+/-- `CongestionStepOk` for a congestion record right after a processed
+arrival that acknowledges nothing new (and its optional urgent report): the
+record lowers ssthresh at most to the previous one, and cwnd stays at most
+the previous one, or grows by at most one SMSS on a duplicate ACK in fast
+recovery or a loss episode. On the third duplicate ACK outside both, the
+record must meet RFC 5681 section 3.2 step 2 (`hthird`). -/
+theorem congestionStepOk_same_ack {a : Agreed} {trB : List (Entry TcpLayerTopInv.Msg)} {x : Rx} {m : RecvMore}
+    {optUrg : Option Nat} {pc c : CongestionVars}
+    (hpc : congestionNow trB = some pc) (hnew : acksNew a (proj trB) x = false)
+    (hss : c.ssthresh ≤ pc.ssthresh)
+    (hcw : c.cwnd ≤ pc.cwnd ∨
+      (isDuplicateAck a (proj trB) x = true ∧
+        (inRecovery a trB = true ∨ (lossEpisode a trB).1.isSome = true) ∧
+        c.cwnd ≤ pc.cwnd + c.smss))
+    (hthird : isDuplicateAck a (proj trB) x = true →
+      dupAcks a (trB ++ [Entry.received x m]) = 3 → inRecovery a trB = false →
+      (lossEpisode a trB).1 = none →
+      c.ssthresh ≤ lossThresholdFor (cubicOn trB) (flightSize a (proj trB) - limitedSent a trB)
+          c.smss ∧
+        c.cwnd ≤ c.ssthresh + 3 * c.smss) :
+    let tr := trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+    CongestionStepOk a tr (congestionNow tr) c := by
+  dsimp only
+  have hreact : ∀ e ∈ TcpLayerTopDataProcBurst.optEntry optUrg
+      (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n)), e.isReaction = true := by
+    intro e he
+    cases optUrg with
+    | none => cases he
+    | some n =>
+      rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+      rw [he]; rfl
+  have hcn : congestionNow (trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
+      some pc := by
+    have hsplit : trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+        (trB ++ [Entry.received x m]) ++
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) := by
+      simp
+    rw [hsplit, (TcpLayerTopDataGeneralGo.urgent_report_loss_prefix a _ x.t optUrg).2.2.2.2.1,
+      TcpLayerTopDataProcSnd.congestionNow_snoc_rx, hpc]
+  have hlt := TcpLayerTopDataProcTail.lastTrigger_append_head_react trB (Entry.received x m)
+    (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) rfl hreact
+  have hdrop := TcpLayerTopDataProcTail.drop_append_head_react trB (Entry.received x m)
+    (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n)))
+  have htake := TcpLayerTopDataProcTail.take_append_head_react trB (Entry.received x m)
+    (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n)))
+  have htake1 : (trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))).take
+        (trB.length + 1) = trB ++ [Entry.received x m] := by
+    rw [show trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+        (trB ++ [Entry.received x m]) ++
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) by simp]
+    rw [List.take_append_of_le_length (by simp), show trB.length + 1 = (trB ++ [Entry.received x m]).length by simp,
+      List.take_length]
+  have hnocong : (TcpLayerTopDataProcBurst.optEntry optUrg
+      (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n))).any Entry.isCongestion = false := by
+    cases optUrg <;> rfl
+  unfold CongestionStepOk
+  rw [hcn, hlt]
+  simp only [hdrop, htake, htake1, hnocong, Bool.not_false, Bool.false_eq_true, ↓reduceIte, hnew]
+  refine ⟨Or.inl hss, ?_⟩
+  by_cases hdup : isDuplicateAck a (proj trB) x = true
+  · simp only [hdup, ↓reduceIte]
+    by_cases h1 : dupAcks a (trB ++ [Entry.received x m]) ≤ 2 ∧ inRecovery a trB = false ∧
+        (lossEpisode a trB).1 = none
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h1)]
+      rcases hcw with hcw | ⟨-, hrec, -⟩
+      · exact hcw
+      · exfalso
+        rcases hrec with hrec | hrec
+        · rw [h1.2.1] at hrec; cases hrec
+        · rw [h1.2.2] at hrec; cases hrec
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false h1)]
+      by_cases h3 : dupAcks a (trB ++ [Entry.received x m]) = 3 ∧ inRecovery a trB = false ∧
+          (lossEpisode a trB).1 = none
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true h3)]
+        exact hthird hdup h3.1 h3.2.1 h3.2.2
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false h3)]
+        by_cases h4 : inRecovery a trB = true ∨ (lossEpisode a trB).1.isSome = true
+        · rw [ite_eq_left_of_eq_true _ _ (eq_true h4)]
+          rcases hcw with hcw | ⟨-, -, hcw⟩
+          · exact ⟨by omega, hss⟩
+          · exact ⟨hcw, hss⟩
+        · rw [ite_eq_right_of_eq_false _ _ (eq_false h4)]
+          rcases hcw with hcw | ⟨-, hrec, -⟩
+          · exact ⟨hcw, hss⟩
+          · exact absurd hrec h4
+  · simp only [Bool.eq_false_iff.mpr hdup, Bool.false_eq_true, ↓reduceIte]
+    rcases hcw with hcw | ⟨hd, -, -⟩
+    · exact ⟨hcw, hss⟩
+    · exact absurd hd hdup
+
+end SameAckStep
+
 #print axioms noPending_append_reactions
 #print axioms tail_obligations_of_noPending
 #print axioms congestion_burst_ok
@@ -830,5 +931,6 @@ end AckCongestion
 #print axioms cubic_duplicate_ack_quiet
 #print axioms duplicate_quiet
 #print axioms same_ack_congestion
+#print axioms congestionStepOk_same_ack
 
 end TcpLayerTopDataGeneralGoReactCong
