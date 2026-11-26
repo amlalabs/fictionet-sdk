@@ -147,7 +147,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer, hChallenge, hIsn⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, hvalid',
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -304,7 +304,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
   -- 14. KeepAliveOk
   · unfold KeepAliveOk; rw [forall_snoc]; exact ⟨hKeepAlive, trivial⟩
   -- 15. CongestionRecordsOk
-  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_⟩
+  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_, ?_⟩
     · rw [forall_snoc]; exact ⟨hCongRec.1, trivial⟩
     · intro i t0 hi hest hcn hout j x m hij hj hss hdata
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_sent t x m)
@@ -322,8 +322,18 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hacks hrec hep hpc
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
       obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ :=
-        hCongRec.2.2 i x m hi hacks hrec hep pc hpc j s n hij hj' hss hdata
+        hCongRec.2.2.1 i x m hi hacks hrec hep pc hpc j s n hij hj' hss hdata
       exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw⟩
+    · intro i t0 limit hi pc hpc hcap j s n hij hj hss hdata
+      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_sent t s n)
+      have hlti : i < tr.length := by omega
+      rw [getElem?_snoc_lt hlti] at hi
+      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hpc
+      rw [take_snoc_of_le (by omega : i + 1 ≤ tr.length)] at hcap
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
+      obtain ⟨k, t', c, hk1, hk2, hk⟩ :=
+        hCongRec.2.2.2 i t0 limit hi pc hpc hcap j s n hij hj' hss hdata
+      exact ⟨k, t', c, hk1, hk2, by rwa [getElem?_snoc_lt (by omega)]⟩
   -- 16. CaPerRttOk
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_received t x m)
@@ -758,7 +768,9 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
           by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
   -- 44. ReportSoundOk
   · refine ⟨?_, timestampOfferOk_snoc (fun s n hs => ct_ne_sent t s n hs |>.elim)
-      (fun x m hr _ => ct_ne_received t x m hr |>.elim) hTsOffer⟩
+      (fun x m hr _ => ct_ne_received t x m hr |>.elim) hTsOffer,
+      hChallenge.snoc_nonReceive (ct_ne_received t),
+      hIsn.snoc_nonSend (ct_ne_sent t)⟩
     intro i t0 r hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ct_ne_report t t0 r)
     have hsound := hRepSound i t0 r hi'
