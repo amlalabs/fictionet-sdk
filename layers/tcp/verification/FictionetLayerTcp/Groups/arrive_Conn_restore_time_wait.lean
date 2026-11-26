@@ -87,6 +87,7 @@ def arrive.Conn.restore_time_wait
               {
                 saved
                   with
+                  state := conn.State.TimeWait,
                   cold_mask := i2,
                   timers :=
                     {
@@ -99,6 +100,14 @@ def arrive.Conn.restore_time_wait
                   keep_alive_from := self.now,
                   keep_alive_at := seq.FAR,
                   user_timeout_at := seq.FAR,
+                  retrans :=
+                    {
+                      saved.retrans
+                        with
+                        r1_advised := self.incarnation.retrans.r1_advised,
+                        negative_advice_owed :=
+                          self.incarnation.retrans.negative_advice_owed
+                    },
                   challenge := { saved.challenge with count := i3 }
               },
             reopen := { self.reopen with saved := none, from_tw := false },
