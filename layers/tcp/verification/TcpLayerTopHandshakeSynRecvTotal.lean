@@ -119,8 +119,10 @@ theorem arrive_open_with_syn_received_total_spec
   have bounded : c.recv.next.val < 2 ^ 62 := by rw [← limit]; exact wf.recv_nxt_lim
   obtain ⟨_, _, reset, _, _, resetRun, _⟩ := TcpLayerTopHandshakeSynRecvSpecs.arrive_reset_syn_recv_spec
     iR iM eR eM c seg.seq state bounded
+  have sendIssBound : c.send.iss.val < seq.LIMIT.val :=
+    (wf.send_iss_una.trans (wf.send_una_nxt.trans wf.send_nxt_max)).trans_lt wf.send_max_lim
   apply TcpLayerTopCloseArriveWalk.arrive_open_general_with_total_of_branches
-    iR iM eR eM c seg bytes sack sackLen mark lower wf.recv_nxt_lim wf.recv_win text
+    iR iM eR eM c seg bytes sack sackLen mark lower wf.recv_nxt_lim wf.recv_win text sendIssBound
     ⟨reset, resetRun⟩ (syn_received_syn_input c seg state bounded)
   obtain ⟨step, ackRow, ack, onGo⟩ :=
     syn_received_ack_text_input lwB lwE c seg sack sackLen state wf
