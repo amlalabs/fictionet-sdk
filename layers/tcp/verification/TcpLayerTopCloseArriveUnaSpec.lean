@@ -1036,7 +1036,8 @@ time kept or set to now, the probe time kept or cleared, the outstanding time ke
 now, and the retransmission timer off, at least now plus the RTO after the ACK's sample, or,
 on a full ACK without ECN-Echo while the RFC 3168 section 6.1.2 hold is on, kept as it was.
 On a partial ACK (data still outstanding), SND.UNA's time is now, the R1 advice is cleared,
-and with idle on the outstanding time is now. -/
+and with idle on the outstanding time is now. The urgent flag is cleared once the ACK
+reaches SND.UP (`advance_una_cold`; with the cold mask clear the flag is already off). -/
 def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) (ece_block : Bool) : Prop :=
   (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
   (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
@@ -1046,7 +1047,10 @@ def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) (ece_block : Bool) : Pro
     (ack = c.send.max ∧ ece_block = false ∧ c.ecn.timer_hold = true ∧
       c'.timers.retransmit = c.timers.retransmit)) ∧
   (ack.val < c.send.max.val → c'.retrans.una_since = c.now ∧ c'.retrans.r1_advised = false ∧
-    (c.idle = .On → c'.outstanding_since = c.now))
+    (c.idle = .On → c'.outstanding_since = c.now)) ∧
+  c'.send_cold.urgent_active =
+    (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
+     else c.send_cold.urgent_active)
 
 private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -1297,10 +1301,13 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       AckRttObservation iR iM eR eM c1 stamps ack self1.rtt hvalid ∧
       self1.retrans.una_since = c.retrans.una_since ∧
       self1.retrans.probe_since = c.retrans.probe_since ∧
-      self1.outstanding_since = c.outstanding_since := by
+      self1.outstanding_since = c.outstanding_since ∧
+      self1.send_cold.urgent_active =
+        (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false
+         else c.send_cold.urgent_active) := by
     by_cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block
     · obtain ⟨cm, rs, cg, rtt', ka, reop, sc, sk, cb, hrun, hwf', hbd', hsk', hcap', hdef',
-        hftw, htwf, hact, hu, _, hrxt, hpm, htba, htb, hto, hsound, keepsActive, observed⟩ :=
+        hftw, htwf, hact, hu, hua, hrxt, hpm, htba, htb, hto, hsound, keepsActive, observed⟩ :=
         advance_una_cold_total_spec iR iM eR eM lwE c1 c.send.una ack acked stamps ece_block
           rfl hsacked (by omega) hack_le hmax_lim hwf hvalid hbound_t
       refine ⟨{ c1 with
@@ -1314,13 +1321,18 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hftw, htwf, hact, hsk', hcap', hu, hrxt, hpm, htba, htb, hto, rfl, rfl, keepsActive, observed,
-        rfl, rfl, rfl⟩
+        rfl, rfl, rfl, hua⟩
     · have hrx0 : (c.cold_mask &&& conn.COLD_RX) = 0#u8 := by
         simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hcold
         exact hcold.1
       have hcrx : coldRx c = false := coldRx_false_of_mask_zero hcms hrx0
       unfold coldRx at hcrx
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_lt] at hcrx
+      have hua0 : c.send_cold.urgent_active = false := by
+        cases hua : c.send_cold.urgent_active
+        · rfl
+        · have h0 := coldRx_false_of_mask_zero hcms hrx0
+          simp [coldRx, hua] at h0
       have hsk0 : c.sacked.len.val = 0 := by omega
       have hftw0 : c.reopen.from_tw = false := hcrx.1.1.1.1.1.2
       have hnot_fast : (match c.congestion.recovery with | .Fast => true | _ => false) = false :=
@@ -1349,7 +1361,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
-          rfl, rfl, rfl⟩
+          rfl, rfl, rfl, by dsimp only [s2, c1]; simp [hua0]⟩
   obtain ⟨self1, hs1_t, hs1_f,
     h_st, h_ow, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,
     h_hrx, h_lrx, h_now, h_las, h_ls, h_ad, h_en, h_tbs, h_tml, h_ag,
@@ -1358,7 +1370,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     h_r1m, h_r2m, h_r2sm, h_ps, h_nao, h_tos, h_hl, h_rep, h_ch, h_ecn, h_rcold,
     h_alg, h_ots, h_ftw, h_twf, h_sact, h_sk1, h_skcap1,
     h_scu, h_scr, h_scpm, h_sctba, h_sctb, h_scto, karnSeq, karnTime, karnActive, observed,
-    s1_us, s1_ps, s1_os⟩ := hs1
+    s1_us, s1_ps, s1_os, s1_ua⟩ := hs1
   have hs1_max : self1.send.max = c.send.max := by rw [h_snd]
   have htail : ∃ c' : conn.Conn B E,
       (if ack >= self1.send.max then do
@@ -1685,7 +1697,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         dsimp only [c1] at observed
         rw [dataRtt data] at observed
         exact observed
-      · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
         · rw [← s1_us, ← h_now]; exact t_us
         · rw [← s1_ps]; exact t_ps
         · rw [← s1_os, ← h_now]; exact t_os
@@ -1697,6 +1709,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         · intro partialAck
           obtain ⟨u, r, o⟩ := t_part (by rw [hs1_max]; exact partialAck)
           exact ⟨u.trans h_now, r, fun hon => (o (h_id.trans hon)).trans h_now⟩
+        · exact s1_ua
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
