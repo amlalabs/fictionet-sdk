@@ -8,7 +8,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveTwClassify
-open TcpLayerTopCloseArriveTimeWait TcpLayerTopCloseArriveUntaken
+open TcpLayerTopCloseArriveTimeWait
 
 set_option autoImplicit false
 
@@ -47,41 +47,29 @@ private theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
     exact four
   exact ⟨target, cs, inc, reads, rows, notBefore, due, selected, live, last, matched⟩
 
-/-- The receive must use the due route when either TIME-WAIT deadline is due. -/
+/-- The translated TIME-WAIT deadline is reached at the arrival clock. -/
 def TimeWaitArrivalDue {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (now : U64) : Prop :=
-  let clock := if now > s.clock then now else s.clock
-  isTimeWaitDue row clock = true ∨
-    (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ clock.val)
+  isTimeWaitDue row (if now > s.clock then now else s.clock) = true
 
-/-- The TIME-WAIT observer facts used by the live receive proof. -/
-structure LiveTimeWaitInputs {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
-    (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) : Prop where
-  classify : ∀ cs,
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l →
-    ∀ inc, ActiveRowInc mem laws s cs l i row inc →
-    ∀ decoded seg segSpec,
-      (∃ proto dg src dst net bytes sy,
-        b = .Upward (.Transport proto dg) ∧
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
-        network_of src dst = ok (some net) ∧
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
-        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
-        arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
-        Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec) ∧
-        TcpSegmentRfc.Rep decoded.options segSpec.options ∧
-        syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
-        Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
-      TwPre2GHyp row inc seg segSpec
-  stay : ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
-    ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx → TcpLayerTopCloseArriveTimeWait.TwStayOpen row after inc rx
+private theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (state : row.state = .TimeWait) : row.user_timeout_at = seq.FAR := by
+  obtain ⟨_, _, _, _, notBefore, _, active⟩ := selected.active
+  have deadlines := notBefore.idle_deadlines_exact i row active.1
+  have timeout : userTimeoutDeadline row = seq.FAR.val := by
+    unfold userTimeoutDeadline
+    simp [state]
+  cases idle : row.idle
+  · exact (deadlines.2.2.1 idle).2.1
+  · exact UScalar.eq_of_val_eq ((deadlines.2.2.2 idle).2.trans timeout)
 
 /-- The unresolved receive continuations, each indexed by the actual native
-selected row. Live TIME-WAIT uses its classifier and observer facts. -/
+selected row. Live TIME-WAIT uses its observer facts. -/
 structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
@@ -89,9 +77,10 @@ structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
     (now : U64) (b : Bl) : Prop where
   time_wait_due : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .TimeWait → TimeWaitArrivalDue s row now → ArriveObl mem laws config key s l h now b
-  time_wait_live : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+  time_wait_stay : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
-    LiveTimeWaitInputs mem laws config key s l b i row
+    ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx → TwStayOpen row after inc rx
   closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .Closing → ArriveObl mem laws config key s l h now b
   last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
@@ -122,14 +111,13 @@ theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
     case TimeWait =>
       by_cases due : TimeWaitArrivalDue s row now
       · exact inputs.time_wait_due i row hasFin selected state due
-      · have timeWait : isTimeWaitDue row (if now > s.clock then now else s.clock) = false :=
-          Bool.eq_false_of_not_eq_true (fun expired => due (Or.inl expired))
+      · have timeWait := Bool.eq_false_of_not_eq_true due
         have userTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-            row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val) :=
-          fun expired => due (Or.inr expired)
-        have facts := inputs.time_wait_live i row hasFin selected state due
+            row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val) := by
+          rw [timeWaitUserTimeout selected state]
+          exact fun expired => Nat.lt_irrefl _ expired.1
         exact arrive_phase3_timeWait_live mem laws config key now b rel target state timeWait
-          userTimeout facts.classify facts.stay
+          userTimeout (inputs.time_wait_stay i row hasFin selected state due)
     all_goals simp [state, IsClosingState] at closing
   · subst hasFin
     exact inputs.peer_fin i row selected openRow

@@ -2366,8 +2366,7 @@ private theorem decode_received_seg_facts {net : fictionet_proto_tcp.segment.Net
 /-- **Phase 3 (`arrive_close_fin`), non-reopen `TIME-WAIT` case:**
 When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
-`canReopenTw row seg = false`, proves `ArriveObl` (modulo `TwPre2GHyp`, which
-disappears completely once Micro-Bundle 2G + `ecn_sync:486` land). -/
+`canReopenTw row seg = false`, proves `ArriveObl` from the stay observer facts. -/
 theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
@@ -2391,23 +2390,6 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
         syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
         Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
       canReopenTw row seg = false)
-    (h2g_all : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
-      ∀ decoded seg segSpec,
-        (∃ proto dg src dst net bytes sy,
-          b = .Upward (.Transport proto dg) ∧
-          fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
-          network_of src dst = ok (some net) ∧
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
-          arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
-          Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec) ∧
-          TcpSegmentRfc.Rep decoded.options segSpec.options ∧
-          syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
-          Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
-        TwPre2GHyp row inc seg segSpec)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     ArriveObl mem laws config key s l h now b := by
@@ -2439,14 +2421,32 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, -, hsh_snd, -,
-    hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    hirs_lo, hirs_nxt, hnxt_edge, hW_le, hshift_wnd, hedge_lim, -, -, -, -, -, -, -, -, -, -, -, -, -,
     inc, hinc_last, hrmi, _⟩ := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
   have hact : ActiveRowInc mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
+  obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -, hiss_lt_una, -⟩ :=
+    timeWait_send_facts hR hRows hNb hact htw
+  have hnss : row.state ≠ .SynSent := by rw [htw]; exact conn.State.noConfusion
+  obtain ⟨receive, hreceive, _, _, _, _, _, hsent, _⟩ := hrmi.rcv_sync h4t hnss
+  have hinc_mem := List.mem_of_getLast? hinc_last
+  obtain ⟨_, _, _, het_inc⟩ :=
+    (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
+  have hpeer : (peerSyn inc.proto).isSome = true := by
+    have trace := receiveState_isSome_iff_peerSyn_of_valid
+      het_inc.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    change (receiveState inc.agreed inc.proto).isSome = (peerSyn inc.proto).isSome at trace
+    rw [hreceive] at trace
+    exact trace.symm
+  have hiss_lt : row.send.iss.val < row.send.max.val := by rw [← huna_max]; exact hiss_lt_una
+  have hack := (hrmi.snd_sync h4t hiss_lt).2.2.2.1
+  have hest : established inc.agreed inc.proto = true := by
+    simp [established, hpeer, hack, hiss_lt_una]
+  have hagreed := hrmi.agreed_sync h4t hnss
+  have hpow : 0 < 2 ^ row.agreed.receive_shift.val := Nat.pow_pos (by decide)
   have h2g : TwPre2GHyp row inc seg segSpec :=
-    h2g_all cs hR hRows inc hact decoded seg segSpec
-      ⟨proto, dg, src, dst, net, bytes, sy, hb_eq, haddr, hnet, hbytes, hdec, hseg, hrec_net, hrep, hsy, hign, hfind⟩
-  obtain ⟨huna_max, -, -, hka_far, hidle_eq, hrecv_fin, -⟩ := timeWait_send_clean hR hRows hNb hact htw
+    ⟨hsent, hagreed.2.2.2.2.2 hest, by omega, hagreed.2.2.2.2.1,
+      fun on => (hrmi.ts_sync h4t on).1 hnss, (hrmi.ecn_sync h4t).2.2.1⟩
   have hB : 4294967296 ≤ row.recv.next.val := by
     have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
     omega
@@ -2496,15 +2496,6 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
       rw [List.getLast?_eq_some_getLast hne] at hinc_last
       obtain rfl := Option.some.inj hinc_last
       exact ⟨(a :: rest).dropLast, (List.dropLast_append_getLast hne).symm⟩
-  have hinc_mem : inc ∈ cs (slotRecordId i row) := by rw [hcs_eq]; simp
-  obtain ⟨_, _, -, het_inc⟩ := (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hiss_lt : row.send.iss.val < row.send.max.val := by
-    by_contra hge
-    have heq : row.send.max.val = row.send.iss.val := by omega
-    have hns := hrmi.unsent_syn_no_syns h4t heq
-    have hofa : ourFinAcked inc.agreed inc.proto = true := by
-      have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
-    exact ourFinAcked_implies_ourSyns_ne_nil het_inc.2.2.2.2.1 hofa hns
   -- Run `tw_branch_classify`
   obtain ⟨x, hxt, hxb, hxarr, hnsyn, hrecv_ok, hag_ok, ⟨rs, hrs, hq, hdone⟩, hstay_or_rst⟩ :=
     tw_branch_classify mem laws config key hR hRows hNb hact htw huna_max hrecv_fin
@@ -2609,30 +2600,13 @@ theorem arrive_phase3_timeWait_live {M Bf Rn Rw Ow : Type}
     (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
-    (h2g_all : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
-      ∀ decoded seg segSpec,
-        (∃ proto dg src dst net bytes sy,
-          b = .Upward (.Transport proto dg) ∧
-          fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
-          network_of src dst = ok (some net) ∧
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
-          arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
-          Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec) ∧
-          TcpSegmentRfc.Rep decoded.options segSpec.options ∧
-          syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
-          Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
-        TwPre2GHyp row inc seg segSpec)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     ArriveObl mem laws config key s l h now b := by
   apply TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay now b hrel htarg htw hnot_tw hnot_ut
   intro noReopen
   exact arrive_phase3_timeWait mem laws config key now b hrel htarg htw hnot_tw hnot_ut
-    noReopen h2g_all hopen_all
+    noReopen hopen_all
 
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live
