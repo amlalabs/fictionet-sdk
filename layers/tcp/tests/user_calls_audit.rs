@@ -378,3 +378,88 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
         "hop limit set on listener name persists across listen_again"
     );
 }
+
+/// RFC 1122 4.2.3.5: R1 is counted per stall. A processed zero-window ACK of
+/// SND.UNA restarts the stall (with no zero-window probe running), so a later
+/// R1 crossing in the new stall is reported again.
+#[test]
+fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+    let mut a = make_host(1, 1);
+    let mut b = make_host(1, 2);
+    let _ = listen(&mut b, 0);
+    let TcpHostAnswer::Named(na) = call(
+        &mut a,
+        0,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(A_IP),
+            local_port: 10000,
+            remote_address: Address::v4(B_IP),
+            remote_port: 80,
+        },
+        &[],
+    ) else {
+        panic!("active OPEN refused");
+    };
+    settle(&mut a, &mut b, 0);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(
+        call(
+            &mut a,
+            0,
+            TcpHostCall::Send {
+                name: na,
+                urgent: false,
+            },
+            &[7; 100],
+        ),
+        TcpHostAnswer::Taken
+    );
+    let mut out = vec![0u8; 1600];
+    // Every segment A sends is lost until A reports R1, then once more.
+    let mut stall = |a: &mut Host, from: u64| {
+        let mut t = from;
+        while t <= from + 60_000 {
+            a.tick(t);
+            while a.pull(&mut out, t).is_some() {}
+            while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
+                if r.report == TcpReport::ExcessiveRetransmission {
+                    return Some(t);
+                }
+            }
+            t += 10;
+        }
+        None
+    };
+    let first = stall(&mut a, 0).expect("R1 reported in the first stall");
+    assert_eq!(a.rows[0].state, State::Established);
+    // B acknowledges nothing new and closes its window, then opens it.
+    let b_to_a = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ack = |window: u16| {
+        let seg = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: fictionet_layer_tcp::wire(b.rows[0].send.next),
+            acknowledgment: fictionet_layer_tcp::wire(b.rows[0].recv.next),
+            flags: 0x10,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = segment::encode(&b_to_a, &seg, &[]).expect("fits");
+        header.bytes[..header.len as usize].to_vec()
+    };
+    let at = first + 10;
+    let _ = a.take(&b_to_a, &ack(0), Syns::Taken, at);
+    assert_eq!(a.rows[0].send.window, 0);
+    let _ = a.take(&b_to_a, &ack(65535), Syns::Taken, at);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert!(
+        stall(&mut a, at).is_some(),
+        "the new stall reached R1 again and was not reported"
+    );
+}

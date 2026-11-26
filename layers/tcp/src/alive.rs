@@ -226,8 +226,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A processed acknowledgment arrived while the peer's window was or
-    /// became zero (RFC 9293 section 3.8.6.1, MUST-37): resets the zero-window
-    /// probe stall clock (`probe_since`) and, once a probe has been sent, marks
+    /// became zero (RFC 9293 section 3.8.6.1, MUST-37): restarts the stall
+    /// (`una_since`, with its R1 advice), resets the zero-window probe stall
+    /// clock (`probe_since`) and, once a probe has been sent, marks
     /// probes answered unconditionally regardless of `idle_on()`.
     #[cold]
     #[inline(never)]
@@ -237,9 +238,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.retrans.una_since = self.now;
         self.outstanding_since = self.now;
+        // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
+        self.retrans.r1_advised = false;
         if self.retrans.probe_since != FAR {
             self.retrans.probe_since = FAR;
-            self.retrans.r1_advised = false;
             self.retrans.retransmissions = 0;
         }
         self.refresh_cold_mask();
