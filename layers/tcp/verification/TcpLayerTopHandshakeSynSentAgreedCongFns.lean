@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentAgreedEventCommon
+import TcpLayerTopHandshakeSynSentAgreedUserCommon
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the congestion functions do not read the agreed values
 
@@ -168,7 +169,9 @@ theorem inRecovery_eqA : inRecovery a tr = inRecovery a' tr := by
   apply foldl_congr_mem
   intro r pe hpe
   have hq := np_prefixes h hpe
-  simp only [acksNew_eqA a a' hq, dupAcks_eqA a a' hq]
+  simp only [acksNew_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitRecord_noProc a hq,
+    TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitRecord_noProc a' hq]
 
 theorem outstandingSegments_eqA : outstandingSegments a tr = outstandingSegments a' tr := by
   simp only [outstandingSegments, sndState_agreed_noProc a a' _ h]
@@ -384,6 +387,20 @@ theorem congestionStepOk_eqA (pc : Option CongestionVars) (c : CongestionVars) :
     dupAcks_take a a' h, earliestOutstanding_take a a' h, acksNew_take a a' h,
     lossEpisode_take a a' h, repairs_take a a' h, inRecovery_take a a' h, flightSize_take a a' h,
     limitedSent_take a a' h, resentByTimer_take a a' h]
+  cases hlast : lastTrigger tr with
+  | none => rfl
+  | some trigger =>
+    obtain ⟨j, e⟩ := trigger
+    cases e with
+    | received x m =>
+      have hx := lastTrigger_getElem? hlast
+      simp only [TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a h hx,
+        TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a' h hx]
+    | lossDetected t y =>
+      have hpre := TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take h j
+      simp only [TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitLoss_noProc a hpre t y,
+        TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitLoss_noProc a' hpre t y]
+    | _ => rfl
 
 end Reductions
 

@@ -231,7 +231,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       (((List.range tr.length).filter fun k => decide (i ≤ k) &&
         (match tr[k]? with
          | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-             (lossEpisode a (tr.take k)).1.isSome
+             (lossEpisodeStart a (tr.take i)).isSome &&
+             (lossEpisodeStart a (tr.take k) == lossEpisodeStart a (tr.take i))
          | _ => false)).length) ≤ max (ep.segments / 2) 1)
     (hloss_rec5_new : ∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
       repairs a (tr.take i) rx0 = true →
@@ -330,7 +331,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
           i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
   -- 10. RttPerRttOk (j < tr.length via hnp10; j = tr.length impossible since reactionEnd = length!)
-  · intro i j s n rx0 m0 hij hre hi hj hss hso hocc _hno_ret
+  · intro i j s n rx0 m0 hij hre hi hj hss hso hocc hsampling
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_lt hltj] at hj
       have hlti : i < tr.length := by omega
@@ -338,7 +339,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hocc
       rw [take_snoc_of_le (by omega)] at hocc
-      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hss hso hocc
+      have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
+      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hss hso hocc hsamp
       have hre_le := reactionEnd_le_length tr j hltj
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
         t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -745,7 +747,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         apply List.filter_congr
         intro k hk
         rw [List.mem_range] at hk
-        rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+        rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk), take_snoc_of_le (show i ≤ tr.length by omega)]
       · by_cases heqj : j = tr.length
         · subst heqj
           simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
@@ -766,7 +768,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           apply List.filter_congr
           intro k hk
           rw [List.mem_range] at hk
-          rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+          rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk), take_snoc_of_le (show i ≤ tr.length by omega)]
           simp [hk]
           rfl
         · have : (tr ++ [e]).length ≤ j := by simp; omega
