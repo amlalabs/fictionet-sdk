@@ -280,8 +280,6 @@ def tcpReading :
                 returnRoute := none }
             ip := { localAddress := dst, ipOptions := [] } })
     | .record (.Upward (.Error _ e)) => .icmp (tcpErroredOf e)
-    | .record (.PathMtu _ pn) =>
-        .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
     | .record (.ProbeDue _ pn) =>
         .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   above := fun _ w =>
