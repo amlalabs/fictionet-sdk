@@ -12,7 +12,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_Quoted
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_set_now
@@ -206,6 +206,7 @@ def v4.icmp
           | v4.Cast4.Broadcast => ok false
           | v4.Cast4.Multicast => ok false
           | v4.Cast4.Not => ok false
+          | v4.Cast4.Acquiring => ok false
         if (code = 0#u8) && b
         then
           if host.icmp.len > 0#usize
@@ -305,6 +306,7 @@ def v4.icmp
                     | v4.Cast4.Broadcast => ok (v4.Cast4.Broadcast, false)
                     | v4.Cast4.Multicast => ok (v4.Cast4.Multicast, false)
                     | v4.Cast4.Not => ok (v4.Cast4.Not, false)
+                    | v4.Cast4.Acquiring => ok (v4.Cast4.Acquiring, false)
                   let h1 ←
                     if b
                     then

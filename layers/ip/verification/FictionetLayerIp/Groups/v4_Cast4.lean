@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,6 +29,7 @@ inductive v4.Cast4 where
 | Broadcast : v4.Cast4
 | Multicast : v4.Cast4
 | Not : v4.Cast4
+| Acquiring : v4.Cast4
 
 /-- [fictionet_layer_ip::v4::may_report4]:
     Source: 'layers/ip/src/v4.rs' -/
@@ -42,6 +44,7 @@ def v4.may_report4
     | v4.Cast4.Broadcast => ok false
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
+    | v4.Cast4.Acquiring => ok false
   let b1 ←
     match link with
     | fictionet_interface_packets.LinkCast.Unicast => ok false
