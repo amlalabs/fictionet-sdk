@@ -53,7 +53,7 @@ def conn.Conn.update_step
   let i ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self.recv.buffer
-  let i1 ← i / 2#usize
+  let i1 ← core.num.Usize.div_ceil i 2#usize
   let i2 ← lift (UScalar.cast .U64 i1)
   seq.min64 i2 self.agreed.send_mss
 
