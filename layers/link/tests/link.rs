@@ -638,3 +638,60 @@ fn a_frame_the_link_can_never_send_is_refused_with_sends_error() {
         "broadcast needs no resolution"
     );
 }
+
+#[test]
+fn a_full_cache_holds_requests_back_for_a_bounded_time_on_a_busy_link() {
+    // With no room, a pair RFC 826's table holds is not kept here, and no
+    // request goes while it may still be live. That period is counted from
+    // the pair the cache had no room for: ARP from other unknown senders,
+    // as a busy link carries all the time, does not stretch it, so the
+    // request goes once it ends.
+    let mut l = link();
+    for i in 0..NEIGHBOURS as u32 {
+        let peer = [2, 0, 0, 0, 1, i as u8];
+        let req = padded(BROADCAST, peer, 0x0806, &arp(1, peer, YOU + i, [0; 6], ME));
+        l.arrive(10, Wire { bytes: &req });
+    }
+    drain(&mut l, 10);
+    let late = [2, 0, 0, 0, 2, 0];
+    let req = padded(
+        BROADCAST,
+        late,
+        0x0806,
+        &arp(1, late, 0x0a00_0100, [0; 6], ME),
+    );
+    l.arrive(20, Wire { bytes: &req });
+    drain(&mut l, 20);
+    let wanted = 0x0a00_0200;
+    let mut asked_at = None;
+    let mut now = 30;
+    let mut n = 0u32;
+    while now < 20 + 4 * KEEP_MS {
+        // Another host's ARP, from a sender this cache does not hold.
+        let other = [2, 0, 0, 0, 3, (n % 250) as u8];
+        let elsewhere = padded(
+            BROADCAST,
+            other,
+            0x0806,
+            &arp(1, other, 0x0a00_0300 + n, [0; 6], 0x0a00_0009),
+        );
+        l.arrive(now, Wire { bytes: &elsewhere });
+        l.want(now, &hop(wanted));
+        for f in drain(&mut l, now) {
+            let p = &f[HEADER..];
+            if (u16::from_be_bytes([f[12], f[13]]) == 0x0806)
+                && (u16::from_be_bytes([p[6], p[7]]) == 1)
+                && (u32::from_be_bytes([p[24], p[25], p[26], p[27]]) == wanted)
+            {
+                asked_at.get_or_insert(now);
+            }
+        }
+        now += KEEP_MS / 8;
+        n += 1;
+    }
+    let asked_at = asked_at.expect("the request goes");
+    assert!(
+        asked_at <= 20 + KEEP_MS + KEEP_MS / 8,
+        "within the period from the pair not kept, not later: {asked_at}"
+    );
+}
