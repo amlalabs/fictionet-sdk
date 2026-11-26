@@ -566,6 +566,37 @@ theorem finWait1_ordered_fin
         x old x.seg.data.length finRun state' fresh limit ordered next sent flag now'
     exact ⟨taken, sync, recv, ack, Or.inr ⟨rfl, entered, anchor, exactTime⟩⟩
 
+/-- An ordered peer FIN in FIN-WAIT-2 enters TIME-WAIT. The matched log
+already acknowledges our FIN and the new arrival keeps that acknowledgment. -/
+theorem finWait2_ordered_fin
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    {focus finRow final : conn.Conn B E} {old : ReceiveState} {x : Rx}
+    (matched : RowMatchesInc lwB lwE l nm focus inc)
+    (state : focus.state = .FinWait2) (keptState : finRow.state = focus.state)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (noSyn : x.seg.header.flags.syn = false) (time : x.t = finRow.now.val)
+    (run : arrive.Conn.arrive_fin iR iM eR eM finRow = ok final)
+    (fresh : finRow.recv.fin = false) (limit : finRow.recv.next.val < seq.LIMIT.val)
+    (ordered : TcpLayerTopCloseArriveFinLog.FinInOrder inc.agreed inc.proto x old x.seg.data.length)
+    (next : UInt32.ofNat finRow.recv.next.val = old.next + UInt32.ofNat x.seg.data.length) :
+    TcpLayerTopCloseArriveFinStep.FinTaken finRow final ∧
+      TcpLayerTopCloseArriveFinStep.TwEntered finRow final ∧
+      TcpLayerTopCloseArriveFinStep.StateSyncAt inc.agreed (inc.proto ++ [.received x]) final.state ∧
+      TcpLayerTopCloseArriveFinStep.RcvFinAt inc.agreed (inc.proto ++ [.received x]) final ∧
+      needsAck inc.agreed inc.proto x = true ∧ twAnchor inc.agreed (inc.proto ++ [.received x]) = x.t ∧
+      TcpLayerTopCloseArriveFinStep.TwExactAt inc.agreed (inc.proto ++ [.received x]) final := by
+  have live : HasFourTuple focus.state := by simp [state, HasFourTuple]
+  have acked := (matched.state_sync live).2.2.2
+  rw [state] at acked
+  obtain ⟨_, sent, acknowledged⟩ :=
+    TcpLayerTopCloseArriveFinAckRfc.our_fin_stays_acked_on_arrival trace acked noSyn
+  exact TcpLayerTopCloseArriveFinStep.finWait2_fin iR iM eR eM finRow final inc.agreed inc.proto x
+    old x.seg.data.length run (keptState.trans state) fresh limit ordered next sent acknowledged time
+
+
 end conn
 
 end TcpLayerTopCloseArriveFinTake
@@ -583,3 +614,4 @@ end TcpLayerTopCloseArriveFinTake
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_ordered_fin
 #print axioms TcpLayerTopCloseArriveFinTake.established_fin_of_active
 #print axioms TcpLayerTopCloseArriveFinTake.finWait1_ordered_fin
+#print axioms TcpLayerTopCloseArriveFinTake.finWait2_ordered_fin
