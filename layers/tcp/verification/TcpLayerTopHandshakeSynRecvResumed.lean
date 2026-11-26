@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvToListen
+import TcpLayerTopHandshakeUserTrace
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the next log
 
@@ -13,7 +14,7 @@ Pure `rfc-form` / `rfc/tcp` facts; the TIME-WAIT log's facts come from
 `RowsInv.reopen_saved_sync`, which the caller projects:
 
 * `resumedNext`: the next log (own events none, the TIME-WAIT log's agreed
-  values and events but its last).
+  values and events before the reopening SYN, plus later settings).
 * `follows_resumed`: it follows the ended reopened log (`Follows`).
 * `incOk_resumedNext`: it is correct for its pair (`Inc.Ok`).
 * `resumedNext_proto`, `resumedNext_not_ended`: its protocol log is the
@@ -34,21 +35,36 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynRecvResumed
 
 /-- The log after a reopened log returns to TIME-WAIT: the TIME-WAIT log
-`prev` again without its last event (the SYN that reopened it), with its
-agreed values, no own events, for the reopened log's pair. -/
+`prev` again without the SYN that reopened it, with its agreed values and
+the settings requested during the tentative handshake. -/
 def resumedNext {M : Type} (prev inc : Inc M) : Inc M where
   start := .resumed prev.start.isReopened
   agreed := prev.agreed
-  carried := prev.log.dropLast
+  carried := resumeCarried prev.log inc.own
   own := []
   pair := inc.pair
+
+/-- A suffix of protocol events that contains no SET calls leaves the latest
+settings carried to the restored TIME-WAIT log unchanged. -/
+theorem resumeCarried_append_nonSettings {M : Type} (old own tail : List (Ev M))
+    (quiet : ∀ e ∈ tail, e.setting = false) :
+    resumeCarried old (own ++ tail) = resumeCarried old own := by
+  unfold resumeCarried settingsCarried
+  rw [List.filter_append]
+  have empty : tail.filter Ev.setting = [] := by
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro x hx
+    obtain ⟨hm, ht⟩ := List.mem_filter.mp hx
+    rw [quiet x hm] at ht
+    cases ht
+  rw [empty, List.append_nil]
 
 /-- A `toListen` arrival on a reopened log: the next log resumes the
 TIME-WAIT log before it. -/
 theorem follows_resumed {M : Type} (prev c d : Conn M) (x : Rx) (m : RecvMore)
     (hact : x.d.action = .toListen) (hstart : c.start = .reopened)
     (hd_start : d.start = .resumed prev.start.isReopened)
-    (hd_car : d.carried = prev.log.dropLast) (hd_ag : d.agreed = prev.agreed) :
+    (hd_car : d.carried = resumeCarried prev.log c.own) (hd_ag : d.agreed = prev.agreed) :
     Follows (some prev) { c with own := c.own ++ [.entry (.received x m)] } d := by
   have hp := proto_snoc_rx c x m
   refine ⟨?_, ?_, ?_⟩
@@ -61,7 +77,9 @@ theorem follows_resumed {M : Type} (prev c d : Conn M) (x : Rx) (m : RecvMore)
     rw [hp]
     simp [hact, hstart]
   · simp only [hd_start]
-    exact ⟨prev, rfl, hd_car, hd_ag, rfl⟩
+    exact ⟨prev, rfl, hd_car.trans (resumeCarried_append_nonSettings prev.log c.own
+      [.entry (.received x m)] (by intro e he; rw [List.mem_singleton] at he; subst e; rfl)).symm,
+      hd_ag, rfl⟩
 
 theorem follows_resumedNext {M : Type} (prev inc : Inc M) (x : Rx) (m : RecvMore)
     (hact : x.d.action = .toListen) (hstart : inc.start = .reopened) :
@@ -81,8 +99,8 @@ theorem proj_entries_dropLast_rx {M : Type} (l : List (Ev M)) (x : Rx) (m : Recv
 theorem resumedNext_proto {M : Type} (prev inc : Inc M) (y : Rx) (m : RecvMore)
     (hlast : prev.log.getLast? = some (.entry (.received y m))) :
     (resumedNext prev inc).proto = prev.proto.dropLast := by
-  show proj (entries (prev.log.dropLast ++ [])) = (proj (entries prev.log)).dropLast
-  rw [List.append_nil]
+  show proj (entries (resumeCarried prev.log inc.own ++ [])) = (proj (entries prev.log)).dropLast
+  rw [List.append_nil, resumeCarried_proj]
   exact proj_entries_dropLast_rx prev.log y m hlast
 
 theorem resumedNext_not_ended {M : Type} (prev inc : Inc M) (y : Rx) (m : RecvMore)
@@ -92,19 +110,124 @@ theorem resumedNext_not_ended {M : Type} (prev inc : Inc M) (y : Rx) (m : RecvMo
   rw [resumedNext_proto prev inc y m hlast]
   exact hne
 
-/-- The resumed log is correct for its pair: it is the TIME-WAIT log as it
-was before the SYN that reopened it (`reopen_saved_sync`). -/
+private theorem carriedSettings_entries {M : Type} (log : List (Ev M)) :
+    (entries (settingsCarried log)) = (entries log).filter Entry.setting := by
+  induction log with
+  | nil => rfl
+  | cons e rest ih =>
+    cases e with
+    | entry en =>
+      change entries ((Ev.entry en :: rest).filter Ev.setting) =
+        (en :: entries rest).filter Entry.setting
+      cases he : en.setting <;> simp [he, Ev.setting, entries, settingsCarried] at ih ⊢ <;>
+        rw [ih]
+    | dropped => simpa [settingsCarried, Ev.setting, entries] using ih
+    | reset t x err =>
+      simpa [settingsCarried, Ev.setting, entries, Entry.setting] using ih
+
+private theorem entryTimesOk_iff_pairwise {M : Type} (es : List (Entry M)) :
+    EntryTimesOk es ↔ es.Pairwise (fun x y => x.time ≤ y.time) := by
+  rw [EntryTimesOk, List.pairwise_iff_getElem]
+  constructor
+  · intro h i j hi hj hij
+    exact h i j hij _ _ (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
+  · intro h i j hij x y hx hy
+    obtain ⟨hi, hix⟩ := List.getElem?_eq_some_iff.mp hx
+    obtain ⟨hj, hjy⟩ := List.getElem?_eq_some_iff.mp hy
+    rw [← hix, ← hjy]
+    exact h i j hi hj hij
+
+/-- The reopening SYN occurs at the end of the old log and the end of the
+new carried prefix. It bounds old events from above and new SETs from below. -/
+theorem resumedNext_entryTimes {M : Type} (prev inc : Inc M)
+    (y : Rx) (m : RecvMore)
+    (hprev : prev.log.getLast? = some (.entry (.received y m)))
+    (hinc : inc.carried.getLast? = some (.entry (.received y m)))
+    (htPrev : EntryTimesOk (entries prev.log)) (htInc : EntryTimesOk (entries inc.log)) :
+    EntryTimesOk (entries (resumedNext prev inc).log) := by
+  have hprev_eq := List.getLast?_eq_some_iff.mp hprev
+  have hinc_eq := List.getLast?_eq_some_iff.mp hinc
+  obtain ⟨old, hold⟩ := hprev_eq
+  obtain ⟨carried, hcarried⟩ := hinc_eq
+  have oldPairs := (entryTimesOk_iff_pairwise _).mp htPrev
+  have newPairs := (entryTimesOk_iff_pairwise _).mp htInc
+  rw [hold, Uniq.entries_append, List.pairwise_append] at oldPairs
+  change (entries old).Pairwise _ ∧ _ ∧
+    (∀ x ∈ entries old, ∀ v ∈ [Entry.received y m], x.time ≤ v.time) at oldPairs
+  have newLog : inc.log = (carried ++ [.entry (.received y m)]) ++ inc.own := by
+    unfold Conn.log
+    rw [hcarried]
+  rw [newLog, Uniq.entries_append, List.pairwise_append] at newPairs
+  apply (entryTimesOk_iff_pairwise _).mpr
+  change (entries (resumeCarried prev.log inc.own ++ [])).Pairwise _
+  rw [List.append_nil, resumeCarried, hold, List.dropLast_concat,
+    Uniq.entries_append, carriedSettings_entries, List.pairwise_append]
+  refine ⟨oldPairs.1, newPairs.2.1.filter _, ?_⟩
+  intro x hx z hz
+  have hy : Entry.received y m ∈ entries (carried ++ [.entry (.received y m)]) := by
+    rw [Uniq.entries_append]
+    exact List.mem_append_right _ (by simp [entries])
+  exact Nat.le_trans (oldPairs.2.2 x hx _ List.mem_cons_self)
+    (newPairs.2.2 _ hy z (List.mem_filter.mp hz).1)
+
+private theorem append_settings {M Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
+    (a : Agreed) (reopened : Bool) (base suffix : List (Entry M))
+    (hbase : EndpointTraceUntimed cfgOf secret net tolPpm cfg a base reopened)
+    (hno : NoPendingEndpointObligations cfg a base reopened)
+    (hsettings : ∀ e ∈ suffix, e.setting = true)
+    (htimes : EntryTimesOk (base ++ suffix)) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (base ++ suffix) reopened ∧
+    NoPendingEndpointObligations cfg a (base ++ suffix) reopened := by
+  induction suffix using List.reverseRecOn with
+  | nil => simpa using And.intro hbase hno
+  | append_singleton suffix e ih =>
+    rw [← List.append_assoc] at htimes ⊢
+    have ordered := (entryTimesOk_iff_pairwise _).mp htimes
+    rw [List.pairwise_append] at ordered
+    obtain ⟨htr, hnp⟩ := ih
+      (fun x hx => hsettings x (List.mem_append_left _ hx))
+      ((entryTimesOk_iff_pairwise _).mpr ordered.1)
+    have hwhen : ∀ x ∈ base ++ suffix, x.time ≤ e.time :=
+      fun x hx => ordered.2.2 x hx e List.mem_cons_self
+    have hsetting := hsettings e (List.mem_append_right _ List.mem_cons_self)
+    cases e with
+    | user t c =>
+      have hc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting c := by
+        cases c <;> simp_all [Entry.setting, UserCall.isSetting,
+          TcpLayerTopHandshakeUserTrace.IsStatusOrSetting]
+      exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
+        cfgOf secret net tolPpm cfg a (base ++ suffix) reopened t c htr hnp hwhen hc (by
+          intro h
+          subst c
+          cases hsetting)
+    | _ => cases hsetting
+
+/-- The saved protocol trace stays valid when it incorporates the accepted
+settings from the failed handshake. -/
 theorem incOk_resumedNext {M Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (net : Network) (prev inc : Inc M)
     (hnet : network inc.pair = some net)
     (hetu : EndpointTraceUntimed cfgOf secret net tolPpm cfg prev.agreed
-      (entries prev.log.dropLast) prev.start.isReopened) :
-    (resumedNext prev inc).Ok cfgOf secret tolPpm cfg := by
-  refine ⟨net, hnet, fun e he => by simp [resumedNext] at he, ?_⟩
-  show EndpointTraceUntimed cfgOf secret net tolPpm cfg prev.agreed
-    (entries (prev.log.dropLast ++ [])) prev.start.isReopened
-  rw [List.append_nil]
-  exact hetu
+      (entries prev.log.dropLast) prev.start.isReopened)
+    (hno : NoPendingEndpointObligations cfg prev.agreed (entries prev.log.dropLast)
+      prev.start.isReopened)
+    (htimes : EntryTimesOk (entries (resumedNext prev inc).log)) :
+    (resumedNext prev inc).Ok cfgOf secret tolPpm cfg ∧
+    NoPendingEndpointObligations cfg (resumedNext prev inc).agreed
+      (entries (resumedNext prev inc).log) (resumedNext prev inc).start.isReopened := by
+  have hlog : entries (resumedNext prev inc).log =
+      entries prev.log.dropLast ++ (entries inc.own).filter Entry.setting := by
+    change entries (resumeCarried prev.log inc.own ++ []) = _
+    rw [List.append_nil, resumeCarried, Uniq.entries_append, carriedSettings_entries]
+  rw [hlog] at htimes
+  obtain ⟨tr, pending⟩ := append_settings cfgOf secret net tolPpm cfg prev.agreed
+    prev.start.isReopened _ _ hetu hno (fun e he => (List.mem_filter.mp he).2) htimes
+  refine ⟨⟨net, hnet, fun e he => by simp [resumedNext] at he, ?_⟩, ?_⟩
+  · rw [hlog]
+    exact tr
+  · rw [hlog]
+    exact pending
 
 /-- A non-processed arrival leaves `SND` as it was. -/
 theorem sndState_snoc_rx_nonProcess (a : Agreed) (p : List Event) (x : Rx)
