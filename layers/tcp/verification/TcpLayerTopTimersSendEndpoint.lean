@@ -178,7 +178,7 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
     let st := sndState a p
     streamSend a p x.seg = true → x.seg.data ≠ [] → established a p = true →
     ∃ c, congestionNow tr = some c ∧ x.seg.data.length ≤ c.smss ∧
-      (firstDataAcked a p = false → 0 < newOctets a p x.seg →
+      (firstDataAcked a p = false → recoveryEntered a tr = false → 0 < newOctets a p x.seg →
         let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
         (((withPrefix p).filter fun q => match q.2 with
           | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg

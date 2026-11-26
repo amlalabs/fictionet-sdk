@@ -3513,4 +3513,146 @@ theorem negative_packets_encoded :
 
 end CausalAvoidance
 
+
+namespace InitialRecovery
+
+open CausalAvoidance (agreed sent received)
+
+def fastPrefix : List (Entry Unit) := CausalAvoidance.common.take 14
+
+def fifthData : Tx := sent (mkTx 21 1017 5001 fAck (data := [17, 18, 19, 20]))
+
+def fastTrace : List (Entry Unit) := fastPrefix ++ [.sent fifthData sMore]
+
+def startup : List (Entry Unit) :=
+  [.sent (sent openSyn) sMore,
+   .received (received CausalAvoidance.peerInitial) rMore,
+   .sent (sent synAckAck) sMore,
+   .congestion 11 { cwnd := 16, ssthresh := 8, smss := 4 },
+   .sent (sent (mkTx 12 1001 5001 fAck (data := [1]))) sMore,
+   .sent (sent (mkTx 13 1002 5001 fAck (data := [2]))) sMore,
+   .sent (sent (mkTx 14 1003 5001 fAck (data := [3]))) sMore,
+   .sent (sent (mkTx 15 1004 5001 fAck (data := [4]))) sMore]
+
+def startupFifth : Tx := sent (mkTx 16 1005 5001 fAck (data := [5]))
+
+def startupTrace : List (Entry Unit) := startup ++ [.sent startupFifth sMore]
+
+/-- Loss recovery starts before any data ACK and retains its causal loss record. -/
+theorem fast_before_first_data_ack :
+    firstDataAcked agreed (proj fastPrefix) = false ∧
+    established agreed (proj fastPrefix) = true ∧
+    recoveryEntered agreed fastPrefix = true ∧
+    (lossEpisode agreed fastPrefix).1.isSome = true ∧
+    newOctets agreed (proj fastPrefix) fifthData.seg = 4 := by
+  decide +kernel
+
+/-- Fast recovery permits new text within the unchanged byte windows. -/
+theorem fast_new_text_accepted : CwndBoundOk agreed fastTrace := by
+  intro pe member
+  simp only [fastTrace, fastPrefix, CausalAvoidance.common, List.take, List.cons_append, List.nil_append,
+    prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals dsimp only
+  all_goals decide +kernel
+
+/-- With no ACK or recovery, a fifth new segment remains forbidden even
+though all five payload octets fit the byte windows. -/
+theorem fifth_without_recovery_rejected : ¬ CwndBoundOk agreed startupTrace := by
+  intro bound
+  have last := bound (startup, .sent startupFifth sMore)
+    (by simp [startupTrace, startup, prefixes, prefixesAux])
+  dsimp only at last
+  obtain ⟨c, same, _, count, _⟩ := last (by decide +kernel) (by decide +kernel)
+    (by decide +kernel)
+  have known : congestionNow startup = some { cwnd := 16, ssthresh := 8, smss := 4 } := by
+    decide +kernel
+  rw [known] at same
+  cases same
+  have impossible := count (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  revert impossible
+  decide +kernel
+
+
+/-- The enabling loss record is independently justified by duplicate ACKs. -/
+theorem fast_loss_authorized : LossDetectedOk agreed fastTrace := by
+  intro pe member
+  simp only [fastTrace, fastPrefix, CausalAvoidance.common, List.take,
+    List.cons_append, List.nil_append, prefixes, prefixesAux,
+    List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals try trivial
+  dsimp only
+  refine ⟨by decide +kernel, Or.inl ⟨by decide +kernel, by decide +kernel⟩, ?_⟩
+  intro _
+  rfl
+
+/-- The Fast-recovery witness contains checksum-valid packets from the
+canonical encoder, including the newly permitted fifth segment. -/
+theorem fast_packets_encoded :
+    ∀ entry ∈ fastTrace, match entry with
+    | .sent tx _ => Encodes net tx.seg tx.bytes
+    | .received rx _ => Encodes net rx.seg rx.bytes
+    | _ => True := by
+  intro entry member
+  rcases List.mem_append.mp member with prior | last
+  · apply CausalAvoidance.packets_encoded entry
+    apply List.mem_append_left
+    exact List.mem_of_mem_take prior
+  · have same : entry = .sent fifthData sMore := List.mem_singleton.mp last
+    subst entry
+    have empty : WireRoundTrip.OptionsEncodable [] := by
+      refine ⟨?_, by decide +kernel⟩
+      intro option member
+      cases member
+    exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
+
+
+/-- The rejected fifth send has byte-window room; only the startup count
+is exhausted, and neither an ACK nor recovery has ended that count. -/
+theorem startup_fifth_has_byte_room :
+    firstDataAcked agreed (proj startup) = false ∧
+    recoveryEntered agreed startup = false ∧
+    newOctets agreed (proj startup) startupFifth.seg = 1 ∧
+    (startupFifth.seg.firstDataSeq - (sndState agreed (proj startup)).una).toNat <
+      min 16 (((peerAckWindow agreed (proj startup)).map (·.2)).getD 0) := by
+  decide +kernel
+
+/-- A stale ACK can consume an adopted edge while retaining a positive
+literal advertised width; timeout classification uses the effective edge. -/
+def staleZero : List (Entry Unit) := startup ++
+  [.received (received (mkRx 17 5002 1001 fAck 5001 (window := 3))) rMore,
+   .received (received (mkRx 18 5001 1004 fAck 5001)) rMore]
+
+theorem stale_ack_effective_zero_keeps_initial_count :
+    ((peerAckWindow agreed (proj staleZero)).map (·.2)).getD 0 = 3 ∧
+    ((effectiveWindow agreed (proj staleZero)).map (·.2)).getD 0 = 0 ∧
+    dataOutstanding agreed staleZero = true ∧
+    recoveryEntered agreed (staleZero ++ [.timerExpired 1000]) = false := by
+  decide +kernel
+
+#print axioms stale_ack_effective_zero_keeps_initial_count
+
+/-- SYN-loss and zero-window timeouts do not end the initial count. -/
+theorem non_data_timeouts_keep_initial_count :
+    recoveryEntered agreed ([.sent (sent openSyn) sMore, .timerExpired 1000] : List (Entry Unit)) = false ∧
+    recoveryEntered agreed (startup ++
+      [.received (received (mkRx 17 5001 1001 fAck 5001 (window := 0))) rMore,
+       .timerExpired 1000]) = false ∧
+    dataOutstanding agreed startup = true ∧
+    recoveryEntered agreed (startup ++ [.timerExpired 1000]) = true := by
+  decide +kernel
+
+#print axioms startup_fifth_has_byte_room
+#print axioms non_data_timeouts_keep_initial_count
+
+#print axioms fast_loss_authorized
+#print axioms fast_packets_encoded
+
+#print axioms fast_before_first_data_ack
+#print axioms fast_new_text_accepted
+#print axioms fifth_without_recovery_rejected
+
+end InitialRecovery
+
 end TcpProtoSpec.TcpAuditR3Witnesses

@@ -3627,10 +3627,63 @@ def firstDataAcked (a : Agreed) (p : List Event) : Bool :=
     | .received r => established a pe.1 && acksNew a pe.1 r
     | _ => false
 
+/-- A payload octet of an actual prior stream transmission is still
+outstanding; SYN and FIN sequence positions do not satisfy this observation. -/
+def dataOutstanding (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  let st := sndState a (proj tr)
+  (prefixes tr).any fun pe => match pe.2 with
+    | .sent x _ => streamSend a (proj pe.1) x.seg &&
+      (List.range x.seg.data.length).any fun i =>
+        outstanding st (x.seg.firstDataSeq + UInt32.ofNat i)
+    | _ => false
+
+/-- Once actual loss recovery has been entered, the initial segment count
+never governs this connection again. Fast recovery is witnessed by the
+existing loss episode, whose detection has independent causal obligations.
+An RTO qualifies only for outstanding payload in an established connection
+with a nonzero effective window, excluding SYN loss and zero-window probes. -/
+def recoveryEntered (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  (prefixes tr).any fun pe =>
+    (established a (proj (pe.1 ++ [pe.2])) && (lossEpisode a (pe.1 ++ [pe.2])).1.isSome) ||
+    match pe.2 with
+    | .timerExpired _ => established a (proj pe.1) && dataOutstanding a pe.1 &&
+      (0 < ((effectiveWindow a (proj pe.1)).map (·.2)).getD 0)
+    | _ => false
+
+theorem recoveryEntered_snoc (a : Agreed) (tr : List (Entry Message)) (e : Entry Message)
+    (entered : recoveryEntered a tr = true) : recoveryEntered a (tr ++ [e]) = true := by
+  unfold recoveryEntered at entered ⊢
+  rw [prefixes_append_singleton, List.any_append]
+  simp only [entered, Bool.true_or]
+
+theorem recoveryEntered_append (a : Agreed) (tr tail : List (Entry Message))
+    (entered : recoveryEntered a tr = true) : recoveryEntered a (tr ++ tail) = true := by
+  induction tail generalizing tr with
+  | nil => simpa only [List.append_nil] using entered
+  | cons e tail ih =>
+    simpa only [List.append_assoc, List.singleton_append] using
+      ih (tr ++ [e]) (recoveryEntered_snoc a tr e entered)
+
+theorem recoveryEntered_of_lossEpisode (a : Agreed) (tr : List (Entry Message))
+    (live : established a (proj tr) = true) (episode : (lossEpisode a tr).1.isSome = true) :
+    recoveryEntered a tr = true := by
+  induction tr using List.reverseRecOn with
+  | nil => simp [lossEpisode, prefixes, prefixesAux] at episode
+  | append_singleton init e _ =>
+    unfold recoveryEntered
+    rw [prefixes_append_singleton, List.any_append]
+    simp only [List.any_cons, List.any_nil, Bool.or_false]
+    simp only [live, episode, Bool.true_and, Bool.true_or, Bool.or_true]
+
+#print axioms recoveryEntered_snoc
+#print axioms recoveryEntered_append
+#print axioms recoveryEntered_of_lossEpisode
+
 /-- RFC 5681 §2: "At any given time, a TCP MUST NOT send data with a sequence
 number higher than the sum of the highest acknowledged sequence number and
 the minimum of cwnd and rwnd." §3.1: the initial window MUST NOT be more than
-2, 3, or 4 segments before the first data-acknowledging ACK. RFC 5681 §3.2 step 1: on
+2, 3, or 4 segments until the first data-acknowledging ACK or entry to loss
+recovery, whichever occurs first. RFC 5681 §3.2 step 1: on
 the first and second duplicate ACKs a TCP may send previously unsent data
 while "the total FlightSize would remain less than or equal to cwnd plus
 2*SMSS"; "a sender using SACK [RFC2018] MUST NOT send new data unless the
@@ -3645,7 +3698,7 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       let st := sndState a p
       streamSend a p x.seg = true → x.seg.data ≠ [] → established a p = true →
       ∃ c, congestionNow pe.1 = some c ∧ x.seg.data.length ≤ c.smss ∧
-        (firstDataAcked a p = false → 0 < newOctets a p x.seg →
+        (firstDataAcked a p = false → recoveryEntered a pe.1 = false → 0 < newOctets a p x.seg →
           let iwSegs := if synLost p then 1 else initialWindowSegments c.smss
           (((withPrefix p).filter fun q => match q.2 with
             | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg

@@ -2404,4 +2404,29 @@ theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt
 
+/-- Actual Fast recovery is backed by the existing causal loss episode;
+its initial-count exemption survives every later history suffix. -/
+theorem fast_recovery_initial_count_ended
+    {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matching : RowMatchesInc lwB lwE l nm row inc)
+    (four : HasFourTuple row.state)
+    (live : established inc.agreed inc.proto = true)
+    (native : row.congestion.recovery = .Fast)
+    (tail : List (Entry Msg)) :
+    recoveryEntered inc.agreed (entries inc.log ++ tail) = true := by
+  obtain ⟨_, _, _, _, _, fast, causal, _⟩ := matching.cong_sync four live
+  have episode : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
+    rcases fast.mp native with active | detected
+    · exact causal active
+    · exact detected
+  exact recoveryEntered_append _ _ tail
+    (recoveryEntered_of_lossEpisode _ _ live episode)
+
+#print axioms fast_recovery_initial_count_ended
+
 end TcpLayerTopTimersBurstHost
