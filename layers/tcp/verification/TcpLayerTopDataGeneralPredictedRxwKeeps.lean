@@ -166,17 +166,16 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
       split at hx2
       · exact (recovery_acked_keeps iR iM eR eM _ _ hx2).trans h3
       · rw [← ok_inj hx2]; exact h3
-  obtain ⟨⟨s, _, _, _, _, _, _⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : s = x2.send := by
-    split at hs
-    · obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      exact (Prod.mk.inj (ok_inj hs)).1.symm
-    · obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hs_eq
-  exact (refresh_cold_mask_keeps iR iM eR eM _ _ h).trans h2
+  obtain ⟨finished, finishRun, h⟩ := bind_ok_inv h
+  have keep : Keeps finished x2 := by
+    split at finishRun
+    · obtain ⟨_, rfl, _⟩ :=
+        TcpLayerArrive.finish_fast_recovery_result iR iM eR eM _ _ ack finishRun
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨_, _, finishRun⟩ := bind_ok_inv finishRun
+      rw [← ok_inj finishRun]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact (refresh_cold_mask_keeps iR iM eR eM _ _ h).trans (keep.trans h2)
 
 theorem left_handshake_edge_keeps (x d : conn.Conn B E) (una ack : U64)
     (h : arrive.Conn.left_handshake_edge iR iM eR eM x una ack = ok d) : Keeps d x := by
