@@ -5,6 +5,7 @@ import IpProtoSpec
 import IpLayerDropTo
 import LinkLayerState
 import LinkLayerNdCore
+import LinkLayerNdBridge
 import TcpProtoSpec
 
 /-! # Stack differential-testing fix proofs
@@ -1854,6 +1855,34 @@ theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
 /-- When actual Link preparation has no upward notice to drain, native
 prepare_link keeps the complete IP state while installing the selected
 Link state and refreshing its deadline. -/
+theorem prepare_link_empty_up_plan_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
+    (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
+    (plan : Option tx.LinkPlan)
+    (prepared : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      LinkLayerState.Mem s.link s.last_now = ok (header, link))
+    (empty : link.owed_up_len = 0#usize)
+    (run : tx.Stack.prepare_link s = ok (plan, next)) :
+    next.ip = s.ip ∧ next.link = link ∧ next.last_now = s.last_now ∧
+      plan = header.map (fun hd => ({ len := hd.len, frame_len := if hd.len < hd.least then hd.least else hd.len } : tx.LinkPlan)) := by
+  unfold tx.Stack.prepare_link at run
+  rw [prepared, Std.bind_ok] at run
+  simp only [uncurry_apply_pair, empty, gt_iff_lt, lt_self_iff_false, ↓reduceIte, Std.bind_ok] at run
+  obtain ⟨synced, synced_eq, run⟩ := LinkLayerState.bind_success run
+  have result : synced = next ∧ plan = header.map (fun hd => ({ len := hd.len, frame_len := if hd.len < hd.least then hd.least else hd.len } : tx.LinkPlan)) := by
+    cases header with
+    | none =>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+      exact ⟨rfl, by simp_all⟩
+    | some hd =>
+      dsimp only at run
+      split at run <;>
+        (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run); exact ⟨rfl, by simp_all⟩)
+  obtain ⟨same, shape⟩ := result
+  subst next
+  unfold Stack.sync_link_due at synced_eq
+  split at synced_eq <;>
+    (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, rfl, rfl, shape⟩)
+
 theorem prepare_link_empty_up_result_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (plan : Option tx.LinkPlan)
@@ -1863,24 +1892,11 @@ theorem prepare_link_empty_up_result_frame (s next : Stack) (link : LinkLayerSta
     (run : tx.Stack.prepare_link s = ok (plan, next)) :
     next.ip = s.ip ∧ next.link = link ∧ next.last_now = s.last_now ∧
       (plan = none ↔ header = none) := by
-  unfold tx.Stack.prepare_link at run
-  rw [prepared, Std.bind_ok] at run
-  simp only [uncurry_apply_pair, empty, gt_iff_lt, lt_self_iff_false, ↓reduceIte, Std.bind_ok] at run
-  obtain ⟨synced, synced_eq, run⟩ := LinkLayerState.bind_success run
-  have result : synced = next ∧ (plan = none ↔ header = none) := by
-    cases header with
-    | none =>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-      exact ⟨rfl, by simp⟩
-    | some hd =>
-      dsimp only at run
-      split at run <;>
-        (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run); exact ⟨rfl, by simp⟩)
-  obtain ⟨same, shape⟩ := result
-  subst next
-  unfold Stack.sync_link_due at synced_eq
-  split at synced_eq <;>
-    (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, rfl, rfl, shape⟩)
+  obtain ⟨ip, installed, clock, shape⟩ :=
+    prepare_link_empty_up_plan_frame s next link header plan prepared empty run
+  refine ⟨ip, installed, clock, ?_⟩
+  rw [shape]
+  cases header <;> simp
 
 theorem prepare_link_empty_up_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
@@ -1899,15 +1915,29 @@ theorem prepare_link_empty_up_frame (s next : Stack) (link : LinkLayerState.Arra
 /-- A completed native Link callback leaves the entire IP state and its
 pending FIFO unchanged. Emission also retains the upward notice count;
 preparation and its possible notice drain are separate operations. -/
-theorem emit_link_queue_frame (s next : Stack) (plan : tx.LinkPlan)
+theorem emit_link_queue_frame_with_source (s next : Stack) (plan : tx.LinkPlan)
     (out written : Slice U8)
     (run : tx.Stack.emit_link s plan out = ok (next, written)) :
     next.ip = s.ip ∧ next.link.owed_up_len = s.link.owed_up_len ∧
-      next.last_now = s.last_now := by
+      next.last_now = s.last_now ∧
+      (plan.len ≤ plan.frame_len ∧ plan.frame_len.val ≤ out.length →
+        ∃ body wire : Slice U8, body.length = plan.len.val ∧
+          fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+            LinkLayerState.Mem s.link s.last_now body = ok (next.link, wire)) := by
   unfold tx.Stack.emit_link at run
   dsimp only at run
   split at run
   · obtain ⟨⟨body, back⟩, indexed, run⟩ := LinkLayerState.bind_success run
+    have bodyLen : body.length = plan.len.val := by
+      change core.slice.index.SliceIndexRangeToUsizeSlice.index_mut { «end» := plan.len } out =
+        ok (body, back) at indexed
+      have bound : plan.len.val ≤ out.length := by scalar_tac
+      obtain ⟨⟨part, back'⟩, sliced, _, len, _⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+          ({ «end» := plan.len } : core.ops.range.RangeTo Usize) out bound)
+      rw [indexed, ok.injEq] at sliced
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj sliced
+      exact len
     obtain ⟨⟨link, wire⟩, emitted, run⟩ := LinkLayerState.bind_success run
     have up := LinkLayerState.emit_owed_up_eq s.link link s.last_now body wire emitted
     obtain ⟨padded, padded_eq, run⟩ := LinkLayerState.bind_success run
@@ -1915,9 +1945,23 @@ theorem emit_link_queue_frame (s next : Stack) (plan : tx.LinkPlan)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
     unfold Stack.sync_link_due at synced_eq
     split at synced_eq <;>
-      (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, up, rfl⟩)
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, rfl, rfl⟩
+      (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, up, rfl, fun _ => ⟨body, wire, bodyLen, emitted⟩⟩)
+  · rename_i guard
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    refine ⟨rfl, rfl, rfl, ?_⟩
+    intro room
+    exfalso
+    apply guard
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨room.1, room.2⟩
+
+theorem emit_link_queue_frame (s next : Stack) (plan : tx.LinkPlan)
+    (out written : Slice U8)
+    (run : tx.Stack.emit_link s plan out = ok (next, written)) :
+    next.ip = s.ip ∧ next.link.owed_up_len = s.link.owed_up_len ∧
+      next.last_now = s.last_now := by
+  obtain ⟨ip, up, clock, _⟩ := emit_link_queue_frame_with_source s next plan out written run
+  exact ⟨ip, up, clock⟩
 
 #print axioms emit_link_queue_frame
 
@@ -2123,5 +2167,49 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
     exact clock
 
 #print axioms quiet_link_sync6_ip_reentry_guards
+
+/-- The existing Link burst measure also decreases across the actual
+before-deadline native prepare and correctly sized emission callback.
+This bounds successful callback prefixes, not native scheduling or token supply. -/
+theorem native_link_callback_burst_lt (c : _root_.Link.Calls.Config) :
+    ∃ burst : LinkLayerState.ArrayLink → Nat,
+      ∀ {s selected next : Stack} {l h} (plan : tx.LinkPlan) (out written : Slice U8),
+        LinkLayerTop.TopRel c s.link l h →
+        max s.last_now.val s.link.now.val < s.link.due.val →
+        s.link.owed_up_len = 0#usize →
+        tx.Stack.prepare_link s = ok (some plan, selected) →
+        out.length = plan.frame_len.val →
+        tx.Stack.emit_link selected plan out = ok (next, written) →
+        burst next.link < burst s.link := by
+  obtain ⟨_, burst, _, _, _, _, decrease, _⟩ :=
+    LinkLayerTop.link_progress_spec (LinkLayerNdBridge.topDeps c)
+  refine ⟨burst, ?_⟩
+  intro s selected next l h plan out written related early empty prepared room emitted
+  have keptRelated := related
+  obtain ⟨q, _, _, inv, _, _⟩ := related
+  have native := prepared
+  unfold tx.Stack.prepare_link at native
+  obtain ⟨⟨header, link⟩, rawPrepared, _⟩ := LinkLayerState.bind_success native
+  have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now early header rawPrepared
+  obtain ⟨_, installed, clock, planShape⟩ := prepare_link_empty_up_plan_frame
+    s selected link header (some plan) rawPrepared (up.trans empty) prepared
+  cases header with
+  | none => simp at planShape
+  | some hd =>
+    have planEq : plan = ({ len := hd.len, frame_len := if hd.len < hd.least then hd.least else hd.len } : tx.LinkPlan) := by
+      simpa only [Option.map_some, Option.some.injEq] using planShape
+    have planLen : plan.len = hd.len := by rw [planEq]
+    have validRoom : plan.len ≤ plan.frame_len ∧ plan.frame_len.val ≤ out.length := by
+      refine ⟨?_, by rw [room]⟩
+      rw [planEq]
+      dsimp only
+      split <;> scalar_tac
+    obtain ⟨_, _, _, source⟩ := emit_link_queue_frame_with_source selected next plan out written emitted
+    obtain ⟨body, wire, bodyLen, rawEmitted⟩ := source validRoom
+    rw [installed, clock] at rawEmitted
+    have rawRoom : body.length = hd.len.val := by rw [bodyLen, planLen]
+    exact decrease s.last_now hd link body next.link wire keptRelated rawPrepared rawRoom rawEmitted
+
+#print axioms native_link_callback_burst_lt
 
 end StackDifftest
