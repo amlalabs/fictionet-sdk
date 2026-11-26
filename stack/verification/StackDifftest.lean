@@ -2,6 +2,7 @@ import FictionetStack
 import LinkProtoSpec
 import LinkNdHost
 import IpProtoSpec
+import IpLayerDropTo
 import TcpProtoSpec
 
 /-! # Stack differential-testing fix proofs
@@ -133,11 +134,41 @@ private theorem deliver_link_up_notice_unreachable
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
     hu]
 
-private theorem empty_packet_slice_ok :
-    ∃ s, core.array.Array.index
-      (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-      fictionet_layer_link.EMPTY_PACKET () = ok s :=
-  ⟨fictionet_layer_link.EMPTY_PACKET.to_slice, rfl⟩
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
+/-- Delivering the actual unreachable notice filters just this next hop
+from the IP FIFO. A surviving head stays at the front. -/
+theorem deliver_link_up_notice_unreachable_filter
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+    (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State}
+    (hinv : IpLayerSend.IpInv
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      c e4 e6 g4 g6 ip q) :
+    let keep := IpLayerDropTo.Keep u.next_hop
+    ∃ ip', deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip') ∧
+      ip'.host.now = ip.host.now ∧
+      IpLayerSend.IpInv
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        c e4 e6 g4 g6 ip' { q with owed := q.owed.filter keep } ∧
+      (∀ entry rest, q.owed = entry :: rest → keep entry = true →
+        q.owed.filter keep = entry :: rest.filter keep) := by
+  dsimp only
+  obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop
+  refine ⟨ip', ?_, hclock, hinv', ?_⟩
+  · simp [deliver_link_up_notice,
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      hrun]
+  · intro entry rest hhead hkeep
+    rw [hhead]
+    simp [hkeep]
+
+#print axioms deliver_link_up_notice_unreachable_filter
 
 private theorem drain_link_up_loop_true
     (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -179,6 +210,50 @@ private theorem drain_link_up_loop_step_nothing
   simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_tc_ok, Std.bind_ok]
   exact drain_link_up_loop_true l1 ip now
 
+private theorem drain_link_up_empty_before_due
+    (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize))
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+    (now : U64) (hzero : l.owed_up_len = 0#usize) (hnow : now.val < l.due.val) :
+    Stack.drain_link_up_loop l ip now false = ok (l, ip) := by
+  have hlt : now < l.due := hnow
+  have hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8 l now = ok (.Nothing, l) := by
+    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+    simp only [hzero, hlt, decide_true, Bool.and_self, ↓reduceIte]
+  exact drain_link_up_loop_step_nothing l l ip now hpull
+
+private theorem drain_link_up_loop_step_up_to
+    (l l1 : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize))
+    (ip ip1 : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+    (now : U64) (rec : fictionet_interface_packets.ToIp (Slice U8))
+    (hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      l now = ok (.Up rec, l1))
+    (hnot : deliver_link_up_notice ip now rec = ok (true, ip1)) :
+    Stack.drain_link_up_loop l ip now false = Stack.drain_link_up_loop l1 ip1 now false := by
+  rw [Stack.drain_link_up_loop]
+  simp [hpull, hnot, massert]
+
 private theorem drain_link_up_loop_step_up
     (l l1 : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
       (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
@@ -198,8 +273,169 @@ private theorem drain_link_up_loop_step_up
       l now = ok (.Up rec, l1))
     (hnot : deliver_link_up_notice ip now rec = ok (true, ip)) :
     Stack.drain_link_up_loop l ip now false = Stack.drain_link_up_loop l1 ip now false := by
-  rw [Stack.drain_link_up_loop]
-  simp [hpull, hnot, massert]
+  exact drain_link_up_loop_step_up_to l l1 ip ip now rec hpull hnot
+
+/-- Before the ND deadline, an actual Link pull pops the selected notice
+and keeps the outbound ring, deadlines and ND state. -/
+theorem pull_owed_up_before_due (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize)) (now : U64) (n : Nat)
+    (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 16)
+    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val) :
+    ∃ (item : fictionet_layer_link.OwedUp) (l2 : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize)),
+      Std.Array.index_usize l.owed_up l.owed_up_start = ok item ∧
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8 l now = ok (.Up (match (generalizing := false) item with
+          | .Address r => .Address r
+          | .Parameters p => .Parameters p
+          | .Unreachable hop => .Unreachable {
+              next_hop := .V6 (core.num.U128.to_be_bytes hop)
+              packet := fictionet_layer_link.EMPTY_PACKET.to_slice }), l2) ∧
+      l2.owed_up = l.owed_up ∧ l2.owed_up_start.val < 16 ∧ l2.owed_up_len.val = n ∧
+      l2.now.val < l2.due.val ∧
+      l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
+      l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd := by
+  have hne : ¬ (l.owed_up_len = 0#usize) := by intro heq; scalar_tac
+  have hadv : ∃ l1, fictionet_layer_link.Link.advance
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      l now = ok l1 ∧
+      l1.now.val < l1.due.val ∧
+      l1.owed_up = l.owed_up ∧
+      l1.owed_up_start = l.owed_up_start ∧
+      l1.owed_up_len = l.owed_up_len ∧
+      l1.owed_len = l.owed_len ∧
+      l1.owed = l.owed ∧
+      l1.owed_start = l.owed_start ∧
+      l1.due = l.due ∧
+      l1.arp_due = l.arp_due ∧
+      l1.nd = l.nd := by
+    unfold fictionet_layer_link.Link.advance
+    by_cases hgt : now > l.now
+    · exact ⟨{ l with now := now }, by simp [hgt], hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨l, by simp [hgt], hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨l1, hl1, hl1now, hup, hust, hulen, holen, ho, host, hdue, harp, hnd⟩ := hadv
+  have hnotdue : ¬ (l1.now ≥ l1.due) := by scalar_tac
+  have hne1 : ¬ (l1.owed_up_len = 0#usize) := by rw [hulen]; exact hne
+  have hust_lt : l1.owed_up_start.val < 16 := by rw [hust]; exact hstart
+  obtain ⟨item, hitem, _⟩ := ok_of_spec
+    (Std.Array.index_usize_spec l1.owed_up l1.owed_up_start (by simp [l1.owed_up.property]; exact hust_lt))
+  obtain ⟨next_start, hnext_start, hnext_lt⟩ := after_owed_up_lt l1.owed_up_start hust_lt
+  obtain ⟨new_len, hnew_len, hnew_len_val⟩ := ok_of_spec
+    (Usize.sub_spec (x := l1.owed_up_len) (y := 1#usize) (by scalar_tac))
+  have hnew_m : new_len.val = n := by scalar_tac
+  let l2 := { l1 with owed_up_start := next_start, owed_up_len := new_len }
+  refine ⟨item, l2, ?_, ?_, hup, hnext_lt, hnew_m, hl1now, holen, ho, host, hdue, harp, hnd⟩
+  · simpa only [hup, hust] using hitem
+  · cases item <;>
+      unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull <;>
+      simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
+      unfold fictionet_layer_link.Link.pull_owed <;>
+      rw [hl1] <;>
+      simp only [Std.bind_tc_ok, Std.bind_ok, hnotdue, ↓reduceIte, hne1,
+        hitem, hnext_start, hnew_len, l2, lift]
+    have hes : core.array.Array.index
+        (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
+        fictionet_layer_link.EMPTY_PACKET () = ok fictionet_layer_link.EMPTY_PACKET.to_slice := rfl
+    rw [hes, Std.bind_ok]
+
+#print axioms pull_owed_up_before_due
+
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
+/-- The actual next queued unreachable notice advances the native drain
+and filters that next hop from the ordered IP FIFO. -/
+theorem drain_link_up_unreachable_before_due
+    (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize))
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+    (now : U64) (n : Nat) (hop : U128)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State}
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q)
+    (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 16)
+    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
+    (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop)) :
+    let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
+    ∃ l2 ip2, Stack.drain_link_up_loop l ip now false = Stack.drain_link_up_loop l2 ip2 now false ∧
+      l2.owed_up_len.val = n ∧ l2.owed_up_start.val < 16 ∧ l2.owed_up = l.owed_up ∧
+      l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
+      l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
+      ip2.host.now = ip.host.now ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      (∀ entry rest, q.owed = entry :: rest → keep entry = true →
+        q.owed.filter keep = entry :: rest.filter keep) := by
+  intro keep
+  obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, holen, ho, host, hdue, harp, hnd⟩ :=
+    pull_owed_up_before_due l now n hlen hstart hlnow hnow
+  rw [hhead] at hitem
+  have he : item = .Unreachable hop := (Result.ok_injective hitem).symm
+  subst item
+  obtain ⟨ip2, hdelivery, hipclock, hinv2, hsurvives⟩ :=
+    deliver_link_up_notice_unreachable_filter ip now
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop),
+        packet := fictionet_layer_link.EMPTY_PACKET.to_slice } hinv
+  exact ⟨l2, ip2, drain_link_up_loop_step_up_to l l2 ip ip2 now _ hpull hdelivery,
+    hlen2, hst, hup, hclock, hdue, harp, hnd, holen, ho, host, hipclock, hinv2, hsurvives⟩
+
+#print axioms drain_link_up_unreachable_before_due
+
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
+/-- A one-notice drain completes with the actual ordered next-hop filter. -/
+theorem drain_link_up_single_unreachable
+    (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize))
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+    (now : U64) (hop : U128)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State}
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q)
+    (hlen : l.owed_up_len.val = 1) (hstart : l.owed_up_start.val < 16)
+    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
+    (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop)) :
+    let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
+    ∃ l2 ip2, Stack.drain_link_up_loop l ip now false = ok (l2, ip2) ∧
+      l2.owed_up_len = 0#usize ∧ l2.owed_up_start.val < 16 ∧ l2.owed_up = l.owed_up ∧
+      l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
+      l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
+      ip2.host.now = ip.host.now ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      (∀ entry rest, q.owed = entry :: rest → keep entry = true →
+        q.owed.filter keep = entry :: rest.filter keep) := by
+  intro keep
+  obtain ⟨l2, ip2, hstep, hlen2, hst, hup, hclock, hdue, harp, hnd,
+    holen, ho, host, hipclock, hinv2, hsurvives⟩ :=
+      drain_link_up_unreachable_before_due l ip now 0 hop hinv hlen hstart hlnow hnow hhead
+  have hzero : l2.owed_up_len = 0#usize := by scalar_tac
+  refine ⟨l2, ip2, ?_, hzero, hst, hup, hclock, hdue, harp, hnd,
+    holen, ho, host, hipclock, hinv2, hsurvives⟩
+  rw [hstep, drain_link_up_empty_before_due l2 ip2 now hzero (by rw [hdue]; exact hnow)]
+
+#print axioms drain_link_up_single_unreachable
 
 private theorem drain_link_up_loop_spec :
     ∀ (n : Nat)
@@ -234,82 +470,27 @@ private theorem drain_link_up_loop_spec :
   | zero =>
     intro l ip now _ hlen _ _ hnow
     have hzero : l.owed_up_len = 0#usize := by scalar_tac
-    have hlt : now < l.due := hnow
-    have hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        l now = ok (.Nothing, l) := by
-      unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      simp only [hzero, hlt, decide_true, Bool.and_self, ↓reduceIte]
-    exact ⟨l, drain_link_up_loop_step_nothing l l ip now hpull, hzero, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨l, drain_link_up_empty_before_due l ip now hzero hnow,
+      hzero, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | succ m ih =>
     intro l ip now hicmp hlen hstart hlnow hnow
-    have hne : ¬ (l.owed_up_len = 0#usize) := by
-      intro heq; scalar_tac
-    have hadv : ∃ l1, fictionet_layer_link.Link.advance
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-        l now = ok l1 ∧
-        l1.now.val < l1.due.val ∧
-        l1.owed_up = l.owed_up ∧
-        l1.owed_up_start = l.owed_up_start ∧
-        l1.owed_up_len = l.owed_up_len ∧
-        l1.owed_len = l.owed_len ∧
-        l1.owed = l.owed ∧
-        l1.owed_start = l.owed_start ∧
-        l1.due = l.due ∧
-        l1.arp_due = l.arp_due ∧
-        l1.nd = l.nd := by
-      unfold fictionet_layer_link.Link.advance
-      by_cases hgt : now > l.now
-      · exact ⟨{ l with now := now }, by simp [hgt], hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · exact ⟨l, by simp [hgt], hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨l1, hl1, hl1now, hup, hust, hulen, holen, ho, host, hdue, harp, hnd⟩ := hadv
-    have hnotdue : ¬ (l1.now ≥ l1.due) := by scalar_tac
-    have hne1 : ¬ (l1.owed_up_len = 0#usize) := by rw [hulen]; exact hne
-    have hust_lt : l1.owed_up_start.val < 16 := by rw [hust]; exact hstart
-    obtain ⟨item, hitem, _⟩ := ok_of_spec
-      (Std.Array.index_usize_spec l1.owed_up l1.owed_up_start (by simp [l1.owed_up.property]; exact hust_lt))
-    obtain ⟨next_start, hnext_start, hnext_lt⟩ := after_owed_up_lt l1.owed_up_start hust_lt
-    obtain ⟨new_len, hnew_len, hnew_len_val⟩ := ok_of_spec
-      (Usize.sub_spec (x := l1.owed_up_len) (y := 1#usize) (by scalar_tac))
-    have hnew_m : new_len.val = m := by scalar_tac
-    let l2 := { l1 with owed_up_start := next_start, owed_up_len := new_len }
+    obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, holen, ho, host, hdue, harp, hnd⟩ :=
+      pull_owed_up_before_due l now m hlen hstart hlnow hnow
     obtain ⟨l', hl', hl'up, hl'olen, hl'o, hl'ost, hl'due, hl'arp, hl'nd⟩ :=
-      ih l2 ip now hicmp hnew_m hnext_lt hl1now (by dsimp [l2]; rw [hdue]; exact hnow)
-    have hpull_eq :
-        ∃ rec,
-          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-            l now = ok (.Up rec, l2) ∧
-          deliver_link_up_notice ip now rec = ok (true, ip) := by
+      ih l2 ip now hicmp hlen2 hst hclock (by rw [hdue]; exact hnow)
+    have hnot : deliver_link_up_notice ip now (match (generalizing := false) item with
+          | .Address r => .Address r
+          | .Parameters p => .Parameters p
+          | .Unreachable hop => .Unreachable {
+              next_hop := .V6 (core.num.U128.to_be_bytes hop)
+              packet := fictionet_layer_link.EMPTY_PACKET.to_slice }) = ok (true, ip) := by
       cases item with
-      | Address r =>
-        refine ⟨.Address r, ?_, deliver_link_up_notice_address ip now r⟩
-        unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        unfold fictionet_layer_link.Link.pull_owed
-        rw [hl1]
-        simp only [Std.bind_tc_ok, Std.bind_ok, hnotdue, ↓reduceIte, hne1, hitem, hnext_start, hnew_len, l2]
-      | Parameters p =>
-        refine ⟨.Parameters p, ?_, deliver_link_up_notice_parameters ip now p⟩
-        unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        unfold fictionet_layer_link.Link.pull_owed
-        rw [hl1]
-        simp only [Std.bind_tc_ok, Std.bind_ok, hnotdue, ↓reduceIte, hne1, hitem, hnext_start, hnew_len, l2]
-      | Unreachable hop =>
-        obtain ⟨es, hes⟩ := empty_packet_slice_ok
-        refine ⟨.Unreachable { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := es },
-          ?_, deliver_link_up_notice_unreachable ip now _ hicmp⟩
-        unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        unfold fictionet_layer_link.Link.pull_owed
-        rw [hl1]
-        simp only [Std.bind_tc_ok, Std.bind_ok, hnotdue, ↓reduceIte, hne1, hitem, hnext_start, hnew_len, lift, hes, l2]
-    obtain ⟨rec, hpull, hnot⟩ := hpull_eq
-    refine ⟨l', ?_, hl'up, by rw [hl'olen]; exact holen, by rw [hl'o]; exact ho,
-      by rw [hl'ost]; exact host, by rw [hl'due]; exact hdue, by rw [hl'arp]; exact harp,
-      by rw [hl'nd]; exact hnd⟩
-    rw [drain_link_up_loop_step_up l l2 ip now rec hpull hnot]
+      | Address r => exact deliver_link_up_notice_address ip now r
+      | Parameters p => exact deliver_link_up_notice_parameters ip now p
+      | Unreachable hop => exact deliver_link_up_notice_unreachable ip now _ hicmp
+    refine ⟨l', ?_, hl'up, hl'olen.trans holen, hl'o.trans ho, hl'ost.trans host,
+      hl'due.trans hdue, hl'arp.trans harp, hl'nd.trans hnd⟩
+    rw [drain_link_up_loop_step_up l l2 ip now _ hpull hnot]
     exact hl'
 
 private theorem ready_owed_offset_zero
