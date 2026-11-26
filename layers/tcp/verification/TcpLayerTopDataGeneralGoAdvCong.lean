@@ -1291,4 +1291,115 @@ theorem adv_cong_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
 
 end CongSlice
 
+/-! ## `ecn_sync` after an advancing ACK with ECN off -/
+
+section EcnOff
+
+open TcpProtoSpec
+open TcpLayerTopFrame (Fld)
+open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
+
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- `RowMatchesInc.ecn_sync` of the processed row after an advancing ACK on a
+row with ECN off, from row facts: the run keeps the agreement and the ECN
+state, SND.UNA does not go back and SND.MAX is kept. The record's new log is
+the receive, its RTT sample and urgent report, and a congestion record. Three
+premises are facts of a row with ECN off that `RowMatchesInc` does not state:
+no ECN-Echo owed (`hoff`), no RFC 3168 hold timer (`hhold0`), and no
+reduction window running (`hru`; `reduced_until` only moves when ECN is on). -/
+theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hest : c.state = .Established)
+    (hsynx : x.seg.header.flags.syn = false) (hce0 : x.d.ceHonored = false)
+    (hecn : c.agreed.ecn = .Off) (hoff : c.ecn.ece_owed = false)
+    (hhold0 : c.ecn.timer_hold = false)
+    (hru : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
+      c.send.max.val ≤ c.ecn.reduced_until.val))
+    (hagr : c'.agreed = c.agreed) (hecnK : c'.ecn = c.ecn) (hst : c'.state = .Established)
+    (huna : c.send.una.val ≤ c'.send.una.val) (hmax : c'.send.max = c.send.max) :
+    Fld.ecn_sync.holds lwB lwE l' nm' c'
+      (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t cv]))) := by
+  dsimp only [Fld.holds]
+  intro _
+  set tr := entries inc.log with htr
+  set hs : List (Entry Msg) := headEs t optRtt optUrg with hhs
+  have hq3 : ∀ e ∈ hs ++ [Entry.congestion t cv], Quiet3 e := by
+    intro e he
+    rcases List.mem_append.mp he with he | he
+    · exact (headEs_quiet3 t optRtt optUrg e he).1
+    · rw [List.mem_singleton] at he; exact Or.inr (Or.inr ⟨t, cv, he⟩)
+  have hent : entries (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).log =
+      tr ++ Entry.received x m :: (hs ++ [Entry.congestion t cv]) := by
+    rw [procInc_entries, htr]
+  have hprojE : proj (hs ++ [Entry.congestion t cv]) = [] := by
+    unfold proj
+    apply List.filterMap_eq_nil_iff.mpr
+    intro e he
+    rcases hq3 e he with ⟨t, r, rfl⟩ | ⟨t, rep, rfl⟩ | ⟨t, c, rfl⟩ <;> rfl
+  have hproto : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).proto =
+      inc.proto ++ [.received x] := by
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc, hprojE, List.append_nil]
+  have hagrI : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).agreed =
+      inc.agreed := rfl
+  have hproj : proj tr = inc.proto := rfl
+  rw [hent, hproto, hagrI, hagr, hst, hecnK]
+  obtain ⟨o1, o2, o3, o4, o5, o6, -, -, o9⟩ := hm.ecn_sync hft
+  have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
+  have hece0 : eceOn inc.proto = false := by
+    cases h : eceOn inc.proto
+    · rfl
+    · rw [o4.mp h] at hoff; cases hoff
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]; exact o1
+  · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hsynx]; exact o2
+  · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx]; exact o3
+  · rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open, hce0, hoff, hece0]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> simp
+  · rw [TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_received]; exact o5
+  · intro hc hev
+    rw [TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received] at hev
+    rw [TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_received]
+    exact o6 hc hev
+  · intro hg
+    exfalso; apply hru
+    rw [hmax] at hg
+    rcases hg with h | h
+    · left; omega
+    · right; exact h
+  · intro _ hh
+    rw [hhold0] at hh; cases hh
+  · intro _ i y my hi hpr hecey hmay hred cv0 hcv hcw hnote
+    by_cases hlt : i < tr.length
+    · have hi' : tr[i]? = some (.received y my) := by
+        rw [List.getElem?_append_left hlt] at hi; exact hi
+      have htake : (tr ++ Entry.received x m :: (hs ++ [Entry.congestion t cv])).take i =
+          tr.take i := List.take_append_of_le_length (le_of_lt hlt)
+      rw [htake] at hmay hred hcv
+      obtain ⟨h1, -⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv0 hcv hcw
+        (fun j hij hjlt e' hj => hnote j hij
+          (by have h' : j < tr.length := hjlt; rw [List.length_append]; omega) e'
+          (by rw [List.getElem?_append_left hjlt]; exact hj))
+      rw [hhold0] at h1; cases h1
+    · have hge : tr.length ≤ i := Nat.le_of_not_lt hlt
+      rcases Nat.eq_or_lt_of_le hge with heq | hgt
+      · subst heq
+        have htake : (tr ++ Entry.received x m :: (hs ++ [Entry.congestion t cv])).take
+            tr.length = tr := List.take_left' rfl
+        rw [htake, hproj] at hmay
+        rw [o2 hmay] at hecn; cases hecn
+      · exfalso
+        obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + 1 + j := ⟨i - tr.length - 1, by omega⟩
+        rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
+        rcases hq3 _ (List.mem_of_getElem? hi) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+
+#print axioms adv_ecn_sync_open
+
+end EcnOff
+
 end TcpLayerTopDataGeneralGoAdvCong
