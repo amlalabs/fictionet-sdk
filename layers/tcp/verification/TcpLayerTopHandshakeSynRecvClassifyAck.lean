@@ -171,6 +171,14 @@ theorem synAckedRow_state (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8) :
   · exact Or.inr rfl
   · exact Or.inl rfl
 
+/-- The advancing handshake ACK opens ESTABLISHED only without a queued or sent FIN. -/
+theorem synAckedRow_established_fin_none (c : conn.Conn B E) (w mw wl1 wl2 : U64) (cm : U8)
+    (established : (synAckedRow c w mw wl1 wl2 cm).state = .Established) :
+    (synAckedRow c w mw wl1 wl2 cm).send.fin = .None := by
+  cases fin : c.send.fin <;> simp [synAckedRow, finNone, fin] at established ⊢
+
+#print axioms synAckedRow_established_fin_none
+
 /-- `arrive_ack_with` on a `SYN-RECEIVED` row. `ack` is SEG.ACK lifted near
 SND.UNA. -/
 theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
