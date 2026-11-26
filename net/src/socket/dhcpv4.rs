@@ -1114,6 +1114,9 @@ fn encode_send(
     let Some(mut w) = send.start_encode(cfg, values, out) else {
         return 0;
     };
+    // RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE carry no options
+    // beyond the engine's own ("All others: MUST NOT").
+    let extra_options = if send.extras { extra_options } else { &[] };
     for opt in extra_options {
         if opt.kind != 0 && opt.kind != 255 && opt.kind != 52 && opt.kind != 53 {
             let _ = w.option(opt.kind, opt.data, out);
