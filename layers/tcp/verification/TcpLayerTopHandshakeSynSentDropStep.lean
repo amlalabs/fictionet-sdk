@@ -399,7 +399,6 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.reopen.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (noSyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
@@ -451,7 +450,7 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     intro due
     exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
   have skipsIss : TcpLayerTopHandshakeSynSentTake.seatsIss stepped sg = false := by
-    simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, noSyn, Bool.and_false]
+    simp [TcpLayerTopHandshakeSynSentTake.seatsIss, ackSet]
   have arrived := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
