@@ -1304,6 +1304,15 @@ theorem timer_resend_cursor_of_write_chosen
 
 #print axioms timer_resend_cursor_of_write_chosen
 
+/-- Two lifted positions less than 2^31 apart are ordered by `lt32` as numbers. -/
+theorem lt32_ofNat_of_lt (a b : Nat) (h : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
 /-- The actual timeout preserves the row match given the previous episode's
 sequence-space bound and the congestion avoidance history. -/
 theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -1450,7 +1459,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have establishedBefore : established inc.agreed inc.proto = true := by
       change established inc.agreed (Inc.appendOwn inc (es.map Ev.entry)).proto = true at establishedAfter
       simpa only [protoAfter, established_cw] using establishedAfter
-    obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, _, seenAck, lastAck, _⟩ :=
+    obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, rtoOld, seenAck, lastAck, _⟩ :=
       hrm.cong_sync four establishedBefore
     obtain ⟨smss, dupZero, recoverPoint, recovery, _, probeSizes, _⟩ := congestionAfter
     have noFast : row.congestion.recovery ≠ .Fast := by
@@ -1506,9 +1515,46 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       have absent : (lossEpisode inc.agreed (entries inc.log ++ es)).1 = none := episode
       rw [absent] at existsEpisode
       cases existsEpisode
-    · intro _
-      rw [una, recoverPoint]
-      omega
+    · refine ⟨fun _ => by rw [una, recoverPoint]; omega, fun rp point => ?_⟩
+      -- the timeout raises the recovery point to SND.NXT, where the runtime puts `recover + 1`
+      have maxRow : row.send.max = r.send.max := unchanged .sendMax (by decide)
+      have nxt := (hrm.snd_sync four hasSent).2.2.1
+      rw [logAfter] at point
+      change rtoRecoveryPoint inc.agreed (entries inc.log ++ rtoBackoffEntries clk.val
+        (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk)
+        (rtoR1Report r clk)) = some rp at point
+      rw [TcpLayerTopTimersTickRtoRmiLog.rtoRecoveryPoint_backoff] at point
+      simp only [outstandingInLog, ↓reduceIte] at point
+      change (match rtoRecoveryPoint inc.agreed (entries inc.log) with
+        | none => some (sndState inc.agreed inc.proto).nxt
+        | some rp => some (if lt32 rp (sndState inc.agreed inc.proto).nxt then
+            (sndState inc.agreed inc.proto).nxt else rp)) = some rp at point
+      rw [nxt] at point
+      have recoverMax : row.congestion.recover.val + 1 = r.send.max.val := by
+        rw [recoverPoint]; omega
+      rw [maxRow, recoverMax]
+      refine ⟨?_, Nat.le_refl _⟩
+      cases old : rtoRecoveryPoint inc.agreed (entries inc.log) with
+      | none =>
+        rw [old] at point
+        exact (Option.some.inj point).symm
+      | some rp0 =>
+        rw [old] at point
+        obtain ⟨atOld, belowMax⟩ := rtoOld.2 rp0 old
+        have unaBelow : r.send.una.val ≤ r.congestion.recover.val + 1 :=
+          rtoOld.1 (by rw [old]; simp)
+        have pointEq := (Option.some.inj point).symm
+        rw [pointEq]
+        split
+        · rfl
+        · rename_i notBelow
+          rw [atOld]
+          rcases Nat.lt_or_eq_of_le belowMax with lt | eq
+          · exfalso
+            apply notBelow
+            rw [atOld]
+            exact lt32_ofNat_of_lt _ _ lt (by omega)
+          · rw [eq]
     · rw [rxWindow.1, receives]
       exact seenAck
     · rw [rxWindow.2, receives]

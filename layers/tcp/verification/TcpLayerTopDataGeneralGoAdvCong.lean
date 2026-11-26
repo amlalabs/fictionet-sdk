@@ -1004,9 +1004,9 @@ is what `congestion.open_ack` left of the old row's (`hopen`), the cold send
 state's loss fields are kept, SND.UNA moved up to `ack`, SND.MAX, the
 agreement and the ends are kept, and the window heard is this segment's. The
 record's new log is the receive, its RTT sample and urgent report, and the
-congestion record of the row's values. `w_rto_point`: after a retransmission
-timeout, the recovery point is `recover + 1` (RFC 6582 section 3.2 step 1 and
-RFC 6675 section 5.1 set both to SND.MAX at the timeout). -/
+congestion record of the row's values. The post-RTO recovery point is the
+row's `recover + 1` (`cong_sync`), so the ACK clears it exactly when SND.UNA
+passes `recover` (RFC 6675 section 5.1). -/
 theorem adv_cong_sync_open
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -1025,9 +1025,7 @@ theorem adv_cong_sync_open
     (hcold : ColdKeep c c')
     (hwin : c'.has_rx_ack_window = true)
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
-    (hflight : c.send.max.val - c.send.una.val < 2147483648)
-    (w_rto_point : ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
-      rp = UInt32.ofNat (c.congestion.recover.val + 1)) :
+    (hflight : c.send.max.val - c.send.una.val < 2147483648) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
@@ -1127,44 +1125,55 @@ theorem adv_cong_sync_open
   · rw [hrecE]; intro h; cases h
   · rw [hlossE]; intro ep h; cases h
   · -- the post-RTO recovery point
-    intro hne
-    rw [htr', rtoRecoveryPoint_append_neutral _ _ _ hneu] at hne
-    unfold rtoRecoveryPoint at hne
-    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hne
-    change (match rtoRecoveryPoint inc.agreed tr with
-      | none => none
-      | some rp => if (acksNew inc.agreed (proj tr) x &&
-          le32 rp (sndState inc.agreed (proj (tr ++ [.received x m]))).una) = true
-          then none else rtoRecoveryPoint inc.agreed tr) ≠ none at hne
-    rw [hrecover']
-    cases hr : rtoRecoveryPoint inc.agreed tr with
-    | none => rw [hr] at hne; exact absurd rfl hne
-    | some rp =>
-      have hR := w_rto_point rp hr
-      have hge : c.send.una.val ≤ c.congestion.recover.val + 1 := o9 (by rw [hr]; simp)
-      by_contra hlt
-      have hlt' : c.congestion.recover.val + 1 < c'.send.una.val := by omega
-      have hle32 : le32 rp (sndState inc.agreed (proj (tr ++ [.received x m]))).una = true := by
-        have hp : proj (tr ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
-          rw [TcpLayerTopDataRfc.proj_append]; rfl
-        rw [hp, huna', hR, TcpLayerArrive.le32_nat]
-        simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
-        have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
-        rw [h32]
-        have hd : c'.send.una.val - (c.congestion.recover.val + 1) < 2147483648 := by omega
-        have hv : c'.send.una.val = (c.congestion.recover.val + 1) +
-            (c'.send.una.val - (c.congestion.recover.val + 1)) := by omega
-        have hu := Nat.mod_lt (c.congestion.recover.val + 1) (show 0 < 4294967296 by decide)
-        have hm : c'.send.una.val % 4294967296 =
-            ((c.congestion.recover.val + 1) % 4294967296 +
-              (c'.send.una.val - (c.congestion.recover.val + 1))) % 4294967296 := by
-          conv_lhs => rw [hv]
-          rw [Nat.add_mod, Nat.mod_eq_of_lt (show c'.send.una.val -
-            (c.congestion.recover.val + 1) < 4294967296 by omega)]
-        omega
-      rw [hr] at hne
-      simp only [hproj, hnew, hle32, Bool.and_self, ↓reduceIte] at hne
-      exact hne rfl
+    have hrpE : rtoRecoveryPoint inc.agreed ((tr ++ Entry.received x m :: hs) ++
+        [Entry.congestion t cv]) = (match rtoRecoveryPoint inc.agreed tr with
+        | none => none
+        | some rp => if (acksNew inc.agreed (proj tr) x &&
+            le32 rp (sndState inc.agreed (proj (tr ++ [.received x m]))).una) = true
+            then none else rtoRecoveryPoint inc.agreed tr) := by
+      rw [htr', rtoRecoveryPoint_append_neutral _ _ _ hneu]
+      unfold rtoRecoveryPoint
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      rfl
+    rw [hrpE, hrecover', hmax]
+    refine ⟨fun hne => ?_, fun rp' hrp' => ?_⟩
+    · cases hr : rtoRecoveryPoint inc.agreed tr with
+      | none => rw [hr] at hne; exact absurd rfl hne
+      | some rp =>
+        have hR := (o9.2 rp hr).1
+        have hge : c.send.una.val ≤ c.congestion.recover.val + 1 := o9.1 (by rw [hr]; simp)
+        by_contra hlt
+        have hlt' : c.congestion.recover.val + 1 < c'.send.una.val := by omega
+        have hle32 : le32 rp (sndState inc.agreed (proj (tr ++ [.received x m]))).una = true := by
+          have hp : proj (tr ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
+            rw [TcpLayerTopDataRfc.proj_append]; rfl
+          rw [hp, huna', hR, TcpLayerArrive.le32_nat]
+          simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+          have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+          rw [h32]
+          have hd : c'.send.una.val - (c.congestion.recover.val + 1) < 2147483648 := by omega
+          have hv : c'.send.una.val = (c.congestion.recover.val + 1) +
+              (c'.send.una.val - (c.congestion.recover.val + 1)) := by omega
+          have hu := Nat.mod_lt (c.congestion.recover.val + 1) (show 0 < 4294967296 by decide)
+          have hm : c'.send.una.val % 4294967296 =
+              ((c.congestion.recover.val + 1) % 4294967296 +
+                (c'.send.una.val - (c.congestion.recover.val + 1))) % 4294967296 := by
+            conv_lhs => rw [hv]
+            rw [Nat.add_mod, Nat.mod_eq_of_lt (show c'.send.una.val -
+              (c.congestion.recover.val + 1) < 4294967296 by omega)]
+          omega
+        rw [hr] at hne
+        simp only [hproj, hnew, hle32, Bool.and_self, ↓reduceIte] at hne
+        exact hne rfl
+    · cases hr : rtoRecoveryPoint inc.agreed tr with
+      | none => rw [hr] at hrp'; cases hrp'
+      | some rp =>
+        rw [hr] at hrp'
+        dsimp only at hrp'
+        split at hrp'
+        · cases hrp'
+        · obtain rfl := Option.some.inj hrp'
+          exact o9.2 rp hr
   · rw [hwin, hrxs]; simp
   · intro r hr
     rw [hrxs] at hr
@@ -1234,7 +1243,7 @@ ECN off and no previous loss window: the record's new log is the receive,
 its RTT sample and urgent report, and the congestion record of the values
 the run leaves. From the ACK check (`adv_open_congestion`, the detail spec)
 and the receive tail (`go_slice_ack_view_with_retransmit`,
-`go_slice_cold_kept`). `w_rto_point` is `adv_cong_sync_open`'s. -/
+`go_slice_cold_kept`). -/
 theorem adv_cong_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1263,9 +1272,7 @@ theorem adv_cong_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hreno : c.cc.algorithm = .Reno) (hnf : c.congestion.recovery ≠ .Fast)
-    (hecn : c.agreed.ecn = .Off) (hprev : c.send_cold.prev_loss_end = 0#u64)
-    (w_rto_point : ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
-      rp = UInt32.ofNat (c.congestion.recover.val + 1)) :
+    (hecn : c.agreed.ecn = .Off) (hprev : c.send_cold.prev_loss_end = 0#u64) :
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
@@ -1332,7 +1339,7 @@ theorem adv_cong_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (by rw [vsend, una2']; exact huna') (by rw [vsend, una2']; exact range.2)
     (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     ⟨k1, k2, k3, k4, k5, k6⟩ (by rw [vhas, has2]) ?_
-    (by have := env.flight_le; omega) w_rto_point
+    (by have := env.flight_le; omega)
   rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
   have hb : sg.window.val < 65536 := sg.window.hBounds
   exact (Nat.mod_eq_of_lt hb).symm

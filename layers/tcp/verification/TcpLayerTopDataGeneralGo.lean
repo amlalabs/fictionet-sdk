@@ -1369,7 +1369,7 @@ theorem third_duplicate_ack_recovery_history (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨_, _, _, _, _, hrec, _, _, hrto, _, _, hhistory⟩ := hm.cong_sync hft hest
   have hno_rto : rtoRecoveryPoint inc.agreed (entries inc.log) = none := by
     by_contra h
-    have := hrto h
+    have := hrto.1 h
     omega
   have hno_episode : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
     cases h : (lossEpisode inc.agreed (entries inc.log)).1 with

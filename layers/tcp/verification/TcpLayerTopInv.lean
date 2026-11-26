@@ -622,8 +622,11 @@ structure RowMatchesInc {Bf Rn : Type}
                decide (0 < z.seg.segLen) &&
                (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
            | _ => false)).length) ≤ row.send_cold.ep_seg_sent.val) ∧
-    (rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
-      row.send.una.val ≤ row.congestion.recover.val + 1) ∧
+    ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
+        row.send.una.val ≤ row.congestion.recover.val + 1) ∧
+      (∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+        rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+        row.congestion.recover.val + 1 ≤ row.send.max.val)) ∧
     (row.has_rx_ack_window = true ↔
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
@@ -1187,8 +1190,11 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
                  decide (0 < z.seg.segLen) &&
                  (lossEpisode prev.agreed (pTr.take k)).1.isSome
              | _ => false)).length) ≤ sv.send_cold.ep_seg_sent.val) ∧
-      (rtoRecoveryPoint prev.agreed pTr ≠ none →
-        sv.send_max.val ≤ sv.cc_state.recover.val + 1) ∧
+      ((rtoRecoveryPoint prev.agreed pTr ≠ none →
+          sv.send_max.val ≤ sv.cc_state.recover.val + 1) ∧
+        (∀ rp, rtoRecoveryPoint prev.agreed pTr = some rp →
+          rp = UInt32.ofNat (sv.cc_state.recover.val + 1) ∧
+          sv.cc_state.recover.val + 1 ≤ sv.send_max.val)) ∧
       (sv.send_cold.prev_loss_end = 0#u64 ∧ (lossEpisode prev.agreed pTr).2 = none ∨
         ∃ w, (lossEpisode prev.agreed pTr).2 = some w ∧ sv.send_cold.prev_loss_end ≠ 0#u64 ∧
           UInt32.ofNat sv.send_cold.prev_loss_start.val = w.start ∧
