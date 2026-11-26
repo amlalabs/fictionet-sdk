@@ -391,6 +391,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
+    c'.state = .Established ∧ c'.agreed = c.agreed ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
     (c'.send.next.val - c'.send.una.val < c'.send.buffer.len.val → c'.owes = true) ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val := by
@@ -408,12 +409,13 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   have hk' := hk
-  obtain ⟨-, -, -, h5st, -, -, -, -, -, -, -, h5owes⟩ := hk'
+  obtain ⟨-, -, -, h5st, h5agr, -, -, -, -, -, -, h5owes⟩ := hk'
   obtain ⟨-, -, -, -, hpost⟩ := hx
   have hpost' := hpost
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost'
   have h6st : c6.state = .Established := by rw [hpost'.1]; exact h5st
   have h6owes : c6.owes = c5.owes := by rw [hpost'.1]
+  have h6agr : c6.agreed = c5.agreed := by rw [hpost'.1]
   have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
   obtain ⟨-, -, -, -, -, -, hdef, -, -⟩ := go_slice_row (bufLaw laws) (runsLaw laws)
     (t := c.now.val) hk hpost hurg' hncl (Nat.le_refl _)
@@ -424,7 +426,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   rw [hu] at hu'; obtain rfl := ok_inj hu'
   have hsend : c'.send = c6.send := by rw [hc']
   have howes : c'.owes = (c6.owes || tailOwes c6 u) := by rw [hc']
-  refine ⟨fun hr => ?_, fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
+  refine ⟨fun hr => ?_, by rw [hc']; exact h6st, by rw [hc']; exact h6agr.trans h5agr,
+    fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
     by rw [k_next, k_max]; exact w_nm⟩
   · rcases hr with ho | hd
     · left; rw [howes, h6owes, h5owes, ho]; rfl
@@ -575,23 +578,6 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       c'.send_cold.ts_offset.val =
         (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
           (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296)
-    (h_receive_shift_sync : HasFourTuple c'.state →
-      c'.agreed.receive_shift.val =
-        (match c'.state, c'.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0))
-    (h_pre_sync_clean : (c'.state = .Closed →
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .Listen →
-        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
-        c'.recv.buffer.len = 0#usize ∧
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .SynSent →
-        c'.recv.fin = false ∧ c'.recv.buffer.len = 0#usize ∧
-        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
-        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-        c'.recv.early.len = 0#usize))
     (h_slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv.buffer ∧
       RingWf (bufLaw laws) c'.send.buffer ∧
@@ -668,7 +654,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   -- the end of the `Go` tail leaves `owes` set for a queued or sent FIN and for
   -- octets past SND.NXT: the four progress clauses of `ProcRowOk`
-  obtain ⟨hready, t_fin, t_len, t_un, t_nm⟩ := go_slice_tail_owes (config := config) (key := key)
+  obtain ⟨hready, t_st, t_agr, t_fin, t_len, t_un, t_nm⟩ := go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
     hurg hce_back hbytes hdata samp hsamp
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
@@ -714,6 +700,33 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     have ha' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
     rw [hp', ha', hstep] at hne
     exact hne
+  -- the processed row is ESTABLISHED with the old agreement: `pre_sync_clean` holds
+  -- vacuously and `receive_shift_sync` is the old row's
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have h_pre_sync_clean : (c'.state = .Closed →
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+      (c'.state = .Listen →
+        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
+        c'.recv.buffer.len = 0#usize ∧
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+      (c'.state = .SynSent →
+        c'.recv.fin = false ∧ c'.recv.buffer.len = 0#usize ∧
+        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
+        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        c'.recv.early.len = 0#usize) := by
+    rw [t_st]
+    exact ⟨(fun hh => by cases hh), (fun hh => by cases hh), (fun hh => by cases hh)⟩
+  have h_receive_shift_sync : HasFourTuple c'.state →
+      c'.agreed.receive_shift.val =
+        (match c'.state, c'.agreed.scaling with
+         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+         | _, .On => tcpShiftFor config.receive_bytes.val
+         | _, .Off => 0) := by
+    intro _
+    have h0 := hRows.receive_shift_sync at_ c hslot hft
+    rw [t_st, t_agr]
+    rw [hest] at h0
+    exact h0
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
