@@ -2089,6 +2089,25 @@ def fastRetransmitLoss (a : Agreed) (tr : List (Entry Message))
     entersFastRecovery a pre x && (t == x.t) && (y == (sndState a (proj pre)).una)
   | _ => false
 
+theorem fastRetransmitLoss_snoc_received (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) :
+    fastRetransmitLoss a (tr ++ [.received x m]) x.t (sndState a (proj tr)).una =
+      entersFastRecovery a tr x := by
+  have trigger : lastTrigger (tr ++ [.received x m]) = some (tr.length, .received x m) := by
+    simpa using lastTrigger_of_getLast (List.getLast?_concat (l := tr) (a := Entry.received x m)) rfl
+  simp [fastRetransmitLoss, trigger]
+
+theorem fastRetransmitLoss_snoc_reaction (a : Agreed) (tr : List (Entry Message))
+    (e : Entry Message) (t : Nat) (y : UInt32) (reaction : e.isReaction = true) :
+    fastRetransmitLoss a (tr ++ [e]) t y = fastRetransmitLoss a tr t y := by
+  unfold fastRetransmitLoss
+  rw [lastTrigger_snoc_reaction tr e reaction]
+  split
+  · rename_i j x m trigger
+    have hj := (List.getElem?_eq_some_iff.mp (lastTrigger_getElem? trigger)).1
+    rw [List.take_append_of_le_length (Nat.le_of_lt hj)]
+  · rfl
+
 /-- The arrival that a congestion record answers passed NewReno's test. -/
 def fastRetransmitRecord (a : Agreed) (tr : List (Entry Message)) : Bool :=
   match lastTrigger tr with
