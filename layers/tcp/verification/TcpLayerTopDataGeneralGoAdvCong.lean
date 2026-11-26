@@ -631,6 +631,18 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- The first clause of `AdvReactionOk`, in its words. -/
+def CaAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Prop :=
+  (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+    streamSend a (proj (tr.take i)) s.seg = true →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+    (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
+      match tr[k]?, congestionNow (tr.take k) with
+      | some (.congestion _ c), some pc =>
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
+
 /-- The first clause of `AdvReactionOk`: for every segment the ACK newly
 acknowledges, the congestion-avoidance growth recorded since its send is at
 most the largest SMSS recorded since (RFC 5681 section 3.1, "cwnd MUST NOT be
@@ -644,19 +656,10 @@ theorem adv_ca_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296) :
-    let a := inc.agreed
-    let tr := entries inc.log
-    ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
-      streamSend a (proj (tr.take i)) s.seg = true →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
-        lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
-      (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
-        match tr[k]?, congestionNow (tr.take k) with
-        | some (.congestion _ c), some pc =>
-          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true
-          then c.cwnd - pc.cwnd else 0
-        | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1) := by
-  intro a tr i s n hi hget hss hy
+    CaAckedClause inc.agreed (entries inc.log) x := by
+  unfold CaAckedClause
+  intro i s n hi hget hss hy
+  set tr := entries inc.log with htr
   obtain ⟨y, hocc, hout, -⟩ := hy
   have hproj : proj tr = inc.proto := rfl
   rw [hproj] at hout
@@ -1618,5 +1621,130 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
 #print axioms adv_owed_sync_slice
 
 end Owed
+
+/-! ## `AdvReactionOk` on the slice outside fast recovery -/
+
+section ReactionOk
+
+open TcpProtoSpec
+open TcpLayerTopDataProcBurst (optEntry ReceiveRttWitness)
+open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
+
+/-- The clauses of `AdvReactionOk` for the record `c` that the slice outside
+fast recovery does not yet prove, in `AdvReactionOk`'s words: the loss
+budgets of the segments the ACK acknowledges (its second and third clauses),
+the RTT witness, the congestion-avoidance budget of the record itself and the
+growth budget after a repair, and the RTT obligation of a once-sent
+segment. -/
+def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) (optRtt optUrg : Option Nat) (c : CongestionVars) : Prop :=
+  (∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
+    streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+    (((List.range tr.length).filter fun k => decide (i ≤ k) &&
+      (match tr[k]? with
+       | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
+           (lossEpisode a (tr.take k)).1.isSome
+       | _ => false)).length) ≤ max (ep.segments / 2) 1) ∧
+  (∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
+    repairs a (tr.take i) rx0 = true →
+    ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
+    streamSend a (proj (tr.take i')) s.seg = true →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+    (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
+      (match e' with
+       | .lossDetected _ _ | .timerExpired _ => False
+       | .congestion _ c' =>
+           reactionEnd tr i ≤ k →
+           ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+       | _ => True)) →
+    (((List.range tr.length).filter (fun k => decide (i' < k))).map fun k =>
+      match tr[k]?, congestionNow (tr.take k) with
+      | some (.congestion _ c), some pc => if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum ≤ maxSmssInRange tr i' (tr.length - 1)) ∧
+  (∀ r, optRtt = some r → ReceiveRttWitness a tr x r) ∧
+  (True →
+    let tr3 : List (Entry Message) := tr ++ Entry.received x m ::
+      (optEntry optRtt (Entry.rtt x.t) ++ optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+    (∀ i j s n x0 m0, i < j → j < tr3.length → tr3[i]? = some (.sent s n) →
+      tr3[j]? = some (.received x0 m0) →
+      reactionEnd tr3 j = tr3.length →
+      streamSend a (proj (tr3.take i)) s.seg = true →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+        lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
+      (((List.range (tr3.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr3.length))).map fun k =>
+        match (tr3 ++ [Entry.congestion x.t c])[k]?,
+          congestionNow ((tr3 ++ [Entry.congestion x.t c]).take k) with
+        | some (Entry.congestion _ c0), some pc =>
+          if cubicOn ((tr3 ++ [Entry.congestion x.t c]).take k) = false ∧ pc.ssthresh < pc.cwnd ∧
+             caGrowth a ((tr3 ++ [Entry.congestion x.t c]).take k) = true then c0.cwnd - pc.cwnd else 0
+        | _, _ => 0).sum ≤ maxSmssInRange (tr3 ++ [Entry.congestion x.t c]) i tr3.length) ∧
+    (∀ i j s n x0 m0, i < tr3.length → tr3[i]? = some (.received x0 m0) →
+      repairs a (tr3.take i) x0 = true →
+      ∀ i', i < i' → i' < j → j < tr3.length → tr3[i']? = some (.sent s n) →
+      streamSend a (proj (tr3.take i')) s.seg = true →
+      ∀ x' m', tr3[j]? = some (.received x' m') →
+      reactionEnd tr3 j = tr3.length →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
+        lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
+      (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
+        (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+      (((List.range (tr3.length + 1)).filter (fun k => decide (i' < k ∧ k ≤ tr3.length))).map fun k =>
+        match (tr3 ++ [Entry.congestion x.t c])[k]?,
+          congestionNow ((tr3 ++ [Entry.congestion x.t c]).take k) with
+        | some (Entry.congestion _ c0), some pc =>
+          if cubicOn ((tr3 ++ [Entry.congestion x.t c]).take k) = false then c0.cwnd - pc.cwnd else 0
+        | _, _ => 0).sum ≤ maxSmssInRange (tr3 ++ [Entry.congestion x.t c]) i' tr3.length)) ∧
+  (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+    streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+      lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+    (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r)
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- `AdvReactionOk` for the advancing ACK outside fast recovery with the
+congestion record `cv` of the state `congestion.open_ack` leaves and no
+window cut: the congestion-avoidance budget of the acknowledged segments
+(`adv_ca_acked`), the congestion step, SMSS and the bound after a repair
+(`adv_open_record`), no `cwndReduced`, and no repair (no loss episode); the
+other clauses are `AdvReactionRest`. -/
+theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    (net : Network) {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
+    {una next : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hestL : established inc.agreed inc.proto = true)
+    (hpeer : (peerSyn inc.proto).isSome = true) (hsyn : x.seg.header.flags.syn = false)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hopen : OpenAck c.congestion nw una next)
+    (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
+    (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
+    (hle : c.send.una.val ≤ c.send.max.val)
+    (hspan : c.send.max.val - c.send.una.val < 4294967296)
+    (hrest : AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
+      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
+    AdvReactionOk net inc.agreed (entries inc.log) x m optRtt optUrg
+      (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
+  obtain ⟨r2, r3, r4, r5, r8⟩ := hrest
+  obtain ⟨hstep, hsmss, hl4, -, hep⟩ := adv_open_record (m := m) (optRtt := optRtt)
+    (optUrg := optUrg) net hm hft hestL hpeer hsyn hnf hnew hopen
+  refine ⟨adv_ca_acked hm hft hestL hU hN hle hspan, r2, r3, r4, fun cv hc => ?_,
+    fun h => absurd h (by simp), fun h => ?_, r8⟩
+  · obtain rfl := (Option.some.inj hc).symm
+    obtain ⟨r5a, r5b⟩ := r5 trivial
+    exact ⟨hstep, hsmss, r5a, fun _ _ _ _ _ _ _ _ _ pc hpc => hl4 pc hpc, r5b⟩
+  · unfold repairs at h
+    rw [hep] at h
+    cases h
+
+#print axioms adv_reaction_ok_open
+
+end ReactionOk
 
 end TcpLayerTopDataGeneralGoAdvCong
