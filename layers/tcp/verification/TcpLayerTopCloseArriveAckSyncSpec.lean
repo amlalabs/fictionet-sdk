@@ -202,7 +202,8 @@ private theorem ack_stage_spec
     (¬ c.send.una.val < ack.val →
       self3.timers = tm2 ∧ self3.rtt = c.rtt ∧ self3.reopen = c.reopen ∧
       self3.retrans = c.retrans ∧ self3.outstanding_since = c.outstanding_since ∧
-      self3.keep_alive_at = c.keep_alive_at ∧ self3.user_timeout_at = c.user_timeout_at) := by
+      self3.keep_alive_at = c.keep_alive_at ∧ self3.user_timeout_at = c.user_timeout_at ∧
+      self3.send_cold.urgent_active = c.send_cold.urgent_active) := by
   intro c0 self1 self2
   by_cases hadv : c.send.una.val < ack.val
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = true := by
@@ -249,7 +250,7 @@ private theorem ack_stage_spec
     · have hlt_m : self2.send.una.val < self2.send.max.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup; exact hdup.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
-        he3_1, he3_2, _, hu3, _, hpm3, htba3, htb3, hto3⟩ :=
+        he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3⟩ :=
         duplicate_total_spec iR iM eR eM lwE self2 seg.window ece_on hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with
@@ -265,7 +266,7 @@ private theorem ack_stage_spec
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hu3, hpm3, htba3, htb3, hto3, he3_1.trans he2_1, he3_2.trans he2_2, h2_persist, h2_ack, h2_tw, rfl, h2_wake,
         rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
-        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3⟩⟩
     · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, rfl, hsend_buf, rfl,
         hsk1_inv, hsk1_cap,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -274,7 +275,7 @@ private theorem ack_stage_spec
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, he2_1, he2_2, h2_persist, h2_ack, h2_tw, rfl, h2_wake,
         rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
-        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- Total 2H spec for `arrive.Conn.arrive_ack_with` on any non-`TimeWait`
 synchronized state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`,
@@ -428,6 +429,8 @@ theorem arrive_ack_with_sync_total_persist_spec
         c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val →
         ¬ c.send.una.val < ack.val →
         c'.rtt = c.rtt ∧ c'.reopen = c.reopen ∧
+        (c'.send_cold.urgent = c.send_cold.urgent ∧
+          c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((c'.timers.retransmit = c.timers.retransmit ∨
            c'.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
@@ -873,6 +876,8 @@ theorem arrive_ack_with_sync_total_persist_spec
     have sameAck : c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
         ¬ c.send.una.val < ack.val →
         c'.rtt = c.rtt ∧ c'.reopen = c.reopen ∧
+        (c'.send_cold.urgent = c.send_cold.urgent ∧
+          c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
         ((c'.timers.retransmit = c.timers.retransmit ∨
            c'.timers.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
           (c.timers.retransmit ≠ seq.FAR →
@@ -893,9 +898,9 @@ theorem arrive_ack_with_sync_total_persist_spec
             (by rw [h6_st]; exact hnl)).2
         · exact (hna fin).2
       rw [hc6]
-      obtain ⟨s_tm, s_rtt, s_ro, s_ret, s_os, s_ka, s_ut⟩ := h3_same hnadv
+      obtain ⟨s_tm, s_rtt, s_ro, s_ret, s_os, s_ka, s_ut, s_urg⟩ := h3_same hnadv
       have hid5 : self5.idle = c.idle := h3_id
-      refine ⟨s_rtt, s_ro, ?_, ?_, ?_, ?_, fun hoff => ?_, fun hon => ?_⟩
+      refine ⟨s_rtt, s_ro, ⟨h3_scu, s_urg⟩, ?_, ?_, ?_, ?_, fun hoff => ?_, fun hon => ?_⟩
       · change (tm6.retransmit = _ ∨ tm6.retransmit = _) ∧
           (_ → c.timers.retransmit.val ≤ tm6.retransmit.val)
         rw [h6_rt, s_tm]
