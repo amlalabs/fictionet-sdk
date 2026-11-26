@@ -455,6 +455,7 @@ private theorem sendable_pick_le_mss {B E : Type}
     have htm := sendable_unsent_le_mss iR iM eR eM c unsent mss t ht
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       rw [min64_val h]; omega

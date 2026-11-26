@@ -143,6 +143,7 @@ theorem sendable_counted_le (c : conn.Conn B E) (unsent mss v : U64)
   refine ⟨t, ht, ?_⟩
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     have hv := min64_val _ _ _ h

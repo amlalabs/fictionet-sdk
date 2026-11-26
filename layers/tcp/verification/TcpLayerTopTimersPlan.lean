@@ -382,12 +382,13 @@ theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
     · exact ⟨_, rfl⟩
     · split <;> exact ⟨_, rfl⟩
   obtain ⟨n, hn⟩ := hseg
-  rw [hn, bind_ok]
-  split
-  · obtain ⟨d, hd, _⟩ := sub0_exists row.send.max row.send.next
-    obtain ⟨v, hv, _⟩ := min64_exists t d
-    exact ⟨v, by rw [hd, bind_ok, hv]⟩
-  · exact ⟨t, rfl⟩
+  cases phase : row.congestion.recovery <;> simp only [phase, bind_ok, hn]
+  all_goals
+    split
+    · obtain ⟨d, hd, _⟩ := sub0_exists row.send.max row.send.next
+      obtain ⟨v, hv, _⟩ := min64_exists t d
+      exact ⟨v, by rw [hd, bind_ok, hv]⟩
+    · exact ⟨t, rfl⟩
 
 theorem sendable_pick_total (row : conn.Conn B E) (counted : Bool) (u mss : U64)
     (hiss : row.send.iss.val < U64.max)
