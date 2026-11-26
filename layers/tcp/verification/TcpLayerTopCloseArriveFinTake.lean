@@ -5,6 +5,7 @@ import TcpLayerTopDataGeneralPredictedFall
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralRxBridge
+import TcpLayerTopRecoverable
 
 /-! # Phase 3 (close): the take path of a FIN segment to `arrive_fin`
 
@@ -40,6 +41,7 @@ or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -427,6 +429,38 @@ theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   change UInt32.ofNat next.val = old.next + UInt32.ofNat x.seg.data.length
   rw [hnext, oldNext, TcpLayerTopDataProcPos.ofNat32_add_eq, hseg.text]
 
+/-- An ordered FIN in ESTABLISHED owes an ACK and enters CLOSE-WAIT. The
+active incarnation has neither a sent FIN nor an application CLOSE. -/
+theorem established_fin_of_active {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M B E Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row finRow final : conn.Conn B E} {inc : TcpProtoSpec.HostForm.Inc Msg}
+    {x : TcpProtoSpec.Rx} {old : TcpProtoSpec.ReceiveState}
+    (rel : TcpTopRel mem laws config key s l h)
+    (rows : RowsInv mem laws config key s cs l)
+    (reads : TcpProtoSpec.HostForm.HostReads (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws s cs l i row inc)
+    (state : row.state = .Established) (keptState : finRow.state = row.state)
+    (run : arrive.Conn.arrive_fin iR iM eR eM finRow = ok final)
+    (fresh : finRow.recv.fin = false) (limit : finRow.recv.next.val < seq.LIMIT.val)
+    (ordered : TcpLayerTopCloseArriveFinLog.FinInOrder inc.agreed inc.proto x old x.seg.data.length)
+    (next : UInt32.ofNat finRow.recv.next.val = old.next + UInt32.ofNat x.seg.data.length) :
+    TcpLayerTopCloseArriveFinStep.FinTaken finRow final ∧ final.state = .CloseWait ∧
+      final.timers.retransmit = finRow.timers.retransmit ∧ final.timers.ack = finRow.timers.ack ∧
+      final.timers.persist = finRow.timers.persist ∧ final.timers.time_wait = finRow.timers.time_wait ∧
+      final.reopen = finRow.reopen ∧
+      TcpLayerTopCloseArriveFinStep.StateSyncAt inc.agreed (inc.proto ++ [.received x]) final.state ∧
+      TcpLayerTopCloseArriveFinStep.RcvFinAt inc.agreed (inc.proto ++ [.received x]) final ∧
+      TcpProtoSpec.needsAck inc.agreed inc.proto x = true := by
+  have live : HasFourTuple row.state := by simp [state, HasFourTuple]
+  have noFin := (active.2.2.2.fin_sent_iff live).2
+    (Or.inl (rows.est_fin_none i row active.1 state))
+  have noClose := TcpLayerTopRecoverable.established_no_close_requested rows reads active state rel
+  exact TcpLayerTopCloseArriveFinStep.established_fin iR iM eR eM finRow final inc.agreed inc.proto x
+    old x.seg.data.length run (keptState.trans state) fresh limit ordered next noFin noClose
+
 end conn
 
 end TcpLayerTopCloseArriveFinTake
@@ -442,3 +476,4 @@ end TcpLayerTopCloseArriveFinTake
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_fin_after_text
 #print axioms TcpLayerTopCloseArriveFinTake.finTail_fin
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_ordered_fin
+#print axioms TcpLayerTopCloseArriveFinTake.established_fin_of_active
