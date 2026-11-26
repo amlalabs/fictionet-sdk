@@ -443,7 +443,7 @@ def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
     (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
     ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time) ∧
-  ReopenTsForNewOk aOld old aNew
+  ReopenTsForNewOk old aNew
 
 /-- `ReopenOkUntimed` of each reopened log, the log before it, and what the log
 after it adds when it is the TIME-WAIT log resumed. -/

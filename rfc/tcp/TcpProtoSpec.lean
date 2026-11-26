@@ -3102,6 +3102,9 @@ structure RxDecision where
   of all the host's connections went out within the interval. The endpoint
   rule `ChallengeThrottleOk` ties `throttled` to it. -/
   hostThrottled : Bool := false
+  /-- Whether a new incarnation would be offered Timestamps at this
+  TIME-WAIT arrival. The endpoint trace ties this to the latest request. -/
+  timestampOffer : Bool := false
 deriving DecidableEq, Repr
 
 /-- The local inputs of one sent segment: values with no wire rule of their
@@ -3388,19 +3391,6 @@ structure Agreed where
   §5.3 conditions its algorithm on PAWS being used. Timestamp echoing and
   the peer-facing sender clock requirements apply independently. -/
   pawsEnabled : Bool := true
-  /-- Local setting, not a value negotiated on the wire: a <SYN,ACK> this
-  side sends in response to a new <SYN> that carries the Timestamps option
-  carries it too. RFC 6191 §2: "the phrase "TCP Timestamps would be enabled
-  for the new incarnation for the connection" means that the incoming SYN
-  segment contains a TCP Timestamps option ... and that the SYN/ACK segment
-  that would be sent in response to it would also contain a Timestamps
-  option". Used for a <SYN> that may reopen TIME-WAIT (`rfc6191Honor`,
-  `twReopenOk`). It is not a free choice: at every segment arriving in
-  TIME-WAIT it is this side's setting read from the connection's log
-  (`TimestampOfferOk`, `tsOfferSetting`), and when the connection is reopened
-  `ReopenOk` requires the new incarnation to use it (`ReopenTsForNewOk`). A
-  listener reads the same setting (`ListenOk`, `TimestampOfferOk`). -/
-  tsForNew : Bool := false
 deriving DecidableEq, Repr
 
 /- RFC 7323 §2.2, verbatim:
@@ -6460,12 +6450,11 @@ def ourTsOffered (p : List Event) : Bool :=
 MAY-2, RFC 6191 §2) reopens it (`RxAction.reopen`), or, by the named
 exception of `noSendRoom` (RFC 9293 §3.7.1), when the new incarnation's
 effective send MSS would be zero (Timestamps counted when this side's SYN,ACK
-would carry them, `Agreed.tsForNew`, the value `ReopenTsForNewOk` ties to
-the new incarnation, and the SYN carries them), is answered
+would carry them at this arrival, and the SYN carries them), is answered
 with a reset (`RxAction.replyRst`), the connection left in TIME-WAIT. -/
-def twReopenOk (a : Agreed) (x : Rx) : Prop :=
+def twReopenOk (x : Rx) : Prop :=
   x.d.action = .reopen ∨
-    (noSendRoom (tsUsedWith a.tsForNew x.seg) x.seg = true ∧ x.d.action = .replyRst)
+    (noSendRoom (tsUsedWith x.d.timestampOffer x.seg) x.seg = true ∧ x.d.action = .replyRst)
 
 def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let s := x.seg
@@ -6500,9 +6489,9 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
       (timeWait a p = true ∧ s.isInitialSyn = true ∧ f.rst = false ∧
         ((x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧
             (x.d.inWindow = true ∨ (peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) = true) ∧
-            twReopenOk a x) ∨
+            twReopenOk x) ∨
          (cfg.rfc6191 = true ∧
-            if rfc6191Honor a.tsForNew a p s then twReopenOk a x else x.d.action = .dropSilent))) ∨
+            if rfc6191Honor x.d.timestampOffer a p s then twReopenOk x else x.d.action = .dropSilent))) ∨
       (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
        else if f.rst = true ∧ cfg.rfc5961Rst = true then SyncedActionOk cfg a p x x.d.action
@@ -8129,16 +8118,12 @@ TCP Timestamps option (i.e., the client has enabled TCP Timestamps), and that
 the SYN/ACK segment that would be sent in response to it would also contain a
 Timestamps option (i.e., the server has enabled TCP Timestamps)."
 
-`old` ends with the SYN it reopened on. The setting `old` decided with,
-`aOld.tsForNew` (read with the SYN's own option as `newTs` in `rfc6191Honor`,
-`TimeWaitReuseOk` and `twReopenOk`), is the new incarnation's: it uses
-Timestamps (`aNew.tsOk`) exactly when the SYN carried the option and
-`aOld.tsForNew` holds. The new incarnation's <SYN,ACK> carries the option
-exactly when it uses them (`TimestampOfferOk`), so its first <SYN,ACK>
-carries Timestamps exactly when `aOld.tsForNew` and the SYN do. -/
-def ReopenTsForNewOk (aOld : Agreed) (old : List Event) (aNew : Agreed) : Prop :=
+`old` ends with the SYN it reopened on. The new incarnation uses
+Timestamps exactly when the SYN carries them and the local offer was enabled
+at that arrival. -/
+def ReopenTsForNewOk (old : List Event) (aNew : Agreed) : Prop :=
   ∀ x, old.getLast? = some (.received x) →
-    aNew.tsOk = (aOld.tsForNew && !x.seg.tsValues.isEmpty)
+    aNew.tsOk = (x.d.timestampOffer && !x.seg.tsValues.isEmpty)
 
 /-- MAY-2 over the two incarnations (RFC 9293 §3.6.1): a connection "MAY
 accept a new SYN from the remote TCP endpoint to reopen the connection
@@ -8164,10 +8149,8 @@ on the same connection once `opened` has ended.
 * RFC 6191 §2, "TCP Timestamps would be enabled for the new incarnation"
   means "that the incoming SYN segment contains a TCP Timestamps option ...
   and that the SYN/ACK segment that would be sent in response to it would
-  also contain a Timestamps option". The setting `old` decided with,
-  `aOld.tsForNew`, is that of the new incarnation (`ReopenTsForNewOk`): it
-  uses Timestamps exactly when the SYN carried them and `aOld.tsForNew`
-  holds. -/
+  also contain a Timestamps option". The new incarnation uses the local
+  offer observed at the reopening arrival (`ReopenTsForNewOk`). -/
 def ReopenOk {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat)
     (aOld : Agreed) (old : List Event) (aNew : Agreed) (opened rest : List Event) : Prop :=
@@ -8180,7 +8163,7 @@ def ReopenOk {Secret : Type} (cfgOf : Secret → LocalConfig)
     (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTrace cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
     ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time) ∧
-  ReopenTsForNewOk aOld old aNew
+  ReopenTsForNewOk old aNew
 
 /-! ## Recommended behavior: the SHOULD rules
 

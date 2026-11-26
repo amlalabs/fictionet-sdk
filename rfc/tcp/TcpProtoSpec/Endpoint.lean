@@ -1075,17 +1075,23 @@ with the Timestamps use negotiated for its new incarnation. -/
 def tsOfferSetting (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
   (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD (reopened && a.tsOk)
 
+/-- The offer in effect when a passive open accepts its first peer SYN. -/
+def passiveSynOffer (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
+  match (prefixes tr).find? (fun pe => match pe.2 with
+    | .received x _ => x.seg.isInitialSyn && x.d.action == .process
+    | _ => false) with
+  | some (beforeSyn, _) => tsOfferSetting a beforeSyn reopened
+  | none => false
+
 /-- This side's Timestamps setting binds what it sends and what it decides
 with (RFC 6191 §2, RFC 7323 §3.2).
 
 * On a connection that never sent an initial <SYN>, the first <SYN,ACK>
   carries the Timestamps option exactly when the peer's <SYN> carried it
-  and the setting offers it. Subsequent <SYN,ACK> transmissions keep that
-  option presence.
-* At every segment that arrives in TIME-WAIT, `Agreed.tsForNew`, the value
-  RFC 6191 §2's "would be enabled for the new incarnation" reads
-  (`rfc6191Honor`, `TimeWaitReuseOk`, `twReopenOk`), is that setting: it is
-  never a free choice. -/
+  and the setting offers it at SYN acceptance. Retransmissions preserve
+  the option presence of the first <SYN,ACK>.
+* An arrival in TIME-WAIT observes the current offer from the calls before
+  it. RFC 6191 reads that observation to decide whether to reopen. -/
 def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
   (∀ j x m, tr[j]? = some (.sent x m) → x.seg.isSynAck = true →
     passiveOpen (proj (tr.take j)) = true →
@@ -1093,16 +1099,16 @@ def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) 
       (!x.seg.tsValues.isEmpty) =
         (match (txs (proj (tr.take j))).find? (fun tx => tx.seg.isSynAck) with
         | some first => !first.seg.tsValues.isEmpty
-        | none => tsOfferSetting a (tr.take j) reopened && !s.tsValues.isEmpty)) ∧
+        | none => passiveSynOffer a (tr.take j) reopened && !s.tsValues.isEmpty)) ∧
   (∀ i x m, tr[i]? = some (.received x m) → timeWait a (proj (tr.take i)) = true →
-    a.tsForNew = tsOfferSetting a (tr.take i) reopened)
+    x.d.timestampOffer = tsOfferSetting a (tr.take i) reopened)
 
 /-- An entry that is neither a <SYN,ACK> sent nor a segment arriving in
 TIME-WAIT with another setting keeps `TimestampOfferOk`. -/
 theorem timestampOfferOk_snoc {a : Agreed} {tr : List (Entry Message)} {r : Bool}
     {e : Entry Message} (he : ∀ x m, e = .sent x m → x.seg.isSynAck = false)
     (hr : ∀ x m, e = .received x m → timeWait a (proj tr) = true →
-      a.tsForNew = tsOfferSetting a tr r)
+      x.d.timestampOffer = tsOfferSetting a tr r)
     (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ [e]) r := by
   have hidx : ∀ k (y : Entry Message), (tr ++ [e])[k]? = some y →
       (k < tr.length ∧ tr[k]? = some y ∧ (tr ++ [e]).take k = tr.take k) ∨
@@ -8115,21 +8121,16 @@ response to it would also contain a Timestamps option"; the last sequence
 number "refers to the sequence number corresponding to the FIN flag of the
 previous incarnation of the connection". Honoring is `RxAction.reopen`
 (`TcpProtoSpec.ReopenOk`). -/
-def TimeWaitReuseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def TimeWaitReuseOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .received x _ =>
       let p := proj pe.1
       timeWait a p = true → x.seg.isInitialSyn = true → x.seg.header.flags.rst = false →
-      let newTs := !x.seg.tsValues.isEmpty && a.tsForNew
-      let synTs := x.seg.tsValues.head?.map (·.1)
-      let seqGreater := (peerFinSeq a p).any fun f => lt32 f x.seg.header.seq
-      let honor : Bool :=
-        if tsOkNow a p then
-          (newTs && (match lastTsVal a p, synTs with
-            | some l, some s => lt32 l s || (l == s && seqGreater)
-            | _, _ => false)) || (!newTs && seqGreater)
-        else newTs || seqGreater
-      if honor then twReopenOk a x else x.d.action = .dropSilent
+      let offer := tsOfferSetting a pe.1 reopened
+      if rfc6191Honor offer a p x.seg then
+        x.d.action = .reopen ∨
+          (noSendRoom (tsUsedWith offer x.seg) x.seg = true ∧ x.d.action = .replyRst)
+      else x.d.action = .dropSilent
     | _ => True
 
 /- RFC 9293 §3.4.3, verbatim:
@@ -8333,7 +8334,7 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   ProbeTimingOk cfg a tr ∧
   ProbeTimingEffOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg a tr ∧ FastRetransmitUsedOk a tr ∧
-  IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk a tr ∧ QuietTimeOk tr ∧
+  IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk a tr reopened ∧ QuietTimeOk tr ∧
   EcnNoIncreaseOk a tr ∧ IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk cfg a tr ∧
   MssFromSmallestMtuOk net tr ∧ ErrorReportsOffOk cfg tr
 

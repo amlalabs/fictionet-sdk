@@ -4135,7 +4135,8 @@ and the connection stays in TIME-WAIT. -/
 theorem tw_reset_pos :
     ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyRst) ∧
     ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .reopen) ∧
-    ActionOk exWireConfig { agreed with tsForNew := true } (proj c4ActiveTr) (twSyn 12 .replyRst true) ∧
+    ActionOk exWireConfig agreed (proj c4ActiveTr)
+      (let x := twSyn 12 .replyRst true; { x with d := { x.d with timestampOffer := true } }) ∧
     timeWait agreed (proj (c4ActiveTr ++ [.received (twSyn 0 .replyRst) rMore])) = true := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 

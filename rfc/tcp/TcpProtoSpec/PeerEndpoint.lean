@@ -412,6 +412,7 @@ theorem peerWit_timestampOffer : TimestampOfferOk peerAgreed peerWit false := by
   refine ⟨fun j x m h hsa _ s hs => ?_, fun i x m h _ => ?_⟩
   swap
   · peer_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals decide +kernel
   peer_at j h
   all_goals obtain ⟨rfl, rfl⟩ := h

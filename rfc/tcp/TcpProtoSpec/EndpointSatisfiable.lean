@@ -672,6 +672,7 @@ theorem wit_timestampOffer : TimestampOfferOk agreed wit false := by
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hsa (by decide +kernel)
   · wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals decide +kernel
 
 theorem wit_challengeThrottle : ChallengeThrottleOk (exWireCfgOf 0) ecfg agreed wit := by

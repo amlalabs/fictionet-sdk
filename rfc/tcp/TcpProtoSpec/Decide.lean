@@ -121,7 +121,7 @@ instance (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) (act : RxAct
   unfold SyncedActionOk
   infer_instance
 
-instance (a : Agreed) (x : Rx) : Decidable (twReopenOk a x) := by
+instance (x : Rx) : Decidable (twReopenOk x) := by
   unfold twReopenOk
   infer_instance
 
