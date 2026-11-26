@@ -1,4 +1,5 @@
 import TcpLayerTopTimersWake
+import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 
@@ -24,7 +25,86 @@ namespace TcpLayerTopTimersChosen
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- A row as `deferred_chosen` leaves it: marked deferred, owing nothing. -/
+section FirstDeferred
+
+variable {B E : Type}
+
+/-- The native armer accepts an occupying offer for the current first
+sequence only while that row has no outstanding flight or RTO. -/
+def canArmDeferredFirst (row : conn.Conn B E) (plan : output.Plan) : Bool :=
+  decide (row.send.max = row.send.una) && decide (row.timers.retransmit = seq.FAR) &&
+  decide (plan.seq = row.send.una) &&
+  (match row.state with | .Closed | .Listen | .TimeWait => false | _ => true) &&
+  ((plan.text != 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8))
+
+/-- The selected first segment arms only the retransmission timer and
+starts its stall clocks. An ACKed or cancelled offer leaves the row alone. -/
+theorem arm_deferred_first_spec
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
+    output.Conn.arm_deferred_first iR iM eR eM row plan now =
+      if canArmDeferredFirst row plan then do
+        let armed : conn.Conn B E := { row with
+          retrans := { row.retrans with
+            una_since := now
+            r1_advised := false
+            retransmissions := 0#u8
+            probe_since := if row.send.una != row.send.iss then
+              if row.send.window = 0#u64 then now else row.retrans.probe_since
+              else row.retrans.probe_since } }
+        let rto ← conn.Conn.rto_ms iR iM eR eM armed
+        conn.Conn.set_retransmit iR iM eR eM armed (core.num.U64.saturating_add now rto)
+      else ok row := by
+  unfold output.Conn.arm_deferred_first canArmDeferredFirst
+  by_cases full : row.send.max = row.send.una
+  · by_cases timer : row.timers.retransmit = seq.FAR
+    · by_cases position : plan.seq = row.send.una
+      · have idleState (st : conn.State) (eq : row.state = st) :
+            ({ row with state := st } : conn.Conn B E) = row := by rw [← eq]
+        have withClock (st : conn.State) (eq : row.state = st) (tx : conn.RetransLimits) :
+            ({ row with state := st, retrans := tx } : conn.Conn B E) =
+              { row with retrans := tx } := by rw [← eq]
+        cases state : row.state <;>
+          simp [full, timer, position, state, bind_ok, lift, idleState _ state, withClock _ state] <;>
+          by_cases syn : row.send.una.val = row.send.iss.val <;>
+          by_cases window : row.send.window = 0#u64 <;>
+          simp [syn, window, bind_ok]
+      · simp [full, timer, position]
+    · simp [full, timer]
+  · simp [full]
+
+/-- First-send deferral changes only retransmission accounting and timers. -/
+theorem arm_deferred_first_send_frame
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
+    armed.send = row.send ∧ armed.send_cold = row.send_cold ∧
+      armed.congestion = row.congestion ∧ armed.resend = row.resend := by
+  rw [arm_deferred_first_spec] at run
+  split at run
+  · obtain ⟨_, _, arm⟩ := bind_ok_inv run
+    unfold conn.Conn.set_retransmit at arm
+    obtain ⟨_, _, done⟩ := bind_ok_inv arm
+    cases ok_inj done
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  · cases ok_inj run
+    exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Acknowledgments without sequence space do not start the timer. -/
+theorem arm_deferred_first_unoccupied
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (empty : plan.text = 0#u64)
+    (control : (plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    output.Conn.arm_deferred_first iR iM eR eM row plan now = ok row := by
+  simp [arm_deferred_first_spec, canArmDeferredFirst, empty, control]
+
+end FirstDeferred
+
+/-- Mark a timer-armed row as deferred and owing nothing. -/
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
   { c with owes := false, cold_mask := c.cold_mask ||| conn.COLD_DEFERRED }
 
@@ -69,11 +149,14 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
 
 theorem deferred_chosen_row
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c : conn.Conn Bf Rn) (n : Usize)
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (at_ : Usize) (c armed : conn.Conn Bf Rn) (n : Usize)
     (hp : s.prepared = Prepared.Row at_)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hlt : at_.val < n.val)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c)) :
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some c))
+    (arm : output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built.plan (effNow s now) = ok armed) :
     ∃ t' turn', Tcp.deferred_chosen mem s now =
         ok { (stepped s now) with
                rows := t', turn := turn', prepared := Prepared.Nothing,
@@ -82,17 +165,18 @@ theorem deferred_chosen_row
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n ∧
       turn'.val < n.val ∧
       ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-        if j = at_ then ok (some (deferRow c))
+        if j = at_ then ok (some (deferRow armed))
         else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
   have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
   have hp' : (stepped s now).prepared = Prepared.Row at_ := by
     unfold stepped; split <;> exact hp
   have hm : (stepped s now).deferred_mask = s.deferred_mask := by
     unfold stepped; split <;> rfl
+  have hb : (stepped s now).built = s.built := by unfold stepped; split <;> rfl
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0
   obtain rfl := (ok_inj hrow0).symm
-  obtain ⟨hc1, hread⟩ := hRows.2.1 s.rows at_ c back0 hmut0 (deferRow c)
+  obtain ⟨hc1, hread⟩ := hRows.2.1 s.rows at_ c back0 hmut0 (deferRow armed)
   rw [hcnt] at hc1
   obtain ⟨nx, hnx, hnxv⟩ :=
     ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
@@ -103,11 +187,11 @@ theorem deferred_chosen_row
   rw [step_clock_eq]
   by_cases hlt2 : nx.val < n.val
   · have hlt2' : nx < n := hlt2
-    refine ⟨back0 (some (deferRow c)), nx, ?_, hc1, hlt2, hread⟩
-    simp [hp', hrs, hm, hmut0, lift, hnx, hc1', hlt2', hlt2, deferRow]
+    refine ⟨back0 (some (deferRow armed)), nx, ?_, hc1, hlt2, hread⟩
+    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
   · have hlt2' : ¬ nx < n := hlt2
-    refine ⟨back0 (some (deferRow c)), 0#usize, ?_, hc1, by simp; omega, hread⟩
-    simp [hp', hrs, hm, hmut0, lift, hnx, hc1', hlt2', hlt2, deferRow]
+    refine ⟨back0 (some (deferRow armed)), 0#usize, ?_, hc1, by simp; omega, hread⟩
+    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
 
 /-- `Tcp::earliest` with no reset owed and nothing deferred: the walk over
 every row from `FAR`. -/
