@@ -269,6 +269,18 @@ private theorem hold_burst_eq {B E : Type}
     ht1_fields.2.2.1, ht1_fields.2.2.2, hr1_eq.2.2.2.2.1, hr1_eq.2.2.2.2.2.1,
     hr1_eq.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.1]
 
+/-- Denial cleanup can clear persist and settle wake. The other timers are kept. -/
+theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)
+    (settled : (if reached then conn.Timers.settle { before with persist := seq.FAR }
+      else ok before) = ok after) :
+    after = before ∨ ∃ wake, after = { before with persist := seq.FAR, wake := wake } := by
+  cases reached with
+  | false => exact Or.inl (ok_inj settled).symm
+  | true =>
+    obtain ⟨wake, ran, _⟩ := TcpLayerTopTimersTickRow.timers_settle_spec
+      { before with persist := seq.FAR }
+    exact Or.inr ⟨wake, ok_inj (settled.symm.trans ran)⟩
+
 theorem plan_row_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -358,29 +370,25 @@ theorem plan_row_burst_le {B E : Type}
             exact h2_le
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨b1, _, h⟩ := bind_ok_inv h
-          cases b1 with
-          | true =>
-            simp only [↓reduceIte] at h
-            obtain ⟨t, ht, h⟩ := bind_ok_inv h
+          obtain ⟨reached, _, h⟩ := bind_ok_inv h
+          obtain ⟨timers, settled, h⟩ := bind_ok_inv h
+          have timerFields := denied_persist_timers row2.timers timers reached settled
+          have tailLe (owes : Bool) (at_ : U64) : rowBurstLe clk row2
+              { row2 with owes := owes, now := at_, timers := timers } := by
+            rcases timerFields with rfl | ⟨_, rfl⟩ <;> exact rowBurstLe_refl clk row2
+          obtain ⟨ack, _, h⟩ := bind_ok_inv h
+          cases ack with
+          | none =>
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            have ht_f : t.time_wait = row2.timers.time_wait ∧ t.idle = row2.timers.idle ∧
-                t.retransmit = row2.timers.retransmit ∧ t.ack = row2.timers.ack := by
-              unfold conn.Timers.settle at ht
-              obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-              obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-              obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-              obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-              obtain rfl := ok_inj ht; exact ⟨rfl, rfl, rfl, rfl⟩
-            exact rowBurstLe_trans h2_le (Or.inr ⟨rfl, Or.inr ⟨by
-              unfold tickingCount; simp only [ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2],
-              Or.inr ⟨rfl, le_refl _⟩⟩⟩)
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at h
-            rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
-            rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            exact h2_le
+            exact rowBurstLe_trans h2_le (tailLe false row2.now)
+          | some plan =>
+            obtain ⟨at_, _, h⟩ := bind_ok_inv h
+            obtain ⟨output, _, h⟩ := bind_ok_inv h
+            cases output <;> simp only [lift, bind_ok] at h <;>
+              rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
+              rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
+              exact rowBurstLe_trans h2_le (tailLe row2.owes at_)
       · simp only [htxt, ↓reduceIte] at h
         obtain ⟨i2, _, h⟩ := bind_ok_inv h
         obtain ⟨o, _, h⟩ := bind_ok_inv h

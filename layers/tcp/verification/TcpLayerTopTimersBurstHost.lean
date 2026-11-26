@@ -1390,13 +1390,46 @@ private theorem plan_row_ready {B E : Type}
         cases allow with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at hplan
-          obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
-          split at hplan
-          · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨reached, _, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨timers, settled, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨ack, hAck, hplan⟩ := bind_ok_inv hplan
+          cases ack with
+          | none =>
             obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
             exact absurd hfl1_bit0 hres
-          · obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-            exact absurd hfl1_bit0 hres
+          | some ack =>
+            obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+            obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
+            cases o with
+            | none =>
+              obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+              exact absurd hfl1_bit0 hres
+            | some b1 =>
+              simp only [lift, bind_ok] at hplan
+              obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+              have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now row1 row2 false hwf1 hcr
+              obtain ⟨_, _, checked, denied, _⟩ :=
+                TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row1 now
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans checked))
+              have state2 : row2.state = row1.state := by
+                rw [(denied rfl).2.2.2.2]
+              have hft2 : HasFourTuple row2.state := state2 ▸ hft1
+              have cleaned : BurstRowWf lwE clk { row2 with timers := timers } := by
+                rcases denied_persist_timers row2.timers timers reached settled with rfl | ⟨_, rfl⟩
+                · exact hwf2
+                · refine { hwf2 with closed_wake := ?_, listen_wake := ?_ }
+                  · intro closed
+                    change row2.state = .Closed at closed
+                    rw [closed] at hft2
+                    exact False.elim hft2
+                  · intro listen
+                    change row2.state = .Listen at listen
+                    rw [listen] at hft2
+                    exact False.elim hft2
+              obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
+              have ackFacts := plan_ack_facts iR iM eR eM { row2 with timers := timers } ack
+                lower upper lowerNext upperNext hAck
+              exact hbuild_ready { row2 with timers := timers } ack i_now cleaned ackFacts.1 hft2 ho
         | true =>
           simp only [↓reduceIte] at hplan
           obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
