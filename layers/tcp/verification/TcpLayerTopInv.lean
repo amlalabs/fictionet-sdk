@@ -597,7 +597,8 @@ theorem lossEpisode_after_repair (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (
     have hp : proj (tr ++ [Entry.received x m]) = proj tr ++ [.received x] := by
       unfold proj; rw [List.filterMap_append]; rfl
     rw [hp, hrep]
-    rfl
+    simp only [↓reduceIte]
+    split <;> rfl
 
 /-- In a log with a loss episode running, every repairing receive is followed
 by a loss detection. -/
