@@ -266,7 +266,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
       rtt := rtt2
       karn := karn2
       cold_mask := c.cold_mask ||| conn.COLD_IW
-      retrans := { c.retrans with probe_since := seq.FAR, r1_advised := false } }
+      retrans := { c.retrans with probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } }
   obtain ⟨m, hm, hcd_m, hiw_m⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_stored_bits bR bM eR eM pre
   have iwSet : (m.val &&& conn.COLD_IW.val) = conn.COLD_IW.val := by
@@ -1007,13 +1007,9 @@ private theorem arrive_syn_sent_setup {B E α : Type}
   rw [hs1, bind_ok]
   have h1_rtt : s1.rtt = c.rtt ∧ s1.rtt_config = c.rtt_config := by
     unfold arrive.Conn.agree at hs1
-    obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-    obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨⟨_, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-    obtain ⟨⟨_, _, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨⟨_, _, _, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
@@ -1116,7 +1112,7 @@ private theorem crossing_offer_check {B E : Type} (c : conn.Conn B E) :
     have off : c.offer_timestamps = false := Bool.eq_false_iff.mpr disabled
     simp [off]
 
-/-- Total, named-projection specification for `arrive.Conn.arrive_syn_sent` covering all branches
+/-- Named projections for SYN-SENT arrival when the outgoing MSS allows text
 (leaving any trailing `arrive_text` call on `Established` parameterized by `htext`). -/
 theorem arrive_syn_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1132,6 +1128,10 @@ theorem arrive_syn_sent_spec {B E : Type}
     (hbnd : (RttProofs.tcp c.rtt).Bounded)
     (hbuf_le : c.recv.buffer.len.val ≤ (lw.view c.recv.buffer.storage).length)
     (htext_lt : seg.text.val < 4294967296)
+    {outgoingMss : U64}
+    (hmss : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true }
+      mss (core.option.Option.is_some seg.stamps) = ok outgoingMss)
+    (hroom : outgoingMss ≠ 0#u64)
     (htext : ((((seg.flags &&& arrive.URG) != 0#u8) || (seg.text > 0#usize)) ||
         ((seg.flags &&& arrive.FIN) != 0#u8)) = true →
       ∀ s5 : conn.Conn B E, s5.state = .Established →
@@ -1252,7 +1252,7 @@ theorem arrive_syn_sent_spec {B E : Type}
           simp only [Bool.false_eq_true, ↓reduceIte]
           exact ⟨.None, { c with owes := true }, rfl, Or.inl rfl⟩
         | true =>
-          simp only [↓reduceIte]
+          simp only [↓reduceIte, hmss, bind_ok, hroom]
           let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self3 i3 =>
             if (c.send.una < ack) && (ack <= c.send.max) then do
               let ack1 ← seq.lift_seq self3.send.una seg.ack
@@ -1439,7 +1439,7 @@ theorem arrive_syn_sent_spec {B E : Type}
         simp only [Bool.false_eq_true, ↓reduceIte]
         exact ⟨.None, { c with owes := true }, rfl, Or.inl rfl⟩
       | true =>
-        simp only [↓reduceIte]
+        simp only [↓reduceIte, hmss, bind_ok, hroom]
         let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self3 i3 => do
           let (agreed, pending) ← crossingOfferCheck self3
           let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
