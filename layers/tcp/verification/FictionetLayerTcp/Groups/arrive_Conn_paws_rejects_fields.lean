@@ -31,6 +31,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_timestamp
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_syn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -161,18 +162,36 @@ def arrive.Conn.arrive_open_general_with
                 agreed := { self.agreed with stamps := s }
             })
         else
+          let i1 ← lift (arrive.SYN ||| arrive.ACK)
+          let i2 ← lift (seg.flags &&& i1)
+          let i3 ← lift (arrive.SYN ||| arrive.ACK)
           let self1 ←
+            if i2 = i3
+            then
+              arrive.Conn.crossing_syn_ack_timestamp
+                coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    owes := true,
+                    ack_owed := true,
+                    agreed := { self.agreed with stamps := s }
+                } seg
+            else
+              ok
+                {
+                  self
+                    with
+                    owes := true,
+                    ack_owed := true,
+                    agreed := { self.agreed with stamps := s }
+                }
+          let self2 ←
             arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  owes := true,
-                  ack_owed := true,
-                  agreed := { self.agreed with stamps := s }
-              } seg.flags seg.seq seg.text
-          ok (arrive.Reply.None, self1)
+              coreconvertAsMutESliceRunInst self1 seg.flags seg.seq seg.text
+          ok (arrive.Reply.None, self2)
       else
         let (self1, syn_handled) ←
           if b3

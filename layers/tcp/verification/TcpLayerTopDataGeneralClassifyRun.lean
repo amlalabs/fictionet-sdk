@@ -287,7 +287,10 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         · cases hh : zeroWindowAllow c sg W ls
           · rfl
           · exact absurd (Or.inr hh) hgo
-      obtain ⟨hrep, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
+      obtain ⟨hrep, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
+      simp only [TcpLayerArrive.crossing_timestamp_inactive iR iM eR eM
+        { c with owes := true, ack_owed := true } sg (Or.inl hns), ite_self] at hcrossed
+      obtain rfl := (TcpLayerArrive.ok_inj hcrossed).symm
       obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM
         { c with owes := true, ack_owed := true } c' sg.flags sg.seq
         sg.text hB2 htwa
