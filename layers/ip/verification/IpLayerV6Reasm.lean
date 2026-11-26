@@ -27,22 +27,42 @@ open scoped Classical
 
 /-! ## Pure IPv6 offset-zero reassembly invariant (`V6ZeroOk`, `ReasmV6Inv`) -/
 
-/-- RFC-level properties of a stored IPv6 offset-zero fragment `z` (established
-once by `v6.gather` on arrival of the first fragment and never mutated). -/
-structure V6ZeroOk (cfg : HostConfig) (z : FictionetSpec.Ip.Host.Zero) : Prop where
+/-- Packet facts saved by the first fragment, independent of later address
+or route changes. Only fragment parsing depends on the protocol profile. -/
+structure V6ZeroStored (protocol : FictionetSpec.Ip.Ipv6Config)
+    (z : FictionetSpec.Ip.Host.Zero) : Prop where
   head40 : 40 ≤ z.header.length
   fieldPos : z.nextHeaderField = 6 ∨ (40 ≤ z.nextHeaderField ∧ z.nextHeaderField < z.header.length)
   headerV6 : v6Version z.header = 6
-  headerAddr : Addressed6 cfg z.header
+  headerSource : multicast6 (source6 z.header) = false ∧ loopback6 (source6 z.header) = false
   inv40 : 40 ≤ z.invoking.length
   invV6 : v6Version z.invoking = 6
-  invAddr : Addressed6 cfg z.invoking
+  invDestination : v6Dst z.invoking ≠ 1 ∧
+    ¬ (v6IsMulticast (v6Dst z.invoking) = true ∧ v6MulticastScope (v6Dst z.invoking) = 0)
   invInspect : v6ErrorInspectLength z.invoking = z.invoking.length
-  invFragExt : ∃ e ∈ (ipv6Walk (protocolConfig6 cfg) z.invoking).exts, ∃ i, e.ext = .fragment 0 true i
+  invFragExt : ∃ e ∈ (ipv6Walk protocol z.invoking).exts, ∃ i, e.ext = .fragment 0 true i
   invUpperShift :
     chainUpperAt (v6NextHeader z.invoking) 40 (slice z.invoking 40 (v6ErrorInspectLength z.invoking - 40)) =
       (chainUpperAt z.nextHeader 0 (z.invoking.drop (z.header.length + 8))).map
         (fun pr => (pr.1, pr.2 + z.header.length + 8))
+
+/-- The existing live-admission certificate extends the stored packet facts. -/
+structure V6ZeroOk (cfg : HostConfig) (z : FictionetSpec.Ip.Host.Zero) : Prop
+    extends V6ZeroStored (protocolConfig6 cfg) z where
+  headerAddr : Addressed6 cfg z.header
+  invAddr : Addressed6 cfg z.invoking
+
+/-- The native host's protocol profile is independent of its configured
+addresses, routes and groups. Stored facts survive those changes without
+asserting that either old packet is still addressed to the current host. -/
+theorem V6ZeroOk.stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} {z : FictionetSpec.Ip.Host.Zero}
+    (saved : V6ZeroOk (hostOf c e4 e6 g4 g6) z)
+    (c' : Config) (e4' : List Cidr4) (e6' : List Cidr6) (g4' : List U32) (g6' : List U128) :
+    V6ZeroStored (protocolConfig6 (hostOf c' e4' e6' g4' g6')) z :=
+  saved.toV6ZeroStored
+
+#print axioms V6ZeroOk.stored_for_host
 
 /-- Pure invariant carried alongside `IpInv` for all `.v6` reassembly entries in `q.reasm`.
 The saved zero header retains the destination of its original slot key. -/
@@ -960,14 +980,11 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
 /-- Timeout uses the admitted fragment's stored validity even when its
 address is no longer assigned. The current host still governs reply source,
 route, rate limit and output; the original slot and deadline are unchanged. -/
-theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (storedCfg : HostConfig)
-    (sameProtocol : protocolConfig6 storedCfg = protocolConfig6 (hostOf c e4 e6 g4 g6))
-    (hinv6 : ReasmV6Inv storedCfg q.reasm)
     (atIdx : Usize) (now : U64)
     (hnow_eq : now.val = s.host.now.val)
     (hat : atIdx.val < s.reasm.count.val)
@@ -983,7 +1000,8 @@ theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) k r)
     (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ now.val)
-    (hunf : ¬ ∃ n z, Finished r n z) :
+    (hunf : ¬ ∃ n z, Finished r n z)
+    (stored : ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z) :
     ∃ h' owe, v6.timed_out mem s.host s.reasm atIdx now = ok h' ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 now.val k owe)
         { q.owe q.paths owe with
@@ -1008,7 +1026,7 @@ theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     cases hz0 : r.zero with
     | none => exact absurd (hhd0_iff.mpr hz0) (by omega)
     | some z => exact ⟨z, rfl⟩
-  have hzok : V6ZeroOk storedCfg z := (hinv6 k r hmem hk_v6).1 z hz
+  have hzok := stored z hz
   obtain ⟨_, hhd128, hlg_eq, hv6_m⟩ := hzero_m z hz
   rw [hv6_sl] at hv6_m
   obtain ⟨hzero_le_dm, hnext_eq, hfield_eq, hzh_eq, hinv_eq, _, _⟩ := hv6_m
@@ -1086,7 +1104,7 @@ theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (by rw [← hzinv_cat, wire_length, List.length_append, List.length_append]; show inv.val.length ≤ inv.val.length + _ + _; omega)
     rw [hpre] at hv hs hd
     exact ⟨hv.trans hzok.invV6, hs, hd⟩
-  obtain ⟨hdst_nl, hdst_nsc0⟩ := addressed6_static_dst_props storedCfg z.invoking hzok.inv40 hzok.invAddr
+  obtain ⟨hdst_nl, hdst_nsc0⟩ := hzok.invDestination
   have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   have htail_drop : wire tail.val = z.invoking.drop (z.header.length + 8) := by
@@ -1175,7 +1193,7 @@ theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           ((wire (inv.val ++ (Array.to_slice sl.zero_quote).val ++ tail.val)).take 1232) := by
         unfold Icmp6Quote ipv6MinMtu; rw [hcat_eq, hzok.invInspect, List.take_of_length_le (le_refl _)]; exact ⟨by omega, rfl⟩
       have herr_for : Icmp6ErrorFor (protocolConfig6 (hostOf c e4 e6 g4 g6)) z.invoking .reassemblyTimeout x :=
-        ⟨by simpa only [sameProtocol] using hzok.invFragExt,
+        ⟨hzok.invFragExt,
           (wire (inv.val ++ (Array.to_slice sl.zero_quote).val ++ tail.val)).take 1232, by rw [hx_eq]; rfl⟩
       have hresp : Icmp6ErrorResponse (protocolConfig6 (hostOf c e4 e6 g4 g6)) (nodeAddresses (hostOf c e4 e6 g4 g6))
           ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩
@@ -1299,6 +1317,53 @@ theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact h58 (UScalar.eq_of_val_eq hcu.1)
       rw [v6_if_f h58] at hto_eval
       exact hcall_report hncar hto_eval
+
+#print axioms v6_timed_out_static_spec
+
+theorem v6_timed_out_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (storedCfg : HostConfig)
+    (sameProtocol : protocolConfig6 storedCfg = protocolConfig6 (hostOf c e4 e6 g4 g6))
+    (hinv6 : ReasmV6Inv storedCfg q.reasm)
+    (atIdx : Usize) (now : U64)
+    (hnow_eq : now.val = s.host.now.val)
+    (hat : atIdx.val < s.reasm.count.val)
+    (ss : Slice reasm.Slot) (bs : Slice U8)
+    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hvl : atIdx.val < ss.val.length)
+    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
+    (hhead_pos : 0 < (ss.val[atIdx.val]'hvl).head.val)
+    (hv6_sl : (ss.val[atIdx.val]'hvl).key.version = .V6)
+    (k : FictionetSpec.Ip.Host.Key) (r : FictionetSpec.Ip.Host.Reassembly)
+    (hmem : (k, r) ∈ q.reasm)
+    (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
+      (ss.val[atIdx.val]'hvl) k r)
+    (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ now.val)
+    (hunf : ¬ ∃ n z, Finished r n z) :
+    ∃ h' owe, v6.timed_out mem s.host s.reasm atIdx now = ok h' ∧
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 now.val k owe)
+        { q.owe q.paths owe with
+          reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
+          errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
+      IpInv mem c e4 e6 g4 g6 { s with host := h' }
+        { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
+      HostSameCore s.host h' ∧
+      h'.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
+      (∀ f, owe = some f → f.bytes.length ≤ 1280) := by
+  have keyV6 : ∃ source destination ident, k = .v6 source destination ident := by
+    have keyed := hmatch.keyEq
+    unfold keyOf at keyed
+    rw [hv6_sl] at keyed
+    exact ⟨_, _, _, keyed⟩
+  apply v6_timed_out_static_spec mem c e4 e6 g4 g6 s q hinv atIdx now hnow_eq hat ss bs
+    hss hbs hvl hgath hhead_pos hv6_sl k r hmem hmatch hexp hunf
+  intro z zero
+  have facts := ((hinv6 k r hmem keyV6).1 z zero).toV6ZeroStored
+  exact sameProtocol ▸ facts
 
 #print axioms v6_timed_out_stored_spec
 
@@ -1641,8 +1706,8 @@ theorem v6_reassembled_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨source, destination, ident, keyed⟩ := hk_v6
     have storedKey := (hinv6 k r hmem ⟨source, destination, ident, keyed⟩).2.2 z hfin.2.2
       source destination ident keyed
-    exact addressed6_of_current_destination c e4 e6 g4 g6 hinv.cfgOk storedCfg z.header current
-      hzok.head40 hzok.headerAddr admitted (storedKey.trans (currentKey source destination ident keyed).symm)
+    exact addressed6_of_source_and_current_destination c e4 e6 g4 g6 hinv.cfgOk z.header current
+      hzok.head40 hzok.headerSource admitted (storedKey.trans (currentKey source destination ident keyed).symm)
   have hlg_cast : (sl.cast != .Unicast) = z.linkGroup := by
     rw [hlg_eq]; cases sl.cast <;> simp [linkOf, bne]
   have hwf_s := hinv.reasm.wf
