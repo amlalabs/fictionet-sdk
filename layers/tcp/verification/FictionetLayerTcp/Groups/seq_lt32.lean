@@ -38,16 +38,15 @@ def seq.lt32 (s : Std.U32) (t : Std.U32) : Result Bool := do
   let d ← lift (core.num.U32.wrapping_sub t s)
   ok ((0#u32 < d) && (d < 2147483648#u32))
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::can_reopen_time_wait]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
-def arrive.Conn.can_reopen_time_wait
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::time_wait_syn_freshness]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.time_wait_syn_freshness
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
-  Result Bool
+  Result (Option Bool)
   := do
   let b ←
     match self.state with
@@ -65,22 +64,22 @@ def arrive.Conn.can_reopen_time_wait
   if b
   then
     if self.ack_owed || (self.timers.ack != seq.FAR)
-    then ok false
+    then ok none
     else
       if self.recv.buffer.len > 0#usize
-      then ok false
+      then ok none
       else
         let i ← 1#u64 <<< 33#i32
         let i1 ← seq.LIMIT - i
         if self.send.max >= i1
-        then ok false
+        then ok none
         else
           let b1 ← arrive.has seg.flags arrive.SYN
           let b2 ← arrive.has seg.flags arrive.ACK
           let b3 ← arrive.has seg.flags arrive.RST
           let b4 ← arrive.has seg.flags arrive.FIN
           if (((¬ b1) || b2) || b3) || b4
-          then ok false
+          then ok none
           else
             let i2 ← seq.wire self.recv.next
             let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
@@ -89,22 +88,41 @@ def arrive.Conn.can_reopen_time_wait
               match self.opened with
               | conn.Opened.Active => ok false
               | conn.Opened.Passive => ok true
-            let b6 ←
-              match self.agreed.stamps with
-              | conn.Stamps.Off => ok false
-              | conn.Stamps.On => ok true
-            if b6
+            if b5 && self.offer_timestamps
             then
-              if b5 && self.offer_timestamps
-              then
-                match seg.stamps with
-                | none => ok seq_gt
-                | some p =>
-                  let (tsval, _) := p
-                  let b7 ← seq.lt32 self.ts_recent tsval
-                  ok (b7 || ((tsval = self.ts_recent) && seq_gt))
-              else ok seq_gt
-            else ok seq_gt
-  else ok false
+              match seg.stamps with
+              | none => ok (some seq_gt)
+              | some p =>
+                let (tsval, _) := p
+                let b6 ←
+                  match self.agreed.stamps with
+                  | conn.Stamps.Off => ok false
+                  | conn.Stamps.On => ok true
+                let b7 ← seq.lt32 self.ts_recent tsval
+                ok (some (((¬ b6) || b7) || ((tsval = self.ts_recent) &&
+                  seq_gt)))
+            else ok (some seq_gt)
+  else ok none
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::can_reopen_time_wait]:
+    Source: 'layers/tcp/src/arrive.rs'
+    Visibility: public -/
+def arrive.Conn.can_reopen_time_wait
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
+  Result Bool
+  := do
+  let o ←
+    arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self seg
+  match o with
+  | none => ok false
+  | some b => if b
+              then ok true
+              else ok false
 
 end fictionet_layer_tcp
