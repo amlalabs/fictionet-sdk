@@ -705,7 +705,7 @@ theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m hij hs hx _ _ _
+  · intro i j s n x m hij hs hx _ _ _ _
     wit_at i hs <;> wit_at j hx
     all_goals obtain ⟨rfl, rfl⟩ := hs
     all_goals obtain ⟨rfl, rfl⟩ := hx
