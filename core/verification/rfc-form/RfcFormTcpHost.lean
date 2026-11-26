@@ -491,10 +491,10 @@ def ListenLogged (tsForNew : Bool) (x : Rx) : Prop :=
 
 /-- The listener setting of the record `nm` after the events `pre`: whether
 the <SYN,ACK> its connection log would send to a new <SYN> carrying the
-Timestamps option carries it too (`Agreed.tsForNew` of the log it is in). -/
+Timestamps option carries it too, as read from the calls before that SYN. -/
 def tsForNewAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) : Bool :=
   match current (cs nm) (subLog nm pre).length with
-  | some (c, _) => c.agreed.tsForNew
+  | some (c, log) => timestampOfferNow c.agreed (entries log)
   | none => false
 
 /- RFC 9293 §3.9.2.2, verbatim:
