@@ -14,6 +14,7 @@ public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
+public import FictionetLayerUdp.Groups.Udp_boots
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_awaits_source
 @[expose] public section
@@ -67,8 +68,9 @@ def
       match o with
       | none => ok (fictionet_core.layer.Pulled.Nothing, self1)
       | some m =>
-        let b ← Udp.sendable memoryMemoryInst self1 m
-        if b
+        let b ← Udp.boots memoryMemoryInst self1 at1 m
+        let b1 ← Udp.sendable memoryMemoryInst self1 m b
+        if b1
         then ok (fictionet_core.layer.Pulled.Nothing, self1)
         else Udp.unsendable memoryMemoryInst self1 at1 now
   | some why =>

@@ -12,7 +12,7 @@ public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Config
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.routes_NO_ROUTE4
@@ -120,6 +120,7 @@ def Host.new
       groups6 := a1,
       pmtu6 := a2,
       link_mtu6 := 0#u32,
+      acquiring4 := Acquiring.No,
       pmtu4 := a3
     }
 

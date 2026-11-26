@@ -30,33 +30,25 @@ def Udp.sendable
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (m : Meta) :
+  (m : Meta) (boot : Bool) :
   Result Bool
   := do
-  let (e, checked) ←
+  let checked ←
     match m.entry with
     | Entry.Outbound _ sc _ _ _ =>
-      do
-      let b ←
-        match sc with
-        | SourceCheck.Unchecked => ok false
-        | SourceCheck.Held => ok true
-      ok (m.entry, b)
-    | Entry.Datagram _ _ _ => ok (m.entry, false)
-  if checked
+      match sc with
+      | SourceCheck.Unchecked => ok false
+      | SourceCheck.Held => ok true
+    | Entry.Datagram _ _ _ => ok false
+  if boot
   then fits_family m.remote m.len self.size4_max self.size6_max
   else
-    let src_port ←
-      if self.source4 = 0#u32
-      then
-        match e with
-        | Entry.Outbound source_port _ _ _ _ => ok source_port
-        | Entry.Datagram _ _ _ => ok 0#u16
-      else ok 0#u16
-    let b ←
-      source_ok m.local m.remote src_port m.port self.source4 self.source6
-    if b
+    if checked
     then fits_family m.remote m.len self.size4_max self.size6_max
-    else ok false
+    else
+      let b ← source_ok m.local m.remote self.source4 self.source6
+      if b
+      then fits_family m.remote m.len self.size4_max self.size6_max
+      else ok false
 
 end fictionet_layer_udp

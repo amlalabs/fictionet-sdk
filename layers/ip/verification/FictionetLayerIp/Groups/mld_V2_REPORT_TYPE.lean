@@ -8,7 +8,7 @@ public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_next
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.mld_ALL_NODES
 public import FictionetLayerIp.Groups.multicast_is_link_local6

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.multicast_has_group4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

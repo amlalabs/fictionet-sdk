@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

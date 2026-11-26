@@ -14,6 +14,7 @@ public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
+public import FictionetLayerUdp.Groups.bootstrap_send
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,7 +73,11 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
           match m.entry with
           | Entry.Outbound source_port _ _ _ _ => ok source_port
           | Entry.Datagram _ _ _ => ok s.port
-        let «local» ← resolved m.local self.source4 self.source6
+        let b ← bootstrap_send s.bootstrap m.local m.remote
+        let «local» ←
+          if b
+          then ok m.local
+          else resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote
         let out1 ←
           match o2 with

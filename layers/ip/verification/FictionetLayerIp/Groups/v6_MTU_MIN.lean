@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkParameters
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_mtu6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

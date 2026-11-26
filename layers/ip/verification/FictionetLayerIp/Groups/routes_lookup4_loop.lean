@@ -5,7 +5,7 @@ public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

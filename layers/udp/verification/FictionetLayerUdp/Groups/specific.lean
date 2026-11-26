@@ -40,6 +40,7 @@ def specific
       | fictionet_interface_datagrams.Specific.Own4 a =>
         ok (some (fictionet_core.addresses.Address.V4 a))
       | fictionet_interface_datagrams.Specific.Unknown => ok none
+      | fictionet_interface_datagrams.Specific.Acquiring => ok none
     else ok (some destination)
   | fictionet_core.addresses.Address.V6 _ => ok (some destination)
 
