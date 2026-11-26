@@ -3091,7 +3091,7 @@ theorem send_rfc {X M P R A : Type}
     (haddrs : ∃ ad, refA.as_ref self.addresses = ok ad ∧
       (∀ x ∈ ad.v4.val, group4 x = ok false ∧ (self.source4 = 0#u32 → x = 0#u32)) ∧
       (∀ x ∈ ad.v6.val, group6 x = ok false) ∧
-      ∀ i s met m, i.val < n.val → rowsI.row self.rows i = ok (some s) →
+      ∀ i s met m, i.val < n.val → rowsI.row self.rows i = ok (some s) → s.tx.len ≠ 0#usize →
         refM.as_ref s.tx.meta = ok met → met.val[s.tx.start.val]? = some m →
         source_ok m.local m.remote
             (match m.entry with | .Outbound p _ _ _ _ => p | .Datagram _ _ _ => 0#u16)
@@ -3187,7 +3187,7 @@ theorem send_rfc {X M P R A : Type}
     obtain ⟨ad, had, hg4, hg6, hsrcs⟩ := haddrs
     have hsrc0 : source_ok m.local m.remote sp m.port self.source4 self.source6 = ok true ∨
         OtherAddr ad m.local m.remote := by
-      have := hsrcs at' s met m hatn hs0 hmet hmm
+      have := hsrcs at' s met m hatn hs0 hne hmet hmm
       rw [hent] at this
       exact this
     obtain ⟨l, hl'⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by

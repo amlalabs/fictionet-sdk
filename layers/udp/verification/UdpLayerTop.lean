@@ -316,11 +316,13 @@ private theorem ephemeralDrawOf_valid (seed : U32) (k : Nat) (ports : List Udp.H
 
 /-! ## The top theorem -/
 
+unseal memory.ADDRESSES in
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
 (`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state
 built by `Udp.new`, for every lawful storage instance. The RFC spec's facts
-read the host's other addresses from the configured arena (`addressesOf`) and
-the interface's IPv4 source as `Udp::new` takes it (`source4Of`): the
+read the host's other addresses from the configured arena, as `Udp::new` reads
+them through `AsRef` (`ad`), each family's `memory::ADDRESSES` places, and the
+interface's IPv4 source as `Udp::new` takes it (`s4`, `source4_of`): the
 configured one, or while that is 0 the first held IPv4 address. -/
 theorem udp_meets_rfc {X M P R AD : Type}
     (mem : memory.Memory X M P R AD)
@@ -332,7 +334,9 @@ theorem udp_meets_rfc {X M P R AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s₀ : Udp X M P R AD)
     (start : Udp.new mem config host arenas = ok (some s₀)) :
-    let ad := addressesOf mem.coreconvertAsRefSelf_AddressesAddressesInst arenas.addresses
+    let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses)
+      memory.Addresses.NONE
+    let s4 := Udp.Host.readOr (source4_of host.source4 ad) host.source4
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -347,8 +351,8 @@ theorem udp_meets_rfc {X M P R AD : Type}
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts (source4Of host.source4 ad) host.source6 ad.v4.val ad.v6.val
-            host.size4_max host.size6_max
+          (Udp.Host.udpLayerFacts s4 host.source6 (@Std.Array.val U32 memory.ADDRESSES ad.v4)
+            (@Std.Array.val U128 memory.ADDRESSES ad.v6) host.size4_max host.size6_max
             config.payload_bytes host.ephemeral_seed
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
             ephemeral_draw))
@@ -358,18 +362,21 @@ theorem udp_meets_rfc {X M P R AD : Type}
         (fun _ _ => True)
         Rel := by
   rcases mem with ⟨refM, mutM, refP, mutP, rowsI, refA⟩
-  intro ad
+  intro ad s4
+  have hv4eq : (@Std.Array.val U32 memory.ADDRESSES ad.v4) = ad.v4.val := rfl
+  have hv6eq : (@Std.Array.val U128 memory.ADDRESSES ad.v6) = ad.v6.val := rfl
+  rw [hv4eq, hv6eq]
   set c : Cfg :=
-    ⟨source4Of host.source4 ad, host.source6, host.size4_max, host.size6_max,
+    ⟨s4, host.source6, host.size4_max, host.size6_max,
       config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad⟩
     with hcdef
   set facts : Udp.Host.Facts :=
-    Udp.Host.udpLayerFacts (source4Of host.source4 ad) host.source6 ad.v4.val ad.v6.val
+    Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw with hfactsdef
   obtain ⟨hf_set, hf_sbuf, hf_mopt, hf_maxp, hf_hosts, hf_tp, hf_frag, hf_send, hf_view,
-      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas (source4Of host.source4 ad) ad
+      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas s4 ad
   have hM' : Lawful refM mutM := hM
   have hP' : Lawful refP mutP := hP
   have hRows' : RowsOk rowsI := ⟨⟨hRows.1, hRows.2.1⟩, hRows.2.2.1, hRows.2.2.2⟩
