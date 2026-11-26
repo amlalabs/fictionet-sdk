@@ -2892,7 +2892,8 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     row1, tick, ordinary⟩
 
 /-- At a finite due wake, TIME-WAIT closes and queues its report. The
-same native offer continues without requesting a packet. -/
+same native offer continues without requesting a packet and preserves the
+other slots for the rest of the scan. -/
 theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
@@ -2910,8 +2911,11 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
       TcpTopRel mem laws config key after (l ++ events) h ∧
       r.At t events ∧ Machines.Calls.OnTime r l events t t ∧
       after.reports_owed = true ∧
+      TcpLayerTopTimersTickRelOut.TickFrame mem
+        { s with clock := TcpLayerTopTimersChosen.effNow s now } after i ∧
       ∃ closed, SlotSome mem after i closed ∧ closed.state = .Closed ∧
-        closed.reports.close = .Normal ∧ closed.reports.pending = true := by
+        closed.reports.close = .Normal ∧ closed.reports.pending = true ∧
+        closed.owes = false ∧ closed.timers.wake = seq.FAR := by
   intro r t
   let eff := TcpLayerTopTimersChosen.effNow s now
   let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
@@ -2921,7 +2925,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨found, back, read, write⟩ := laws.rows.1 s.rows i
   rw [observed] at read
   obtain rfl := TcpLayerScoreboard.ok_inj read
-  obtain ⟨ticked, planned, plannerBack, tail, plannedSlot, plannerWrite, _, records,
+  obtain ⟨ticked, planned, plannerBack, tail, plannedSlot, plannerWrite, tickFrame, records,
     atClock, onClock, row1, native, written⟩ :=
     offer_due_records now rel reads rows notBefore due present write wake ready
       (fun branch => (branch.1 expires).elim)
@@ -2944,7 +2948,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   let closing : conn.Conn Bf Rn :=
     { ({ row with now := if row.now.val < eff.val then eff else row.now } : conn.Conn Bf Rn) with
       owes := true, reports := { row.reports with close := .Normal, pending := true } }
-  obtain ⟨_, closed, _, close, fields, _, _, _, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
+  obtain ⟨_, closed, _, close, fields, _, _, _, wakeFar⟩ := TcpLayerTopTimersTickRow.close_row_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst closing
   have sameClosed := TcpLayerScoreboard.ok_inj ((closes expires).symm.trans close)
@@ -2969,8 +2973,22 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     · rfl
   have time : eff.val = t := TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   rw [time] at atTick onTick
-  refine ⟨_, clockEvents ++ tickEvents, tail.trans run, ?_, ?_, ?_, report,
-    row1, finalSlot, state, normal, pending⟩
+  have frame : TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff }
+      { ticked with rows := plannerBack (some row1) } i :=
+    { clock := update.clock.trans tickFrame.clock
+      key_eq := update.key_eq.trans tickFrame.key_eq
+      turn := update.turn.trans tickFrame.turn
+      owed := update.owed.trans tickFrame.owed
+      owed_start := update.owed_start.trans tickFrame.owed_start
+      owed_len := update.owed_len.trans tickFrame.owed_len
+      deferred_mask := update.deferred_mask.trans tickFrame.deferred_mask
+      deferred_at := update.deferred_at.trans tickFrame.deferred_at
+      prepared := tickFrame.prepared
+      built := tickFrame.built
+      count := update.count.trans tickFrame.count
+      other := fun j different => (update.other j different).trans (tickFrame.other j different) }
+  refine ⟨_, clockEvents ++ tickEvents, tail.trans run, ?_, ?_, ?_, report, frame,
+    row1, finalSlot, state, normal, pending, quiet, by rw [sameClosed]; exact wakeFar⟩
   · simpa only [List.append_assoc] using kept
   · intro event member
     exact (List.mem_append.1 member).elim (atClock event) (atTick event)
