@@ -343,11 +343,15 @@ theorem takeSeg_spec {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice
 #print axioms takeSeg_spec
 
 open TcpLayerTopDataGeneralGo in
-/-- The end of the `Go` tail on the same-ACK slice (arrive.rs,
-`arrive_open_general_with`, the last `if` raising `self.owes`): the row is
-left ESTABLISHED, so a FIN queued or sent, or octets past SND.NXT in the send
-buffer, leave `owes` set. With SEG.ACK = SND.UNA the send side is the old
-row's (`go_slice_keep`), so SND.UNA ≤ SND.NXT ≤ SND.MAX still holds. -/
+/-- The run of the same-ACK slice and `owes`. No step of the `Go` tail
+clears `owes` (`StageKeep`: the ACK check, `heard`, the Timestamps and ECN
+steps; `ArriveTextOpenPost`: `arrive_text`) and none changes the deferred bit
+(`go_slice_row`), so a row ready to send or deferred stays so. The end of the
+tail (arrive.rs, `arrive_open_general_with`, the last `if` raising
+`self.owes`) leaves the row ESTABLISHED, so a FIN queued or sent, or octets
+past SND.NXT in the send buffer, leave `owes` set. With SEG.ACK = SND.UNA the
+send side is the old row's (`go_slice_keep`), so SND.UNA ≤ SND.NXT ≤ SND.MAX
+still holds. -/
 theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -374,6 +378,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hurg : arv.segment.header.flags.urg = false)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -385,6 +390,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
+    (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
     (c'.send.next.val - c'.send.una.val < c'.send.buffer.len.val → c'.owes = true) ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val := by
@@ -401,10 +407,16 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
   obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
-  obtain ⟨-, -, -, h5st, -⟩ := hk
+  have hk' := hk
+  obtain ⟨-, -, -, h5st, -, -, -, -, -, -, -, h5owes⟩ := hk'
   obtain ⟨-, -, -, -, hpost⟩ := hx
-  have h6st : c6.state = .Established := by
-    dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost; rw [hpost.1]; exact h5st
+  have hpost' := hpost
+  dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost'
+  have h6st : c6.state = .Established := by rw [hpost'.1]; exact h5st
+  have h6owes : c6.owes = c5.owes := by rw [hpost'.1]
+  have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
+  obtain ⟨-, -, -, -, -, -, hdef, -, -⟩ := go_slice_row (bufLaw laws) (runsLaw laws)
+    (t := c.now.val) hk hpost hurg' hncl (Nat.le_refl _)
   obtain ⟨u, hu, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -412,8 +424,11 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   rw [hu] at hu'; obtain rfl := ok_inj hu'
   have hsend : c'.send = c6.send := by rw [hc']
   have howes : c'.owes = (c6.owes || tailOwes c6 u) := by rw [hc']
-  refine ⟨fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
+  refine ⟨fun hr => ?_, fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
     by rw [k_next, k_max]; exact w_nm⟩
+  · rcases hr with ho | hd
+    · left; rw [howes, h6owes, h5owes, ho]; rfl
+    · right; rw [hdef]; exact hd
   · rw [howes]; unfold tailOwes
     rw [hsend] at hf
     cases hfc : c6.send.fin with
@@ -447,11 +462,10 @@ host whose slot `at_` holds the processed row `c'`, and that host meets
 What the take path does not furnish is named: the reading of the datagram
 (`hb`), the pair's network, ports and IP facts, the RTT sample, the ACK
 timing of the old log (`hfresh`), and every clause of `ProcRowOk` that
-`goStep_slice_procRowOk` takes as a premise but the four the end of the
-`Go` tail gives (`go_slice_tail_owes`: the persist half of `zwp_armed`,
+`goStep_slice_procRowOk` takes as a premise but the five the run gives
+(`go_slice_tail_owes`: the Ready transport, the persist half of `zwp_armed`,
 `fin_queued_progress`, `fin_queued_ready`, `unsent_progress`), each stated
-for the host's clock after the call (`c.now`) and its reports bit; `hready`
-is the Ready transport. -/
+for the host's clock after the call (`c.now`) and its reports bit. -/
 theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -627,8 +641,6 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
           c'.generation.val > 0))
     (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
       RowReadyOrDeferred c')
-    -- Ready transport: a row ready to send or deferred stays so
-    (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened →
@@ -655,9 +667,9 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   -- the end of the `Go` tail leaves `owes` set for a queued or sent FIN and for
   -- octets past SND.NXT: the four progress clauses of `ProcRowOk`
-  obtain ⟨t_fin, t_len, t_un, t_nm⟩ := go_slice_tail_owes (config := config) (key := key) hRows
-    hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
-    hce_back hbytes hdata samp hsamp
+  obtain ⟨hready, t_fin, t_len, t_un, t_nm⟩ := go_slice_tail_owes (config := config) (key := key)
+    hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
+    hurg hce_back hbytes hdata samp hsamp
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=

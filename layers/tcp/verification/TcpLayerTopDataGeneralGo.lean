@@ -652,7 +652,7 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
 /-- What the steps of the `Go` tail before the text keep of an ESTABLISHED
 row: the receiving side, the urgent bookkeeping the text stage reads, the
 state, the agreement, the generation, the ends, the clock, the reports, the
-deferred bit and the negative advice owed. -/
+deferred bit, the negative advice owed and `owes`. -/
 def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.recv = c.recv ∧
   c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
@@ -660,7 +660,8 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.state = .Established ∧ c'.agreed = c.agreed ∧
   c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now ∧ c'.reports = c.reports ∧
   (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-  c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+  c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
+  c'.owes = c.owes
 
 /-- On an ESTABLISHED row (`OpenEnv`), the ACK check answering `Go`, `heard`,
 the Timestamps step of an acceptable segment and the ECN steps keep what
@@ -701,11 +702,11 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
   obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, hgen2, -, -, -, hrc2, -, -, -, -, -, -, hadv2, -, -,
     -, -, -, -, -, -, -, hfa⟩ := hin hrange
-  have hfa' : c2.state = c.state ∧ c2.reports = c.reports :=
-    bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1⟩) (fun h =>
+  have hfa' : c2.state = c.state ∧ c2.reports = c.reports ∧ c2.owes = c.owes :=
+    bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h =>
       have hh := (hfa.2 h).2.2.2 (by rw [hest]; intro hh; cases hh)
         (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)
-      ⟨hh.2.1, hh.2.2.2.2.1⟩)
+      ⟨hh.2.1, hh.2.2.2.2.1, hh.2.2.1⟩)
   have hst2 := hfa'.1
   have hdef2' : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
@@ -718,13 +719,13 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       c3.agreed = c.agreed ∧ c3.generation = c.generation ∧ c3.ends = c.ends ∧ c3.now = c.now ∧
       c3.reports = c.reports ∧
       (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
+      c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧ c3.owes = c.owes := by
     rw [hc3eq]
-    exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2, hdef2',
-      hadv2⟩
+    exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
+      hadv2, hfa'.2.2⟩
   have hk3 : StageKeep c c3 := by
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h3
-    exact ⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10⟩
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := h3
+    exact ⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11⟩
   -- The Timestamps step.
   have hk4 : StageKeep c c4 := by
     cases hs : c3.agreed.stamps
@@ -751,8 +752,8 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
-    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := hk4
-    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11⟩
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ := hk4
+    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
@@ -992,7 +993,7 @@ theorem go_slice_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
     c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
-  obtain ⟨-, -, -, h5st, -, h5gen, h5ends, h5now, h5rep, h5def, h5adv⟩ := hk
+  obtain ⟨-, -, -, h5st, -, h5gen, h5ends, h5now, h5rep, h5def, h5adv, -⟩ := hk
   have hu0 : (sg.flags &&& arrive.URG) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg
   dsimp only [ArriveTextOpenPost] at hpost
