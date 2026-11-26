@@ -512,7 +512,8 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.cwndReduced t]))
     (hcond_te : TimerAuxCond net cfg a tr t .timerExpired)
     (hcond_cong : ∀ c, emitCong = some c →
-      TimerAuxCond net cfg a (tr ++ [.timerExpired t]) t (.congestion c))
+      TimerAuxCond net cfg a (tr ++ [.timerExpired t]) t (.congestion c) ∧
+      CongestionRecordOk (cfgOf secret) net a (tr ++ [.timerExpired t]) c)
     (hcond_r1 : emitR1Rep = true →
       ∃ y, earliestOutstanding a (proj tr) = some y ∧
         reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
@@ -529,7 +530,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   obtain ⟨htr1, hno1, hbar1⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
       .timerExpired htr hno ht (fun h => by cases h)
-      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj1]; exact hvalid0) hcond_te
+      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj1]; exact hvalid0) hcond_te trivial
   dsimp only [TimerAuxEntry.toEntry] at htr1 hno1 hbar1
   have ht1 : ∀ y ∈ tr ++ [.timerExpired t], y.time ≤ t := by
     intro y hy; rw [List.mem_append, List.mem_singleton] at hy
@@ -556,11 +557,12 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       rw [htr2_eq]
       have hproj2 : proj (tr1 ++ [.congestion t c]) = proj tr := by
         rw [TcpLayerTopDataRfc.proj_append, hproj1]; simp [proj, Entry.event?]
+      obtain ⟨hcond, hrecord⟩ := hcond_cong c hc
       obtain ⟨htr2, hno2, hbar2⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr1 reopened t
           (.congestion c) htr1 hno1 ht1 (fun _ => hbar1)
           (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj2]; exact hvalid0)
-          (hcond_cong c hc)
+          hcond hrecord
       dsimp only [TimerAuxEntry.toEntry] at htr2 hno2 hbar2
       refine ⟨htr2, hno2, hbar2, ?_, hproj2, ?_, ?_, ?_⟩
       · intro y hy; rw [List.mem_append, List.mem_singleton] at hy
@@ -592,7 +594,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       obtain ⟨htr3, hno3, hbar3⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr2 reopened t
           .cwndReduced htr2 hno2 ht2 (fun _ => hbar2)
-          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj3]; exact hvalid_cwnd hcr) hcond_cr
+          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj3]; exact hvalid_cwnd hcr) hcond_cr trivial
       dsimp only [TimerAuxEntry.toEntry] at htr3 hno3 hbar3
       refine ⟨htr3, hno3, hbar3, ?_, by simp only [hcr, ↓reduceIte]; exact hproj3⟩
       intro y hy; rw [List.mem_append, List.mem_singleton] at hy
@@ -619,7 +621,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       obtain ⟨htr4, hno4, hbar4⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr3 reopened t
           .negativeAdvice htr3 hno3 ht3 (fun h => by cases h)
-          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj4]; exact hvalid3) trivial
+          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj4]; exact hvalid3) trivial trivial
       dsimp only [TimerAuxEntry.toEntry] at htr4 hno4 hbar4
       refine ⟨htr4, hno4, hbar4, ?_, hproj4⟩
       intro y hy; rw [List.mem_append, List.mem_singleton] at hy
@@ -768,7 +770,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     exact endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr4 reopened t
       .reportR1 htr4 hno4 ht4 (fun _ => hbar4)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj5]; exact hvalid4)
-      ⟨y, hout4, hreach4, hpa4⟩
+      ⟨y, hout4, hreach4, hpa4⟩ trivial
   · have hr1f : emitR1Rep = false := Bool.eq_false_iff.mpr hr1
     simp only [hr1f, Bool.false_eq_true, ↓reduceIte, List.append_nil]
     exact ⟨htr4, hno4, hbar4⟩
