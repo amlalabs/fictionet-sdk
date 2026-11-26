@@ -111,6 +111,57 @@ open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 
+/-- One step of the RFC 6298 fold keeps the RTO between 0 and the 60 s cap. -/
+theorem rtoStep_range {M : Type} (a : Agreed) (st : RtoState) (pe : List (Entry M) × Entry M)
+    (h : 0 ≤ st.rto ∧ st.rto ≤ 60000) :
+    0 ≤ (rtoStep tcpEndpointConfig.rto a st pe).rto ∧
+      (rtoStep tcpEndpointConfig.rto a st pe).rto ≤ 60000 := by
+  have hcap : tcpEndpointConfig.rto.cap = some 60000 := rfl
+  have hb : ∀ d, 0 ≤ tcpEndpointConfig.rto.bound d ∧ tcpEndpointConfig.rto.bound d ≤ 60000 := by
+    intro d
+    unfold RtoProfile.bound
+    rw [hcap]
+    refine ⟨le_min (by norm_num) ?_, min_le_left _ _⟩
+    exact le_trans (show (0 : Rat) ≤ 1000 by norm_num) (le_max_left _ _)
+  have hst1 : ∀ st1 : RtoState, 0 ≤ st1.rto ∧ st1.rto ≤ 60000 → ∀ b : Bool,
+      0 ≤ (if b = true then { st1 with rto := 3000, shortSyn := false } else st1).rto ∧
+        (if b = true then { st1 with rto := 3000, shortSyn := false } else st1).rto ≤ 60000 := by
+    intro st1 h1 b
+    cases b
+    · exact h1
+    · show (0 : Rat) ≤ 3000 ∧ (3000 : Rat) ≤ 60000
+      norm_num
+  obtain ⟨q, e⟩ := pe
+  unfold rtoStep
+  dsimp only
+  apply hst1
+  cases e with
+  | rtt t r =>
+    dsimp only
+    split <;> exact hb _
+  | rttCleared t => exact h
+  | timerExpired t =>
+    dsimp only
+    split
+    · simp only [hcap]
+      exact ⟨le_min (by norm_num) (by linarith [h.1]), min_le_left _ _⟩
+    · exact h
+  | _ => exact h
+
+/-- The RTO after any log is between 0 and the 60 s cap (RFC 6298 section 2.5). -/
+theorem rtoAfter_range {M : Type} (a : Agreed) (tr : List (Entry M)) :
+    0 ≤ (rtoAfter tcpEndpointConfig.rto a tr).rto ∧
+      (rtoAfter tcpEndpointConfig.rto a tr).rto ≤ 60000 := by
+  unfold rtoAfter
+  generalize prefixes tr = ps
+  suffices hs : ∀ st : RtoState, 0 ≤ st.rto ∧ st.rto ≤ 60000 →
+      0 ≤ (ps.foldl (rtoStep tcpEndpointConfig.rto a) st).rto ∧
+        (ps.foldl (rtoStep tcpEndpointConfig.rto a) st).rto ≤ 60000 from
+    hs _ (by show (0 : Rat) ≤ 1000 ∧ (1000 : Rat) ≤ 60000; norm_num)
+  induction ps with
+  | nil => intro st h; exact h
+  | cons pe ps ih => intro st h; exact ih _ (rtoStep_range a st pe h)
+
 /-- The log observations kept by the emitted timer, congestion and report
 entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
@@ -1253,6 +1304,15 @@ theorem timer_resend_cursor_of_write_chosen
 
 #print axioms timer_resend_cursor_of_write_chosen
 
+/-- Two lifted positions less than 2^31 apart are ordered by `lt32` as numbers. -/
+theorem lt32_ofNat_of_lt (a b : Nat) (h : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
 /-- The actual timeout preserves the row match given the previous episode's
 sequence-space bound and the congestion avoidance history. -/
 theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -1368,6 +1428,25 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   frame_rest
   case listen_sync =>
     exact listen_sync_backoff four (unchanged .state (by decide))
+  case last_send_rto =>
+    -- the expiry doubles the RTO up to its cap and sends nothing
+    have ks := kept .syns (by decide)
+    have kd := kept .snd (by decide)
+    simp only [Obs.Kept, keptOf] at ks kd
+    dsimp only [Fld.holds]
+    intro _ hest y t0 r0 hout hls
+    simp only [appendOwn_agreed] at hest hout
+    rw [ks.2.2.2.2.2.2] at hest
+    rw [kd.1] at hout
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoEntries,
+      lastSend_backoff] at hls
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoEntries,
+      rtoAfter_backoff,
+      TcpLayerTopTimersTickRto.rtoAfter_snoc_timerExpired _ _ _ _ outstandingInLog]
+    have old := hrm.last_send_rto four hest y t0 r0 hout hls
+    obtain ⟨lo, hi⟩ := rtoAfter_range inc.agreed (entries inc.log)
+    show r0 ≤ min 60000 (2 * (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
+    exact le_min (le_trans old hi) (by linarith)
   case cong_sync =>
     intro _ establishedAfter
     have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
@@ -1380,7 +1459,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have establishedBefore : established inc.agreed inc.proto = true := by
       change established inc.agreed (Inc.appendOwn inc (es.map Ev.entry)).proto = true at establishedAfter
       simpa only [protoAfter, established_cw] using establishedAfter
-    obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, _, seenAck, lastAck, _⟩ :=
+    obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, rtoOld, seenAck, lastAck, _⟩ :=
       hrm.cong_sync four establishedBefore
     obtain ⟨smss, dupZero, recoverPoint, recovery, _, probeSizes, _⟩ := congestionAfter
     have noFast : row.congestion.recovery ≠ .Fast := by
@@ -1404,7 +1483,16 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       una loss (episodeSpan establishedBefore)
     have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
       rw [protoAfter, rxs_cw]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨savedLoss, avoidanceHistory establishedBefore⟩⟩
+    have repairHistory : rowRepairHistory row (Inc.appendOwn inc (es.map Ev.entry)) :=
+      rowRepairHistory_after_timer (entries inc.log)
+        (TcpLayerTopTimersTickRtoRmiLog.backoffRest clk.val (rtoCong inc r row.congestion)
+          (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)) clk.val
+        (by rw [logAfter]; exact congrArg _ (TcpLayerTopTimersTickRtoRmiLog.rtoBackoffEntries_eq _ _ _ _ _))
+        (fun e he x m h => by
+          subst h
+          rcases TcpLayerTopTimersTickRtoRmiLog.restKind_of_mem he with ⟨_, h⟩ | h | h | h <;> cases h)
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ⟨savedLoss, avoidanceHistory establishedBefore, repairHistory⟩⟩
     · rw [logAfter]
       change ∃ c, congestionNow (entries inc.log ++
         rtoBackoffEntries clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)
@@ -1436,9 +1524,46 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       have absent : (lossEpisode inc.agreed (entries inc.log ++ es)).1 = none := episode
       rw [absent] at existsEpisode
       cases existsEpisode
-    · intro _
-      rw [una, recoverPoint]
-      omega
+    · refine ⟨fun _ => by rw [una, recoverPoint]; omega, fun rp point => ?_⟩
+      -- the timeout raises the recovery point to SND.NXT, where the runtime puts `recover + 1`
+      have maxRow : row.send.max = r.send.max := unchanged .sendMax (by decide)
+      have nxt := (hrm.snd_sync four hasSent).2.2.1
+      rw [logAfter] at point
+      change rtoRecoveryPoint inc.agreed (entries inc.log ++ rtoBackoffEntries clk.val
+        (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk)
+        (rtoR1Report r clk)) = some rp at point
+      rw [TcpLayerTopTimersTickRtoRmiLog.rtoRecoveryPoint_backoff] at point
+      simp only [outstandingInLog, ↓reduceIte] at point
+      change (match rtoRecoveryPoint inc.agreed (entries inc.log) with
+        | none => some (sndState inc.agreed inc.proto).nxt
+        | some rp => some (if lt32 rp (sndState inc.agreed inc.proto).nxt then
+            (sndState inc.agreed inc.proto).nxt else rp)) = some rp at point
+      rw [nxt] at point
+      have recoverMax : row.congestion.recover.val + 1 = r.send.max.val := by
+        rw [recoverPoint]; omega
+      rw [maxRow, recoverMax]
+      refine ⟨?_, Nat.le_refl _⟩
+      cases old : rtoRecoveryPoint inc.agreed (entries inc.log) with
+      | none =>
+        rw [old] at point
+        exact (Option.some.inj point).symm
+      | some rp0 =>
+        rw [old] at point
+        obtain ⟨atOld, belowMax⟩ := rtoOld.2 rp0 old
+        have unaBelow : r.send.una.val ≤ r.congestion.recover.val + 1 :=
+          rtoOld.1 (by rw [old]; simp)
+        have pointEq := (Option.some.inj point).symm
+        rw [pointEq]
+        split
+        · rfl
+        · rename_i notBelow
+          rw [atOld]
+          rcases Nat.lt_or_eq_of_le belowMax with lt | eq
+          · exfalso
+            apply notBelow
+            rw [atOld]
+            exact lt32_ofNat_of_lt _ _ lt (by omega)
+          · rw [eq]
     · rw [rxWindow.1, receives]
       exact seenAck
     · rw [rxWindow.2, receives]
@@ -2187,7 +2312,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
     exact rowAvoidanceHistory_backoff r row inc s.clock.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
-      prior.2 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
+      prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent episodeSpan historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

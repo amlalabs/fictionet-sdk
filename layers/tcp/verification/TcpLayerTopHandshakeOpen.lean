@@ -2239,6 +2239,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         retrans_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rto_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         retrans_timer_ge_lastSend := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        last_send_rto := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         karn_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         sent_before := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         written_eq := fun hft => by rw [hr'_st] at hft; exact False.elim hft
@@ -3239,6 +3240,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
           have hrt2 : (rtoAfter tcpEndpointConfig.rto defaultAgreed ([Entry.user t uc] : List (Entry Msg))).shortSyn = false := rfl
           rw [hrt1, hrt2, hr'_rto_eq, hr'_sst]; exact ⟨le_rfl, rfl⟩
         retrans_timer_ge_lastSend := fun _ hne => False.elim (hne hr'_tr)
+        last_send_rto := fun _ _ y _ _ hout _ => by
+          rw [hinc_proto] at hout
+          simp [outstanding, sndState, withPrefix, withPrefixAux, SndState.init] at hout
         karn_sync := fun _ =>
           ⟨(fun h => by rw [hr'_karn] at h; cases h),
            (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega)⟩

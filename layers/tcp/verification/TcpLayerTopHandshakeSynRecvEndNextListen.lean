@@ -263,6 +263,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft
+      last_send_rto := fun h => absurd h hnft
       karn_sync := fun h => absurd h hnft
       sent_before := fun h => absurd h hnft
       written_eq := fun h => absurd h hnft

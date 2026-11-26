@@ -2268,7 +2268,14 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_proto] at hest
           have before := hrm.cong_sync (hst_eq ▸ hft) hest
           unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at before ⊢
-          obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := before
+          obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := before
+          have hrep : rowRepairHistory row' inc' :=
+            rowRepairHistory_append [Entry.user t uc] c14 hinc'_entries rfl
+              (le_of_eq (by rw [hpres.congestion])) (le_of_eq (by rw [hpres.congestion]))
+              (Or.inl (by rw [hpres.congestion]))
+              (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hst_eq]; exact id)
+              (fun j x m hj => by cases j <;> simp at hj)
+              (fun j t' cv pc hj => by cases j <;> simp at hj)
           rw [hinc'_entries, hinc'_proto]
           refine ⟨by rw [congestionNow_snoc_user, hpres.congestion]; exact c1,
             by rw [hpres.agreed, hpres.congestion]; exact c2,
@@ -2280,7 +2287,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             ?_, by rw [rtoRecoveryPoint_snoc_user, hpres.send, hpres.congestion]; exact c9,
             by rw [hstep.has_rx_ack]; exact c10,
             by rw [hstep.last_rx_ack]; exact c11,
-            by rw [lossEpisode_snoc_user, hpres.send_cold, hpres.send]; exact c12, ?_⟩
+            by rw [lossEpisode_snoc_user, hpres.send_cold, hpres.send]; exact c12, ?_, hrep⟩
           · intro ep hep
             rw [lossEpisode_snoc_user] at hep
             obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
@@ -2464,6 +2471,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_entries, lastSend_snoc_user, hpres.send] at hls
           rw [hpres.timer_retx]
           exact hrm.retrans_timer_ge_lastSend (hst_eq ▸ hft) (hpres.timer_retx ▸ hne) (hpres.send ▸ hlt) t0 r0 hls
+        last_send_rto := fun hft he y t0 r0 hout hls => by
+          rw [hinc'_entries, lastSend_snoc_user] at hls
+          rw [hinc'_entries, rtoAfter_snoc_user _ _ _ _ _ hnc_uc]
+          rw [hinc'_proto] at he hout
+          exact hrm.last_send_rto (hst_eq ▸ hft) he y t0 r0 hout hls
         karn_sync := fun hft => by
           obtain ⟨k1, k2⟩ := hrm.karn_sync (hst_eq ▸ hft)
           rw [hinc'_entries]
@@ -3260,7 +3272,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         settings_sync := by
           simpa only [hnagle, hcubic, hr2, hr1_ms, hut, hka, hrep_en, htos, hhl, hpres.opened] using hm0.settings_sync
         cong_sync := fun hft hest => by
-          simpa only [rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, hpres.congestion, hpres.agreed, hpres.ends, hpres.send,
+          simpa only [rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory,
+            hpres.congestion, hpres.agreed, hpres.ends, hpres.send, hst_eq,
             hpres.send_cold, hwf.has_rx_ack, hwf.last_rx_ack] using hm0.cong_sync (hst_eq ▸ hft) hest
         ecn_sync := fun hft => by
           simpa only [hpres.agreed, hwf.ecn_ece, hwf.ecn_cwr, hpres.send, hwf.ecn_red, hst_eq,
@@ -3300,6 +3313,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         retrans_timer_ge_lastSend := fun hft hne hlt => by
           rw [hpres.timer_retx, hpres.send]
           exact hm0.retrans_timer_ge_lastSend (hst_eq ▸ hft) (hpres.timer_retx ▸ hne) (hpres.send ▸ hlt)
+        last_send_rto := fun hft => hm0.last_send_rto (hst_eq ▸ hft)
         karn_sync := fun hft => by
           simpa only [hwf.karn_eq, hpres.send, hpres.agreed] using hm0.karn_sync (hst_eq ▸ hft)
         sent_before := fun hft => by rw [textStart, hpres.send]; exact hm0.sent_before (hst_eq ▸ hft)

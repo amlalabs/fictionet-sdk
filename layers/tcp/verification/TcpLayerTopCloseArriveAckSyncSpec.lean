@@ -407,12 +407,14 @@ private theorem advancing_ack_stage_spec
 /-- The retransmission clocks, the idle deadlines and the TIME-WAIT reopen flag after an
 advancing ACK on an ESTABLISHED row: `AdvanceUnaTimers` carried through `take_window`,
 `zwp_acked`, `arm_idle` and `after_ack`, the idle timer and its deadlines kept when idle is off,
-and the reopen flag cleared. -/
+the reopen flag cleared, and with the send window zero the probe time cleared (`zwp_acked`,
+RFC 9293 section 3.8.6.1). -/
 def AckAdvancingTimers (before after : conn.Conn B E) (ack : U64) (ece : Bool) : Prop :=
   AdvanceUnaTimers before after ack ece ∧
   (before.idle = .Off → after.timers.idle = before.timers.idle ∧
     after.keep_alive_at = before.keep_alive_at ∧ after.user_timeout_at = before.user_timeout_at) ∧
-  after.reopen.from_tw = false
+  after.reopen.from_tw = false ∧
+  (after.send.window = 0#u64 → after.retrans.probe_since = seq.FAR)
 
 private theorem advancing_ack_stage_timers
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -779,7 +781,8 @@ private theorem accept_ack_sync_detail_spec
             (cm4.val &&& conn.COLD_DEFERRED.val) = (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
             ret4.r1_ms = self3.retrans.r1_ms ∧ ret4.r2_ms = self3.retrans.r2_ms ∧
             ret4.r2_syn_ms = self3.retrans.r2_syn_ms ∧ ret4.probe_seen = self3.retrans.probe_seen ∧
-            ret4.negative_advice_owed = self3.retrans.negative_advice_owed)) := by
+            ret4.negative_advice_owed = self3.retrans.negative_advice_owed ∧
+            (ret4.r1_advised = true → self3.retrans.r1_advised = true))) := by
       by_cases huw : (self2.send.una <= ack) && (ack <= self3.send.max)
       · obtain ⟨i2, hi2, _⟩ := ok_of_spec (lift_seq_spec self3.recv.next seg.seq (by rw [h3_rcv]; omega))
         have hle : c.send.una.val ≤ ack.val := by
@@ -839,7 +842,12 @@ private theorem accept_ack_sync_detail_spec
                 fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                   fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
                 fun h => absurd hle (by omega),
-                Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, rfl, rfl⟩⟩
+                Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, rfl, rfl,
+                  fun h => by
+                    dsimp only at h
+                    split at h
+                    · cases h
+                    · exact h⟩⟩
             · refine ⟨w, self3.send.wl1, self3.send.wl2, self3.cold_mask,
                 self3.probe_answered, self3.outstanding_since, self3.retrans,
                 by simp only [huw, ↓reduceIte, hi2, bind_ok, hnz hw0]; rfl,
@@ -874,7 +882,9 @@ private theorem accept_ack_sync_detail_spec
         ret5.negative_advice_owed = c.retrans.negative_advice_owed ∧
         (ret5.una_since = self3.retrans.una_since ∨ ret5.una_since = c.now) ∧
         (ret5.probe_since = self3.retrans.probe_since ∨ ret5.probe_since = seq.FAR) ∧
-        (os5 = self3.outstanding_since ∨ os5 = c.now) := by
+        (os5 = self3.outstanding_since ∨ os5 = c.now) ∧
+        (ret5.r1_advised = true → self3.retrans.r1_advised = true) ∧
+        ((self3.send.window = 0#u64 ∨ w4 = 0#u64) → ret5.probe_since = seq.FAR) := by
       have hdef4 : (cm4.val &&& conn.COLD_DEFERRED.val) =
           (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
         rcases h4_zwp with ⟨h, -⟩ | ⟨-, h, -⟩
@@ -883,9 +893,13 @@ private theorem accept_ack_sync_detail_spec
       have hret4 : ret4.r1_ms = c.retrans.r1_ms ∧ ret4.r2_ms = c.retrans.r2_ms ∧
           ret4.r2_syn_ms = c.retrans.r2_syn_ms ∧ ret4.probe_seen = c.retrans.probe_seen ∧
           ret4.negative_advice_owed = c.retrans.negative_advice_owed := by
-        rcases h4_zwp with ⟨-, -, -, h⟩ | ⟨-, -, a, b, d, e, f⟩
+        rcases h4_zwp with ⟨-, -, -, h⟩ | ⟨-, -, a, b, d, e, f, -⟩
         · rw [h]; exact ⟨h3_r1m, h3_r2m, h3_r2sm, h3_ps, h3_nao⟩
         · exact ⟨a.trans h3_r1m, b.trans h3_r2m, d.trans h3_r2sm, e.trans h3_ps, f.trans h3_nao⟩
+      have hret4r1 : ret4.r1_advised = true → self3.retrans.r1_advised = true := by
+        rcases h4_zwp with ⟨-, -, -, h⟩ | ⟨-, -, -, -, -, -, -, g⟩
+        · rw [h]; exact id
+        · exact g
       by_cases hz : (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
       · obtain ⟨cm5, hzwp, hdef5, hcms5⟩ := zwp_acked_spec iR iM eR eM self4
         refine ⟨cm5,
@@ -900,7 +914,17 @@ private theorem accept_ack_sync_detail_spec
           by dsimp only; split
              · exact Or.inr rfl
              · next hp => exact Or.inr (UScalar.eq_of_val_eq (by simpa using hp)),
-          Or.inr h3_now⟩
+          Or.inr h3_now,
+          fun h => by
+            dsimp only at h
+            split at h
+            · cases h
+            · exact hret4r1 h,
+          fun _ => by
+            dsimp only
+            split
+            · rfl
+            · next hp => exact UScalar.eq_of_val_eq (by simpa using hp)⟩
       · have hw4_nz : self4.send.window ≠ 0#u64 := by
           simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hz; exact hz.2
         rcases h4_zwp with ⟨e1, e2, e3, e4⟩ | ⟨hw0, -⟩
@@ -910,10 +934,11 @@ private theorem accept_ack_sync_detail_spec
               (fun h => absurd h hw4_nz) rfl rfl rfl rfl rfl rfl rfl
           exact ⟨self3.cold_mask, self3.probe_answered, self4.outstanding_since, self3.retrans,
             by simp only [hz, Bool.false_eq_true, ↓reduceIte]; rfl,
-            h3_def, hcms4, h3_r1m, h3_r2m, h3_r2sm, h3_ps, h3_nao, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
+            h3_def, hcms4, h3_r1m, h3_r2m, h3_r2sm, h3_ps, h3_nao, Or.inl rfl, Or.inl rfl, Or.inl rfl,
+            id, fun h => (hz (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact h)).elim⟩
         · exact absurd hw0 hw4_nz
     obtain ⟨cm5, pa5, os5, ret5, hs5_ok, h5_def, h5_cms, h5_r1m, h5_r2m, h5_r2sm, h5_ps, h5_nao,
-      h5_us, h5_prs, h5_os⟩ := hs5
+      h5_us, h5_prs, h5_os, h5_r1, h5_probe⟩ := hs5
     let self5 : conn.Conn B E := { self4 with cold_mask := cm5, probe_answered := pa5, outstanding_since := os5, retrans := ret5 }
     -- Step 6: arm_idle if idle_on
     have hs6 : ∃ (b5 : Bool) (tm6 : conn.Timers) (ka6 ut6 : U64),
@@ -1145,11 +1170,11 @@ private theorem accept_ack_sync_detail_spec
         (adv : c.send.una.val < ack.val) : AckAdvancingTimers c c' ack ece_on := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
         (by simp [established])]
-      obtain ⟨⟨t_us, t_ps, t_os, t_rt⟩, t_idle, t_ka, t_ut, t_tw⟩ :=
+      obtain ⟨⟨t_us, t_ps, t_os, t_rt, t_part, t_urg⟩, t_idle, t_ka, t_ut, t_tw⟩ :=
         advancing_ack_stage_timers iR iM eR eM lwB lwE self2 self3 ack seg ece_on _ hs3_ok
           hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
           hvalid hbound hflight_usize adv
-      refine ⟨⟨?_, ?_, ?_, ?_⟩, fun hoff => ?_, t_tw⟩
+      refine ⟨⟨?_, ?_, ?_, ?_, ?_, t_urg⟩, fun hoff => ?_, t_tw, ?_⟩
       · show ret5.una_since = _ ∨ ret5.una_since = _
         rcases h5_us with h | h
         · rw [h]; exact t_us
@@ -1171,6 +1196,23 @@ private theorem accept_ack_sync_detail_spec
           refine Or.inr (Or.inr ⟨full, off, ?_, ?_⟩)
           · rw [← ecnEq]; exact hold
           · rw [← tmEq]; exact kept
+      · intro partialAck
+        obtain ⟨u3, r3, o3⟩ := t_part partialAck
+        refine ⟨?_, ?_, fun hon => ?_⟩
+        · show ret5.una_since = _
+          rcases h5_us with h | h
+          · rw [h]; exact u3
+          · exact h
+        · show ret5.r1_advised = false
+          cases h : ret5.r1_advised
+          · rfl
+          · have h' := h5_r1 h
+            rw [r3] at h'
+            cases h'
+        · show os5 = _
+          rcases h5_os with h | h
+          · rw [h]; exact o3 hon
+          · exact h
       · obtain ⟨t, k, u⟩ := h6_off (h3_id.trans hoff)
         refine ⟨?_, ?_, ?_⟩
         · show tm6.idle = _
@@ -1181,6 +1223,9 @@ private theorem accept_ack_sync_detail_spec
           rw [k]; exact t_ka
         · show ut6 = _
           rw [u]; exact t_ut
+      · intro hw
+        show ret5.probe_since = seq.FAR
+        exact h5_probe (Or.inr hw)
     -- `after_ack` changes no send field but FIN in LAST-ACK: SND.WND, SND.WL1,
     -- SND.WL2 and the send buffer are those `take_window` and
     -- `advance_una_inner` left.

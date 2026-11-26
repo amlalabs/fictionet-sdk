@@ -87,6 +87,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     retrans_sync := hrm.retrans_sync
     rto_sync := hrm.rto_sync
     retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
+    last_send_rto := hrm.last_send_rto
     karn_sync := hrm.karn_sync
     sent_before := hrm.sent_before
     written_eq := hrm.written_eq
@@ -155,6 +156,7 @@ theorem rmi_now_bump {Bf Rn : Type}
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
+      last_send_rto := hrm.last_send_rto
       karn_sync := hrm.karn_sync
       sent_before := hrm.sent_before
       written_eq := hrm.written_eq
@@ -227,6 +229,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
           syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          last_send_rto := hrm.last_send_rto,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
           recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
@@ -255,6 +258,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
           syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          last_send_rto := hrm.last_send_rto,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
           recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
@@ -283,6 +287,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
           syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          last_send_rto := hrm.last_send_rto,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
           recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
@@ -339,6 +344,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
       ack_allowance_sync := ?_, ack_timer_unacked := ?_, retrans_sync := hrm.retrans_sync,
       syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max,
       rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
+          last_send_rto := hrm.last_send_rto,
       karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
       written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
       recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
@@ -435,6 +441,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne
+      last_send_rto := hrm.last_send_rto
       karn_sync := hrm.karn_sync
       sent_before := hrm.sent_before
       written_eq := hrm.written_eq

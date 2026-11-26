@@ -185,6 +185,7 @@ def Fld.rowReads : Fld → List Part
     [.state, .sendUna, .sendMax, .retransState, .idle, .outstandingSince, .sendWindow]
   | .rto_sync => [.state, .rtt]
   | .retrans_timer_ge_lastSend => [.state, .timersRetransmit, .sendUna, .sendMax]
+  | .last_send_rto => [.state]
   | .karn_sync => [.state, .karn, .sendUna, .sendMax, .agreed]
   | .sent_before | .written_eq => [.state, .sendUna, .sendIss, .sendBuffer, .sendMax]
   | .send_buf_bytes => [.state, .sendFin, .sendUna, .sendIss, .sendBuffer]
@@ -240,7 +241,7 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, hs, textStart, rowPhase] using h
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -525,6 +526,7 @@ def Fld.logReads : Fld → List Obs
   | .ack_allowance_sync => [.ackAllowance, .owed]
   | .retrans_sync => [.stall, .pfx, .calls]
   | .rto_sync | .retrans_timer_ge_lastSend => [.rto]
+  | .last_send_rto => [.rto, .syns, .snd]
   | .karn_sync => [.karnF]
   | .written_eq | .send_buf_bytes => [.streams]
   | .recv_early_bytes => [.rcv]
