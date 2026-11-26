@@ -1890,6 +1890,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.recv.next += n as u64;
             n
         } else {
+            let count = min64(count as u64, self.fin_room()) as usize;
             self.write_uncovered(self.recv.next, &bytes[from..from + count]);
             self.recv.buffer.extend(count);
             self.recv.next += count as u64;
@@ -1976,7 +1977,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let offset = position - self.recv.next;
         let window = self.receive_window();
         let room = self.room();
-        let limit = min64(window, room);
+        let limit = min64(min64(window, room), self.fin_room());
         if offset >= limit {
             return;
         }
@@ -2019,9 +2020,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.recv.buffer.extend((end - next) as usize);
             self.recv.next = end;
             self.refresh_cold_mask();
-            if (end == self.recv_cold.early_fin) & (end < self.recv.edge) {
-                self.arrive_fin();
-            }
+        }
+        // RCV.NXT at a FIN kept ahead of it: the FIN is taken, whether the
+        // held text or the text just taken reached it.
+        if (end == self.recv_cold.early_fin) & (end < self.recv.edge) {
+            self.arrive_fin();
+        }
+    }
+
+    /// The octets from RCV.NXT up to a FIN kept ahead of it, or `FAR` when
+    /// none is kept: text after the FIN cannot extend the stream (RFC 9293
+    /// section 3.10.7.4), so held and joined text stop at it.
+    #[inline]
+    const fn fin_room(&self) -> u64 {
+        if self.recv_cold.early_fin >= self.recv.next {
+            self.recv_cold.early_fin - self.recv.next
+        } else {
+            FAR
         }
     }
 
