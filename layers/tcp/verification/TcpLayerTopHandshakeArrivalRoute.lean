@@ -1,9 +1,11 @@
-import TcpLayerTopHandshakeArriveBase
+import TcpLayerTopHandshakeArriveListenSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec.HostCalls
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs
+open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 
@@ -78,5 +80,121 @@ theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
       exact False.elim (notClosing (by simp [state, IsClosingState]))
 
 #print axioms phase_one_transport_target
+
+/-- Dispatch a decoded handshake arrival through the native selection.
+The full listener reset queue and the two connected handshake states are
+passed to their respective continuations at the exact translated lookup. -/
+theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (rel : TcpTopRel mem laws config key host log events)
+    (phase : IsPhase1Arrival mem host (.Upward (.Transport proto dg)))
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
+      (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
+    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (listenResetFull : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+      SlotSome mem host slot row → row.state = .Listen →
+      host.owed_len.val = ((owedLaw laws).view host.owed).length →
+      (Flags.ofNat decoded.fields.flags.val).rst = false →
+      (Flags.ofNat decoded.fields.flags.val).ack = true →
+      ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)))
+    (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+      SlotSome mem host slot row → row.state = .SynSent →
+      ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)))
+    (synReceived : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+      SlotSome mem host slot row → row.state = .SynReceived →
+      ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg))) :
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
+  obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
+    synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, finish⟩ :=
+      arrive_transport_setup mem proto dg events
+  obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (addrRead.symm.trans addresses))
+  subst actualSrc actualDst
+  have netEq := Option.some.inj (TcpLayerArrive.ok_inj (netRead.symm.trans network))
+  have bytesEq := TcpLayerArrive.ok_inj (dataRead.symm.trans datagram)
+  subst actualNet actualBytes
+  obtain ⟨seg, received, header, _⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
+    cases net <;> exact received
+  have flags : seg.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
+  have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
+      time ≤ (tcpHostForm config.receive_bytes key).clock log now := by
+    intro event member time recorded
+    have before := rel.clock_inv.host_time_le event member time recorded
+    rw [rel.clock_inv.clock_eq] at before
+    exact Nat.le_trans before (Nat.le_max_right _ _)
+  obtain ⟨actualSy, actualSyns, synCheck⟩ := TcpLayerHost.syn_ignored_rfc dg net decoded.fields.flags seg flags
+  have synEq := TcpLayerArrive.ok_inj (actualSyns.symm.trans synsRead)
+  subst actualSy
+  obtain ⟨ignore, ignored⟩ : ∃ ignore : Bool,
+      syn_ignored decoded.fields.flags sy net = ok ignore := ⟨_, synCheck⟩
+  cases ignore
+  · have target := phase_one_transport_target proto dg src dst net bytes decoded sy rel phase
+      addresses network datagram decode synsRead ignored
+    have cap := rel.clock_inv.owed_len_le
+    cases target with
+    | closedPort find =>
+      by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
+      · exact arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel recover
+          hostTime network decode synsRead ignored find room receivedWire header inputBytes inputLocal
+          broadcast sourceValid pairNet below (fun r s' => finish host s' now r)
+      · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
+        exact arrive_transport_untaken now proto dg src dst net bytes sy ce input decoded seg rel prepare
+          network decode ignored full find receivedWire header inputBytes below (fun r s' => finish host s' now r)
+    | listen slot row find selected state =>
+      let f := Flags.ofNat decoded.fields.flags.val
+      by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true
+      · exact TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listen_syn_decoded now proto dg
+          rel addresses network datagram synsRead decode ignored find selected state pure.1 pure.2.1 pure.2.2
+      · have nonSyn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
+            seg.header.flags.syn = false := by
+          rw [flags]
+          change f.rst = true ∨ f.ack = true ∨ f.syn = false
+          by_cases rst : f.rst = true
+          · exact Or.inl rst
+          · by_cases ack : f.ack = true
+            · exact Or.inr (Or.inl ack)
+            · exact Or.inr (Or.inr (Bool.eq_false_iff.mpr fun syn =>
+                pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn⟩))
+        by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
+        · exact arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
+            slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
+            (fun _ => room) receivedWire header inputBytes inputLocal broadcast sourceValid pairNet
+            below (fun r s' => finish host s' now r)
+        · by_cases reset : f.rst = false ∧ f.ack = true
+          · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
+            exact listenResetFull sy slot row synsRead ignored find selected state full reset.1 reset.2
+          · refine arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
+              slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
+              ?_ receivedWire header inputBytes inputLocal broadcast sourceValid pairNet
+              below (fun r s' => finish host s' now r)
+            rw [flags]
+            exact fun flagsReset => False.elim (reset flagsReset)
+    | synSent slot row find selected state => exact synSent sy slot row synsRead ignored find selected state
+    | synReceived slot row find selected state => exact synReceived sy slot row synsRead ignored find selected state
+  · exact arrive_transport_ignored now proto dg src dst net bytes sy ce input decoded seg rel
+      hostTime decode synsRead ignored receivedWire header inputBytes inputLocal broadcast sourceValid
+      pairNet below (fun r s' => finish host s' now r)
+
+#print axioms arrive_phase_one_transport_decoded
 
 end TcpLayerTopHandshakeArrivalRoute
