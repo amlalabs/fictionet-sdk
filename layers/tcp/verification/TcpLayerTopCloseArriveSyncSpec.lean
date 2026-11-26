@@ -301,8 +301,9 @@ theorem zwp_acked_spec (c : conn.Conn B E) :
       outstanding_since := c.now,
       retrans := { c.retrans with
         una_since := c.now,
-        probe_since := if c.retrans.probe_since != seq.FAR then seq.FAR else c.retrans.probe_since,
-        r1_advised := if c.retrans.probe_since != seq.FAR then false else c.retrans.r1_advised } }
+        probe_since := seq.FAR,
+        retransmissions := 0#u8,
+        r1_advised := false } }
     ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c1 with cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c1 with cold_mask := cm } := by
@@ -311,20 +312,16 @@ theorem zwp_acked_spec (c : conn.Conn B E) :
     outstanding_since := c.now,
     retrans := { c.retrans with
       una_since := c.now,
-      probe_since := if c.retrans.probe_since != seq.FAR then seq.FAR else c.retrans.probe_since,
-      r1_advised := if c.retrans.probe_since != seq.FAR then false else c.retrans.r1_advised } }
+      probe_since := seq.FAR,
+      retransmissions := 0#u8,
+      r1_advised := false } }
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
   refine ⟨cm, ?_, hdef, hsound⟩
   unfold alive.Conn.zwp_acked
   have ha : (if c.retrans.probe_seen then ok conn.Answered.Yes else ok c.probe_answered) =
       ok (if c.retrans.probe_seen then conn.Answered.Yes else c.probe_answered) := by
     split <;> rfl
-  have hp : (if c.retrans.probe_since != seq.FAR then ok (seq.FAR, false)
-      else ok (c.retrans.probe_since, c.retrans.r1_advised)) =
-      ok (if c.retrans.probe_since != seq.FAR then seq.FAR else c.retrans.probe_since,
-          if c.retrans.probe_since != seq.FAR then false else c.retrans.r1_advised) := by
-    split <;> rfl
-  rw [ha, bind_ok, hp, bind_ok]
+  rw [ha, bind_ok]
   exact hcm
 
 /-- Total spec for 2H `arrive.Conn.reset` in any non-`SynReceived` state. -/
@@ -799,12 +796,11 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
 private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B E)
     (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
-    (len wnd lifted_seq u : U64) (lenNat : Nat) (paws acc zwAllow : Bool)
+    (len wnd lifted_seq u : U64) (paws acc zwAllow : Bool)
     (hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (hmiss_bool : ((match c.agreed.stamps with | .On => true | .Off => false) &&
         core.option.Option.is_none seg.stamps) = false)
     (hlen : arrive.segment_length seg = ok len)
-    (hlen_gt0 : decide (len > 0#u64) = decide (0 < lenNat))
     (hpaws_eq : arrive.Conn.paws_rejects iR iM eR eM c seg = ok paws)
     (hwnd : conn.Conn.receive_window iR iM eR eM c = ok wnd)
     (hacc_eq : arrive.acceptable c.recv.next wnd seg.seq len = ok acc)
@@ -829,18 +825,18 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
         if (match c4.agreed.ecn with | .On => true | .Off => false) &&
            ((seg.flags &&& arrive.CWR) != 0#u8)
         then { c4.ecn with ece_owed := false } else c4.ecn
-      if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
+      if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
         conn.Conn.refresh_cold_mask iR iM eR eM { c4 with ecn := { es with ece_owed := true } } = ok c5
       else c5 = { c4 with ecn := es })
     (htxt : arrive.Conn.arrive_text iR iM eR eM c5 seg bytes = ok c6)
     (hu : conn.Conn.unsent iR iM eR eM
-      (if !acc && decide (0 < lenNat) && (match c6.state with | .Closed => false | _ => true)
+      (if !acc && (match c6.state with | .Closed => false | _ => true)
        then { c6 with ack_owed := true } else c6) = ok u)
     (hu_gt0 :
-      let c7 := if !acc && decide (0 < lenNat) && (match c6.state with | .Closed => false | _ => true)
+      let c7 := if !acc && (match c6.state with | .Closed => false | _ => true)
                 then { c6 with ack_owed := true } else c6
       decide (u > 0#u64) = decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))) :
-    let c7 := if !acc && decide (0 < lenNat) && (match c6.state with | .Closed => false | _ => true)
+    let c7 := if !acc && (match c6.state with | .Closed => false | _ => true)
               then { c6 with ack_owed := true } else c6
     let unsentPos : Bool :=
       decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
@@ -900,36 +896,28 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok c5)).trans ?_
   · have he4 : ∀ ec, ({ c4 with agreed := { c4.agreed with ecn := c4.agreed.ecn }, ecn := ec } : conn.Conn B E) =
         { c4 with ecn := ec } := fun _ => rfl
-    by_cases hce_on : (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+    by_cases hce_on : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
     · simp only [hce_on, ↓reduceIte, he4] at hc5_spec ⊢; exact hc5_spec
     · simp only [hce_on, Bool.false_eq_true, ↓reduceIte, he4, es] at hc5_spec ⊢; rw [hc5_spec]
   rw [bind_ok, htxt, bind_ok]
   -- Step c6 -> c7
   refine (congrArg (fun x => Std.bind x _) (show _ = ok c7 from by
     cases ha_b : acc
-    · by_cases hlg : len > 0#u64
-      · have hlg_nat : 0 < lenNat := by
-          have : decide (len > 0#u64) = true := decide_eq_true hlg
-          rw [hlen_gt0, decide_eq_true_eq] at this; exact this
-        simp only [ha_b, hlg, hlg_nat, c7, Bool.not_false, Bool.true_and,
-          decide_true, ↓reduceIte, Bool.false_eq_true]
-        refine (congrArg (fun x => Std.bind x _)
-          (show _ = ok (c6.state, match c6.state with | .Closed => true | _ => false) from by
-            cases c6.state <;> rfl)).trans ?_
-        simp only [bind_ok, uncurry_apply_pair]
-        have he6 : ({ c6 with state := c6.state, ack_owed := c6.ack_owed } : conn.Conn B E) = c6 := rfl
-        have he6a : ({ c6 with state := c6.state, ack_owed := true } : conn.Conn B E) = { c6 with ack_owed := true } := rfl
-        by_cases hcl6 : (match c6.state with | .Closed => true | _ => false) = true
-        · have hnot6 : (match c6.state with | .Closed => false | _ => true) = false := by
-            cases hc : c6.state <;> simp [hc] at hcl6 ⊢
-          simp only [hcl6, hnot6, Bool.false_eq_true, ↓reduceIte, bind_ok, he6]
-        · have hnot6 : (match c6.state with | .Closed => false | _ => true) = true := by
-            cases hc : c6.state <;> simp [hc] at hcl6 ⊢
-          simp only [hcl6, hnot6, Bool.false_eq_true, ↓reduceIte, bind_ok, he6a]
-      · have hlg_nat : ¬ (0 < lenNat) := by
-          have : decide (len > 0#u64) = false := decide_eq_false hlg
-          rw [hlen_gt0, decide_eq_false_iff_not] at this; exact this
-        simp [ha_b, hlg, hlg_nat, c7]
+    · simp only [ha_b, c7, Bool.not_false, Bool.true_and, ↓reduceIte, Bool.false_eq_true]
+      refine (congrArg (fun x => Std.bind x _)
+        (show _ = ok (c6.state, match c6.state with | .Closed => true | _ => false) from by
+          cases c6.state <;> rfl)).trans ?_
+      simp only [bind_ok, uncurry_apply_pair]
+      have he6 : ({ c6 with state := c6.state, ack_owed := c6.ack_owed } : conn.Conn B E) = c6 := rfl
+      have he6a : ({ c6 with state := c6.state, ack_owed := true } : conn.Conn B E) =
+          { c6 with ack_owed := true } := rfl
+      by_cases hcl6 : (match c6.state with | .Closed => true | _ => false) = true
+      · have hnot6 : (match c6.state with | .Closed => false | _ => true) = false := by
+          cases hc : c6.state <;> simp [hc] at hcl6 ⊢
+        simp only [hcl6, hnot6, Bool.false_eq_true, ↓reduceIte, bind_ok, he6]
+      · have hnot6 : (match c6.state with | .Closed => false | _ => true) = true := by
+          cases hc : c6.state <;> simp [hc] at hcl6 ⊢
+        simp only [hcl6, hnot6, Bool.false_eq_true, ↓reduceIte, bind_ok, he6a]
     · simp [ha_b, c7])).trans ?_
   rw [bind_ok]
   -- Step c7 -> cFinal
@@ -1007,14 +995,8 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
     (hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sack_len ce =
-    if ce && (match c.agreed.ecn with | .On => true | .Off => false) then (do
-      let self1 ← conn.Conn.refresh_cold_mask iR iM eR eM { c with ecn := { c.ecn with ece_owed := true } }
-      ok (arrive.Reply.None, self1))
-    else ok (arrive.Reply.None, c) := by
+      ok (arrive.Reply.None, c) := by
   have he_c : ({ c with agreed := { c.agreed with stamps := c.agreed.stamps } } : conn.Conn B E) = c := rfl
-  have he_e0 : ({ c with agreed := { c.agreed with ecn := c.agreed.ecn } } : conn.Conn B E) = c := rfl
-  have he_e1 : ({ c with agreed := { c.agreed with ecn := c.agreed.ecn }, ecn := { c.ecn with ece_owed := true } } : conn.Conn B E) =
-      { c with ecn := { c.ecn with ece_owed := true } } := rfl
   have hnot_acc : decide (¬ acc = true) = (!acc) := by cases acc <;> rfl
   have hnot_zw : decide (¬ zwAllow = true) = (!zwAllow) := by cases zwAllow <;> rfl
   unfold arrive.Conn.arrive_open_general_with
@@ -1028,10 +1010,6 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
     hnot_acc, hnot_zw]
   rw [hrej_f]
   simp only [Bool.false_eq_true, ↓reduceIte, hsyn, hack, bind_ok, uncurry_apply_pair]
-  refine (congrArg (fun x => Std.bind x _)
-    (show _ = ok (c.agreed.ecn, match c.agreed.ecn with | .On => true | .Off => false) from by
-      cases c.agreed.ecn <;> rfl)).trans ?_
-  simp only [bind_ok, uncurry_apply_pair, he_e0, he_e1]
 
 /-- Clearing an ECN echo obligation preserves the cold mask's over-approximation. -/
 theorem cold_mask_clear_ece {c : conn.Conn B E} (sound : ColdMaskSound c) :
@@ -1045,8 +1023,7 @@ theorem cold_mask_clear_ece {c : conn.Conn B E} (sound : ColdMaskSound c) :
 
 /-- Master branch-by-branch spec for 2H `arrive.Conn.arrive_open_general_with`
 on ANY non-`SynReceived` row (`state ≠ SynReceived`), handling RST, missing
-TSopt, PAWS/unacceptable (with `zw_allow`), SYN challenge ACK, non-ACK (with
-ECN CE), and delegating the ACK-present path cleanly to `arrive_ack_with` and
+TSopt, PAWS/unacceptable (with `zw_allow`), SYN challenge ACK, non-ACK, and delegating the ACK-present path cleanly to `arrive_ack_with` and
 `arrive_text`. -/
 theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (bytes : Slice U8) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
@@ -1115,11 +1092,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           -- 4b: non-SYN, no ACK
           (((seg.flags &&& arrive.SYN) != 0#u8) = false →
             ((seg.flags &&& arrive.ACK) != 0#u8) = false →
-            (ce = true ∧ c.agreed.ecn = conn.Ecn.On →
-              ∃ cm : U8, c' = { c with cold_mask := cm, ecn := { c.ecn with ece_owed := true } } ∧
-                (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-                ColdMaskSound c') ∧
-            (¬ (ce = true ∧ c.agreed.ecn = conn.Ecn.On) → c' = c)) ∧
+            c' = c) ∧
           -- 4c: non-SYN, ACK
           (((seg.flags &&& arrive.SYN) != 0#u8) = false →
             ((seg.flags &&& arrive.ACK) != 0#u8) = true →
@@ -1135,7 +1108,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   (let es := if (match c4.agreed.ecn with | .On => true | .Off => false) &&
                                 ((seg.flags &&& arrive.CWR) != 0#u8)
                              then { c4.ecn with ece_owed := false } else c4.ecn
-                   if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
+                   if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
                      ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
                        (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                        ColdMaskSound c5
@@ -1144,7 +1117,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   c5.state = c2.state ∧ c5.recv = c2.recv ∧ c5.send = c2.send ∧
                   c5.agreed = c2.agreed ∧ c5.timers.persist = c2.timers.persist ∧
                   c'.send = c6.send ∧ c'.timers.persist = c6.timers.persist ∧
-                  let c7 := if !acc && decide (0 < lenNat) && (match c6.state with | .Closed => false | _ => true)
+                  let c7 := if !acc && (match c6.state with | .Closed => false | _ => true)
                             then { c6 with ack_owed := true } else c6
                   let unsentPos : Bool :=
                     decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
@@ -1423,7 +1396,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                    ((seg.flags &&& arrive.CWR) != 0#u8)
                 then { c4.ecn with ece_owed := false } else c4.ecn
               have hc5_ex : ∃ c5,
-                  (if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
+                  (if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
                     conn.Conn.refresh_cold_mask iR iM eR eM
                       { c4 with ecn := { es with ece_owed := true } } = ok c5 ∧
                     ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
@@ -1434,7 +1407,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   c5.agreed = c2.agreed ∧ c5.now = c2.now ∧ c5.idle = c2.idle ∧
                   c5.timers.persist = c2.timers.persist ∧
                   (ColdMaskSound c2 → ColdMaskSound c5) := by
-                by_cases hce_on : (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+                by_cases hce_on : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
                 · obtain ⟨cm5, hcm5, hdef5, hsound5⟩ :=
                     refresh_cold_mask_spec iR iM eR eM { c4 with ecn := { es with ece_owed := true } }
                   refine ⟨{ c4 with cold_mask := cm5, ecn := { es with ece_owed := true } },
@@ -1453,7 +1426,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               obtain ⟨c5, hc5_spec, h5s, h5r, h5sd, h5a, h5n, h5i, h5p, h5cold⟩ := hc5_ex
               obtain ⟨c6, htxt⟩ := htxt_total c5 h5s h5r h5sd h5a h5n h5i h5cold
               let c7 : conn.Conn B E :=
-                if !acc && decide (0 < lenNat) && (match c6.state with | .Closed => false | _ => true)
+                if !acc && (match c6.state with | .Closed => false | _ => true)
                 then { c6 with ack_owed := true } else c6
               let unsentPos : Bool :=
                 decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
@@ -1467,7 +1440,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 if (match c7.state with | .Closed => false | _ => true) && shouldOwe
                 then { c7 with owes := true } else c7
               have hc7 : c7.send = c6.send ∧ c7.timers.persist = c6.timers.persist := by
-                by_cases amend : (!acc && decide (0 < lenNat) &&
+                by_cases amend : (!acc &&
                     (match c6.state with | .Closed => false | _ => true)) = true
                 · dsimp only [c7]; rw [ite_eq_left amend]; exact ⟨rfl, rfl⟩
                 · dsimp only [c7]; rw [ite_eq_right amend]; exact ⟨rfl, rfl⟩
@@ -1476,12 +1449,12 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 · dsimp only [cFinal]; rw [ite_eq_left owes]; exact hc7
                 · dsimp only [cFinal]; rw [ite_eq_right owes]; exact hc7
               have hc5_prop :
-                  (if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
+                  (if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
                     ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
                       (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                       ColdMaskSound c5
                    else c5 = { c4 with ecn := es }) := by
-                by_cases h : (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+                by_cases h : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec.2
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec
               refine ⟨cFinal, ?_,
@@ -1492,12 +1465,6 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   fun _ h => absurd (hack_b.symm.trans h) (by decide),
                   fun _ _ => ⟨.Go, c2, haa, Or.inr ⟨rfl, c3, c4, c5, c6, hheard, hc4_spec, hc5_prop,
                     htxt, h5s, h5r, h5sd, h5a, h5p, hf.1, hf.2, rfl⟩⟩⟩)⟩
-              have hlen_gt0 : decide (len > 0#u64) = decide (0 < lenNat) := by
-                by_cases h : len > 0#u64
-                · have hv : 0 < len.val := h
-                  simp [h, show 0 < lenNat by omega]
-                · have hv : ¬ (0 < len.val) := h
-                  simp [h, show ¬ (0 < lenNat) by omega]
               obtain ⟨u, hu, huv⟩ := conn_unsent_spec iR iM eR eM c7
               have hu_gt0 : decide (u > 0#u64) = unsentPos := by
                 dsimp only [unsentPos]
@@ -1507,52 +1474,26 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 · have hv : ¬ (0 < u.val) := h
                   simp [h, show ¬ (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val)) by omega]
               have hc5_exec :
-                  if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
+                  if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
                     conn.Conn.refresh_cold_mask iR iM eR eM { c4 with ecn := { es with ece_owed := true } } = ok c5
                   else c5 = { c4 with ecn := es } := by
-                by_cases h : (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+                by_cases h : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec.1
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec
               exact arrive_open_general_ack_go_eval iR iM eR eM c c2 c3 c4 c5 c6 seg
-                bytes sack sack_len ce len wnd lifted_seq u lenNat paws acc zwAllow hrst
-                hmiss_bool hlen hlen_gt0 hpaws_eq hwnd hacc_eq hlifted hzw_eq hrej_f hsyn
+                bytes sack sack_len ce len wnd lifted_seq u paws acc zwAllow hrst
+                hmiss_bool hlen hpaws_eq hwnd hacc_eq hlifted hzw_eq hrej_f hsyn
                 hack_b haa hheard hc4_spec hc5_exec htxt hu hu_gt0
           · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false := Bool.eq_false_iff.mpr hack_b
             have hto_noack := arrive_open_general_no_ack_eval iR iM eR eM c seg bytes sack sack_len
               ce len wnd lifted_seq paws acc zwAllow hrst hmiss_bool hlen hpaws_eq hwnd hacc_eq
               hlifted hzw_eq hrej_f hsyn hack
-            cases hec : c.agreed.ecn with
-            | Off =>
-              refine ⟨c, ?_, (fun h => absurd (hrst.symm.trans h) (by decide)),
-                (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
-                (fun _ _ h => absurd h hrej),
-                (fun _ _ _ _ => ⟨fun h => absurd (hsyn.symm.trans h) (by decide),
-                  fun _ _ => ⟨(fun h => by cases h.2), fun _ => rfl⟩,
-                  fun _ h => absurd (hack.symm.trans h) (by decide)⟩)⟩
-              rw [hto_noack]
-              simp only [hec, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-            | On =>
-              by_cases hce : ce = true
-              · obtain ⟨cm, hcm, hdef, hsound⟩ :=
-                  refresh_cold_mask_spec iR iM eR eM { c with ecn := { c.ecn with ece_owed := true } }
-                refine ⟨{ c with cold_mask := cm, ecn := { c.ecn with ece_owed := true } }, ?_,
-                  (fun h => absurd (hrst.symm.trans h) (by decide)),
-                  (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
-                  (fun _ _ h => absurd h hrej),
-                  (fun _ _ _ _ => ⟨fun h => absurd (hsyn.symm.trans h) (by decide),
-                    fun _ _ => ⟨fun _ => ⟨cm, rfl, hdef, hsound⟩, fun h => absurd ⟨hce, rfl⟩ h⟩,
-                    fun _ h => absurd (hack.symm.trans h) (by decide)⟩)⟩
-                rw [hto_noack]
-                simp only [hec, hce, Bool.and_true, ↓reduceIte, hcm, bind_ok]
-              · have hcef : ce = false := Bool.eq_false_iff.mpr hce
-                refine ⟨c, ?_, (fun h => absurd (hrst.symm.trans h) (by decide)),
-                  (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
-                  (fun _ _ h => absurd h hrej),
-                  (fun _ _ _ _ => ⟨fun h => absurd (hsyn.symm.trans h) (by decide),
-                    fun _ _ => ⟨fun h => absurd (hcef.symm.trans h.1) (by decide), fun _ => rfl⟩,
-                    fun _ h => absurd (hack.symm.trans h) (by decide)⟩)⟩
-                rw [hto_noack]
-                simp only [hec, hcef, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+            exact ⟨c, hto_noack, (fun h => absurd (hrst.symm.trans h) (by decide)),
+              (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
+              (fun _ _ h => absurd h hrej),
+              (fun _ _ _ _ => ⟨fun h => absurd (hsyn.symm.trans h) (by decide),
+                fun _ _ => rfl,
+                fun _ h => absurd (hack.symm.trans h) (by decide)⟩)⟩
 
 end AeneasSpecs
 
