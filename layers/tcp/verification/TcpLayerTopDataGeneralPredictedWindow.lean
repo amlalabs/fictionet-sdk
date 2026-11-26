@@ -81,22 +81,19 @@ theorem zwp_acked_again (x y : conn.Conn B E)
     alive.Conn.zwp_acked iR iM eR eM y = ok y := by
   unfold alive.Conn.zwp_acked at h
   obtain ⟨a, ha, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, b⟩, hib, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-    { x with probe_answered := a, outstanding_since := x.now,
-             retrans := { x.retrans with una_since := x.now, probe_since := i, r1_advised := b } }
+    { x with
+      probe_answered := a
+      outstanding_since := x.now
+      retrans := { x.retrans with
+        una_since := x.now
+        probe_since := seq.FAR
+        retransmissions := 0#u8
+        r1_advised := false } }
   rw [hm] at h
   have hy := (ok_inj h).symm
   subst hy
   have hagain := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM _ m hm
-  have hiF : i = seq.FAR := by
-    split at hib
-    · exact (Prod.mk.inj (ok_inj hib)).1.symm
-    · rename_i hne
-      have := (Prod.mk.inj (ok_inj hib)).1
-      simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hne
-      rw [← this, hne]
   unfold alive.Conn.zwp_acked
   dsimp only
   have ha' : (if x.retrans.probe_seen then ok conn.Answered.Yes else ok a : Result conn.Answered) =
@@ -104,9 +101,7 @@ theorem zwp_acked_again (x y : conn.Conn B E)
     split at ha
     · rename_i hps; simp only [hps, ↓reduceIte]; exact ha
     · rename_i hps; simp only [hps, Bool.false_eq_true, ↓reduceIte]
-  rw [ha', bind_ok, hiF]
-  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-  rw [← hiF]
+  rw [ha', bind_ok]
   exact hagain
 
 /-- What `zwp_acked` keeps. -/
@@ -116,11 +111,15 @@ theorem zwp_acked_frame (x y : conn.Conn B E)
       y.recv = x.recv ∧ y.now = x.now := by
   unfold alive.Conn.zwp_acked at h
   obtain ⟨a, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i, b⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-    { x with probe_answered := a, outstanding_since := x.now,
-             retrans := { x.retrans with una_since := x.now, probe_since := i, r1_advised := b } }
+    { x with
+      probe_answered := a
+      outstanding_since := x.now
+      retrans := { x.retrans with
+        una_since := x.now
+        probe_since := seq.FAR
+        retransmissions := 0#u8
+        r1_advised := false } }
   rw [hm] at h
   have hy := (ok_inj h).symm
   subst hy
