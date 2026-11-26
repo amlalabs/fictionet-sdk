@@ -4787,9 +4787,9 @@ private theorem recoveryRoundAck_snoc {a : Agreed} {tr : List (Entry Message)}
       List.take_append_of_le_length hstop] at *
     exact h
 
-private theorem recoveryRoundBound_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
+private theorem recoveryRoundBound_snoc_noStreamSend {a : Agreed} {tr : List (Entry Message)}
     {e : Entry Message} {i : Nat} {rto : RtoProfile} (hi : i < tr.length)
-    (he : ∀ s n, e ≠ .sent s n) :
+    (he : ∀ s n, e = .sent s n → streamSend a (proj tr) s.seg = false) :
     recoveryRoundBound a (tr ++ [e]) i rto = recoveryRoundBound a tr i rto := by
   rw [recoveryRoundBound, recoveryRoundBound, List.getElem?_append_left hi,
     List.take_append_of_le_length (Nat.le_of_lt hi)]
@@ -4832,7 +4832,8 @@ private theorem recoveryRoundBound_snoc_nonSend {a : Agreed} {tr : List (Entry M
         simp only [sends, List.getElem?_append_left hktr, List.take_append_of_le_length (Nat.le_of_lt hktr)]
       have hlast : sends (tr ++ [e]) tr.length = false := by
         simp only [sends, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
-        cases e <;> simp_all
+        rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+        cases e <;> simp [he]
       have hcounts :
           (List.range (((List.range (tr ++ [e]).length).find? (feedback (tr ++ [e]))).getD
               (tr ++ [e]).length)).filter (sends (tr ++ [e])) =
@@ -4856,11 +4857,12 @@ private theorem recoveryRoundBound_snoc_nonSend {a : Agreed} {tr : List (Entry M
             (sends tr)).length ≤ max (ep.segments / 2) 1))
       rw [hcounts]
 
-/-- Appending an entry that transmits no segment can close a pending recovery
-round, and leaves the number of transmissions in every checked round unchanged. -/
-theorem recoveryRoundOk_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
+/-- Appending a receive can close a recovery round. An entry without a
+stream send leaves every checked round's transmission count unchanged. -/
+theorem recoveryRoundOk_snoc_noStreamSend {a : Agreed} {tr : List (Entry Message)}
     {e : Entry Message} {rto : RtoProfile} (h : RecoveryRoundOk a tr rto)
-    (he : ∀ s n, e ≠ .sent s n) : RecoveryRoundOk a (tr ++ [e]) rto := by
+    (he : ∀ s n, e = .sent s n → streamSend a (proj tr) s.seg = false) :
+    RecoveryRoundOk a (tr ++ [e]) rto := by
   unfold RecoveryRoundOk at h ⊢
   apply List.all_eq_true.mpr
   intro i hi
@@ -4868,11 +4870,22 @@ theorem recoveryRoundOk_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
     have := List.mem_range.mp hi
     simpa using this
   rcases Nat.lt_or_eq_of_le hle with hlt | rfl
-  · rw [recoveryRoundBound_snoc_nonSend hlt he]
+  · rw [recoveryRoundBound_snoc_noStreamSend hlt he]
     exact List.all_eq_true.mp h i (List.mem_range.mpr hlt)
   · simp only [recoveryRoundBound, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-      List.getElem?_cons_zero]
-    cases e <;> simp_all
+      List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+    cases e <;> try rfl
+    rename_i x m
+    have control := he x m rfl
+    cases (lossEpisode a tr).1
+    · rfl
+    · simp [control]
+
+/-- An entry that transmits no segment preserves the recovery-round bound. -/
+theorem recoveryRoundOk_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {rto : RtoProfile} (h : RecoveryRoundOk a tr rto)
+    (he : ∀ s n, e ≠ .sent s n) : RecoveryRoundOk a (tr ++ [e]) rto :=
+  recoveryRoundOk_snoc_noStreamSend h (fun s n sent => (he s n sent).elim)
 
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
