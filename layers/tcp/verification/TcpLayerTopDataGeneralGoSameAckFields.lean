@@ -1762,8 +1762,8 @@ theorem quietReaction_time {B E : Type} (c c' : conn.Conn B E) (t : Nat) (reduce
     · simp only [TcpLayerTopDataProcBurst.optCwnd, ↓reduceIte, List.mem_singleton] at he
       rw [he]; rfl
 
-/-- `TcpLayerTopDataGeneralGoSameAck.take_general_go_same_ack` on a same-ACK
-arrival that starts no fast retransmit (`hquietc`), against the record's log
+/-- The same-ACK host step (`take_general_go_slice_react`) on an arrival that
+starts no fast retransmit (`hquietc`), against the record's log
 with `quietReaction` after the receive (no entry when cwnd, ssthresh and
 `reduced_until` are kept, else the congestion record of the row's values and
 `cwndReduced` on a `handle_ece` cut, `eceCut`). Proved here: `cong_sync`
@@ -2013,8 +2013,8 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
 
 #print axioms take_general_go_same_ack_quiet
 
-/-- `take_general_go_same_ack` on the duplicate ACK that starts fast
-retransmit (`hthird`), against the record's log with `lossSuffix` after the
+/-- The same-ACK host step (`take_general_go_slice_react`) on the duplicate ACK
+that starts fast retransmit (`hthird`), against the record's log with `lossSuffix` after the
 receive (the loss of SND.UNA, the congestion record, `cwndReduced` when ECN
 is on). Proved here: the reaction's endpoint rules
 (`TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step`), `cong_sync`

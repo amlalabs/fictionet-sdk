@@ -2,9 +2,8 @@ import TcpLayerTopDataGeneralGoReactCong
 
 /-! # `cong_sync` of the processed row on the same-ACK slice (`TcpLayerTopDataGeneralGoSameAckCong`)
 
-`TcpLayerTopDataGeneralGoSameAck.take_general_go_same_ack` names the
-processed row's `RowMatchesInc.cong_sync` as the premise `hcong`. This module
-proves that field for the record's new log `inc.log ++ .received x m :: rs`,
+The same-ACK host steps (`TcpLayerTopDataGeneralGoSameAckFields`) need the
+processed row's `RowMatchesInc.cong_sync`. This module proves that field for the record's new log `inc.log ++ .received x m :: rs`,
 where `rs` is the reaction the arrival records.
 
 * `go_slice_cold_kept`: the receive tail after the ACK check keeps the cold
