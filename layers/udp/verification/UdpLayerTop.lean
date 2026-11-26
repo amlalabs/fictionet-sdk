@@ -145,7 +145,6 @@ private theorem udpReading_below_eq (ds : List (Item Rd Rf)) (b : Took Bl Nr) :
       cases u with
       | Transport _ dg => exact congrArg Udp.Host.FromIp.arrival (udpArrivalOf_eq dg)
       | Error _ e => exact congrArg Udp.Host.FromIp.icmp (udpErroredOf_eq e)
-    | PathMtu _ pn => exact congrArg Udp.Host.FromIp.pathMtu (udpPathNoticeOf_eq pn)
     | ProbeDue _ pn => exact congrArg Udp.Host.FromIp.probeDue (udpPathNoticeOf_eq pn)
 
 private theorem udpReading_above_call_eq (ups : List Up') (qy : Qy) :
@@ -273,11 +272,11 @@ private theorem kept_step {facts : Udp.Host.Facts}
 private theorem udpLayerFacts_eq {X M P R AD : Type}
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
-    (ad : memory.Addresses) :
+    (s4 : U32) (ad : memory.Addresses) :
     let c : Cfg :=
-      ⟨host.source4, host.source6, host.size4_max, host.size6_max,
+      ⟨s4, host.source6, host.size4_max, host.size6_max,
         config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad⟩
-    let facts := Udp.Host.udpLayerFacts host.source4 host.source6 ad.v4.val ad.v6.val
+    let facts := Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw
@@ -288,12 +287,11 @@ private theorem udpLayerFacts_eq {X M P R AD : Type}
     facts.hostAddresses = hostAddressesOf c ∧
     facts.sendTunnelPorts = Udp.noTunnelPorts ∧
     facts.localFragmentation = false ∧
-    facts.pathScope = .perFamilyMin ∧
     facts.sendFacts = sendFactsOf c ∧
     facts.host = hostViewOf c ∧
     facts.ephemeral = ephemeralFacts ∧
     facts.ephemeralDraw = ephemeralDrawOf c.ephemeralSeed := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   funext k ports req
   unfold Udp.Host.udpLayerFacts ephemeralDrawOf
   rfl
@@ -320,7 +318,10 @@ private theorem ephemeralDrawOf_valid (seed : U32) (k : Nat) (ports : List Udp.H
 
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
 (`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state
-built by `Udp.new`, for every lawful storage instance. -/
+built by `Udp.new`, for every lawful storage instance. The RFC spec's facts
+read the host's other addresses from the configured arena (`addressesOf`) and
+the interface's IPv4 source as `Udp::new` takes it (`source4Of`): the
+configured one, or while that is 0 the first held IPv4 address. -/
 theorem udp_meets_rfc {X M P R AD : Type}
     (mem : memory.Memory X M P R AD)
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -330,10 +331,8 @@ theorem udp_meets_rfc {X M P R AD : Type}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s₀ : Udp X M P R AD)
-    (start : Udp.new mem config host arenas = ok (some s₀))
-    (ad : memory.Addresses)
-    (had : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses = ok ad)
-    (hv4 : host.source4 = 0#u32 → ∀ x ∈ ad.v4.val, x = 0#u32) :
+    (start : Udp.new mem config host arenas = ok (some s₀)) :
+    let ad := addressesOf mem.coreconvertAsRefSelf_AddressesAddressesInst arenas.addresses
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -348,7 +347,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts host.source4 host.source6 ad.v4.val ad.v6.val
+          (Udp.Host.udpLayerFacts (source4Of host.source4 ad) host.source6 ad.v4.val ad.v6.val
             host.size4_max host.size6_max
             config.payload_bytes host.ephemeral_seed
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
@@ -359,22 +358,24 @@ theorem udp_meets_rfc {X M P R AD : Type}
         (fun _ _ => True)
         Rel := by
   rcases mem with ⟨refM, mutM, refP, mutP, rowsI, refA⟩
+  intro ad
   set c : Cfg :=
-    ⟨host.source4, host.source6, host.size4_max, host.size6_max,
+    ⟨source4Of host.source4 ad, host.source6, host.size4_max, host.size6_max,
       config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad⟩
     with hcdef
   set facts : Udp.Host.Facts :=
-    Udp.Host.udpLayerFacts host.source4 host.source6 ad.v4.val ad.v6.val host.size4_max host.size6_max
+    Udp.Host.udpLayerFacts (source4Of host.source4 ad) host.source6 ad.v4.val ad.v6.val
+      host.size4_max host.size6_max
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw with hfactsdef
-  obtain ⟨hf_set, hf_sbuf, hf_mopt, hf_maxp, hf_hosts, hf_tp, hf_frag, hf_scope, hf_send, hf_view,
-      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas ad
+  obtain ⟨hf_set, hf_sbuf, hf_mopt, hf_maxp, hf_hosts, hf_tp, hf_frag, hf_send, hf_view,
+      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas (source4Of host.source4 ad) ad
   have hM' : Lawful refM mutM := hM
   have hP' : Lawful refP mutP := hP
   have hRows' : RowsOk rowsI := ⟨⟨hRows.1, hRows.2.1⟩, hRows.2.2.1, hRows.2.2.2⟩
-  obtain ⟨n, hcfg, hsim0⟩ := new_sim refM mutM refP mutP rowsI refA hRows' config host arenas s₀ ad had hv4 start
+  obtain ⟨n, hcfg, hsim0⟩ := new_sim refM mutM refP mutP rowsI refA hRows' config host arenas s₀ start
   have hcoh : facts.Coherent :=
-    factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag hf_scope
+    factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
       (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralSeed k ports req)
   set Rel : Udp X M P R AD → List (Udp.Host.Ev Msg) →
@@ -466,7 +467,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
       | Bind req =>
         set d0 : Udp.Ephemeral.Draw := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
         obtain ⟨x, s', hcall, r, host', hstep, hans, hsim'⟩ :=
-          bind_sim refM mutM refP mutP rowsI refA hRows' hcfg hsim now req out
+          bind_sim refM mutM refP mutP rowsI refA hM' hRows' hcfg hsim now req out
         set ev : Udp.Host.Ev Msg :=
           .step (.bind (hostAddressesOf c) ephemeralFacts d0 (bindOf req) (some c.slotCount)) (.bind r)
         set q' : Udp.Host.Run :=
@@ -591,7 +592,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
     · -- pull
       intro s l h now ⟨q, hrun, hk, hsim⟩
       obtain ⟨p, s', es, q', hpull, hfacts, hstep, hbel, habv, hup, hdn, hsim'⟩ :=
-        pull_sim refM mutM refP mutP rowsI refA hRows' hsim now facts hf_send
+        pull_sim refM mutM refP mutP rowsI refA hM' hRows' hsim now facts hf_send
       have hsteps : RunSteps facts q es q' := by
         rcases hstep with ⟨rfl, rfl⟩ | ⟨e, rfl, hs1⟩
         · exact .nil
@@ -645,7 +646,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
     · -- prepare
       intro s l h now ⟨q, hrun, hk, hsim⟩
       obtain ⟨o, s1, hprep, hsim1, -, hnone, hsome⟩ :=
-        prepare_sim refM mutM refP mutP rowsI refA hRows' hsim now
+        prepare_sim refM mutM refP mutP rowsI refA hM' hRows' hsim now
       have hrun1 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
           (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ []) q := by
         rw [List.append_nil]; exact hrun
@@ -793,7 +794,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
       · -- pull = .Taken is impossible for UDP
         intro s l h now s' ⟨q, _, _, hsim⟩ hpull
         obtain ⟨p, _, _, _, hpull', -, -, -, -, -, -, -, hne⟩ :=
-          pull_sim refM mutM refP mutP rowsI refA hRows' hsim now facts hf_send
+          pull_sim refM mutM refP mutP rowsI refA hM' hRows' hsim now facts hf_send
         rw [hpull] at hpull'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hpull'
         exact absurd hpull'.1.symm hne
@@ -802,7 +803,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
       · -- prepare = none ∧ pull = Nothing ∧ wake ≠ U64.max ⇒ deferred rows unblock at w = U64.max - 1
         intro s l h now s' s'' w ⟨q, _, _, hsim⟩ hprep hpull hwake hne hclk
         obtain ⟨o, s1, hprep', hsim1, -, hnone, -⟩ :=
-          prepare_sim refM mutM refP mutP rowsI refA hRows' hsim now
+          prepare_sim refM mutM refP mutP rowsI refA hM' hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
@@ -849,14 +850,14 @@ theorem udp_meets_rfc {X M P R AD : Type}
           intro e; rw [e] at hnow_lt; omega
         refine ⟨by rw [hclk_eq]; exact hnow_lt, ?_⟩
         obtain ⟨o'', s3, hprep3, hsim3, hclr3, hnone3, -⟩ :=
-          prepare_sim refM mutM refP mutP rowsI refA hRows' hsim1 w
+          prepare_sim refM mutM refP mutP rowsI refA hM' hRows' hsim1 w
         have hs3_def : s3.deferred_at = core.num.U64.MAX := hclr3 hse' hsdef_ne hw_ne_def
         refine ⟨o'', s3, hprep3, ?_⟩
         cases o'' with
         | some hd'' => exact Or.inl rfl
         | none =>
           obtain ⟨p3, s4, -, -, hpull3, -, -, -, -, -, -, -, hpne3⟩ :=
-            pull_sim refM mutM refP mutP rowsI refA hRows' hsim3 w facts hf_send
+            pull_sim refM mutM refP mutP rowsI refA hM' hRows' hsim3 w facts hf_send
           cases p3 with
           | Up x => exact Or.inr (Or.inl ⟨x, s4, hpull3⟩)
           | Taken => exact absurd rfl hpne3
@@ -894,7 +895,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
       · -- emit strictly decreases burst
         intro s l h now hd s' out s'' out' ⟨q, _, _, hsim⟩ hprep hout hemit
         obtain ⟨o, s1, hprep', hsim1, -, -, hsome⟩ :=
-          prepare_sim refM mutM refP mutP rowsI refA hRows' hsim now
+          prepare_sim refM mutM refP mutP rowsI refA hM' hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
@@ -921,7 +922,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
       · -- unsent strictly decreases burst
         intro s l h now hd s' f s'' ⟨q, _, _, hsim⟩ hprep hunsent
         obtain ⟨o, s1, hprep', hsim1, -, -, hsome⟩ :=
-          prepare_sim refM mutM refP mutP rowsI refA hRows' hsim now
+          prepare_sim refM mutM refP mutP rowsI refA hM' hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
