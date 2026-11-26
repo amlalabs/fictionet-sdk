@@ -1,6 +1,7 @@
 import IpLayerReroute
 import IpLayerSend
 import AddressOctets
+import Ipv6Write
 
 /-! # `Icmp::drop_to`: the owed messages to a next hop the link could not resolve are dropped
 
@@ -205,6 +206,74 @@ def Part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         m.len.val ≤ q.size.val ∧
         post[k] = frameAt m bs q.size.val ((q.start.val + (i + k)) % q.count.val))
 
+/-- The compacted prefix already contains the chosen packet at its end.
+Changing that packet's hop retains all packet octets and other ring places. -/
+theorem part_write_last_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (cursor : Nat)
+    (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame)
+    (post : List StackBoundary.Frame) (part : Part mem q cursor (pre ++ [packet]) post)
+    (place : Usize) (physical : place.val = (q.start.val + pre.length) % q.count.val)
+    (hop : fictionet_core.addresses.Address) :
+    ∃ queue',
+      (do
+        let (writable, writeArena) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut q.queue
+        let (stored, writePlace) ← Slice.index_mut_usize writable place
+        ok (writeArena (writePlace { stored with hop := hop }))) = ok queue' ∧
+      Part mem { q with queue := queue' } cursor
+        (pre ++ [{ packet with nextHop := addrOf hop }]) post := by
+  obtain ⟨positive, start, len, arenaBound, size, kept, cursorEnd, ms, bs,
+    hms, hbs, messageRoom, byteRoom, slotsPre, slotsPost⟩ := part
+  have preLt : pre.length < q.count.val := by simp at kept; omega
+  have last : pre.length < (pre ++ [packet]).length := by simp
+  obtain ⟨message, readMessage, messageFits, packetEq⟩ := slotsPre pre.length last
+  rw [← physical] at readMessage packetEq
+  simp only [List.getElem_append_right (Nat.le_refl pre.length), Nat.sub_self,
+    List.getElem_cons_zero] at packetEq
+  have inBounds : place.val < ms.length := by
+    rw [physical]
+    exact lt_of_lt_of_le (Nat.mod_lt _ positive) messageRoom
+  obtain ⟨queue', ms', write, readBack, sameLength, metadata⟩ :=
+    write_message_hop_spec mem laws q.queue ms hms place inBounds message readMessage hop
+  refine ⟨queue', write, positive, start, len, arenaBound, size, by simpa using kept, cursorEnd,
+    ms', bs, readBack, hbs, by rw [sameLength]; exact messageRoom, byteRoom, ?_, ?_⟩
+  · intro index inside
+    by_cases earlier : index < pre.length
+    · obtain ⟨m, read, fits, frame⟩ :=
+        slotsPre index (by simp; omega)
+      have different : (q.start.val + index) % q.count.val ≠ place.val := by
+        rw [physical]
+        intro same
+        exact (show index ≠ pre.length by omega)
+          (ring_index_inj q.start.val q.count.val index pre.length start (by omega) preLt same)
+      refine ⟨m, ?_, fits, ?_⟩
+      · rw [metadata, List.getElem?_set_ne (Ne.symm different)]
+        exact read
+      · rw [List.getElem_append_left earlier] at frame ⊢
+        exact frame
+    · have atLast : index = pre.length := by simp at inside; omega
+      subst index
+      refine ⟨{ message with hop := hop }, ?_, messageFits, ?_⟩
+      · rw [← physical, metadata, List.getElem?_set_self (by simpa only [Slice.length] using inBounds)]
+      · rw [List.getElem_append_right (Nat.le_refl pre.length)]
+        simp only [Nat.sub_self, List.getElem_cons_zero]
+        rw [← physical, packetEq]
+        rfl
+  · intro index inside
+    obtain ⟨m, read, fits, frame⟩ := slotsPost index inside
+    have different : (q.start.val + (cursor + index)) % q.count.val ≠ place.val := by
+      rw [physical]
+      intro same
+      have cursorGt : pre.length < cursor := by simp at kept; omega
+      exact (show cursor + index ≠ pre.length by omega)
+        (ring_index_inj q.start.val q.count.val (cursor + index) pre.length start
+          (by omega) preLt same)
+    refine ⟨m, ?_, fits, frame⟩
+    rw [metadata, List.getElem?_set_ne (Ne.symm different)]
+    exact read
+
+#print axioms part_write_last_hop_spec
+
 /-- `Icmp::move_message from to`: place `to` holds the message of place `from`, its octets with it;
 every other place is as it was. -/
 theorem move_message_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -275,6 +344,374 @@ theorem move_message_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · rw [hs'v, ite_eq_right (by rw [htv]; omega)]
     · rfl
 
+
+/-- Keep the next unread packet by placing it immediately after the kept
+prefix, with the remaining unread suffix still in place. -/
+theorem compact_front_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (pre : List StackBoundary.Frame) (packet : StackBoundary.Frame) (post : List StackBoundary.Frame)
+    (kept index sourceSlot targetSlot : Usize) (keptLength : kept.val = pre.length)
+    (part : Part mem q index.val pre (packet :: post))
+    (source : sourceSlot.val = (q.start.val + index.val) % q.count.val)
+    (target : targetSlot.val = (q.start.val + kept.val) % q.count.val) :
+    ∃ metadata bytes,
+      (if kept != index then icmp.Icmp.move_message mem q sourceSlot targetSlot else ok q) =
+        ok { q with queue := metadata, bytes := bytes } ∧
+      Part mem { q with queue := metadata, bytes := bytes } (index.val + 1)
+        (pre ++ [packet]) post := by
+  obtain ⟨positive, start, len, arenaBound, size, keptLe, cursorEnd, ms, bs,
+    hms, hbs, messageRoom, byteRoom, slotsPre, slotsPost⟩ := part
+  simp only [List.length_cons] at cursorEnd
+  have indexLt : index.val < q.count.val := by omega
+  have keptLt : kept.val < q.count.val := by omega
+  obtain ⟨message, readMessage, messageFits, packetEq⟩ := slotsPost 0 (by simp)
+  simp only [List.getElem_cons_zero, Nat.add_zero] at readMessage packetEq
+  rw [← source] at readMessage packetEq
+  have unread (j : Nat) (inside : j < post.length) : ∃ m,
+      ms.val[(q.start.val + (index.val + 1 + j)) % q.count.val]? = some m ∧
+      m.len.val ≤ q.size.val ∧
+      post[j] = frameAt m bs q.size.val ((q.start.val + (index.val + 1 + j)) % q.count.val) := by
+    obtain ⟨m, read, fits, frame⟩ := slotsPost (j + 1) (by simp; omega)
+    rw [show index.val + 1 + j = index.val + (j + 1) by omega]
+    exact ⟨m, read, fits, by simpa using frame⟩
+  have otherPlace {j : Nat} (inside : j < q.count.val) (different : j ≠ kept.val) :
+      (q.start.val + j) % q.count.val ≠ targetSlot.val := by
+    rw [target]
+    exact fun same => different (ring_index_inj q.start.val q.count.val j kept.val start inside keptLt same)
+  have sourceFits : sourceSlot.val < q.count.val := by rw [source]; exact Nat.mod_lt _ positive
+  have targetFits : targetSlot.val < q.count.val := by rw [target]; exact Nat.mod_lt _ positive
+  obtain ⟨metadata, bytes, move, ms', bs', hms', hbs', msLength, bsLength,
+      written, copied, otherMetadata, otherBytes⟩ :
+      ∃ (metadata : Ms) (bytes : Mb),
+        (if kept != index then icmp.Icmp.move_message mem q sourceSlot targetSlot else ok q) =
+          ok { q with queue := metadata, bytes := bytes } ∧
+        ∃ (ms' : Slice icmp.Message) (bs' : Slice U8),
+          mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref metadata = ok ms' ∧
+          mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs' ∧
+          ms'.length = ms.length ∧ bs'.length = bs.length ∧
+          ms'.val[targetSlot.val]? = some message ∧ frameAt message bs' q.size.val targetSlot.val = packet ∧
+          (∀ j, j ≠ targetSlot.val → ms'.val[j]? = ms.val[j]?) ∧
+          (∀ j m, j < q.count.val → j ≠ targetSlot.val → m.len.val ≤ q.size.val →
+            frameAt m bs' q.size.val j = frameAt m bs q.size.val j) := by
+    by_cases same : kept = index
+    · have places : targetSlot.val = sourceSlot.val := by simpa only [same, source] using target
+      refine ⟨q.queue, q.bytes, by simp [same], ms, bs, hms, hbs, rfl, rfl, ?_, ?_,
+        fun _ _ => rfl, fun _ _ _ _ _ => rfl⟩
+      · rw [places]; exact readMessage
+      · rw [places]; exact packetEq.symm
+    · have apart : sourceSlot.val ≠ targetSlot.val := by
+        rw [source]
+        apply otherPlace indexLt
+        exact fun equal => same (UScalar.eq_of_val_eq equal.symm)
+      obtain ⟨metadata, bytes, run, ms', bs', hm, hb, ml, bl, set, copy, rest⟩ :=
+        move_message_spec mem laws q ms bs hms hbs messageRoom byteRoom
+          sourceSlot targetSlot sourceFits targetFits apart message readMessage messageFits
+      refine ⟨metadata, bytes, by simpa [same] using run, ms', bs', hm, hb, ml, bl,
+        ?_, copy.trans packetEq.symm, ?_, rest⟩
+      · rw [set, List.getElem?_set_self]
+        have : targetSlot.val < ms.length := by omega
+        simpa only [Slice.length] using this
+      · intro j distinct
+        rw [set, List.getElem?_set_ne (Ne.symm distinct)]
+  refine ⟨metadata, bytes, move, positive, start, len, arenaBound, size,
+    by simp; omega, by change index.val + 1 + post.length = q.len.val; omega, ms', bs', hms', hbs',
+    by rw [msLength]; exact messageRoom, by rw [bsLength]; exact byteRoom, ?_, ?_⟩
+  · intro j inside
+    by_cases earlier : j < pre.length
+    · obtain ⟨m, read, fits, frame⟩ := slotsPre j earlier
+      have different := otherPlace (by omega : j < q.count.val) (by omega : j ≠ kept.val)
+      refine ⟨m, (otherMetadata _ different).trans read, fits, ?_⟩
+      rw [List.getElem_append_left earlier, otherBytes _ m (Nat.mod_lt _ positive) different fits]
+      exact frame
+    · have last : j = pre.length := by simp at inside; omega
+      subst j
+      rw [List.getElem_append_right (Nat.le_refl pre.length)]
+      simp only [Nat.sub_self, List.getElem_cons_zero]
+      rw [← keptLength, ← target]
+      exact ⟨message, written, messageFits, copied.symm⟩
+  · intro j inside
+    obtain ⟨m, read, fits, frame⟩ := unread j inside
+    have different := otherPlace (by omega : index.val + 1 + j < q.count.val)
+      (by omega : index.val + 1 + j ≠ kept.val)
+    exact ⟨m, (otherMetadata _ different).trans read, fits,
+      frame.trans (otherBytes _ m (Nat.mod_lt _ positive) different fits).symm⟩
+
+#print axioms compact_front_spec
+
+/-- The queue keeps unchanged IPv4 frames, and rechecks each retained IPv6
+packet's saved source and current route. -/
+def revalidate_frame6 (gateway : U128) (addresses : List Cidr6)
+    (packet : StackBoundary.Frame) : Option StackBoundary.Frame :=
+  if packet.nextHop.length = 4 then some packet
+  else if 40 ≤ packet.bytes.length ∧ v6Version packet.bytes = 6 then
+    let source : U128 := ⟨BitVec.ofNat 128 (v6Src packet.bytes)⟩
+    let destination : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
+    if (source = 0#u128 ∧ destination = mld.ALL_MLDV2_ROUTERS) ∨
+        addresses.any (fun address => decide (address.address = source)) = true then
+      (hop6Of gateway addresses destination).map fun hop =>
+        { packet with nextHop := natBytes 16 hop.val }
+    else none
+  else none
+
+/-- The native hop decision agrees with the queue frame read at its physical
+position and with the existing IPv6 decoder and route choice. -/
+theorem revalidated_frame6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
+    (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
+    (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
+    (ms : Slice icmp.Message) (bs : Slice U8)
+    (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref host.icmp.queue = ok ms)
+    (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref host.icmp.bytes = ok bs)
+    (messageRoom : host.icmp.count.val ≤ ms.length)
+    (byteRoom : host.icmp.count.val * host.icmp.size.val ≤ bs.length)
+    (arenaBound : host.icmp.count.val * host.icmp.size.val ≤ Usize.max)
+    (slot : Usize) (active : slot.val < host.icmp.count.val) (message : icmp.Message)
+    (metadata : ms.val[slot.val]? = some message) (size : message.len.val ≤ host.icmp.size.val)
+    (now : U64) : ∃ chosen,
+      Host.revalidated_owed_hop mem host slot message.hop now = ok chosen ∧
+      let packet := frameAt message bs host.icmp.size.val slot.val
+      chosen.map (fun hop => { packet with nextHop := addrOf hop }) =
+        revalidate_frame6 host.config.gateway6 (addresses.val.take host.v6_len.val) packet := by
+  let packet := frameAt message bs host.icmp.size.val slot.val
+  have nextHop : packet.nextHop = addrOf message.hop := rfl
+  cases family : message.hop with
+  | V4 octets =>
+    have length : packet.nextHop.length = 4 := by
+      rw [nextHop, family]
+      simp only [addrOf, wire_length, octets.property]
+      rfl
+    refine ⟨some (.V4 octets), ?_, ?_⟩
+    · simp only [Host.revalidated_owed_hop, bind_ok, ↓reduceIte]
+    · change (some { packet with nextHop := addrOf (.V4 octets) }) = revalidate_frame6 _ _ packet
+      simp only [revalidate_frame6, length, ↓reduceIte]
+      have same : addrOf (.V4 octets) = packet.nextHop := by rw [nextHop, family]
+      rw [same]
+  | V6 octets =>
+    have length : packet.nextHop.length ≠ 4 := by
+      rw [nextHop, family]
+      simp only [addrOf, wire_length, octets.property]
+      decide
+    obtain ⟨saved, read, payload⟩ := message_bytes_spec mem host.icmp ms bs hms hbs
+      messageRoom byteRoom arenaBound slot active message metadata size
+    have exactPayload : wire saved.val = packet.bytes := payload
+    let cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
+    obtain ⟨decoded, parse, parsed⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read cfg saved)
+    have result := revalidated_owed_hop_spec mem host addresses addressRead addressFits noStatic
+      slot (.V6 octets) now saved decoded read parse
+    obtain ⟨chosen, run, decision⟩ := ok_of_spec result
+    refine ⟨chosen, run, ?_⟩
+    change chosen.map (fun hop => { packet with nextHop := addrOf hop }) = revalidate_frame6 _ _ packet
+    rw [decision]
+    simp only [revalidate_frame6, length, ↓reduceIte]
+    have parsedPayload : (saved.val.map fun x => ⟨x.bv⟩) = packet.bytes := exactPayload
+    rw [parsedPayload] at parsed
+    cases decoded with
+    | none =>
+      have invalid : ¬ (40 ≤ packet.bytes.length ∧ v6Version packet.bytes = 6) := by
+        rintro ⟨enough, version⟩
+        rcases parsed with ⟨short, _⟩ | ⟨_, wrong⟩
+        · exact (Nat.not_lt_of_ge enough) short
+        · exact wrong.2 version
+      simp only [invalid, ↓reduceIte, Option.bind_none, Option.map_none]
+    | some header =>
+      obtain ⟨enough, version, _, _, _, source, destination⟩ := parsed
+      have sourceEq : (⟨BitVec.ofNat 128 (v6Src packet.bytes)⟩ : U128) = header.source := by
+        rw [← source, U128.BitVec_ofNat_val]
+      have destinationEq : (⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩ : U128) = header.destination := by
+        rw [← destination, U128.BitVec_ofNat_val]
+      simp only [Option.bind_some, enough, version, true_and, ↓reduceIte, sourceEq, destinationEq]
+      split
+      · cases route : hop6Of host.config.gateway6 (addresses.val.take host.v6_len.val) header.destination with
+        | none => simp only [Option.map_none]
+        | some hop => simp only [Option.map_some, (addrOf_v6 hop).2]
+      · simp only [Option.map_none]
+
+#print axioms revalidated_frame6_spec
+
+private abbrev revalidateLoop {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (kept index : Usize) :=
+  Host.revalidate_owed6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+    host.last4 host.last6 host.identification host.limit host.limit4 host.icmp
+    host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
+    host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
+    host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
+    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 now kept index
+
+/-- The actual revalidation loop keeps the compacted prefix followed by the
+remaining packets whose current route and saved source can be used. -/
+private theorem revalidate_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (addresses : Slice Cidr6) (now : U64) :
+    ∀ (remaining : Nat) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+      (pre unread : List StackBoundary.Frame) (kept index : Usize),
+      host.icmp.len.val - index.val ≤ remaining →
+      kept.val = pre.length → Part mem host.icmp index.val pre unread →
+      host.icmp.count.val + host.icmp.count.val ≤ Usize.max →
+      mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses →
+      host.v6_len.val ≤ addresses.length → host.routes6_len = 0#usize →
+      ∃ (metadata : Ms) (bytes : Mb) (len : Usize),
+        revalidateLoop mem host now kept index =
+          ok (metadata, bytes, host.icmp.count, host.icmp.size, host.icmp.start, len) ∧
+        Owes mem { host.icmp with queue := metadata, bytes := bytes, len := len }
+          (pre ++ unread.filterMap (revalidate_frame6 host.config.gateway6
+            (addresses.val.take host.v6_len.val))) := by
+  intro remaining
+  induction remaining using Nat.strong_induction_on with
+  | h remaining ih =>
+    intro host pre unread kept index fuel keptLength part countBound addressRead addressFits noStatic
+    obtain ⟨positive, start, lenLe, arenaBound, size, keptLe, cursorEnd, ms, bs,
+      hms, hbs, messageRoom, byteRoom, slotsPre, slotsUnread⟩ := part
+    by_cases active : index < host.icmp.len
+    · have activeNat : index.val < host.icmp.len.val := active
+      cases unread with
+      | nil => simp at cursorEnd; omega
+      | cons packet post =>
+        simp only [List.length_cons] at cursorEnd
+        obtain ⟨sourceSlot, sourceRun, source⟩ :=
+          place_spec mem host.icmp index start (by omega) countBound
+        obtain ⟨message, metadata, fits, packetEq⟩ := slotsUnread 0 (by simp)
+        simp only [List.getElem_cons_zero, Nat.add_zero] at metadata packetEq
+        rw [← source] at metadata packetEq
+        have sourceFits : sourceSlot.val < host.icmp.count.val := by
+          rw [source]; exact Nat.mod_lt _ positive
+        have indexFits : sourceSlot.val < ms.val.length := by
+          simp only [Slice.length] at messageRoom
+          omega
+        obtain ⟨m, read, stored⟩ :=
+          ok_of_spec (Slice.index_usize_spec ms sourceSlot (by omega))
+        have selected : m = message := by
+          rw [List.getElem?_eq_getElem indexFits, Option.some.injEq] at metadata
+          exact stored.trans metadata
+        have readMessage : Slice.index_usize ms sourceSlot = ok message :=
+          read.trans (congrArg ok selected)
+        obtain ⟨hop, choose, mapped⟩ := revalidated_frame6_spec mem host addresses
+          addressRead addressFits noStatic ms bs hms hbs messageRoom byteRoom arenaBound
+          sourceSlot sourceFits message metadata fits now
+        rw [← packetEq] at mapped
+        obtain ⟨next, nextRun, nextValue⟩ := ok_of_spec
+          (UScalar.add_spec (x := index) (y := 1#usize) (by have one : (1#usize).val = 1 := rfl; rw [UScalar.max_USize_eq]; omega))
+        have nextCursor : next.val = index.val + 1 := nextValue
+        have nextFuel : host.icmp.len.val - next.val < remaining := by omega
+        cases hop with
+        | none =>
+          have after : Part mem host.icmp next.val pre post := by
+            refine ⟨positive, start, lenLe, arenaBound, size, by omega, by omega,
+              ms, bs, hms, hbs, messageRoom, byteRoom, slotsPre, ?_⟩
+            intro j inside
+            obtain ⟨m, read, fits, frame⟩ := slotsUnread (j + 1) (by simp; omega)
+            rw [nextCursor, show index.val + 1 + j = index.val + (j + 1) by omega]
+            exact ⟨m, read, fits, by simpa using frame⟩
+          obtain ⟨updated, payload, count, run, owed⟩ := ih _ nextFuel host pre post kept next
+            (Nat.le_refl _) keptLength after countBound addressRead addressFits noStatic
+          refine ⟨updated, payload, count, ?_, ?_⟩
+          · unfold revalidateLoop
+            rw [Host.revalidate_owed6_loop]
+            simp only [active, ↓reduceIte, sourceRun, bind_ok, hms, readMessage, choose, nextRun]
+            exact run
+          · simpa only [List.filterMap_cons, ← mapped, Option.map_none] using owed
+        | some nextHop =>
+          let retained := { packet with nextHop := addrOf nextHop }
+          obtain ⟨targetSlot, targetRun, target⟩ :=
+            place_spec mem host.icmp kept start (by omega) countBound
+          have before : Part mem host.icmp index.val pre (packet :: post) :=
+            ⟨positive, start, lenLe, arenaBound, size, keptLe, by simpa using cursorEnd,
+              ms, bs, hms, hbs, messageRoom, byteRoom, slotsPre, slotsUnread⟩
+          obtain ⟨moved, payload, moveRun, movedPart⟩ :=
+            compact_front_spec mem laws host.icmp pre packet post kept index sourceSlot
+              targetSlot keptLength before source target
+          let afterMove : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb :=
+            { host.icmp with queue := moved, bytes := payload }
+          have targetPrefix : targetSlot.val =
+              (afterMove.start.val + pre.length) % afterMove.count.val := by
+            simpa only [afterMove, keptLength] using target
+          obtain ⟨updated, writeRun, partAfter⟩ :=
+            part_write_last_hop_spec mem laws afterMove (index.val + 1)
+              pre packet post movedPart targetSlot targetPrefix nextHop
+          let after : Host M A4 A6 R4 R6 Sl Re Ms Mb :=
+            { host with icmp := { afterMove with queue := updated } }
+          obtain ⟨keptNext, keptRun, keptValue⟩ := ok_of_spec
+            (UScalar.add_spec (x := kept) (y := 1#usize) (by have one : (1#usize).val = 1 := rfl; rw [UScalar.max_USize_eq]; omega))
+          have keptNextLength : keptNext.val = (pre ++ [retained]).length := by
+            simp; omega
+          have nextPart : Part mem after.icmp next.val (pre ++ [retained]) post := by
+            change Part mem { afterMove with queue := updated } next.val (pre ++ [retained]) post
+            rw [nextCursor]
+            exact partAfter
+          obtain ⟨updatedMeta, octets, len, run, owed⟩ := ih _ nextFuel after (pre ++ [retained]) post
+            keptNext next (Nat.le_refl _) keptNextLength nextPart countBound addressRead addressFits noStatic
+          refine ⟨updatedMeta, octets, len, ?_, ?_⟩
+          · unfold revalidateLoop
+            rw [Host.revalidate_owed6_loop]
+            simp only [active, ↓reduceIte, sourceRun, bind_ok, hms, readMessage, choose, targetRun,
+              moveRun, keptRun, nextRun]
+            obtain ⟨_, _, _, _, _, _, _, arena, _, arenaRead, _, arenaRoom, _, _, _⟩ :=
+              movedPart
+            have targetFits : targetSlot.val < arena.length := by
+              rw [target]
+              exact lt_of_lt_of_le (Nat.mod_lt _ positive) arenaRoom
+            obtain ⟨writeArena, writable, _⟩ := laws.mutM moved arena arenaRead
+            obtain ⟨⟨stored, writePlace⟩, positioned, _, _⟩ :=
+              ok_of_spec (Slice.index_mut_usize_spec arena targetSlot targetFits)
+            simp only [afterMove, writable, positioned, bind_ok, uncurry_apply_pair,
+              Result.ok.injEq] at writeRun
+            simp only [writable, positioned, bind_ok, uncurry_apply_pair, writeRun]
+            exact run
+          · simpa only [List.filterMap_cons, ← mapped, Option.map_some, List.append_assoc,
+              List.singleton_append, retained] using owed
+    · have empty : unread = [] := by
+        apply List.eq_nil_of_length_eq_zero
+        have beyond : host.icmp.len.val ≤ index.val := by exact Nat.le_of_not_gt active
+        omega
+      subst unread
+      refine ⟨host.icmp.queue, host.icmp.bytes, kept, ?_, ?_⟩
+      · unfold revalidateLoop
+        rw [Host.revalidate_owed6_loop]
+        simp only [active, ↓reduceIte]
+      · simp only [List.filterMap_nil, List.append_nil]
+        exact ⟨positive, start, by show kept.val ≤ host.icmp.count.val; omega, arenaBound, size, keptLength.symm,
+          ms, bs, hms, hbs, messageRoom, byteRoom, slotsPre⟩
+
+#print axioms revalidate_loop_spec
+
+/-- Reconfigure the native owed FIFO in place, retaining order and using
+the same memory geometry. All other host fields are carried through. -/
+theorem revalidate_owed6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (addresses : Slice Cidr6)
+    (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
+    (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
+    (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
+    (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
+    ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb),
+      Host.revalidate_owed6 mem host now = ok updated ∧
+      updated = { host with icmp := updated.icmp } ∧
+      updated.icmp.count = host.icmp.count ∧ updated.icmp.size = host.icmp.size ∧
+      updated.icmp.start = host.icmp.start ∧
+      Owes mem updated.icmp (fs.filterMap (revalidate_frame6 host.config.gateway6
+        (addresses.val.take host.v6_len.val))) := by
+  obtain ⟨positive, start, len, arenaBound, size, full, ms, bs, hms, hbs,
+    messageRoom, byteRoom, slots⟩ := owed
+  have initial : Part mem host.icmp (0#usize).val [] fs :=
+    ⟨positive, start, len, arenaBound, size, by simp, by simpa using full, ms, bs, hms,
+      hbs, messageRoom, byteRoom, fun _ inside => by simp at inside,
+      fun j inside => by simpa using slots j inside⟩
+  let effectiveNow := core.cmp.impls.OrdU64.max now host.now
+  obtain ⟨metadata, bytes, kept, loop, stillOwed⟩ := revalidate_loop_spec mem laws
+    addresses effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
+    (by simp) (by simp) initial countBound addressRead addressFits noStatic
+  refine ⟨{ host with icmp := { host.icmp with queue := metadata, bytes := bytes, len := kept } },
+    ?_, rfl, rfl, rfl, rfl, ?_⟩
+  · unfold Host.revalidate_owed6
+    simp only [lift, bind_ok]
+    unfold revalidateLoop at loop
+    rw [loop]
+    simp only [bind_ok, uncurry_apply_pair]
+  · simpa only [List.nil_append] using stillOwed
+
+#print axioms revalidate_owed6_spec
 
 /-- The loop of `Icmp::drop_to`, from message `i` on, the `kept` messages before it kept. -/
 theorem drop_to_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}

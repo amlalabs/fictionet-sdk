@@ -349,6 +349,39 @@ theorem revalidated_owed_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms revalidated_owed_hop_spec
 
+/-- Change only the next hop in the metadata of an occupied physical place. -/
+theorem write_message_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
+    (queue : Ms) (arena : Slice icmp.Message)
+    (arenaRead : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok arena)
+    (place : Usize) (inBounds : place.val < arena.length)
+    (message : icmp.Message) (read : arena.val[place.val]? = some message)
+    (hop : fictionet_core.addresses.Address) :
+    ∃ queue' arena',
+      (do
+        let (writable, writeArena) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue
+        let (stored, writePlace) ← Slice.index_mut_usize writable place
+        ok (writeArena (writePlace { stored with hop := hop }))) = ok queue' ∧
+      mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue' = ok arena' ∧
+      arena'.length = arena.length ∧
+      arena'.val = arena.val.set place.val { message with hop := hop } := by
+  obtain ⟨writeArena, mutableArena, readBack⟩ := laws.mutM queue arena arenaRead
+  obtain ⟨⟨stored, writePlace⟩, mutablePlace, storedAt, back⟩ :=
+    ok_of_spec (Slice.index_mut_usize_spec arena place inBounds)
+  have index : place.val < arena.val.length := by simpa only [Slice.length] using inBounds
+  have selected : stored = message := by
+    rw [List.getElem?_eq_getElem index, Option.some.injEq] at read
+    exact storedAt.trans read
+  let updated := writePlace { message with hop := hop }
+  have slots : updated.val = arena.val.set place.val { message with hop := hop } := by
+    simp only [updated, back, Slice.set_val_eq]
+  have sameLength : updated.length = arena.length := by
+    simp only [Slice.length, slots, List.length_set]
+  refine ⟨writeArena updated, updated, ?_, readBack updated sameLength, sameLength, slots⟩
+  simp only [mutableArena, mutablePlace, selected, bind_ok, uncurry_apply_pair, updated]
+
+#print axioms write_message_hop_spec
+
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
 theorem next_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
