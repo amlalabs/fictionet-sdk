@@ -271,7 +271,6 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
     (synReceived : ConnectedHandshakeArrival mem laws config key host log events now .SynReceived) :
     ArriveObl mem laws config key host log events now input := by
   cases input with
-  | PathMtu protocol notice => exact arrive_path_mtu now protocol notice rel
   | ProbeDue protocol notice => exact arrive_probe_due now protocol notice rel
   | Upward up =>
     cases up with
