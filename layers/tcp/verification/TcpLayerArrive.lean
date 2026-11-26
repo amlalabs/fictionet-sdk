@@ -669,21 +669,31 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨y, hy, h⟩ := bind_ok_inv h
+  have hy1 : y.recv = x.recv ∧ y.state = x.state ∧ y.send.una = ack := by
+    split at hy
+    · unfold arrive.Conn.left_handshake_edge at hy
+      simp only [lift, bind_ok] at hy
+      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
+      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
+      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
+      rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl⟩
+    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : x1.recv = x.recv ∧ x1.state = x.state ∧ x1.send.una = ack := by
     split at hx1
     · obtain ⟨r1, r2, r3⟩ := advance_una_cold_frame iR iM eR eM _ _ _ _ _ _ _ hx1
-      exact ⟨r1, r2, by rw [r3]⟩
+      exact ⟨r1.trans hy1.1, r2.trans hy1.2.1, by rw [r3]; exact hy1.2.2⟩
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
       obtain ⟨r1, r2, r3⟩ := sample_from_ack_frame iR iM eR eM _ _ _ _ hx2
       obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
       simp only [uncurry_apply_pair] at hx1
       split at hx1
       · obtain ⟨q1, q2, q3⟩ := recovery_ack_frame iR iM eR eM _ _ _ _ hx1
-        exact ⟨q1.trans r1, q2.trans r2, by rw [q3]; show x2.send.una = ack; rw [r3]⟩
+        exact ⟨q1.trans (r1.trans hy1.1), q2.trans (r2.trans hy1.2.1),
+          by rw [q3]; show x2.send.una = ack; rw [r3]; exact hy1.2.2⟩
       · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]; exact ⟨r1, r2, by rw [r3]⟩
+        rw [← ok_inj hx1]; exact ⟨r1.trans hy1.1, r2.trans hy1.2.1, by rw [r3]; exact hy1.2.2⟩
   split at h
   · split at h
     · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h

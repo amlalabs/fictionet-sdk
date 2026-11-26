@@ -2539,6 +2539,7 @@ private theorem arrive_text_ecn_eq
           obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
           obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
           obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
+          obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
           obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
           rw [← ok_inj hc_cl]
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4

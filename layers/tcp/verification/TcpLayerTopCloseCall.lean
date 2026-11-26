@@ -665,6 +665,7 @@ private theorem call_close_sync
           now := X,
           owes := true,
           changed := true,
+          cold_mask := TcpLayerTopCloseSpec.closeIwMask r,
           state := TcpLayerTopCloseSpec.finQueuedState r.state,
           send := { r.send with fin := conn.Fin.Queued },
           timers := tm1,
@@ -1414,11 +1415,14 @@ private theorem call_close_sync
         · exact hab2 j r' ends seqNo tos0 hop0 tsp tsv tse hsl0 hrst'⟩
     deferred_rows_sync := fun ⟨j, r', hsl, hst', hcd'⟩ => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hr1_eq'] at hcd'; exact hq.deferred_rows_sync ⟨nm.row, r, hslI, hne_cl, hcd'⟩
+      · rw [hr1_eq'] at hcd'; dsimp only at hcd'
+        rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inr rfl))] at hcd'
+        exact hq.deferred_rows_sync ⟨nm.row, r, hslI, hne_cl, hcd'⟩
       · exact hq.deferred_rows_sync ⟨j, r', hsl0, hst', hcd'⟩
     deferred_row_logged := fun j r' hsl hst' hcd' => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hr1_eq'] at hcd'
+      · rw [hr1_eq'] at hcd'; dsimp only at hcd'
+        rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inr rfl))] at hcd'
         show CallsEv.deferred s.deferred_at.val (slotRecordId nm.row r') ∈ l ++ es
         rw [show slotRecordId nm.row r' = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]
         exact List.mem_append_left _ (hq.deferred_row_logged nm.row r hslI hne_cl hcd')
@@ -1493,8 +1497,14 @@ private theorem call_close_sync
           rcases hsync_st with hst | hst | hst <;> simp [coldTx, hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst]
         have hrx : coldRx r' = coldRx r := by unfold coldRx; rw [hr1_eq']
         have h0 := hrows.cold_mask_sound nm.row r hslI
-        exact ⟨(fun h => by rw [hr1_eq']; exact h0.1 (by rwa [htx] at h)),
-          (fun h => by rw [hr1_eq']; exact h0.2 (by rwa [hrx] at h))⟩
+        exact ⟨(fun h => by
+            rw [hr1_eq']; dsimp only
+            rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inl rfl)]
+            exact h0.1 (by rwa [htx] at h)),
+          (fun h => by
+            rw [hr1_eq']; dsimp only
+            rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inl rfl))]
+            exact h0.2 (by rwa [hrx] at h))⟩
       · exact hrows.cold_mask_sound j r' hsl0
     live_no_reset := fun j r' hsl hst => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -2279,7 +2289,7 @@ theorem call_close
               state := conn.State.Closed,
               ack_owed := false,
               changed := true,
-              cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
               timers := conn.Timers.NONE,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
@@ -2294,7 +2304,7 @@ theorem call_close
           have hgen1 : r1.generation = r.generation := by rw [hr1_eq']
           have hst1 : r1.state = .Closed := by rw [hr1_eq']
           have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq']
-          have hcm1 : r1.cold_mask = r.cold_mask &&& ~~~conn.COLD_DEFERRED := by rw [hr1_eq']
+          have hcm1 : r1.cold_mask = r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := by rw [hr1_eq']
           -- `owedState`, `pendingReports`, `NonDecreasing`, `Kept`
           obtain ⟨ost, host, hlen, hk1, hnd_ab, hab1, hab2⟩ := hq.owed_match
           obtain ⟨prs, hprs, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -2401,7 +2411,7 @@ theorem call_close
             simp [cs', TcpLayerTopRecoverable.csSnoc, inc3]
           have hcm_r1 : ColdMaskSound r1 := by
             have h0 := hrows.cold_mask_sound nm.row r hslI
-            have hcd := coldMask_clear_deferred r.cold_mask
+            have hcd := coldMask_clear_deferred_iw r.cold_mask
             have htx_eq : coldTx r1 = coldTx r := by unfold coldTx; rw [hr1_eq']; simp [hst_ss]
             have hrx_imp : coldRx r1 = true → coldRx r = true := by
               intro hrx; unfold coldRx at hrx ⊢; rw [hr1_eq'] at hrx
@@ -2434,7 +2444,7 @@ theorem call_close
             · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1
             · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1
             · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE],
-                by rw [hcm1]; exact (coldMask_clear_deferred r.cold_mask).1⟩
+                by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
             · intro hlis; rw [hst1] at hlis; cases hlis
             · intro hft; rw [hst1] at hft; exact False.elim hft
           have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
@@ -2813,7 +2823,7 @@ theorem call_close
                 state := conn.State.Closed,
                 ack_owed := false,
                 changed := true,
-                cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
+                cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
                 timers := conn.Timers.NONE,
                 keep_alive_at := seq.FAR,
                 user_timeout_at := seq.FAR,
@@ -2838,7 +2848,7 @@ theorem call_close
           have hgen1 : r1.generation = r.generation := by rw [hr1_eq']
           have hst1 : r1.state = .Closed := by rw [hr1_eq']
           have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq']
-          have hcm1 : r1.cold_mask = r.cold_mask &&& ~~~conn.COLD_DEFERRED := by rw [hr1_eq']
+          have hcm1 : r1.cold_mask = r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := by rw [hr1_eq']
           set cs' := TcpLayerTopRecoverable.csSnoc
             (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2
           set es : List (CallsEv Msg) := [.host (.conn nmId x1), .host (.conn nmId x2)]
@@ -2916,7 +2926,7 @@ theorem call_close
             simp [cs', TcpLayerTopRecoverable.csSnoc, inc2]
           have hcm_r1 : ColdMaskSound r1 := by
             have h0 := hrows.cold_mask_sound nm.row r hslI
-            have hcd := coldMask_clear_deferred r.cold_mask
+            have hcd := coldMask_clear_deferred_iw r.cold_mask
             have htx_eq : coldTx r1 = coldTx r := by
               unfold coldTx; rw [hr1_eq']; rcases hearly with hst | hst <;> simp [hst]
             have hrx_imp : coldRx r1 = true → coldRx r = true := by
@@ -2952,7 +2962,7 @@ theorem call_close
             · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1
             · rw [hr1_eq']; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1
             · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE],
-                by rw [hcm1]; exact (coldMask_clear_deferred r.cold_mask).1⟩
+                by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
             · intro hlis; rw [hst1] at hlis; cases hlis
             · intro hft; rw [hst1] at hft; exact False.elim hft
           have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,

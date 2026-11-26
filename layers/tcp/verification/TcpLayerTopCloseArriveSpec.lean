@@ -569,7 +569,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
         (c.state = .LastAck → step = .Drop ∧
           c' = { c with
             state := .Closed, owes := resetOwes c.reset, ack_owed := false, changed := true,
-            cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED, timers := conn.Timers.NONE,
+            cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW), timers := conn.Timers.NONE,
             send := { c.send with fin := .None },
             keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
             keep_alive_owed := conn.KeepAlive.No,

@@ -193,6 +193,7 @@ private theorem syn_acked_preserves {B E : Type} (iR : core.convert.AsRef B (Sli
   unfold arrive.Conn.syn_acked at h
   obtain ⟨t, _, h⟩ := bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨s1b, hs1b, h⟩ := bind_ok_inv h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
