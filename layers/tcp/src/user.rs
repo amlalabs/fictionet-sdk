@@ -205,6 +205,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     fn start_sending(&mut self) {
         self.seat_iss(0);
         self.incarnation.isn = Isn::Due;
+        self.incarnation.soft_error = None;
         self.incarnation.send.window = 0;
         self.incarnation.send.max_window = 0;
         self.incarnation.send.fin = Fin::None;
@@ -297,6 +298,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub(crate) const fn reset_settings(&mut self) {
         self.settings = crate::conn::Settings::DEFAULT;
+        self.incarnation.soft_error = None;
         self.incarnation.idle = Idle::Off;
         self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         self.incarnation.keep_alive_at = FAR;
