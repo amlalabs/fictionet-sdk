@@ -369,37 +369,21 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
 
 /-- Structural eligibility for a bare SYN to replace a TIME-WAIT row. -/
 def reopenTwScope (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
-  (match c.state with | .TimeWait => true | _ => false) &&
-  !c.ack_owed && decide (c.timers.ack.val = seq.FAR.val) &&
-  decide (c.recv.buffer.len = 0#usize) &&
-  decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
-  ((seg.flags &&& arrive.SYN) != 0#u8) &&
-  !((seg.flags &&& arrive.ACK) != 0#u8) &&
-  !((seg.flags &&& arrive.RST) != 0#u8) &&
-  !((seg.flags &&& arrive.FIN) != 0#u8)
+  TcpLayerTier1.timeWaitSynScope c seg
 
 /-- An eligible TIME-WAIT row reopens only for a fresh bare SYN. -/
 def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   reopenTwScope c seg && TcpLayerTier1.timeWaitSynFresh c seg
 
 theorem reopenTwScope_eq (c : conn.Conn B E) (seg : arrive.Seg) :
-    reopenTwScope c seg = TcpLayerTier1.timeWaitSynScope c seg := by
-  have hAck : (c.timers.ack.val = seq.FAR.val) ↔ c.timers.ack = seq.FAR :=
-    ⟨UScalar.eq_of_val_eq, fun h => congrArg UScalar.val h⟩
-  have bitEq (flag : U8) (k : Nat) (hk : flag.val = 2 ^ k) :
-      ((seg.flags &&& flag) != 0#u8) = seg.flags.val.testBit k := by
-    have h := TcpLayerArrive.has_bit seg.flags flag k hk
-    rw [arrive_has_spec] at h
-    exact Result.ok_injective h
-  unfold reopenTwScope TcpLayerTier1.timeWaitSynScope
-  rw [show decide (c.timers.ack.val = seq.FAR.val) = decide (c.timers.ack = seq.FAR) from
-    (decide_eq_decide).mpr hAck,
-    bitEq arrive.SYN 1 (by unfold arrive.SYN; decide),
-    bitEq arrive.ACK 4 (by unfold arrive.ACK; decide),
-    bitEq arrive.RST 2 (by unfold arrive.RST; decide),
-    bitEq arrive.FIN 0 (by unfold arrive.FIN; decide)]
-  simp only [Bool.and_assoc]
-  rfl
+    reopenTwScope c seg = TcpLayerTier1.timeWaitSynScope c seg := rfl
+
+theorem canReopenTw_recv_empty (c : conn.Conn B E) (seg : arrive.Seg)
+    (h : canReopenTw c seg = true) : c.recv_buffer.len = 0#usize := by
+  have scope := (Bool.and_eq_true_iff.mp h).1
+  simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
+    decide_eq_true_eq] at scope
+  exact scope.1.1.1.1.1.2
 
 theorem time_wait_syn_freshness_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg =
@@ -415,7 +399,7 @@ theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :
 
 theorem reopenTwScope_false_of_state (c : conn.Conn B E) (seg : arrive.Seg)
     (h : c.state ≠ .TimeWait) : reopenTwScope c seg = false := by
-  cases hState : c.state <;> simp [reopenTwScope, hState] at h ⊢
+  cases hState : c.incarnation.state <;> simp [reopenTwScope, TcpLayerTier1.timeWaitSynScope, hState] at h ⊢
 
 theorem arrive_open_with_reopen_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
@@ -423,7 +407,7 @@ theorem arrive_open_with_reopen_spec (c : conn.Conn B E)
     (h : canReopenTw c seg = true) :
     arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = (do
       let reopened ← arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now
-      if reopened.agreed.send_mss = 0#u64 then
+      if reopened.incarnation.agreed.send_mss = 0#u64 then
         let cleared ← arrive.Conn.reset iR iM eR eM reopened
         let reply ← arrive.reset_for seg
         ok (reply, cleared)

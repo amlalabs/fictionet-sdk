@@ -432,13 +432,6 @@ private theorem optionChoice_head_map {α : Type} (l : List α) :
   | nil => trivial
   | cons h t => exact List.mem_cons_self ..
 
-private theorem flags_bit_of_val (f : U8) (flag : U8) (k : Nat) (hk : flag.val = 2 ^ k) :
-    ((f &&& flag) != 0#u8) = f.val.testBit k := by
-  have h1 := arrive_has_spec f flag
-  have h2 := TcpLayerArrive.has_bit f flag k hk
-  rw [h1] at h2
-  exact Result.ok_injective h2
-
 private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment}
     (hcan : canReopenTw row seg = true)
@@ -449,22 +442,16 @@ private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
     segSpec.header.flags.fin = false ∧
     segSpec.isSyn = true ∧
     segSpec.isInitialSyn = true := by
-  unfold canReopenTw at hcan
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcan
-  have hsyn_b : ((seg.flags &&& arrive.SYN) != 0#u8) = true := hcan.1.1.1.1.2
-  have hack_b : ((seg.flags &&& arrive.ACK) != 0#u8) = false := hcan.1.1.1.2
-  have hrst_b : ((seg.flags &&& arrive.RST) != 0#u8) = false := hcan.1.1.2
-  have hfin_b : ((seg.flags &&& arrive.FIN) != 0#u8) = false := hcan.1.2
-  rw [flags_bit_of_val seg.flags arrive.SYN 1 (by unfold arrive.SYN; decide)] at hsyn_b
-  rw [flags_bit_of_val seg.flags arrive.ACK 4 (by unfold arrive.ACK; decide)] at hack_b
-  rw [flags_bit_of_val seg.flags arrive.RST 2 (by unfold arrive.RST; decide)] at hrst_b
-  rw [flags_bit_of_val seg.flags arrive.FIN 0 (by unfold arrive.FIN; decide)] at hfin_b
-  have hs : segSpec.header.flags.syn = true := by rw [hfl]; exact hsyn_b
-  have ha : segSpec.header.flags.ack = false := by rw [hfl]; exact hack_b
-  have hr : segSpec.header.flags.rst = false := by rw [hfl]; exact hrst_b
-  have hf : segSpec.header.flags.fin = false := by rw [hfl]; exact hfin_b
+  have scope := (Bool.and_eq_true_iff.mp hcan).1
+  simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
+    Bool.not_eq_true'] at scope
+  obtain ⟨⟨⟨hsyn, hack⟩, hrst⟩, hfin⟩ := scope.2
+  have hs : segSpec.header.flags.syn = true := by simpa only [hfl] using hsyn
+  have ha : segSpec.header.flags.ack = false := by simpa only [hfl] using hack
+  have hr : segSpec.header.flags.rst = false := by simpa only [hfl] using hrst
+  have hf : segSpec.header.flags.fin = false := by simpa only [hfl] using hfin
   refine ⟨hs, ha, hr, hf, hs, ?_⟩
-  unfold Segment.isInitialSyn; simp [Segment.isSyn, hs, ha]
+  simp [Segment.isInitialSyn, hs, ha]
 
 private theorem tsValues_eq_filterMap (s : TcpProtoSpec.Segment) :
     s.tsValues = s.options.filterMap TcpSegmentRfc.tsOf := rfl
@@ -1945,9 +1932,8 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           hcapacity, _⟩ := connected h4t
         have oldNotSynSent : row.state ≠ .SynSent := by rw [htw]; intro impossible; cases impossible
         have oldSnd := hrmi.snd_sync h4t (by rwa [← huna_max])
-        have oldReceiveEmpty : row.recv.buffer.len = 0#usize := by
-          by_contra nonempty
-          simp [canReopenTw, htw, nonempty] at hcan
+        have oldReceiveEmpty : row.recv.buffer.len = 0#usize :=
+          canReopenTw_recv_empty row seg hcan
         have oldRecv := hrmi.recv_buf_bytes h4t oldNotSynSent
         have oldTextStart : textStart row = row.send.max.val := by
           unfold textStart
