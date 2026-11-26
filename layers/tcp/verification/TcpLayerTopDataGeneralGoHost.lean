@@ -1036,6 +1036,72 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
 
 #print axioms advancing_ack_timestamp_sample_history
 
+open TcpLayerTopCloseArriveAckSpec in
+/-- Record the native modular timestamp measurement in the processed receive
+decision using the actual decoded option and connection clock. -/
+theorem rttm_ok_open_native_timestamp {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event}
+    {sg : arrive.Seg} {arv : Arrival} {bytes : Bytes} {ce : Bool} {queued : List UInt32}
+    {tv value echo : U32}
+    (decode : SegRel sg arv.segment) (stamps : sg.stamps = some (value, echo))
+    (enabled : c.agreed.stamps = .On) (negotiated : tsOkNow a p = true)
+    (noSyn : arv.segment.header.flags.syn = false) (noRst : arv.segment.header.flags.rst = false)
+    (isAck : arv.segment.header.flags.ack = true)
+    (offset : c.send_cold.ts_offset.val =
+      tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296)
+    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (advancing : acksNew a p (openRx c c.now.val bytes arv .process ce queued
+      (some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val))) = true) :
+    RttmOk net (tcpLocalConfigOf rb key) a p
+      (openRx c c.now.val bytes arv .process ce queued
+        (some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val))) := by
+  let ticks := UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val
+  let rx := openRx c c.now.val bytes arv .process ce queued (some ticks)
+  have optionHead : arv.segment.tsValues.head? =
+      some (UInt32.ofNat value.val, UInt32.ofNat echo.val) := by
+    simpa only [stamps, Option.map_some] using decode.stamps.symm
+  have inStamps := List.mem_of_head? optionHead
+  have chosen : rx.d.tsVal = some (UInt32.ofNat value.val) := by
+    change rxTsVal c arv.segment = _
+    unfold rxTsVal rxTsOn
+    simp only [enabled, Bool.true_eq, ↓reduceIte, List.head?_map, optionHead, Option.map_some]
+  obtain ⟨native, nativeRun, nativeClock⟩ :=
+    TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
+  rw [tsval] at nativeRun
+  obtain rfl := Result.ok_injective nativeRun
+  have clock : UInt32.ofNat tv.val = (tcpLocalConfigOf rb key).tsValue net
+      arv.segment.header.dstPort arv.segment.header.srcPort c.now.val := by
+    rw [nativeClock, offset]
+    apply UInt32.toNat_inj.mp
+    simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq, UInt32.toNat_add,
+      UInt32.toNat_ofNat', Nat.mod_mod]
+    omega
+  have measured : ticks =
+      UInt32.ofNat tv.val - UInt32.ofNat echo.val := by
+    apply UInt32.toNat_inj.mp
+    have period : UScalar.size UScalarTy.U32 = 4294967296 := by
+      rw [UScalar.size_def, UScalarTy.U32_numBits_eq]
+      rfl
+    have tvBound : tv.val < 4294967296 := tv.hBounds
+    have echoBound : echo.val < 4294967296 := echo.hBounds
+    have ticksBound : (core.num.U32.wrapping_sub tv echo).val < 4294967296 :=
+      (core.num.U32.wrapping_sub tv echo).hBounds
+    dsimp only [ticks]
+    rw [UInt32.toNat_ofNat_of_lt' ticksBound, UInt32.toNat_sub,
+      UInt32.toNat_ofNat_of_lt' tvBound, UInt32.toNat_ofNat_of_lt' echoBound,
+      core.num.U32.wrapping_sub_val_eq, period]
+    omega
+  refine TcpLayerTopDataProcRecvOk.rttmOk_open net (tcpLocalConfigOf rb key) a p rx noSyn ?_
+  intro result observed
+  change some ticks = some result at observed
+  obtain rfl := Option.some.inj observed
+  exact ⟨rfl, isAck, noRst, negotiated, advancing, _, inStamps, chosen, measured.trans (by rw [clock]; rfl)⟩
+
+#print axioms rttm_ok_open_native_timestamp
+
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst TcpLayerTopDataProcBurstObs
   TcpLayerTopDataProcNoPend TcpLayerTopFrame in
 /-- Record the selected native sample after the receive and transfer the Karn
