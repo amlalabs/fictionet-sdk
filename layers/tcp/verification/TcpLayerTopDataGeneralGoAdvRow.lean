@@ -59,6 +59,11 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   (`ts_sync_react`);
 * `owed_conn_replies`: the arrival and its reaction owe no new reply, so
   `DueInv`'s clause for the old row carries over.
+* `ack_deadline_armed`: `goStep_slice_ack_armed` against the arrival alone,
+  carried over the reaction (`ack_armed_react`: no arrival and no send
+  among the reaction's protocol events, and the call log only grows);
+* the persist half of `zwp_armed`: with SND.UNA = SND.NXT and octets
+  buffered, the receive tail sets `owes` (`go_slice_tail_owes_general`).
 
 What is not proved here is named, each as its own premise:
 
@@ -77,8 +82,7 @@ What is not proved here is named, each as its own premise:
   `no_pending_obl`, `cong_sync`, `ecn_sync`, `owed_sync`,
   `urgent_sync`, `alive_sync`, `ack_allowance_sync`, `ack_timer_unacked`,
   `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`, `sent_before`;
-* `ack_deadline_armed`, the persist half of `zwp_armed`,
-  `pending_report_pullable`.
+* `pending_report_pullable`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -288,6 +292,64 @@ theorem listening_react (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEnt
   rw [lastCall_append_burst tr es (fun e he => burstEntry_of_react (hes e he)), TcpLayerTopDataRfc.proj_append,
     ended_cwnd _ _ hws, peerSyn_cwnd _ _ hws, ourSyns_cwnd _ _ hws]
 
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj) in
+/-- `ProcRowOk.ack_deadline_armed` for the arrival alone carries to the arrival
+with its reaction: the reaction adds only `cwndReduced` protocol events (no
+arrival, no send) and the host events after `procEv` only extend the call log. -/
+theorem ack_armed_react {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : Nat}
+    {l0 l' : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {x : Rx} {m : RecvMore}
+    {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e) (hsub : ∀ e ∈ l0, e ∈ l')
+    (h : ∀ idx rx, (procInc inc [.received x m]).proto[idx]? = some (.received rx) →
+      TcpProtoSpec.needsAck inc.agreed ((procInc inc [.received x m]).proto.take idx) rx = true →
+      (∀ k tx, idx < k → (procInc inc [.received x m]).proto[k]? = some (.sent tx) →
+        TcpProtoSpec.acksRx inc.agreed ((procInc inc [.received x m]).proto.take idx) rx tx =
+          false) →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      ((row.ack_owed = true ∧ row.owes = true) ∨
+       (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+         (AckDeferredBelow l0 nm rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ clock)) ∨
+       (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))) :
+    ∀ idx rx, (procInc inc (.received x m :: es)).proto[idx]? = some (.received rx) →
+      TcpProtoSpec.needsAck inc.agreed ((procInc inc (.received x m :: es)).proto.take idx) rx =
+        true →
+      (∀ k tx, idx < k → (procInc inc (.received x m :: es)).proto[k]? = some (.sent tx) →
+        TcpProtoSpec.acksRx inc.agreed ((procInc inc (.received x m :: es)).proto.take idx) rx tx =
+          false) →
+      row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+      ((row.ack_owed = true ∧ row.owes = true) ∨
+       (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+         (AckDeferredBelow l' nm rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ clock)) ∨
+       (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs)) := by
+  have hws : CwndOnly (proj es) := cwndOnly_proj hes
+  have hp0 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
+    rw [proto_procInc]; simp [proj]
+  rw [hp0] at h
+  rw [proto_procInc]
+  intro idx rx hidx hneed hnoack
+  have hlt : idx < (inc.proto ++ [Event.received x]).length := by
+    by_contra hge
+    rw [List.getElem?_append_right (Nat.le_of_not_gt hge)] at hidx
+    obtain ⟨t, ht⟩ := hws _ (List.mem_of_getElem? hidx)
+    cases ht
+  rw [List.getElem?_append_left hlt] at hidx
+  rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hneed hnoack
+  have hnoack' : ∀ k tx, idx < k → (inc.proto ++ [Event.received x])[k]? = some (.sent tx) →
+      TcpProtoSpec.acksRx inc.agreed ((inc.proto ++ [Event.received x]).take idx) rx tx =
+        false := by
+    intro k tx hk hkt
+    have hk' : k < (inc.proto ++ [Event.received x]).length := by
+      by_contra hge
+      rw [List.getElem?_eq_none (Nat.le_of_not_gt hge)] at hkt
+      cases hkt
+    apply hnoack k tx hk
+    rw [List.getElem?_append_left hk']; exact hkt
+  obtain ⟨h1, h2, h3, h4⟩ := h idx rx hidx hneed hnoack'
+  refine ⟨h1, h2, h3, ?_⟩
+  rcases h4 with h4 | ⟨a, b, c⟩ | h4
+  · exact Or.inl h4
+  · exact Or.inr (Or.inl ⟨a, b, c.imp (TcpLayerTopDataKept.ackDeferredBelow_mono hsub) id⟩)
+  · exact Or.inr (Or.inr h4)
+
 open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj txs_cwnd) in
 open TcpLayerTopDataProcBurstObs (cwndReduced_proto_obs) in
 /-- `RowMatchesInc.ts_sync` reads the log through `tsState` and `bytesSent`,
@@ -406,20 +468,6 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
-    (h_ack_deadline_armed : ∀ idx rx, inc'.proto[idx]? = some (.received rx) →
-      TcpProtoSpec.needsAck inc'.agreed (inc'.proto.take idx) rx = true →
-      (∀ k tx, idx < k → inc'.proto[k]? = some (.sent tx) →
-        TcpProtoSpec.acksRx inc'.agreed (inc'.proto.take idx) rx tx = false) →
-      c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.state ≠ .SynSent ∧
-      ((c'.ack_owed = true ∧ c'.owes = true) ∨
-       (c'.ack_owed = true ∧ (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
-         (AckDeferredBelow l' (slotRecordId at_ c') rx ∨
-           rx.t + TcpProtoSpec.ackDelayMs ≤ s'.clock.val)) ∨
-       (c'.timers.ack ≠ seq.FAR ∧ c'.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs)))
-    (h_zwp_persist : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
-      0 < c'.send.buffer.len.val → c'.send.una = c'.send.next →
-      RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened →
       c'.reports.pending = true ∧ s'.reports_owed = true)
@@ -1177,9 +1225,22 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       apply hDue.owed_conn_replies at_ c inc hact
       rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed] at hne
     active_open_syn_due := fun hss => by rw [t_st] at hss; cases hss
-    ack_deadline_armed := h_ack_deadline_armed
+    ack_deadline_armed := by
+      have h0 := TcpLayerTopDataGeneralGo.goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm
+        hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back
+        hbytes hdata samp hsamp m
+      rw [hagreed, hinc', hl', hid]
+      rw [← hx, hid] at h0
+      exact ack_armed_react hes
+        (fun e he => by
+          rw [List.mem_append] at he ⊢
+          rcases he with he | he
+          · exact Or.inl he
+          · rw [List.mem_singleton] at he; subst he; exact Or.inr List.mem_cons_self)
+        h0.1
     unacked_rto_armed := h_unacked
-    zwp_armed := fun b hb hlen => ⟨h_zwp_persist b hb hlen, h_zwp_rto⟩
+    zwp_armed := fun b hb hlen =>
+      ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
     fin_queued_ready := fun hq _ _ => Or.inl (t_finq (by rw [hq]; intro hh; cases hh))
     unsent_progress := fun _ _ hlen he => Or.inl (Or.inl (t_len (by
