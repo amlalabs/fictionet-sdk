@@ -397,4 +397,312 @@ theorem foldl_max_range_add (n m : Nat) (P Q : Nat → Bool) (F G : Nat → Opti
 
 end Ranges
 
+/-! ## Positions in a log with an arrival and its reaction appended -/
+
+section Positions
+
+variable {α : Type}
+
+theorem get_at_arrival (tr rs : List α) (e0 : α) : (tr ++ e0 :: rs)[tr.length]? = some e0 := by
+  rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
+
+theorem get_after_arrival (tr rs : List α) (e0 : α) (j : Nat) :
+    (tr ++ e0 :: rs)[tr.length + 1 + j]? = rs[j]? := by
+  rw [List.getElem?_append_right (by omega), show tr.length + 1 + j - tr.length = j + 1 by omega,
+    List.getElem?_cons_succ]
+
+theorem take_after_arrival (tr rs : List α) (e0 : α) (j : Nat) :
+    (tr ++ e0 :: rs).take (tr.length + 1 + j) = tr ++ e0 :: rs.take j := by
+  rw [List.take_append, List.take_of_length_le (by omega),
+    show tr.length + 1 + j - tr.length = j + 1 by omega, List.take_succ_cons]
+
+theorem index_split {n k : Nat} (h : n ≤ k) : k = n ∨ ∃ j, k = n + 1 + j := by
+  rcases Nat.eq_or_lt_of_le h with h | h
+  · exact Or.inl h.symm
+  · exact Or.inr ⟨k - n - 1, by omega⟩
+
+end Positions
+
+/-! ## `cong_sync` when the arrival starts no loss episode -/
+
+section QuietField
+
+open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
+open TcpLayerTopFrame (Fld)
+
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- The two clauses of `rowAvoidanceHistory` for one segment carry over when the
+sum is the same, the largest SMSS only grows, and `round_end` is kept or moved to
+SND.MAX above the segment's position. -/
+theorem avoid_step {S S' Mx Mx' re re' y mx : Nat} (hy : y < mx) (hre : re' = re ∨ re' = mx)
+    (hS : S' = S) (hM : Mx ≤ Mx') (old : (re ≤ y → S = 0) ∧ (y < re → S ≤ Mx)) :
+    (re' ≤ y → S' = 0) ∧ (y < re' → S' ≤ Mx') := by
+  rw [hS]
+  refine ⟨fun h1 => ?_, fun h2 => ?_⟩
+  · rcases hre with hr | hr
+    · rw [hr] at h1; exact old.1 h1
+    · omega
+  · by_cases h : y < re
+    · exact Nat.le_trans (old.2 h) hM
+    · rw [old.1 (by omega)]; exact Nat.zero_le _
+
+theorem congCwnd_of_quiet_rs {rs : List (Entry Msg)} {cw ss ms : Nat}
+    (hrs : rs = [] ∨ ∃ t reduced, rs = Entry.congestion t ⟨cw, ss, ms⟩ ::
+        TcpLayerTopDataProcBurst.optCwnd reduced t) :
+    ∀ e ∈ rs, CongCwnd e := by
+  rcases hrs with rfl | ⟨t, reduced, rfl⟩
+  · intro e he; cases he
+  · intro e he
+    rcases List.mem_cons.mp he with rfl | he
+    · exact Or.inl ⟨_, _, rfl⟩
+    · cases reduced
+      · cases he
+      · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
+        exact Or.inr ⟨_, he⟩
+
+theorem sent_index_old {tr rs : List (Entry Msg)} {e0 : Entry Msg} {i : Nat} {s : Tx}
+    {n : SendMore} (hrs : ∀ e ∈ rs, CongCwnd e) (he0 : ∀ s n, e0 ≠ .sent s n)
+    (h : (tr ++ e0 :: rs)[i]? = some (.sent s n)) :
+    i < tr.length ∧ tr[i]? = some (.sent s n) := by
+  by_cases hi : i < tr.length
+  · rw [List.getElem?_append_left hi] at h
+    exact ⟨hi, h⟩
+  · exfalso
+    rcases index_split (Nat.le_of_not_lt hi) with rfl | ⟨j, rfl⟩
+    · rw [get_at_arrival] at h
+      exact he0 s n (Option.some.inj h)
+    · rw [get_after_arrival] at h
+      rcases hrs _ (List.mem_of_getElem? h) with ⟨t, c, he⟩ | ⟨t, he⟩ <;> cases he
+
+/-- `RowMatchesInc.cong_sync` of the processed row for the record's new log
+`inc.log ++ .received x m :: rs`, on an arrival that acknowledges nothing new
+and starts no loss episode: `rs` is empty when cwnd and ssthresh are kept,
+and otherwise one congestion record of the row's values (and `cwndReduced`).
+The row facts are what the ACK check and the receive tail leave (SND.UNA,
+SND.MAX, the agreement, the ends, the SMSS, the recover point and the
+recovery state kept, the duplicate count up by one on a duplicate ACK,
+`round_end` kept or set to SND.MAX, the cold send state kept, and the window
+of this segment heard). `hlatch`: a record after three duplicate ACKs is
+taken by `inRecovery` as the start of fast recovery, so the row must already
+be in fast recovery then. -/
+theorem same_ack_cong_sync_quiet
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hestL : established inc.agreed inc.proto = true)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hnew : acksNew inc.agreed inc.proto x = false)
+    (huna : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
+    (hagreed : c'.agreed = c.agreed) (hends : c'.ends = c.ends)
+    (hmss : c'.congestion.mss = c.congestion.mss)
+    (hrecover : c'.congestion.recover = c.congestion.recover)
+    (hrecovery : c'.congestion.recovery = c.congestion.recovery)
+    (hdup : c'.congestion.duplicate_acks.val =
+      if isDuplicateAck inc.agreed inc.proto x then
+        min (2 ^ 64 - 1) (c.congestion.duplicate_acks.val + 1)
+      else c.congestion.duplicate_acks.val)
+    (hround : c'.congestion.round_end = c.congestion.round_end ∨
+      c'.congestion.round_end = c.send.max)
+    (hcold : c'.send_cold.loss_flight = c.send_cold.loss_flight ∧
+      c'.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
+      c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧
+      c'.send_cold.ep_round_end = c.send_cold.ep_round_end ∧
+      c'.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
+      c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
+    (hwin : c'.has_rx_ack_window = true)
+    (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
+    (hrs : (rs = [] ∧ c'.congestion.cwnd = c.congestion.cwnd ∧
+        c'.congestion.ssthresh = c.congestion.ssthresh) ∨
+      ∃ t reduced, rs = Entry.congestion t
+        ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
+        TcpLayerTopDataProcBurst.optCwnd reduced t)
+    (hlatch : rs ≠ [] → 3 ≤ dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) →
+      c.congestion.recovery = .Fast) :
+    Fld.cong_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
+  dsimp only [Fld.holds]
+  intro _ _
+  have hrsC : ∀ e ∈ rs, CongCwnd e :=
+    congCwnd_of_quiet_rs (hrs.imp (fun h => h.1) id)
+  have hrsR : ∀ e ∈ rs, e.isReaction = true := fun e he => congCwnd_isReaction (hrsC e he)
+  have hent : entries (procInc inc (Entry.received x m :: rs)).log =
+      entries inc.log ++ Entry.received x m :: rs := procInc_entries _ _
+  have hproto : (procInc inc (Entry.received x m :: rs)).proto =
+      inc.proto ++ [.received x] ++ proj rs :=
+    TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m rs
+  have hagr : (procInc inc (Entry.received x m :: rs)).agreed = inc.agreed := rfl
+  rw [hent, hproto, hagr]
+  have hsplit : entries inc.log ++ Entry.received x m :: rs =
+      (entries inc.log ++ [Entry.received x m]) ++ rs := by simp
+  have hproj : proj (entries inc.log) = inc.proto := rfl
+  -- the log observers
+  have hdupE : dupAcks inc.agreed (entries inc.log ++ Entry.received x m :: rs) =
+      if isDuplicateAck inc.agreed inc.proto x then dupAcks inc.agreed (entries inc.log) + 1
+      else dupAcks inc.agreed (entries inc.log) := by
+    rw [hsplit, dupAcks_append_congCwnd _ _ _ hrsC, TcpLayerTopDataProcSnd.dupAcks_snoc_rx,
+      hproj, hnew]
+    rfl
+  have hlossE : lossEpisode inc.agreed (entries inc.log ++ Entry.received x m :: rs) =
+      lossEpisode inc.agreed (entries inc.log) := by
+    rw [hsplit, lossEpisode_append_congCwnd _ _ _ hrsC,
+      lossEpisode_snoc_received_old _ _ _ _ (by rw [hproj]; exact hnew)]
+  have hrtoE : rtoRecoveryPoint inc.agreed (entries inc.log ++ Entry.received x m :: rs) =
+      rtoRecoveryPoint inc.agreed (entries inc.log) := by
+    rw [hsplit, rtoRecoveryPoint_append_congCwnd _ _ _ hrsC,
+      rtoRecoveryPoint_snoc_received_old _ _ _ _ (by rw [hproj]; exact hnew)]
+  have hrx : inRecovery inc.agreed (entries inc.log ++ [Entry.received x m]) =
+      inRecovery inc.agreed (entries inc.log) := by
+    rw [TcpLayerTopDataProcSnd.inRecovery_snoc_rx, hproj, hnew]; rfl
+  obtain ⟨hrec1, hrec2⟩ := inRecovery_append_congCwnd inc.agreed
+    (entries inc.log ++ [Entry.received x m]) rs hrsC
+  rw [hrx, ← hsplit] at hrec1 hrec2
+  have hrxs : (rxs (inc.proto ++ [.received x] ++ proj rs)).filter
+      (fun r => r.d.action == .process && r.seg.header.flags.ack) =
+      ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)) ++
+        [x] := by
+    rw [TcpLayerTopDataGeneralGoAckObs.rxs_cwnd _ _
+        (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj (fun e he => by
+          rcases hrsC e he with h | h
+          · exact Or.inr (Or.inr (Or.inl h))
+          · exact Or.inr (Or.inr (Or.inr (Or.inl h))))),
+      TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
+    simp [hact, hack]
+  -- the previous row's field
+  have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
+  dsimp only [Fld.holds] at hold
+  obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, o2, o3, o4, o5, o6, o7, o8, o9, -, -, o12⟩ :=
+    hold hft hestL
+  obtain ⟨hlf, hbud, hsent, hrend, hpls, hple⟩ := hcold
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · -- the congestion record in force
+    rcases hrs with ⟨rfl, hcw, hss⟩ | ⟨t, reduced, rfl⟩
+    · refine ⟨pc, ?_, ?_, ?_, ?_⟩
+      · rw [List.append_nil] at hsplit
+        rw [show entries inc.log ++ [Entry.received x m] = entries inc.log ++ [Entry.received x m]
+          from rfl, TcpLayerTopDataProcSnd.congestionNow_snoc_rx]
+        exact hpc
+      · rw [hcw]; exact hpcw
+      · rw [hss]; exact hpss
+      · rw [hmss]; exact hpsm
+    · refine ⟨⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩,
+        ?_, rfl, rfl, rfl⟩
+      rw [show entries inc.log ++ Entry.received x m :: Entry.congestion t
+          ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
+          TcpLayerTopDataProcBurst.optCwnd reduced t =
+        ((entries inc.log ++ [Entry.received x m]) ++ [Entry.congestion t
+          ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩]) ++
+          TcpLayerTopDataProcBurst.optCwnd reduced t by simp]
+      cases reduced
+      · rw [TcpLayerTopDataProcBurst.optCwnd_false, List.append_nil,
+          TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
+      · rw [TcpLayerTopDataProcBurst.optCwnd_true,
+          TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+            (fun _ _ h => by cases h),
+          TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
+  · rw [hagreed, hmss]; exact o2
+  · rw [hagreed, hmss, hends]; exact o3
+  · rw [hdupE, hdup]
+    cases isDuplicateAck inc.agreed inc.proto x <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      omega
+  · rw [hdupE, hdup]
+    cases isDuplicateAck inc.agreed inc.proto x <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      omega
+  · -- fast recovery
+    rw [hrecovery, hlossE]
+    constructor
+    · intro hf
+      rcases o6.mp hf with h | h
+      · exact Or.inl (hrec1 h)
+      · exact Or.inr h
+    · rintro (h | h)
+      · rcases hrec2 h with h | ⟨h3, hne⟩
+        · exact o6.mpr (Or.inl h)
+        · exact hlatch hne h3
+      · exact o6.mpr (Or.inr h)
+  · rw [hlossE]
+    intro h
+    rcases hrec2 h with h | ⟨h3, hne⟩
+    · exact o7 h
+    · rcases o6.mp (hlatch hne h3) with h' | h'
+      · exact o7 h'
+      · exact h'
+  · -- the loss episode
+    rw [hlossE]
+    intro ep hep
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := o8 ep hep
+    rw [hrecover, hlf, huna, hmax, hbud, hsent, hrend]
+    refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, ?_⟩
+    intro i s n hi hget hss hle hocc
+    obtain ⟨hi', hget'⟩ := sent_index_old hrsC (fun _ _ h => by cases h) hget
+    rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss hle
+    have hlen : (entries inc.log ++ Entry.received x m :: rs).length =
+        (entries inc.log).length + (rs.length + 1) := by
+      simp only [List.length_append, List.length_cons]
+    rw [hlen]
+    refine Nat.le_trans (Nat.le_of_eq (filter_length_range_add _ _ _ _ ?_ ?_))
+      (e9 i s n hi' hget' hss hle hocc)
+    · intro k hk
+      rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
+    · intro k hk1 hk2
+      rcases index_split hk1 with rfl | ⟨j, rfl⟩
+      · rw [get_at_arrival]; simp
+      · rw [get_after_arrival]
+        cases hj : rs[j]? with
+        | none => simp
+        | some e =>
+          rcases hrsC e (List.mem_of_getElem? hj) with ⟨t, cv, rfl⟩ | ⟨t, rfl⟩ <;> simp
+  · rw [hrtoE, huna, hrecover]; exact o9
+  · rw [hwin, hrxs]; simp
+  · intro r hr
+    rw [hrxs] at hr
+    simp at hr
+    subst hr; exact hlast
+  · -- the congestion history
+    obtain ⟨prev, avoid⟩ := o12
+    refine ⟨?_, ?_⟩
+    · unfold rowPreviousLoss at prev ⊢
+      rw [hent, hagr, hlossE, hpls, hple, huna]
+      exact prev
+    · unfold rowAvoidanceHistory at avoid ⊢
+      rw [hent, hagr]
+      dsimp only at avoid ⊢
+      intro i s n hi hget hss y hy1 hy2 hocc
+      obtain ⟨hi', hget'⟩ := sent_index_old hrsC (fun _ _ h => by cases h) hget
+      rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hss
+      rw [huna] at hy1
+      rw [hmax] at hy2
+      have hlen : (entries inc.log ++ Entry.received x m :: rs).length =
+          (entries inc.log).length + (rs.length + 1) := by
+        simp only [List.length_append, List.length_cons]
+      rw [hlen]
+      refine avoid_step hy2 (hround.imp (congrArg UScalar.val) (congrArg UScalar.val)) ?_ ?_
+        (avoid i s n hi' hget' hss y hy1 hy2 hocc)
+      · refine sum_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
+          (fun k hk => ?_) (fun k hk1 hk2 => ?_)
+        · rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
+        · rcases index_split hk1 with rfl | ⟨j, rfl⟩
+          · rw [get_at_arrival]
+          · rw [get_after_arrival, take_after_arrival]
+            have hcg : caGrowth inc.agreed (entries inc.log ++ Entry.received x m :: rs.take j) =
+                false :=
+              caGrowth_after_old _ _ _ _ _ (by rw [hproj]; exact hnew)
+                (fun e he => hrsR e (List.mem_of_mem_take he))
+            cases hj : rs[j]? with
+            | none => cases congestionNow _ <;> rfl
+            | some e =>
+              rcases hrsC e (List.mem_of_getElem? hj) with ⟨t, cv, rfl⟩ | ⟨t, rfl⟩
+              · cases congestionNow _ <;> simp [hcg]
+              · cases congestionNow _ <;> rfl
+      · unfold maxSmssInRange
+        rw [hlen]
+        exact foldl_max_range_add _ _ _ _ _ _ (fun k hk => by simp only [decide_eq_decide]; omega)
+          (fun k hk => by rw [List.getElem?_append_left hk])
+
+#print axioms same_ack_cong_sync_quiet
+
+end QuietField
+
 end TcpLayerTopDataGeneralGoSameAckCong
