@@ -9,7 +9,7 @@ import TcpLayerTopCloseArriveAckSyncSpec
 read branch by branch through `TcpLayerTopDataGeneralOpenBranch`, the
 callees through their own specs (`arrive_reset_eq`, `owe_challenge_ack_spec`,
 `arrive_open_syn_sync_spec`, `refresh_cold_mask_spec`, `time_wait_again_eq`,
-`arrive_ack_with_sync_total_spec`), and each branch's decision against
+`arrive_ack_with_sync_total_retransmit_spec`), and each branch's decision against
 `rfc/tcp` through `TcpLayerTopDataGeneralRxAction` and
 `TcpLayerTopDataGeneralRxBridge`.
 -/
@@ -216,8 +216,8 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
                 rw [UScalarTy.Usize_numBits_eq]
                 have := env.flight_le
                 rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-              obtain ⟨ack, step', c2', hstep', hack_l, hout, _⟩ :=
-                TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+              obtain ⟨ack, step', c2', hstep', hack_l, hout, _, harm, _, _⟩ :=
+                TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE
                   c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
                   (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
                   env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -242,6 +242,13 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
               · -- In range: the segment goes on to be processed.
                 refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
                   ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
+                  (by
+                    intro actualAck actualStep actual run lifted
+                    rw [hstep] at run
+                    obtain ⟨rfl, rfl⟩ := ok_pair_inj run
+                    rw [hack_l] at lifted
+                    obtain rfl := TcpLayerArrive.ok_inj lifted
+                    exact harm)
                 refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
                 refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
                 show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
@@ -315,5 +322,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           rintro ⟨hw0, hsy, hsq, hu⟩
           have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
           rw [hgo'.2] at this; cases this
+
+#print axioms classify_general_with
 
 end TcpLayerTopDataGeneralClassifyRun
