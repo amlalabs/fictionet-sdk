@@ -280,6 +280,7 @@ impl<'a> Socket<'a> {
     )]
     pub fn close(&mut self) {
         self.row.close();
+        self.row.tx.clear();
         self.icmp_error = None;
         self.path_mtu = None;
         #[cfg(feature = "async")]

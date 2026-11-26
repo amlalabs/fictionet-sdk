@@ -699,11 +699,11 @@ theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
         rw [hmeq]; exact hm'.symm
       simp only [h0, ↓reduceIte, hmv, bind_ok]
       have hlen : len.val ≤ Usize.max := by scalar_tac
-      by_cases h3 : q.tail > m.offset
+      by_cases h3 : q.tail ≥ m.offset
       · simp only [h3, ↓reduceIte]
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
         rw [hi, bind_ok]
-        have h3' : m.offset.val < q.tail.val := h3
+        have h3' : m.offset.val ≤ q.tail.val := h3
         by_cases h4 : i ≤ Slice.len pay
         · have : i.val ≤ (Slice.len pay).val := h4
           refine ⟨some q.tail, by simp [h4], by omega, hlt, fun h => absurd h h0',
@@ -722,7 +722,7 @@ theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       · simp only [h3, ↓reduceIte]
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
         rw [hi, bind_ok]
-        have h3' : ¬ m.offset.val < q.tail.val := h3
+        have h3' : ¬ m.offset.val ≤ q.tail.val := h3
         by_cases h4 : i < m.offset
         · have : i.val < m.offset.val := h4
           refine ⟨some q.tail, by simp [h4], by omega, hlt, fun h => absurd h h0',
