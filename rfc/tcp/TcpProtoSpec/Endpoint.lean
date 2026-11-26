@@ -126,12 +126,14 @@ current RTO and corresponding backoffs as a conversion factor, if
 needed)". `count n` is reached at the n-th transmission of the segment,
 `elapsed ms` once `ms` milliseconds have passed since its first.
 `timeouts n` counts each due retransmission timeout once, and
-`timeoutsAndElapsed n ms` requires both limits. -/
+`timeoutsAndElapsed n ms` requires both limits. `both a b` requires both
+thresholds, in whatever units they are measured. -/
 inductive Threshold where
   | count (transmissions : Nat)
   | elapsed (ms : Nat)
   | timeouts (expiries : Nat)
   | timeoutsAndElapsed (expiries ms : Nat)
+  | both (a b : Threshold)
 deriving DecidableEq, Repr
 
 /-- An ICMP or ICMPv6 error passed up by IP for this connection (RFC 9293
@@ -1011,6 +1013,93 @@ def timestampOfferNow (a : Agreed) (tr : List (Entry Message)) : Bool :=
     | .user _ (.setTimestampOffer on) =>
       if phase a (proj pre) = .start then some on else none
     | _ => none).getLast?.getD false
+
+/- RFC 6191 §2, verbatim:
+
+      In the above explanation, the phrase "TCP Timestamps would be
+      enabled for the new incarnation for the connection" means that the
+      incoming SYN segment contains a TCP Timestamps option (i.e., the
+      client has enabled TCP Timestamps), and that the SYN/ACK segment
+      that would be sent in response to it would also contain a
+      Timestamps option (i.e., the server has enabled TCP Timestamps).
+-/
+
+/-- This side's Timestamps setting after `tr`: whether a <SYN,ACK> it sends in
+response to a <SYN> that carries the Timestamps option carries it too (RFC
+6191 §2: "the SYN/ACK segment that would be sent in response to it would also
+contain a Timestamps option"). It is read from the connection's own log: for a
+connection that was not reopened from TIME-WAIT, the setting its calls made
+before either SYN (`timestampOfferNow`); for one reopened from TIME-WAIT,
+whether it uses Timestamps (`Agreed.tsOk`, which `ReopenTsForNewOk` ties to the
+setting the TIME-WAIT connection decided with). -/
+def tsOfferSetting (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
+  if reopened then a.tsOk else timestampOfferNow a tr
+
+/-- This side's Timestamps setting binds what it sends and what it decides
+with (RFC 6191 §2, RFC 7323 §3.2).
+
+* On a connection that never sent an initial <SYN>, every <SYN,ACK> carries
+  the Timestamps option exactly when the peer's <SYN> carried it and the
+  setting (`tsOfferSetting`) offers it. For a connection opened from LISTEN
+  this is the listener's setting, the one `ListenOk` reads for the zero-MSS
+  exception.
+* At every segment that arrives in TIME-WAIT, `Agreed.tsForNew`, the value
+  RFC 6191 §2's "would be enabled for the new incarnation" reads
+  (`rfc6191Honor`, `TimeWaitReuseOk`, `twReopenOk`), is that setting: it is
+  never a free choice. -/
+def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
+  (∀ j x m, tr[j]? = some (.sent x m) → x.seg.isSynAck = true →
+    passiveOpen (proj (tr.take j)) = true →
+    ∀ s, peerInitialSyn (proj (tr.take j)) = some s →
+      (!x.seg.tsValues.isEmpty) = (tsOfferSetting a (tr.take j) reopened && !s.tsValues.isEmpty)) ∧
+  (∀ i x m, tr[i]? = some (.received x m) → timeWait a (proj (tr.take i)) = true →
+    a.tsForNew = tsOfferSetting a (tr.take i) reopened)
+
+/-- An entry that is neither a <SYN,ACK> sent nor a segment arriving in
+TIME-WAIT with another setting keeps `TimestampOfferOk`. -/
+theorem timestampOfferOk_snoc {a : Agreed} {tr : List (Entry Message)} {r : Bool}
+    {e : Entry Message} (he : ∀ x m, e = .sent x m → x.seg.isSynAck = false)
+    (hr : ∀ x m, e = .received x m → timeWait a (proj tr) = true →
+      a.tsForNew = tsOfferSetting a tr r)
+    (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ [e]) r := by
+  have hidx : ∀ k (y : Entry Message), (tr ++ [e])[k]? = some y →
+      (k < tr.length ∧ tr[k]? = some y ∧ (tr ++ [e]).take k = tr.take k) ∨
+        (k = tr.length ∧ y = e ∧ (tr ++ [e]).take k = tr) := by
+    intro k y hk
+    have hlt' := (List.getElem?_eq_some_iff.1 hk).1
+    simp only [List.length_append, List.length_singleton] at hlt'
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hlt' with h1 | h1
+    · exact Or.inl ⟨h1, by rwa [List.getElem?_append_left h1] at hk,
+        List.take_append_of_le_length (Nat.le_of_lt h1)⟩
+    · subst h1
+      simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+        List.getElem?_cons_zero, Option.some.injEq] at hk
+      exact Or.inr ⟨rfl, hk.symm, by simp⟩
+  refine ⟨fun j x m hj hsa hpass s hs => ?_, fun i x m hi htw => ?_⟩
+  · rcases hidx j _ hj with ⟨_, hj', htake⟩ | ⟨_, hjx, _⟩
+    · rw [htake] at hpass hs ⊢
+      exact h.1 j x m hj' hsa hpass s hs
+    · rw [he x m hjx.symm] at hsa
+      cases hsa
+  · rcases hidx i _ hi with ⟨_, hi', htake⟩ | ⟨_, hix, htake⟩
+    · rw [htake] at htw ⊢
+      exact h.2 i x m hi' htw
+    · rw [htake] at htw ⊢
+      exact hr x m hix.symm htw
+
+/-- Entries none of which is a <SYN,ACK> sent or a segment received keep
+`TimestampOfferOk`. -/
+theorem timestampOfferOk_append {a : Agreed} {tr : List (Entry Message)} {r : Bool}
+    {es : List (Entry Message)}
+    (hes : ∀ e ∈ es, (∀ x m, e = .sent x m → x.seg.isSynAck = false) ∧ ∀ x m, e ≠ .received x m)
+    (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ es) r := by
+  induction es generalizing tr with
+  | nil => simpa using h
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    exact ih (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
+      (timestampOfferOk_snoc (hes e (by simp)).1
+        (fun x m hx => absurd hx ((hes e (by simp)).2 x m)) h)
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -2907,6 +2996,12 @@ def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : 
       (if zeroWindowRegime a (proj tr) then
         (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
       else (stalledSince a tr y).any fun f => decide (f + ms ≤ now))
+  | .both b c => reached a tr y now b && reached a tr y now c
+
+/-- Both thresholds are reached. -/
+theorem reached_both (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat)
+    (b c : Threshold) :
+    reached a tr y now (.both b c) = (reached a tr y now b && reached a tr y now c) := rfl
 
 /-- The elapsed component still uses the original stall clock when R2
 also requires the R1 timeout count. -/
@@ -2938,8 +3033,24 @@ theorem reached_elapsed_of_syn_unacked (a : Agreed) (tr : List (Entry Message))
   give up on the open attempt) sooner, of course.
 -/
 
-/-- Keep R2 beyond R1. An elapsed R2 following a counted R1 requires both
-the R1 count and expiry of the R2 deadline (RFC 9293 §3.8.3 (c)). -/
+/-- One step past a threshold, in its own units: the next transmission, the
+next timeout, the next millisecond. -/
+def r1Past : Threshold → Threshold
+  | .count n => .count (n + 1)
+  | .elapsed ms => .elapsed (ms + 1)
+  | .timeouts n => .timeouts (n + 1)
+  | .timeoutsAndElapsed n ms => .timeoutsAndElapsed (n + 1) (ms + 1)
+  | .both b c => .both (r1Past b) (r1Past c)
+
+/-- Keep R2 strictly beyond R1 (RFC 9293 §3.8.3 (c): "a threshold R2
+greater than R1"), for every pair of units. The effective R2 is reached only
+when the user's R2 is reached and R1 has been passed in its own units
+(`r1Past`): one more transmission, timeout or millisecond. In one unit that
+is the larger of the two; timeouts and elapsed time combine in
+`timeoutsAndElapsed`; any other pair is `both`. So an elapsed R2 following an
+R1 of `n` retransmission timeouts needs `n + 1` timeouts and its time, and the
+negative advice owed at R1 (§3.8.3 (b)) comes before the close, even when the
+user's R2 time is shorter than the time R1 takes. -/
 def r2AboveR1 (r1 : Threshold) : Option Threshold → Option Threshold
   | none => none
   | some r2 =>
@@ -2947,8 +3058,60 @@ def r2AboveR1 (r1 : Threshold) : Option Threshold → Option Threshold
     | .count n1, .count n2 => some (.count (max n2 (n1 + 1)))
     | .elapsed m1, .elapsed m2 => some (.elapsed (max m2 (m1 + 1)))
     | .timeouts n1, .timeouts n2 => some (.timeouts (max n2 (n1 + 1)))
-    | .timeouts n, .elapsed ms => some (.timeoutsAndElapsed n ms)
-    | _, _ => some r2
+    | .timeouts n, .elapsed ms => some (.timeoutsAndElapsed (n + 1) ms)
+    | .elapsed m, .timeouts n => some (.timeoutsAndElapsed n (m + 1))
+    | .timeouts n1, .timeoutsAndElapsed n2 ms => some (.timeoutsAndElapsed (max n2 (n1 + 1)) ms)
+    | .elapsed m1, .timeoutsAndElapsed n ms => some (.timeoutsAndElapsed n (max ms (m1 + 1)))
+    | .timeoutsAndElapsed n1 m1, .timeouts n2 =>
+      some (.timeoutsAndElapsed (max n2 (n1 + 1)) (m1 + 1))
+    | .timeoutsAndElapsed n1 m1, .elapsed m2 =>
+      some (.timeoutsAndElapsed (n1 + 1) (max m2 (m1 + 1)))
+    | .timeoutsAndElapsed n1 m1, .timeoutsAndElapsed n2 m2 =>
+      some (.timeoutsAndElapsed (max n2 (n1 + 1)) (max m2 (m1 + 1)))
+    | r1, r2 => some (.both r2 (r1Past r1))
+
+theorem reached_count_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {now n n' : Nat}
+    (hle : n' ≤ n) (h : reached a tr y now (.count n) = true) :
+    reached a tr y now (.count n') = true := by
+  simp only [reached, decide_eq_true_eq] at h ⊢
+  omega
+
+theorem reached_timeouts_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt32}
+    {now n n' : Nat} (hle : n' ≤ n) (h : reached a tr y now (.timeouts n) = true) :
+    reached a tr y now (.timeouts n') = true := by
+  simp only [reached, decide_eq_true_eq] at h ⊢
+  omega
+
+theorem reached_elapsed_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt32}
+    {now m m' : Nat} (hle : m' ≤ m) (h : reached a tr y now (.elapsed m) = true) :
+    reached a tr y now (.elapsed m') = true := by
+  simp only [reached] at h ⊢
+  cases hz : zeroWindowRegime a (proj tr) <;> simp only [hz, Bool.false_eq_true, ↓reduceIte] at h ⊢ <;>
+    (simp only [Option.any_eq_true, decide_eq_true_eq] at h ⊢
+     obtain ⟨f, hf, hle'⟩ := h
+     exact ⟨f, hf, by omega⟩)
+
+set_option linter.unusedTactic false in
+/-- Whenever the effective R2 is reached, the user's R2 is reached and R1
+has been passed in its own units: R2 is greater than R1 for every pair of
+units. -/
+theorem reached_of_r2AboveR1 {a : Agreed} {tr : List (Entry Message)} {y : UInt32} {now : Nat}
+    {r1 r2 e : Threshold} (h : r2AboveR1 r1 (some r2) = some e)
+    (hr : reached a tr y now e = true) :
+    reached a tr y now r2 = true ∧ reached a tr y now (r1Past r1) = true := by
+  cases r1 <;> cases r2 <;> simp only [r2AboveR1, Option.some.injEq] at h <;> subst h <;>
+    simp only [r1Past, reached_timeoutsAndElapsed, reached_both, Bool.and_eq_true] at hr ⊢ <;>
+    refine ⟨?_, ?_⟩ <;>
+    first
+    | exact hr
+    | exact hr.1
+    | exact hr.2
+    | exact reached_count_mono (by omega) hr
+    | exact reached_timeouts_mono (by omega) hr
+    | exact reached_elapsed_mono (by omega) hr
+    | exact reached_timeouts_mono (by omega) hr.1
+    | exact reached_elapsed_mono (by omega) hr.2
+    | exact ⟨reached_timeouts_mono (by omega) hr.1, reached_elapsed_mono (by omega) hr.2⟩
 
 /-- R1 and R2 for position `y`: the SYN's, or the data's, keeping R2 strictly
 greater than R1 per RFC 9293 §3.8.3 (c). -/
@@ -3115,6 +3278,7 @@ def r2ReachedAtTimeout (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
   match r2 with
   | .timeouts _ | .timeoutsAndElapsed _ _ => reached a (tr ++ [.timerExpired t]) y t r2
   | .count _ | .elapsed _ => reached a tr y t r2
+  | .both b c => r2ReachedAtTimeout a tr y t b && r2ReachedAtTimeout a tr y t c
 
 /-- A retransmission timeout leaves both elapsed clocks unchanged while the
 position is still outstanding. -/
@@ -3152,7 +3316,6 @@ theorem r2ReachedAtTimeout_timeoutsAndElapsed (a : Agreed) (tr : List (Entry Mes
         reached a tr y t (.elapsed ms)) := by
   unfold r2ReachedAtTimeout
   rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout a tr y t ms hout]
-  change (_ && reached a tr y t (.elapsed ms)) = _
   simp [reached, retransmissionTimeouts_snoc_timeout, holdest]
 
 /-- RFC 9293 §3.8.3: "(c) When the number of transmissions of the same
@@ -3169,7 +3332,7 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     ∀ r2, (thresholds cfg a (tr.take j) y).2 = some r2 →
       (match r2 with
        | .count n => (effectiveTransmissions a (tr.take j) y).1 < n
-       | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ =>
+       | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
          reached a (tr.take j) y z.t r2 = false) ∨
       probesAnswered a (proj (tr.take j)) = true) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) → i + 1 < tr.length →
@@ -6263,7 +6426,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
-  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr
+  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
+  TimestampOfferOk a tr reopened
 
 /- RFC 9293 §3.10.8, verbatim:
 

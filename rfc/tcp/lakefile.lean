@@ -58,7 +58,8 @@ package protoTcpSpec where
     `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun, `TcpProtoSpec.SendStream,
     `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog, `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall,
     `TcpProtoSpec.PeerEndpoint, `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
-    `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses]
+    `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses,
+    `TcpProtoSpec.R1R2TimeWaitWitnesses]
 
 @[default_target] lean_lib TcpSynProbeWitnesses where
   roots := #[`TcpProtoSpec.SynProbeWitnesses]

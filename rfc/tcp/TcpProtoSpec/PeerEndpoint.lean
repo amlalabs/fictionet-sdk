@@ -409,6 +409,24 @@ theorem peerWit_reportSound : ReportSoundOk ecfg peerAgreed peerWit := by
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨18, 52, .finished, by decide +kernel, rfl, Or.inl rfl⟩
 
+/-- The passive side offers no Timestamps (it made no call to), and its
+<SYN,ACK> carries none. -/
+theorem peerWit_timestampOffer : TimestampOfferOk peerAgreed peerWit false := by
+  refine ⟨fun j x m h hsa _ s hs => ?_, fun i x m h _ => ?_⟩
+  swap
+  · peer_at i h
+    all_goals decide +kernel
+  peer_at j h
+  all_goals obtain ⟨rfl, rfl⟩ := h
+  all_goals first
+    | exact absurd hsa (by decide +kernel)
+    | (have hall : (peerInitialSyn (proj (peerWit.take 2))).all (fun s => s.tsValues.isEmpty) = true := by
+         decide +kernel
+       rw [hs] at hall
+       simp only [Option.all_some] at hall
+       rw [hall]
+       decide +kernel)
+
 /-! ## The passive side meets every MUST rule, and is finished -/
 
 /-- **Satisfiable, passive side.** The passive side's endpoint log meets
@@ -424,7 +442,8 @@ theorem peerWit_valid :
    peerWit_lossRecovery, peerWit_localAddress, peerWit_returnRoute, peerWit_sendData,
    peerWit_sendAfterClose, peerWit_finAfterClose, peerWit_abortCall, peerWit_receiveData,
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
-   peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound⟩
+   peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound,
+   peerWit_timestampOffer⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,

@@ -336,7 +336,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
   show EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed tr false
   unfold EndpointTrace
   refine ⟨?_, ?_, ecfg_valid, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- ShapeOk
     intro e he
     simp only [tr, List.mem_cons, List.not_mem_nil, or_false] at he
@@ -565,6 +565,17 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
             fun i _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
   · -- ReportSoundOk
     intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [tr] at hi
+  · -- TimestampOfferOk: the one segment sent is a <SYN> without ACK; nothing is received
+    refine ⟨fun j x m hj hsa => ?_, fun i _ _ hi => by
+      match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
+    match j with
+    | 0 => simp [tr] at hj
+    | 1 =>
+      simp only [tr, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+        Entry.sent.injEq] at hj
+      obtain ⟨rfl, -⟩ := hj
+      simp [Segment.isSynAck, hack] at hsa
+    | j + 2 => simp [tr] at hj
 
 /-- Full `EndpointTrace` proof for a validly ended passive-open + close + `.userClose`
 incarnation `[.user t (.openPassive (some addr1)), .user t .close, .wire (.closed t .userClose)]`. -/
@@ -581,7 +592,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   show EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed tr false
   unfold EndpointTrace
   refine ⟨?_, ?_, ecfg_valid, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e he
     simp only [tr, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> trivial
@@ -729,6 +740,8 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · refine ⟨fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro i _ _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
+  · exact ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
+      fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
 
 /-- Full `EndpointTrace` proof for a 1-entry passive-open incarnation
 `[.user t (.openPassive (some addr1))]`. -/
@@ -741,7 +754,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
   show EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed tr false
   unfold EndpointTrace
   refine ⟨?_, ?_, ecfg_valid, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e he; simp only [tr, List.mem_singleton] at he; subst he; trivial
   · intro i j hij x y hx hy
     match i, j with
@@ -819,6 +832,8 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · refine ⟨fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro i _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
+  · exact ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
+      fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
 
 /-! ## `RecReads` inversion helpers (quantifying over ALL `cs`) -/
 

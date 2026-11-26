@@ -1,0 +1,854 @@
+import TcpProtoSpec.TcpAuditR3Witnesses
+import TcpProtoSpec.Progress
+
+/-!
+# R1/R2 and TIME-WAIT reopen witnesses
+
+Positive and negative witnesses for two rules, each counterexample of the
+two audits of the 2026-11-26 spec changes named after its audit row.
+
+* R2 greater than R1 (RFC 9293 §3.8.3 (c)): with R1 three retransmission
+  timeouts and an elapsed R2, the connection closes by R2 only once both the
+  R2 time has passed and at least four timeouts have occurred
+  (`r2AboveR1`), so the negative advice owed at R1 comes first.
+* TIME-WAIT reopen (RFC 6191 §2): "TCP Timestamps would be enabled for the
+  new incarnation" is what the new incarnation's <SYN,ACK> shows
+  (`ReopenTsForNewOk`); a listener's <SYN,ACK> follows its setting
+  (`TimestampOfferOk`); every branch of the algorithm honors or silently drops
+  as RFC 6191 §2 says (`rfc6191Honor`, `TimeWaitReuseOk`).
+-/
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+
+namespace TcpProtoSpec.R1R2TimeWaitWitnesses
+
+open TcpProtoSpec TcpProtoSpec.Decide TcpProtoSpec.TcpAuditR3Witnesses TcpProtoSpec.Progress
+
+/-! ## Helpers -/
+
+private theorem inRange32_some' {lo : UInt32} {n : Nat} {y : UInt32}
+    (h : inRange32 lo n y = true) : ∃ k < n, y = lo + UInt32.ofNat k := by
+  unfold inRange32 at h
+  rw [Option.any_eq_true] at h
+  obtain ⟨d, hd, hlt⟩ := h
+  refine ⟨d, of_decide_eq_true hlt, ?_⟩
+  unfold SerialArithmetic.distance at hd
+  split at hd
+  · cases hd
+    have hlo : lo.toNat < 4294967296 := lo.toNat_lt
+    have hy : y.toNat < 4294967296 := y.toNat_lt
+    have hm : SerialArithmetic.modulus SerialArithmetic.tcpBits = 4294967296 := rfl
+    rw [hm]
+    apply UInt32.toNat_inj.mp
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat']
+    have h2 : (2 : Nat) ^ 32 = 4294967296 := rfl
+    rw [h2]
+    omega
+  · cases hd
+
+/-- A segment of one octet at `lo` occupies `lo` only. -/
+private theorem occupies_one {s : Segment} {y : UInt32} (hlen : s.segLen = 1)
+    (h : occupies s y = true) : y = s.header.seq := by
+  obtain ⟨k, hk, rfl⟩ := inRange32_some' h
+  obtain rfl : k = 0 := by omega
+  simp
+
+/-- A segment that occupies no sequence space occupies nothing. -/
+private theorem occupies_none {s : Segment} {y : UInt32} (hlen : s.segLen = 0)
+    (h : occupies s y = true) : False := by
+  obtain ⟨k, hk, -⟩ := inRange32_some' h
+  omega
+
+private theorem prefixesAux_snoc {α : Type} (acc l : List α) (e : α) :
+    prefixesAux acc (l ++ [e]) = prefixesAux acc l ++ [(acc ++ l, e)] := by
+  induction l generalizing acc with
+  | nil => simp [prefixesAux]
+  | cons x r ih => simp [prefixesAux, ih]
+
+private theorem mem_prefixes_snoc {α : Type} (l : List α) (e : α) :
+    (l, e) ∈ prefixes (l ++ [e]) := by
+  simp [prefixes, prefixesAux_snoc]
+
+/-- The protocol rules of the last segment received in a correct log: a
+segment taken with any action but a silent drop meets `ActionOk`. -/
+private theorem actionOk_of_validTrace_mem {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {a : Agreed} {tr p : List Event} {x : Rx}
+    (h : ValidTrace cfgOf secret net tolPpm a tr) (hmem : (p, .received x) ∈ withPrefix tr)
+    (hact : x.d.action ≠ .dropSilent) : ActionOk (cfgOf secret) a p x := by
+  have hev := h.2.2.2.2.2.2.2.2.2.2.2 (p, .received x) hmem
+  have hrecv : RecvOk net (cfgOf secret) a p x := hev.2.2.2.2.2.2
+  have hif := hrecv.2.2.2.2.2.2.2.1
+  split at hif
+  · exact absurd hif hact
+  · exact hif
+
+private theorem actionOk_of_validTrace_last {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {a : Agreed} {p : List Event} {x : Rx}
+    (h : ValidTrace cfgOf secret net tolPpm a (p ++ [.received x]))
+    (hact : x.d.action ≠ .dropSilent) : ActionOk (cfgOf secret) a p x :=
+  actionOk_of_validTrace_mem h (by rw [withPrefix_append]; simp) hact
+
+/-! ## R2 greater than R1 (RFC 9293 §3.8.3 (c)) -/
+
+/-- The reading's thresholds (`tcpEndpointConfig`): R1 is three
+retransmission timeouts for data and for a SYN, R2 three minutes. -/
+def ecfgR : EndpointConfig where
+  rto := rtoStd
+  r1 := .timeouts 3
+  r2 := some (.elapsed 180000)
+  r1Syn := .timeouts 3
+  r2Syn := some (.elapsed 180000)
+  keepIdle := 2 * 60 * 60 * 1000
+  keepAliveOctet := false
+  pushFlags := false
+  nagle := true
+  diffserv := 0
+  ttl := 64
+  reports := true
+  sendFraction := 1 / 2
+  receiveFraction := 1 / 2
+  overrideMs := 200
+  probeBackoff := 2
+  timestampsForNew := false
+
+/-- The effective R2 for each pair of units: in one unit, R1 plus one at the
+least; an elapsed R2 after an R1 of `n` timeouts needs `n + 1` timeouts and
+its time. A SYN keeps its three minutes. -/
+theorem r2_above_r1_values :
+    r2AboveR1 (.timeouts 3) (some (.elapsed 500)) = some (.timeoutsAndElapsed 4 500) ∧
+    r2AboveR1 (.timeouts 3) (some (.elapsed 180000)) = some (.timeoutsAndElapsed 4 180000) ∧
+    r2AboveR1 (.timeouts 3) (some (.timeouts 2)) = some (.timeouts 4) ∧
+    r2AboveR1 (.timeouts 3) (some (.timeouts 9)) = some (.timeouts 9) ∧
+    r2AboveR1 (.count 4) (some (.count 2)) = some (.count 5) ∧
+    r2AboveR1 (.elapsed 3000) (some (.elapsed 500)) = some (.elapsed 3001) ∧
+    r2AboveR1 (.timeouts 3) none = none ∧
+    -- Every other pair of units: R2 passes R1 in R1's own units.
+    r2AboveR1 (.elapsed 3000) (some (.timeouts 2)) = some (.timeoutsAndElapsed 2 3001) ∧
+    r2AboveR1 (.timeouts 3) (some (.timeoutsAndElapsed 2 500)) =
+      some (.timeoutsAndElapsed 4 500) ∧
+    r2AboveR1 (.elapsed 3000) (some (.timeoutsAndElapsed 5 500)) =
+      some (.timeoutsAndElapsed 5 3001) ∧
+    r2AboveR1 (.timeoutsAndElapsed 3 3000) (some (.timeouts 1)) =
+      some (.timeoutsAndElapsed 4 3001) ∧
+    r2AboveR1 (.timeoutsAndElapsed 3 3000) (some (.elapsed 500)) =
+      some (.timeoutsAndElapsed 4 3001) ∧
+    r2AboveR1 (.timeoutsAndElapsed 3 3000) (some (.timeoutsAndElapsed 9 500)) =
+      some (.timeoutsAndElapsed 9 3001) ∧
+    r2AboveR1 (.timeouts 3) (some (.count 1)) = some (.both (.count 1) (.timeouts 4)) ∧
+    r2AboveR1 (.count 4) (some (.elapsed 500)) = some (.both (.elapsed 500) (.count 5)) ∧
+    r2AboveR1 (.count 4) (some (.timeouts 2)) = some (.both (.timeouts 2) (.count 5)) ∧
+    r2AboveR1 (.elapsed 3000) (some (.count 1)) = some (.both (.count 1) (.elapsed 3001)) ∧
+    r2AboveR1 (.timeoutsAndElapsed 3 3000) (some (.count 1)) =
+      some (.both (.count 1) (.timeoutsAndElapsed 4 3001)) := by
+  decide
+
+/-- **Positive, every pair of units.** Whenever the effective R2 is reached,
+the user's R2 is reached and R1 has been passed in its own units (`r1Past`):
+R2 is greater than R1 (RFC 9293 §3.8.3 (c)) for every R1 and R2. -/
+theorem r2AboveR1_past_r1 (a : Agreed) (tr : List (Entry Unit)) (y : UInt32) (now : Nat)
+    (r1 r2 e : Threshold) (h : r2AboveR1 r1 (some r2) = some e)
+    (hr : reached a tr y now e = true) :
+    reached a tr y now r2 = true ∧ reached a tr y now (r1Past r1) = true :=
+  reached_of_r2AboveR1 h hr
+
+/-- One octet of data at 1001, sent at `t`. -/
+def rData (t : Nat) : Tx := mkTx t 1001 5001 fAck [0x41]
+
+/-- The handshake, the user's R2 of 500 ms, one data octet at 100, and
+three timeouts (1100, 3100, 7100) with the data sent again at the first two:
+the stall `audit2_row14` describes, with the RTO doubling from one second. -/
+def r2Base : List (Entry Unit) :=
+  [.sent openSyn sMore,                           -- 0
+   .received peerSynAck rMore,                    -- 1
+   .sent synAckAck sMore,                         -- 2
+   .user 12 (.setR2 (some (.elapsed 500))),       -- 3
+   .sent (rData 100) sMore,                       -- 4
+   .timerExpired 1100,                            -- 5
+   .sent (rData 1100) sMore,                      -- 6
+   .timerExpired 3100,                            -- 7
+   .sent (rData 3100) sMore,                      -- 8
+   .timerExpired 7100]                            -- 9
+
+/-- The same stall with R2 left at its default, three minutes. -/
+def r2LongBase : List (Entry Unit) :=
+  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore, .user 12 .status,
+   .sent (rData 100) sMore, .timerExpired 1100, .sent (rData 1100) sMore, .timerExpired 3100,
+   .sent (rData 3100) sMore, .timerExpired 7100]
+
+/-- Audit 2 row 14: the connection closed at the third timeout, R2 (500 ms)
+reached at the same timeout as R1. -/
+def row14Tr : List (Entry Unit) := r2Base ++ [.wire (.closed 7100 .timeout)]
+
+/-- Audit 1 item 3: the connection closed at the first timeout, with no
+retransmission and no negative advice. -/
+def item3Tr : List (Entry Unit) :=
+  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
+   .user 12 (.setR2 (some (.elapsed 500))), .sent (rData 100) sMore, .timerExpired 1100,
+   .wire (.closed 1100 .timeout)]
+
+/-- R2 shorter than the time R1 takes: negative advice and the report at R1
+(the third timeout), the third retransmission, and the close at the fourth
+timeout. -/
+def r2PosTr : List (Entry Unit) :=
+  r2Base ++
+  [.negativeAdvice 7100,                          -- 10
+   .report 7100 .excessiveRetransmission,         -- 11
+   .sent (rData 7100) sMore,                      -- 12
+   .timerExpired 15100,                           -- 13
+   .wire (.closed 15100 .timeout)]                -- 14
+
+/-- R2 reached at the fourth timeout, and the data sent again instead of the
+connection closed. -/
+def r2NoCloseTr : List (Entry Unit) :=
+  r2Base ++
+  [.negativeAdvice 7100, .report 7100 .excessiveRetransmission, .sent (rData 7100) sMore,
+   .timerExpired 15100, .sent (rData 15100) sMore]
+
+/-- The fourth timeout with R2 at three minutes: the close comes too early. -/
+def r2LongTr : List (Entry Unit) :=
+  r2LongBase ++
+  [.negativeAdvice 7100, .report 7100 .excessiveRetransmission,
+   .sent (rData 7100) sMore, .timerExpired 15100, .wire (.closed 15100 .timeout)]
+
+/-- A close for a timeout at index `i` with no justification: no expiry in
+the response reaches R2, no user timeout is set, and data is outstanding. -/
+private theorem no_timeout_close (tr : List (Entry Unit)) (i t : Nat)
+    (hi : tr[i]? = some (.wire (.closed t .timeout)))
+    (hexp : ∀ j te y r2, inResponse tr j i = true → tr[j]? = some (.timerExpired te) →
+      earliestOutstanding agreed (proj (tr.take (j + 1))) = some y →
+      (thresholds ecfgR agreed (tr.take (j + 1)) y).2 = some r2 →
+      reached agreed (tr.take (j + 1)) y te r2 = false)
+    (hut : userTimeoutNow (tr.take i) = none)
+    (hout : earliestOutstanding agreed (proj (tr.take i)) ≠ none) :
+    ¬ TimeoutCloseOk ecfgR agreed tr := by
+  intro h
+  rcases h i t .timeout (Or.inl rfl) hi with
+    ⟨j, te, y, r2, hres, hj, -, hy, hth, hre, -⟩ | ⟨-, -, ms, y, f, hms, -⟩ | ⟨-, hnone, -⟩
+  · rw [hexp j te y r2 hres hj hy hth] at hre
+    cases hre
+  · rw [hut] at hms
+    cases hms
+  · exact hout hnone
+
+/-- **Negative, audit 2 row 14.** R2 = 500 ms, R1 = three timeouts: closing at
+the third timeout (7100), where R1 is reached, makes R2 equal to R1 and skips
+the negative advice R1 owes. `r2AboveR1` gives R2 = four timeouts and 500 ms,
+so the close is not justified. -/
+theorem audit2_row14_r2_500ms_closes_at_third_timeout_rejected :
+    ¬ TimeoutCloseOk ecfgR agreed row14Tr := by
+  refine no_timeout_close row14Tr 10 7100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  intro j te y r2 hres hj hy hth
+  have hj10 := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 by
+    omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [row14Tr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hj) <;> (try cases hj)
+  all_goals
+    obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
+    obtain rfl : r2 = .timeoutsAndElapsed 4 500 := Option.some.inj (hth.symm.trans (by decide +kernel))
+    decide +kernel
+
+/-- **Negative, audit 1 item 3.** R2 = 500 ms: closing at the first timeout
+(1100), with no retransmission, no negative advice and no report, is not
+justified. -/
+theorem audit1_item3_r2_500ms_no_retransmission_rejected :
+    ¬ TimeoutCloseOk ecfgR agreed item3Tr := by
+  refine no_timeout_close item3Tr 6 1100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  intro j te y r2 hres hj hy hth
+  have hj6 := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> (simp only [item3Tr, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hj) <;> (try cases hj)
+  all_goals
+    obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
+    obtain rfl : r2 = .timeoutsAndElapsed 4 500 := Option.some.inj (hth.symm.trans (by decide +kernel))
+    decide +kernel
+
+/-- **Negative.** R2 at three minutes: four timeouts have occurred by 15100
+but the R2 time has not passed, so the close at the fourth timeout is not
+justified. -/
+theorem r2_time_not_passed_close_at_fourth_timeout_rejected :
+    ¬ TimeoutCloseOk ecfgR agreed r2LongTr := by
+  refine no_timeout_close r2LongTr 14 15100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  intro j te y r2 hres hj hy hth
+  have hj14 := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
+      j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [r2LongTr, r2LongBase, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hj) <;> (try cases hj)
+  all_goals
+    obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
+    obtain rfl : r2 = .timeoutsAndElapsed 4 180000 := Option.some.inj (hth.symm.trans (by decide +kernel))
+    decide +kernel
+
+/-- **Positive.** R2 = 500 ms, shorter than R1's time: the close at the fourth
+timeout (15100) is justified by R2, reached there and not before. -/
+theorem r2_500ms_closes_at_fourth_timeout_allowed :
+    TimeoutCloseOk ecfgR agreed r2PosTr := by
+  intro i t c hc hi
+  have hlt : i < 15 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨
+      i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hi) <;> (try obtain ⟨rfl, rfl⟩ := hi)
+  refine Or.inl ⟨13, 15100, 1001, .timeoutsAndElapsed 4 500, inResponse_next _ 13, rfl,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    fun h => absurd h (by decide +kernel)⟩
+
+/-- **Positive.** R2 = 500 ms: R2 holds of the whole stall. No transmission
+happens once R2 is reached, the timeouts before the fourth do not reach it,
+and the fourth is answered by the close. -/
+theorem r2_500ms_fourth_timeout_r2_ok :
+    R2Ok ecfgR agreed r2PosTr := by
+  refine ⟨?_, ?_⟩
+  · intro j z n hz _ y hoz _ r2 hth
+    have hlt : j < 15 := (List.getElem?_eq_some_iff.1 hz).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
+        j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hz) <;> (try obtain ⟨rfl, rfl⟩ := hz)
+    · obtain rfl : y = 1000 := (occupies_one (by decide +kernel) hoz).trans rfl
+      obtain rfl : r2 = .timeoutsAndElapsed 4 180000 :=
+        Option.some.inj (hth.symm.trans (by decide +kernel))
+      exact Or.inl (by decide +kernel)
+    · exact (occupies_none (by decide +kernel) hoz).elim
+    all_goals
+      obtain rfl : y = 1001 := (occupies_one (by decide +kernel) hoz).trans rfl
+      obtain rfl : r2 = .timeoutsAndElapsed 4 500 :=
+        Option.some.inj (hth.symm.trans (by decide +kernel))
+      exact Or.inl (by decide +kernel)
+  · intro i t hi hlen y hy r2 hth hre _
+    have hlt : i < 15 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨
+        i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hi) <;> (try cases hi)
+    all_goals
+      first
+      | exact ⟨14, 15100, inResponse_next _ 13, Or.inl rfl⟩
+      | (obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
+         obtain rfl : r2 = .timeoutsAndElapsed 4 500 :=
+           Option.some.inj (hth.symm.trans (by decide +kernel))
+         exact absurd hre (by decide +kernel))
+
+/-- **Positive.** R2 = 500 ms: R1 is reached at the third timeout, and the
+third retransmission is preceded by negative advice and by the report of the
+delivery problem (RFC 9293 §3.8.3 (b), (e)). -/
+theorem r2_500ms_advice_before_close :
+    R1Ok ecfgR agreed r2PosTr := by
+  intro i j x m z n y hij hx hz hsx hox hsz hoz hreach _ hmid
+  have hltj : j < 15 := (List.getElem?_eq_some_iff.1 hz).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
+      j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (try (exfalso; omega)) <;>
+    (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hz) <;> (try obtain ⟨rfl, rfl⟩ := hz)
+  · exact (occupies_none (by decide +kernel) hoz).elim
+  · obtain rfl : y = 1001 := (occupies_one (by decide +kernel) hoz).trans rfl
+    exact absurd hreach (by decide +kernel)
+  · obtain rfl : y = 1001 := (occupies_one (by decide +kernel) hoz).trans rfl
+    exact absurd hreach (by decide +kernel)
+  · obtain rfl : y = 1001 := (occupies_one (by decide +kernel) hoz).trans rfl
+    exact absurd hreach (by decide +kernel)
+  · obtain rfl : y = 1001 := (occupies_one (by decide +kernel) hoz).trans rfl
+    have hi8 : i = 8 := by
+      have hlti : i < 12 := hij
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨
+          i = 9 ∨ i = 10 ∨ i = 11 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (simp only [r2PosTr, r2Base, List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq, Entry.timerExpired.injEq, Entry.wire.injEq, Event.closed.injEq] at hx) <;> (try obtain ⟨rfl, rfl⟩ := hx)
+      · exact absurd hox (by decide +kernel)
+      · exact absurd hox (by decide +kernel)
+      · exact absurd (hmid 8 (by omega) (by omega) (rData 3100) sMore rfl (by decide +kernel))
+          (by decide +kernel)
+      · exact absurd (hmid 8 (by omega) (by omega) (rData 3100) sMore rfl (by decide +kernel))
+          (by decide +kernel)
+      · rfl
+    subst hi8
+    refine ⟨⟨10, 7100, by omega, by omega, rfl⟩, fun _ => ⟨11, 7100, ?_, by decide +kernel, rfl⟩⟩
+    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
+    · rcases (show l = 11 ∨ l = 12 by omega) with rfl | rfl <;> decide +kernel
+    · rcases (show l = 11 by omega) with rfl; cases hr
+
+/-- **Negative.** R2 reached at the fourth timeout: sending the data again
+instead of closing violates R2. -/
+theorem r2_reached_no_close_rejected : ¬ R2Ok ecfgR agreed r2NoCloseTr := by
+  intro h
+  obtain ⟨k, t', hres, hk⟩ := h.2 13 15100 rfl (by decide) 1001 (by decide +kernel)
+    (.timeoutsAndElapsed 4 500) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  have h13 := lt_of_inResponse hres
+  have hk15 : k < 15 := by
+    rcases hk with hk | ⟨-, -, hk⟩ <;> exact (List.getElem?_eq_some_iff.1 hk).1
+  obtain rfl : k = 14 := by omega
+  rcases hk with hk | ⟨-, -, hk⟩ <;> cases hk
+
+/-- The cold audit's row 11: R1 three retransmission timeouts, the user's R2
+one transmission, the connection closed at the first timeout. -/
+def row11ColdTr : List (Entry Unit) :=
+  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
+   .user 12 (.setR2 (some (.count 1))), .sent (rData 100) sMore, .timerExpired 1100,
+   .wire (.closed 1100 .timeout)]
+
+/-- **Negative, cold audit row 11.** With R1 three timeouts and R2 set to one
+transmission, R2 was reached before R1. The effective R2 is now both one
+transmission and four timeouts, so the close at the first timeout is not
+justified. -/
+theorem coldaudit_row11_count_r2_before_r1_rejected :
+    ¬ TimeoutCloseOk ecfgR agreed row11ColdTr := by
+  refine no_timeout_close row11ColdTr 6 1100 rfl ?_ (by decide +kernel) (by decide +kernel)
+  intro j te y r2 hres hj hy hth
+  have hj6 := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [row11ColdTr, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
+      reduceCtorEq, Entry.timerExpired.injEq] at hj) <;> (try cases hj)
+  all_goals
+    obtain rfl : y = 1001 := Option.some.inj (hy.symm.trans (by decide +kernel))
+    obtain rfl : r2 = .both (.count 1) (.timeouts 4) :=
+      Option.some.inj (hth.symm.trans (by decide +kernel))
+    decide +kernel
+
+/-- A retransmission held behind failed address resolution still accrues
+its timeouts: three expiries with nothing sent after the first send reach
+R1. A deferred resend that is prepared twice after one expiry counts once. -/
+theorem held_resend_timeouts_accrue :
+    let held : List (Entry Unit) := r2Base.take 5 ++
+      [.timerExpired 1100, .timerExpired 3100, .timerExpired 7100]
+    let twice : List (Entry Unit) := r2Base.take 5 ++
+      [.timerExpired 1100, .sent (rData 1100) sMore, .sent (rData 1150) sMore]
+    retransmissionTimeouts agreed held 1001 = 3 ∧
+      reached agreed held 1001 7100 (.timeouts 3) = true ∧
+      retransmissionTimeouts agreed twice 1001 = 1 := by
+  decide +kernel
+
+#print axioms r2_above_r1_values
+#print axioms audit2_row14_r2_500ms_closes_at_third_timeout_rejected
+#print axioms audit1_item3_r2_500ms_no_retransmission_rejected
+#print axioms r2_time_not_passed_close_at_fourth_timeout_rejected
+#print axioms r2_500ms_closes_at_fourth_timeout_allowed
+#print axioms r2_500ms_fourth_timeout_r2_ok
+#print axioms r2_500ms_advice_before_close
+#print axioms r2_reached_no_close_rejected
+#print axioms held_resend_timeouts_accrue
+#print axioms r2AboveR1_past_r1
+#print axioms coldaudit_row11_count_r2_before_r1_rejected
+
+/-! ## TIME-WAIT reopen (RFC 6191 §2) -/
+
+/-- An endpoint that implements RFC 6191, as the reading's does. -/
+def cfg6191 : LocalConfig := { exWireConfig with rfc6191 := true }
+
+/-- A <SYN> in TIME-WAIT at `seq`, with TSval `ts` when given, MSS `mss`,
+taken with `act`. -/
+def twSyn (seq : UInt32) (ts : Option UInt32) (act : RxAction) (mss : UInt16 := 536) : Rx :=
+  mkRx 40 seq 0 fSyn 5002
+    (opts := [.mss mss] ++ (match ts with | some v => [.timestamps v 0] | none => []))
+    (action := act) (inWindow := false) (tsVal := ts)
+
+/-- The new incarnation's <SYN,ACK>, with Timestamps when `ts`. -/
+def twSynAck (ts : Bool) : Tx :=
+  mkTx 41 7000 4001 fSynAck (opts := [.mss 1460] ++ (if ts then [.timestamps 41 7] else []))
+
+/-- The new incarnation's log starts with the SYN, processed, and its first
+<SYN,ACK>. When that <SYN,ACK> carries no Timestamps option, the new
+incarnation does not use Timestamps (`AgreedOk`, RFC 7323 §3.2: negotiated
+when "both <SYN> and <SYN,ACK> contain TSopt"). -/
+private theorem synAck_without_ts_rejects_tsOk {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {aNew : Agreed} (y : Rx) (sa : Tx)
+    (hv : ValidTrace cfgOf secret net tolPpm aNew [.received y, .sent sa])
+    (hseen : handshakeSeen [Event.received y, .sent sa] = true)
+    (hcross : crossingSyns [Event.received y, .sent sa] = false)
+    (hours : (ourSyns [Event.received y, .sent sa]).any (fun o => !o.tsValues.isEmpty) = false) :
+    aNew.tsOk = false := by
+  have hev := hv.2.2.2.2.2.2.2.2.2.2.2 ([.received y], .sent sa) (by
+    rw [show [Event.received y, .sent sa] = [.received y] ++ [.sent sa] from rfl, withPrefix_append]
+    simp)
+  have hag := hev.1
+  simp only [List.cons_append, List.nil_append] at hag
+  have h2 := hag.2 hseen
+  dsimp only at h2
+  have hts := h2.2
+  split at hts
+  · rename_i hc
+    rw [hcross] at hc
+    cases hc
+  · rcases hts with ⟨hf, -⟩ | ⟨-, -, ho⟩
+    · exact hf
+    · rw [hours] at ho
+      cases ho
+
+/-! ### The old incarnation without Timestamps (`c4ActiveTr`, the peer's FIN at 5001) -/
+
+/-- Audit 2 row 10: the SYN carries Timestamps and a sequence number (4000)
+below the old FIN; the new incarnation processes it. -/
+def row10Syn : Rx := twSyn 4000 (some 7) .reopen
+def row10SynNew : Rx := twSyn 4000 (some 7) .process
+
+/-- **Negative, audit 2 row 10.** The old incarnation did not use
+Timestamps; a SYN with Timestamps and a lower sequence number reopens it, and
+the new incarnation's <SYN,ACK> carries no Timestamps option. Timestamps would
+not be enabled for the new incarnation, so RFC 6191 §2 honors the SYN only if
+its sequence number is greater: it must be dropped. Whatever the old
+incarnation claims as `tsForNew`, `ReopenOk` rejects it: `true` makes the new
+incarnation use Timestamps (`ReopenTsForNewOk`), which its <SYN,ACK> denies;
+`false` leaves the reopen outside `ActionOk`. -/
+theorem audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
+    (secret : Nat) (net : Network) (tolPpm : Nat) (b : Bool) (aNew : Agreed)
+    (rest : List Event) :
+    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm { agreed with tsForNew := b }
+      (proj c4ActiveTr ++ [.received row10Syn]) aNew
+      [.received row10SynNew, .sent (twSynAck false)] rest := by
+  rintro ⟨hvOld, hvNew, -, -, -, htie⟩
+  cases b
+  · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (by decide +kernel)
+  · have hts : aNew.tsOk = true := by
+      rw [htie row10Syn (by simp)]
+      decide +kernel
+    have hf := synAck_without_ts_rejects_tsOk row10SynNew (twSynAck false) hvNew
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    rw [hts] at hf
+    cases hf
+
+/-- **Positive, audit 2 row 10.** The same SYN, with the new incarnation's
+<SYN,ACK> carrying Timestamps: Timestamps would be enabled, and RFC 6191 §2
+honors the SYN whatever its sequence number. The tie holds with `tsForNew`,
+`ActionOk` takes the reopen, and the <SYN,ACK> meets `TimestampOfferOk`. -/
+theorem audit2_row10_ts_syn_ack_reopen_allowed :
+    ReopenTsForNewOk { agreed with tsForNew := true } (proj c4ActiveTr ++ [.received row10Syn])
+      { agreed with tsOk := true } ∧
+    ActionOk cfg6191 { agreed with tsForNew := true } (proj c4ActiveTr) row10Syn ∧
+    TimestampOfferOk { agreed with tsOk := true }
+      ([.received row10SynNew rMore, .sent (twSynAck true) sMore] : List (Entry Unit)) true := by
+  refine ⟨?_, by decide +kernel, ?_⟩
+  · intro x hx
+    simp at hx
+    subst hx
+    decide +kernel
+  · refine ⟨fun j x m hj hsa _ s hs => ?_, fun i x m hi htw => ?_⟩
+    swap
+    · have hlt : i < 2 := (List.getElem?_eq_some_iff.1 hi).1
+      rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl
+      · exact absurd htw (by decide +kernel)
+      · simp at hi
+    have hlt : j < 2 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;>
+      (simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
+        reduceCtorEq, Entry.sent.injEq] at hj)
+    obtain ⟨rfl, rfl⟩ := hj
+    have hs' : peerInitialSyn (proj (List.take 1
+        ([Entry.received row10SynNew rMore, .sent (twSynAck true) sMore] : List (Entry Unit)))) =
+        some row10SynNew.seg := by decide +kernel
+    rw [hs'] at hs
+    cases hs
+    decide +kernel
+
+/-- Audit 2 row 11c: in TIME-WAIT (no Timestamps on the old incarnation), a
+SYN with MSS 12 and Timestamps answered with a reset as leaving no room, then
+a SYN with MSS 536 above the FIN reopening, its <SYN,ACK> without Timestamps. -/
+def row11cTiny : Rx := twSyn 6000 (some 7) .replyRst (mss := 12)
+def row11cReopen : Rx := twSyn 6001 (some 8) .reopen
+def row11cReopenNew : Rx := twSyn 6001 (some 8) .process
+
+/-- **Negative, audit 2 row 11c.** The reset counted twelve octets of
+Timestamps in TCPhdrsize, but the new incarnation's <SYN,ACK> shows that
+Timestamps would not be used, so Eff.snd.MSS was twelve and the reset had no
+cause. With `tsForNew` true the new incarnation must use Timestamps, which
+its <SYN,ACK> denies; with it false the reset fails `ActionOk`. -/
+theorem audit2_row11c_tw_zero_mss_reset_without_ts_syn_ack_rejected
+    (secret : Nat) (net : Network) (tolPpm : Nat) (b : Bool) (aNew : Agreed)
+    (rest : List Event) :
+    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm { agreed with tsForNew := b }
+      (proj c4ActiveTr ++ [.received row11cTiny, .received row11cReopen]) aNew
+      [.received row11cReopenNew, .sent (twSynAck false)] rest := by
+  rintro ⟨hvOld, hvNew, -, -, -, htie⟩
+  cases b
+  · have hmem : (proj c4ActiveTr, Event.received row11cTiny) ∈
+        withPrefix (proj c4ActiveTr ++ [.received row11cTiny, .received row11cReopen]) := by
+      rw [show proj c4ActiveTr ++ [Event.received row11cTiny, .received row11cReopen] =
+          (proj c4ActiveTr ++ [.received row11cTiny]) ++ [.received row11cReopen] by simp,
+        withPrefix_append, withPrefix_append]
+      simp
+    exact absurd (actionOk_of_validTrace_mem hvOld hmem (by decide)) (by decide +kernel)
+  · have hts : aNew.tsOk = true := by
+      rw [htie row11cReopen (by simp)]
+      decide +kernel
+    have hf := synAck_without_ts_rejects_tsOk row11cReopenNew (twSynAck false) hvNew
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    rw [hts] at hf
+    cases hf
+
+/-! ### The old incarnation with Timestamps -/
+
+def tsSyn : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 10 0])
+def tsSynAck : Rx := mkRx 10 5000 1001 fSynAck 0 (opts := [.timestamps 90 10]) (tsVal := some 90)
+def tsAck : Tx := mkTx 11 1001 5001 fAck (opts := [.timestamps 11 90])
+def tsPeerFin : Rx :=
+  mkRx 20 5001 1001 fAckFin 5001 (opts := [.timestamps 95 11]) (tsVal := some 95)
+def tsOurFin : Tx := mkTx 25 1001 5002 fAckFin (opts := [.timestamps 25 95])
+def tsPeerAck : Rx :=
+  mkRx 30 5002 1002 fAck 5002 (opts := [.timestamps 96 25]) (tsVal := some 96)
+
+/-- An active close with Timestamps in use: TIME-WAIT, the peer's FIN at
+5001, its last timestamp seen 96. -/
+def tsTwTr : List (Entry Unit) :=
+  [.sent tsSyn sMore, .received tsSynAck rMore, .sent tsAck sMore, .user 15 .close,
+   .received tsPeerFin rMore, .sent tsOurFin sMore, .received tsPeerAck rMore]
+
+theorem tsTw_state :
+    timeWait agreedTs (proj tsTwTr) = true ∧ tsOkNow agreedTs (proj tsTwTr) = true ∧
+    lastTsVal agreedTs (proj tsTwTr) = some 96 ∧
+    peerFinSeq agreedTs (proj tsTwTr) = some 5001 := by
+  decide +kernel
+
+/-- Audit 1 item 16: a SYN with a newer TSval (200) and a lower sequence
+number (4000), and the new incarnation's <SYN,ACK> without Timestamps. -/
+def item16Syn : Rx := twSyn 4000 (some 200) .reopen
+def item16SynNew : Rx := twSyn 4000 (some 200) .process
+
+/-- **Negative, audit 1 item 16.** The previous incarnation used Timestamps
+and the SYN's TSval is newer, but the new incarnation's <SYN,ACK> carries no
+Timestamps option: Timestamps would not be enabled, so only a greater
+sequence number honors the SYN, and this one is lower. `ReopenOk` rejects the
+reopen for either value of `tsForNew`. -/
+theorem audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
+    (secret : Nat) (net : Network) (tolPpm : Nat) (b : Bool) (aNew : Agreed)
+    (rest : List Event) :
+    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm { agreedTs with tsForNew := b }
+      (proj tsTwTr ++ [.received item16Syn]) aNew
+      [.received item16SynNew, .sent (twSynAck false)] rest := by
+  rintro ⟨hvOld, hvNew, -, -, -, htie⟩
+  cases b
+  · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (by decide +kernel)
+  · have hts : aNew.tsOk = true := by
+      rw [htie item16Syn (by simp)]
+      decide +kernel
+    have hf := synAck_without_ts_rejects_tsOk item16SynNew (twSynAck false) hvNew
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    rw [hts] at hf
+    cases hf
+
+/-- **Positive, audit 1 item 16.** The same SYN with the <SYN,ACK> carrying
+Timestamps: a newer TSval honors it regardless of the sequence number. -/
+theorem audit1_item16_newer_tsval_lower_seq_reopen_with_ts_syn_ack_allowed :
+    ActionOk cfg6191 { agreedTs with tsForNew := true } (proj tsTwTr) item16Syn := by
+  decide +kernel
+
+/-! ### The setting the TIME-WAIT connection decides with (audit 2 row 10, drop side) -/
+
+/-- The active close with Timestamps in use, by a host that set its
+Timestamps offer before its <SYN>. -/
+def tsTwOfferTr : List (Entry Unit) := .user 0 (.setTimestampOffer true) :: tsTwTr
+
+/-- The SYN of audit 2 row 10 on the drop side: Timestamps with a newer TSval
+(200 > 96) and a lower sequence number (4000 < 5001), taken with `act`. -/
+def dropSideSyn (act : RxAction) : Rx := twSyn 4000 (some 200) act
+
+/-- **Negative, audit 2 row 10, drop side.** The previous incarnation used
+Timestamps, the SYN carries a newer TSval and a lower sequence number, and the
+host offers Timestamps, so they would be enabled for the new incarnation: RFC
+6191 §2 honors the SYN. Silently dropping it is rejected whatever the
+connection claims as `tsForNew`: `false` is not its setting
+(`TimestampOfferOk`), and with `true` the drop fails `ActionOk`. -/
+theorem audit2_row10_drop_side_honor_required_rejected (b : Bool) :
+    ¬ (TimestampOfferOk { agreedTs with tsForNew := b }
+        (tsTwOfferTr ++ [.received (dropSideSyn .dropSilent) rMore]) false ∧
+      ActionOk cfg6191 { agreedTs with tsForNew := b } (proj tsTwOfferTr)
+        (dropSideSyn .dropSilent)) := by
+  rintro ⟨hoff, hact⟩
+  cases b
+  · have h := hoff.2 tsTwOfferTr.length (dropSideSyn .dropSilent) rMore (by simp)
+      (by decide +kernel)
+    revert h
+    decide +kernel
+  · revert hact
+    decide +kernel
+
+/-- **Positive, audit 2 row 10, drop side.** The same SYN honored: the
+connection decides with its own setting, `tsForNew = true`, and `ActionOk`
+takes the reopen. -/
+theorem audit2_row10_drop_side_honored_allowed :
+    TimestampOfferOk { agreedTs with tsForNew := true }
+      (tsTwOfferTr ++ [.received (dropSideSyn .reopen) rMore]) false ∧
+    ActionOk cfg6191 { agreedTs with tsForNew := true } (proj tsTwOfferTr)
+      (dropSideSyn .reopen) := by
+  refine ⟨⟨fun j x m hj hsa _ s hs => ?_, fun i x m hi htw => ?_⟩, by decide +kernel⟩
+  · have hlt : j < 9 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (simp only [tsTwOfferTr, tsTwTr, List.cons_append, List.nil_append, List.getElem?_cons_zero,
+        List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.sent.injEq] at hj) <;>
+      (obtain ⟨rfl, rfl⟩ := hj) <;> exact absurd hsa (by decide +kernel)
+  · have hlt : i < 9 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      first | exact absurd htw (by decide +kernel) | decide +kernel
+
+/-! ### Every branch of RFC 6191 §2 -/
+
+/-- **Positive, each honoring branch.** Previous incarnation with
+Timestamps: Timestamps enabled for the new one and a newer TSval, whatever
+the sequence number; an equal TSval and a greater sequence number;
+Timestamps not enabled for the new one and a greater sequence number.
+Previous incarnation without Timestamps: Timestamps enabled for the new one,
+whatever the sequence number; not enabled and a greater sequence number. -/
+theorem rfc6191_honor_branches :
+    rfc6191Honor true agreedTs (proj tsTwTr) (twSyn 4000 (some 200) .reopen).seg = true ∧
+    rfc6191Honor true agreedTs (proj tsTwTr) (twSyn 6000 (some 96) .reopen).seg = true ∧
+    rfc6191Honor false agreedTs (proj tsTwTr) (twSyn 6000 (some 50) .reopen).seg = true ∧
+    rfc6191Honor true agreedTs (proj tsTwTr) (twSyn 6000 none .reopen).seg = true ∧
+    rfc6191Honor true agreed (proj c4ActiveTr) (twSyn 4000 (some 7) .reopen).seg = true ∧
+    rfc6191Honor false agreed (proj c4ActiveTr) (twSyn 6000 (some 7) .reopen).seg = true ∧
+    rfc6191Honor true agreed (proj c4ActiveTr) (twSyn 6000 none .reopen).seg = true := by
+  decide +kernel
+
+/-- **Negative, each dropping case.** Previous incarnation with Timestamps:
+Timestamps enabled and an older TSval, even with a greater sequence number;
+an equal TSval without a greater sequence number; Timestamps not enabled
+(the <SYN,ACK> would carry none, or the SYN has none) without a greater
+sequence number, even with a newer TSval. Previous incarnation without
+Timestamps: Timestamps not enabled and no greater sequence number. -/
+theorem rfc6191_drop_branches :
+    rfc6191Honor true agreedTs (proj tsTwTr) (twSyn 6000 (some 50) .reopen).seg = false ∧
+    rfc6191Honor true agreedTs (proj tsTwTr) (twSyn 5001 (some 96) .reopen).seg = false ∧
+    rfc6191Honor false agreedTs (proj tsTwTr) (twSyn 4000 (some 200) .reopen).seg = false ∧
+    rfc6191Honor true agreedTs (proj tsTwTr) (twSyn 4000 none .reopen).seg = false ∧
+    rfc6191Honor false agreed (proj c4ActiveTr) (twSyn 4000 (some 7) .reopen).seg = false ∧
+    rfc6191Honor true agreed (proj c4ActiveTr) (twSyn 4000 none .reopen).seg = false := by
+  decide +kernel
+
+/-- **Positive, silent drop.** A SYN that meets no branch (previous
+incarnation with Timestamps, older TSval, greater sequence number) is
+silently dropped: `TimeWaitReuseOk` allows it, and the drop owes no reply
+(`owedReplies` stays empty: no ACK, no challenge ACK). -/
+theorem rfc6191_silent_drop_allowed :
+    TimeWaitReuseOk { agreedTs with tsForNew := true }
+      (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) ∧
+    owedReplies { agreedTs with tsForNew := true }
+      (proj (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore])) = [] := by
+  refine ⟨?_, by decide +kernel⟩
+  intro pe hpe
+  have hp : prefixes (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) =
+      [([], .sent tsSyn sMore),
+       ([.sent tsSyn sMore], .received tsSynAck rMore),
+       (tsTwTr.take 2, .sent tsAck sMore),
+       (tsTwTr.take 3, .user 15 .close),
+       (tsTwTr.take 4, .received tsPeerFin rMore),
+       (tsTwTr.take 5, .sent tsOurFin sMore),
+       (tsTwTr.take 6, .received tsPeerAck rMore),
+       (tsTwTr, .received (twSyn 6000 (some 50) .dropSilent) rMore)] := rfl
+  rw [hp] at hpe
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
+  rcases hpe with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    trivial
+
+/-- **Negative, silent drop.** The same SYN answered with an ACK (a challenge
+ACK is `RxAction.replyAck` too), or taken to reopen, violates
+`TimeWaitReuseOk`: RFC 6191 §2 "Otherwise, silently drop the incoming SYN
+segment". -/
+theorem rfc6191_drop_with_ack_or_reopen_rejected :
+    ¬ TimeWaitReuseOk { agreedTs with tsForNew := true }
+      (tsTwTr ++ [.received (twSyn 6000 (some 50) .replyAck) rMore]) ∧
+    ¬ TimeWaitReuseOk { agreedTs with tsForNew := true }
+      (tsTwTr ++ [.received (twSyn 6000 (some 50) .reopen) rMore]) := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have h1 := h _ (mem_prefixes_snoc tsTwTr (.received (twSyn 6000 (some 50) .replyAck) rMore))
+    revert h1
+    decide +kernel
+  · have h1 := h _ (mem_prefixes_snoc tsTwTr (.received (twSyn 6000 (some 50) .reopen) rMore))
+    revert h1
+    decide +kernel
+
+/-- **Negative, a SYN that must be honored.** With Timestamps not enabled for
+the new incarnation and a greater sequence number, dropping the SYN violates
+`TimeWaitReuseOk`. -/
+theorem rfc6191_honor_required_drop_rejected :
+    ¬ TimeWaitReuseOk { agreedTs with tsForNew := false }
+      (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) := by
+  intro h
+  have h1 := h _ (mem_prefixes_snoc tsTwTr (.received (twSyn 6000 (some 50) .dropSilent) rMore))
+  revert h1
+  decide +kernel
+
+/-! ### The listener's <SYN,ACK> (audit 2 row 11b) -/
+
+/-- A <SYN> to a listener, with Timestamps when `ts`. -/
+def lSyn (ts : Bool) : Rx :=
+  mkRx 5 5000 0 fSyn 0 (opts := (if ts then [.timestamps 7 0] else []))
+
+/-- The listener's <SYN,ACK>, with Timestamps when `ts`. -/
+def lSynAck (ts : Bool) : Tx :=
+  mkTx 6 1000 5001 fSynAck (opts := (if ts then [.timestamps 6 7] else []))
+
+/-- A passive open with the Timestamps offer `offer`, a SYN with Timestamps
+when `synTs`, and the <SYN,ACK> with Timestamps when `ackTs`. -/
+def listenTr (offer synTs ackTs : Bool) : List (Entry Unit) :=
+  [.user 1 (.openPassive none), .user 2 (.setTimestampOffer offer),
+   .received (lSyn synTs) rMore, .sent (lSynAck ackTs) sMore]
+
+private theorem listenTr_rule (offer synTs ackTs : Bool) :
+    TimestampOfferOk agreed (listenTr offer synTs ackTs) false ↔
+      ((!(lSynAck ackTs).seg.tsValues.isEmpty) =
+        (timestampOfferNow agreed ((listenTr offer synTs ackTs).take 3) &&
+          !(lSyn synTs).seg.tsValues.isEmpty)) := by
+  constructor
+  · intro h
+    exact h.1 3 _ _ rfl (by cases ackTs <;> decide +kernel) (by cases offer <;> cases synTs <;> cases ackTs <;> decide +kernel)
+      (lSyn synTs).seg (by cases offer <;> cases synTs <;> cases ackTs <;> decide +kernel)
+  · intro h
+    refine ⟨fun j x m hj hsa _ s hs => ?_, fun i x m hi htw => ?_⟩
+    swap
+    · have hlt : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;>
+        exact absurd htw (by cases offer <;> cases synTs <;> cases ackTs <;> decide +kernel)
+    have hlt : j < 4 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl | rfl | rfl | rfl <;>
+      (simp only [listenTr, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
+        reduceCtorEq, Entry.sent.injEq] at hj)
+    obtain ⟨rfl, rfl⟩ := hj
+    have hs' : peerInitialSyn (proj ((listenTr offer synTs ackTs).take 3)) = some (lSyn synTs).seg := by
+      cases offer <;> cases synTs <;> cases ackTs <;> decide +kernel
+    rw [hs'] at hs
+    cases hs
+    exact h
+
+/-- **Positive, audit 2 row 11b.** The listener's <SYN,ACK> carries
+Timestamps exactly when its offer is on and the SYN carried them. -/
+theorem audit2_row11b_syn_ack_follows_offer_allowed :
+    TimestampOfferOk agreed (listenTr true true true) false ∧
+    TimestampOfferOk agreed (listenTr true false false) false ∧
+    TimestampOfferOk agreed (listenTr false true false) false ∧
+    TimestampOfferOk agreed (listenTr false false false) false := by
+  refine ⟨(listenTr_rule _ _ _).2 (by decide +kernel), (listenTr_rule _ _ _).2 (by decide +kernel),
+    (listenTr_rule _ _ _).2 (by decide +kernel), (listenTr_rule _ _ _).2 (by decide +kernel)⟩
+
+/-- **Negative, audit 2 row 11b.** A listener whose offer is on, answering a
+SYN with Timestamps with a <SYN,ACK> that carries none (the implementation
+that ignores its setting, and could then reset a SYN with MSS 12 and
+Timestamps as leaving no room), is rejected; so is a <SYN,ACK> with
+Timestamps when the offer is off. -/
+theorem audit2_row11b_offer_on_syn_ack_without_ts_rejected :
+    ¬ TimestampOfferOk agreed (listenTr true true false) false ∧
+    ¬ TimestampOfferOk agreed (listenTr false true true) false := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have := (listenTr_rule _ _ _).1 h
+    revert this; decide +kernel
+  · have := (listenTr_rule _ _ _).1 h
+    revert this; decide +kernel
+
+#print axioms audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
+#print axioms audit2_row10_ts_syn_ack_reopen_allowed
+#print axioms audit2_row11c_tw_zero_mss_reset_without_ts_syn_ack_rejected
+#print axioms tsTw_state
+#print axioms audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
+#print axioms audit1_item16_newer_tsval_lower_seq_reopen_with_ts_syn_ack_allowed
+#print axioms rfc6191_honor_branches
+#print axioms rfc6191_drop_branches
+#print axioms rfc6191_silent_drop_allowed
+#print axioms rfc6191_drop_with_ack_or_reopen_rejected
+#print axioms rfc6191_honor_required_drop_rejected
+#print axioms audit2_row11b_syn_ack_follows_offer_allowed
+#print axioms audit2_row11b_offer_on_syn_ack_without_ts_rejected
+#print axioms audit2_row10_drop_side_honor_required_rejected
+#print axioms audit2_row10_drop_side_honored_allowed
+
+end TcpProtoSpec.R1R2TimeWaitWitnesses
