@@ -1258,12 +1258,10 @@ theorem plan_resend_rfc
 /-! ## 5. `retransmit_timeout_clears_sack_rfc` (RFC 2018 §5.1 / RFC 6298 §3 / RFC 3168 §6.1.2) -/
 
 /-- RFC 2018 §5.1 (`TimeoutResendOk`), RFC 6298 §3 (Karn), and RFC 3168 §6.1.2:
-`output.Conn.retransmit_timeout` always clears the SACK scoreboard
-(`sacked.len = 0`), and unless the R2 threshold aborts and closes the
-connection, it clears Karn RTT tracking (`karn.active = false`), releases any
-ECN timer hold (`ecn.timer_hold = false`), resets `resend = .No` and
-`send.next` to `iss` (in SYN states) or `una` (otherwise), and marks `cwr_owed`
-with `reduced_until = send.max` when ECN is agreed. -/
+An RTO with outstanding bytes clears the SACK scoreboard, Karn tracking,
+and ECN timer hold. It resets the resend cursor and queues CWR when ECN is
+agreed. An RTO waiting for the first segment to reach the lower layer instead
+preserves the send and loss-recovery state, until R2 closes the row. -/
 theorem retransmit_timeout_clears_sack_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
@@ -1279,13 +1277,17 @@ theorem retransmit_timeout_clears_sack_rfc
        c'.send.next = (if c.send.una = c.send.iss then c.send.iss else c.send.una) ∧
        (¬ (c.send.una ≠ c.send.iss ∧ c.send.window = 0#u64) →
          c.agreed.ecn = conn.Ecn.On →
-         c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max)))) := by
+         c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max)))) ∨
+    (c.send.max = c.send.una ∧ c'.state = c.state ∧ c'.sacked = c.sacked ∧
+      c'.karn = c.karn ∧ c'.ecn = c.ecn ∧ c'.resend = c.resend ∧
+      c'.send = c.send ∧ c'.congestion = c.congestion) := by
   unfold output.Conn.retransmit_timeout at h
   obtain ⟨since, -, h⟩ := bind_ok_inv h
   obtain ⟨elapsed, -, h⟩ := bind_ok_inv h
   obtain ⟨r2, -, h⟩ := bind_ok_inv h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨b1, b2, r⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, b1, b2, r⟩, -, h⟩ := bind_ok_inv h
   split at h
   · obtain ⟨⟨s_st, b3⟩, hst_eq, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
@@ -1350,44 +1352,52 @@ theorem retransmit_timeout_clears_sack_rfc
         obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
         have hc' := ok_inj h
         rw [← hc', ← hr5']
-        exact Or.inr ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
-  · obtain ⟨e, he, h⟩ := bind_ok_inv h
-    unfold assemble.Runs.clear at he
-    have he' := ok_inj he
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨ag, cg, b3, ru, cc'⟩, hcong, h⟩ := bind_ok_inv h
-    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
-    obtain ⟨rtt', -, h⟩ := bind_ok_inv h
-    obtain ⟨next', hnext', h⟩ := bind_ok_inv h
-    obtain ⟨i2, -, h⟩ := bind_ok_inv h
-    obtain ⟨t1, -, h⟩ := bind_ok_inv h
-    obtain ⟨rto, -, h⟩ := bind_ok_inv h
-    obtain ⟨i4, -, h⟩ := bind_ok_inv h
-    have hc' := ok_inj h
-    have hnext_eq : next' = (if c.send.una = c.send.iss then c.send.iss else c.send.una) := by
-      rw [hm] at hnext'
-      dsimp only at hnext'
-      by_cases hs : c.send.una = c.send.iss <;> simp [hs] at hnext' ⊢ <;> exact hnext'.symm
-    rw [← hc', hm, ← he']
-    refine Or.inr ⟨rfl, Or.inr ⟨rfl, rfl, rfl, hnext_eq, ?_⟩⟩
-    intro hnot_zwp hecn_on
-    have hzwp_f : ¬ (decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact hnot_zwp
-    simp only [hzwp_f, ↓reduceIte] at hcong
-    obtain ⟨⟨e1, b4⟩, hecn, hcong⟩ := bind_ok_inv hcong
-    rw [hecn_on] at hecn
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
-    obtain ⟨⟨b5, i3⟩, hcw, hcong⟩ := bind_ok_inv hcong
-    simp only [↓reduceIte] at hcw
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcw)
-    obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
-    obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
-    have hpair := ok_inj hcong
-    simp only [Prod.mk.injEq] at hpair
-    exact ⟨hpair.2.2.1.symm, hpair.2.2.2.1.symm⟩
+        exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
+  · by_cases waiting : c.send.max = c.send.una
+    · simp only [waiting, ite_true] at h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
+      rw [← ok_inj h]
+      exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    · simp only [waiting, ite_false] at h
+      obtain ⟨e, he, h⟩ := bind_ok_inv h
+      unfold assemble.Runs.clear at he
+      have he' := ok_inj he
+      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨ag, cg, b3, ru, cc'⟩, hcong, h⟩ := bind_ok_inv h
+      obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
+      obtain ⟨rtt', -, h⟩ := bind_ok_inv h
+      obtain ⟨next', hnext', h⟩ := bind_ok_inv h
+      obtain ⟨i2, -, h⟩ := bind_ok_inv h
+      obtain ⟨t1, -, h⟩ := bind_ok_inv h
+      obtain ⟨rto, -, h⟩ := bind_ok_inv h
+      obtain ⟨i4, -, h⟩ := bind_ok_inv h
+      have hc' := ok_inj h
+      have hnext_eq : next' = (if c.send.una = c.send.iss then c.send.iss else c.send.una) := by
+        rw [hm] at hnext'
+        dsimp only at hnext'
+        by_cases hs : c.send.una = c.send.iss <;> simp [hs] at hnext' ⊢ <;> exact hnext'.symm
+      rw [← hc', hm, ← he']
+      refine Or.inr (Or.inl ⟨rfl, Or.inr ⟨rfl, rfl, rfl, hnext_eq, ?_⟩⟩)
+      intro hnot_zwp hecn_on
+      have hzwp_f : ¬ (decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
+        exact hnot_zwp
+      simp only [hzwp_f, ↓reduceIte] at hcong
+      obtain ⟨⟨e1, b4⟩, hecn, hcong⟩ := bind_ok_inv hcong
+      rw [hecn_on] at hecn
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn)
+      obtain ⟨⟨b5, i3⟩, hcw, hcong⟩ := bind_ok_inv hcong
+      simp only [↓reduceIte] at hcw
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcw)
+      obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
+      obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
+      have hpair := ok_inj hcong
+      simp only [Prod.mk.injEq] at hpair
+      exact ⟨hpair.2.2.1.symm, hpair.2.2.2.1.symm⟩
 
 /-! ## 6. `tx_tos_ecn_rfc` (RFC 3168 §6.1.4) -/
 
