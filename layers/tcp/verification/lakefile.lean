@@ -177,12 +177,13 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveCommon
 
 -- Phase 3 (close): RFC 6191 §2 TIME-WAIT reopen arrival (arrive_phase3_reopen).
-lean_lib TcpLayerTopCloseArriveReopen
+@[default_target] lean_lib TcpLayerTopCloseArriveReopen
 
 -- Phase 3 (close): pure TcpProtoSpec endpoint & HostReads lemmas for non-reopen TIME-WAIT arrivals.
 lean_lib TcpLayerTopCloseArriveTwRfc
 
 -- Phase 3 (close): pure RFC helpers & total Aeneas *_spec lemmas for non-reopen TIME-WAIT arrivals.
+@[default_target] lean_lib TcpLayerTopCloseReceiveState
 lean_lib TcpLayerTopCloseArriveTwSpec
 
 -- Phase 3 (close): non-reopen TIME-WAIT execution & branch classification.
