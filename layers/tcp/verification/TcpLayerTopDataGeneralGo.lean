@@ -65,9 +65,8 @@ with ACK, verdict `.accept`, on a row with `recv.fin = false`):
   processed row, which they take. `goStep_slice_take` proves the ports of the
   extended log and the dispatch to the row's TCB from the invariant. The inputs `GoStep` does not carry (the CE
   mark read back, the pair's network, ports and dispatch, the IP layer's
-  `RecvMore`) are named hypotheses. `GoStep`, `goStep_slice_take` and
-  `goStep_slice_procRowOk` take the decode `Tcp.take_general` runs on
-  `bytes`; `segRel_of_take` gives `SegRel` and the payload bounds from it.
+  `RecvMore`) are named hypotheses. `GoStep` and `goStep_slice_take` take
+  the decode `Tcp.take_general` runs on `bytes`; `segRel_of_take` gives `SegRel` and the payload bounds from it.
 
 `ProcRowOk` of the processed row on the same-ACK slice, as far as this module
 goes:
@@ -90,8 +89,8 @@ goes:
   `go_slice_arm`, `goStep_slice_ack_armed` (`ack_deadline_armed` and
   `ack_timer_unacked`; `arrive_ack_with` leaves the delayed-ACK timer by
   `arrive_ack_with_sync_total_persist_spec`);
-* `goStep_slice_procRowOk`: `ProcRowOk` from those, with every other clause
-  a named premise.
+`TcpLayerTopDataGeneralGoSameAckReact.same_ack_procRowOk_react` assembles
+`ProcRowOk` from those.
 -/
 
 open Aeneas Aeneas.Std Result
