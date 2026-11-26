@@ -2233,3 +2233,52 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     a.tick(rto_at);
     assert_eq!(a.rows[0].congestion.ssthresh, held);
 }
+
+/// RFC 9293 section 3.8.3 (SHLD-10): "The value of R1 SHOULD correspond to
+/// at least 3 retransmissions, at the current RTO." With every segment
+/// lost and the RTO at its first second, R1 (its report and negative
+/// advice) comes at the third retransmission, not before.
+#[test]
+fn r1_comes_at_the_third_retransmission() {
+    use fictionet_core::layer::{Pulled, Takes};
+    use fictionet_interface_streams::Notice;
+    use fictionet_interface_streams::tcp::TcpReport;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 11001,
+        remote_port: 80,
+    };
+    let mut a = host(1, 11);
+    let mut b = host(1, 21);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    a.rows[0].set_reports(true);
+    a.rows[0].send.buffer.write(b"hello");
+    a.rows[0].send_written(5).unwrap();
+    let mut out = vec![0u8; 1600];
+    assert!(a.pull(&mut out, 0).is_some(), "the first transmission");
+    let mut retransmissions = 0;
+    let mut r1_at = None;
+    let mut now = 0u64;
+    while (now < 30_000) && r1_at.is_none() {
+        now += 50;
+        a.tick(now);
+        while a.pull(&mut out, now).is_some() {
+            retransmissions += 1;
+        }
+        let advised = a.rows[0].take_negative_advice();
+        while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
+            if matches!(ev.report, TcpReport::ExcessiveRetransmission) {
+                r1_at.get_or_insert(retransmissions);
+            }
+        }
+        if advised {
+            r1_at.get_or_insert(retransmissions);
+        }
+    }
+    assert_eq!(r1_at, Some(3), "R1 at the third retransmission");
+}

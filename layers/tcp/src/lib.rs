@@ -37,8 +37,8 @@ pub use congestion::{
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
-    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin,
-    IcmpReport, Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, PartialAck,
+    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport, Idle, Isn,
+    KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, PartialAck, R1_RETRANSMISSIONS,
     RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling,
     SendCold, Stamps, State, TimeWaitSaved, Timers,
 };
