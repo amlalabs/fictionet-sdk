@@ -223,10 +223,7 @@ fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
         ),
         TcpHostAnswer::Taken
     );
-    assert!(
-        a.rows[0].retrans.r2_ms > a.rows[0].retrans.r1_ms,
-        "R2 must remain strictly greater than R1"
-    );
+    assert_eq!(a.rows[0].retrans.r2_ms, 2000, "R2 is the value set");
     assert_eq!(
         call(
             &mut a,
