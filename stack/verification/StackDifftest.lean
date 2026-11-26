@@ -2099,6 +2099,47 @@ section Sync6Reassembly
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerHost IpLayerReassemble IpLayerV6
 
+/-- An actual assigned-address report refers to a valid native own address. -/
+theorem link_assigned_address_valid {cfg : _root_.Link.Calls.Config}
+    {link : LinkLayerState.ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : LinkLayerState.StateInv cfg link q) (address : U128)
+    (run : fictionet_layer_link.discovery.Link.report LinkLayerState.Mem link address =
+      ok (some (.Assigned address))) :
+    address ≠ 0#u128 ∧ address ≠ 1#u128 ∧ address.val / 2 ^ 120 ≠ 255 := by
+  obtain ⟨report, reported, reading⟩ := LinkLayerNdCore.report_spec inv address
+  have same := Result.ok_injective (reported.symm.trans run)
+  subst report
+  simp only [Option.map_some, LinkLayerState.readAddressReport] at reading
+  unfold _root_.Link.Calls.State.reportOf at reading
+  split at reading
+  · rename_i assigned
+    obtain ⟨current, present, matched⟩ := List.any_eq_true.mp assigned
+    simp only [Bool.and_eq_true, beq_iff_eq] at matched
+    have addressEq := matched.1
+    rw [inv.own_eq] at present
+    obtain ⟨own, present, mapped⟩ := List.mem_filterMap.mp present
+    have valid : own.address ≠ 0#u128 ∧ own.address ≠ 1#u128 ∧
+        own.address.val / 2 ^ 120 ≠ 255 := by
+      obtain ⟨i, bound, elem⟩ := List.getElem_of_mem present
+      have index : i < link.nd.own_len.val := by
+        rw [List.length_take] at bound
+        omega
+      have get : link.nd.own.val[i]? = some own := by
+        rw [← List.getElem?_take_of_lt index, List.getElem?_eq_getElem bound, elem]
+      exact inv.own_nonzero i index own get
+    cases state : own.state <;>
+      simp only [state, Option.some.injEq, reduceCtorEq] at mapped
+    all_goals
+      subst current
+      simp only [LinkLayerState.ip6Of_toList] at addressEq
+      have sameAddress := LinkLayerState.bytes16_inj addressEq
+      rw [← sameAddress]
+      exact valid
+  · cases found : q.dups.find? (fun d => d.1.toList == LinkLayerState.bytes16 address) <;>
+      simp only [found, Option.some.injEq, reduceCtorEq] at reading
+
+#print axioms link_assigned_address_valid
+
 private theorem slotMatches_config_frame {cfg cfg' : HostConfig}
     {dataMax i : Nat} {bs : Slice U8} {slot : fictionet_layer_ip.reasm.Slot}
     {key : Key} {entry : Reassembly}
