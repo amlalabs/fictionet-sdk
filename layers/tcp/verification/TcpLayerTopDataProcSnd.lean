@@ -373,6 +373,66 @@ theorem sentBefore_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
       simp [hkeep_ne]
   · rfl
 
+/-- After an advancing ACK, positions in the newly exposed part of the
+serial half-range have no retained occurrence. The checked send-stream span
+also excludes an older occurrence aliasing one of those positions. -/
+private theorem sentBefore_false_beyond_half {V : Nat → UInt8 → Prop}
+    {a : Agreed} {p : List Event} {s : UInt32} {N U una y : Nat}
+    (stream : TcpProtoSpec.SendStream.HasIss V a p s N U)
+    (wire : (sndState a p).una = UInt32.ofNat una)
+    (far : una + 2147483648 ≤ y) (limit : y - una + 65535 < 4294967296) :
+    sentBefore a p (UInt32.ofNat y) = false := by
+  unfold sentBefore
+  rw [List.any_eq_false]
+  intro octet present equal
+  have same := beq_iff_eq.mp equal
+  obtain ⟨m, endAt, sequence, _, _, beforeEnd, endBound, live, maxSpan, _⟩ :=
+    stream.octets octet present
+  have origin : UInt32.ofNat una = s + UInt32.ofNat U := wire.symm.trans stream.una
+  have bounds := stream.span
+  change 1 + N ≤ U + 1073741824 + 65536 at bounds
+  by_cases forward : U ≤ 1 + m
+  · have distance : (UInt32.ofNat y - UInt32.ofNat una).toNat = 1 + m - U := by
+      rw [← same, sequence, origin, uint32_add_ofNat_sub_add_ofNat s forward, ofNat32]
+      exact Nat.mod_eq_of_lt (by omega)
+    rw [ofNat32_sub_toNat (by omega) (by omega)] at distance
+    omega
+  · have delta : 0 < U - (1 + m) := by omega
+    have restore : octet.seq + UInt32.ofNat (U - (1 + m)) = UInt32.ofNat una := by
+      rw [sequence, origin, UInt32.add_assoc, ofNat32_add_eq]
+      congr 2
+      omega
+    rw [same, ofNat32_add_eq] at restore
+    have distance := ofNat32_sub_toNat
+      (a := una) (b := y + (U - (1 + m))) (by omega) (by omega)
+    rw [restore] at distance
+    have empty : (UInt32.ofNat una - UInt32.ofNat una).toNat = 0 := by simp
+    omega
+
+theorem sentBefore_snoc_process_open_new_range
+    (a : Agreed) (p : List Event) (x : Rx)
+    (V : Nat → UInt8 → Prop) (s : UInt32) (N U : Nat)
+    (hiss : TcpProtoSpec.SendStream.HasIss V a p s N U)
+    (una ack : Nat)
+    (before : (sndState a p).una = UInt32.ofNat una)
+    (after : (sndState a (p ++ [.received x])).una = UInt32.ofNat ack)
+    (advance : una ≤ ack) (flight : ack - una ≤ 1073741826)
+    (y : Nat) (low : ack ≤ y) (high : y < ack + 2147483648) :
+    sentBefore a (p ++ [.received x]) (UInt32.ofNat y) = sentBefore a p (UInt32.ofNat y) := by
+  by_cases old : y < una + 2147483648
+  · exact sentBefore_snoc_process_open a p x V s N U hiss una ack before after advance y low old
+  · have noneFound := sentBefore_false_beyond_half hiss before (y := y) (by omega) (by omega)
+    unfold sentBefore at noneFound ⊢
+    rw [sentOctets_snoc_receive]
+    split
+    · rw [noneFound, List.any_eq_false]
+      rw [List.any_eq_false] at noneFound
+      intro octet present
+      exact noneFound octet (List.mem_of_mem_filter present)
+    · rfl
+
+#print axioms sentBefore_snoc_process_open_new_range
+
 /-! ## Endpoint-level observer step lemmas for `tr ++ [.received x m]` -/
 
 theorem dupAcks_snoc_rx {Message : Type} (a : Agreed) (tr : List (Entry Message))
