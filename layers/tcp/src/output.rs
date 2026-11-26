@@ -452,12 +452,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// before once the initial window's segments of new text have gone:
     /// "IW = 4 * SMSS bytes and MUST NOT be more than 4 segments", 3 above
     /// an SMSS of 1095 octets, 2 above 2190 (RFC 5681 section 3.1), counted
-    /// while SND.UNA = ISS + 1. `COLD_IW` is set then, so only the cold
-    /// planners ask.
+    /// while SND.UNA = ISS + 1 outside fast recovery. During fast recovery
+    /// the recovery congestion window and round budget govern new text.
     #[inline]
     const fn sendable_counted(&self, unsent: u64, mss: u64) -> u64 {
         let text = self.sendable_unsent(unsent, mss);
         if (self.send.una == self.send.iss + 1)
+            & !matches!(self.congestion.recovery, congestion::Recovery::Fast)
             & (self.send_cold.iw_sent >= congestion::initial_window_segments(self.congestion.mss))
         {
             return min64(text, sub0(self.send.max, self.send.next));
