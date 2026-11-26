@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
 public import FictionetLayerTcp.Groups.user_Conn_receive_read

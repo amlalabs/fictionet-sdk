@@ -44,11 +44,11 @@ public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.bound_to_peer
+public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 public import FictionetLayerTcp.Groups.seat_syn_iss
-public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

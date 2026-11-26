@@ -45,28 +45,34 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                   then
                     if self.ep_seg_sent = other.ep_seg_sent
                     then
-                      if self.iw_sent = other.iw_sent
+                      if self.limited_sent = other.limited_sent
                       then
-                        if self.ep_round_end = other.ep_round_end
+                        if self.limited_credit = other.limited_credit
                         then
-                          if self.timer_resent_end = other.timer_resent_end
+                          if self.iw_sent = other.iw_sent
                           then
-                            if self.path_mss = other.path_mss
+                            if self.ep_round_end = other.ep_round_end
                             then
-                              if self.largest_flight_segment =
-                                other.largest_flight_segment
+                              if self.timer_resent_end = other.timer_resent_end
                               then
-                                if self.ts_bytes_at = other.ts_bytes_at
+                                if self.path_mss = other.path_mss
                                 then
-                                  if self.ts_bytes = other.ts_bytes
+                                  if self.largest_flight_segment =
+                                    other.largest_flight_segment
                                   then
-                                    if self.ts_offset = other.ts_offset
+                                    if self.ts_bytes_at = other.ts_bytes_at
                                     then
-                                      if self.crossing_ts_offer =
-                                        other.crossing_ts_offer
+                                      if self.ts_bytes = other.ts_bytes
                                       then
-                                        conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
-                                          self.ep_partial other.ep_partial
+                                        if self.ts_offset = other.ts_offset
+                                        then
+                                          if self.crossing_ts_offer =
+                                            other.crossing_ts_offer
+                                          then
+                                            conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
+                                              self.ep_partial other.ep_partial
+                                          else ok false
+                                        else ok false
                                       else ok false
                                     else ok false
                                   else ok false

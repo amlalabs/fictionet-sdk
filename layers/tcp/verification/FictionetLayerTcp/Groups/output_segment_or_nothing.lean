@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_COLD_TX
@@ -13,6 +14,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
+public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -76,8 +78,9 @@ def output.Conn.plan_new
       output.segment_or_nothing o
     else
       let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-      let i1 ← lift (self.cold_mask &&& i)
-      if i1 != 0#u8
+      let i1 ← lift (i ||| conn.COLD_LIMITED)
+      let i2 ← lift (self.cold_mask &&& i1)
+      if i2 != 0#u8
       then
         output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -115,8 +118,9 @@ def output.Conn.plan_new
           } unsent text
   else
     let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-    let i1 ← lift (self.cold_mask &&& i)
-    if i1 != 0#u8
+    let i1 ← lift (i ||| conn.COLD_LIMITED)
+    let i2 ← lift (self.cold_mask &&& i1)
+    if i2 != 0#u8
     then
       output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

@@ -64,6 +64,7 @@ def arrive.Conn.listen_again
         recv := { self.recv with buffer := r1, fin := false, early := r2 },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        challenge := { self.challenge with count := 0#u32 },
         reopen := rs
     }
 
