@@ -7,7 +7,7 @@ On an R2 return (`TcpLayerTopTimersTickReturnRun`) `Conn::tick` first runs `idle
 keeps the row (`IdleKept`), then `retransmit_timeout`, which takes the R1 marks (`R1Marked`)
 before it returns the row to LISTEN or TIME-WAIT. This module names those rows:
 
-* `r1Hit_of_r2Hit`: R2 reached means R1 reached (R1 is 3 s, R2 at least 3 s more).
+* `r1Hit_of_r2Hit`: R2 requires the current expiry to reach R1.
 * `idleKept_eq`: the row `idle_due` keeps differs from its input only in the keep-alive
   fields, the idle deadlines and the idle and wake timers.
 * `r1Reports`, `r1Fresh`: the reports after the R1 marks, and whether they raised the
@@ -30,26 +30,10 @@ namespace TcpLayerTopTimersTickReturnRows
 
 variable {B E : Type}
 
-/-- R2 reached means R1 reached: R1 is 3 s and R2 is at least 3 s more (`retrans_limits_wf`). -/
+/-- A close at R2 requires the current retransmission expiry to reach R1. -/
 theorem r1Hit_of_r2Hit {row : conn.Conn B E} {now : U64}
-    (hr1 : row.retrans.r1_ms = 3000#u64) (hr2s : row.retrans.r2_syn_ms = 180000#u64)
-    (hr2 : row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
-    (h : R2Hit row now) : R1Hit row now := by
-  unfold R2Hit at h
-  unfold R1Hit
-  dsimp only at h ⊢
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  refine ⟨h1, ?_, h4⟩
-  have h3000 : (3000#u64 : U64).val = 3000 := rfl
-  rw [hr1, h3000]
-  by_cases hs : row.send.una = row.send.iss
-  · simp only [hs, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hr2s] at h3 ⊢
-    have h180 : (180000#u64 : U64).val = 180000 := rfl
-    omega
-  · simp only [hs, decide_false, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte] at h2 h3 ⊢
-    rcases hr2 with h | h
-    · rw [h] at h2; exact absurd h2 (Nat.lt_irrefl _)
-    · omega
+    (hit : R2Hit row now) : R1Hit row now :=
+  ⟨hit.1, hit.2.1, hit.2.2.2.2⟩
 
 /-- The row `idle_due` keeps differs from its input only in the keep-alive fields, the idle
 deadlines and the idle and wake timers. -/

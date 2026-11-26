@@ -28,6 +28,7 @@ open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopFrame
+open TcpLayerTopTimersTickRto (rtoExpiryCount)
 open TcpLayerTopTimersTickRow (idleUtAtFar)
 open TcpLayerScoreboard (ok_inj)
 
@@ -46,16 +47,17 @@ def RtoR2Hit {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   let zwp : Bool := !syn && (row.send.window == 0#u64)
   let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
   let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-  since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+  since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+    r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = conn.Answered.Yes)
 
 /-- The delivery advice threshold for the actual retransmit timeout. -/
-def RtoR1Due {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
+def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
   let syn : Bool := decide (row.send.una = row.send.iss)
   let zwp : Bool := !syn && (row.send.window == 0#u64)
   let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
-  since.val < seq.FAR.val ∧ row.retrans.r1_ms.val ≤ now.val - since.val ∧
+  since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = conn.Answered.Yes)
 
@@ -194,6 +196,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   keep_alive_from_le : after.keep_alive_from.val ≤ now.val
   ts_offset_eq : after.send_cold.ts_offset = row.send_cold.ts_offset
   resend_none : after.resend = .No
+  counted_expiry : after.retrans.retransmissions = rtoExpiryCount row
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -232,7 +235,7 @@ theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : RtoR2Hit row' now ↔ RtoR2Hit row now := by
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _⟩ := idleKept_fields h
   obtain ⟨g1, _⟩ := idleKept_more h
-  unfold RtoR2Hit
+  unfold RtoR2Hit rtoExpiryCount
   rw [f7, f10, g1]
 
 private theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {now : U64}
@@ -365,15 +368,23 @@ theorem tick_rto_shape_with_estimate
   obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, timeWait, f19, f20, f21⟩ :=
     idleKept_fields hk
   have sameAdvice : RtoR1Due rowI now ↔ RtoR1Due row now := by
-    unfold RtoR1Due
+    unfold RtoR1Due rtoExpiryCount
+    rw [f10, f7, (idleKept_more hk).1]
+  have expiryCount : rtoExpiryCount rowI = rtoExpiryCount row := by
+    unfold rtoExpiryCount
     rw [f10, f7, (idleKept_more hk).1]
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [f15]; exact hrt
   have hltI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hlt
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
+  have flight : rowI.send.max ≠ rowI.send.una := by
+    intro same
+    rw [same] at hltI
+    exact Nat.lt_irrefl _ hltI
+  have takeRto : ¬ ((decide (rowI.send.max = rowI.send.una) && rowI.ecn.timer_hold) = true) := by
+    simp [flight]
   have hstep' : output.Conn.retransmit_timeout bR bM eR eM rowI now = ok row2 := by
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hrtI), ite_eq_left_of_eq_true _ _ (eq_true hltI)] at hstep
-    exact hstep
+    simpa only [hrtI, takeRto, and_self, Bool.false_eq_true, ↓reduceIte] using hstep
   have noR2AfterIdle : ¬ RtoR2Hit rowI now := fun reached =>
     noR2 ((rtoR2Hit_idleKept hk).mp reached)
   have timeoutEstimate := TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate
@@ -391,7 +402,7 @@ theorem tick_rto_shape_with_estimate
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
   obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
     lossWindow, zeroWindow, openWindow, persistValue, afterRto, coldSound⟩ :=
-    backoff noR2AfterIdle
+    ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
   have cwndAfter : CongestionBackoff row cg := by
@@ -545,7 +556,7 @@ theorem tick_rto_shape_with_estimate
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
-          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl⟩
+          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -585,7 +596,7 @@ theorem tick_rto_shape_with_estimate
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
-          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl⟩
+          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl, expiryCount⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))

@@ -11,8 +11,7 @@ import TcpLayerTopTimersTickBridges
 wake is reached, `idle_due` does not close the row (the user timeout is not reached;
 its `now = FAR` branch needs something outstanding), the retransmission timer is
 reached with nothing outstanding (`send.una < send.max` fails), and the row holds the
-timer (`ecn.timer_hold = true`; `TcpLayerTopTimersTickCalm` covers the release without
-a hold, which logs nothing).
+timer (`ecn.timer_hold = true`).
 
 * `tick_ecn_shape`: on such a row the tick is `idle_due` keeping the row, the release
   (`timers.retransmit := FAR`, `timer_hold := false`, `refresh_cold_mask`), and the
@@ -152,7 +151,7 @@ theorem tick_ecn_shape
         ack_owed := a',
         timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
   subst hnow
-  obtain ⟨htw, hw, hut, hrt, hnlt, _⟩ := hbr
+  obtain ⟨htw, hw, hut, hrt, hnlt, hold⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := h.slot_wf
   have hft : HasFourTuple row.state := by
     have hwf : row.timers.wake ≠ seq.FAR := fun he => by
@@ -200,17 +199,22 @@ theorem tick_ecn_shape
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk
+  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, f12, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
     rw [f15]; exact hrt
-  have hnltI : ¬ rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hnlt
+  have sameFlight : rowI.send.max = rowI.send.una := by
+    rw [f10]
+    apply UScalar.eq_of_val_eq
+    change row.send.max.val = row.send.una.val
+    omega
+  have release : (decide (rowI.send.max = rowI.send.una) && rowI.ecn.timer_hold) = true := by
+    simp [sameFlight, f12, hold]
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
   have hstep' : conn.Conn.refresh_cold_mask bR bM eR eM
       { rowI with
         timers := { rowI.timers with retransmit := seq.FAR },
         ecn := { rowI.ecn with timer_hold := false } } = ok row2 := by
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hrtI), ite_eq_right_of_eq_false _ _ (eq_false hnltI)] at hstep
-    exact hstep
+    simpa only [hrtI, release, and_self, ↓reduceIte] using hstep
   exact ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, ite_eq_cases hpers_s, hwt, hrow1⟩
 
 end
