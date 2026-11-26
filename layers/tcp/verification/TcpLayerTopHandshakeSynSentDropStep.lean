@@ -34,10 +34,19 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentDropStep
 
-/-- The actual selected SYN-SENT writer drops a segment with neither SYN
-nor ACK set, including a bare RST. The native quiet tick sets the row clock to
+/-- Native SYN-SENT drops with no SYN. A marked ACK selects the drop if it is
+acceptable without RST, or unacceptable with RST. -/
+def SynSentDropGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
+    (flags : U8) (wireAck : U32) : Prop :=
+  ((flags &&& arrive.SYN) != 0#u8) = false ∧
+  (((flags &&& arrive.ACK) != 0#u8) = true → ∀ ack,
+    seq.lift_seq row.send.una wireAck = ok ack →
+    ((ack <= row.send.iss) || (ack > row.send.max)) = ((flags &&& arrive.RST) != 0#u8))
+
+/-- The actual selected SYN-SENT writer drops the segment selected by
+the native SYN, ACK, and RST branches. The native quiet tick sets the row clock to
 the effective host clock before the receive. -/
-theorem take_general_synSent_no_syn_ack {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -54,8 +63,7 @@ theorem take_general_synSent_no_syn_ack {M Bf Rn Rw Ow : Type}
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.reopen.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
+    (drop : SynSentDropGuard row sg.flags sg.ack) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -103,9 +111,17 @@ theorem take_general_synSent_no_syn_ack {M Bf Rn Rw Ow : Type}
   obtain ⟨ecount2, eread2⟩ := laws.rows.2.1 s2.rows i stepped back2 emut2 { stepped with owes := true }
   obtain ⟨ack, hlift, hreset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
     mem s2 i stepped sg hrow2 hst huna
+  have check (hasAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true) :
+      ((ack <= stepped.send.iss) || (ack > stepped.send.max)) = ((sg.flags &&& arrive.RST) != 0#u8) :=
+    drop.2 hasAck ack hlift
   have hrw : Tcp.row_would_owe_reset mem s2 i sg = ok false := by
-    rw [hreset, hnack]
-    by_cases reset : ((sg.flags &&& arrive.RST) != 0#u8) = true <;> simp [reset]
+    rw [hreset]
+    by_cases reset : ((sg.flags &&& arrive.RST) != 0#u8) = true
+    · simp [reset]
+    · by_cases hasAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true
+      · have good := (check hasAck).trans (Bool.eq_false_iff.mpr reset)
+        simp only [reset, hasAck, Bool.false_eq_true, ↓reduceIte, good]
+      · simp [reset, hasAck]
   have hreach : seq.reached row.timers.wake clock = ok false := by
     unfold seq.reached
     apply congrArg ok
@@ -119,22 +135,28 @@ theorem take_general_synSent_no_syn_ack {M Bf Rn Rw Ow : Type}
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce clock rfl hreach hst
   have hseat : TcpLayerTopHandshakeSynSentTake.seatsIss stepped sg = false := by
-    simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, hnsyn, Bool.and_false]
+    simp only [TcpLayerTopHandshakeSynSentTake.seatsIss, drop.1, Bool.and_false]
   have hleaf : arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes stepped.agreed.receive_shift =
         ok (.None, { stepped with owes := true }) := by
-    cases reset : ((sg.flags &&& arrive.RST) != 0#u8) with
-    | false =>
+    by_cases reset : ((sg.flags &&& arrive.RST) != 0#u8) = true
+    · by_cases hasAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true
+      · have run := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_badAck_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg bytes stepped.agreed.receive_shift ack hasAck hlift ((check hasAck).trans reset)
+        simpa only [reset, ↓reduceIte] using run
+      · exact TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_rstDrop_spec _ _ _ _
+          stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg bytes stepped.agreed.receive_shift ack hlift reset (Or.inl (Bool.eq_false_iff.mpr hasAck))
+    · have noReset := Bool.eq_false_iff.mpr reset
       exact TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_noSyn_spec _ _ _ _
         stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-        sg bytes stepped.agreed.receive_shift ack hlift reset hnsyn
-        (fun marked => by rw [hnack] at marked; cases marked)
-    | true =>
-      exact TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_rstDrop_spec _ _ _ _
-        stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-        sg bytes stepped.agreed.receive_shift ack hlift reset (Or.inl hnack)
+        sg bytes stepped.agreed.receive_shift ack hlift noReset drop.1
+        (fun hasAck => (check hasAck).trans noReset)
   rw [hseat] at harr
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hleaf] at harr
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
@@ -172,7 +194,7 @@ theorem take_general_synSent_no_syn_ack {M Bf Rn Rw Ow : Type}
   have steppedReports : stepped.reports.pending = row.reports.pending := rfl
   simpa only [s2, steppedReports, ← Bool.or_assoc, Bool.or_self] using htake
 
-#print axioms take_general_synSent_no_syn_ack
+#print axioms take_general_synSent_drop
 
 /-- The phase of a SYN-SENT row whose SYN was sent is SYN-SENT. -/
 theorem phase_synSent_of_row {Bf Rn : Type}
@@ -333,8 +355,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
     (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.reopen.tw_at_far = true))
-    (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
+    (drop : SynSentDropGuard row sg.flags sg.ack) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -350,8 +371,8 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
   have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
   have huna : row.send.una.val < 2 ^ 62 := by rw [hlim] at hmax; omega
   obtain ⟨rows_final, htake, hcount, hrow, hother⟩ :=
-    take_general_synSent_no_syn_ack mem laws s net bytes sy ce now hdec hseg hign hfind hslot
-      hst hnow oldClock hwake htw huna hnsyn hnack
+    take_general_synSent_drop mem laws s net bytes sy ce now hdec hseg hign hfind hslot
+      hst hnow oldClock hwake htw huna drop
   have hrep : (row.reports.pending || s.reports_owed) = s.reports_owed := by
     cases hr : s.reports_owed with
     | false => rw [hrel.host_queue.reports_owed_sound hr at_ row hslot]; rfl
@@ -372,7 +393,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
 #print axioms take_general_synSent_drop_step_rel
 
 /-- A CE-marked transport arrival uses the actual general selected-row path. -/
-theorem arrive_transport_synSent_no_syn_ack_ce {M Bf Rn Rw Ow : Type}
+theorem arrive_transport_synSent_drop_ce {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -423,8 +444,7 @@ theorem arrive_transport_synSent_no_syn_ack_ce {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val = max now.val s.clock.val)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
-    (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
+    (drop : SynSentDropGuard row sg.flags sg.ack)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (hb_transport : b = .Upward (.Transport proto dg))
@@ -438,7 +458,7 @@ theorem arrive_transport_synSent_no_syn_ack_ce {M Bf Rn Rw Ow : Type}
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw
     hxt hb hfits hretRoute hdispatch net bytes sy true hdec hseg hign hfind
-    hnow (le_refl _) hwake htw hnsyn hnack
+    hnow (le_refl _) hwake htw drop
   obtain ⟨src0, dst0, net0, bytes0, sy0, ce0, segIn,
     haddr0, hnet0, hbytes0, hsy0, hce0, -, -, -, -, -, -, htake_arr⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
@@ -466,6 +486,6 @@ theorem arrive_transport_synSent_no_syn_ack_ce {M Bf Rn Rw Ow : Type}
   · intro value he
     cases he
 
-#print axioms arrive_transport_synSent_no_syn_ack_ce
+#print axioms arrive_transport_synSent_drop_ce
 
 end TcpLayerTopHandshakeSynSentDropStep
