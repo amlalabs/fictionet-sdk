@@ -173,7 +173,7 @@ theorem pull_report_loop_spec
         · obtain ⟨o1, rs, htr, -, hpt⟩ := take_report_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst row
-          obtain ⟨hfirst, -, hnone, -⟩ := hpt hp
+          obtain ⟨hfirst, hnone, -⟩ := hpt hp
           have hset := hR.2.1 t at_ row back hmut { row with reports := rs }
           have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
               (back (some { row with reports := rs })) = ok count := hset.1.trans hcount
