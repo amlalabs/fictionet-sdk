@@ -1118,6 +1118,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
           ∀ c5 : conn.Conn Bf Rn,
             c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
             c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            (ColdMaskSound c2 → ColdMaskSound c5) →
             ∃ c6, arrive.Conn.arrive_text
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1145,7 +1146,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     · intro hgo
       rcases hstep with h | ⟨-, hst, hrecv⟩
       · rw [h] at hgo; cases hgo
-      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ => ?_⟩
+      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ => ?_⟩
         obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -4212,6 +4213,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
           ∀ c5 : conn.Conn Bf Rn,
             c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
             c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            (ColdMaskSound c2 → ColdMaskSound c5) →
             ∃ c6, arrive.Conn.arrive_text
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -4238,7 +4240,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     · intro hgo
       rcases hstep with h | ⟨-, hst, hrecv⟩
       · rw [h] at hgo; cases hgo
-      · refine ⟨by rw [hrecv]; exact hc1_rxl, fun c5 h5st h5recv _ _ _ _ => ?_⟩
+      · refine ⟨by rw [hrecv]; exact hc1_rxl, fun c5 h5st h5recv _ _ _ _ _ => ?_⟩
         obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
