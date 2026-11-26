@@ -399,8 +399,7 @@ theorem timerResentActive_backoff (a : Agreed) (tr : List (Entry M)) (y : UInt32
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
     (timerResentPosition a (tr ++ rtoBackoffEntries t cong cr na rep) y).1 =
       let p := proj tr
-      (earliestOutstanding a p).isSome &&
-        (!(sndState a p).synAcked || !((peerAckWindow a p).any fun (_, w) => w == 0)) := by
+      (earliestOutstanding a p).isSome && !zeroWindowRegime a p := by
   rw [rtoBackoffEntries_eq]
   change (timerResentPosition a (tr ++ ([.timerExpired t] ++ backoffRest t cong cr na rep)) y).1 = _
   rw [← List.append_assoc]
