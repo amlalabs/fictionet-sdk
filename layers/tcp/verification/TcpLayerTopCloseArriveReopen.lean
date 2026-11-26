@@ -100,6 +100,35 @@ private theorem reopen_facts_of_ok {B E : Type}
 
 /-! ## Section 1: `arrive_row_with` and `Tcp.take_general` execution for `TIME-WAIT` reopen -/
 
+private theorem tick_live_time_wait_before_arrival {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row1 : conn.Conn B E) (now1 : U64)
+    (htw1 : row1.state = .TimeWait)
+    (hka1 : row1.keep_alive_at = seq.FAR)
+    (huna1 : row1.send.una = row1.send.max)
+    (hntw1 : isTimeWaitDue row1 now1 = false)
+    (hnidl1 : ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val))
+    (hidle1 : row1.timers.idle = row1.user_timeout_at)
+    (heldRto : row1.timers.retransmit.val < seq.FAR.val ∧ row1.timers.retransmit.val ≤ now1.val →
+      row1.ecn.timer_hold = true) :
+    ∃ row1b,
+      (if decide (row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val) = true
+       then output.Conn.tick iR iM eR eM { row1 with now := now1 } now1
+       else ok { row1 with now := now1 }) = ok row1b ∧
+      TwPreserved row1 row1b now1 ∧
+      isTimeWaitDue row1b now1 = false := by
+  by_cases hw : row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val
+  · simp only [hw, decide_true, ↓reduceIte]
+    obtain ⟨r1b, hr1b, htp1b, -, -, -, hntw1b, -⟩ :=
+      tick_timeWait_live_spec iR iM eR eM row1 now1 htw1 hntw1 hnidl1 hidle1 huna1 hka1 heldRto
+    exact ⟨r1b, hr1b, htp1b, hntw1b⟩
+  · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨{ row1 with now := now1 }, rfl,
+      ⟨htw1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩, hntw1⟩
+
 private theorem arrive_row_with_reopen_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -129,23 +158,9 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
         decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (arrive.Reply.None, c') ∧
       arrive.Conn.reopen_from_time_wait iR iM eR eM row2 decoded seg row0.ends now1 = ok c' := by
   have huna1 : row1.send.una = row1.send.max := by rw [htp1.send]; exact huna0
-  have hrow1_step : ∃ row1b,
-      (if decide (row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val) = true
-       then output.Conn.tick iR iM eR eM { row1 with now := now1 } now1
-       else ok { row1 with now := now1 }) = ok row1b ∧
-      TwPreserved row1 row1b now1 ∧
-      isTimeWaitDue row1b now1 = false := by
-    by_cases hw : row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val
-    · simp only [hw, decide_true, ↓reduceIte]
-      obtain ⟨r1b, hr1b, htp1b, -, -, -, hntw1b, -⟩ :=
-        tick_timeWait_live_spec iR iM eR eM row1 now1 htp1.state hntw1 hnidl1 hidle1 huna1 hka1 heldRto
-      exact ⟨r1b, hr1b, htp1b, hntw1b⟩
-    · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨{ row1 with now := now1 }, rfl,
-        ⟨htp1.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩, hntw1⟩
-  obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ := hrow1_step
+  obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ :=
+    tick_live_time_wait_before_arrival iR iM eR eM row1 now1 htp1.state hka1 huna1
+      hntw1 hnidl1 hidle1 heldRto
   have htp02 : TwPreserved row0 row1b now1 := htp1.trans htp1b
   have hcan2 := htp02.can_reopen htw0 seg hcan
   obtain ⟨c', hreop_ok, facts⟩ :=
@@ -160,6 +175,83 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
     row0.ends ce now1 htp1.now htp1b.state hntw1b hends hrun1b]
   exact arrive_open_with_reopen_accepts iR iM eR eM row1b c' decoded seg bytes
     row0.ends ce now1 hcan2 hreop_ok usable
+
+private theorem arrive_open_with_reopen_no_room {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lwB : PoolProofs.Lawful iR iM)
+    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (bytes : Slice U8) (ce : Bool) (now : U64)
+    (admitted : canReopenTw row seg = true)
+    (zero : min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss row.ends.network) -
+      (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0)
+    (reply : arrive.Reply) (reset : arrive.reset_for seg = ok reply) :
+    ∃ final, arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes row.ends ce now =
+        ok (reply, final) ∧
+      final.incarnation.state = .TimeWait ∧
+      final.incarnation.ends = row.incarnation.ends ∧ final.settings = row.settings := by
+  obtain ⟨tentative, selected, facts⟩ :=
+    reopen_from_time_wait_spec iR iM eR eM lwB row decoded seg row.ends now
+  have empty : tentative.incarnation.agreed.send_mss = 0#u64 := by
+    apply UScalar.eq_of_val_eq
+    change tentative.incarnation.agreed.send_mss.val = 0
+    rwa [facts.agreed_send_mss]
+  obtain ⟨mask, reopened⟩ :=
+    arrive_open_with_reopen_zero_mss iR iM eR eM row tentative decoded seg bytes row.ends ce now
+      admitted selected facts.state empty
+  let final := { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
+    incarnation.cold_mask := mask, changed := true }
+  refine ⟨final, ?_, ?_, ?_, ?_⟩
+  · rw [reopened, reset, bind_ok]
+  · rfl
+  · rfl
+  · exact facts.settings
+
+private theorem arrive_row_with_reopen_retained {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lwB : PoolProofs.Lawful iR iM)
+    (row : conn.Conn B E) (key : Array U8 32#usize)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
+    (ce : Bool) (now : U64) (time : row.now = now) (tw : row.incarnation.state = .TimeWait)
+    (keepAlive : row.keep_alive_at = seq.FAR) (noFlight : row.send.una = row.send.max)
+    (live : isTimeWaitDue row now = false)
+    (notIdle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now.val))
+    (idle : row.timers.idle = row.user_timeout_at)
+    (held : row.timers.retransmit.val < seq.FAR.val ∧ row.timers.retransmit.val ≤ now.val →
+      row.ecn.timer_hold = true)
+    (ends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
+    (reply : arrive.Reply)
+    (branch : (reopenTwScope row seg = true ∧ canReopenTw row seg = false ∧ reply = .None) ∨
+      (canReopenTw row seg = true ∧ arrive.reset_for seg = ok reply ∧
+        min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
+            (TcpLayerTier1.ownMss row.ends.network) -
+          (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0)) :
+    ∃ final, arrive_row_with iR iM eR eM row key decoded seg bytes net
+        decoded.fields.source_port decoded.fields.destination_port ce now = ok (reply, final) ∧
+      final.incarnation.state = .TimeWait ∧
+      final.incarnation.ends = row.incarnation.ends ∧ final.settings = row.settings := by
+  obtain ⟨stepped, tick, kept, notDue⟩ :=
+    tick_live_time_wait_before_arrival iR iM eR eM row now tw keepAlive noFlight live notIdle idle held
+  rw [arrive_row_with_time_wait_reduce iR iM eR eM row stepped key decoded seg bytes net
+    row.ends ce now time kept.state notDue ends tick]
+  rcases branch with ⟨scope, stale, rfl⟩ | ⟨fresh, reset, zero⟩
+  · have scope' := (kept.reopen_scope_eq tw seg).trans scope
+    have stale' := kept.cannot_reopen tw seg stale
+    exact ⟨stepped, arrive_open_with_stale_spec iR iM eR eM stepped decoded seg bytes row.ends
+      ce now scope' stale', kept.state, kept.ends, kept.settings⟩
+  · have admitted := kept.can_reopen tw seg fresh
+    have zero' : min (TcpLayerTier1.peerSendMss stepped.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss stepped.ends.network) -
+      (if stepped.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0 := by
+      simpa only [kept.settings, kept.ends] using zero
+    obtain ⟨final, arrived, state, restoredEnds, settings⟩ :=
+      arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted zero'
+        reply reset
+    rw [kept.ends] at arrived
+    exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings⟩
 
 private theorem tx_tos_rst_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -476,6 +568,115 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
         restored, Bool.false_eq_true, ↓reduceIte, resetTos, finalFrame]
       cases reply <;> cases reports : final.reports.pending <;>
         simp [endRead, bind_ok, reports, stamps, uncurry_apply_pair]
+
+private theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (rows : Rw) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {slot : Usize} {row : conn.Conn Bf Rn}
+    (same : SameRows mem rows s.rows)
+    (read : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (admitted : syn_ignored seg.flags syns net = ok false)
+    (found : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
+    (get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows slot = ok (some row))
+    (tw : row.incarnation.state = .TimeWait) (time : row.now.val ≤ now.val)
+    (live : isTimeWaitDue row now = false)
+    (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now.val))
+    (noFlight : row.send.una = row.send.max) (keepAlive : row.keep_alive_at = seq.FAR)
+    (idle : row.timers.idle = row.user_timeout_at)
+    (held : row.timers.retransmit.val < seq.FAR.val ∧ row.timers.retransmit.val ≤ now.val →
+      row.ecn.timer_hold = true)
+    (reports : row.reports.pending = true → s.reports_owed = true)
+    (advice : row.retrans.negative_advice_owed = true → s.advice_owed = true)
+    (ends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
+    (reply : arrive.Reply)
+    (branch : (reopenTwScope row seg = true ∧ canReopenTw row seg = false ∧ reply = .None) ∨
+      (canReopenTw row seg = true ∧ arrive.reset_for seg = ok reply ∧
+        min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
+            (TcpLayerTier1.ownMss row.ends.network) -
+          (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0 ∧
+        s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed))) :
+    ∃ final finalRows,
+      final.incarnation.state = .TimeWait ∧ final.incarnation.ends = row.incarnation.ends ∧
+      final.settings = row.settings ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count finalRows =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows slot = ok (some final) ∧
+      (∀ j, j ≠ slot → mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      let written := { s with
+        clock := now, rows := finalRows, reports_owed := final.reports.pending || s.reports_owed }
+      Tcp.take_general mem { s with clock := now, rows := rows } net bytes syns ce now =
+        (match reply with
+        | .None => ok (.Row slot, written)
+        | _ => do
+          let after ← Tcp.owe_with_ts mem written row.ends reply (final.settings.tos &&& 252#u8)
+            final.settings.hop_limit seg.stamps.isSome 0#u32 ((seg.stamps.map (·.1)).getD 0#u32)
+          ok (.Row slot, after)) := by
+  let started : Tcp M Bf Rn Rw Ow := { s with clock := now, rows := rows }
+  have clock : Tcp.step_clock mem started now = ok (now, started) := by
+    unfold Tcp.step_clock
+    have sameTime : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
+    simp [started, sameTime]
+  have selected : Tcp.find_for mem started net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot) := find_for_congr_ok mem (s2 := s) same net _ _ found
+  have initial : mem.fictionet_corelayerRowsSelf_RowsConnInst.row started.rows slot = ok (some row) := by
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows slot = ok (some row)
+    exact (same.2 slot).trans get
+  have notIdleTimer : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now.val) := by
+    rwa [idle]
+  obtain ⟨ticked, tickedRows, tick, kept, ka, timeout, idleTimer, stillLive, idleFuture, _, heldNext,
+    countTicked, getTicked, getOther⟩ :=
+    tick_row_for_take_timeWait_live_spec mem laws started slot row now initial tw time live
+      notIdleTimer idle noFlight keepAlive held reports advice
+  let step : Tcp M Bf Rn Rw Ow := { started with rows := tickedRows }
+  obtain ⟨observed, put, getSame, mutate⟩ := laws.rows.1 tickedRows slot
+  rw [getTicked] at getSame
+  obtain rfl := Result.ok_injective getSame
+  have transferred :
+      (reopenTwScope ticked seg = true ∧ canReopenTw ticked seg = false ∧ reply = .None) ∨
+      (canReopenTw ticked seg = true ∧ arrive.reset_for seg = ok reply ∧
+        min (TcpLayerTier1.peerSendMss ticked.ends.network decoded.options.mss)
+            (TcpLayerTier1.ownMss ticked.ends.network) -
+          (if ticked.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0) := by
+    rw [kept.reopen_scope_eq tw seg, kept.reopen_eq tw seg, kept.ends, kept.settings]
+    exact branch.elim Or.inl (fun h => Or.inr ⟨h.1, h.2.1, h.2.2.1⟩)
+  have tickedEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ticked.ends := by
+    rwa [kept.ends]
+  have flight : ticked.send.una = ticked.send.max := by simpa only [kept.send] using noFlight
+  obtain ⟨final, received, state, restoredEnds, settings⟩ := arrive_row_with_reopen_retained
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) ticked step.key decoded seg bytes net ce now kept.now kept.state ka flight
+    stillLive idleFuture (idleTimer.trans (idle.trans timeout.symm)) heldNext tickedEnds reply transferred
+  have tickedState : ticked.incarnation.state = .TimeWait := kept.state
+  have queue (full : step.owed_len = Slice.len ((owedLaw laws).view step.owed)) :
+      Tcp.row_would_owe_reset mem step slot seg = ok false ∧
+      Tcp.listen_syn_would_owe_reset mem step slot seg decoded.options.mss = ok false := by
+    rcases branch with ⟨_, stale, _⟩ | ⟨_, _, _, room⟩
+    · have closing : IsClosingState ticked.state := by
+        change IsClosingState ticked.incarnation.state
+        rw [tickedState]
+        trivial
+      refine ⟨row_would_owe_reset_phase3_spec mem step slot ticked seg getTicked (.inl closing), ?_⟩
+      have staleNative : (TcpLayerTier1.timeWaitSynScope ticked seg &&
+          TcpLayerTier1.timeWaitSynFresh ticked seg) = false :=
+        kept.cannot_reopen tw seg stale
+      rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ getTicked, tickedState, staleNative]
+      simp
+    · exact False.elim (room full)
+  obtain ⟨countFinal, atFinal⟩ := laws.rows.2.1 tickedRows slot ticked put mutate final
+  refine ⟨final, put (some final), state, restoredEnds.trans kept.ends, settings.trans kept.settings,
+    countFinal.trans (countTicked.trans same.1), by simpa using atFinal slot, ?_, ?_⟩
+  · intro j different
+    rw [atFinal j, ite_eq_right different]
+    exact (getOther j different).trans (same.2 j)
+  · have written := take_general_time_wait_writeback mem laws started step net bytes syns ce now decoded seg
+      slot ticked final put row.ends reply clock read segment admitted selected tick mutate tickedState
+      state ends queue received
+    cases reply <;> exact written
 
 /-! ## Section 2: RFC `RecvOk` and `AgreedOk` witnesses for `x_reop` and `y_syn` -/
 
