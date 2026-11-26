@@ -29,7 +29,7 @@ theorem phase_one_handshake {M Bf Rn Rw Ow : Type}
     Phase1Handshake mem laws config key where
   arrive_handshake now input rel phase :=
     arrive_phase_one now input rel phase (prepare now rel)
-      (connected_synSent_of_remainder rel (synSent now rel)) (synReceived now rel)
+      (connected_synSent_of_remainder rel (prepare now rel) (synSent now rel)) (synReceived now rel)
   call_open_active now row la lp ra rp data out rel :=
     TcpLayerTopHandshakeOpen.call_open_active_impl now row la lp ra rp data out rel
   call_open_passive now row lp bound data out rel :=
