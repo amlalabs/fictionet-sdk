@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralPredictedOpenAck
 import TcpLayerTopDataGeneralPredicted
 import TcpLayerTopDataTakeFastDecode
 import TcpLayerTopCloseArriveUnaSpec
+import TcpLayerTopDataArriveText
 
 /-! # `Tcp::take`'s header-predicted writers write `arrive_open`'s row (`TcpLayerTopDataTakeFastRow`)
 
@@ -19,6 +20,10 @@ calls `update_window` with the field.
   `arrive_open` answers no reply.
 * `fast_ack_tail`: the same for the pure ACK writer (no text, SND.UNA <
   SEG.ACK <= SND.MAX).
+* Both also give that `arrive_open`'s row keeps the reports of the row it ran
+  on, so the reports the general path owes are already owed.
+* `paws_mono`: PAWS keeps at the later clock (the general path ticks the row
+  to the call's clock first) a segment it kept at the row's own clock.
 
 Each takes `arrive_open`'s run and the facts the fast path's guards give, and
 states the fast path's own steps from the checksum check on, as
@@ -149,6 +154,45 @@ theorem ts_block (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
       split_ifs <;> simp only [bind_ok, uncurry_apply_pair]
 
 end
+
+/-- PAWS keeps a segment at a later clock if it kept it at an earlier one:
+the idle allowance only grows with the clock. -/
+theorem paws_mono {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (x : conn.Conn B E) (n : U64) (flags : U8) (st : Option (U32 × U32)) (hn : x.now.val ≤ n.val)
+    (h : arrive.Conn.paws_rejects_fields iR iM eR eM x flags st = ok false) :
+    arrive.Conn.paws_rejects_fields iR iM eR eM { x with now := n } flags st = ok false := by
+  unfold arrive.Conn.paws_rejects_fields at h ⊢
+  rw [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok] at h ⊢
+  split
+  · rfl
+  rename_i hrst
+  simp only [hrst, Bool.false_eq_true, ↓reduceIte] at h
+  cases hs : x.agreed.stamps
+  · simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  simp only [hs, bind_ok, ↓reduceIte] at h ⊢
+  cases st with
+  | none => rfl
+  | some p =>
+    obtain ⟨v, e⟩ := p
+    simp only [uncurry_apply_pair] at h ⊢
+    obtain ⟨b2, hb2⟩ : ∃ b, seq.lt32 v x.ts_recent = ok b := by
+      unfold seq.lt32; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    rw [hb2, bind_ok] at h ⊢
+    cases b2
+    · rfl
+    simp only [↓reduceIte, TcpLayerArrive.ts_idle_limit_ms_eq, bind_ok] at h ⊢
+    obtain ⟨d1, hd1, hd1v⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec x.now x.recv_cold.ts_recent_at)
+    obtain ⟨d2, hd2, hd2v⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec n x.recv_cold.ts_recent_at)
+    rw [hd1, bind_ok] at h
+    rw [hd2, bind_ok]
+    have h1 : ¬ d1.val ≤ (2073600000#u64 : U64).val := by
+      intro hle; have := ok_inj h; simp only [decide_eq_false_iff_not] at this
+      exact this ((uscalar_le_iff _ _).mpr hle)
+    have h2 : ¬ d2 ≤ 2073600000#u64 := by
+      intro hle; have := (uscalar_le_iff _ _).mp hle; omega
+    simp [h2]
 
 /-! ## What the header-predicted branches leave of the reports -/
 
@@ -739,3 +783,8 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
 
 
 end TcpLayerTopDataTakeFastRow
+
+#print axioms TcpLayerTopDataTakeFastRow.paws_mono
+#print axioms TcpLayerTopDataTakeFastRow.take_window_reports
+#print axioms TcpLayerTopDataTakeFastRow.fast_data_tail
+#print axioms TcpLayerTopDataTakeFastRow.fast_ack_tail

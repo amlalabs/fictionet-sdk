@@ -843,3 +843,4 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopDataTakeFastDecode
 @[default_target] lean_lib TcpLayerTopDataTakeFastRow
 @[default_target] lean_lib TcpLayerTopDataTakeFastHost
+@[default_target] lean_lib TcpLayerTopDataTakeFast

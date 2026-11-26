@@ -469,3 +469,9 @@ theorem fast_options_ts_eol_eol (net : fictionet_proto_tcp.segment.Network) (byt
   rw [htt]; dsimp only; rw [hval, hech]
 
 end TcpLayerTopDataTakeFastDecode
+
+#print axioms TcpLayerTopDataTakeFastDecode.decode_received_ok_parts
+#print axioms TcpLayerTopDataTakeFastDecode.fast_seg
+#print axioms TcpLayerTopDataTakeFastDecode.fast_options_none
+#print axioms TcpLayerTopDataTakeFastDecode.fast_options_nop_nop_ts
+#print axioms TcpLayerTopDataTakeFastDecode.fast_options_ts_eol_eol
