@@ -314,6 +314,8 @@ mod direct {
             port: 0,
             deferred: false,
             address: None,
+            checked4: fictionet_layer_udp::SourceCheck::Unchecked,
+            checked6: fictionet_layer_udp::SourceCheck::Unchecked,
             remote: None,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
             tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
@@ -642,6 +644,7 @@ mod direct {
                 tos: 0,
                 hop_limit: None,
                 dont_fragment: false,
+                source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             assert!(udp_row_mut(&mut self.a).tx.push(
                 local,
@@ -669,6 +672,7 @@ mod direct {
                 tos: 0,
                 hop_limit: None,
                 dont_fragment: false,
+                source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             {
                 let ua = udp_row_mut(&mut self.a);
@@ -791,6 +795,7 @@ mod direct {
                 tos: 0,
                 hop_limit: None,
                 dont_fragment: false,
+                source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             {
                 let ua = udp_row_mut(&mut self.a);

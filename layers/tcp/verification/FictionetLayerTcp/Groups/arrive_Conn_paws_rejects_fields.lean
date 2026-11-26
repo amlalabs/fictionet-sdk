@@ -261,7 +261,7 @@ def arrive.Conn.arrive_open_general_with
                 | conn.Ecn.Off => ok false
                 | conn.Ecn.On => ok true
               let self5 ←
-                if ce && b9
+                if (ce && is_acc) && b9
                 then
                   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -287,30 +287,26 @@ def arrive.Conn.arrive_open_general_with
                 if is_acc
                 then ok self6
                 else
-                  if length > 0#u64
-                  then
-                    do
-                    let (s1, b10) ←
-                      match self6.state with
-                      | conn.State.Closed => ok (conn.State.Closed, true)
-                      | conn.State.Listen => ok (conn.State.Listen, false)
-                      | conn.State.SynSent => ok (conn.State.SynSent, false)
-                      | conn.State.SynReceived =>
-                        ok (conn.State.SynReceived, false)
-                      | conn.State.Established =>
-                        ok (conn.State.Established, false)
-                      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-                      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-                      | conn.State.CloseWait =>
-                        ok (conn.State.CloseWait, false)
-                      | conn.State.Closing => ok (conn.State.Closing, false)
-                      | conn.State.LastAck => ok (conn.State.LastAck, false)
-                      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-                    let b11 ← if b10
-                                then ok self6.ack_owed
-                                else ok true
-                    ok { self6 with state := s1, ack_owed := b11 }
-                  else ok self6
+                  do
+                  let (s1, b10) ←
+                    match self6.state with
+                    | conn.State.Closed => ok (conn.State.Closed, true)
+                    | conn.State.Listen => ok (conn.State.Listen, false)
+                    | conn.State.SynSent => ok (conn.State.SynSent, false)
+                    | conn.State.SynReceived =>
+                      ok (conn.State.SynReceived, false)
+                    | conn.State.Established =>
+                      ok (conn.State.Established, false)
+                    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+                    | conn.State.Closing => ok (conn.State.Closing, false)
+                    | conn.State.LastAck => ok (conn.State.LastAck, false)
+                    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+                  let b11 ← if b10
+                              then ok self6.ack_owed
+                              else ok true
+                  ok { self6 with state := s1, ack_owed := b11 }
               let (s1, b10) ←
                 match self7.state with
                 | conn.State.Closed => ok (conn.State.Closed, true)
@@ -378,26 +374,6 @@ def arrive.Conn.arrive_open_general_with
               | arrive.Step.Drop =>
                 ok (arrive.Reply.None, { self2 with owes := b7 })
               | arrive.Step.Reset r => ok (r, { self2 with owes := b7 })
-          else
-            let (e, b6) ←
-              match self1.agreed.ecn with
-              | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-              | conn.Ecn.On => ok (conn.Ecn.On, true)
-            if ce && b6
-            then
-              let self2 ←
-                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self1
-                      with
-                      agreed := { self1.agreed with ecn := e },
-                      ecn := { self1.ecn with ece_owed := true }
-                  }
-              ok (arrive.Reply.None, self2)
-            else
-              ok (arrive.Reply.None,
-                { self1 with agreed := { self1.agreed with ecn := e } })
+          else ok (arrive.Reply.None, self1)
 
 end fictionet_layer_tcp

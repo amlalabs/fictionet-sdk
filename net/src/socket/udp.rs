@@ -18,7 +18,7 @@ use core::task::Waker;
 use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
-use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row};
+use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row, SourceCheck};
 
 use crate::phy::PacketMeta;
 #[cfg(feature = "async")]
@@ -187,6 +187,8 @@ impl<'a> Socket<'a> {
                 port: 0,
                 deferred: false,
                 address: None,
+                checked4: SourceCheck::Unchecked,
+                checked6: SourceCheck::Unchecked,
                 remote: None,
                 rx: Queue::new(rx_buffer.meta, rx_buffer.payload),
                 tx: Queue::new(tx_buffer.meta, tx_buffer.payload),
@@ -381,30 +383,32 @@ impl<'a> Socket<'a> {
     }
 
     /// The entry of a datagram this socket queues: its port, IP's default
-    /// TOS, and the socket's hop limit.
-    const fn outbound(&self) -> Entry {
+    /// TOS, the socket's hop limit, and whether its source was checked.
+    const fn outbound(&self, source: SourceCheck) -> Entry {
         Entry::Outbound {
             source_port: self.row.port,
             tos: 0,
             hop_limit: self.hop_limit,
             dont_fragment: false,
+            source,
         }
     }
 
     /// The local and remote addresses a datagram of `size` octets to `meta`
     /// goes with: its own local address, else the socket's, else
-    /// unspecified (the interface's, chosen when it goes); `TooLarge` when
-    /// the interface's MTU does not let it go whole.
+    /// unspecified (the interface's, chosen when it goes); and whether its
+    /// source is the socket's, checked (`Socket::source_of`). `TooLarge`
+    /// when the interface's MTU does not let it go whole.
     #[inline]
     const fn addresses_for(
         &self,
         meta: &UdpMetadata,
         size: usize,
-    ) -> Result<(Address, Address), SendError> {
+    ) -> Result<(Address, Address, SourceCheck), SendError> {
         if (self.row.port == 0) | (meta.endpoint.port == 0) {
             return Err(SendError::Unaddressable);
         }
-        let remote = match meta.endpoint.addr {
+        match meta.endpoint.addr {
             IpAddress::Ipv4(a) => {
                 if a.to_bits() == 0 {
                     return Err(SendError::Unaddressable);
@@ -412,7 +416,21 @@ impl<'a> Socket<'a> {
                 if size > self.payload4_max {
                     return Err(SendError::TooLarge);
                 }
-                Address::V4(a.octets())
+                let local = match (meta.local_address, self.row.address) {
+                    (Some(IpAddress::Ipv4(l)), _) => {
+                        let local = Address::V4(l.octets());
+                        let source = self.row.source_of(&local);
+                        return Ok((local, Address::V4(a.octets()), source));
+                    }
+                    (None, Some(Address::V4(l))) => l,
+                    (None, None) => [0; 4],
+                    _ => return Err(SendError::Unaddressable),
+                };
+                Ok((
+                    Address::V4(local),
+                    Address::V4(a.octets()),
+                    self.row.checked4,
+                ))
             }
             IpAddress::Ipv6(a) => {
                 if a.to_bits() == 0 {
@@ -421,22 +439,22 @@ impl<'a> Socket<'a> {
                 if size > self.payload6_max {
                     return Err(SendError::TooLarge);
                 }
-                Address::V6(a.octets())
+                let local = match (meta.local_address, self.row.address) {
+                    (Some(IpAddress::Ipv6(l)), _) => {
+                        let local = Address::V6(l.octets());
+                        let source = self.row.source_of(&local);
+                        return Ok((local, Address::V6(a.octets()), source));
+                    }
+                    (None, Some(Address::V6(l))) => l,
+                    (None, None) => [0; 16],
+                    _ => return Err(SendError::Unaddressable),
+                };
+                Ok((
+                    Address::V6(local),
+                    Address::V6(a.octets()),
+                    self.row.checked6,
+                ))
             }
-        };
-        let local = match (meta.local_address, self.row.address) {
-            (Some(a), _) => address_of(a),
-            (None, Some(bound)) => bound,
-            (None, None) => match remote {
-                Address::V4(_) => Address::V4([0; 4]),
-                Address::V6(_) => Address::V6([0; 16]),
-            },
-        };
-        match (local, remote) {
-            (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_)) => {
-                Ok((local, remote))
-            }
-            _ => Err(SendError::Unaddressable),
         }
     }
 
@@ -455,11 +473,12 @@ impl<'a> Socket<'a> {
         meta: T,
     ) -> Result<&mut [u8], SendError> {
         let meta = meta.into();
-        let (local, remote) = self.addresses_for(&meta, size)?;
-        let Some(at) =
-            self.row
-                .tx
-                .reserve(local, remote, meta.endpoint.port, self.outbound(), size)
+        let (local, remote, source) = self.addresses_for(&meta, size)?;
+        let entry = self.outbound(source);
+        let Some(at) = self
+            .row
+            .tx
+            .reserve(local, remote, meta.endpoint.port, entry, size)
         else {
             return Err(SendError::BufferFull);
         };
@@ -494,11 +513,12 @@ impl<'a> Socket<'a> {
         meta: T,
     ) -> Result<(), SendError> {
         let meta = meta.into();
-        let (local, remote) = self.addresses_for(&meta, data.len())?;
+        let (local, remote, source) = self.addresses_for(&meta, data.len())?;
+        let entry = self.outbound(source);
         if self
             .row
             .tx
-            .push(local, remote, meta.endpoint.port, self.outbound(), data)
+            .push(local, remote, meta.endpoint.port, entry, data)
         {
             Ok(())
         } else {

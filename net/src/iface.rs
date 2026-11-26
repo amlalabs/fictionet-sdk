@@ -334,7 +334,7 @@ impl Interface {
         sockets.udp_addresses = self.stack.addresses();
         sockets.set_udp_sizes(s4, s6, self.stack.last_now());
         sockets.tcp.link_mtu = self.stack.link_mtu();
-        sockets.sync_udp_payload_max();
+        sockets.sync_udp_sockets();
         if !sockets.seeded {
             sockets.tcp.key = self.inner.tcp_key;
             sockets.seeded = true;
@@ -514,7 +514,8 @@ impl Interface {
     /// layout and `drain_udp_tx_rev` for reverse layout).
     #[allow(
         clippy::inline_always,
-        reason = "eliminates wrapper frame between drain_udp_tx and the medium loop"
+        clippy::too_many_lines,
+        reason = "eliminates wrapper frame between drain_udp_tx and the medium loop; both media's loops stay in this one body"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn drain_udp_tx_body<D: Device + ?Sized, const IS_IP: bool, const REV: bool>(
@@ -533,7 +534,10 @@ impl Interface {
         if IS_IP {
             loop {
                 match self.stack.prepare_udp_ip(&mut udp) {
-                    UdpIpStep::None => break,
+                    UdpIpStep::None => {
+                        sockets.udp.save_tx_view(&udp);
+                        return sent || sockets.refuse_unsendable_udp(self.stack.last_now());
+                    }
                     UdpIpStep::Retry => sent = true,
                     UdpIpStep::Emit(plan) => {
                         let Some(tx) = device.transmit(timestamp) else {
@@ -557,7 +561,10 @@ impl Interface {
         } else {
             loop {
                 match self.stack.prepare_udp_eth(&mut udp) {
-                    UdpEthStep::None => break,
+                    UdpEthStep::None => {
+                        sockets.udp.save_tx_view(&udp);
+                        return sent || sockets.refuse_unsendable_udp(self.stack.last_now());
+                    }
                     UdpEthStep::Retry => sent = true,
                     UdpEthStep::DrainLink => {
                         if Self::drain_link(&mut self.stack, timestamp, device) {
@@ -614,6 +621,32 @@ impl Interface {
         start_at: usize,
     ) -> bool {
         self.drain_udp_tx_body::<D, IS_IP, true>(timestamp, device, sockets, start_at)
+    }
+
+    /// UDP's turn ahead of TCP's, after the device ran out of tokens while
+    /// TCP still had segments (`SocketSet::udp_first`): the queued datagrams
+    /// go first this time, and TCP's turn follows with the tokens left.
+    #[cold]
+    #[inline(never)]
+    fn udp_turn_first<D: Device + ?Sized, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
+        sockets.udp_first = false;
+        if sockets.bounds.udp_count == 0 {
+            return false;
+        }
+        if sockets.first_udp_tx() == usize::MAX {
+            return false;
+        }
+        let turn = sockets.udp.turn;
+        if udp_reverse(&sockets.bounds) {
+            self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, turn)
+        } else {
+            self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, turn)
+        }
     }
 
     /// Out-of-line link TX/timer drain and IPv6 generation sync when
@@ -674,6 +707,10 @@ impl Interface {
                     continue;
                 }
             }
+            let udp_went_first = sockets.udp_first;
+            if udp_went_first {
+                changed |= self.udp_turn_first::<D, IS_IP>(timestamp, device, sockets);
+            }
             if (sockets.bounds.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
                 if IS_IP {
                     loop {
@@ -682,6 +719,8 @@ impl Interface {
                             TcpIpStep::Retry => changed = true,
                             TcpIpStep::Emit(plan) => {
                                 let Some(tx) = device.transmit(timestamp) else {
+                                    sockets.udp_first =
+                                        !udp_went_first & (sockets.bounds.udp_count > 0);
                                     break;
                                 };
                                 tx.consume(plan.total, |buf| {
@@ -706,6 +745,8 @@ impl Interface {
                             }
                             TcpEthStep::Emit(plan) => {
                                 let Some(tx) = device.transmit(timestamp) else {
+                                    sockets.udp_first =
+                                        !udp_went_first & (sockets.bounds.udp_count > 0);
                                     break;
                                 };
                                 tx.consume(plan.frame_len, |buf| {
@@ -717,17 +758,18 @@ impl Interface {
                     }
                 }
             }
-            if sockets.bounds.udp_count > 0 {
-                let udp_at = sockets.first_udp_tx();
-                if udp_at != usize::MAX {
-                    let sent = if udp_reverse(&sockets.bounds) {
-                        self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, udp_at)
-                    } else {
-                        self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, udp_at)
-                    };
-                    if sent || sockets.refuse_unsendable_udp(self.stack.last_now()) {
-                        changed = true;
-                    }
+            if (sockets.bounds.udp_count > 0) && (sockets.first_udp_tx() != usize::MAX) {
+                // The round goes on from the turn the last egress left,
+                // so a socket that always has a datagram holds up no
+                // other socket's when the device takes few frames.
+                let turn = sockets.udp.turn;
+                let sent = if udp_reverse(&sockets.bounds) {
+                    self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, turn)
+                } else {
+                    self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, turn)
+                };
+                if sent {
+                    changed = true;
                 }
             }
             #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
@@ -1270,10 +1312,15 @@ const fn udp_payload_max(size: usize, length_max: usize) -> usize {
 
 impl UdpState {
     /// Gives `socket` the most data octets a datagram carries under the
-    /// interface's MTU.
-    const fn limit_payload(&self, socket: &mut crate::socket::udp::Socket<'_>) {
+    /// interface's MTU, and checks its bound address and the sources of
+    /// the datagrams it queued against the host's `addresses` (RFC 1122
+    /// section 3.3.4.2), so a send never looks them up.
+    fn sync_socket(&self, socket: &mut crate::socket::udp::Socket<'_>, addresses: &UdpAddresses) {
         socket.payload4_max = udp_payload_max(self.size4_max, fictionet_layer_udp::LENGTH4_MAX);
         socket.payload6_max = udp_payload_max(self.size6_max, fictionet_layer_udp::LENGTH6_MAX);
+        socket
+            .row
+            .check_source(self.source4, self.source6, addresses);
     }
 
     const fn new() -> Self {
@@ -1454,6 +1501,10 @@ pub struct SocketSet<'a> {
     seeded: bool,
     config_gen: u64,
     arrived_changed: bool,
+    /// The device ran out of transmit tokens while TCP, which goes first,
+    /// still had segments and UDP had sockets: UDP goes first at the next
+    /// egress, so a bulk TCP sender does not hold UDP's datagrams back.
+    udp_first: bool,
     #[cfg(feature = "socket-dhcpv4")]
     dhcp_count: usize,
     #[cfg(feature = "socket-dns")]
@@ -1520,6 +1571,7 @@ impl<'a> SocketSet<'a> {
             seeded: false,
             config_gen: 0,
             arrived_changed: false,
+            udp_first: false,
             #[cfg(feature = "socket-dhcpv4")]
             dhcp_count: 0,
             #[cfg(feature = "socket-dns")]
@@ -1598,14 +1650,15 @@ impl<'a> SocketSet<'a> {
     }
 
     /// Gives every UDP socket the most data octets a datagram carries under
-    /// the interface's MTU, for `send_slice` to refuse a larger one.
+    /// the interface's MTU, for `send_slice` to refuse a larger one, and
+    /// checks its bound address against the host's addresses.
     #[cold]
     #[inline(never)]
-    fn sync_udp_payload_max(&mut self) {
+    fn sync_udp_sockets(&mut self) {
         for slot in &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end]
         {
             if let Some(Socket::Udp(s)) = &mut slot.socket {
-                self.udp.limit_payload(s);
+                self.udp.sync_socket(s, &self.udp_addresses);
             }
         }
     }
@@ -1629,7 +1682,7 @@ impl<'a> SocketSet<'a> {
                     self.udp.turn = 0;
                 }
                 if let Some(Socket::Udp(s)) = &mut self.tcp.rows.storage[index].socket {
-                    self.udp.limit_payload(s);
+                    self.udp.sync_socket(s, &self.udp_addresses);
                 }
             }
             #[cfg(feature = "socket-dhcpv4")]
@@ -2086,10 +2139,12 @@ impl<'a> SocketSet<'a> {
         self.udp.size6_max = size6_max;
     }
 
-    /// After a UDP drain that sent nothing: drops, through UDP's `pull`, the
-    /// datagram at the front of a queue that UDP may not send (its source is
-    /// not one of the host's addresses, or it does not fit), so the datagrams
-    /// behind it go at the next poll. Answers whether it dropped one.
+    /// After a UDP drain that sent nothing: asks UDP's `pull` about the
+    /// datagram first in a queue that UDP may not send as it stands. UDP
+    /// drops and refuses it (its source is not one of the host's addresses,
+    /// or it does not fit), so the datagrams behind it go at the next poll,
+    /// or looks its source up once and lets it go then (RFC 1122 section
+    /// 3.3.4.2). Answers whether it dropped one.
     #[cold]
     #[inline(never)]
     fn refuse_unsendable_udp(&mut self, now: u64) -> bool {

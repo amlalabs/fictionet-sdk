@@ -212,6 +212,26 @@ fn source(stream: &mut TcpStream, seed: u64, bytes: u64) -> (u64, String) {
     }
 }
 
+/// `bytes` octets in writes of `write` octets, a millisecond apart, then
+/// `SHUT_WR`.
+fn trickle(stream: &mut TcpStream, seed: u64, bytes: u64, write: u64) -> (u64, String) {
+    let mut chunk = vec![0u8; write.clamp(1, 16384) as usize];
+    let mut sent = 0u64;
+    while sent < bytes {
+        let n = (bytes - sent).min(chunk.len() as u64) as usize;
+        fill(seed, sent, &mut chunk[..n]);
+        if let Err(e) = stream.write_all(&chunk[..n]) {
+            return (sent, kind(&e));
+        }
+        sent += n as u64;
+        thread::sleep(Duration::from_millis(1));
+    }
+    match stream.shutdown(Shutdown::Write) {
+        Ok(()) => (sent, "none".to_owned()),
+        Err(e) => (sent, kind(&e)),
+    }
+}
+
 fn echo(stream: &mut TcpStream) -> (u64, String) {
     let mut buffer = vec![0u8; 65536];
     let mut total = 0u64;
@@ -272,6 +292,11 @@ fn run_mode(mut stream: TcpStream, options: &Options) -> String {
     let answer = match options.text("mode").unwrap_or("sink") {
         "source" => {
             let (sent, end) = source(&mut stream, seed, bytes);
+            report(&sink(&mut stream, seed + 1000), sent, &end)
+        }
+        "trickle" => {
+            let write = options.number("write", 1);
+            let (sent, end) = trickle(&mut stream, seed, bytes, write);
             report(&sink(&mut stream, seed + 1000), sent, &end)
         }
         "duplex" => {

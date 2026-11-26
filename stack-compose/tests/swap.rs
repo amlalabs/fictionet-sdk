@@ -155,6 +155,8 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
         port: 0,
         deferred: false,
         address: None,
+        checked4: fictionet_layer_udp::SourceCheck::Unchecked,
+        checked6: fictionet_layer_udp::SourceCheck::Unchecked,
         remote: None,
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
@@ -328,6 +330,7 @@ const fn outbound(source_port: u16) -> Entry {
         tos: 0,
         hop_limit: None,
         dont_fragment: false,
+        source: fictionet_layer_udp::SourceCheck::Unchecked,
     }
 }
 

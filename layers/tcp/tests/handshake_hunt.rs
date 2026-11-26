@@ -4,8 +4,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
-    layout, runs_for,
+    Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
+    Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -288,10 +288,11 @@ fn closed_with_timestamps(b_first: bool) -> (Host, Host) {
     (a, b)
 }
 
-/// The connection reopened from TIME-WAIT takes the listener's settings, as
-/// a fresh passive open would: B listened offering Timestamps with TOS
-/// 0x28, so a SYN with a newer TSval past the peer's FIN reopens B with
-/// Timestamps agreed (RFC 6191 section 2) and the same TOS.
+/// The connection reopened from a passively opened TIME-WAIT row keeps the
+/// listener's Timestamps offer (what RFC 6191 section 2's check depends
+/// on), and every other setting resets: B listened offering Timestamps
+/// with TOS 0x28, so a SYN with a newer TSval past the peer's FIN reopens
+/// B with Timestamps agreed and the default TOS.
 #[test]
 fn time_wait_reopen_keeps_the_listener_settings() {
     let (_, mut b) = closed_with_timestamps(true);
@@ -315,7 +316,10 @@ fn time_wait_reopen_keeps_the_listener_settings() {
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert_eq!(b.rows[0].state, State::SynReceived);
     assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
-    assert_eq!(b.rows[0].tos, 0x28);
+    assert_eq!(
+        b.rows[0].tos, 0,
+        "TOS resets as every setting but the offer"
+    );
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()
@@ -551,4 +555,48 @@ fn time_wait_reopen_syn_with_mss_zero_is_reset() {
     let got = drain(&mut b, 1_000);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
+}
+
+/// RFC 9293 3.10.7.4 / 3.10.7.1: an arriving RST is never answered. An RST
+/// that selects a due TIME-WAIT row, which the arrival's tick then removes,
+/// finds no listener: it is taken by the CLOSED rules even when the host
+/// holds as many resets as it can, since it needs no reset.
+#[test]
+fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
+    let (mut a, _) = closed_with_timestamps(false);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    // Unmatched segments fill A's owed resets.
+    let mut port = 20000;
+    loop {
+        let stray = Outgoing {
+            source_port: port,
+            destination_port: 9,
+            sequence: 1,
+            acknowledgment: 1,
+            flags: F_ACK,
+            window: 65535,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &stray, &[]), Syns::Taken, 30);
+        if got == Arrived::Untaken {
+            break;
+        }
+        assert_eq!(got, Arrived::Closed);
+        port += 1;
+    }
+    let rst = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: fictionet_layer_tcp::wire(a.rows[0].recv.next),
+        acknowledgment: 0,
+        flags: F_RST,
+        window: 0,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let due = 20 + 2 * fictionet_layer_tcp::MSL_MS + 1_000;
+    let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &rst, &[]), Syns::Taken, due);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(got, Arrived::Closed, "the RST needs no reset slot");
 }

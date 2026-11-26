@@ -13,7 +13,7 @@ use fictionet_interface_datagrams_with_ports::{
 };
 use fictionet_layer_udp::{
     Addresses, Arenas, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry, FromIp, HostConfig,
-    MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, Udp, layout,
+    MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -45,6 +45,8 @@ fn row(port: u16) -> Row {
         port,
         deferred: false,
         address: None,
+        checked4: SourceCheck::Unchecked,
+        checked6: SourceCheck::Unchecked,
         remote: None,
         rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
         tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
@@ -58,6 +60,7 @@ fn out(port: u16) -> Entry {
         tos: 0,
         hop_limit: None,
         dont_fragment: false,
+        source: SourceCheck::Unchecked,
     }
 }
 
@@ -428,16 +431,20 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     );
     assert!(
         u.prepare(0).is_none(),
-        "RFC 1122 3.3.4.3: no source address"
+        "RFC 1122 3.3.4.3: no source address yet"
     );
-    assert!(matches!(
-        u.pull(0),
-        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
-        )))
-    ));
-    assert_eq!(u.rows[0].tx.len, 0);
+    assert!(matches!(u.pull(0), Pulled::Nothing), "it waits");
+    assert_eq!(u.rows[0].tx.len, 1);
+    assert!(u.prepare(0).is_none(), "still no source address");
     u.source4 = ME;
+    let h = u.prepare(1).expect("it goes once the address is assigned");
+    let mut first = vec![0u8; h.len];
+    u.emit(1, &mut first);
+    assert_eq!(
+        first,
+        udp(me, you, 53, 4000, b"no source yet", Checksum::Computed)
+    );
+    assert_eq!(u.rows[0].tx.len, 0);
     assert!(u.rows[0].tx.push(you, you, 4000, out(53), b"not ours"));
     assert!(
         u.rows[0]
@@ -564,6 +571,139 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
         addresses: bad,
     };
     assert!(Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, arenas).is_none());
+}
+
+/// A host that holds an IPv4 address only among its other addresses, with
+/// no interface source address, sends from it as any host does: the layer
+/// takes the first held IPv4 address as its source whenever the addresses
+/// change, so the send is never a `DHCPv4` initialization one (RFC 1122
+/// section 3.2.1.3 (a): only a host that does not know its address yet
+/// sends from 0.0.0.0).
+#[test]
+fn a_held_address_without_a_primary_sends_normally() {
+    const OTHER: u32 = 0x0a00_0003;
+    let (you, other) = (Address::v4(YOU), Address::v4(OTHER));
+    let held = Addresses {
+        v4: [0, OTHER, 0, 0],
+        v6: [0; 4],
+    };
+    let host = HostConfig {
+        size4_max: 1480,
+        ..HostConfig::ZERO
+    };
+    let made = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(0), row(0)],
+            addresses: held,
+        },
+    )
+    .expect("arenas fit");
+    let mut synced = layer();
+    synced.size4_max = 1480;
+    synced.addresses = held;
+    synced.check_sources();
+    for mut u in [made, synced] {
+        let mut scratch = [0u8; 64];
+        assert!(matches!(
+            u.call(
+                0,
+                ToUdp::Send(SendRequest {
+                    src_port: 80,
+                    source: Some(other),
+                    destination: you,
+                    dst_port: 4000,
+                    data: b"held",
+                    options: &[],
+                    ttl: None,
+                    tos: None,
+                    dont_fragment: false,
+                    checksum_off: false,
+                }),
+                &mut scratch
+            ),
+            Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if !o.initializing
+        ));
+        let h = u.prepare(0).expect("the address is the host's");
+        assert!(!h.requested.initializing);
+        assert_eq!(h.requested.source, other);
+        let mut buf = vec![0u8; h.len];
+        u.emit(0, &mut buf);
+        assert_eq!(buf, udp(other, you, 80, 4000, b"held", Checksum::Computed));
+    }
+}
+
+/// A bind checks the bound address once, and a datagram queued from it
+/// goes without looking it up again; when the host's addresses change and
+/// the bound one is gone, the socket's source is no longer checked, and
+/// what it queued before or after is refused, never sent from the removed
+/// address (RFC 1122 section 3.3.4.2).
+#[test]
+fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
+    const OTHER: u32 = 0x0a00_0003;
+    let (you, other) = (Address::v4(YOU), Address::v4(OTHER));
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    u.addresses = Addresses {
+        v4: [ME, OTHER, 0, 0],
+        v6: [0; 4],
+    };
+    let mut scratch = [0u8; 64];
+    let Some(FromUdp::Bound {
+        outcome: BindOutcome::Bound(_),
+        handle: Some(h),
+    }) = u.call(
+        0,
+        ToUdp::Bind(BindRequest {
+            address: Some(other),
+            port: 80,
+            remote: None,
+        }),
+        &mut scratch,
+    )
+    else {
+        panic!("the second address is the host's");
+    };
+    assert_eq!(u.rows[h].checked4, SourceCheck::Held);
+    let from_other = |u: &Udp<Heap>| Entry::Outbound {
+        source_port: 80,
+        source: u.rows[h].source_of(&other),
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: false,
+    };
+    let entry = from_other(&u);
+    assert!(u.rows[h].tx.push(other, you, 4000, entry, b"held"));
+    let sent = u.prepare(0).expect("the bound address was checked");
+    assert_eq!(sent.requested.source, other);
+    let mut out = vec![0u8; sent.len];
+    u.emit(0, &mut out);
+    assert_eq!(out, udp(other, you, 80, 4000, b"held", Checksum::Computed));
+
+    // Queued before the host drops the address, and after.
+    let entry = from_other(&u);
+    assert!(u.rows[h].tx.push(other, you, 4000, entry, b"before"));
+    u.addresses = Addresses {
+        v4: [ME, 0, 0, 0],
+        v6: [0; 4],
+    };
+    u.check_sources();
+    assert_eq!(u.rows[h].checked4, SourceCheck::Unchecked);
+    let entry = from_other(&u);
+    assert!(u.rows[h].tx.push(other, you, 4000, entry, b"after"));
+    for _ in 0..2 {
+        assert!(u.prepare(0).is_none());
+        assert!(matches!(
+            u.pull(0),
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                UdpSendRefusal::DoesNotFit
+            )))
+        ));
+    }
+    assert_eq!(u.rows[h].tx.len, 0);
+    assert!(u.prepare(0).is_none());
 }
 
 #[test]
