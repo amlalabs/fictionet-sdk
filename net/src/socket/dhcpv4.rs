@@ -401,6 +401,10 @@ struct DhcpClient {
 pub struct Socket<'a> {
     client: Option<Box<DhcpClient>>,
     entropy: SeedEntropy,
+    /// How many times [`Socket::reset`] restarted the client: each start
+    /// draws from its own stream, so a restarted client takes a new
+    /// initial 'xid' (RFC 2131 section 4.1).
+    boots: u64,
     /// Origin timestamp (in milliseconds) corresponding to `client.now() == 0`.
     base_ms: Option<i64>,
     /// Current bound configuration, if any.
@@ -466,6 +470,7 @@ impl<'a> Socket<'a> {
         Self {
             client: None,
             entropy: SeedEntropy(1),
+            boots: 0,
             base_ms: None,
             configured: None,
             config_changed: true,
@@ -603,6 +608,7 @@ impl<'a> Socket<'a> {
         self.pending_probe = None;
         self.client = None;
         self.base_ms = None;
+        self.boots = self.boots.wrapping_add(1);
         if was_configured {
             self.mark_config_changed();
         }
@@ -939,7 +945,10 @@ impl<'a> Socket<'a> {
             scratch: alloc::vec![0; layout(&config).scratch_bytes],
         };
         let mut engine = Client::new(config, arenas).expect("DHCP client configuration is sound");
-        let entropy = SeedEntropy(seed | 1);
+        // RFC 2131 section 4.1: "a different, random initial 'xid' each
+        // time the client is rebooted".
+        let stream = seed.wrapping_add(self.boots.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let entropy = SeedEntropy(stream | 1);
         let _ = engine.command(&entropy, Command::Boot(None));
         self.entropy = entropy;
         self.base_ms = Some(now.total_millis());

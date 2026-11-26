@@ -596,3 +596,20 @@ fn dns_servers_that_are_not_unicast_are_left_out() {
         &[Ipv4Address::new(1, 1, 1, 1), Ipv4Address::new(8, 8, 8, 8)]
     );
 }
+
+#[test]
+fn a_reset_client_starts_with_a_new_xid() {
+    // RFC 2131 section 4.1: "a client may choose a different, random
+    // initial 'xid' each time the client is rebooted"; the 'xid' "is used
+    // by the client to match incoming DHCP messages with pending
+    // requests". After `reset` (smoltcp's restart, as on a link change) a
+    // late DHCPOFFER of the exchange before it answers no pending request.
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], DhcpSocket::new(), 0xfeed_cafe);
+    let old = rig.discover();
+    rig.sock().reset();
+    let new = rig.discover();
+    assert_ne!(old, new, "the restarted client reused its first 'xid'");
+    rig.deliver(bcast(&reply(2, old, CLIENT_IP, &standard(600))));
+    assert_eq!(rig.sock().phase(), Some(Phase::Selecting));
+}
