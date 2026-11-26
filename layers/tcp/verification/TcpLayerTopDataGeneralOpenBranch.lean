@@ -358,16 +358,6 @@ theorem aogw_no_ack {B E : Type}
     have e' := Prod.mk.inj (ok_inj h)
     exact ⟨e'.1.symm, fun hc => absurd hc hce, fun _ => by rw [← e'.2]⟩
 
-private theorem cold_mask_clear_ece {B E : Type} (c : conn.Conn B E)
-    (sound : TcpLayerTopInv.ColdMaskSound c) :
-    TcpLayerTopInv.ColdMaskSound { c with ecn := { c.ecn with ece_owed := false } } := by
-  constructor
-  · intro cold
-    apply sound.1
-    cases old : c.ecn.ece_owed <;>
-      simp_all only [TcpLayerTopInv.coldTx, old, Bool.or_false, Bool.or_true, Bool.true_or]
-  · exact sound.2
-
 private theorem heard_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -509,7 +499,7 @@ theorem aogw_ack_with_text {B E : Type}
           refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
           split at hclear
           · rw [← ok_inj hclear]
-            exact cold_mask_clear_ece c4
+            exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece
           · rw [← ok_inj hclear]
             exact id
       obtain ⟨stimer, snow, srtt, srecv, sstate, ssound⟩ := stamped

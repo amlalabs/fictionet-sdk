@@ -1033,6 +1033,16 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
       cases c.agreed.ecn <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair, he_e0, he_e1]
 
+/-- Clearing an ECN echo obligation preserves the cold mask's over-approximation. -/
+theorem cold_mask_clear_ece {c : conn.Conn B E} (sound : ColdMaskSound c) :
+    ColdMaskSound { c with ecn := { c.ecn with ece_owed := false } } := by
+  constructor
+  · intro cold
+    apply sound.1
+    cases old : c.ecn.ece_owed <;>
+      simp_all only [coldTx, old, Bool.or_false, Bool.or_true, Bool.true_or]
+  · exact sound.2
+
 /-- Master branch-by-branch spec for 2H `arrive.Conn.arrive_open_general_with`
 on ANY non-`SynReceived` row (`state ≠ SynReceived`), handling RST, missing
 TSopt, PAWS/unacceptable (with `zw_allow`), SYN challenge ACK, non-ACK (with
@@ -1058,6 +1068,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           ∀ c5 : conn.Conn B E,
             c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
             c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            (ColdMaskSound c2 → ColdMaskSound c5) →
             ∃ c6, arrive.Conn.arrive_text iR iM eR eM c5 seg bytes = ok c6)) :
     let lenNat : Nat := seg.text.val +
       (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
@@ -1370,37 +1381,41 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               obtain ⟨c3, hheard, hheard_off, hheard_on⟩ := heard_spec iR iM eR eM c2 c2.now
               have hc3_pres : c3.state = c2.state ∧ c3.recv = c2.recv ∧ c3.send = c2.send ∧
                   c3.agreed = c2.agreed ∧ c3.now = c2.now ∧ c3.idle = c2.idle ∧
-                  c3.timers.persist = c2.timers.persist := by
+                  c3.timers.persist = c2.timers.persist ∧
+                  (ColdMaskSound c2 → ColdMaskSound c3) := by
                 cases hi : c2.idle
-                · rw [hheard_off hi]; exact ⟨rfl, rfl, rfl, rfl, rfl, hi, rfl⟩
+                · rw [hheard_off hi]; exact ⟨rfl, rfl, rfl, rfl, rfl, hi, rfl, id⟩
                 · obtain ⟨tm, hc3, _, _, _, timer, _, _⟩ := hheard_on hi
-                  rw [hc3]; exact ⟨rfl, rfl, rfl, rfl, rfl, hi, timer⟩
+                  rw [hc3]; exact ⟨rfl, rfl, rfl, rfl, rfl, hi, timer, id⟩
               have hc4_ex : ∃ c4,
                   (if acc && (match c3.agreed.stamps with | .On => true | .Off => false)
                    then arrive.Conn.note_timestamp iR iM eR eM c3 seg = ok c4
                    else c4 = c3) ∧
                   c4.state = c2.state ∧ c4.recv = c2.recv ∧ c4.send = c2.send ∧
                   c4.agreed = c2.agreed ∧ c4.now = c2.now ∧ c4.idle = c2.idle ∧
-                  c4.timers.persist = c2.timers.persist := by
+                  c4.timers.persist = c2.timers.persist ∧
+                  (ColdMaskSound c2 → ColdMaskSound c4) := by
                 by_cases hcond : (acc && (match c3.agreed.stamps with | .On => true | .Off => false)) = true
                 · obtain ⟨c4, hnt, hnt_spec⟩ := note_timestamp_spec iR iM eR eM c3 seg
                     (by rw [hc3_pres.2.1]; exact hc2_lim)
                   have h4p : c4.state = c3.state ∧ c4.recv = c3.recv ∧ c4.send = c3.send ∧
                       c4.agreed = c3.agreed ∧ c4.now = c3.now ∧ c4.idle = c3.idle ∧
-                      c4.timers.persist = c3.timers.persist := by
+                      c4.timers.persist = c3.timers.persist ∧
+                      (ColdMaskSound c3 → ColdMaskSound c4) := by
                     cases hss : seg.stamps with
-                    | none => rw [hss] at hnt_spec; rw [hnt_spec]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+                    | none => rw [hss] at hnt_spec; rw [hnt_spec]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
                     | some p =>
                       rcases p with ⟨v, e⟩; rw [hss] at hnt_spec
                       obtain ⟨pos, _, hc4⟩ := hnt_spec; rw [hc4]
-                      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+                      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
                   refine ⟨c4, by simp only [hcond, ↓reduceIte]; exact hnt,
                     h4p.1.trans hc3_pres.1, h4p.2.1.trans hc3_pres.2.1,
                     h4p.2.2.1.trans hc3_pres.2.2.1, h4p.2.2.2.1.trans hc3_pres.2.2.2.1,
                     h4p.2.2.2.2.1.trans hc3_pres.2.2.2.2.1, h4p.2.2.2.2.2.1.trans hc3_pres.2.2.2.2.2.1,
-                    h4p.2.2.2.2.2.2.trans hc3_pres.2.2.2.2.2.2⟩
+                    h4p.2.2.2.2.2.2.1.trans hc3_pres.2.2.2.2.2.2.1,
+                    h4p.2.2.2.2.2.2.2 ∘ hc3_pres.2.2.2.2.2.2.2⟩
                 · exact ⟨c3, by simp [hcond], hc3_pres⟩
-              obtain ⟨c4, hc4_spec, h4s, h4r, h4sd, h4a, h4n, h4i, h4p⟩ := hc4_ex
+              obtain ⟨c4, hc4_spec, h4s, h4r, h4sd, h4a, h4n, h4i, h4p, h4cold⟩ := hc4_ex
               let es : conn.EcnState :=
                 if (match c4.agreed.ecn with | .On => true | .Off => false) &&
                    ((seg.flags &&& arrive.CWR) != 0#u8)
@@ -1415,16 +1430,26 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                    else c5 = { c4 with ecn := es }) ∧
                   c5.state = c2.state ∧ c5.recv = c2.recv ∧ c5.send = c2.send ∧
                   c5.agreed = c2.agreed ∧ c5.now = c2.now ∧ c5.idle = c2.idle ∧
-                  c5.timers.persist = c2.timers.persist := by
+                  c5.timers.persist = c2.timers.persist ∧
+                  (ColdMaskSound c2 → ColdMaskSound c5) := by
                 by_cases hce_on : (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
                 · obtain ⟨cm5, hcm5, hdef5, hsound5⟩ :=
                     refresh_cold_mask_spec iR iM eR eM { c4 with ecn := { es with ece_owed := true } }
                   refine ⟨{ c4 with cold_mask := cm5, ecn := { es with ece_owed := true } },
                     by simp only [hce_on, ↓reduceIte]; exact ⟨hcm5, cm5, rfl, hdef5, hsound5⟩,
-                    h4s, h4r, h4sd, h4a, h4n, h4i, h4p⟩
-                · exact ⟨{ c4 with ecn := es }, by simp [hce_on], h4s, h4r, h4sd, h4a, h4n, h4i, h4p⟩
-              obtain ⟨c5, hc5_spec, h5s, h5r, h5sd, h5a, h5n, h5i, h5p⟩ := hc5_ex
-              obtain ⟨c6, htxt⟩ := htxt_total c5 h5s h5r h5sd h5a h5n h5i
+                    h4s, h4r, h4sd, h4a, h4n, h4i, h4p, fun _ => hsound5⟩
+                · refine ⟨{ c4 with ecn := es }, by simp [hce_on],
+                    h4s, h4r, h4sd, h4a, h4n, h4i, h4p, ?_⟩
+                  intro sound
+                  dsimp only [es]
+                  by_cases clear : ((match c4.agreed.ecn with | .On => true | .Off => false) &&
+                      ((seg.flags &&& arrive.CWR) != 0#u8)) = true
+                  · rw [ite_eq_left clear]
+                    exact cold_mask_clear_ece (h4cold sound)
+                  · rw [ite_eq_right clear]
+                    exact h4cold sound
+              obtain ⟨c5, hc5_spec, h5s, h5r, h5sd, h5a, h5n, h5i, h5p, h5cold⟩ := hc5_ex
+              obtain ⟨c6, htxt⟩ := htxt_total c5 h5s h5r h5sd h5a h5n h5i h5cold
               let c7 : conn.Conn B E :=
                 if !acc && decide (0 < lenNat) && (match c6.state with | .Closed => false | _ => true)
                 then { c6 with ack_owed := true } else c6
