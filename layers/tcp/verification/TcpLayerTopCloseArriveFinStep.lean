@@ -231,9 +231,64 @@ theorem finWait2_fin (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (x : R
   · rw [htw.state]; exact ⟨tw1, cl1, la1, fa1⟩
   · unfold TwExactAt; rw [anc, hxt]; exact ⟨htw.time_wait, htw.far⟩
 
+/-! ## 2. ESTABLISHED -> CLOSE-WAIT -/
+
+/-- **ESTABLISHED -> CLOSE-WAIT** (RFC 9293 §3.10.7.4, eighth check:
+"Enter the CLOSE-WAIT state"). The row `arrive_fin` leaves is in
+CLOSE-WAIT with RCV.NXT over the FIN and an ACK owed; the retransmission,
+persist, delayed-ACK and 2 MSL timers and the far flag are as they were
+(only the idle timer is re-armed when the idle probe is on). The log with the
+arrival is in neither TIME-WAIT, CLOSING nor LAST-ACK, and our FIN is not
+acknowledged in it.
+
+Premises: `hin`, `hnext` (the receive producer); `hof` (no FIN of ours in the
+log: `fin_sent_iff` with `send.fin = None`); `hncr` (no CLOSE in the log:
+`fin_called_iff` with `send.fin = None`, read on the protocol log). -/
+theorem established_fin (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (x : Rx)
+    (old : ReceiveState) (d : Nat)
+    (hrun : arrive.Conn.arrive_fin iR iM eR eM c = ok c')
+    (hst : c.state = .Established) (hfresh : c.recv.fin = false)
+    (hlim : c.recv.next.val < seq.LIMIT.val)
+    (hin : FinInOrder a p x old d)
+    (hnext : UInt32.ofNat c.recv.next.val = old.next + UInt32.ofNat d)
+    (hof : ourFinSeq p = none)
+    (hncr : ∀ t, Event.closeRequested t ∉ p) :
+    FinTaken c c' ∧ c'.state = .CloseWait ∧
+      c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.ack = c.timers.ack ∧
+      c'.timers.persist = c.timers.persist ∧ c'.timers.time_wait = c.timers.time_wait ∧
+      c'.reopen = c.reopen ∧
+      StateSyncAt a (p ++ [.received x]) c'.state ∧
+      RcvFinAt a (p ++ [.received x]) c' ∧
+      needsAck a p x = true := by
+  obtain ⟨cR, run, -, fresh⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c hlim
+  rw [hrun] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  obtain ⟨next1, hnv, cm, -, -, est, -, -, -⟩ := fresh hfresh
+  obtain ⟨off, on⟩ := est hst
+  obtain ⟨tw1, cl1, la1, fa1⟩ := arrive_fin_to_closeWait a p x hof hncr
+  have hsync : ∀ st : conn.State, st = .CloseWait →
+      StateSyncAt a (p ++ [.received x]) st := by
+    rintro st rfl; exact ⟨tw1, cl1, la1, fa1⟩
+  cases hid : c.idle with
+  | Off =>
+    have same := off hid
+    have htk : FinTaken c c' := ⟨by rw [same]; exact hnv, by rw [same], by rw [same],
+      by rw [same], by rw [same]⟩
+    refine ⟨htk, by rw [same], by rw [same], by rw [same], by rw [same], by rw [same],
+      by rw [same], hsync _ (by rw [same]), rcvFin_of c c' hin hnext htk.next htk.fin,
+      needsAck_fin hin⟩
+  | On =>
+    obtain ⟨idl, w, same, -, -⟩ := on hid
+    have htk : FinTaken c c' := ⟨by rw [same]; exact hnv, by rw [same], by rw [same],
+      by rw [same], by rw [same]⟩
+    refine ⟨htk, by rw [same], by rw [same], by rw [same], by rw [same], by rw [same],
+      by rw [same], hsync _ (by rw [same]), rcvFin_of c c' hin hnext htk.next htk.fin,
+      needsAck_fin hin⟩
+
 end conn
 
 end TcpLayerTopCloseArriveFinStep
 
 #print axioms TcpLayerTopCloseArriveFinStep.activeClose_of_closeRequested
 #print axioms TcpLayerTopCloseArriveFinStep.finWait2_fin
+#print axioms TcpLayerTopCloseArriveFinStep.established_fin
