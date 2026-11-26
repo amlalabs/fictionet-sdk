@@ -260,12 +260,31 @@ def plan_row
             ok (flags2, { row2 with now := i2 }, b1)
         else
           let b1 ← seq.reached row2.timers.persist now
-          if b1
-          then
-            let t ←
-              conn.Timers.settle { row2.timers with persist := seq.FAR }
+          let t ←
+            if b1
+            then conn.Timers.settle { row2.timers with persist := seq.FAR }
+            else ok row2.timers
+          let o ←
+            output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst { row2 with timers := t }
+          match o with
+          | none =>
             ok (flags1, { row2 with owes := false, timers := t }, built)
-          else ok (flags1, { row2 with owes := false }, built)
+          | some ack =>
+            let i2 ← if now > row2.now
+                       then ok now
+                       else ok row2.now
+            let o1 ←
+              output.Conn.build coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                { row2 with now := i2, timers := t } ack
+            match o1 with
+            | none => ok (flags1, { row2 with now := i2, timers := t }, built)
+            | some b2 =>
+              let flags2 ← lift (flags1 ||| 1#u8)
+              ok (flags2, { row2 with now := i2, timers := t }, b2)
       else
         let i2 ← if now > row1.now
                    then ok now
