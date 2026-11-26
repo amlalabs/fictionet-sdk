@@ -1258,6 +1258,25 @@ theorem offer_tail_some
       obtain ⟨h1, _, h3, h4, _⟩ := offer_reset_facts mem hRows _ s1 at_ now (some len) h
       exact ⟨h1, by rw [h3]; exact hc1, Or.inl (h4 len rfl)⟩
 
+private theorem row_matches_planner_writeback
+    {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {row : conn.Conn Bf Rn}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (owes : Bool) (resend : conn.Resend) (clock persist wake : U64)
+    (forward : row.now.val ≤ clock.val) :
+    RowMatchesInc lwB lwE l nm
+      { row with
+        owes := owes, resend := resend, now := clock,
+        timers := { row.timers with persist := persist, wake := wake } } inc := by
+  refine TcpLayerTopFrame.rowMatchesInc_row_step matched [] ?_ ?_
+  · intro part _
+    cases part <;> simp [TcpLayerTopFrame.Part.Same, forward]
+  · intro _ impossible
+    simp at impossible
+
 private theorem offer_tail_prepared_row
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
@@ -1334,7 +1353,8 @@ private theorem offer_tail_unprepared_row
         bothBits.1, bothBits.2.1, bothBits.2.2]
 
 /-- The real offer suppresses the denied retransmission and carries an owed
-ACK through the normal builder and selected row writeback. -/
+ACK through the normal builder and selected row writeback, preserving the
+selected row's match to its unchanged connection log. -/
 theorem offer_tail_denied_spec
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (initial row checked : conn.Conn Bf Rn)
@@ -1372,6 +1392,14 @@ theorem offer_tail_denied_spec
       let chooseAck := output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst current
+      (∀ (lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+        (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst)
+        {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
+        RowMatchesInc lwB lwE l nm row inc →
+        RowMatchesInc lwB lwE l nm { current with owes := false } inc ∧
+        RowMatchesInc lwB lwE l nm clocked inc) ∧
       (chooseAck = ok none →
         offerTail mem s at_ now initial back = ok (none, install { current with owes := false })) ∧
       (∀ ack, chooseAck = ok (some ack) →
@@ -1389,6 +1417,13 @@ theorem offer_tail_denied_spec
       seats plan syn selected planned earlier occupies denied
   refine ⟨wake, whenReached, whenNotReached, ?_⟩
   dsimp only at operational ⊢
+  constructor
+  · intro lwB lwE l nm inc matched
+    refine ⟨row_matches_planner_writeback mem matched false .No row.now _ wake (Nat.le_refl _),
+      row_matches_planner_writeback mem matched row.owes .No _ _ wake ?_⟩
+    split
+    · exact Nat.le_of_lt ‹row.now.val < (effNow s now).val›
+    · exact Nat.le_refl _
   constructor
   · intro noAck
     apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
@@ -1506,7 +1541,15 @@ theorem offer_tail_held_timers_spec
           mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } = ok room ∧
           (room = 0#u64 ∨ room < row.agreed.send_mss)) ∧
       PersistWake (effNow s now)
-        { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } := by
+        { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } ∧
+      (∀ (lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+        (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst)
+        {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
+        RowMatchesInc lwB lwE l nm row inc →
+        RowMatchesInc lwB lwE l nm
+          { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } inc) := by
   obtain ⟨persist, wake, holding, settled, floor, armed, timestamp⟩ :=
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1514,15 +1557,17 @@ theorem offer_tail_held_timers_spec
       previousFloor rtoPositive
   refine ⟨persist, wake, holding, settled, floor, armed,
     offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding,
-    timestamp, ?_⟩
-  intro finite
-  by_cases una : row.send.next = row.send.una
-  · exact Or.inl una
-  · obtain ⟨stamps, retry, _⟩ := timestamp finite una
-    refine Or.inr ⟨stamps, ?_⟩
-    change persist.val ≤ (effNow s now).val + 1
-    rw [retry, TcpLayerTopTimersTickRow.u64_sat_add_val]
-    exact Nat.min_le_left _ _
+    timestamp, ?_, ?_⟩
+  · intro finite
+    by_cases una : row.send.next = row.send.una
+    · exact Or.inl una
+    · obtain ⟨stamps, retry, _⟩ := timestamp finite una
+      refine Or.inr ⟨stamps, ?_⟩
+      change persist.val ≤ (effNow s now).val + 1
+      rw [retry, TcpLayerTopTimersTickRow.u64_sat_add_val]
+      exact Nat.min_le_left _ _
+  · intro lwB lwE l nm inc matched
+    exact row_matches_planner_writeback mem matched false row.resend row.now persist wake (Nat.le_refl _)
 
 #print axioms offer_tail_held_spec
 #print axioms offer_tail_held_timers_spec
