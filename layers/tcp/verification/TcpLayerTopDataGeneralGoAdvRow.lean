@@ -246,6 +246,17 @@ theorem receive_obs_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnly ws) :
      (fun p t => (cwndReduced_proto_obs a p t).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) p ws hws⟩
 
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry burstEntry_of_react cwndOnly_proj) in
+/-- `connectionLive` of an endpoint log does not change with reaction entries appended. -/
+theorem connectionLive_react (a : Agreed) (tr es : List (Entry Msg)) (r : Bool)
+    (hes : ∀ e ∈ es, ReactEntry e) :
+    connectionLive a (tr ++ es) r = connectionLive a tr r := by
+  have hws := cwndOnly_proj hes
+  obtain ⟨-, -, hopen⟩ := TcpLayerTopDataGeneralGoLog.any_call_append_burst tr es
+    (fun e he => burstEntry_of_react (hes e he))
+  unfold connectionLive
+  rw [hopen, TcpLayerTopDataRfc.proj_append, phase_cwnd _ _ _ hws, ended_cwnd _ _ hws]
+
+open TcpLayerTopDataGeneralGoAckObs (ReactEntry burstEntry_of_react cwndOnly_proj) in
 open TcpLayerTopDataGeneralGoLog (lastCall_append_burst) in
 /-- `listening` of an endpoint log does not change with reaction entries appended. -/
 theorem listening_react (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e) :
@@ -337,6 +348,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .listening_eq → f ≠ .phase_eq →
       f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
+      f ≠ .live_sync → f ≠ .agreed_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
@@ -626,6 +638,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     rw [hagreed, hproto, o_up,
       TcpLayerTopDataProcRfc.rcvUpOffset_snoc_process_open inc.agreed inc.proto x hact_x
         t_est' noPeerFin, noUrgent]
+  have hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
+    unfold phase; simp [t_est']
+  have hest_old : established inc.agreed inc.proto = true := by
+    have hs := (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hsa env.una_le_max)).2.2.2.1
+    unfold established
+    rw [env.peer_syn, hs, decide_eq_true hsa]
+    rfl
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     apply rowMatchesInc_ofFields
     intro f
@@ -804,10 +823,6 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     by_cases h35 : f = .phase_eq
     · subst h35
       change phase inc'.agreed inc'.proto = rowPhase c'
-      have hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
-        have t_est' : established inc.agreed (inc.proto ++ [.received x]) = true := by
-          rw [hx]; exact t_est
-        unfold phase; simp [t_est']
       rw [hproto, hagreed, phase_cwnd _ _ _ hws, hph1]
       unfold rowPhase
       rw [t_st]
@@ -902,8 +917,40 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       · rw [hclosing, hpeer]
         simp
       · rw [hfin_acked, hnofin]
+    by_cases h43 : f = .live_sync
+    · subst h43
+      change HasFourTuple c'.state →
+        connectionLive inc'.agreed (entries inc'.log) inc'.start.isReopened = true ∧
+          (c'.state = .SynSent → listens inc'.log = false)
+      intro _
+      refine ⟨?_, fun h => by rw [t_st] at h; cases h⟩
+      have hstart : inc'.start = inc.start := by rw [hinc']; rfl
+      rw [hentries, hagreed, hstart, connectionLive_react _ _ _ _ hes,
+        TcpLayerTopDataProcSnd.connectionLive_snoc_process_open inc.agreed (entries inc.log)
+          x m inc.start.isReopened hact_x hphase hph1 hmatch0.not_ended]
+      exact (hmatch0.live_sync hft).1
+    by_cases h44 : f = .agreed_sync
+    · subst h44
+      dsimp only [Fld.holds]
+      intro _ _
+      obtain ⟨-, hpeer_syns, -⟩ :=
+        TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
+      have hack_seen := cwnd_list crossingAckSeen
+        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
+          ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) hws
+      rw [t_agr, t_ends, hagreed, hproto]
+      obtain ⟨hmss, hrcv, hsnd, hts, hpaws, hsettled⟩ := hmatch0.agreed_sync hft hnss
+      refine ⟨hmss, hrcv, hsnd, hts, hpaws, fun _ hc => ?_⟩
+      rw [crossingSyns_cwnd _ _ hws, hcrossing] at hc
+      have ho := hsettled hest_old hc
+      unfold crossingOptionsSettled at ho ⊢
+      rw [hack_seen, ourSyns_cwnd _ _ hws, o_pss, hours, hpeer_syns]
+      rcases Bool.or_eq_true_iff.mp ho with h | h
+      · exact Bool.or_eq_true_iff.mpr
+          (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
+      · exact Bool.or_eq_true_iff.mpr (Or.inr h)
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
-      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42
+      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
