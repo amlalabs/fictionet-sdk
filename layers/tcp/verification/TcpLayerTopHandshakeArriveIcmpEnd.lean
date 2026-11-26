@@ -1083,14 +1083,6 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 
 /-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_impl`) -/
 
-private theorem network_of_spec (src dst : fictionet_core.addresses.Address) :
-    ∃ o, network_of src dst = ok o ∧
-      ∀ net, o = some net →
-        (match net with | .V4 _ _ => false | .V6 _ _ => true) =
-          (match src with | .V4 _ => false | .V6 _ => true) := by
-  unfold network_of
-  cases src <;> cases dst <;> simp [lift, bind_ok]
-
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1105,61 +1097,90 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair, s1]
     rw [hrep, bind_ok]
-  -- Helper for any early-exit path where `Tcp.report mem s1 e = ok s1`
-  have hnoop : (Tcp.report mem s1 e = ok s1) → ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
-    intro hrep
+  have hnoop : Tcp.report mem s1 e = ok s1 →
+      ((tcpErroredOf e).protocol = 6 →
+        ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
+          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+            pair ∉ (held cs (toHostLog l)).tcbs) →
+      ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+    intro hrep unmatched
     have harr := harr_of s1 hrep
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
     obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff
       rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h0 => by simp [ev] at h0)
+      (append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1 unmatched)
       (by simp [ev, CallsEv.below, tookBelow, tcpReading])
       (by simp [ev, CallsEv.above, tookAbove])
       (by simp [ev, CallsEv.up, ups])
       (by simp [ev, CallsEv.down, downs])
     exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
   by_cases hpr : e.protocol != 6#u8
-  · exact hnoop (by unfold Tcp.report; simp only [hpr, ↓reduceIte])
+  · refine hnoop (by unfold Tcp.report; simp only [hpr, ↓reduceIte]) ?_
+    intro hproto
+    have hsix : e.protocol = 6#u8 := UScalar.eq_of_val_eq (by simpa [tcpErroredOf] using hproto)
+    simp [hsix] at hpr
   · have hpr6 : e.protocol = 6#u8 := UScalar.eq_of_val_eq (by simp at hpr; exact hpr)
     have hproto6 : (tcpErroredOf e).protocol = 6 := by simp [tcpErroredOf, hpr6]
     obtain ⟨bs, hbs, _, hbs_read, hbs_bounds⟩ := errored_bytes_spec e
     by_cases hlen2 : Slice.len bs < 2#usize
-    · exact hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2])
+    · refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2]) ?_
+      intro _ _ pair
+      have hlt : (Slice.len bs).val < 2 := hlen2
+      have hshort : ¬ 2 ≤ (tcpErroredOf e).control.bytes.length := by
+        rw [← hbs_read]
+        simpa [tcpOcts, Slice.len_val, Slice.length] using Nat.not_le_of_lt hlt
+      simp [icmpQuotedPair, hshort] at pair
     · have hbs_ge2 : 2 ≤ bs.val.length := by
         have : ¬ (Slice.len bs).val < (2#usize).val := hlen2
         rw [Slice.len_val, Slice.length] at this; simp at this; omega
       obtain ⟨quoted, hquoted, hq_val⟩ := errored_quoted_spec e
       by_cases hlen8 : Slice.len quoted < 8#usize
-      · exact hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8])
+      · apply arrive_icmp_discards_incomplete_tcp_quote now p e hRel
+        obtain ⟨quote, hquote, hquote_read⟩ := errored_quoted_readback e
+        have heq := ok_inj (hquote.symm.trans hquoted)
+        rw [heq] at hquote_read
+        rw [← hquote_read]
+        have hlt : (Slice.len quoted).val < 8 := hlen8
+        simpa [Slice.len_val, Slice.length, tcpOcts] using hlt
       · have hq_ge8 : 8 ≤ quoted.val.length := by
           have : ¬ (Slice.len quoted).val < (8#usize).val := hlen8
           rw [Slice.len_val, Slice.length] at this; simp at this; omega
-        obtain ⟨orig, horig, _, horig_full⟩ := errored_original_header_spec_full e
-        obtain ⟨oqe, hqe, _, hqe_family, hqe_spec⟩ := TcpLayerTopHandshakeIcmpSpecs.quoted_ends_spec orig
+        obtain ⟨orig, horig, horig_read, horig_full⟩ := errored_original_header_spec_full e
+        obtain ⟨oqe, hqe, hqe_short, hqe_family, hqe_spec⟩ := TcpLayerTopHandshakeIcmpSpecs.quoted_ends_spec orig
         cases hoqe : oqe with
         | none =>
           rw [hoqe] at hqe
-          exact hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8, horig, hqe])
+          refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8, horig, hqe]) ?_
+          intro _ _ pair
+          have hshort := hqe_short hoqe
+          have hprojected : (tcpErroredOf e).originalHeader.length <
+              if byteAt (tcpErroredOf e).originalHeader 0 / 16 = 6 then 40 else 20 := by
+            rw [← horig_read]
+            simpa [tcpOcts] using hshort
+          rw [icmp_quote_pair_of_short_original _ hprojected] at pair
+          cases pair
         | some sd =>
           rcases sd with ⟨src, dst⟩
           rw [hoqe] at hqe
-          obtain ⟨onet, hnet, _⟩ := network_of_spec src dst
-          cases honet : onet with
-          | none =>
-            rw [honet] at hnet
-            exact hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8, horig, hqe, uncurry_apply_pair, hnet])
-          | some net =>
-            rw [honet] at hnet
-            have hv6_res := errored_ipv6_spec e
+          obtain ⟨net, hnet, hquoteFamily⟩ := hqe_family src dst hoqe
+          · have hv6_res := errored_ipv6_spec e
             let v6 : Bool := (tcpErroredOf e).ipv6
-            let b : Bool := match net with | .V4 _ _ => false | .V6 _ _ => true
+            let b : Bool := quotedNetworkIpv6 net
             by_cases hv6b : v6 != b
-            · exact hnoop (by
+            · refine hnoop (by
                 unfold Tcp.report
                 cases net <;>
-                  simp only [v6, b, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
-                    horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b ⊢)
+                  simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
+                    horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b ⊢
+                all_goals rw [ite_eq_left hv6b]) ?_
+              intro _ _ pair
+              have hbad : (tcpErroredOf e).ipv6 ≠
+                  decide (byteAt (tcpErroredOf e).originalHeader 0 / 16 = 6) := by
+                rw [← horig_read, hquoteFamily]
+                exact bne_iff_ne.mp hv6b
+              simp [icmpQuotedPair, hbad] at pair
             · have hv6_eq_b : v6 = b := by simp at hv6b; exact hv6b
               obtain ⟨b0, hb0, hv0⟩ := ok_of_spec (Slice.index_usize_spec quoted 0#usize (by simp [Slice.length]; omega))
               obtain ⟨b1, hb1, hv1⟩ := ok_of_spec (Slice.index_usize_spec quoted 1#usize (by simp [Slice.length]; omega))
@@ -1265,7 +1286,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                 obtain ⟨v5, h5, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
                 obtain rfl := ok_inj hqseq_eq
                 cases net <;>
-                · simp only [v6, b, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
+                · simp only [v6, b, quotedNetworkIpv6, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
                     horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b hconn hqt_eq ⊢
                   simp only [hv6b, Bool.false_eq_true, ↓reduceIte, hqt_eq, bind_ok, uncurry_apply_pair,
                     hb0, lift, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn]
@@ -1286,16 +1307,12 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                 obtain ⟨msg, hmsg, hmsg_eq⟩ := errored_message_spec e
                 obtain ⟨hkind_eq, hcode_eq⟩ := hmsg_eq (hbs_bounds hbs_ge2)
                 obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
-                obtain ⟨quoteNet, hquoteNet, hquoteFamily⟩ := hqe_family src dst hoqe
-                have hsameNet : quoteNet = net := Option.some.inj (ok_inj (hquoteNet.symm.trans hnet))
-                subst quoteNet
                 have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length := by
                   rw [← hbs_read]
                   simpa [tcpOcts] using hbs_ge2
                 obtain ⟨hqpair, hqseq_spec⟩ := icmp_quoted_pair_and_seq e quoted orig src dst net v6 i7 i13 qseq
                   hcontrol hq_ge8 hq_val horig_full hqe_len hqe_v4 hqe_v6 rfl
-                  (by cases net <;> exact hv6_eq_b)
-                  (hv6_eq_b.trans hquoteFamily.symm)
+                  hv6_eq_b (hv6_eq_b.trans hquoteFamily.symm)
                   (by rw [hi7_val, hv0, hv1]; rfl) (by rw [hi13_val, hv2, hv3]; rfl)
                   (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
                 have hqpair_row : icmpQuotedPair (tcpErroredOf e) = some (endsToPair row.ends) := by

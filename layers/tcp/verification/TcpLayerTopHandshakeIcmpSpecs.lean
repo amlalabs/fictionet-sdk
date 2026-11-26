@@ -134,6 +134,56 @@ theorem report_discards_incomplete_tcp_quote {M Bf Rn Rw Ow : Type}
   · unfold icmpQuotedPair
     rw [ite_eq_right (fun h => Nat.not_le_of_lt hshort h.2.1)]
 
+theorem icmp_quote_pair_of_short_original {M : Type} (e : IcmpError M)
+    (hshort : e.originalHeader.length <
+      if byteAt e.originalHeader 0 / 16 = 6 then 40 else 20) :
+    icmpQuotedPair e = none := by
+  unfold icmpQuotedPair
+  split
+  · rename_i hvalid
+    by_cases hfamily : byteAt e.originalHeader 0 / 16 = 6
+    · rw [ite_eq_left hfamily] at hshort
+      have hv6 : e.ipv6 = true := hvalid.2.2.trans (decide_eq_true hfamily)
+      simp [hv6, Nat.not_le_of_lt hshort]
+    · rw [ite_eq_right hfamily] at hshort
+      have hv4 : e.ipv6 = false := hvalid.2.2.trans (decide_eq_false hfamily)
+      simp [hv4, Nat.not_le_of_lt hshort]
+  · rfl
+
+theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Usize}
+    {key : Std.Array U8 32#usize} (t : Nat) (e : IcmpError Msg)
+    (before : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig l)
+    (unmatched : e.protocol = 6 → ∀ pair, icmpQuotedPair e = some pair →
+      ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+        pair ∉ (held cs (toHostLog l)).tcbs) :
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+      (l ++ [.unmatchedIcmp t e]) := by
+  apply unmatchedIcmpOk_append_iff.mpr
+  refine ⟨before, ?_⟩
+  intro i t' e' member protocol pair quote cs reads
+  have hi : i = 0 := by
+    have bound := (List.getElem?_eq_some_iff.mp member).1
+    simp at bound
+    omega
+  subst i
+  obtain ⟨rfl, rfl⟩ := CallsEv.unmatchedIcmp.inj (Option.some.inj member)
+  simpa using unmatched protocol pair quote cs (by simpa using reads)
+
+theorem arrive_icmp_discards_incomplete_tcp_quote {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hshort : (tcpErroredOf e).quoted.length < 8) :
+    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+  have report := fun s' => report_discards_incomplete_tcp_quote mem s' e hshort
+  refine arrive_icmp_unmatched now p e hRel ?_ (fun _ => (report _).1)
+  apply append_unmatched_tcp_error _ _ hRel.kept.allowed.2.2.2.2.1
+  intro _ _ pair
+  rw [(report s).2] at pair
+  cases pair
+
 theorem errored_original_header_spec_full (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ orig, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig ∧
       tcpOcts orig.val = (tcpErroredOf e).originalHeader ∧
@@ -359,14 +409,17 @@ theorem byteAt_tcpOcts {l : List U8} {i : Nat} (hi : i < l.length) :
     Option.map_some, Option.getD_some, UInt8.toNat_ofNat]
   exact Nat.mod_eq_of_lt (by scalar_tac)
 
+def quotedNetworkIpv6 : fictionet_proto_tcp.segment.Network → Bool
+  | .V4 _ _ => false
+  | .V6 _ _ => true
+
 theorem quoted_ends_spec (orig : Slice U8) :
     ∃ o, quoted_ends orig = ok o ∧
       (o = none → orig.val.length <
         if byteAt (tcpOcts orig.val) 0 / 16 = 6 then 40 else 20) ∧
       (∀ src dst, o = some (src, dst) →
         ∃ net, network_of src dst = ok (some net) ∧
-          decide (byteAt (tcpOcts orig.val) 0 / 16 = 6) =
-            (match net with | .V4 _ _ => false | .V6 _ _ => true)) ∧
+          decide (byteAt (tcpOcts orig.val) 0 / 16 = 6) = quotedNetworkIpv6 net) ∧
       ∀ src dst net, o = some (src, dst) → network_of src dst = ok (some net) →
         20 ≤ orig.val.length ∧
         (∀ s d, net = .V4 s d →
