@@ -1925,36 +1925,78 @@ def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool :=
 
 /-- The freshness test for a bare SYN on a reusable TIME-WAIT row.
 When both incarnations use Timestamps, a newer TSval suffices and an equal
-TSval requires sequence progress. Otherwise the sequence number decides. -/
+TSval requires sequence progress. If only the new incarnation uses
+Timestamps, it may reopen regardless of sequence. Without Timestamps in
+the new incarnation, the sequence number decides. -/
 def timeWaitSynFresh {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   let seqGt := TcpProtoSpec.lt32
     (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
     (UInt32.ofNat seg.seq.val)
-  if (match c.agreed.stamps with | .On => true | .Off => false) && rowTsForNew c then
+  if rowTsForNew c then
     match seg.stamps with
     | none => seqGt
     | some (tsval, _) =>
-      TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+      !(match c.agreed.stamps with | .On => true | .Off => false) ||
+        TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
         (decide (tsval = c.ts_recent) && seqGt)
   else seqGt
 
-/-- The native TIME-WAIT admission guard applies RFC 6191's timestamp and
-sequence ordering once the row is eligible to reopen and the segment is a
-bare SYN. -/
-theorem can_reopen_time_wait_rfc {B E : Type}
+open TcpProtoSpec in
+/-- A SYN admitted by the native freshness test meets the RFC reuse test.
+The receive and timestamp projections are supplied by the row and decode relations. -/
+theorem timeWaitSynFresh_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg)
+    (a : Agreed) (p : List Event) (s : Segment)
+    (hOffer : a.tsForNew = rowTsForNew c)
+    (hSequence : s.header.seq = UInt32.ofNat seg.seq.val)
+    (hFin : peerFinSeq a p = some (UInt32.ofNat c.recv.next.val - 1))
+    (hIncoming : s.tsValues.head? = seg.stamps.map fun pair =>
+      (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val))
+    (hOld : tsOkNow a p = true →
+      c.agreed.stamps = .On ∧ lastTsVal a p = some (UInt32.ofNat c.ts_recent.val))
+    (hFresh : timeWaitSynFresh c seg = true) :
+    rfc6191Honor a.tsForNew a p s = true := by
+  have hMod : UInt32.ofNat (c.recv.next.val % 4294967296) =
+      UInt32.ofNat c.recv.next.val := by
+    apply UInt32.toNat_inj.mp
+    change (c.recv.next.val % 4294967296) % 4294967296 = c.recv.next.val % 4294967296
+    exact Nat.mod_mod _ _
+  have hEmpty : s.tsValues.isEmpty = seg.stamps.isNone := by
+    rw [← Option.isNone_map (f := fun pair : U32 × U32 =>
+      (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val)), ← hIncoming]
+    cases s.tsValues <;> rfl
+  unfold timeWaitSynFresh at hFresh
+  rw [hMod] at hFresh
+  unfold rfc6191Honor
+  rw [hOffer, hSequence, hFin, hIncoming, hEmpty]
+  by_cases hOldTs : tsOkNow a p = true
+  · obtain ⟨hStamps, hPrevious⟩ := hOld hOldTs
+    rw [hStamps] at hFresh
+    cases hNew : rowTsForNew c <;> cases hSeg : seg.stamps <;>
+      simp [hOldTs, hPrevious, hNew, hSeg] at hFresh ⊢ <;> try exact hFresh
+    exact hFresh.imp id (fun ⟨hEq, hSeq⟩ => ⟨by rw [hEq], hSeq⟩)
+  · cases hStamps : c.agreed.stamps <;> cases hNew : rowTsForNew c <;>
+      cases hSeg : seg.stamps <;> simp [hOldTs, hStamps, hNew, hSeg] at hFresh ⊢ <;>
+      assumption
+
+/-- The row and wire predicates that must hold before freshness is examined. -/
+def timeWaitSynScope {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
+  (match c.state with | .TimeWait => true | _ => false) &&
+  (!c.ack_owed && decide (c.timers.ack = seq.FAR)) &&
+  decide (c.recv.buffer.len = 0#usize) &&
+  decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
+  ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
+    !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
+    !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+    !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin)
+
+/-- The native TIME-WAIT classifier distinguishes rows that cannot reuse the
+connection from an eligible bare SYN that is fresh or stale. -/
+theorem time_wait_syn_freshness_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
-      ok ((match c.state with | .TimeWait => true | _ => false) &&
-          (!c.ack_owed && decide (c.timers.ack = seq.FAR)) &&
-          decide (c.recv.buffer.len = 0#usize) &&
-          decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
-          ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
-          timeWaitSynFresh c seg) := by
-  unfold arrive.Conn.can_reopen_time_wait timeWaitSynFresh rowTsForNew
+    arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg =
+      ok (if timeWaitSynScope c seg then some (timeWaitSynFresh c seg) else none) := by
+  unfold arrive.Conn.time_wait_syn_freshness timeWaitSynScope timeWaitSynFresh rowTsForNew
   cases c.state with
   | TimeWait =>
     by_cases hack_ow : (c.ack_owed || (c.timers.ack != seq.FAR)) = true
@@ -2029,15 +2071,50 @@ theorem can_reopen_time_wait_rfc {B E : Type}
               omega
             exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
           rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
-          cases c.opened <;> cases c.agreed.stamps <;> cases c.offer_timestamps <;>
+          cases c.opened <;> cases c.offer_timestamps <;>
             simp only [bind_ok, Bool.false_eq_true, Bool.and_false, Bool.and_true, ↓reduceIte]
           cases seg.stamps with
           | none => rfl
           | some p =>
             rcases p with ⟨tsval, _⟩
-            simp only [uncurry_apply_pair]
-            rw [lt32_eq, bind_ok]
+            cases c.agreed.stamps <;> simp only [uncurry_apply_pair, bind_ok] <;>
+              rw [lt32_eq, bind_ok] <;> simp
   | _ => simp
+
+/-- The native TIME-WAIT admission guard applies RFC 6191's timestamp and
+sequence ordering once the row is eligible to reopen and the segment is a
+bare SYN. -/
+theorem can_reopen_time_wait_rfc {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg) :
+    arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
+      ok ((match c.state with | .TimeWait => true | _ => false) &&
+          (!c.ack_owed && decide (c.timers.ack = seq.FAR)) &&
+          decide (c.recv.buffer.len = 0#usize) &&
+          decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
+          ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          timeWaitSynFresh c seg) := by
+  change arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
+    ok (timeWaitSynScope c seg && timeWaitSynFresh c seg)
+  unfold arrive.Conn.can_reopen_time_wait
+  rw [time_wait_syn_freshness_rfc, bind_ok]
+  cases scope : timeWaitSynScope c seg <;> cases fresh : timeWaitSynFresh c seg <;> rfl
+
+/-- A stale bare SYN in the reuse scope produces no reply and leaves the row
+unchanged. An ineligible arrival follows the normal arrival checks instead. -/
+theorem time_wait_syn_stale_silent {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (hScope : timeWaitSynScope c seg = true) (hStale : timeWaitSynFresh c seg = false) :
+    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+      ok (arrive.Reply.None, c) := by
+  unfold arrive.Conn.arrive_open_with
+  simp [time_wait_syn_freshness_rfc, hScope, hStale]
 
 /-- RFC 9293 §3.6.1 MAY-2 condition (2) (`TcpProtoSpec.ReopenOk`): a `RST` in
 `SynReceived` when `reopen.from_tw = true ∧ reopen.saved.active = true` calls
