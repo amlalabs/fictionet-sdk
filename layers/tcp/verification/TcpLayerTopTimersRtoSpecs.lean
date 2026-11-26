@@ -71,6 +71,7 @@ theorem listen_again_spec {B E : Type}
           early := { row.recv.early with len := 0#usize } },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        challenge := { row.challenge with count := 0#u32 },
         reopen := rs } ∧
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.timers.wake = seq.FAR ∧
@@ -99,6 +100,7 @@ theorem listen_again_spec {B E : Type}
           early := { row.recv.early with len := 0#usize } },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        challenge := { row.challenge with count := 0#u32 },
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
   simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
@@ -162,6 +164,8 @@ theorem restore_time_wait_spec {B E : Type}
         tos := sv.tos,
         hop_limit := sv.hop_limit,
         reports := { row.reports with enabled := sv.reports_enabled },
+        challenge := sv.challenge,
+        offer_timestamps := match sv.offer with | .On => true | .Off => false,
         reopen := { row.reopen with saved := tws, from_tw := false, tw_at_far := sv.tw_at_far },
         ecn := sv.ecn,
         send_cold := sv.send_cold,
@@ -226,6 +230,8 @@ theorem restore_time_wait_spec {B E : Type}
         tos := row.reopen.saved.tos,
         hop_limit := row.reopen.saved.hop_limit,
         reports := { row.reports with enabled := row.reopen.saved.reports_enabled },
+        challenge := row.reopen.saved.challenge,
+        offer_timestamps := match row.reopen.saved.offer with | .On => true | .Off => false,
         reopen := { row.reopen with saved := tws, from_tw := false, tw_at_far := row.reopen.saved.tw_at_far },
         ecn := row.reopen.saved.ecn,
         send_cold := row.reopen.saved.send_cold,
@@ -247,7 +253,10 @@ theorem restore_time_wait_spec {B E : Type}
         then ok conn.Idle.Off else ok conn.Idle.On) = ok idle' := by
       by_cases h : (sv.keep_alive_ms &&& sv.user_timeout_ms) = seq.FAR <;> simp [idle', h]
     rw [hidle_eq, bind_ok]
-    rw [bind_eq_ok (v := match sv.offer with | .On => true | .Off => false) (by cases sv.offer <;> rfl)]
+    have bind_eq_of_ok {α β : Type} {m : Result α} {f : α → Result β} {v : α}
+        (hm : m = ok v) : Std.bind m f = f v := by rw [hm, bind_ok]
+    rw [bind_eq_of_ok (v := match sv.offer with | .On => true | .Off => false)
+      (by cases sv.offer <;> rfl)]
     obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { conn.Timers.NONE with time_wait := sv.time_wait_at }
     rw [hwake, bind_ok]
     have hwake_sv : wake_t.val = sv.time_wait_at.val := by
@@ -300,6 +309,8 @@ theorem restore_time_wait_spec {B E : Type}
         tos := sv.tos,
         hop_limit := sv.hop_limit,
         reports := { row.reports with enabled := sv.reports_enabled },
+        challenge := sv.challenge,
+        offer_timestamps := match sv.offer with | .On => true | .Off => false,
         reopen := { row.reopen with saved := tws, from_tw := false, tw_at_far := sv.tw_at_far },
         ecn := sv.ecn,
         send_cold := sv.send_cold,
