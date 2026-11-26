@@ -433,10 +433,9 @@ def IcmpAccepted4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
 
 
 /-- RECV_ICMP for a whole IPv4 datagram `p`. An accepted, valid ICMP error
-message of a type passed to the transport, whose quoted original header names
-a protocol (`FictionetSpec.Ip.quotedProtocol`: at least 20 octets, version 4,
-IHL at least 5) the host has, goes to that transport and no other, with the
-record `error4`. Every other message goes to no transport: it goes to IP's own
+message of a type passed to the transport whose quote qualifies for delivery
+(`FictionetSpec.Ip.deliveredQuotedProtocol4`), goes to that transport and no
+other, with the record `error4`. Every other message goes to no transport. It goes to IP's own
 ICMP processing, or "In cases where it is not possible to retrieve the
 upper-layer protocol" it is dropped. -/
 def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (u : Upward)
@@ -446,11 +445,11 @@ def RecvIcmp4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (u : Upward)
   | .error protocol e =>
       IcmpAccepted4 cfg p link timestamps ∧ cfg.upper4 protocol = true ∧
         ∃ q, errorQuote4 (icmp4Message (payload4 p)) = some q ∧
-          FictionetSpec.Ip.quotedProtocol q = some protocol ∧
+          FictionetSpec.Ip.deliveredQuotedProtocol4 q = some protocol ∧
           ∃ spec, SpecDest cfg false (destination4 p) spec ∧ e = error4 p spec q
   | .none => ¬ (IcmpAccepted4 cfg p link timestamps ∧ ∃ q protocol,
       errorQuote4 (icmp4Message (payload4 p)) = some q ∧
-        FictionetSpec.Ip.quotedProtocol q = some protocol ∧ cfg.upper4 protocol = true)
+        FictionetSpec.Ip.deliveredQuotedProtocol4 q = some protocol ∧ cfg.upper4 protocol = true)
 
 /-- The envelope of a received ICMPv6 message whose ICMPv6 header is at
 `position`: the headers before it and the message up to the end of the
@@ -513,7 +512,7 @@ def error6 (p : List UInt8) (position : Nat) (spec : Option (List UInt8)) (q : L
 with `hadFragmentHeader` recording whether a Fragment header was present for
 RFC 6980 5). An accepted, valid ICMPv6 error message whose invoking packet
 names an upper-layer protocol (`FictionetSpec.Ip.chainUpperAt`, RFC 4443 2.4
-(d)) the node has goes to that protocol and no other, with the record
+(d)) the node has and qualifies for delivery goes to that protocol and no other, with the record
 `error6`. -/
 def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) (u : Upward)
     (hadFragmentHeader : Bool := hasFragmentHeader6 p) : Prop :=
@@ -526,6 +525,7 @@ def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) (u : Upward)
           40 ≤ q.length ∧ FictionetSpec.Ip.v6Version q = 6 ∧
           FictionetSpec.Ip.chainUpperAt (FictionetSpec.Ip.v6NextHeader q) 0 (q.drop 40) =
             some (protocol, upper) ∧
+          FictionetSpec.Ip.quotedTransportEligible q protocol (40 + upper) = true ∧
           ∃ spec, SpecDest cfg true (destination6 p) spec ∧
             e = error6 p position spec q protocol upper hadFragmentHeader
   | .none => ¬ ∃ position q protocol upper, Accepted6 cfg p 58 position ∧
@@ -533,7 +533,8 @@ def RecvIcmp6 (cfg : HostConfig) (p : List UInt8) (u : Upward)
       errorQuote6 (icmp6Message (slice p position (limit6 p - position))) = some q ∧
       40 ≤ q.length ∧ FictionetSpec.Ip.v6Version q = 6 ∧
       FictionetSpec.Ip.chainUpperAt (FictionetSpec.Ip.v6NextHeader q) 0 (q.drop 40) =
-        some (protocol, upper)
+        some (protocol, upper) ∧
+      FictionetSpec.Ip.quotedTransportEligible q protocol (40 + upper) = true
 
 /-! ## The rules can be met, and only by passing the datagram up -/
 
@@ -730,6 +731,26 @@ user"). -/
 theorem nothing4_breaks : ¬ Recv4 exampleHost ipv4Example .unicast .none := by
   intro h
   exact h ⟨ipv4Example_accepted, by unfold ipv4Example; decide +kernel, rfl⟩
+
+private def quotedIpv4WithOptions (p : UInt8) (n : Nat) : List UInt8 :=
+  [0x46, 0, 0, 44, 0, 0, 0, 0, 64, p] ++ List.replicate (14 + n) 0
+
+theorem icmp4_tcp_quote_counts_octets_after_ip_options :
+    FictionetSpec.Ip.quotedProtocol (quotedIpv4WithOptions 6 7) = some 6 ∧
+    FictionetSpec.Ip.deliveredQuotedProtocol4 (quotedIpv4WithOptions 6 7) = none ∧
+    FictionetSpec.Ip.deliveredQuotedProtocol4 (quotedIpv4WithOptions 6 8) = some 6 ∧
+    FictionetSpec.Ip.deliveredQuotedProtocol4 (quotedIpv4WithOptions 17 7) = some 17 := by
+  decide +kernel
+
+private def quotedIpv6WithOptions (p : UInt8) (n : Nat) : List UInt8 :=
+  [0x60] ++ List.replicate 39 0 ++ [p] ++ List.replicate (7 + n) 0
+
+theorem icmp6_tcp_quote_counts_octets_after_extensions :
+    FictionetSpec.Ip.invokingProtocol (quotedIpv6WithOptions 6 7) = some 6 ∧
+    FictionetSpec.Ip.deliveredQuotedProtocol6 (quotedIpv6WithOptions 6 7) = none ∧
+    FictionetSpec.Ip.deliveredQuotedProtocol6 (quotedIpv6WithOptions 6 8) = some 6 ∧
+    FictionetSpec.Ip.deliveredQuotedProtocol6 (quotedIpv6WithOptions 17 7) = some 17 := by
+  decide +kernel
 
 end Witness
 
