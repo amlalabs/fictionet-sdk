@@ -353,7 +353,7 @@ theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
     (hroom : seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hbase : 4294967296 ≤ c.recv.next.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hfit : seg.at.val + seg.text.val ≤ bytes.length) (htext : seg.text > 0#usize)
+    (hfit : seg.at.val + seg.text.val ≤ bytes.length)
     (hrcv : TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt lwE c a p)
     (htake : x.taken = true) (hfin : x.seg.header.flags.fin = true)
     (hsyn : x.seg.header.flags.syn = false) (hurg : x.seg.header.flags.urg = false)
@@ -385,9 +385,6 @@ theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     have hc := TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.FIN
     rw [TcpLayerArrive.has_fin, hfin', Result.ok.injEq] at hc
     exact hc.symm
-  have htextv : 0 < seg.text.val := by
-    change (0#usize).val < seg.text.val at htext
-    exact htext
   have hpos : seq.lift_seq c.recv.next seg.seq = ok c.recv.next := by
     obtain ⟨position, hrun, hval⟩ :=
       ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq hlimit)
@@ -396,26 +393,6 @@ theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     have hself := (TcpLayerAcceptable.at_next c.recv.next.val seg.seq.val hbase seg.seq.hBounds).mpr heq
     have hposition : position = c.recv.next := UScalar.eq_of_val_eq (hval.trans hself)
     exact hposition ▸ hrun
-  obtain ⟨whole, owed, changed, mask, timers, next, buffer, unack, early, cold,
-    textRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ordered⟩ :=
-    TcpLayerTopCloseArriveTextSpec.take_text_total_spec iR iM eR eM lwB lwE c seg bytes c.recv.next
-      hcms hwf hruns hnext_le (Nat.le_of_lt hedge) hfit (by simp)
-  obtain ⟨rfl, hnext⟩ := ordered rfl htextv hfinMask hwinFit hroom
-  obtain ⟨win, winRun, winValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-  have hwinPos : win > 0#u64 := by change 0 < win.val; omega
-  let finRow := { c with
-    ack_owed := owed, changed := changed, cold_mask := mask, timers := timers,
-    recv := { c.recv with next := next, buffer := buffer, unacknowledged := unack, early := early },
-    recv_cold := cold }
-  have nextRoom : finRow.recv.next < finRow.recv.edge := by
-    change next.val < c.recv.edge.val
-    omega
-  have nextLimit : finRow.recv.next.val + 1 < seq.LIMIT.val := by
-    change next.val + 1 < seq.LIMIT.val
-    omega
-  obtain ⟨final, finRun, finishRun⟩ := finTail_fin iR iM eR eM finRow nextRoom hfresh nextLimit
-  have arriveRun := arrive_text_fin_after_text iR iM eR eM c finRow seg bytes c.recv.next win
-    hstate hfin' hsyn' hurg' htext hpos winRun hwinPos textRun
   obtain ⟨old, oldRun, oldNext, oldDone, oldFin, -⟩ := hrcv
   have hdist : x.seg.data.length + 1 < 2147483648 := by
     rw [← hseg.text]
@@ -424,10 +401,47 @@ theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have hordered := TcpLayerTopCloseArriveFinLog.fin_in_order_at_next oldRun (oldFin hfresh)
     (oldDone.trans hfresh) htake hfin hsyn hest hpeer (hseq.trans oldNext.symm)
     (hnxt.trans oldNext.symm) hinside hdist
-  refine ⟨old, finRow, final, arriveRun.trans finishRun, finRun, rfl, hfresh, by have := nextLimit; omega,
-    rfl, hordered, ?_⟩
-  change UInt32.ofNat next.val = old.next + UInt32.ofNat x.seg.data.length
-  rw [hnext, oldNext, TcpLayerTopDataProcPos.ofNat32_add_eq, hseg.text]
+  by_cases htext : seg.text > 0#usize
+  · have htextv : 0 < seg.text.val := htext
+    obtain ⟨whole, owed, changed, mask, timers, next, buffer, unack, early, cold,
+      textRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ordered⟩ :=
+      TcpLayerTopCloseArriveTextSpec.take_text_total_spec iR iM eR eM lwB lwE c seg bytes c.recv.next
+        hcms hwf hruns hnext_le (Nat.le_of_lt hedge) hfit (by simp)
+    obtain ⟨rfl, hnext⟩ := ordered rfl htextv hfinMask hwinFit hroom
+    obtain ⟨win, winRun, winValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    have hwinPos : win > 0#u64 := by change 0 < win.val; omega
+    let finRow := { c with
+      ack_owed := owed, changed := changed, cold_mask := mask, timers := timers,
+      recv := { c.recv with next := next, buffer := buffer, unacknowledged := unack, early := early },
+      recv_cold := cold }
+    have nextRoom : finRow.recv.next < finRow.recv.edge := by
+      change next.val < c.recv.edge.val
+      omega
+    have nextLimit : finRow.recv.next.val + 1 < seq.LIMIT.val := by
+      change next.val + 1 < seq.LIMIT.val
+      omega
+    obtain ⟨final, finRun, finishRun⟩ := finTail_fin iR iM eR eM finRow nextRoom hfresh nextLimit
+    have arriveRun := arrive_text_fin_after_text iR iM eR eM c finRow seg bytes c.recv.next win
+      hstate hfin' hsyn' hurg' htext hpos winRun hwinPos textRun
+    refine ⟨old, finRow, final, arriveRun.trans finishRun, finRun, rfl, hfresh, by have := nextLimit; omega,
+      rfl, hordered, ?_⟩
+    change UInt32.ofNat next.val = old.next + UInt32.ofNat x.seg.data.length
+    rw [hnext, oldNext, TcpLayerTopDataProcPos.ofNat32_add_eq, hseg.text]
+  · have hzero : seg.text = 0#usize := UScalar.eq_of_val_eq (by
+      change ¬ 0 < seg.text.val at htext
+      change seg.text.val = 0
+      omega)
+    have edgeRoom : c.recv.next < c.recv.edge := by
+      change c.recv.next.val < c.recv.edge.val
+      omega
+    have finLimit : c.recv.next.val + 1 < seq.LIMIT.val := by omega
+    obtain ⟨final, finRun, finishRun⟩ := finTail_fin iR iM eR eM c edgeRoom hfresh finLimit
+    have arriveRun := arrive_text_bare_fin iR iM eR eM c seg bytes hstate hfin' hsyn' hurg' hzero hpos
+    refine ⟨old, c, final, arriveRun.trans finishRun, finRun, rfl, hfresh, by omega,
+      rfl, hordered, ?_⟩
+    have dataEmpty : x.seg.data.length = 0 := by rw [← hseg.text, hzero]; rfl
+    rw [oldNext, dataEmpty]
+    simp
 
 /-- An ordered FIN in ESTABLISHED owes an ACK and enters CLOSE-WAIT. The
 active incarnation has neither a sent FIN nor an application CLOSE. -/
