@@ -2103,6 +2103,55 @@ theorem link_callback_then_prepare_ip_ready {c : _root_.Link.Calls.Config}
 
 #print axioms link_callback_then_prepare_ip_ready
 
+/-- The terminal quiet native preparation identifies the raw Link result
+and retains the complete IP state and stack clock. -/
+theorem native_link_quiet_source {c : _root_.Link.Calls.Config}
+    (s next : Stack) (q : _root_.Link.Calls.State)
+    (inv : LinkLayerState.StateInv c s.link q)
+    (early : max s.last_now.val s.link.now.val < s.link.due.val)
+    (empty : s.link.owed_up_len = 0#usize)
+    (quiet : tx.Stack.prepare_link s = ok (none, next)) :
+    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      LinkLayerState.Mem s.link s.last_now = ok (none, next.link) ∧
+      next.ip = s.ip ∧ next.last_now = s.last_now := by
+  have native := quiet
+  unfold tx.Stack.prepare_link at native
+  obtain ⟨⟨header, link⟩, prepared, _⟩ := LinkLayerState.bind_success native
+  have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now early header prepared
+  obtain ⟨ip, installed, clock, shape⟩ := prepare_link_empty_up_result_frame
+    s next link header none prepared (up.trans empty) quiet
+  have headerNone := shape.mp rfl
+  subst header
+  refine ⟨?_, ip, clock⟩
+  rwa [installed]
+
+/-- Quiet preparation appends its actual source suffix to the same Link
+history. The quiet next-instant credit is used only to retain current-form
+OnTime; no later call or hardware service is inferred. -/
+theorem native_link_quiet_rel {c : _root_.Link.Calls.Config}
+    {s next : Stack} {l h}
+    (related : LinkLayerTop.TopRel c s.link l h)
+    (early : max s.last_now.val s.link.now.val < s.link.due.val)
+    (empty : s.link.owed_up_len = 0#usize)
+    (quiet : tx.Stack.prepare_link s = ok (none, next)) :
+    ∃ events, LinkLayerTop.TopRel c next.link (l ++ events) h ∧
+      (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l s.last_now) events ∧
+      Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l events
+        ((_root_.Link.Calls.rfc c).clock l s.last_now)
+        ((_root_.Link.Calls.rfc c).clock l s.last_now) := by
+  have keptRelated := related
+  obtain ⟨q, _, _, inv, _, _⟩ := related
+  obtain ⟨rawQuiet, _, _⟩ := native_link_quiet_source s next q inv early empty quiet
+  obtain ⟨o, chosen, events, chose, after, stamped, _, idle⟩ :=
+    LinkLayerTop.link_prepare_spec (LinkLayerNdBridge.topDeps c) s.last_now keptRelated
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+    LinkLayerState.Mem s.link s.last_now = ok (o, chosen) at chose
+  rw [rawQuiet, ok.injEq] at chose
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj chose
+  refine ⟨events, after, stamped, ?_⟩
+  intro recoverable
+  exact ((idle rfl).1 recoverable).mono (Nat.le_succ _)
+
 /-- A real quiet Link preparation removes the native outbound-ready guard.
 A positive retained IP queue sets the next native IP-drain guard. No token
 supply or termination of preceding Link callbacks follows from these facts. -/
@@ -2115,17 +2164,8 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (quiet : tx.Stack.prepare_link s = ok (none, next)) :
     next.ip = s.ip ∧ next.last_now = s.last_now ∧
       tx.Stack.has_link_owed next = ok false ∧ tx.Stack.needs_ip_drain next = ok true := by
-  have native := quiet
-  unfold tx.Stack.prepare_link at native
-  obtain ⟨⟨header, link⟩, prepared, _⟩ := LinkLayerState.bind_success native
-  have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now early header prepared
-  obtain ⟨ip, installed, clock, shape⟩ := prepare_link_empty_up_result_frame
-    s next link header none prepared (up.trans empty) quiet
-  have headerNone := shape.mp rfl
-  subst header
-  have unready := LinkLayerNdCore.prepare_none_ready_offset_before_due inv s.last_now early prepared
-  have readyNext : fictionet_layer_link.discovery.Link.ready_owed_offset LinkLayerState.Mem next.link =
-      ok next.link.owed_len := by rwa [installed]
+  obtain ⟨prepared, ip, clock⟩ := native_link_quiet_source s next q inv early empty quiet
+  have readyNext := LinkLayerNdCore.prepare_none_ready_offset_before_due inv s.last_now early prepared
   have positive : next.ip.host.icmp.len > 0#usize := by rw [ip]; exact owed
   refine ⟨ip, clock, ?_, ?_⟩
   · unfold tx.Stack.has_link_owed
@@ -2133,6 +2173,15 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
   · simp [tx.Stack.needs_ip_drain, fictionet_layer_ip.reasm.Reassembly.wake, positive]
 
 #print axioms quiet_link_ip_reentry_guards
+
+/-- Native IPv6 synchronization changes IP configuration but not Link. -/
+theorem sync6_link_frame (s final : Stack) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (synced : Stack.sync6 s = ok (changed, final)) : final.link = s.link := by
+  obtain ⟨_, _, unchanged, configured⟩ := sync6_queue_clock s final changed hlaws synced
+  cases changed with
+  | false => rw [unchanged rfl]
+  | true => exact (configure6_queue_clock s final hlaws (configured rfl)).2.2.1
 
 /-- Native IPv6 synchronization after the quiet Link exit keeps both
 scheduler guards suitable for the retained IP queue. Address and gateway
@@ -2151,10 +2200,7 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
   obtain ⟨sameIp, clock, noLink, _⟩ := quiet_link_ip_reentry_guards
     s quietState q inv early empty owed quiet
   obtain ⟨icmp, hostClock, unchanged, configured⟩ := sync6_queue_clock quietState final changed hlaws synced
-  have sameLink : final.link = quietState.link := by
-    cases changed with
-    | false => rw [unchanged rfl]
-    | true => exact (configure6_queue_clock quietState final hlaws (configured rfl)).2.2.1
+  have sameLink := sync6_link_frame quietState final changed hlaws synced
   have sameIcmp : final.ip.host.icmp = s.ip.host.icmp := by rw [icmp, sameIp]
   have positive : final.ip.host.icmp.len > 0#usize := by rw [sameIcmp]; exact owed
   refine ⟨sameIcmp, ?_, ?_, ?_, ?_⟩
@@ -2370,5 +2416,93 @@ theorem native_link_callback_prefix (c : _root_.Link.Calls.Config) :
   exact prefixFacts count (Nat.le_refl _)
 
 #print axioms native_link_callback_prefix
+
+/-- An actual quiet exit after the supplied callback prefix permits native
+IP planning after synchronization. The new IP header and Link resolution
+belong to the synchronized state; no earlier route or later device token
+is assumed to survive. The FIFO equality is before fresh IP preparation. -/
+theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
+    ∃ burst : LinkLayerState.ArrayLink → Nat,
+      ∀ (count : Nat) (states : Nat → Stack) (quietState synchronized : Stack) (changed : Bool)
+        (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+          (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+          (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+          (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+          (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+          (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+        (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+        (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device) {l h},
+        LinkLayerTop.TopRel c (states 0).link l h →
+        (states 0).link.owed_up_len = 0#usize → 0 < (states 0).ip.host.icmp.len.val →
+        IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 →
+        (∀ k, k < count →
+          max (states k).last_now.val (states k).link.now.val < (states k).link.due.val ∧
+          ∃ (selected : Stack) (plan : tx.LinkPlan) (out written : Slice U8),
+            tx.Stack.prepare_link (states k) = ok (some plan, selected) ∧
+            out.length = plan.frame_len.val ∧
+            tx.Stack.emit_link selected plan out = ok (states (k + 1), written)) →
+        max (states count).last_now.val (states count).link.now.val < (states count).link.due.val →
+        tx.Stack.prepare_link (states count) = ok (none, quietState) →
+        Stack.sync6 quietState = ok (changed, synchronized) →
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          synchronized.ip synchronized.last_now = ok (some ipHeader, ip) →
+        fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+          LinkLayerState.Mem synchronized.link ipHeader.requested = ok (.Now linkHeader) →
+        linkHeader.len.val + ipHeader.len.val ≤ Usize.max →
+        ∃ events controls quietEvents plan final,
+          LinkLayerTop.TopRel c final.link (l ++ (events ++ quietEvents)) (h ++ controls) ∧
+          controls.length = count ∧ count + burst (states count).link ≤ burst (states 0).link ∧
+          synchronized.ip.host.icmp = (states 0).ip.host.icmp ∧
+          synchronized.ip.host.now = (states 0).ip.host.now ∧
+          tx.Stack.has_link_owed synchronized = ok false ∧ tx.Stack.needs_ip_drain synchronized = ok true ∧
+          tx.Stack.prepare_ip synchronized = ok (some (.Emit plan), final) ∧
+          plan.request = ipHeader.requested ∧ plan.link_len = linkHeader.len ∧
+          plan.total.val = linkHeader.len.val + ipHeader.len.val ∧
+          plan.frame_len.val = max plan.total.val linkHeader.least.val ∧
+          final.ip = ip ∧ final.link = synchronized.link ∧ final.last_now = synchronized.last_now ∧
+          (_root_.Link.Calls.rfc c).At
+            ((_root_.Link.Calls.rfc c).clock l (states 0).last_now) (events ++ quietEvents) ∧
+          Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (events ++ quietEvents)
+            ((_root_.Link.Calls.rfc c).clock l (states 0).last_now)
+            ((_root_.Link.Calls.rfc c).clock l (states 0).last_now) := by
+  obtain ⟨burst, prefixFacts⟩ := native_link_callback_prefix c
+  refine ⟨burst, ?_⟩
+  intro count states quietState synchronized changed ip ipHeader linkHeader l h initial empty owed laws
+    visits terminalEarly quiet synced ipPrepared resolved sumFits
+  obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, stamped, onTime⟩ :=
+    prefixFacts count states initial empty visits
+  obtain ⟨quietEvents, quietRelated, quietAt, quietOn⟩ :=
+    native_link_quiet_rel related terminalEarly noUp quiet
+  have currentRelated := related
+  obtain ⟨q, _, _, inv, _, _⟩ := currentRelated
+  have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
+  obtain ⟨fifo, hostClock, noLink, ipNeeded, _⟩ := quiet_link_sync6_ip_reentry_guards
+    (states count) quietState synchronized q changed laws inv terminalEarly noUp stillOwed quiet synced
+  have sameLink := sync6_link_frame quietState synchronized changed laws synced
+  obtain ⟨plan, final, ready, request, linkLen, total, frame, finalIp, finalLink, finalClock⟩ :=
+    prepare_ip_ready_from_current_header synchronized ip ipHeader linkHeader ipPrepared resolved sumFits
+  have sameTick : (_root_.Link.Calls.rfc c).clock (l ++ events) (states count).last_now =
+      (_root_.Link.Calls.rfc c).clock l (states 0).last_now := by
+    rw [sameClock]
+    exact Machines.Calls.clock_append_at stamped
+  rw [sameTick] at quietAt quietOn
+  refine ⟨events, controls, quietEvents, plan, final, ?_, length, budget,
+    ?_, ?_, noLink, ipNeeded, ready, request, linkLen, total, frame, finalIp, finalLink, finalClock, ?_, ?_⟩
+  · rw [finalLink, sameLink]
+    simpa only [List.append_assoc] using quietRelated
+  · rw [fifo, sameIp]
+  · rw [hostClock, sameIp]
+  · intro e member
+    rcases List.mem_append.mp member with old | added
+    · exact stamped e old
+    · exact quietAt e added
+  · intro recoverable
+    simpa only [List.append_assoc] using quietOn (onTime recoverable)
+
+#print axioms native_link_quiet_source
+#print axioms native_link_quiet_rel
+#print axioms sync6_link_frame
+#print axioms native_link_prefix_ip_reentry
 
 end StackDifftest
