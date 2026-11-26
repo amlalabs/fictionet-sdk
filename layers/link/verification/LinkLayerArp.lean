@@ -959,12 +959,6 @@ theorem freed_at_spec (s : ArrayLink) :
       exact ⟨n0, List.mem_of_getElem? hget0, by omega⟩
     · exact ⟨n, List.mem_of_getElem? hn, heq⟩
 
-theorem unheld_spec (s : ArrayLink) (now : U64) :
-    fictionet_layer_link.Link.unheld Mem s now =
-      ok { s with unheld_since := whenMax s.unheld_since (.At now) } := by
-  unfold fictionet_layer_link.Link.unheld
-  rw [when_latest_spec, Std.bind_ok]
-  cases s.unheld_since <;> rfl
 
 theorem unheld_live_spec (s : ArrayLink) (now : U64) :
     fictionet_layer_link.Link.unheld_live Mem s now =
@@ -978,6 +972,25 @@ theorem unheld_live_spec (s : ArrayLink) (now : U64) :
     by_cases h : u.val + s.keep_ms.val ≤ now.val
     · simp [h, show ¬ (now.val < u.val + s.keep_ms.val) by omega]
     · simp [h, show now.val < u.val + s.keep_ms.val by omega]
+
+/-- `unheld_since` after `unheld` at `now`: kept while the period it starts is
+still running at `now`, else `now`. -/
+def unheldFrom (w : When) (keep now : U64) : When :=
+  match w with
+  | .At u => if now.val < u.val + keep.val then .At u else .At now
+  | .Never => .At now
+
+theorem unheld_spec (s : ArrayLink) (now : U64) :
+    fictionet_layer_link.Link.unheld Mem s now =
+      ok { s with unheld_since := unheldFrom s.unheld_since s.keep_ms now } := by
+  unfold fictionet_layer_link.Link.unheld
+  rw [unheld_live_spec, Std.bind_ok]
+  cases hu : s.unheld_since with
+  | Never => simp [unheldFrom, hu]
+  | At u =>
+    by_cases h : now.val < u.val + s.keep_ms.val
+    · simp [unheldFrom, h]; cases s; simp_all
+    · simp [unheldFrom, h]
 
 theorem ready_at_spec (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) :
     ∃ r, fictionet_layer_link.Link.ready_at Mem s at' = ok r ∧
@@ -2298,7 +2311,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
           n.kept = .Resolved ∧ n.address = addr ∧ s.now.val < n.until.val ∧
           s'.neighbours.val = s.neighbours.val.set idx
             { n with link := link, «until» := core.num.U64.saturating_add s.now s.keep_ms } ∧
-          (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = whenMax s.unheld_since (.At s.now)) ∧
+          (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
           (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since)) := by
   unfold fictionet_layer_link.Link.learn
   simp only [lift, Std.bind_ok, neighbours_len_eq]
@@ -2331,7 +2344,7 @@ theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
       · have hgt : s.now.val + s.keep_ms.val > U64.max := by
           have : s.now.val > lim.val := by scalar_tac
           have := s.keep_ms.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-        let s' : ArrayLink := { s with neighbours := t_nb, unheld_since := whenMax s.unheld_since (.At s.now) }
+        let s' : ArrayLink := { s with neighbours := t_nb, unheld_since := unheldFrom s.unheld_since s.keep_ms s.now }
         have hrun : (let (s1, as_mut_back) := (s.neighbours.to_slice, arrayMutBack s.neighbours)
           do let (n', index_mut_back) ← s1.index_mut_usize idx
              let i ← core.num.U64.MAX - s.keep_ms
@@ -2384,7 +2397,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)) :
     ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now .Yes = ok (false, s') ∧
       s' = { s with neighbours := s'.neighbours, unheld_since := s'.unheld_since } ∧
-      ((s'.neighbours = s.neighbours ∧ s'.unheld_since = whenMax s.unheld_since (.At s.now)) ∨
+      ((s'.neighbours = s.neighbours ∧ s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∨
         (∃ idx < 8, ∃ old asked,
           s.neighbours.val[idx]? = some old ∧
           (old.kept = .Empty ∨ old.address = addr ∨
@@ -2395,7 +2408,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
             ∀ m ∈ s.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
           s'.neighbours.val = s.neighbours.val.set idx
             ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, .No, asked⟩ ∧
-          (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = whenMax s.unheld_since (.At s.now)) ∧
+          (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
           (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since))) := by
   unfold fictionet_layer_link.Link.learn
   simp only [lift, Std.bind_ok, neighbours_len_eq]
@@ -2435,7 +2448,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       s' = { s with neighbours := s'.neighbours, unheld_since := s'.unheld_since } ∧
       s'.neighbours.val = s.neighbours.val.set at1.val
         ⟨.Resolved, addr, link, core.num.U64.saturating_add s.now s.keep_ms, .No, asked⟩ ∧
-      (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = whenMax s.unheld_since (.At s.now)) ∧
+      (s.now.val + s.keep_ms.val > U64.max → s'.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now) ∧
       (s.now.val + s.keep_ms.val ≤ U64.max → s'.unheld_since = s.unheld_since) := by
     intro at1 asked hat1_lt
     simp only [mem_nb_mut, array_as_mut_eq, Std.bind_ok]
@@ -2455,7 +2468,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
     · have hgt : s.now.val + s.keep_ms.val > U64.max := by
         have : s.now.val > lim.val := by scalar_tac
         have := s.keep_ms.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
-      let s' : ArrayLink := { s with neighbours := t_nb, unheld_since := whenMax s.unheld_since (.At s.now) }
+      let s' : ArrayLink := { s with neighbours := t_nb, unheld_since := unheldFrom s.unheld_since s.keep_ms s.now }
       refine ⟨s', ?_, rfl, ht_val, fun _ => rfl, fun hle => by omega⟩
       change (do
         let (_, index_mut_back) ← s.neighbours.to_slice.index_mut_usize at1
@@ -2528,7 +2541,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
     rw [hfp, Std.bind_ok]
     by_cases hfp8 : fp = 8#usize
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfp8), unheld_spec, Std.bind_ok]
-      exact ⟨{ s with unheld_since := whenMax s.unheld_since (.At s.now) }, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
+      exact ⟨{ s with unheld_since := unheldFrom s.unheld_since s.keep_ms s.now }, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfp8)]
       have hfp_lt : fp.val < 8 := by
         have : fp.val ≠ 8 := fun e => hfp8 (UScalar.eq_of_val_eq e)
@@ -3232,7 +3245,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                   exact hnot_held m hm_mem haddr ⟨hmr, by rw [hmu]; exact hlt0⟩
                 · right
                   have hlive : s.now.val < u.val + s.keep_ms.val := by omega
-                  have hs2_unh : s2.unheld_since = whenMax s.unheld_since (.At s.now) := by
+                  have hs2_unh : s2.unheld_since = unheldFrom s.unheld_since s.keep_ms s.now := by
                     simp [s2, hm_b, hu, hlive]
                   rw [hs2_unh, hu]; unfold whenMax
                   have hule := inv1.unheld_le u hu
