@@ -388,6 +388,18 @@ noncomputable def udpSlotCount {R T : Type} (rowsI : fictionet_core.layer.Rows R
         rowsI.row rows (UScalar.ofNatCore i hi) = Aeneas.Std.Result.ok (some s))).length
   else 0
 
+/-- A value the constructor reads from its configuration (through `AsRef`, or
+a helper the constructor calls), or `d` when the read fails: how a top
+theorem's statement names what the constructor read, without a hypothesis. -/
+def readOr {α : Type} (r : Aeneas.Std.Result α) (d : α) : α :=
+  match r.match with
+  | .ok a => a
+  | _ => d
+
+theorem readOr_ok {α : Type} {r : Aeneas.Std.Result α} {a : α} (d : α) (h : r = .ok a) :
+    readOr r d = a := by
+  subst h; rfl
+
 /-- The host addresses configured: the interface's `(source4, source6)`, and
 the host's other addresses `(other4, other6)`, any of which a datagram may go
 from (RFC 1122 3.3.4.2); `0` marks an empty place. -/

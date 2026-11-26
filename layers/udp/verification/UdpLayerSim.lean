@@ -7549,22 +7549,6 @@ theorem any_group_spec (a : memory.Addresses) :
   · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hx
     exact (hbv hf j (Nat.zero_le _)).2 x hj
 
-/-- The host's other addresses as the configured arena holds them (what
-`Udp::new` reads through `AsRef`). -/
-def addressesOf {AD : Type} (refA : core.convert.AsRef AD memory.Addresses) (a : AD) :
-    memory.Addresses :=
-  match (refA.as_ref a).match with
-  | .ok ad => ad
-  | _ => memory.Addresses.NONE
-
-/-- The interface's IPv4 source address `Udp::new` takes: the configured one,
-or while that is `0` the first of the host's IPv4 addresses that is not a
-group address (`source4_of`). -/
-def source4Of (s4 : U32) (ad : memory.Addresses) : U32 :=
-  match (source4_of s4 ad).match with
-  | .ok x => x
-  | _ => s4
-
 theorem source4_of_loop_spec (ad : memory.Addresses) :
     ∀ (k : Nat) (at' : Usize), 4 - at'.val = k →
       ∃ i, source4_of_loop ad at' = ok i ∧ (i ≠ 0#u32 → group4 i = ok false) ∧
@@ -7637,9 +7621,9 @@ theorem new_sim {X M P R AD : Type}
     (s₀ : Udp X M P R AD)
     (hnew : Udp.new (⟨refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) config host arenas =
       ok (some s₀)) :
-    let ad := addressesOf refA arenas.addresses
+    let ad := Udp.Host.readOr (refA.as_ref arenas.addresses) memory.Addresses.NONE
     let c : Cfg :=
-      ⟨source4Of host.source4 ad, host.source6, host.size4_max, host.size6_max,
+      ⟨Udp.Host.readOr (source4_of host.source4 ad) host.source4, host.source6, host.size4_max, host.size6_max,
         config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad⟩
     ∃ n, CfgOk c ∧
       Sim refM refP rowsI refA c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
@@ -7682,9 +7666,11 @@ theorem new_sim {X M P R AD : Type}
       exfalso; apply hg6_ok
       simp [hne]
   obtain ⟨ad, had, hnew⟩ := bind_eq_ok hnew
-  have hadOf : addressesOf refA arenas.addresses = ad := by unfold addressesOf; rw [had]; rfl
+  have hadOf : Udp.Host.readOr (refA.as_ref arenas.addresses) memory.Addresses.NONE = ad :=
+    Udp.Host.readOr_ok _ had
   obtain ⟨i4, hi4, hi4a, hi4b⟩ := source4_of_spec host.source4 ad
-  have hs4Of : source4Of host.source4 ad = i4 := by unfold source4Of; rw [hi4]; rfl
+  have hs4Of : Udp.Host.readOr (source4_of host.source4 ad) host.source4 = i4 :=
+    Udp.Host.readOr_ok _ hi4
   rw [hadOf, hs4Of]
   set c : Cfg :=
     ⟨i4, host.source6, host.size4_max, host.size6_max,
