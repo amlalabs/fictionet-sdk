@@ -241,6 +241,65 @@ fn establish_pair(a: &mut Host, b: &mut Host, row: usize, a_port: u16, b_port: u
     assert_eq!(b.rows[row].state, State::Established);
 }
 
+#[test]
+fn abort_reset_uses_zero_timestamp_echo_without_ack() {
+    let mut a = make_host(1, RESETS, 3);
+    let mut b = make_host(1, RESETS, 4);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 12000,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_ne!(a.rows[0].ts_recent, 0);
+
+    a.rows[0].abort().expect("abort established connection");
+    let mut buffer = [0; 256];
+    let (len, net) = a.pull(&mut buffer, 110).expect("send reset");
+    let reset = segment::decode(&net, &buffer[..len]).expect("decode reset");
+    let rst = fictionet_layer_tcp::RST;
+    assert_eq!(reset.fields.flags & (rst | ACK), rst);
+    assert_eq!(
+        reset
+            .options
+            .timestamps
+            .expect("negotiated timestamps")
+            .echo,
+        0
+    );
+}
+
+#[test]
+fn returning_to_listen_clears_challenge_count_and_preserves_configuration() {
+    let mut a = make_host(1, RESETS, 3);
+    let mut b = make_host(1, RESETS, 4);
+    establish_pair(&mut a, &mut b, 0, 12000, 80, 100);
+    let row = &mut b.rows[0];
+    row.set_challenge_ack_limit(7);
+    row.challenge.interval_ms = 500;
+    row.challenge.count = 3;
+
+    row.listen_again();
+
+    assert_eq!(row.state, State::Listen);
+    assert_eq!(row.challenge.count, 0);
+    assert_eq!(row.challenge.limit, 7);
+    assert_eq!(row.challenge.interval_ms, 500);
+}
+
 /// A1 (p3 G4 + p4 #2/#4): Host-wide monotonic clock prevents cross-row
 /// TIME-WAIT early expiry and stale-timestamp prepare misses.
 #[test]
