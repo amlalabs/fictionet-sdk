@@ -114,7 +114,8 @@ theorem incAt_end_next {M : Type} (init : List (Inc M)) (inc d : Inc M) (ev : Ev
 private theorem evOk_congr' {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
     (hheld : held cs1 pre = held cs2 pre)
-    (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n) :
+    (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
+    (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n) :
     EvOk cs1 pre e → EvOk cs2 pre e := by
   intro hev
   cases e with
@@ -131,7 +132,7 @@ private theorem evOk_congr' {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : L
         | none => exact hev
         | some p =>
           obtain ⟨w, hdisp, hhold, hlis⟩ := hev
-          refine ⟨w, by rwa [← hheld], ?_, hlis⟩
+          refine ⟨w, by rwa [← hheld], ?_, by rw [← hts n]; exact hlis⟩
           cases w with
           | tcb q => unfold Holds at hhold ⊢; rwa [← hr]
           | listen l => unfold Holds at hhold ⊢; rwa [← hr]
@@ -155,7 +156,7 @@ private theorem evOk_congr' {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : L
   | listen t n a r =>
     unfold EvOk at hev ⊢
     obtain ⟨h1, h2, h3, l, hdisp, hhold, hok⟩ := hev
-    refine ⟨h1, h2, h3, l, by rwa [← hheld], ?_, hok⟩
+    refine ⟨h1, h2, h3, l, by rwa [← hheld], ?_, by rw [← hts n]; exact hok⟩
     unfold Holds at hhold ⊢; rwa [← hrec n]
   | ignored t a =>
     unfold EvOk at hev ⊢
@@ -244,6 +245,17 @@ theorem hostReads_snoc_end_next {Secret M : Type}
       have hle : (subLog nm (log.take k)).length ≤ totalOwn (init ++ [inc]) := by
         rw [← htot]; exact subLog_length_take_le nm log k
       exact stateOf_end_next_le init inc d x.ev hle (awaitsAt nm (log.take k))
+    · simp [cs', hn]
+  have hts_pre : ∀ k, ∀ n, tsForNewAt cs' (log.take k) n = tsForNewAt cs (log.take k) n := by
+    intro k n
+    unfold tsForNewAt
+    by_cases hn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, hcs_nm]
+      have hle : (subLog nm (log.take k)).length ≤ totalOwn (init ++ [inc]) := by
+        rw [← htot]; exact subLog_length_take_le nm log k
+      rw [current_end_next_le init inc d x.ev hle]
+      exact tsForNew_current_snoc_own_extend_le init inc x.ev hle
     · simp [cs', hn]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) := by
     intro k
@@ -361,7 +373,8 @@ theorem hostReads_snoc_end_next {Secret M : Type}
     by_cases hlt : i < log.length
     · rw [List.getElem?_append_left hlt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      exact evOk_congr' (hheld_pre i).symm (fun n => (hrec_pre i n).symm) (hev_all i e hi)
+      exact evOk_congr' (hheld_pre i).symm (fun n => (hrec_pre i n).symm)
+        (fun n => (hts_pre i n).symm) (hev_all i e hi)
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
         simp only [List.length_append, List.length_singleton] at hlen; omega
@@ -370,7 +383,8 @@ theorem hostReads_snoc_end_next {Secret M : Type}
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      exact evOk_congr' hheld_log.symm (fun n => (hrec_log n).symm) hev
+      exact evOk_congr' hheld_log.symm (fun n => (hrec_log n).symm)
+        (fun n => by simpa using (hts_pre log.length n).symm) hev
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩
     · intro i n y hi hpass j hji y' hj

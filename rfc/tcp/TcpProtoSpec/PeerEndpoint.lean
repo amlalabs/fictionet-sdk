@@ -104,7 +104,7 @@ theorem peerWit_times : EntryTimesOk peerWit := by
   rw [peerWit_length] at this
   peer_at i hx <;> peer_at j hy <;> (try subst hx) <;> (try subst hy) <;> first | omega | decide +kernel
 
-theorem peerWit_closeReport : CloseReportOk peerWit := by
+theorem peerWit_closeReport : CloseReportOk peerAgreed peerWit := by
   intro i hi
   rw [peerWit_length] at hi
   constructor

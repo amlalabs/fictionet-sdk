@@ -411,6 +411,11 @@ deriving DecidableEq, Repr
 inductive Report where
   | closedNormally
   | aborted
+  /-- "connection refused" (§3.10.7.4, second check, SYN-RECEIVED STATE):
+  "If this connection was initiated with an active OPEN (i.e., came from
+  SYN-SENT state), then the connection was refused; signal the user
+  "connection refused"". -/
+  | refused
   /-- "error: closing" (§3.10.4, SYN-SENT STATE): "Delete the TCB and return
   "error: closing" responses to any queued SENDs". -/
   | closing
@@ -766,6 +771,20 @@ theorem inResponse_next (tr : List (Entry Message)) (i : Nat) : inResponse tr i 
   unfold inResponse
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range, Bool.or_eq_true]
   exact ⟨by omega, fun j hj => Or.inl (by omega)⟩
+
+/-- Entries appended after `k` do not change whether `k` is in the response
+to `i`. -/
+theorem inResponse_append (tr tr' : List (Entry Message)) (i k : Nat) (h : k ≤ tr.length) :
+    inResponse (tr ++ tr') i k = inResponse tr i k := by
+  unfold inResponse
+  congr 1
+  rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+  have e : ∀ j ∈ List.range k, (tr ++ tr')[j]? = tr[j]? := fun j hj => by
+    rw [List.mem_range] at hj
+    exact List.getElem?_append_left (by omega)
+  constructor
+  · intro hall j hj; rw [← e j hj]; exact hall j hj
+  · intro hall j hj; rw [e j hj]; exact hall j hj
 
 /-- An entry in the response to an entry comes after it. -/
 theorem lt_of_inResponse {tr : List (Entry Message)} {i k : Nat} (h : inResponse tr i k = true) :
@@ -4053,17 +4072,44 @@ def CwndReducedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   was aborted (MUST-12).
 -/
 
+/- RFC 9293 §3.10.7.4, second check, verbatim:
+
+      -  SYN-RECEIVED STATE
+
+         o  If the RST bit is set,
+
+            +  If this connection was initiated with a passive OPEN
+               (i.e., came from the LISTEN state), then return this
+               connection to LISTEN state and return.  The user need not
+               be informed.  If this connection was initiated with an
+               active OPEN (i.e., came from SYN-SENT state), then the
+               connection was refused; signal the user "connection
+               refused".  In either case, the retransmission queue
+               should be flushed.  And in the active OPEN case, enter
+               the CLOSED state and delete the TCB, and return.
+-/
+
+/-- The report owed for a connection reset by the peer's <RST> after the
+protocol log `p`: "connection refused" in SYN-RECEIVED (§3.10.7.4, second
+check; a reset there closes the connection only after an active OPEN, a
+passive one goes back to LISTEN, `RxAction.toListen`), else an abort
+(§3.6, MUST-12). -/
+def resetReport (a : Agreed) (p : List Event) : Report :=
+  if phase a p = .synReceived then .refused else .aborted
+
 /-- RFC 9293 §3.6: "If the local TCP connection is closed by the remote side
 due to a FIN or RST received from the remote side, then the local
 application MUST be informed whether it closed normally or was aborted
-(MUST-12)." A reset by the peer's <RST> is reported as an abort; the
-deletion that ends the FIN handshake (LAST-ACK, TIME-WAIT) as a normal
-close. The report is part of the response (`inResponse`): the RFC gives it
-no place among the rest. -/
-def CloseReportOk (tr : List (Entry Message)) : Prop :=
+(MUST-12)." A reset by the peer's <RST> is reported as an abort, or as
+"connection refused" in SYN-RECEIVED after an active OPEN (§3.10.7.4,
+`resetReport`); the deletion that ends the FIN handshake (LAST-ACK,
+TIME-WAIT) as a normal close. The report is part of the response
+(`inResponse`): the RFC gives it no place among the rest. -/
+def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i, i + 1 < tr.length →
     (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
-      ∃ k t, inResponse tr i k = true ∧ tr[k]? = some (.report t .aborted)) ∧
+      ∃ k t, inResponse tr i k = true ∧
+        tr[k]? = some (.report t (resetReport a (proj (tr.take i))))) ∧
     (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
       ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.report t' .closedNormally))
 
@@ -5034,6 +5080,24 @@ def ReceiveDataOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
    system.
 -/
 
+/-- The segment `x`, received after `p`, is a cause for an abort in response
+to it by the named rule of `noSendRoom` (RFC 9293 §3.7.1): in SYN-SENT, a
+<SYN,ACK> without RST whose ACK is acceptable ("If SND.UNA < SEG.ACK =<
+SND.NXT, then the ACK is acceptable", §3.10.7.3; not `SEG.ACK =< ISS or
+SEG.ACK > SND.NXT`, `ActionOk`), whose MSS option leaves no room for data
+(Timestamps counted when this side's SYN and `x` both carry them), and that
+was answered with a reset. -/
+def synSentNoRoomAbort (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  let f := x.seg.header.flags
+  let st := sndState a p
+  phase a p = .synSent ∧ f.syn = true ∧ f.ack = true ∧ f.rst = false ∧
+    le32 x.seg.header.ack (st.iss.getD 0) = false ∧ lt32 st.nxt x.seg.header.ack = false ∧
+    noSendRoom (tsUsedWith (ourTsOffered p) x.seg) x.seg = true ∧ x.d.action = .replyRst
+
+instance (a : Agreed) (p : List Event) (x : Rx) : Decidable (synSentNoRoomAbort a p x) := by
+  unfold synSentNoRoomAbort
+  infer_instance
+
 /-- The connection is deleted for an abort (`CloseCause.abort`) only for one
 of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
 
@@ -5056,7 +5120,22 @@ of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
   §3.8.6.1); resource management "may request that
   connections be aborted ... The TCP implementation needs to, of course,
   comply by aborting such connections" (RFC 6429 §1; and RFC 9293 §5 notes RFC 6429). The request is carried out as an
-  ABORT (`AbortCallOk`, `CallsCarriedOutInRun`, `EndpointFinished`). -/
+  ABORT (`AbortCallOk`, `CallsCarriedOutInRun`, `EndpointFinished`).
+* The effective send MSS is zero (a named rule, not an RFC 9293 one; see
+  `noSendRoom`): the abort is in response to (`inResponse`) a <SYN,ACK>
+  that arrived in SYN-SENT with an acceptable ACK, whose MSS option leaves
+  no room for data past TCPhdrsize, and that was answered with a reset
+  (`synSentNoRoomAbort`). RFC 9293 §3.7.1: "The maximum
+  size of a segment that a TCP endpoint really sends, the "effective send
+  MSS", MUST be the smaller (MUST-16) of the send MSS ... and the largest
+  transmission size permitted by the IP layer", Eff.snd.MSS =
+  min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize; with Eff.snd.MSS
+  zero the connection could never send data. A segment whose ACK is not
+  acceptable is no cause: RFC 9293 §3.10.7.3, "If the ACK bit is set ... If
+  SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset (unless the RST bit is
+  set, if so drop the segment and return) ... and discard the segment.
+  Return.", the connection staying in SYN-SENT; nor is a <SYN> without ACK,
+  which a reset answers with the connection left in SYN-SENT. -/
 def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t, tr[i]? = some (.wire (.closed t .abort)) →
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .abort)) ∨
@@ -5069,7 +5148,9 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop
       e.seqInFlight a (proj (tr.take j)) = true) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .close) ∧
       (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i))) ∨
-    (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t'))
+    (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t')) ∨
+    (∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
+      synSentNoRoomAbort a (proj (tr.take j)) x)
 
 /- RFC 9293 §3.9.1.1, verbatim:
 
@@ -5719,6 +5800,7 @@ every `.report t r` must be backed by the corresponding qualifying event:
 * `.closedNormally`: in the response to `.wire (.closed _ .finished)` or `.timeWaitDone`;
 * `.aborted`: in the response to a peer `.reset`, `.wire (.closed _ .abort)`,
   `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`;
+* `.refused`: in the response to a peer `.reset` taken in SYN-RECEIVED;
 * `.closing`: in the response to `.user _ .close` in `Phase.start` or `.synSent` with queued data;
 * `.urgent n`: in the immediate reaction burst of a qualifying urgent arrival with `n = uOff - consumed`;
 * `.icmp ipv6 typ code`: in the response to a matching non-Source-Quench in-flight `.icmp` event;
@@ -5736,6 +5818,9 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
       (∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .abort)) ∨
       (∃ j trc, inResponse tr j i = true ∧ tr[j]? = some (.reclaimed trc))
+    | .refused =>
+      ∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset ∧
+        phase a (proj (tr.take j)) = .synReceived
     | .closing =>
       ∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .close) ∧
         (phase a (proj (tr.take j)) = .start ∨ phase a (proj (tr.take j)) = .synSent) ∧
@@ -5778,7 +5863,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
-  CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
+  CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
   OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
@@ -6614,12 +6699,12 @@ response to it would also contain a Timestamps option"; the last sequence
 number "refers to the sequence number corresponding to the FIN flag of the
 previous incarnation of the connection". Honoring is `RxAction.reopen`
 (`TcpProtoSpec.ReopenOk`). -/
-def TimeWaitReuseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def TimeWaitReuseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .received x _ =>
       let p := proj pe.1
       timeWait a p = true → x.seg.isInitialSyn = true → x.seg.header.flags.rst = false →
-      let newTs := !x.seg.tsValues.isEmpty && cfg.timestampsForNew
+      let newTs := !x.seg.tsValues.isEmpty && a.tsForNew
       let synTs := x.seg.tsValues.head?.map (·.1)
       let seqGreater := (peerFinSeq a p).any fun f => lt32 f x.seg.header.seq
       let honor : Bool :=
@@ -6628,7 +6713,7 @@ def TimeWaitReuseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Messag
             | some l, some s => lt32 l s || (l == s && seqGreater)
             | _, _ => false)) || (!newTs && seqGreater)
         else newTs || seqGreater
-      x.d.action = (if honor then .reopen else .dropSilent)
+      if honor then twReopenOk a x else x.d.action = .dropSilent
     | _ => True
 
 /- RFC 9293 §3.4.3, verbatim:
@@ -6813,7 +6898,7 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   SenderSwsOk cfg net a tr ∧ ReceiverSwsOk cfg net a tr ∧ ProbeTimingOk cfg a tr ∧
   ProbeTimingEffOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg a tr ∧ FastRetransmitUsedOk a tr ∧
-  IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk cfg a tr ∧ QuietTimeOk tr ∧
+  IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk a tr ∧ QuietTimeOk tr ∧
   EcnNoIncreaseOk a tr ∧ IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk cfg a tr ∧
   MssFromSmallestMtuOk net tr
 

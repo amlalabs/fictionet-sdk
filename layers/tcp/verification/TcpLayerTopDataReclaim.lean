@@ -580,7 +580,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       have hltk : k < tr.length := by
         by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
       exact ⟨k, t0, by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+        by rw [getElem?_snoc_lt hltk, take_snoc_of_le (by omega)]; exact hk⟩
     · intro t0 c hi hc
       rw [getElem?_snoc_lt hlti] at hi
       have hi1 := hnp2 i t0 c hi hc
@@ -921,7 +921,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
           have := congrArg Entry.time hi; simp [hte] at this; exact this.symm
         subst hteq
         obtain ⟨j, hjl, t', hj, _⟩ := hreclaimed_after_icmp (Or.inr hi)
-        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hjl, t', by rw [getElem?_snoc_lt hjl]; exact hj⟩)))
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hjl, t', by rw [getElem?_snoc_lt hjl]; exact hj⟩))))
       · have : (tr ++ [e]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
   -- 39. RefusedOk
@@ -1016,6 +1016,12 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       · have hji := lt_of_inResponse hresp
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+    | refused =>
+      obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
+      have hji := lt_of_inResponse hresp
+      exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+        by rw [take_snoc_of_le (by omega)]; exact hph⟩
     | closing =>
       obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
       have hji := lt_of_inResponse hresp

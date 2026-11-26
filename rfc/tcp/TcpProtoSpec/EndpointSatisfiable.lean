@@ -321,7 +321,7 @@ theorem wit_sendData : SendDataOk agreed wit := by
   unfold SendDataOk
   wit_prefix_rule
 
-theorem wit_closeReport : CloseReportOk wit := by
+theorem wit_closeReport : CloseReportOk agreed wit := by
   intro i hi
   rw [wit_length] at hi
   constructor
@@ -808,10 +808,14 @@ resource management's request, is rejected. -/
 theorem spontaneous_rejected : ¬AbortCloseOk exNet agreed spontaneous := by
   intro h
   rcases h 19 60 rfl with ⟨j, hj, t', hjt⟩ | ⟨j, hj, t', bs, e, hjt, _⟩ | ⟨j, hj, t', e, hjt, _⟩ |
-      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ <;>
-    rw [spontaneous_get j hj] at hjt <;> wit_at j hjt
-  revert hlost
-  decide +kernel
+      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ | ⟨j, hres, x, m, hjt, hab⟩
+  rotate_left 5
+  · have hj := lt_of_inResponse hres
+    rw [spontaneous_get j hj] at hjt
+    wit_at j hjt
+    all_goals (obtain ⟨rfl, -⟩ := hjt; revert hab; decide +kernel)
+  all_goals (rw [spontaneous_get j hj] at hjt; wit_at j hjt)
+  all_goals (revert hlost; decide +kernel)
 
 /-- "hello" with its first octet changed: "jello". -/
 def jello : Tx := tx 11 (wire lp rp 1001 5001 24 65535 [] [106, 101, 108, 108, 111]) []

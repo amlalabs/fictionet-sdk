@@ -1291,7 +1291,8 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
           cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
       shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length ∧
       shU8.val ≤ 14 ∧
-      (cm1.val &&& conn.COLD_DEFERRED.val) = 0 := by
+      (cm1.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      cg0.recovery = .None := by
   intro sl
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
@@ -1313,7 +1314,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } =
       ok { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false } := by
     unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; rfl
-  obtain ⟨cg0, hcg0, -⟩ := congestion_opened_ok conn.DEFAULT_MSS_V4 seq.CYCLE congestion.Repair.Partial
+  obtain ⟨cg0, hcg0, -, -, -, -, hcg0_ry, -⟩ := congestion_opened_ok conn.DEFAULT_MSS_V4 seq.CYCLE congestion.Repair.Partial
     (by unfold conn.DEFAULT_MSS_V4; decide) (Nat.le_refl _) (by omega)
   let c_pre_idle : conn.Conn B E := { c with
     ack_owed := false,
@@ -1403,7 +1404,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
     have h2 : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val = 0 := by
       unfold conn.COLD_DEFERRED; decide
     rw [h1, Nat.and_assoc, h2, Nat.and_zero]
-  exact ⟨shU8, cm1, cg0, hrun, hsh_eq, hsh_le, hdef_zero⟩
+  exact ⟨shU8, cm1, cg0, hrun, hsh_eq, hsh_le, hdef_zero, hcg0_ry⟩
 
 private def optSndShift (ws : Option U8) : U8 :=
   match ws with | none => 0#u8 | some s => if s > 14#u8 then 14#u8 else s
@@ -1425,6 +1426,7 @@ private def netDefMss (net : fictionet_proto_tcp.segment.Network) : U64 :=
 
 private theorem agree_no_ts_spec (c : conn.Conn B E)
     (hno_ts : c.offer_timestamps = false)
+    (hrec : c.congestion.recovery ≠ .Timeout)
     (hpath : c.send_cold.path_mss = seq.FAR)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (mss : Option U16) (window_scale : Option U8) (stamps : Option (U32 × U32))
@@ -1494,9 +1496,12 @@ private theorem agree_no_ts_spec (c : conn.Conn B E)
   obtain ⟨cm2, hrcm2, hdef2, _⟩ := refresh_cold_mask_spec iR iM eR eM c_pre_cm
   have hrun : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift =
       ok { c_pre_cm with cold_mask := cm2 } := by
-    have hfin : ∀ (p : U64) (sh1 sh2 : U8) (sc : conn.Scaling),
+    have hfin : ∀ (p : U64) (sh1 sh2 : U8) (sc : conn.Scaling)
+        (m1 : Result (conn.State × Bool)) (m2 : Result Bool),
         p = peerU64 → sh1 = optSndShift window_scale →
         sh2 = optRcvShift window_scale offered_shift → sc = optScaling window_scale →
+        m1 = ok (c.state, (match c.state with | .SynSent => true | _ => false)) →
+        m2 = ok ((match c.congestion.recovery with | .Timeout => true | _ => false)) →
         (do
           let (i2, s1, kr, rc, options) ←
             if c.offer_timestamps = true then
@@ -1514,18 +1519,25 @@ private theorem agree_no_ts_spec (c : conn.Conn B E)
           let i5 ← seq.sub0 i4 options
           let b1 ← match sack_permitted with | .No => ok false | .Yes => ok true
           let r ← if b1 = true then ok congestion.Repair.Sack else ok congestion.Repair.Partial
-          let c1 ← congestion.Congestion.opened i5 c.send.iss r
+          let (s3, b2) ← m1
+          let b3 ← m2
+          let c0 ← congestion.Congestion.opened i5 c.send.iss r
+          let c1 ← if b2 && b3 then ok { c0 with cwnd := i5 } else ok c0
           conn.Conn.refresh_cold_mask iR iM eR eM
             { c with
+              state := s3,
               ts_recent := i2,
               agreed := { c.agreed with
                 send_mss := i5, receive_mss := ours, send_shift := sh1, receive_shift := sh2,
                 stamps := s1, scaling := sc, sack := s2 },
               congestion := c1, karn := kr, recv_cold := rc }) =
         ok { c_pre_cm with cold_mask := cm2 } := by
-      rintro _ _ _ _ rfl rfl rfl rfl
+      rintro _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl
       have hnt : (c.offer_timestamps = true) = False := by rw [hno_ts]; decide
-      simp only [hnt, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      have hb3 : (match c.congestion.recovery with | .Timeout => true | _ => false) = false := by
+        revert hrec; cases c.congestion.recovery <;> simp
+      simp only [hnt, ↓reduceIte, bind_ok, uncurry_apply_pair, hb3, Bool.and_false,
+        Bool.false_eq_true]
       cases hs : sack_permitted with
       | No =>
         have hr1 : congestion.Repair.Partial = repair := by simp [repair, hs]
@@ -1551,16 +1563,19 @@ private theorem agree_no_ts_spec (c : conn.Conn B E)
          cases hws : window_scale with
          | none =>
            simp only [bind_ok, uncurry_apply_pair]
-           exact hfin _ 0#u8 0#u8 conn.Scaling.Off (by simp [peerU64, hm])
+           exact hfin _ 0#u8 0#u8 conn.Scaling.Off _ _ (by simp [peerU64, hm])
              (by simp [optSndShift, hws]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+             (by cases c.state <;> rfl) (by cases c.congestion.recovery <;> rfl)
          | some s =>
            by_cases h14 : s > 14#u8
            · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
-             exact hfin _ 14#u8 offered_shift conn.Scaling.On (by simp [peerU64, hm])
+             exact hfin _ 14#u8 offered_shift conn.Scaling.On _ _ (by simp [peerU64, hm])
                (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+               (by cases c.state <;> rfl) (by cases c.congestion.recovery <;> rfl)
            · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
-             exact hfin _ s offered_shift conn.Scaling.On (by simp [peerU64, hm])
-               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws]))
+             exact hfin _ s offered_shift conn.Scaling.On _ _ (by simp [peerU64, hm])
+               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+               (by cases c.state <;> rfl) (by cases c.congestion.recovery <;> rfl))
     | V6 _ _ =>
       have hd : conn.DEFAULT_MSS_V6 = defMss := by simp [defMss, netDefMss, hnet]
       have ho : conn.MSS_V6 = ours := by simp [ours, netOursMss, hnet]
@@ -1571,16 +1586,19 @@ private theorem agree_no_ts_spec (c : conn.Conn B E)
          cases hws : window_scale with
          | none =>
            simp only [bind_ok, uncurry_apply_pair]
-           exact hfin _ 0#u8 0#u8 conn.Scaling.Off (by simp [peerU64, hm])
+           exact hfin _ 0#u8 0#u8 conn.Scaling.Off _ _ (by simp [peerU64, hm])
              (by simp [optSndShift, hws]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+             (by cases c.state <;> rfl) (by cases c.congestion.recovery <;> rfl)
          | some s =>
            by_cases h14 : s > 14#u8
            · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
-             exact hfin _ 14#u8 offered_shift conn.Scaling.On (by simp [peerU64, hm])
+             exact hfin _ 14#u8 offered_shift conn.Scaling.On _ _ (by simp [peerU64, hm])
                (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+               (by cases c.state <;> rfl) (by cases c.congestion.recovery <;> rfl)
            · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
-             exact hfin _ s offered_shift conn.Scaling.On (by simp [peerU64, hm])
-               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws]))
+             exact hfin _ s offered_shift conn.Scaling.On _ _ (by simp [peerU64, hm])
+               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+               (by cases c.state <;> rfl) (by cases c.congestion.recovery <;> rfl))
   exact ⟨mssU64, cg, cm2, hrun, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hcg_rep, hcg_ry, hcg_da, hcg_ss,
     by rw [hcg_cw, hmss_eq], hdef2⟩
 
@@ -1709,7 +1727,7 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨nxtU64, hnxt, hnxtv⟩ := ok_of_spec (UScalar.add_spec (x := irsU64) (y := 1#u64)
     (by rw [hmax64, hirsv, hcyc, hseqv]; change _ + 1 ≤ _; omega))
   let c1 : conn.Conn B E := { c with owes := true, ends := ends, tx_base_sum := txSum, tx_max_len := txMaxLen, now := now }
-  obtain ⟨shU8, cm1, cg0, hss_ok, hsh_eq, hsh_le, hdef1_zero⟩ :=
+  obtain ⟨shU8, cm1, cg0, hss_ok, hsh_eq, hsh_le, hdef1_zero, hcg0_ry⟩ :=
     start_sending_reset_spec iR iM eR eM lwB c1 hka hut
   have hecn_id : ({ conn.EcnState.OFF with enabled := c.ecn.enabled } : conn.EcnState) = conn.EcnState.OFF := by
     rw [hecn_off]
@@ -1744,7 +1762,8 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
     recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
     cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
-    agree_no_ts_spec iR iM eR eM c2 hno_ts (by simp [c2, conn.SendCold.EMPTY]) (Nat.le_refl _)
+    agree_no_ts_spec iR iM eR eM c2 hno_ts (by simp [c2, hcg0_ry])
+      (by simp [c2, conn.SendCold.EMPTY]) (Nat.le_refl _)
       (by change seq.CYCLE.val < seq.LIMIT.val; omega)
       mss window_scale seg.stamps sack_permitted shU8
   let c3 : conn.Conn B E := { c2 with

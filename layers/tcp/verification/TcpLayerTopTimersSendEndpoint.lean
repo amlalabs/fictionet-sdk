@@ -701,7 +701,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         have hi1 : i + 1 < tr.length := hNoReset i r m' hi hact
         obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).1 r m' hi hact
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], by rwa [List.getElem?_append_left hklt]⟩
+        exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt], by rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega)]; exact hk⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti cl)
         rw [List.getElem?_append_left hilt] at hi
         have hi1 : i + 1 < tr.length := hNoClosed i ti cl hi hfin
@@ -1053,6 +1053,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         · have hji := lt_of_inResponse hir
           exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_append_of_lt tr [e] hilt],
             by rwa [List.getElem?_append_left (by omega)]⟩)))
+      | refused =>
+        obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+        have hji := lt_of_inResponse hir
+        exact ⟨j, x, m, by rwa [inResponse_append_of_lt tr [e] hilt],
+          by rwa [List.getElem?_append_left (by omega)], hact,
+          by rwa [List.take_append_of_le_length (by omega)]⟩
       | closing =>
         obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
         have hji := lt_of_inResponse hir

@@ -65,7 +65,7 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     r2Ok_agreed_noProc a a' cfg h h12,
     timeoutCloseOk_agreed_noProc a a' cfg h h13,
     keepAliveOk_agreed_noProc a a' cfg h h14,
-    c15, c16, c17, c18, c19, c20, h21,
+    c15, c16, c17, c18, c19, c20, closeReportOk_noProc a a' h h21,
     urgentReportOk_noProc a a' h h22,
     sendUrgentOk_noProc a a' h h23,
     windowUpdateBackedOk_noProc a a' h h24,

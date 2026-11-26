@@ -596,12 +596,12 @@ theorem recovery_acked_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn
           { c.congestion with cwnd := c.congestion.cwnd } := by rw [← hrec, ← hrep]
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hc_eq]
       by_cases hcond : (c.send.una >= c.send_cold.rxt) && (c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget)
-      · exact ⟨conn.Resend.First, c.congestion.cwnd, false, { c.send_cold with ep_partial := .Seen },
+      · exact ⟨conn.Resend.First, c.congestion.cwnd, c.karn.active, { c.send_cold with ep_partial := .Seen },
           by simp only [hcond, ↓reduceIte]; congr 1; simp only [hrec, hrep],
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun h => by cases h)⟩
-      · exact ⟨conn.Resend.No, c.congestion.cwnd, false, { c.send_cold with ep_partial := .Seen },
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
+      · exact ⟨conn.Resend.No, c.congestion.cwnd, c.karn.active, { c.send_cold with ep_partial := .Seen },
           by simp only [hcond, Bool.false_eq_true, ↓reduceIte]; congr 1; simp only [hrec, hrep],
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun h => by cases h)⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
 
 theorem recovery_ack_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (acked ack : U64)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)

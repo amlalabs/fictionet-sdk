@@ -365,6 +365,11 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
           rfl
         · rename_i hg
           simp only [hg, ↓reduceIte]
+          -- A partial ACK with ECE takes the deflated cwnd when smaller (bfbdaeccd4).
+          obtain ⟨cc, hcc, hx2⟩ := bind_ok_inv hx2
+          refine bind_ok_step hcc ?_
+          obtain ⟨i1, hi1, hx2⟩ := bind_ok_inv hx2
+          refine bind_ok_step hi1 ?_
           exact recovery_acked_rxw iR iM eR eM _ _ a b hx2
       · rename_i hf
         simp only [hf, Bool.false_eq_true, ↓reduceIte]

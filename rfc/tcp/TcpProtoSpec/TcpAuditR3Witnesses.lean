@@ -1101,8 +1101,11 @@ theorem r3_m4_neg :
   refine ⟨by decide +kernel, fun h => ?_⟩
   rcases h 2 6 rfl with
     ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, e, hjt, _, hinf⟩ |
-    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ <;>
-    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> try cases hjt
+    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | ⟨j, hres, _, _, hjt, _⟩
+  rotate_left 5
+  · have hj := lt_of_inResponse hres
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
+  all_goals (rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> try cases hjt)
   exact absurd hinf (by decide +kernel)
 
 /-! ## R3-M5: `RetransmitTimingOk` / `lastSend` RTO Collapse & Growth -/
@@ -3679,5 +3682,191 @@ theorem non_data_timeouts_keep_initial_count :
 #print axioms fifth_without_recovery_rejected
 
 end InitialRecovery
+
+
+/-! ## Named rule: an effective send MSS of zero (RFC 9293 §3.7.1)
+
+RFC 9293 §3.7.1: "The maximum size of a segment that a TCP endpoint really
+sends, the "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+... and the largest transmission size permitted by the IP layer",
+Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize. A SYN whose
+MSS option leaves no room past TCPhdrsize (`noSendRoom`, the Timestamps option
+counted only when both sides would use it) may be answered with a reset
+instead of being processed (`ListenOk` in LISTEN, `ActionOk` in SYN-SENT and
+for a <SYN> that may reopen TIME-WAIT), and the abort in response to a
+<SYN,ACK> with an acceptable ACK answered so in SYN-SENT is an
+`AbortCloseOk` cause. A SYN that leaves room is still processed; a segment
+with an unacceptable ACK is no cause for an abort. -/
+
+namespace NoSendRoom
+
+/-- A <SYN> to a listener with MSS option `m`, and a Timestamps option when
+`ts`. -/
+def listenSyn (m : UInt16) (ts : Bool := false) : Arrival :=
+  { segment := mkSeg rp lp 5000 0 fSyn
+      (opts := [.mss m] ++ (if ts then [.timestamps 7 0] else [])) }
+
+/-- The reset of `RstFormOk` for `listenSyn`:
+<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>. -/
+def listenRst : Segment := mkSeg lp rp 0 5001 (fRst + fAck)
+
+/-- **Positive:** a listener may answer a <SYN> with MSS 0 with a reset,
+whether or not it offers Timestamps; one that offers Timestamps may answer a
+<SYN> with MSS 12 and Timestamps (twelve octets of TCPhdrsize past the fixed
+twenty) with a reset. -/
+theorem listen_reset_pos :
+    ListenOk false (listenSyn 0) (.reply listenRst) ∧ ListenOk true (listenSyn 0) (.reply listenRst) ∧
+    ListenOk true (listenSyn 12 true) (.reply listenRst) := by
+  simp only [ListenOk]
+  decide +kernel
+
+/-- **Negative:** a <SYN> with MSS 536, or with MSS 12 and no Timestamps,
+leaves room for data: it may not be answered with a reset, and opening a
+connection for it is allowed. A listener that does not offer Timestamps
+uses no Timestamps with a <SYN> with MSS 8 and Timestamps (TCPhdrsize is
+twenty, Eff.snd.MSS eight): it must process that <SYN>, not reset it. -/
+theorem listen_reset_neg :
+    ¬ ListenOk true (listenSyn 536) (.reply listenRst) ∧ ¬ ListenOk true (listenSyn 12) (.reply listenRst) ∧
+    ListenOk true (listenSyn 536) .opens ∧
+    ¬ ListenOk false (listenSyn 8 true) (.reply listenRst) ∧ ListenOk false (listenSyn 8 true) .opens := by
+  simp only [ListenOk]
+  decide +kernel
+
+/-- SYN-SENT after `openSyn` (ISS 1000, no Timestamps): the peer's
+<SYN,ACK> acknowledging it (ACK `ack`), with MSS option `m`, and Timestamps
+when `ts`. -/
+def synAckRx (m : UInt16) (act : RxAction) (ts : Bool := false) (ack : UInt32 := 1001) : Rx :=
+  mkRx 10 5000 ack fSynAck 0 (opts := [.mss m] ++ (if ts then [.timestamps 7 0] else []))
+    (action := act)
+
+/-- **Positive:** in SYN-SENT a <SYN,ACK> with MSS 0 may be answered with a
+reset, or processed. -/
+theorem synSent_reset_pos :
+    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .replyRst) ∧
+    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .process) := by
+  decide +kernel
+
+/-- **Negative:** in SYN-SENT a <SYN,ACK> with MSS 536 is processed; a reset
+is not allowed. Our <SYN> carried no Timestamps, so a <SYN,ACK> with MSS 8
+and Timestamps uses none and leaves eight octets: it is processed too. -/
+theorem synSent_reset_neg :
+    ¬ ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 536 .replyRst) ∧
+    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 536 .process) ∧
+    ¬ ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 8 .replyRst true) ∧
+    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 8 .process true) := by
+  decide +kernel
+
+/-- SYN-SENT, the <SYN,ACK> with MSS `m` (and ACK `ack`) answered with a
+reset, then the connection deleted as by ABORT. -/
+def synSentAbortTr (m : UInt16) (ack : UInt32 := 1001) : List (Entry Unit) :=
+  [.sent openSyn sMore, .received (synAckRx m .replyRst (ack := ack)) rMore, .wire (.closed 11 .abort)]
+
+/-- No cause but the zero-room one can hold in these logs. -/
+theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net agreed tr)
+    (i t : Nat) (hi : tr[i]? = some (.wire (.closed t .abort)))
+    (hno : ∀ j < i, ∀ e, tr[j]? = some e → (∃ x m, e = .sent x m) ∨ (∃ x m, e = .received x m)) :
+    ∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
+      synSentNoRoomAbort agreed (proj (tr.take j)) x := by
+  rcases h i t hi with ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, _, hjt, _⟩ |
+    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | hc
+  all_goals first
+    | exact hc
+    | (rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
+
+/-- **Positive:** an effective send MSS of zero, on a <SYN,ACK> with an
+acceptable ACK answered with a reset, is a cause for the abort in response
+to it. -/
+theorem abort_cause_pos : AbortCloseOk net agreed (synSentAbortTr 0) := by
+  intro i t h
+  have hlt : i < 3 := (List.getElem?_eq_some_iff.1 h).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> try cases h
+  exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+    ⟨1, inResponse_next _ 1, _, _, rfl, by simp only [synSentNoRoomAbort]; decide +kernel⟩))))
+
+/-- **Negative:** with MSS 536 there is no cause, and the abort violates
+`AbortCloseOk`. -/
+theorem abort_cause_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 536) := by
+  intro h
+  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
+    intro j hj e he
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
+    · exact Or.inl ⟨_, _, rfl⟩
+    · exact Or.inr ⟨_, _, rfl⟩)
+  have hj := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
+  revert hab; simp only [synSentNoRoomAbort]; decide +kernel
+
+/-- **Negative (spoofed <SYN,ACK>):** in SYN-SENT a <SYN,ACK> with MSS 0
+whose ACK is not acceptable (SEG.ACK = 2000 > SND.NXT = 1001) gets a reset
+and is discarded, the connection staying in SYN-SENT (RFC 9293 §3.10.7.3);
+it is no cause for an abort. -/
+theorem abort_spoofed_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 0 (ack := 2000)) := by
+  intro h
+  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
+    intro j hj e he
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
+    · exact Or.inl ⟨_, _, rfl⟩
+    · exact Or.inr ⟨_, _, rfl⟩)
+  have hj := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
+  revert hab; simp only [synSentNoRoomAbort]; decide +kernel
+
+/-- **Negative (a later abort):** the zero-room <SYN,ACK> answered with a
+reset, then the real <SYN,ACK> with MSS 536 processed, then an abort: the
+abort is not in response to the zero-room segment, so it has no cause. -/
+def lateAbortTr : List (Entry Unit) :=
+  [.sent openSyn sMore, .received (synAckRx 0 .replyRst) rMore,
+    .received (synAckRx 536 .process) rMore, .wire (.closed 12 .abort)]
+
+theorem abort_late_neg : ¬ AbortCloseOk net agreed lateAbortTr := by
+  intro h
+  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 3 12 rfl (by
+    intro j hj e he
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl <;> cases he
+    · exact Or.inl ⟨_, _, rfl⟩
+    · exact Or.inr ⟨_, _, rfl⟩
+    · exact Or.inr ⟨_, _, rfl⟩)
+  have hj := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl <;> cases hjt
+  all_goals (revert hab hres; simp only [synSentNoRoomAbort]; decide +kernel)
+
+/-- In TIME-WAIT after `c4ActiveTr` (the peer's FIN at 5001): a new <SYN>
+at 6000, above the FIN, with MSS option `m` and Timestamps when `ts`. -/
+def twSyn (m : UInt16) (act : RxAction) (ts : Bool := false) : Rx :=
+  mkRx 40 6000 0 fSyn 5002 (opts := [.mss m] ++ (if ts then [.timestamps 7 0] else []))
+    (action := act) (inWindow := false)
+
+/-- **Positive:** in TIME-WAIT a <SYN> that may reopen the connection and
+leaves no room for data (MSS 0; MSS 12 with Timestamps when this side's
+SYN,ACK would carry them) may be answered with a reset instead of reopening,
+and the connection stays in TIME-WAIT. -/
+theorem tw_reset_pos :
+    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyRst) ∧
+    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .reopen) ∧
+    ActionOk exWireConfig { agreed with tsForNew := true } (proj c4ActiveTr) (twSyn 12 .replyRst true) ∧
+    timeWait agreed (proj (c4ActiveTr ++ [.received (twSyn 0 .replyRst) rMore])) = true := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- **Negative:** a <SYN> with MSS 536 leaves room: it may reopen, not be
+reset. With this side's SYN,ACK carrying no Timestamps, a <SYN> with MSS 12
+and Timestamps leaves twelve octets: no reset either. -/
+theorem tw_reset_neg :
+    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 536 .replyRst) ∧
+    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 536 .reopen) ∧
+    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 12 .replyRst true) := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+#print axioms listen_reset_pos
+#print axioms listen_reset_neg
+#print axioms synSent_reset_pos
+#print axioms synSent_reset_neg
+#print axioms abort_cause_pos
+#print axioms abort_cause_neg
+#print axioms abort_spoofed_neg
+#print axioms abort_late_neg
+#print axioms tw_reset_pos
+#print axioms tw_reset_neg
+
+end NoSendRoom
 
 end TcpProtoSpec.TcpAuditR3Witnesses

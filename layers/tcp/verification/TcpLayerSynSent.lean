@@ -17,7 +17,15 @@ arriving in `SYN-SENT`. We prove `arrive_syn_sent_rfc` directly against
   and sets `send.window` to the unscaled `SEG.WND` (`RxAction.process`,
   `demandedReply = some .synAck`).
 * All other segments (no SYN, or RST without ACK): silently dropped
-  (`RxAction.dropSilent`, `Reply.None`). -/
+  (`RxAction.dropSilent`, `Reply.None`).
+* A SYN or SYN,ACK whose effective send MSS would be zero (the named rule of
+  `TcpProtoSpec.noSendRoom`, RFC 9293 §3.7.1; with the path MSS above twelve,
+  `hpath`, and Timestamps counted when our SYN carried them, `hours`) is
+  answered with the reset of `arrive.reset_for` (`RxAction.replyRst`): a
+  SYN,ACK with an acceptable ACK resets the connection (`State.Closed`,
+  `TcpProtoSpec.synSentNoRoomAbort`, the cause of the abort that follows); a
+  SYN without ACK leaves it as it was. The MSS and Timestamps options are
+  those the decoder read (`hrep`, `hsg`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,16 +102,18 @@ private theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Sl
     (h : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted shift = ok c') :
     c'.send = c.send ∧ c'.recv = c.recv := by
   unfold arrive.Conn.agree at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -448,8 +458,13 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
         exact ⟨f1.trans ps2.1, f3, Or.inr ⟨hfin_true, f2⟩, by omega⟩
       · rw [← ok_inj hs3]
         exact ⟨ps2.1, rfl, Or.inl ps2.2.1, by dsimp only; omega⟩
-    · rw [← ok_inj hs3]
-      exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega⟩
+    · split at hs3
+      · -- A FIN not taken in order: hold_fin keeps its position (recv_cold only).
+        obtain ⟨_, -, hs3⟩ := bind_ok_inv hs3
+        obtain ⟨rc, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hs3
+        exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by show s2.recv.next.val ≤ _; omega⟩
+      · rw [← ok_inj hs3]
+        exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega⟩
   have hlt_lim : ¬ (s3.recv.next >= seq.LIMIT) := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
     show ¬ (seq.LIMIT.val ≤ s3.recv.next.val); omega
@@ -484,12 +499,20 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hf : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
     (htext : sg.text.val = x.seg.data.length)
     (hlt : sg.text.val < 4294967296)
+    (len : Usize)
+    (hrep : TcpSegmentRfc.Rep d.options x.seg.options)
+    (hsg : arrive.seg_of d len = ok sg)
+    (hpath : 12 < c.send_cold.path_mss.val)
+    (hours : c.offer_timestamps = true → TcpProtoSpec.ourTsOffered p = true)
     (h : arrive.Conn.arrive_syn_sent iR iM eR eM c d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : TcpProtoSpec.RxAction,
       TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { c with owes := true }) ∧
-      (act = .replyRst → rep = .Reset sg.ack ∧ c' = { c with owes := true }) ∧
+      (act = .replyRst → arrive.reset_for sg = ok rep ∧
+        (c' = { c with owes := true } ∨
+          (c'.state = .Closed ∧
+            TcpProtoSpec.synSentNoRoomAbort a p { x with d := { x.d with action := .replyRst } }))) ∧
       (act = .reset → rep = .None ∧ c'.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -543,7 +566,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         rw [ite_eq_left hspec_bad]
         trivial
       | false =>
-        refine ⟨.replyRst, ?_, by simp, fun _ => ⟨hrf_ack hrst hackf, rfl⟩, by simp, by simp⟩
+        refine ⟨.replyRst, ?_, by simp, fun _ => ⟨hr, Or.inl rfl⟩, by simp, by simp⟩
         unfold TcpProtoSpec.ActionOk
         rw [hecho_eq, hecho]
         simp only [TcpProtoSpec.Rx.seg, Bool.not_true, Bool.and_false, Bool.false_eq_true,
@@ -597,6 +620,43 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         | true =>
           rw [hsyn] at h
           simp only [↓reduceIte, lift, bind_ok] at h
+          obtain ⟨room, hroom_eq, h⟩ := bind_ok_inv h
+          by_cases hz : room = 0#u64
+          · -- No room for data (RFC 9293 section 3.7.1): the SYN,ACK, whose ACK is
+            -- acceptable, is answered with a reset and the connection reset.
+            simp only [hz, ↓reduceIte, hrange] at h
+            obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+            obtain ⟨r, hr, h⟩ := bind_ok_inv h
+            obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
+            subst e1 e2
+            have hcl := reset_closes iR iM eR eM { c with owes := true } s1 hst hs1
+            have hroom : TcpProtoSpec.noSendRoom
+                (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true := by
+              rw [hz] at hroom_eq
+              exact TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
+                len sg _ _ hrep hsg hroom_eq hpath rfl hours
+            have hact : TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := .replyRst } } := by
+              unfold TcpProtoSpec.ActionOk
+              rw [hecho_eq, hecho]
+              simp only [TcpProtoSpec.Rx.seg, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+                ↓reduceIte, hphase, hiss_w, hnxt_w, hmax, Option.getD_some, hack, hackf, hrst, hsyn,
+                true_and]
+              rw [ite_eq_right hspec_good]
+              simp only [TcpProtoSpec.Rx.seg] at hroom
+              simp [hroom]
+            refine ⟨.replyRst, hact, by simp, fun _ => ⟨hr, Or.inr ⟨hcl, ?_⟩⟩, by simp, by simp⟩
+            unfold TcpProtoSpec.synSentNoRoomAbort
+            simp only [TcpProtoSpec.Rx.seg] at hroom ⊢
+            refine ⟨hphase, hsyn, hackf, hrst, ?_, ?_, hroom, trivial⟩
+            · rw [hiss_w, Option.getD_some, hack]
+              cases hle : TcpProtoSpec.le32 (UInt32.ofNat sg.ack.val) (UInt32.ofNat c.send.iss.val)
+              · rfl
+              · exact absurd (Or.inl hle) hspec_good
+            · rw [hnxt_w, hmax, hack]
+              cases hlt' : TcpProtoSpec.lt32 (UInt32.ofNat (c.send.iss.val + 1)) (UInt32.ofNat sg.ack.val)
+              · rfl
+              · exact absurd (Or.inr hlt') hspec_good
+          simp only [hz, ↓reduceIte] at h
           obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
           obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
@@ -697,6 +757,25 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       | true =>
         rw [hsyn] at h
         simp only [↓reduceIte, lift, bind_ok] at h
+        obtain ⟨room, hroom_eq, h⟩ := bind_ok_inv h
+        by_cases hz : room = 0#u64
+        · -- No room for data (RFC 9293 section 3.7.1): the SYN without ACK is
+          -- answered with a reset; the connection stays in SYN-SENT as it was.
+          simp only [hz, ↓reduceIte] at h
+          obtain ⟨r, hr, h⟩ := bind_ok_inv h
+          obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
+          subst e1 e2
+          have hroom : TcpProtoSpec.noSendRoom
+              (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true := by
+            rw [hz] at hroom_eq
+            exact TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
+              len sg _ _ hrep hsg hroom_eq hpath rfl hours
+          refine ⟨.replyRst, ?_, by simp, fun _ => ⟨hr, Or.inl rfl⟩, by simp, by simp⟩
+          unfold TcpProtoSpec.ActionOk
+          rw [hecho_eq, hecho]
+          simp only [TcpProtoSpec.Rx.seg] at hroom
+          simp [TcpProtoSpec.Rx.seg, hphase, hackf, hrst, hsyn, hroom]
+        simp only [hz, ↓reduceIte] at h
         obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
         obtain ⟨i1, _, h⟩ := bind_ok_inv h
         obtain ⟨i2, _, h⟩ := bind_ok_inv h

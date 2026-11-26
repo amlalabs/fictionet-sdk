@@ -145,6 +145,7 @@ def tcpBoundAddr : fictionet_interface_streams.tcp.TcpBound → Option Addresses
 def tcpReportOf : fictionet_interface_streams.tcp.TcpReport → Report
   | .ClosedNormally => .closedNormally
   | .Aborted => .aborted
+  | .Refused => .refused
   | .UserTimeout => .userTimeout
   | .Closing => .closing
   | .Icmp ipv6 kind code => .icmp ipv6 kind.val code.val

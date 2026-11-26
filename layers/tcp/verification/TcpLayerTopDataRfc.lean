@@ -671,7 +671,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
       have hltk : k < tr.length := by
         by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
       exact ⟨k, t, by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+        by rw [getElem?_snoc_lt hltk, take_snoc_of_le (Nat.le_of_lt hlti)]; exact hk⟩
     · intro t c hi hc
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_wire he _)
       have hi1 := hnp2 i t c hi' hc
@@ -961,14 +961,18 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     rw [hproj, take_snoc_of_le (Nat.le_of_lt hlti)]
     rcases hAbortClose i t hi' with
       ⟨j, hji, t', hj⟩ | ⟨j, hji, t', bs, err, hj, hrx, htx, hrxs⟩ |
-      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩
+      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
     · exact Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩
     · exact Or.inr (Or.inl ⟨j, hji, t', bs, err, by rw [getElem?_snoc_lt (by omega)]; exact hj, hrx, htx, hrxs⟩)
     · exact Or.inr (Or.inr (Or.inl ⟨j, hji, t', ic, by rw [getElem?_snoc_lt (by omega)]; exact hj, hh,
         by rw [take_snoc_of_le (by omega)]; exact hfl⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [take_snoc_of_le (by omega)]; exact hlen⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))))
+    · have hjl := TcpProtoSpec.lt_of_inResponse hji
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr,
+        by rw [getElem?_snoc_lt (by omega)]; exact hj, by rw [take_snoc_of_le (by omega)]; exact hab⟩))))
   -- 39. RefusedOk
   · unfold RefusedOk; rw [forall_snoc]; refine ⟨hRefused, ?_⟩
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, err, rfl⟩ | ⟨_, _, err, rfl⟩
@@ -1065,6 +1069,12 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
       · have hji := lt_of_inResponse hresp
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+    | refused =>
+      obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
+      have hji := lt_of_inResponse hresp
+      exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+        by rw [take_snoc_of_le (by omega)]; exact hph⟩
     | closing =>
       obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
       have hji := lt_of_inResponse hresp
@@ -1580,6 +1590,34 @@ theorem hostReads_snoc_conn_dataUser {Secret : Type}
       exact stateOf_append_last_snoc_le init last (.entry e) (subLog n (log.take i)).length
         (awaitsAt n (log.take i)) (by have := hsub_le i hi; omega)
     · simp only [cs', hn, ↓reduceIte]
+  have htsAt_le : ∀ i n, i ≤ log.length →
+      tsForNewAt cs' ((log ++ [ev]).take i) n = tsForNewAt cs (log.take i) n := by
+    intro i n hi
+    rw [take_snoc_of_le hi]
+    unfold tsForNewAt
+    by_cases hn : n = nm
+    · subst hn
+      simp only [cs', ↓reduceIte]
+      rw [hcs_nm]
+      have hcur := current_append_last_snoc_le init last (.entry e) (subLog n (log.take i)).length
+        (by have := hsub_le i hi; omega)
+      dsimp only at hcur
+      cases h1 : current (init ++ [{ last with own := last.own ++ [.entry e] }])
+          (subLog n (log.take i)).length with
+      | none =>
+        cases h2 : current (init ++ [last]) (subLog n (log.take i)).length with
+        | none => rfl
+        | some q => rw [h1, h2] at hcur; simp at hcur
+      | some p =>
+        cases h2 : current (init ++ [last]) (subLog n (log.take i)).length with
+        | none => rw [h1, h2] at hcur; simp at hcur
+        | some q =>
+          rw [h1, h2] at hcur
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcur
+          obtain ⟨-, ha, -⟩ := hcur
+          show p.1.agreed.tsForNew = q.1.agreed.tsForNew
+          rw [ha]
+    · simp only [cs', hn, ↓reduceIte]
   have hrecAt_end : ∀ n, recordAt cs' (log ++ [ev]) n = recordAt cs log n := by
     intro n
     unfold recordAt
@@ -1644,7 +1682,8 @@ theorem hostReads_snoc_conn_dataUser {Secret : Type}
             | some p =>
               simp only [hx, hp] at h0 ⊢
               obtain ⟨w, hd, hho, hl⟩ := h0
-              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho, hl⟩
+              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho,
+                by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
           | icmp t ic =>
             simp only [hx] at h0 ⊢
             obtain ⟨p, h1, h2, hho, h3⟩ := h0
@@ -1667,7 +1706,8 @@ theorem hostReads_snoc_conn_dataUser {Secret : Type}
       | listen t n a rep =>
         simp only [EvOk] at h0 ⊢
         obtain ⟨ha, hb, hc, l, hd, hho, hl⟩ := h0
-        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho, hl⟩
+        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho,
+          by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
       | ignored t a =>
         simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
       | discarded t src dst s err => exact h0

@@ -131,7 +131,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
-        ∃ t, e = .report t .aborted) ∧
+        ∃ t, e = .report t (resetReport a (proj (tr.take i)))) ∧
       (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
         ∃ t', e = .report t' .closedNormally))
     (hicmp_tail : ∀ i t ic, i + 1 = tr.length → tr[i]? = some (.icmp t ic) →
@@ -211,6 +211,9 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
         (∃ j tu, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.user tu .abort)) ∨
         (∃ j trc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.reclaimed trc))
+      | .refused =>
+        ∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .reset ∧ phase a (proj (tr.take j)) = .synReceived
       | .closing =>
         ∃ j tu, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.user tu .close) ∧
           (phase a (proj (tr.take j)) = .start ∨ phase a (proj (tr.take j)) = .synSent) ∧
@@ -649,11 +652,11 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         have hltk : k < tr.length := by
           by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
         exact ⟨k, t, by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-          by rw [getElem?_snoc_lt hltk]; exact hk⟩
+          by rw [getElem?_snoc_lt hltk, take_snoc_of_le (Nat.le_of_lt hlti)]; exact hk⟩
       · obtain ⟨t, he_eq⟩ := (hclose_tail i (by omega)).1 x m hi hact
         refine ⟨i + 1, t, inResponse_next _ i, ?_⟩
         have : i + 1 = tr.length := by omega
-        rw [this, he_eq]; simp
+        rw [this, he_eq, take_snoc_of_le (Nat.le_of_lt hlti)]; simp
     · intro t c hi hc
       rw [getElem?_snoc_lt hlti] at hi
       by_cases hi1 : i + 1 < tr.length
@@ -1047,14 +1050,18 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     rw [hproj, take_snoc_of_le (Nat.le_of_lt hlti)]
     rcases hAbortClose i t hi' with
       ⟨j, hji, t', hj⟩ | ⟨j, hji, t', bs, err, hj, hrx, htx, hrxs⟩ |
-      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩
+      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
     · exact Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩
     · exact Or.inr (Or.inl ⟨j, hji, t', bs, err, by rw [getElem?_snoc_lt (by omega)]; exact hj, hrx, htx, hrxs⟩)
     · exact Or.inr (Or.inr (Or.inl ⟨j, hji, t', ic, by rw [getElem?_snoc_lt (by omega)]; exact hj, hh,
         by rw [take_snoc_of_le (by omega)]; exact hfl⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [take_snoc_of_le (by omega)]; exact hlen⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))))
+    · have hjl := TcpProtoSpec.lt_of_inResponse hji
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rw [getElem?_snoc_lt (by omega)]; exact hj,
+        by rw [take_snoc_of_le (by omega)]; exact hab⟩))))
   -- 39. RefusedOk
   · unfold RefusedOk; rw [forall_snoc]; refine ⟨hRefused, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
@@ -1153,6 +1160,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         · have hji := lt_of_inResponse hresp
           exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
             by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+      | refused =>
+        obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+          by rw [take_snoc_of_le (by omega)]; exact hph⟩
       | closing =>
         obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
         have hji := lt_of_inResponse hresp
@@ -1211,6 +1224,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)))
           · have hji := lt_of_inResponse hresp
             exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)))
+        | refused =>
+          obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hs
+          have hji := lt_of_inResponse hresp
+          exact ⟨j, x, m, hresp,
+            by rw [getElem?_snoc_lt hji]; exact hj, hact,
+            by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hph⟩
         | closing =>
           obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hs
           have hji := lt_of_inResponse hresp

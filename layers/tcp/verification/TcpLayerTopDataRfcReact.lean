@@ -430,6 +430,34 @@ theorem hostReads_snoc_conn_nonWireReact {Secret : Type}
       exact stateOf_append_last_snoc_le init last (.entry e) (subLog n (log.take i)).length
         (awaitsAt n (log.take i)) (by have := hsub_le i hi; omega)
     · simp only [cs', hn, ↓reduceIte]
+  have htsAt_le : ∀ i n, i ≤ log.length →
+      tsForNewAt cs' ((log ++ [ev]).take i) n = tsForNewAt cs (log.take i) n := by
+    intro i n hi
+    rw [take_snoc_of_le hi]
+    unfold tsForNewAt
+    by_cases hn : n = nm
+    · subst hn
+      simp only [cs', ↓reduceIte]
+      rw [hcs_nm]
+      have hcur := current_append_last_snoc_le init last (.entry e) (subLog n (log.take i)).length
+        (by have := hsub_le i hi; omega)
+      dsimp only at hcur
+      cases h1 : current (init ++ [{ last with own := last.own ++ [.entry e] }])
+          (subLog n (log.take i)).length with
+      | none =>
+        cases h2 : current (init ++ [last]) (subLog n (log.take i)).length with
+        | none => rfl
+        | some q => rw [h1, h2] at hcur; simp at hcur
+      | some p =>
+        cases h2 : current (init ++ [last]) (subLog n (log.take i)).length with
+        | none => rw [h1, h2] at hcur; simp at hcur
+        | some q =>
+          rw [h1, h2] at hcur
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcur
+          obtain ⟨-, ha, -⟩ := hcur
+          show p.1.agreed.tsForNew = q.1.agreed.tsForNew
+          rw [ha]
+    · simp only [cs', hn, ↓reduceIte]
   have hrecAt_end : ∀ n, recordAt cs' (log ++ [ev]) n = recordAt cs log n := by
     intro n
     unfold recordAt
@@ -492,7 +520,8 @@ theorem hostReads_snoc_conn_nonWireReact {Secret : Type}
             | some p =>
               simp only [hx, hp] at h0 ⊢
               obtain ⟨w, hd, hho, hl⟩ := h0
-              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho, hl⟩
+              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho,
+                by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
           | icmp t ic =>
             simp only [hx] at h0 ⊢
             obtain ⟨p, h1, h2, hho, h3⟩ := h0
@@ -515,7 +544,8 @@ theorem hostReads_snoc_conn_nonWireReact {Secret : Type}
       | listen t n a rep =>
         simp only [EvOk] at h0 ⊢
         obtain ⟨ha, hb, hc, l, hd, hho, hl⟩ := h0
-        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho, hl⟩
+        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho,
+          by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
       | ignored t a =>
         simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
       | discarded t src dst s err => exact h0
