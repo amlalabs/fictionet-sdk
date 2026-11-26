@@ -328,6 +328,53 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     rw [hgrp] at hg
     exact open_active_rejects c ends hu hg port hs
 
+/-- Setting the future offer saves the already-emitted active SYN's offer
+at the first later setting call. The current agreement and other row
+fields are preserved. -/
+theorem set_timestamps_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (on : Bool) :
+    conn.Conn.set_timestamps br bm er em row on =
+      ok { row with
+        offer_timestamps := on
+        send_cold := { row.send_cold with
+          active_ts_offer := match row.state with
+            | .SynSent =>
+              if row.send.iss < row.send.max then
+                match row.send_cold.active_ts_offer with
+                | .Current => if row.offer_timestamps then .On else .Off
+                | .Off => .Off
+                | .On => .On
+              else row.send_cold.active_ts_offer
+            | _ => row.send_cold.active_ts_offer } } := by
+  unfold conn.Conn.set_timestamps
+  cases hState : row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  all_goals try (rw [← hState])
+  split
+  · cases hOffer : row.send_cold.active_ts_offer <;>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    cases row.offer_timestamps <;> rfl
+  · rfl
+
+/-- A setting made after the active SYN was physically sent cannot change
+the Timestamp option of its retry or the offer read by negotiation. -/
+theorem set_timestamps_preserves_sent_syn_offer {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (on : Bool)
+    (hState : row.state = .SynSent) (hSent : row.send.iss < row.send.max)
+    (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
+    conn.Conn.syn_timestamp_offer br bm er em row' =
+      conn.Conn.syn_timestamp_offer br bm er em row := by
+  rw [set_timestamps_readback, hState, ite_eq_left hSent] at hSet
+  rw [ok.injEq] at hSet
+  subst row'
+  cases hOffer : row.send_cold.active_ts_offer <;> simp [conn.Conn.syn_timestamp_offer, hOffer]
+  cases row.offer_timestamps <;> rfl
+
+#print axioms set_timestamps_readback
+#print axioms set_timestamps_preserves_sent_syn_offer
 #print axioms calls_sockets
 #print axioms open_active_rfc
 #print axioms calls_rfc
