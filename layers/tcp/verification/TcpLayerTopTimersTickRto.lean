@@ -350,6 +350,43 @@ theorem output_tick_spec {B E : Type}
       simp only [htwf, Bool.false_eq_true, ↓reduceIte]
       exact ⟨row0, rfl, fun _ => rfl, fun h => absurd h htw, fun h => absurd h.1 hw⟩
 
+/-- The normal tick tail cannot retain a reached persist timer with the send cursor away from UNA.
+The premises are the exact persist branch and returned row of `output_tick_spec`. -/
+theorem tick_tail_reached_persist_next_eq {B E : Type}
+    (row after : conn.Conn B E) (now : U64) (ack : Bool) (ackAt persist wake : U64)
+    (persistStep :
+      if (row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val) ∧
+          (row.send.buffer.len.val - (row.send.next.val - row.send.una.val) = 0 ∨
+           row.send.next ≠ row.send.una ∨ row.state = .SynSent ∨ row.state = .SynReceived)
+      then persist = seq.FAR else persist = row.timers.persist)
+    (tail : after = { row with
+      ack_owed := ack
+      timers := { row.timers with ack := ackAt, persist := persist, wake := wake } })
+    (finite : after.timers.persist ≠ seq.FAR)
+    (reached : after.timers.persist.val ≤ now.val) :
+    after.send.next = after.send.una := by
+  rw [tail] at finite reached ⊢
+  change persist ≠ seq.FAR at finite
+  change persist.val ≤ now.val at reached
+  change row.send.next = row.send.una
+  by_cases same : row.send.next = row.send.una
+  · exact same
+  · split at persistStep
+    · exact (finite persistStep).elim
+    · rename_i notCleared
+      have bound := persist.hBounds
+      have far := seq_FAR_nat
+      have unequal : persist.val ≠ seq.FAR.val := fun equal => finite (UScalar.eq_of_val_eq equal)
+      have below : persist.val < seq.FAR.val := by
+        dsimp only [UScalar.max, UScalarTy.numBits] at bound
+        omega
+      apply False.elim
+      apply notCleared
+      rw [← persistStep]
+      exact ⟨⟨reached, below⟩, Or.inr (Or.inl same)⟩
+
+#print axioms tick_tail_reached_persist_next_eq
+
 theorem tick_if_not_deferred_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
