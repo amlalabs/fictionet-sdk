@@ -269,6 +269,42 @@ fn what_ip_says_of_a_datagram_follows_rfc_1122() {
 }
 
 #[test]
+fn transport_receives_ip_and_link_destination_class() {
+    let mut ip = ip();
+    for (destination, link, unicast) in [
+        (ME, LinkCast::Unicast, true),
+        (ME, LinkCast::Multicast, false),
+        (0x0a00_00ff, LinkCast::Unicast, false),
+        (u32::MAX, LinkCast::Unicast, false),
+        (0xe000_0001, LinkCast::Unicast, false),
+    ] {
+        let packet = v4(6, YOU, destination, &[0; 20]);
+        let Up::Upward(Upward::Transport { d, .. }) = handed(arrive4_as(&mut ip, link, &packet))
+        else {
+            panic!("a datagram");
+        };
+        assert_eq!(d.destination_unicast, unicast, "IPv4 {destination:#x}");
+    }
+    for (destination, multicast, unicast) in [
+        (ME6, false, true),
+        (ME6, true, false),
+        (0xff02 << 112 | 1, false, false),
+    ] {
+        let packet = v6(6, YOU6, destination, &[0; 20]);
+        let Up::Upward(Upward::Transport { d, .. }) = handed(ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv6 {
+                bytes: &packet,
+                multicast,
+            }),
+        )) else {
+            panic!("a datagram");
+        };
+        assert_eq!(d.destination_unicast, unicast, "IPv6 {destination:#x}");
+    }
+}
+
+#[test]
 fn a_send_with_mixed_versions_gets_no_header() {
     let l = ip();
     let mut d = send(ME, YOU);

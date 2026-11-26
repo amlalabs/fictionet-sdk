@@ -2872,12 +2872,20 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
-                let (source, destination) = d.addresses();
-                if let Some(network) = network_of(source, destination)
-                    && (!destination.is_group()
-                        & !d.directed_broadcast
-                        & matches!(d.link, LinkCast::Unicast))
-                {
+                if d.destination_unicast {
+                    let network = if d.ipv6() {
+                        let (source, destination) = d.ipv6_endpoints();
+                        Network::V6 {
+                            source,
+                            destination,
+                        }
+                    } else {
+                        let (source, destination) = d.ipv4_endpoints();
+                        Network::V4 {
+                            source,
+                            destination,
+                        }
+                    };
                     let syns = if d.source_directed_broadcast | d.source_anycast {
                         Syns::Ignored
                     } else {

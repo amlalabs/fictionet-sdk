@@ -268,6 +268,7 @@ fn transport<'a>(h: &V6, protocol: u8, at: usize, link: LinkCast, d: &'a [u8]) -
             end: h.end as u32,
             specific: Specific::Destination,
             link,
+            destination_unicast: !group & unicast,
             reply_allowed: !group & unicast & (h.source != 0),
             directed_broadcast: false,
             source_directed_broadcast: false,
