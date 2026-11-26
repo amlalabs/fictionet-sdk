@@ -1456,7 +1456,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             rxs_process_snoc_nonProcess _ _ hne,
             lastKeepAliveTime_snoc_nonProcess _ _ _ hne,
             probesAnswered_snoc_nonProcess _ _ _ hne,
-            hprobes, hidle, hlast_heard, hka_from, hsend, hprobe_ans]
+            hprobes, hidle, hlast_heard, hka_from, hsend, hprobe_ans, hstate]
         exact hm.alive_sync hft
       ack_allowance_sync := fun _ hne_ss => by
         have hne_ss0 : row.state ≠ .SynSent := hstate ▸ hne_ss
@@ -2375,10 +2375,10 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           · -- The saved log's bytes-sent count is constant from `row.now` on, so from `row'.now` on.
             obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18,
               q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31, q32, q33, q34, q35,
-              q36, q37, q38, q39, q40, q41, q42, q43, q44, q45, q46, q47, q48, qb, qrest⟩ := r39
+              q36, q37, q38, q39, q40, q41, q42, q43, q44, q45, q46, q47, qb, qrest⟩ := r39
             exact ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18,
               q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31, q32, q33, q34, q35,
-              q36, q37, q38, q39, q40, q41, q42, q43, q44, q45, q46, q47, q48,
+              q36, q37, q38, q39, q40, q41, q42, q43, q44, q45, q46, q47,
               fun t ht => (qb t (Nat.le_trans hnow_ge ht)).trans (qb _ hnow_ge).symm, qrest⟩
           intro hon
           obtain ⟨ts0, ts1, ts2, ts3, ts4, ts5, ts6⟩ := r38 hon

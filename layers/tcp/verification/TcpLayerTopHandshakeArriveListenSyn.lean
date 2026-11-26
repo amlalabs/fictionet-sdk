@@ -1378,7 +1378,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
            fun t0 ht0 => by
              dsimp only [inc'] at ht0; rw [hproto'] at ht0
              simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0⟩,
-         by dsimp only [inc']; rw [hproto', h2_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
+         fun _ => by dsimp only [inc']; rw [hproto', h2_pa]; simp [probesAnswered, withPrefix, withPrefixAux]⟩
       ack_allowance_sync := fun _ _ =>
         ⟨by rw [h2_unack]; exact Nat.zero_le _,
          fun _ => h2_unack,

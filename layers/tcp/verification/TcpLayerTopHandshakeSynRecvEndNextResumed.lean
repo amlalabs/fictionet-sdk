@@ -190,8 +190,6 @@ def SavedTw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
        | some off =>
            sv.send_cold.urgent.val = sv.send_iss.val + 1 + off ∧
            (sv.send_cold.urgent_active = true ↔ ackedStreamOffset prev.agreed pProto < off)) ∧
-      ((sv.send_window = 0#u64 ∧ sv.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered prev.agreed pProto = true) ∧
       (RttProofs.tcp sv.rtt).Bounded ∧
       1000 ≤ sv.rtt.rto.val ∧ sv.rtt.rto.val ≤ 60000 ∧
       (rtoAfter tcpEndpointConfig.rto prev.agreed pTr).rto ≤ (sv.rtt.rto.val : Rat) ∧
@@ -393,7 +391,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20,
     s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35, s36, s37, s38, s39,
     s40, s41, s42, s43, s44, s45, s46, s47, s48, s49, s50, s51, s52, s53, s54, s55, s56, s57, s58,
-    s59, s60, s61, s62, s63, s64, s65, s66, s67, s68, s69, s70, s71, s72, s73, s74, s75, s76, s77,
+    s59, s60, s61, s62, s63, s64, s65, s66, s67, s69, s70, s71, s72, s73, s74, s75, s76, s77,
     s78, s79, s80, s81, s82, s83, s84, _, _, hphase, hsynAcked, _, hsent, hmss, _, _, _, _,
     hsyns2, _⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
@@ -465,7 +463,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       alive_sync := fun _ => by
         rw [hP]
         exact ⟨Nat.zero_le _, fun _ => ⟨fun r hr => hrx_t r (List.mem_filter.mp hr).1,
-          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, s68⟩
+          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, fun live => False.elim (live rfl)⟩
       ack_allowance_sync := fun _ _ => by
         rw [hP]; exact ⟨Nat.zero_le _, fun _ => rfl, fun h => by cases h⟩
       ack_timer_unacked := fun _ _ h => by

@@ -1309,7 +1309,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     intro syn
     cases answered : probesAnswered inc.agreed inc.proto
     · rfl
-    · have present := ((hrm.alive_sync four).2.2.mpr answered).2
+    · have present := (((hrm.alive_sync four).2.2 noTimeWait).mpr answered).2
       rw [hrm.syn_probe_unanswered four syn] at present
       cases present
   have timeoutNotExpired : userTimeoutExpiredAt inc.agreed (entries inc.log) clk.val = false := by
@@ -1330,7 +1330,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       · omega
     refine ⟨atFar, limit, four, noTimeWait, ?_, pending, ?_⟩
     · intro ⟨zero, yes, _⟩
-      exact answered ((hrm.alive_sync four).2.2.mp ⟨zero, yes⟩)
+      exact answered (((hrm.alive_sync four).2.2 noTimeWait).mp ⟨zero, yes⟩)
     · rw [atFar]
       omega
   have values : rtoZwp r = false → established inc.agreed inc.proto = true →

@@ -193,8 +193,6 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
    | some off =>
        sv.send_cold.urgent.val = sv.send_iss.val + 1 + off ∧
        (sv.send_cold.urgent_active = true ↔ ackedStreamOffset prev.agreed pProto < off)) ∧
-  ((sv.send_window = 0#u64 ∧ sv.probe_answered = conn.Answered.Yes) ↔
-    probesAnswered prev.agreed pProto = true) ∧
   (RttProofs.tcp sv.rtt).Bounded ∧
   1000 ≤ sv.rtt.rto.val ∧ sv.rtt.rto.val ≤ 60000 ∧
   (rtoAfter tcpEndpointConfig.rto prev.agreed pTr).rto ≤ (sv.rtt.rto.val : Rat) ∧
