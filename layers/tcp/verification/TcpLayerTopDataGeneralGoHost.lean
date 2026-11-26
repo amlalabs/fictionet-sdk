@@ -1238,7 +1238,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       f ≠ .listening_eq → f ≠ .agreed_scaling_sync → f ≠ .fin_called_iff → f ≠ .fin_sent_iff →
       f ≠ .phase_eq → f ≠ .live_sync →
       f ≠ .early_above_next → f ≠ .state_sync →
-      f ≠ .rx_ack_window_sync →
+      f ≠ .rx_ack_window_sync → f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1335,6 +1335,59 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     unfold phase
     rw [t_est]
     rfl
+  have hnss : c.state ≠ .SynSent := by rw [hest]; intro impossible; cases impossible
+  have urgentKept : c'.recv.irs = c.recv.irs ∧ c'.recv.urgent = c.recv.urgent ∧
+      c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := by
+    obtain ⟨preText, text, _, stage, _, textFacts, _, tail⟩ :=
+      goStep_slice_recv hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
+        hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
+    obtain ⟨_, _, _, _, _, post⟩ := textFacts
+    have stateText : text.state = .Established := by
+      rw [post.1]
+      exact stage.2.2.2.1
+    obtain ⟨unsent, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
+    have mask : (sg.flags &&& arrive.URG) = 0#u8 :=
+      TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
+        (by rw [← hseg.flags]; exact hurg)
+    dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at post
+    obtain ⟨shape, pointer, _, _, signaled, _, _, _⟩ := post
+    have pointerEq : text.recv.urgent = preText.recv.urgent := by
+      apply UScalar.eq_of_val_eq
+      simpa only [mask, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] using pointer
+    have signaledEq : text.recv_cold.urgent_signaled = preText.recv_cold.urgent_signaled := by
+      simpa only [mask, bne_self_eq_false, Bool.false_and, Bool.false_or] using signaled
+    rw [rowEq]
+    refine ⟨?_, ?_, ?_⟩
+    · change text.recv.irs = c.recv.irs
+      rw [shape, stage.1]
+    · change text.recv.urgent = c.recv.urgent
+      rw [pointerEq, stage.1]
+    · change text.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled
+      rw [signaledEq, stage.2.1]
+  have urgentObserver : rcvUpOffset inc'.agreed inc'.proto = rcvUpOffset inc.agreed inc.proto := by
+    have noPeerFin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
+      obtain ⟨_, _, _, _, _, finSync, _⟩ := hmatch0.rcv_sync hft hnss
+      rw [hrfin] at finSync
+      cases fin : peerFinSeq inc.agreed inc.proto with
+      | none => rfl
+      | some seq => rw [fin] at finSync; cases finSync
+    have noUrgFlag : x.seg.header.flags.urg = false := by rw [hx]; exact hurg
+    have noUrgent : rxUrgentOffset inc.agreed inc.proto x = none := by
+      simp only [rxUrgentOffset, rxUrgent, noUrgFlag, Bool.false_eq_true, ↓reduceIte]
+    rw [hagreed, hproto,
+      TcpLayerTopDataProcRfc.rcvUpOffset_snoc_process_open inc.agreed inc.proto x hact
+        (by rw [hx]; exact t_est) noPeerFin, noUrgent]
+  have h_rx_urgent_sync : Fld.rx_urgent_sync.holds (bufLaw laws) (runsLaw laws)
+      l' (slotRecordId at_ c') c' inc' := by
+    intro _ _ _
+    dsimp only
+    rw [urgentObserver, hdelivered, urgentKept.1, urgentKept.2.1, urgentKept.2.2]
+    exact hmatch0.rx_urgent_sync hft hnss hrfin
+  have h_rx_urgent_floor : Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws)
+      l' (slotRecordId at_ c') c' inc' := by
+    intro _ _ _
+    rw [urgentObserver, hdelivered, urgentKept.1, urgentKept.2.1, urgentKept.2.2]
+    exact hmatch0.rx_urgent_floor hft hnss hrfin
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
@@ -1576,7 +1629,13 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go (es := [])
         (fun _ h => by cases h) hact (by rw [hx]; exact hack)
         t_has t_window (by rw [hx]; exact hseg.window)
-    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin
+    by_cases hus : f = .rx_urgent_sync
+    · subst f
+      exact h_rx_urgent_sync
+    by_cases huf : f = .rx_urgent_floor
+    · subst f
+      exact h_rx_urgent_floor
+    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin hus huf
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
