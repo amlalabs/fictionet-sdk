@@ -10,7 +10,7 @@ Total, invariant-independent per-function specifications for:
   `alive.Conn.idle_acked`, `alive.Conn.heard`
 * `arrive.Conn.sample`, `arrive.Conn.sample_karn`, `arrive.Conn.sample_from_ack`
 * `seq.lt32`, `arrive.Conn.paws_rejects_fields`, `arrive.Conn.paws_rejects`
-* `arrive.Conn.can_reopen_time_wait` (returns `false` when `state ≠ .TimeWait`)
+* `arrive.Conn.time_wait_syn_freshness` (returns `none` when `state ≠ .TimeWait`)
 * `arrive.Conn.after_ack` (all states)
 * `arrive.Conn.arrive_reset` (synchronized states, `state ≠ .SynReceived`)
 
@@ -329,6 +329,41 @@ theorem alive_arm_idle_spec {B E : Type}
       rw [hut, bind_ok, hi1, bind_ok, ht, bind_ok]
   cases hst : c.state <;> simp only [bind_ok, uncurry_apply_pair] <;> exact hbody _ _ hst
 
+/-- A zero-window ACK restarts the stall and clears the probe clock, the
+retransmission count, and the advice marker. Pending advice stays queued. -/
+theorem alive_zwp_acked_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ c', alive.Conn.zwp_acked bR bM eR eM c = ok c' ∧
+      c' = { c with
+        cold_mask := c'.cold_mask
+        probe_answered := if c.retrans.probe_seen then .Yes else c.probe_answered
+        outstanding_since := c.now
+        retrans := { c.retrans with
+          una_since := c.now
+          probe_since := seq.FAR
+          retransmissions := 0#u8
+          r1_advised := false } } ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound c' := by
+  unfold alive.Conn.zwp_acked
+  let a : conn.Answered := if c.retrans.probe_seen then .Yes else c.probe_answered
+  have ha : (if c.retrans.probe_seen = true then ok conn.Answered.Yes else ok c.probe_answered) = ok a := by
+    cases h : c.retrans.probe_seen <;> simp [a, h]
+  obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
+    { c with
+      probe_answered := a
+      outstanding_since := c.now
+      retrans := { c.retrans with
+        una_since := c.now
+        probe_since := seq.FAR
+        retransmissions := 0#u8
+        r1_advised := false } }
+  rw [ha, bind_ok]
+  exact ⟨c', hc', hc'eq, hdef, refresh_cold_mask_sound bR bM eR eM _ c' hc'⟩
+
 theorem alive_zwp_acked_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -343,23 +378,10 @@ theorem alive_zwp_acked_spec {B E : Type}
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
       ColdMaskSound c' := by
-  unfold alive.Conn.zwp_acked
-  let a : conn.Answered := if c.retrans.probe_seen then .Yes else c.probe_answered
-  have ha : (if c.retrans.probe_seen = true then ok conn.Answered.Yes else ok c.probe_answered) = ok a := by
-    cases h : c.retrans.probe_seen <;> simp [a, h]
-  let p : U64 × Bool := if c.retrans.probe_since != seq.FAR then (seq.FAR, false) else (c.retrans.probe_since, c.retrans.r1_advised)
-  have hp : (if (c.retrans.probe_since != seq.FAR) = true then ok (seq.FAR, false) else ok (c.retrans.probe_since, c.retrans.r1_advised)) = ok p := by
-    by_cases h : (c.retrans.probe_since != seq.FAR) = true <;> simp [p, h]
-  obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
-    { c with
-      probe_answered := a
-      outstanding_since := c.now
-      retrans := { c.retrans with una_since := c.now, probe_since := p.1, r1_advised := p.2 } }
-  have hcm' := refresh_cold_mask_sound bR bM eR eM _ c' hc'
-  rw [ha, bind_ok, hp, bind_ok]
-  simp only [uncurry_apply_pair]
-  refine ⟨c', hc', ?_, hdef, by rw [hc'eq], hcm'⟩
-  rw [hc'eq]
+  obtain ⟨c', hc', heq, hdef, hs⟩ := alive_zwp_acked_readback bR bM eR eM c
+  refine ⟨c', hc', ?_, hdef, ?_, hs⟩
+  · rw [heq]
+  · rw [heq]
 
 theorem alive_heard_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -518,7 +540,7 @@ theorem arrive_sample_from_ack_spec {B E : Type}
       rw [harg]
       exact ht
 
-/-! ## `seq.lt32`, `paws_rejects_fields`, `paws_rejects`, `can_reopen_time_wait` -/
+/-! ## `seq.lt32`, `paws_rejects_fields`, `paws_rejects`, `time_wait_syn_freshness` -/
 
 theorem seq_lt32_spec (s t : U32) :
     ∃ b : Bool, seq.lt32 s t = ok b := by
@@ -566,12 +588,12 @@ theorem arrive_paws_rejects_spec {B E : Type}
     ∃ b : Bool, arrive.Conn.paws_rejects bR bM eR eM c seg = ok b :=
   arrive_paws_rejects_fields_spec bR bM eR eM c seg.flags seg.stamps
 
-theorem arrive_can_reopen_time_wait_ne {B E : Type}
+theorem arrive_time_wait_syn_freshness_ne {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (hne : c.state ≠ .TimeWait) :
-    arrive.Conn.can_reopen_time_wait bR bM eR eM c seg = ok false := by
-  unfold arrive.Conn.can_reopen_time_wait
+    arrive.Conn.time_wait_syn_freshness bR bM eR eM c seg = ok none := by
+  unfold arrive.Conn.time_wait_syn_freshness
   cases hst : c.state with
   | TimeWait => exact absurd hst hne
   | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
@@ -689,6 +711,7 @@ theorem arrive_reset_check_sync_spec {B E : Type}
 #print axioms alive_idle_on_spec
 #print axioms alive_user_timeout_deadline_spec
 #print axioms alive_arm_idle_spec
+#print axioms alive_zwp_acked_readback
 #print axioms alive_zwp_acked_spec
 #print axioms alive_heard_spec
 #print axioms conn_tx_tsval_spec
@@ -698,7 +721,7 @@ theorem arrive_reset_check_sync_spec {B E : Type}
 #print axioms seq_lt32_spec
 #print axioms arrive_paws_rejects_fields_spec
 #print axioms arrive_paws_rejects_spec
-#print axioms arrive_can_reopen_time_wait_ne
+#print axioms arrive_time_wait_syn_freshness_ne
 #print axioms arrive_after_ack_spec
 #print axioms arrive_reset_check_sync_spec
 
