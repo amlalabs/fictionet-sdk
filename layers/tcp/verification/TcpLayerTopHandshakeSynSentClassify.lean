@@ -8,8 +8,9 @@ import TcpLayerSynSent
 result of `arrive.Conn.arrive_syn_sent` is one of the §3.10.7.3 actions that
 `ActionOk` allows for the log (`TcpLayerSynSent.arrive_syn_sent_rfc`, under
 the layer's `LocalConfig`): the unacceptable-ACK drop or reset, the reset that
-closes the connection, or the processing of a SYN (ESTABLISHED, or
-SYN-RECEIVED with the <SYN,ACK> owed).
+closes the connection, the reset reply when an admitted SYN leaves no send
+room, or the processing of a SYN (ESTABLISHED, or SYN-RECEIVED with the
+<SYN,ACK> owed).
 
 The row facts come from the invariant: the phase and the send variables from
 `RowMatchesInc` (`phase_eq`, `snd_sync`), `SND.UNA = ISS` from
@@ -50,13 +51,21 @@ theorem classify_synSent {Bf Rn : Type}
     (hf : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
     (htext : sg.text.val = x.seg.data.length)
     (hlt : sg.text.val < 4294967296)
+    (len : Usize)
+    (hoptions : TcpSegmentRfc.Rep d.options x.seg.options)
+    (hseg : arrive.seg_of d len = ok sg)
+    (hpath : 12 < row.send_cold.path_mss.val)
+    (htimestamps : row.offer_timestamps = true → ourTsOffered inc.proto = true)
     (h : arrive.Conn.arrive_syn_sent bR bM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : RxAction,
       ActionOk (tcpLocalConfigOf rb key) inc.agreed inc.proto
         { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { row with owes := true }) ∧
-      (act = .replyRst → rep = .Reset sg.ack ∧ c' = { row with owes := true }) ∧
+      (act = .replyRst → arrive.reset_for sg = ok rep ∧
+        (c' = { row with owes := true } ∨
+          (c'.state = .Closed ∧
+            synSentNoRoomAbort inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
       (act = .reset → rep = .None ∧ c'.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -78,6 +87,9 @@ theorem classify_synSent {Bf Rn : Type}
   exact TcpLayerSynSent.arrive_syn_sent_rfc bR bM eR eM row c' d sg bytes shift rep
     (tcpLocalConfigOf rb key) inc.agreed inc.proto x hphase
     (TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp rb key _ _ _) hst hearly hfin0
-    (by omega) (by omega) huna (by omega) hiss_w hnxt_w hseq hack hf htext hlt h
+    (by omega) (by omega) huna (by omega) hiss_w hnxt_w hseq hack hf htext hlt
+    len hoptions hseg hpath htimestamps h
+
+#print axioms classify_synSent
 
 end TcpLayerTopHandshakeSynSentClassify
