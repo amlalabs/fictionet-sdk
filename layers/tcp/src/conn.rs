@@ -732,8 +732,8 @@ pub struct RetransLimits {
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
     /// section 3.8.6.1 MUST-37, `probeTransmissions`).
     pub probe_since: u64,
-    /// Retransmissions of the current SND.UNA (or zero-window probe) since
-    /// it was first sent, for R1: reached at [`R1_RETRANSMISSIONS`]
+    /// Retransmission timeouts of the current SND.UNA or unanswered
+    /// zero-window probe. R1 is reached at [`R1_RETRANSMISSIONS`]
     /// (MUST-20, SHLD-10).
     pub retransmissions: u8,
     /// Whether R1 negative advice was already raised for the current SND.UNA.
@@ -1074,7 +1074,7 @@ impl Cc {
     };
 }
 
-/// R1 as a count of retransmissions of the same data (RFC 9293 section
+/// R1 as a count of retransmission timeouts for the same data (RFC 9293 section
 /// 3.8.3, SHLD-10: "The value of R1 SHOULD correspond to at least 3
 /// retransmissions, at the current RTO").
 pub const R1_RETRANSMISSIONS: u8 = 3;
@@ -1533,6 +1533,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let cl = self.reports.close;
+        // A single timeout can reach R1 and R2 together. Report the
+        // delivery problem before the abort already queued behind it.
+        if self.reports.r1 && matches!(cl, CloseReport::Aborted) {
+            self.reports.r1 = false;
+            return Some(Report::ExcessiveRetransmission);
+        }
         if !matches!(cl, CloseReport::None) {
             self.reports.close = CloseReport::None;
             self.refresh_has_report();

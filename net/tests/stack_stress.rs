@@ -842,3 +842,50 @@ fn a_udp_datagram_is_not_held_behind_a_bulk_tcp_transfer() {
         }
     }
 }
+
+#[test]
+fn a_connect_to_a_neighbour_that_never_answers_times_out() {
+    for remote in [IpAddress::v4(10, 0, 0, 9), v6(9)] {
+        let o = Opts { ..opts(1) };
+        let mut w = World::new(&o);
+        for _ in 0..3000 {
+            w.poll_both(&o);
+            match w.next() {
+                Some(t) if t > w.now => w.now = t,
+                Some(_) => w.now += 1,
+                None => break,
+            }
+            if w.now > 5000 {
+                break;
+            }
+        }
+        let mut c = tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; 4096]),
+            tcp::SocketBuffer::new(vec![0; 4096]),
+        );
+        c.connect(w.a.context(), (remote, 80), 20000).unwrap();
+        let h = w.sa.add(c);
+        let start = w.now;
+        let mut wakes = Vec::new();
+        while w.now - start < 600_000 {
+            w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+            w.da.rx.borrow_mut().clear();
+            w.db.rx.borrow_mut().clear();
+            match w.a.poll_at(Instant::from_millis(w.now), &w.sa) {
+                Some(t) if t.total_millis() > w.now => {
+                    wakes.push(t.total_millis() - start);
+                    w.now = t.total_millis().min(start + 600_000);
+                }
+                Some(_) => w.now += 1,
+                None => break,
+            }
+        }
+        let state = w.sa.get::<tcp::Socket<'_>>(h).state();
+        assert_eq!(
+            state,
+            tcp::State::Closed,
+            "{remote}: still {state:?} 600 s after connect; poll_at wakes (ms after connect): {:?}",
+            &wakes[..wakes.len().min(20)]
+        );
+    }
+}
