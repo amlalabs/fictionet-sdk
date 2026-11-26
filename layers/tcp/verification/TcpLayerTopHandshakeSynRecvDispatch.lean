@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynRecvArmOtherUntaken
 import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopDataGeneralGoHost
+import TcpLayerTopHandshakeSynRecvEnv
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`, WIP)
 
@@ -23,8 +24,8 @@ SYN-RECEIVED row whose timers are not due at the stepped clock meets
 Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
-and stand here as named premises until they land: `henv` (the classifier's
-`SynRecvEnv` of the row after its clock step), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
+and stand here as named premises until they land: the classifier's row facts
+the invariant does not carry (`hsent`, `hcap`, `hco`; see `synRecvEnv_of_slot`), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
 returns), `hproc` (the process arm) and `hpath` (the TIME-WAIT log's path MTU
 events, for the return to TIME-WAIT).
 
@@ -90,13 +91,18 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hret : segIn.facts.returnRoute = none)
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     -- Not yet proved (see the module comment).
-    (henv : ∀ (eff : U64) (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      eff.val = max now.val s.clock.val →
+    -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
+    -- was sent, the run tables are shorter than `Usize.max`, and `CrossingOffers` after a
+    -- simultaneous open.
+    (hsent : row.send.iss.val < row.send.max.val)
+    (hcap : ((runsLaw laws).view row.sacked.rows).length < Usize.max ∧
+      ((runsLaw laws).view row.recv.early.rows).length < Usize.max)
+    (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∃ rs, SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+      TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     -- A crossing SYN,ACK (simultaneous open) is outside the classifier; a passively opened
     -- log sent no initial SYN, so only an actively opened one needs this.
     (hnc : ∀ inc : Inc Msg,
@@ -185,7 +191,10 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       hwr_ok hnet_of hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
   · -- The row takes the segment: its run, read by the classifier.
     have heff := F.eff_eq
-    obtain ⟨rs, env⟩ := henv eff cs inc heff hR hRows hgl hm
+    have hn : row.now.val ≤ eff.val := by
+      rw [heff]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
+    obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hslot hsr hgl hm
+      hsent hcap (hco cs inc hR hRows hgl hm) eff hn
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
     obtain ⟨reply, c', hopen⟩ := hopen_ok eff sg ends heff F.seg_of F.ends_of_eq
     obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
