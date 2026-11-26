@@ -800,3 +800,17 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
+
+-- Phase 2 Data: Conn::arrive_open's header-predicted branches (in-order data at SND.UNA,
+-- and a pure ACK that advances SND.UNA) answer the reply and row of the general path.
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedSpec
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedRxw
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedRxwKeeps
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedWindow
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedAck
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedGeneral
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedOpenAck
+@[default_target] lean_lib TcpLayerTopDataGeneralPredicted
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedFall
+@[default_target] lean_lib TcpLayerTopDataGeneralPredictedStep
