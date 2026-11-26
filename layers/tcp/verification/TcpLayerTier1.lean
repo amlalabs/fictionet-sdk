@@ -404,7 +404,7 @@ theorem reopen_has_saved_eq (reopen : conn.ReopenState) :
   unfold conn.ReopenState.has_saved
   cases reopen.saved <;> rfl
 
-private theorem restore_time_wait_fields {B E : Type}
+theorem restore_time_wait_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
