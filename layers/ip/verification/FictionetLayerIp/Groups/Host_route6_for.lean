@@ -11,6 +11,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.initialization4
+public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_holds6_loop
@@ -95,7 +96,8 @@ def Host.route6_for
         else
           if source = 0#u128
           then
-            if send.initializing
+            let b1 ← initialization6 { send with options := () } destination
+            if b1
             then
               let o ← Host.next_hop6 memoryMemoryInst self destination
               ok (core.result.Result.Ok o)

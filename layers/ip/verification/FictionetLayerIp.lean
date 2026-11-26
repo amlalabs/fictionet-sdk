@@ -67,6 +67,8 @@ public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.initialization4
+public import FictionetLayerIp.Groups.SOLICITED_NODE_PREFIX
+public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.mask6
 public import FictionetLayerIp.Groups.Acquiring

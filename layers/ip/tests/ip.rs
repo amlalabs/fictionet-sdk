@@ -1100,3 +1100,54 @@ fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
     l.host.acquiring4 = Acquiring::No;
     assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
 }
+
+/// RFC 4291 2.5.2, RFC 4862 5.4.2, RFC 4861 6.3.7 and 4.1: IPv6 sends from
+/// the unspecified address `::` only a datagram of address initialization,
+/// the datagram itself saying so: an initializing ICMPv6 datagram with Hop
+/// Limit 255 to a solicited-node group (Duplicate Address Detection's
+/// Neighbor Solicitation) or to all-routers (a Router Solicitation). The
+/// initialization flag alone is not enough.
+#[test]
+fn only_dad_and_router_solicitations_go_from_unspecified6() {
+    let l = ip();
+    let from_unspec = |to: u128, protocol: u8, hop: Option<u8>, init: bool| {
+        let mut s = send(ME, YOU);
+        s.source = Address::v6(0);
+        s.destination = Address::v6(to);
+        s.protocol = protocol;
+        s.hop_limit = hop;
+        s.initializing = init;
+        s
+    };
+    let solicited: u128 = 0xff02_0000_0000_0000_0000_0001_ff00_0001;
+    let all_routers: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
+    for s in [
+        from_unspec(solicited, 58, Some(255), true),
+        from_unspec(all_routers, 58, Some(255), true),
+    ] {
+        assert!(!matches!(
+            l.header(&s),
+            Sending::Never(SendRefusal::Arguments)
+        ));
+    }
+    for (s, why) in [
+        (
+            from_unspec(solicited, 58, Some(255), false),
+            "not initializing",
+        ),
+        (from_unspec(solicited, 6, Some(255), true), "not ICMPv6"),
+        (
+            from_unspec(solicited, 58, Some(64), true),
+            "hop limit not 255",
+        ),
+        (
+            from_unspec(YOU6, 58, Some(255), true),
+            "unicast destination",
+        ),
+    ] {
+        assert!(
+            matches!(l.header(&s), Sending::Never(SendRefusal::Arguments)),
+            "{why}"
+        );
+    }
+}

@@ -1244,15 +1244,53 @@ RFC 8200 4:
   headers that may be placed between the IPv6 header and the upper-
   layer header in a packet.
 -/
+/- RFC text (verbatim):
+RFC 4862 5.4.2:
+  The Neighbor Solicitation's IP Source Address is set to the unspecified
+  address.
+
+RFC 4862 5.4.2:
+  The solicitation's IP destination address is set to the solicited-node
+  multicast address of the target address.
+
+RFC 4861 6.3.7:
+  The IP source address is set to the unspecified address if no address is
+  yet assigned to the sending interface.
+
+RFC 4861 4.1:
+  Destination Address
+                 Typically the all-routers multicast address.
+
+RFC 4861 4.1:
+  Hop Limit      255
+-/
+/-- The solicited-node multicast group `FF02:0:0:0:0:1:FFXX:XXXX` (RFC 4291
+2.7.1). -/
+def solicitedNode6 (a : List UInt8) : Bool :=
+  a.length == 16 && a.take 13 == [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xff]
+
+/-- The all-routers multicast address `FF02::2` (RFC 4291 2.7.1). -/
+def allRouters6 : List UInt8 := [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02]
+
+/-- A send that may go from the unspecified source `::` while the host
+initializes its address, the datagram itself saying which: an initializing
+ICMPv6 datagram with Hop Limit 255 to a solicited-node group (Duplicate
+Address Detection's Neighbor Solicitation, RFC 4862 5.4.2) or to the
+all-routers group (a Router Solicitation, RFC 4861 6.3.7 and 4.1). The
+initialization flag alone is not enough. -/
+def Initialization6Send (req : Send) : Bool :=
+  req.initializing && req.protocol == 58 && req.hopLimit == some 255 &&
+    (solicitedNode6 req.destination || req.destination == allRouters6)
+
 /-- An IPv6 packet a host builds for SEND request `req`, meeting the wire
 encoding rules (`Ipv6Encodes`), extension-header fidelity (`slice f.bytes 40
 (off - 40) = req.options`, so supplied extension headers are neither dropped
 nor forged), and node send address rules (`Ipv6NodeMaySend`, RFC 4291 2.5.2,
-2.5.3, 2.7; the unspecified source `::` is allowed only during address
-initialization). -/
+2.5.3, 2.7; the unspecified source `::` is allowed only for a send of address
+initialization, `Initialization6Send`). -/
 def Ipv6Built (cfg : HostConfig) (req : Send) (f : StackBoundary.Frame) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
-  (unspecified6 req.source = true → req.initializing = true) ∧
+  (unspecified6 req.source = true → Initialization6Send req = true) ∧
   ∃ pk off, FictionetSpec.Ip.Ipv6Encodes (protocolConfig6 cfg) pk f.bytes ∧
     FictionetSpec.Ip.Ipv6NodeMaySend (nodeAddresses cfg) true pk.header ∧
     pk.tail = .upper req.protocol off ∧
