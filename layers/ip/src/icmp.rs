@@ -130,9 +130,13 @@ impl<M: Memory> Icmp<M> {
     /// The octets of the first message, one being owed.
     #[must_use]
     pub fn first_bytes(&self) -> &[u8] {
-        let n = self.queue.as_ref()[self.start].len;
-        let from = self.start * self.size;
-        &self.bytes.as_ref()[from..from + n]
+        self.message_bytes(self.start)
+    }
+
+    pub(crate) fn message_bytes(&self, at: usize) -> &[u8] {
+        let len = self.queue.as_ref()[at].len;
+        let from = at * self.size;
+        &self.bytes.as_ref()[from..from + len]
     }
 
     /// The first message owed that fits its path, on a link whose longest
@@ -177,7 +181,7 @@ impl<M: Memory> Icmp<M> {
     }
 
     /// The place of the `i`-th message owed.
-    const fn place(&self, i: usize) -> usize {
+    pub(crate) const fn place(&self, i: usize) -> usize {
         let at = self.start + i;
         if at >= self.count {
             at - self.count
@@ -209,7 +213,7 @@ impl<M: Memory> Icmp<M> {
     }
 
     /// Moves the message in place `from` to place `to`, its octets with it.
-    fn move_message(&mut self, from: usize, to: usize) {
+    pub(crate) fn move_message(&mut self, from: usize, to: usize) {
         let m = self.queue.as_ref()[from];
         self.queue.as_mut()[to] = m;
         let source = from * self.size;
