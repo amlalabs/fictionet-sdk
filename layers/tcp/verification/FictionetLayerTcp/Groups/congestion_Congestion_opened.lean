@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_MSS_V6
+public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,8 +68,25 @@ def arrive.Conn.agree
                  then ok 14#u8
                  else ok shift
       ok (i2, offered_shift, conn.Scaling.On)
+  let b ←
+    conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          agreed :=
+            {
+              self.agreed
+                with
+                receive_mss := ours,
+                send_shift := i,
+                receive_shift := i1,
+                scaling := s
+            }
+      }
   let (i2, s1, kr, rc, stamps1) ←
-    if self.offer_timestamps
+    if b
     then
       match stamps with
       | none =>
@@ -79,14 +97,14 @@ def arrive.Conn.agree
           { self.recv_cold with ts_recent_at := self.now }, stamps)
     else
       ok (self.ts_recent, conn.Stamps.Off, self.karn, self.recv_cold, stamps)
-  let b ←
+  let b1 ←
     match sack_permitted with
     | fictionet_proto_tcp.segment.Permitted.No => ok false
     | fictionet_proto_tcp.segment.Permitted.Yes => ok true
-  let s2 ← if b
+  let s2 ← if b1
              then ok conn.Sack.On
              else ok conn.Sack.Off
-  let b1 := core.option.Option.is_some stamps1
+  let b2 := core.option.Option.is_some stamps1
   let i3 ←
     arrive.Conn.send_mss_for coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -108,16 +126,16 @@ def arrive.Conn.agree
             },
           karn := kr,
           recv_cold := rc
-      } mss b1
-  let b2 ←
+      } mss b2
+  let b3 ←
     match sack_permitted with
     | fictionet_proto_tcp.segment.Permitted.No => ok false
     | fictionet_proto_tcp.segment.Permitted.Yes => ok true
   let repair ←
-    if b2
+    if b3
     then ok congestion.Repair.Sack
     else ok congestion.Repair.Partial
-  let (s3, b3) ←
+  let (s3, b4) ←
     match self.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
@@ -130,13 +148,13 @@ def arrive.Conn.agree
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let b4 ←
+  let b5 ←
     match self.congestion.recovery with
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok false
     | congestion.Recovery.Timeout => ok true
   let c ← congestion.Congestion.opened i3 self.send.iss repair
-  let c1 ← if b3 && b4
+  let c1 ← if b4 && b5
              then ok { c with cwnd := i3 }
              else ok c
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst

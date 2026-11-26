@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Fin
@@ -77,6 +78,7 @@ public import FictionetLayerTcp.Groups.seq_in_window
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_MSS_V6
+public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.congestion_Congestion_opened
 public import FictionetLayerTcp.Groups.seq_LIMIT
@@ -207,6 +209,9 @@ public import FictionetLayerTcp.Groups.conn_Fin_Insts_CoreCmpEq_assert_fields_ar
 public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreCmpPartialEqStamps_eq
+public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCmpPartialEqSynTimestampOffer_eq
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCmpPartialEqNagle_eq

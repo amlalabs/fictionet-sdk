@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,6 +51,7 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     ts_bytes_at := 0#u64,
     ts_bytes := 0#u32,
     ts_offset := 0#u32,
+    active_ts_offer := conn.SynTimestampOffer.Current,
     crossing_ts_offer := false
   }
 
