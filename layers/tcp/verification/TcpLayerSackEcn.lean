@@ -1325,7 +1325,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have hsettled : settled.incarnation.state = .TimeWait := by
         unfold alive.Conn.settle_idle at settledRun
         simp only [lift, bind_ok] at settledRun
-        split at settledRun <;> rw [← ok_inj settledRun] <;> exact hstate
+        split at settledRun <;> rw [← ok_inj settledRun] <;> simp only [hstate]
       obtain ⟨self1', hself1', hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM settled self1' hself1'
       have hs1_eq := ok_inj hrtw_eq
