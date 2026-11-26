@@ -1157,9 +1157,9 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
       unfold conn.Conn.update_step ring.Ring.capacity
       have hsl : lwB.view c.recv.buffer.storage = sl := rfl
       rw [lwB.as_ref, bind_ok, hsl, bind_ok]
-      obtain ⟨q, hq, -⟩ := UScalar.div_spec (x := Slice.len sl) (y := 2#usize) (by decide)
+      obtain ⟨q, hq, -⟩ := ok_of_spec (UScalar.div_ceil.spec (Slice.len sl) 2#usize (by decide))
       obtain ⟨ustep, hustep, -⟩ := min64_spec (UScalar.cast .U64 q) c.agreed.send_mss
-      rw [hq, bind_ok, lift, bind_ok, hustep, bind_ok]
+      rw [core.num.Usize.div_ceil, hq, bind_ok, lift, bind_ok, hustep, bind_ok]
       obtain ⟨kadd, hkadd, -⟩ := ok_of_spec (UScalar.add_spec (x := 0#u64) (y := ustep)
         (by rw [hmax64]; have hb := ustep.hBounds; change ustep.val < 2 ^ 64 at hb; change 0 + ustep.val ≤ _; omega))
       rw [hkadd, bind_ok]
@@ -1415,6 +1415,7 @@ private theorem exactBind {α β : Type} {x : Result α} {k : α → Result β} 
 private theorem agree_reopen_spec (c : conn.Conn B E)
     (hrec : c.congestion.recovery ≠ .Timeout)
     (hpath : c.send_cold.path_mss = seq.FAR)
+    (hoffer : TcpLayerUser.connSynTimestampOffer c = c.offer_timestamps)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (mss : Option U16) (window_scale : Option U8) (stamps : Option (U32 × U32))
     (sack_permitted : fictionet_proto_tcp.segment.Permitted) (offered_shift : U8) :
@@ -1493,22 +1494,27 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       ok { c_pre_cm with cold_mask := cm2 } := by
     have hmss_run (d : conn.Conn B E)
         (hnet : d.ends.network = c.ends.network)
-        (hoff : d.offer_timestamps = c.offer_timestamps)
+        (hoff : TcpLayerUser.connSynTimestampOffer d = c.offer_timestamps)
         (hcap : d.send_cold.path_mss = c.send_cold.path_mss) :
         arrive.Conn.send_mss_for iR iM eR eM d mss stamps.isSome = ok mssU64 := by
       unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
-      rw [hnet, hoff, hcap]
+      have hGet (n : fictionet_proto_tcp.segment.Network) :
+          conn.Conn.syn_timestamp_offer iR iM eR eM { d with ends := { d.ends with network := n } }
+            = ok c.offer_timestamps :=
+        (TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _).trans (congrArg ok hoff)
+      rw [hnet, hcap]
       cases hn : c.ends.network <;> cases hm : mss <;>
         simp only [peerU64, defMss, ours, netDefMss, netOursMss, hn, hm] at hmss_min <;>
         simp only [hn, hm, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, hmss_min, hmss_path]
+          ↓reduceIte]
       all_goals
+        rw [hGet, bind_ok]
         have hbytes : (if c.offer_timestamps && stamps.isSome then arrive.TIMESTAMPS_LEN else 0#u64) =
             stampBytes stamp := by
           cases h : c.offer_timestamps <;> cases hst : stamps <;>
             simp [stamp, negotiatedStamp, stampBytes, h, hst]
         rw [← hbytes] at hmss_sub
-        split <;> simp_all only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+        split <;> simp_all only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_min, hmss_path]
     let sh1 := optSndShift window_scale
     let sh2 := optRcvShift window_scale offered_shift
     let scale := optScaling window_scale
@@ -1523,6 +1529,16 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
         by_cases hb : shift > 14#u8 <;>
           simp [sh1, sh2, scale, optSndShift, optRcvShift, optScaling, hb, bind_ok])]
     simp only [uncurry_apply_pair]
+    have hGet :
+        conn.Conn.syn_timestamp_offer iR iM eR eM
+          { c with agreed := {
+              c.agreed with
+              receive_mss := ours
+              send_shift := sh1
+              receive_shift := sh2
+              scaling := scale } } = ok c.offer_timestamps :=
+      (TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _).trans (congrArg ok hoffer)
+    rw [hGet, bind_ok]
     rw [exactBind (a := (stamp.getD c.ts_recent, stampMode stamp,
         if stamp.isSome then { c.karn with active := false } else c.karn,
         if stamp.isSome then { c.recv_cold with ts_recent_at := c.now } else c.recv_cold, stamps)) (by
@@ -1544,7 +1560,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
               receive_mss := ours, send_shift := sh1, receive_shift := sh2,
               stamps := stampMode stamp, scaling := scale, sack := sk } }
           mss (core.option.Option.is_some stamps) = ok mssU64 :=
-      hmss_run _ rfl rfl rfl
+      hmss_run _ rfl hoffer rfl
     cases hsp : sack_permitted
     all_goals
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_updated]
@@ -1722,7 +1738,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
     agree_reopen_spec iR iM eR eM c2 (by simp [c2, hcg0_ry])
-      (by simp [c2, conn.SendCold.EMPTY]) (Nat.le_refl _)
+      (by simp [c2, conn.SendCold.EMPTY])
+      (by simp [TcpLayerUser.connSynTimestampOffer, c2, conn.SendCold.EMPTY]) (Nat.le_refl _)
       (by change seq.CYCLE.val < seq.LIMIT.val; omega)
       mss window_scale seg.stamps sack_permitted shU8
   let c3 : conn.Conn B E := { c2 with
@@ -1829,7 +1846,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
       c'.reports = { c.reports with enabled := conn.ReportSwitch.On } ∧
       c'.challenge = conn.ChallengeLimit.DEFAULT ∧
       c'.ecn = conn.EcnState.OFF ∧ c'.cc = conn.Cc.DEFAULT ∧
-      c'.offer_timestamps = TcpLayerTier1.rowTsForNew c ∧
+      c'.offer_timestamps = stamp.isSome ∧
       c'.send.iss = seq.CYCLE ∧ c'.send.una = seq.CYCLE ∧
       c'.send.next = seq.CYCLE ∧ c'.send.max = seq.CYCLE ∧ c'.send.wl2 = seq.CYCLE ∧
       c'.send.window.val = seg.window.val ∧ c'.send.max_window = 0#u64 ∧
@@ -1914,7 +1931,9 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
           user_timeout_ms := c.user_timeout_ms,
           keep_alive_ms := c.keep_alive_ms,
           algorithm := c.cc.algorithm,
-          opened := c.opened } } ∧
+          opened := c.opened,
+          challenge := c.challenge,
+          offer := if c.offer_timestamps then conn.Stamps.On else conn.Stamps.Off } } ∧
       c'.retrans.retransmissions = 0#u8 ∧
       c'.retrans.r2_syn_ms = 180000#u64 ∧
       c'.has_rx_ack_window = false ∧
@@ -2044,29 +2063,36 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
       user_timeout_ms := c.user_timeout_ms,
       keep_alive_ms := c.keep_alive_ms,
       algorithm := c.cc.algorithm,
-      opened := c.opened } }
+      opened := c.opened,
+      challenge := c.challenge,
+      offer := if c.offer_timestamps then conn.Stamps.On else conn.Stamps.Off } }
   let c_pre_cm4 : conn.Conn B E := { c_acc with
+    agreed := { c_acc.agreed with stamps := stampMode stamp },
     opened := conn.Opened.Active,
-    send_cold := { conn.SendCold.EMPTY with ts_offset := c.send_cold.ts_offset },
+    send_cold := { c_acc.send_cold with ts_offset := c.send_cold.ts_offset },
+    offer_timestamps := stamp.isSome,
     reopen := reopen_final }
   obtain ⟨cm4, hrcm4, hdef4, hcms4⟩ := refresh_cold_mask_spec iR iM eR eM c_pre_cm4
   let c_final : conn.Conn B E := { c_pre_cm4 with cold_mask := cm4 }
   have hrun : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c_final := by
     unfold arrive.Conn.reopen_from_time_wait
-    rw [exactBind (a := (c.opened, match c.opened with | .Active => false | .Passive => true))
-      (by cases c.opened <;> rfl)]
-    simp only [uncurry_apply_pair]
+    rw [exactBind (a := if c.offer_timestamps then conn.Stamps.On else conn.Stamps.Off)
+      (by cases c.offer_timestamps <;> rfl)]
     change Std.bind (user.Conn.reset_settings iR iM eR eM c0) _ = _
     have hreset_eq : user.Conn.reset_settings iR iM eR eM c0 = ok c_reset := hreset
     rw [hreset_eq, bind_ok]
     have haccept : user.Conn.accept_syn iR iM eR eM
         { c_reset with offer_timestamps := TcpLayerTier1.rowTsForNew c } decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg ends now = ok c_acc := hacc
-    have hoffer : ((match c.opened with | .Active => false | .Passive => true) &&
-        c.offer_timestamps) = TcpLayerTier1.rowTsForNew c := by
-      cases ho : c.opened <;> simp only [TcpLayerTier1.rowTsForNew, ho]
-    rw [hoffer, haccept, bind_ok]
-    exact hrcm4
+    unfold TcpLayerTier1.rowTsForNew at haccept
+    rw [haccept, bind_ok]
+    have hstamp : c_acc.agreed.stamps = stampMode stamp := rfl
+    rw [hstamp]
+    apply Eq.trans _ hrcm4
+    cases hst : stamp <;>
+      simp only [c_pre_cm4, hst, stampMode, Option.isSome_none, Option.isSome_some,
+        Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] <;>
+      rfl
   have hdef_zero : (cm4.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef4]; exact hdef3_zero
   have hwinv : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val := by
@@ -2152,7 +2178,7 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
       c'.reports = { c.reports with enabled := conn.ReportSwitch.On } ∧
       c'.challenge = conn.ChallengeLimit.DEFAULT ∧
       c'.ecn = conn.EcnState.OFF ∧ c'.cc = conn.Cc.DEFAULT ∧
-      c'.offer_timestamps = TcpLayerTier1.rowTsForNew c ∧
+      c'.offer_timestamps = stamp.isSome ∧
       c'.send.iss = seq.CYCLE ∧ c'.send.una = seq.CYCLE ∧
       c'.send.next = seq.CYCLE ∧ c'.send.max = seq.CYCLE ∧ c'.send.wl2 = seq.CYCLE ∧
       c'.send.window.val = seg.window.val ∧ c'.send.max_window = 0#u64 ∧
@@ -2237,7 +2263,9 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
           user_timeout_ms := c.user_timeout_ms,
           keep_alive_ms := c.keep_alive_ms,
           algorithm := c.cc.algorithm,
-          opened := c.opened } } := by
+          opened := c.opened,
+          challenge := c.challenge,
+          offer := if c.offer_timestamps then conn.Stamps.On else conn.Stamps.Off } } := by
   obtain ⟨c0, hrun0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
     h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28,
     h29, h30, h31, h32, h33, h34, h35, h36, h37, h38, h39, h40, h41, h42, h43,
