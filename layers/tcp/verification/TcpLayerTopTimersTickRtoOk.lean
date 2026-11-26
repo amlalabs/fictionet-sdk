@@ -1149,7 +1149,7 @@ theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow} {i : Usize}
       TimerResendCursor (TcpLayerTopTimersChosen.deferRow armed) ∧
       TimerResentRange (TcpLayerTopTimersChosen.deferRow armed) inc := by
   obtain ⟨count, counted, bound, observed⟩ := slot
-  obtain ⟨armed, arm, fields⟩ := TcpLayerTopTimersEmitRow.arm_deferred_first_fields
+  obtain ⟨armed, arm, fields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row s.built.plan (TcpLayerTopTimersChosen.effNow s now)

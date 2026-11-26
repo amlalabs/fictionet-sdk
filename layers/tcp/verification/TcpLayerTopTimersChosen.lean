@@ -1,4 +1,5 @@
 import TcpLayerTopTimersWake
+import TcpLayerTopTimersTickRow
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
@@ -104,6 +105,65 @@ theorem arm_deferred_first_unoccupied
 
 end FirstDeferred
 
+/-- The first lower deferral arms its retry and stall clocks without changing the send range. -/
+theorem arm_deferred_first_fields {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
+    ∃ armed, output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed ∧
+      (armed = row ∨
+        row.send.una = row.send.max ∧ row.timers.retransmit = seq.FAR ∧
+        ∃ deadline wake,
+          armed = { row with
+            retrans := { row.retrans with
+              una_since := now
+              r1_advised := false
+              retransmissions := 0#u8
+              probe_since := if row.send.una != row.send.iss then
+                if row.send.window = 0#u64 then now else row.retrans.probe_since
+                else row.retrans.probe_since }
+            timers := { row.timers with retransmit := deadline, wake := wake } } ∧
+          deadline.val = min (now.val + row.rtt.rto.val) seq.FAR.val ∧
+          wake.val = min deadline.val
+            (min row.timers.ack.val (min row.timers.time_wait.val
+              (min row.timers.persist.val row.timers.idle.val)))) := by
+  rw [arm_deferred_first_spec]
+  by_cases ready : canArmDeferredFirst row plan = true
+  · simp only [ready, ↓reduceIte]
+    have guards := ready
+    simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
+    have noFlight : row.send.una = row.send.max := by symm; tauto
+    have noTimer : row.timers.retransmit = seq.FAR := by tauto
+    let retrans : conn.RetransLimits := { row.retrans with
+      una_since := now
+      r1_advised := false
+      retransmissions := 0#u8
+      probe_since := if row.send.una != row.send.iss then
+        if row.send.window = 0#u64 then now else row.retrans.probe_since
+        else row.retrans.probe_since }
+    let arming : conn.Conn B E := { row with retrans := retrans }
+    obtain ⟨rto, call, val⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM arming
+    let deadline := core.num.U64.saturating_add now rto
+    obtain ⟨wake, settle, wakeEq⟩ := TcpLayerTopTimersTickRow.timers_settle_spec { row.timers with retransmit := deadline }
+    have deadlineEq : deadline.val = min (now.val + row.rtt.rto.val) seq.FAR.val := by
+      unfold deadline
+      rw [TcpLayerTopTimersTickRow.u64_sat_add_val, val]
+      change min (now.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val =
+        min (now.val + row.rtt.rto.val) seq.FAR.val
+      omega
+    have done : conn.Conn.set_retransmit bR bM eR eM arming deadline =
+        ok { arming with timers := { row.timers with retransmit := deadline, wake := wake } } := by
+      unfold conn.Conn.set_retransmit
+      change (Aeneas.Std.bind (conn.Timers.settle { row.timers with retransmit := deadline }) _) = _
+      rw [settle, bind_ok]
+    refine ⟨_, ?_, Or.inr ⟨noFlight, noTimer, deadline, wake, rfl, deadlineEq, wakeEq⟩⟩
+    change (Aeneas.Std.bind (conn.Conn.rto_ms bR bM eR eM arming) _) = _
+    rw [call, bind_ok]
+    exact done
+  · simp only [ready, ↓reduceIte]
+    exact ⟨row, rfl, Or.inl rfl⟩
+
+#print axioms arm_deferred_first_fields
 /-- Mark a timer-armed row as deferred and owing nothing. -/
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
   { c with owes := false, cold_mask := c.cold_mask ||| conn.COLD_DEFERRED }
