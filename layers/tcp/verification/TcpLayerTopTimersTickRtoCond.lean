@@ -190,6 +190,7 @@ theorem rto_te_cond {net : Network} {now : U64}
     (hr1 : r.retrans.r1_ms = 3000#u64) (hr2s : r.retrans.r2_syn_ms = 180000#u64)
     (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
     (hret : r.timers.retransmit.val ≤ now.val)
+    (finite : r.timers.retransmit ≠ seq.FAR)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hnr2 : ¬ RtoR2Hit r now) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
@@ -237,10 +238,15 @@ theorem rto_te_cond {net : Network} {now : U64}
     exact (hrm.alive_sync hft).2.2.mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
-    have h := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
-      (fun j h1 h2 e' he => by
-        have hx := hno j h1 h2 e' he
-        cases e' <;> exact hx)).2
+    have lower : r.timers.retransmit ≠ seq.FAR →
+        (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
+          (r.timers.retransmit.val : Rat) := by
+      intro _
+      exact (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
+        (fun j h1 h2 e' he => by
+          have hx := hno j h1 h2 e' he
+          cases e' <;> exact hx)).2
+    have h := lower finite
     have hr : ((r.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
       exact_mod_cast hret
     exact le_trans h hr
