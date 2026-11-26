@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import TcpProtoSpec
+import TcpSegmentRfc
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Lookup
 import TcpSerialEquivalence
@@ -2728,5 +2729,122 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         | exact ⟨_, rfl, fun _ => rfl, fun h => False.elim h⟩
         | exact ⟨_, rfl, fun h => Bool.noConfusion h, fun _ => ⟨_, rfl, rfl⟩⟩
   · exact agree_timestamps_negotiation iR iM eR eM c mss window_scale stamps sack_permitted offered_shift c' hagree
+
+/-- The listener's full-ring guard reads the explicit MSS and the
+timestamp overhead the incoming SYN would negotiate. -/
+theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (listening : row.state = .Listen) :
+    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+      ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+        mss.any (fun m => decide (m.val + 20 ≤
+          TcpProtoSpec.synHdrSize (row.offer_timestamps && seg.stamps.isSome)))) := by
+  cases mss with
+  | none => simp [Tcp.listen_syn_would_owe_reset, Option.any]
+  | some m =>
+    unfold Tcp.listen_syn_would_owe_reset
+    simp only [has_syn, bind_ok]
+    cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
+    | false => simp
+    | true =>
+      simp only [↓reduceIte, Bool.true_and]
+      rw [has_rst, bind_ok]
+      cases rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst with
+      | true => simp
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and,
+          selected, bind_ok, listening]
+        have widened : (core.convert.num.FromU64U16.from m).val = m.val := by
+          change (BitVec.setWidth 64 m.bv).toNat = m.val
+          rw [BitVec.toNat_setWidth]
+          exact Nat.mod_eq_of_lt (by scalar_tac)
+        have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
+          simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
+        by_cases zero : m = 0#u16
+        · subst m
+          cases row.offer_timestamps <;> cases seg.stamps <;> simp [TcpProtoSpec.synHdrSize]
+        · have positive : 0 < m.val := by
+            apply Nat.pos_of_ne_zero
+            intro isZero
+            exact zero (UScalar.eq_of_val_eq isZero)
+          have notZero : ¬ m.val + 20 ≤ 20 := by omega
+          simp only [zero, ↓reduceIte, lift, bind_ok, small, Option.any]
+          cases row.offer_timestamps <;> cases seg.stamps <;>
+            simp [TcpProtoSpec.synHdrSize, notZero]
+          by_cases fits : m.val ≤ 12 <;> simp [fits]
+
+/-- Compare the exact first MSS and timestamp options from the decoded SYN
+with the timestamp offer read for its listener. -/
+theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (d : fictionet_proto_tcp.segment.Decoded) (wire : TcpProtoSpec.Segment)
+    (sg : arrive.Seg) (offer : Bool)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (listening : row.state = .Listen) (offerRead : row.offer_timestamps = offer)
+    (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
+    (hrep : TcpSegmentRfc.Rep d.options wire.options)
+    (hflags : wire.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val) :
+    Tcp.listen_syn_would_owe_reset mem tcp at_ sg d.options.mss =
+      ok (wire.header.flags.syn && !wire.header.flags.rst &&
+        wire.mssValues.head?.any (fun m => decide
+          (m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire)))) := by
+  have stampPresent := congrArg Option.isSome hrep.ts
+  simp only [Option.isSome_map] at stampPresent
+  have carries : sg.stamps.isSome = !wire.tsValues.isEmpty := by
+    rw [stamps, Option.isSome_map]
+    change d.options.timestamps.isSome = wire.tsValues.head?.isSome at stampPresent
+    rw [stampPresent]
+    cases wire.tsValues <;> rfl
+  have firstMss : d.options.mss.map (fun m => m.val) = wire.mssValues.head? := hrep.mss
+  rw [listen_syn_would_owe_reset_spec mem tcp at_ row sg d.options.mss selected listening,
+    ← hflags, offerRead, carries, ← firstMss]
+  unfold TcpProtoSpec.tsUsedWith
+  cases d.options.mss <;> rfl
+
+/-- With a full reply ring, a reset owed by either guard leaves this offer
+untaken after the selected row's timer step. -/
+theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (ce : Bool) (now effective : U64) (slot : Usize)
+    (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ring : Slice Owed)
+    (clock : Tcp.step_clock mem tcp now = ok (effective, start))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
+    (segment : arrive.seg_of d (Slice.len bytes) = ok sg)
+    (admitted : syn_ignored sg.flags sy net = ok false)
+    (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port = ok (some slot))
+    (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
+    (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
+    (full : stepped.owed_len = Slice.len ring)
+    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
+    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped slot sg d.options.mss = ok true) :
+    Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
+  unfold Tcp.take_general
+  rw [clock, bind_ok]
+  simp only [uncurry_apply_pair]
+  rw [decode, bind_ok]
+  dsimp only
+  rw [segment, bind_ok, admitted, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  cases stamp : sg.stamps
+  case' some p => cases p
+  all_goals
+    simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte]
+    rw [readRing, bind_ok]
+    have same (actual : Option (U32 × U32)) (read : sg.stamps = actual) :
+        ({ sg with stamps := actual } : arrive.Seg) = sg := by rw [← read]
+    simp only [full, ↓reduceIte, same _ stamp, readLegacy, bind_ok]
+    cases legacy with
+    | false => simp [cold rfl]
+    | true => rfl
+
+
+#print axioms listen_syn_would_owe_reset_spec
+#print axioms listen_syn_would_owe_reset_decoded
+#print axioms take_general_reset_queue_full
 
 end TcpLayerTier1
