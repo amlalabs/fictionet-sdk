@@ -1165,6 +1165,103 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
 
 #print axioms go_slice_advancing_rtt_observation
 
+private theorem observed_rto_range (before after : fictionet_core.rtt.Tcp)
+    (cfg : fictionet_core.rtt.TcpConfig) (valid : (RttProofs.config cfg).Valid)
+    (sample : RttSpec.Tcp.Sample)
+    (config : cfg =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (floor : 1000 ≤ before.rto.val) (cap : before.rto.val ≤ 60000)
+    (run : RttProofs.tcp after = RttSpec.FiniteTcp.observe
+      ⟨RttProofs.config cfg, valid⟩ (RttProofs.tcp before) sample) :
+    1000 ≤ after.rto.val ∧ after.rto.val ≤ 60000 := by
+  have timeout := congrArg (fun state : RttSpec.FiniteTcp.State => state.rto) run
+  by_cases eligible : sample.Eligible
+  · simp only [RttSpec.FiniteTcp.observe, eligible, ↓reduceIte, RttSpec.FiniteTcp.measure,
+      RttSpec.Precision.timeout, config, RttProofs.config] at timeout
+    change after.rto.val = min (2^64) (min 60000 (max 1000 _)) at timeout
+    omega
+  · simp only [RttSpec.FiniteTcp.observe, eligible, ↓reduceIte] at timeout
+    change after.rto.val = before.rto.val at timeout
+    omega
+
+open TcpLayerTopCloseArriveAckSpec in
+/-- The selected native ACK observation retains the actual configured RTO
+floor and cap through the receive tail, including advancing ACKs. -/
+theorem go_slice_rto_range {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (synAcked : c.send.iss.val < c.send.una.val)
+    (config : c.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (floor : 1000 ≤ c.rtt.rto.val) (cap : c.rtt.rto.val ≤ 60000) :
+    1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 := by
+  obtain ⟨_, sameRtt, _⟩ := go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+    hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  rw [sameRtt]
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack, step, actual, selected, _, outside, inside, _, _, _, _, _, same, _, observations⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra wrong
+    have impossible := (outside (by omega)).1
+    cases impossible
+  by_cases advancing : c.send.una.val < ack.val
+  · have observation := (observations hest synAcked advancing rfl).2
+    obtain ⟨tv, native, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
+    have sample := observation tv native
+    cases chosen : ackRttSample c sg.stamps ack tv with
+    | none =>
+      simp only [chosen] at sample
+      rw [sample]
+      exact ⟨floor, cap⟩
+    | some observed =>
+      simp only [chosen] at sample
+      exact observed_rto_range c.rtt c2.rtt c.rtt_config env.rtt_valid (RttProofs.sample observed)
+        config floor cap sample
+  · have notFinWait : c.state ≠ .FinWait1 := by rw [hest]; intro h; cases h
+    have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
+    have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
+    rw [(same notFinWait notClosing notLast range advancing).1]
+    exact ⟨floor, cap⟩
+
+#print axioms go_slice_rto_range
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoLog
   TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
 /-- When the native ACK selects no sample, the receive and its reaction keep
@@ -3044,10 +3141,18 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried hfin_closing hsyn_text
       hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt hset hsend_urgent
   have timerWf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, oldRtoFloor, oldRtoCap, -, -,
     -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have active : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, (by rw [hest]; intro closed; cases closed), (by rw [hcs_nm]; simp), hmatch0⟩
+  have oldSynAcked : c.send.iss.val < c.send.una.val := by
+    have states := (hRows.syn_una_iss_sync at_ c hslot hft).2
+    by_contra notPast
+    have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
+    rcases states same with h | h | h | h <;> rw [hest] at h <;> cases h
+  have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+    timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
+    hest hrfin hfin hverd hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
   obtain ⟨persist, persistWake, timeWait, farFlag, state, nowEq, configEq⟩ :=
     go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
@@ -3066,7 +3171,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
       hx hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound h_live_no_reset h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
-      ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
+      rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready
