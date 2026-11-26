@@ -130,7 +130,70 @@ theorem resumedNext_ack {l l' : List (CallsEv Msg)} {nm t : Nat} (prev inc : Inc
 
 /-! ## The steps -/
 
-/-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN. -/
+/-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN, with the
+LISTEN row's cold mask `cm` and `changed` flag as the row's step left them. -/
+theorem arrive_toListen_listen_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive)
+    (htw : row.reopen.from_tw = false)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hact : x.d.action = .toListen)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
+    (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
+    (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
+    (hda : s'.deferred_at = s.deferred_at)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
+    (cm : U8) (ch : Bool) (hcm : (cm.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hcold : ColdMaskSound { listenRow { row with now := n' } rs with cold_mask := cm, changed := ch })
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+      ok (some { listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }))
+    (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
+    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
+    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
+      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
+      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let ev := endEv (slotRecordId at_ row) inc.pair x m
+    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    r.At t [ev] ∧
+    OnTime r l [ev] t t := by
+  obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inl hop) hcs_nm hm hact
+    hxt hfits hretRoute hrecv
+  have H := endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
+    hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' cm ch hcm hcold hat hrs
+    hlisten
+  exact endNext_step_rel H hrel hR hRows hNB hDue hb
+    (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
+
+/-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN with the
+cold mask `listen_again` leaves. -/
 theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -180,14 +243,12 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     let ev := endEv (slotRecordId at_ row) inc.pair x m
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
-  obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inl hop) hcs_nm hm hact
-    hxt hfits hretRoute hrecv
-  have H := endNextStep_listen rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
-    hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat hrs
-    hlisten
-  exact endNext_step_rel H hrel hR hRows hNB hDue hb
-    (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
+    OnTime r l [ev] t t :=
+  arrive_toListen_listen_step_rel_cm rs hrel hR hRows hNB hDue hslot hst hop htw hcs_nm hm hact hxt hb
+    hfits hretRoute hdispatch hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
+    n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
+    (listenRow_deferred _ rs)
+    (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs hlisten
 
 /-- A SYN-RECEIVED row reopened from TIME-WAIT takes a `toListen` arrival and
 returns to TIME-WAIT. -/
@@ -297,6 +358,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hprevAck := ((hRows.closed_inc_ended nm hm.in_names prev hprev_mem hno_prev).2.2 hrec_l).1
   exact resumedNext_ack prev inc y my hlast hsub hprevAck hnoack
 
+#print axioms arrive_toListen_listen_step_rel_cm
 #print axioms arrive_toListen_listen_step_rel
 #print axioms arrive_toListen_restore_step_rel
 
