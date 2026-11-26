@@ -253,10 +253,9 @@ fn time_wait_reopen_by_syn_without_timestamps() {
     );
 }
 
-/// A from port 10000 to B:80, both offering Timestamps, B with TOS 0x28
-/// set on its listener; the connection agreed Timestamps and was closed,
-/// `b_first` saying which end closed first and so waits in TIME-WAIT.
-fn closed_with_timestamps(b_first: bool) -> (Host, Host) {
+/// An established connection closed by the selected end. The listener
+/// offers Timestamps and the active peer controls whether they were agreed.
+fn closed_after_timestamp_offer(b_first: bool, peer_offered: bool) -> (Host, Host) {
     let mut a = made(1, 65536, 7);
     let mut b = passive_b();
     b.rows[0].set_timestamps(true);
@@ -271,10 +270,15 @@ fn closed_with_timestamps(b_first: bool) -> (Host, Host) {
         0,
     )
     .unwrap();
-    a.rows[0].set_timestamps(true);
+    a.rows[0].set_timestamps(peer_offered);
     settle(&mut a, &mut b, 0);
-    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
-    assert_eq!(a.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    let expected = if peer_offered {
+        fictionet_layer_tcp::Stamps::On
+    } else {
+        fictionet_layer_tcp::Stamps::Off
+    };
+    assert_eq!(b.rows[0].agreed.stamps, expected);
+    assert_eq!(a.rows[0].agreed.stamps, expected);
     if b_first {
         b.rows[0].close().unwrap();
         settle(&mut a, &mut b, 10);
@@ -295,7 +299,7 @@ fn closed_with_timestamps(b_first: bool) -> (Host, Host) {
 /// B with Timestamps agreed and the default TOS.
 #[test]
 fn time_wait_reopen_keeps_the_listener_settings() {
-    let (_, mut b) = closed_with_timestamps(true);
+    let (_, mut b) = closed_after_timestamp_offer(true, true);
     assert_eq!(b.rows[0].state, State::TimeWait);
     let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
     let mut options = Summary::absent();
@@ -336,7 +340,7 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
     for (timestamp_advance, sequence_delta, reopens) in
         [(1, -2, true), (1, -1, true), (0, -1, false), (0, 0, true)]
     {
-        let (_, mut b) = closed_with_timestamps(true);
+        let (_, mut b) = closed_after_timestamp_offer(true, true);
         assert_eq!(b.rows[0].state, State::TimeWait);
         let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
         let mut options = Summary::absent();
@@ -380,7 +384,7 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
 /// peer's FIN is then honored by its sequence number.
 #[test]
 fn time_wait_reopen_active_row_honors_older_tsval_by_sequence() {
-    let (mut a, _) = closed_with_timestamps(false);
+    let (mut a, _) = closed_after_timestamp_offer(false, true);
     assert_eq!(a.rows[0].state, State::TimeWait);
     let next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
     let mut options = Summary::absent();
@@ -414,7 +418,7 @@ fn time_wait_reopen_active_row_honors_older_tsval_by_sequence() {
 /// the row stays in TIME-WAIT.
 #[test]
 fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
-    let (_, mut b) = closed_with_timestamps(true);
+    let (_, mut b) = closed_after_timestamp_offer(true, true);
     let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
     let mut options = Summary::absent();
     options.timestamps = Some(segment::Timestamps {
@@ -433,6 +437,71 @@ fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert_eq!(b.rows[0].state, State::TimeWait);
+    assert!(drain(&mut b, 1_000).is_empty());
+}
+
+fn time_wait_syn(row: &Host, sequence_delta: i32, timestamp: Option<u32>) -> Vec<u8> {
+    let mut options = Summary::absent();
+    options.timestamps = timestamp.map(|value| segment::Timestamps { value, echo: 0 });
+    let next = fictionet_layer_tcp::wire(row.rows[0].recv.next);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next.wrapping_add_signed(sequence_delta),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    bytes_of(&A_TO_B, &syn, &[])
+}
+
+#[test]
+fn time_wait_reopen_can_begin_timestamp_negotiation_without_sequence_advance() {
+    let (_, mut b) = closed_after_timestamp_offer(true, false);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    let syn = time_wait_syn(&b, -2, Some(100));
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    let replies = drain(&mut b, 1_000);
+    assert!(replies.iter().any(|(d, _)| {
+        d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
+    }));
+}
+
+#[test]
+fn time_wait_reopen_without_new_timestamps_uses_sequence() {
+    for old_timestamps in [false, true] {
+        let (_, mut b) = closed_after_timestamp_offer(true, old_timestamps);
+        assert_eq!(b.rows[0].state, State::TimeWait);
+        let syn = time_wait_syn(&b, 0, None);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+
+        assert_eq!(b.rows[0].state, State::SynReceived);
+        assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+        let replies = drain(&mut b, 1_000);
+        assert!(replies.iter().any(|(d, _)| {
+            d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_none()
+        }));
+    }
+}
+
+#[test]
+fn time_wait_stale_syn_without_new_timestamps_is_silent() {
+    for old_timestamps in [false, true] {
+        let (_, mut b) = closed_after_timestamp_offer(true, old_timestamps);
+        assert_eq!(b.rows[0].state, State::TimeWait);
+        let deadline = b.rows[0].timers.time_wait;
+        let syn = time_wait_syn(&b, -1, None);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+
+        assert_eq!(b.rows[0].state, State::TimeWait);
+        assert_eq!(b.rows[0].timers.time_wait, deadline);
+        assert!(drain(&mut b, 1_000).is_empty());
+    }
 }
 
 /// RFC 9293 section 3.10.7.4, second check, SYN-RECEIVED: "If this
@@ -608,7 +677,7 @@ fn listen_syn_with_mss_zero_is_reset() {
 /// reset; the row stays in TIME-WAIT.
 #[test]
 fn time_wait_reopen_syn_with_mss_zero_is_reset() {
-    let (_, mut b) = closed_with_timestamps(true);
+    let (_, mut b) = closed_after_timestamp_offer(true, true);
     let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
     let mut options = Summary::absent();
     options.mss = Some(0);
@@ -635,7 +704,7 @@ fn time_wait_reopen_syn_with_mss_zero_is_reset() {
 /// holds as many resets as it can, since it needs no reset.
 #[test]
 fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
-    let (mut a, _) = closed_with_timestamps(false);
+    let (mut a, _) = closed_after_timestamp_offer(false, true);
     assert_eq!(a.rows[0].state, State::TimeWait);
     // Unmatched segments fill A's owed resets.
     let mut port = 20000;
