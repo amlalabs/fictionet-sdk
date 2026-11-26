@@ -6,13 +6,12 @@ import TcpLayerTopTimersTickReadsLists
 
 /-! # The same-ACK slice with its reaction entries (`TcpLayerTopDataGeneralGoSameAckReact`)
 
-`TcpLayerTopDataGeneralGoHost.take_general_go_slice` proves the host step of
-`Tcp.take_general` on the same-ACK slice against the record's log with the
-arrival alone appended. The row the run leaves can carry a congestion
-reaction that this log does not record: a third duplicate ACK starts fast
-retransmit (`lossSuffix`), and a duplicate ACK that starts none can still
-change cwnd or ssthresh (`quietReaction`). This module states the same step
-with the reaction appended after the arrival.
+The host step of `Tcp.take_general` on the same-ACK slice, against the
+record's log with the arrival and the reaction the run records appended: a
+third duplicate ACK starts fast retransmit (`lossSuffix`), and a duplicate
+ACK that starts none can still change cwnd, ssthresh or the ECN reduction
+window (`quietReaction`). The host steps that use it, with the fields of the
+processed row proved, are in `TcpLayerTopDataGeneralGoSameAckFields`.
 
 * `QuietReact`: a congestion record, `cwndReduced` or a loss detection (a
   reaction entry other than an RTT sample or a report). `quietReaction` and
@@ -380,9 +379,10 @@ open TcpLayerTopDataGeneralGoTextRecv
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
-/-- `TcpLayerTopDataGeneralGo.goStep_slice_procRowOk` for the record's log with
-quiet reaction entries `es` after the arrival (`hes`), and their host events
-after `procEv`. The three fields that lemma proves are carried over the
+/-- `ProcRowOk` of the processed row on the same-ACK slice for the record's log
+with quiet reaction entries `es` after the arrival (`hes`), and their host
+events after `procEv`, with every field of the match except three a named
+premise. Those three are proved for the arrival alone and carried over the
 reaction: `ts_sync` (`TcpLayerTopDataGeneralGoAdvRow.ts_sync_react`),
 `ack_timer_unacked` (reads no log) and `snd_sync` (`react_frame` with
 `react_kept`); `ack_deadline_armed` by
@@ -882,14 +882,21 @@ theorem reads_kept (f : Fld) (h1 : f ≠ .cong_sync) (h2 : f ≠ .ecn_sync) (h3 
 open TcpLayerTopDataGeneralGoHost
 open TcpLayerTopDataGeneralGoLog (procInc)
 
-/-- `TcpLayerTopDataGeneralGoHost.take_general_go_slice` with quiet reaction
-entries `rs` after the arrival: the record's new last log is
+/-- The same-ACK slice of `GoStep` from the host's take call, with quiet reaction
+entries `rs` after the arrival. The host `s` meets `TcpTopRel`;
+`Tcp.take_general` runs on octets that decode to `sg` and select the
+ESTABLISHED row `c` in slot `at_`, `arrive_open_with` reaches
+`arrive_open_general_with` (`hroute`), and the segment carries <ACK> but no
+RST, SYN, FIN or URG, is accepted, acknowledges SND.UNA, and
+`arrive_ack_with` answered `Go`. Then the call answers `.Row at_`, and the
+host with the processed row `c'` written back meets `TcpTopRel` against the
+log with the step's events, on time: the record's new last log is
 `procInc inc (.received x m :: rs)` and the host's events are `procEv` and
 one `reactCall` per entry of `rs`. `hrs`, `hrt`: each entry is a congestion
 record, `cwndReduced` or a loss detection at the call's clock; `hstep`: the
 reaction is justified after the receive (`TcpLayerTopDataGeneralGoReact.ReactionStep`).
-The fields of the processed row's match that `take_general_go_slice` proves
-are proved here against this log (`go_slice_match_fields` for the arrival
+The fields of the processed row's match that follow from the run and the old
+row are proved here against this log (`go_slice_match_fields` for the arrival
 alone, carried over the reaction by `react_frame` and `react_kept`);
 `no_pending_obl` comes from `hstep`; the eight it names are named here in
 `hfields` against this log. -/
@@ -1191,7 +1198,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     · exact hown (by simpa [procEv, toHostLog, names] using hg)
     · rw [TcpLayerTopDataGeneralGoReact.toHostLog_reactCalls] at hg
       exact hown (TcpLayerTopDataGeneralGoAdvRow.names_react _ _ _ hg)
-  -- the row clauses of `take_general_go_slice`
+  -- the row clauses the run and the old row give
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
