@@ -90,8 +90,9 @@ pub struct Ecn {
 pub enum Echo {
     /// Never.
     Never,
-    /// From the first segment lost by `lose` on, every ACK, as from a
-    /// receiver whose path marks congestion as it drops.
+    /// From each segment lost by `lose` on, every ACK until the stack's
+    /// CWR arrives (RFC 3168 section 6.1.3), as from a receiver whose path
+    /// marks congestion as it drops.
     FromLoss,
 }
 
@@ -691,6 +692,11 @@ impl Remote<'_> {
 
     /// Takes a segment's text into the stream.
     pub fn take(&mut self, t: &Tcp) {
+        // RFC 3168 section 6.1.3: the receiver sets ECN-Echo "until it
+        // receives a CWR packet (a packet with the CWR flag set)".
+        if t.has(flag::CWR) && !t.has(flag::SYN) {
+            self.ecn.echo = false;
+        }
         let start = self.off(t.seq);
         let end = start + t.payload.len() as u64;
         if !t.payload.is_empty() {
@@ -1705,8 +1711,9 @@ fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
     }
 }
 
-/// As [`newreno_partial`], with ECN agreed and every ACK from the first
-/// loss on carrying ECN-Echo, so each partial ACK carries it too. ECN-Echo
+/// As [`newreno_partial`], with ECN agreed and every ACK from each loss on
+/// carrying ECN-Echo until the stack's CWR arrives (RFC 3168 section
+/// 6.1.3), so partial ACKs before the CWR carry it too. ECN-Echo
 /// may only make cwnd smaller (RFC 3168 section 6.1.2: "the congestion
 /// window should be halved"; "TCP should not react to congestion
 /// indications more than once every window of data"), so the bound of
