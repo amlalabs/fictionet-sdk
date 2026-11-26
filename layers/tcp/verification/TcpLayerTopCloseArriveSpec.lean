@@ -2257,6 +2257,37 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
     hidden2, hidden3, hidden4, hidden5, hidden6, h79, h80, h81, h82, h83, h84, h85, h86, h87, h88⟩
 
 
+/-- Reopening saves the previous incarnation's actual estimator. -/
+theorem reopen_saved_rtt (lwB : PoolProofs.Lawful iR iM)
+    {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
+    c'.reopen.saved.rtt = c.rtt := by
+  obtain ⟨actual, selected, facts⟩ := reopen_from_time_wait_spec iR iM eR eM lwB c decoded seg ends now
+  have same : actual = c' := TcpLayerScoreboard.ok_inj (selected.symm.trans run)
+  subst actual
+  repeat (obtain ⟨_, facts⟩ := facts)
+  exact congrArg (fun state : conn.ReopenState => state.saved.rtt) facts
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls in
+/-- The saved estimator keeps its old owner's prefix, excluding the SYN
+that starts the new reopened incarnation. -/
+theorem reopen_saved_estimate_containment (lwB : PoolProofs.Lawful iR iM)
+    {c c' : conn.Conn B E} {inc prev : Inc Msg}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (ownerPrefix : entries prev.log.dropLast = entries inc.log)
+    (prior : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
+    (agreed : prev.agreed = inc.agreed)
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.reopen.saved.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate := by
+  rw [reopen_saved_rtt iR iM eR eM lwB run, ownerPrefix, agreed]
+  exact prior
+
+#print axioms reopen_saved_rtt
+#print axioms reopen_saved_estimate_containment
+
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls in
 theorem reopen_saved_path_room
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
