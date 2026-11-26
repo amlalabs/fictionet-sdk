@@ -6967,3 +6967,67 @@ fn zero_length_ack_outside_a_zero_window_owes_ack() {
     assert_eq!(decoded.fields.flags, ACK);
     assert_eq!(decoded.fields.acknowledgment, wire(next));
 }
+
+#[test]
+fn fast_recovery_budget_uses_original_segments_after_path_mtu_shrinks() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    use fictionet_layer_tcp::Recovery;
+
+    let mut local = make_large_host(1, 32_768, 223);
+    let mut peer = make_large_host(1, 32_768, 224);
+    establish_pair(&mut local, &mut peer, 0, 19052, 80, 100);
+    local.rows[0]
+        .send(b"warmup")
+        .expect("queue a window sample");
+    settle(&mut local, &mut peer, 105);
+    local.rows[0].set_nagle(false);
+    let mss = local.rows[0].congestion.mss as usize;
+    local.rows[0]
+        .send(&vec![7; 2 * mss])
+        .expect("queue two full segments");
+    let mut output = [0; 1600];
+    let mut emitted = 0;
+    while local.pull(&mut output, 110).is_some() {
+        emitted += 1;
+    }
+    assert_eq!(emitted, 2);
+    let una = local.rows[0].send.una;
+    let flight = local.rows[0].send.max - una;
+    assert_eq!(flight, 2 * mss as u64);
+
+    local.rows[0].icmp_error(
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0x02, 0x40],
+        },
+        false,
+        wire(una),
+    );
+    let row = &local.rows[0];
+    assert_eq!(row.congestion.mss, 536);
+    assert_eq!(row.send.max - row.send.una, flight);
+    let network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let duplicate = build_seg(
+        &network,
+        80,
+        19052,
+        wire(row.recv.next),
+        wire(una),
+        ACK,
+        row.last_rx_ack_window,
+        &[],
+    );
+    for now in 120..123 {
+        assert_eq!(
+            local.take(&network, &duplicate, Syns::Taken, now),
+            fictionet_layer_tcp::Arrived::Row(0)
+        );
+    }
+    let row = &local.rows[0];
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    assert_eq!(row.send_cold.ep_seg_budget, 1);
+}

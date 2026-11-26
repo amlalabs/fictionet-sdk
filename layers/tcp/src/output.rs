@@ -1315,6 +1315,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             let rto = self.rto_ms();
             if plan.text > 0 {
+                self.send_cold.largest_flight_segment =
+                    max64(self.send_cold.largest_flight_segment, plan.text);
                 if (self.cold_mask & (COLD_TX | COLD_IW)) != 0 {
                     self.sent_cold(plan, prev_max, end, now);
                 }

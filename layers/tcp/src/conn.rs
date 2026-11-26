@@ -580,6 +580,9 @@ pub struct SendCold {
     /// options) learned via ICMP Fragmentation Needed / Packet Too Big, or
     /// `FAR` if none has been recorded (RFC 1191 / RFC 7323 §4.2, H5).
     pub path_mss: u64,
+    /// Largest data segment sent since the flight last became empty.
+    /// This bounds the size of every outstanding segment after PMTU changes.
+    pub largest_flight_segment: u64,
     /// Millisecond timestamp of `ts_bytes` accounting for RFC 7323 §5.4
     /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`).
     pub ts_bytes_at: u64,
@@ -611,6 +614,7 @@ impl SendCold {
         timer_resent_end: 0,
         ep_partial: PartialAck::NotYet,
         path_mss: FAR,
+        largest_flight_segment: 0,
         ts_bytes_at: 0,
         ts_bytes: 0,
         ts_offset: 0,

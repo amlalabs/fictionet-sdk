@@ -1528,6 +1528,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if ack >= self.send.max {
+            self.send_cold.largest_flight_segment = 0;
             self.retrans.probe_since = FAR;
             if ((self.cold_mask & COLD_RX) == 0) || !self.ecn.timer_hold {
                 self.set_retransmit(FAR);
@@ -1647,8 +1648,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Initializes the RFC 5681 §4.3 per-episode segment budget (`e.segments / 2`
-    /// per RTT) when entering fast recovery.
+    /// Initializes the RFC 5681 §4.3 per-episode segment budget when entering
+    /// fast recovery. The largest send in the flight gives a lower bound on
+    /// how many segments still cover the outstanding octets.
     #[cold]
     #[inline(never)]
     #[allow(
@@ -1656,7 +1658,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "Aeneas-friendly non-zero guard before integer division"
     )]
     const fn init_recovery_budget(&mut self, flight: u64, una: u64, next: u64) {
-        let mss = self.congestion.mss;
+        let mss = self.send_cold.largest_flight_segment;
         let fin_len = match self.send.fin {
             Fin::Sent(at) if (at >= una) & (at < next) => 1u64,
             _ => 0u64,
