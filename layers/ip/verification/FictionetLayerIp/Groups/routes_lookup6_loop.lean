@@ -168,6 +168,45 @@ def Host.next_hop6_at
       Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
         self.routes6_len self.routes6 destination now addresses 0#usize
 
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::revalidated_owed_hop]:
+    Source: 'layers/ip/src/lib.rs' -/
+def Host.revalidated_owed_hop
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) («at» : Std.Usize)
+  (old : fictionet_core.addresses.Address) (now : Std.U64) :
+  Result (Option fictionet_core.addresses.Address)
+  := do
+  let b ←
+    match old with
+    | fictionet_core.addresses.Address.V4 _ => ok true
+    | fictionet_core.addresses.Address.V6 _ => ok false
+  if b
+  then ok (some old)
+  else
+    let s ← icmp.Icmp.message_bytes memoryMemoryInst self.icmp «at»
+    let o ← fictionet_proto_ip.ipv6.fixed s
+    match o with
+    | none => ok none
+    | some header =>
+      let unspecified_mld ←
+        if header.source = 0#u128
+        then ok (header.destination = mld.ALL_MLDV2_ROUTERS)
+        else ok false
+      if unspecified_mld
+      then Host.next_hop6_at memoryMemoryInst self header.destination now
+      else
+        let b1 ← Host.holds6 memoryMemoryInst self header.source
+        if b1
+        then Host.next_hop6_at memoryMemoryInst self header.destination now
+        else ok none
+
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::revalidate_owed6]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -204,124 +243,39 @@ def Host.revalidate_owed6_loop
         i3.queue
     let message ← Slice.index_usize s «from»
     let hop ←
-      match message.hop with
-      | fictionet_core.addresses.Address.V4 _ => ok (some message.hop)
-      | fictionet_core.addresses.Address.V6 _ =>
-        do
-        let s1 ← icmp.Icmp.message_bytes memoryMemoryInst i3 «from»
-        let o ← fictionet_proto_ip.ipv6.fixed s1
-        match o with
-        | none => ok none
-        | some header =>
-          let b1 ←
-            Host.holds6 memoryMemoryInst
-              {
-                config := c,
-                v4 := t,
-                v4_len := i,
-                v6 := t1,
-                v6_len := i1,
-                last4 := p,
-                last6 := t2,
-                identification := i2,
-                limit := l,
-                limit4 := l1,
-                icmp := i3,
-                payload_max := p1,
-                routes4_len := i4,
-                routes6_len := i5,
-                now := i6,
-                last4_until := i7,
-                last6_until := i8,
-                routes4 := t3,
-                routes6 := t4,
-                want_wake := i9,
-                redirect4_src := i10,
-                redirect4_dst := i11,
-                redirect4_tos := i12,
-                redirect4_set := b,
-                redirect4_gw := i13,
-                groups4_len := i14,
-                groups6_len := i15,
-                groups4 := a,
-                groups6 := a1,
-                pmtu6 := a2
-              } header.source
-          if b1
-          then
-            Host.next_hop6_at memoryMemoryInst
-              {
-                config := c,
-                v4 := t,
-                v4_len := i,
-                v6 := t1,
-                v6_len := i1,
-                last4 := p,
-                last6 := t2,
-                identification := i2,
-                limit := l,
-                limit4 := l1,
-                icmp := i3,
-                payload_max := p1,
-                routes4_len := i4,
-                routes6_len := i5,
-                now := i6,
-                last4_until := i7,
-                last6_until := i8,
-                routes4 := t3,
-                routes6 := t4,
-                want_wake := i9,
-                redirect4_src := i10,
-                redirect4_dst := i11,
-                redirect4_tos := i12,
-                redirect4_set := b,
-                redirect4_gw := i13,
-                groups4_len := i14,
-                groups6_len := i15,
-                groups4 := a,
-                groups6 := a1,
-                pmtu6 := a2
-              } header.destination now
-          else
-            if header.source = 0#u128
-            then
-              if header.destination = mld.ALL_MLDV2_ROUTERS
-              then
-                Host.next_hop6_at memoryMemoryInst
-                  {
-                    config := c,
-                    v4 := t,
-                    v4_len := i,
-                    v6 := t1,
-                    v6_len := i1,
-                    last4 := p,
-                    last6 := t2,
-                    identification := i2,
-                    limit := l,
-                    limit4 := l1,
-                    icmp := i3,
-                    payload_max := p1,
-                    routes4_len := i4,
-                    routes6_len := i5,
-                    now := i6,
-                    last4_until := i7,
-                    last6_until := i8,
-                    routes4 := t3,
-                    routes6 := t4,
-                    want_wake := i9,
-                    redirect4_src := i10,
-                    redirect4_dst := i11,
-                    redirect4_tos := i12,
-                    redirect4_set := b,
-                    redirect4_gw := i13,
-                    groups4_len := i14,
-                    groups6_len := i15,
-                    groups4 := a,
-                    groups6 := a1,
-                    pmtu6 := a2
-                  } header.destination now
-              else ok none
-            else ok none
+      Host.revalidated_owed_hop memoryMemoryInst
+        {
+          config := c,
+          v4 := t,
+          v4_len := i,
+          v6 := t1,
+          v6_len := i1,
+          last4 := p,
+          last6 := t2,
+          identification := i2,
+          limit := l,
+          limit4 := l1,
+          icmp := i3,
+          payload_max := p1,
+          routes4_len := i4,
+          routes6_len := i5,
+          now := i6,
+          last4_until := i7,
+          last6_until := i8,
+          routes4 := t3,
+          routes6 := t4,
+          want_wake := i9,
+          redirect4_src := i10,
+          redirect4_dst := i11,
+          redirect4_tos := i12,
+          redirect4_set := b,
+          redirect4_gw := i13,
+          groups4_len := i14,
+          groups6_len := i15,
+          groups4 := a,
+          groups6 := a1,
+          pmtu6 := a2
+        } «from» message.hop now
     match hop with
     | none =>
       let index1 ← index + 1#usize

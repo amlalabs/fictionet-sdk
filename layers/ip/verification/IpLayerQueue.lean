@@ -255,7 +255,7 @@ theorem message_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have present : actual = m := by
     rw [List.getElem?_eq_getElem index, Option.some.injEq] at metadata
     exact exactMeta.trans metadata
-  subst actual
+  have readMessage : Slice.index_usize ms at_ = ok m := read.trans (congrArg ok present)
   have fullPlace : (at_.val + 1) * q.size.val ≤ q.count.val * q.size.val :=
     Nat.mul_le_mul_right _ (by omega)
   have byteEnd : at_.val * q.size.val + q.size.val ≤ bs.length := by
@@ -266,7 +266,7 @@ theorem message_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have run : icmp.Icmp.message_bytes mem q at_ ⦃ sl =>
       wire sl.val = (frameAt m bs q.size.val at_.val).bytes ⦄ := by
     unfold icmp.Icmp.message_bytes
-    simp only [hms, bind_ok, read]
+    simp only [hms, bind_ok, readMessage]
     step as ⟨first, firstValue⟩
     simp only [hbs, bind_ok]
     step as ⟨last, lastValue⟩
@@ -290,6 +290,64 @@ theorem first_bytes_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨sl, actual, payload⟩ :=
     message_bytes_spec mem q ms bs hms hbs messages bytes bound q.start start m read size
   exact ⟨sl, actual, payload.trans (congrArg StackBoundary.Frame.bytes frame).symm⟩
+
+open IpLayerHost in
+/-- IPv6 queue revalidation reads the saved datagram and selects its current
+next hop. An IPv4 entry keeps its stored hop. -/
+theorem revalidated_owed_hop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (addresses : Slice Cidr6)
+    (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
+    (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
+    (place : Usize) (old : fictionet_core.addresses.Address) (now : U64)
+    (packet : Slice U8) (decoded : Option fictionet_proto_ip.ipv6.Fixed)
+    (read : icmp.Icmp.message_bytes mem host.icmp place = ok packet)
+    (parse : fictionet_proto_ip.ipv6.fixed packet = ok decoded) :
+    Host.revalidated_owed_hop mem host place old now ⦃ chosen =>
+      chosen = match old with
+      | .V4 octets => some (.V4 octets)
+      | .V6 _ => decoded.bind fun header =>
+        if (header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS) ∨
+            ((addresses.val.take host.v6_len.val).any (fun c => decide (c.address = header.source))) = true
+        then (hop6Of host.config.gateway6 (addresses.val.take host.v6_len.val) header.destination).map
+          (fun hop => .V6 (core.num.U128.to_be_bytes hop))
+        else none ⦄ := by
+  unfold Host.revalidated_owed_hop
+  cases old with
+  | V4 octets => simp only [bind_ok, ↓reduceIte, WP.spec_ok]
+  | V6 octets =>
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, read, parse]
+    cases decoded with
+    | none => simp only [Option.bind_none, WP.spec_ok]
+    | some header =>
+      simp only [Option.bind_some]
+      by_cases unspecified : header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS
+      · rw [ite_eq_left (Or.inl unspecified)]
+        have special : (if header.source = 0#u128
+            then ok (header.destination = mld.ALL_MLDV2_ROUTERS) else ok false : Result Bool) = ok true := by
+          simp [unspecified.1, unspecified.2]
+        rw [special, bind_ok]
+        simp only [↓reduceIte]
+        exact next_hop6_at_spec mem host addresses addressRead addressFits noStatic header.destination now
+      · have ordinary : (if header.source = 0#u128
+          then ok (header.destination = mld.ALL_MLDV2_ROUTERS) else ok false : Result Bool) = ok false := by
+          by_cases zero : header.source = 0#u128
+          · have notMld : header.destination ≠ mld.ALL_MLDV2_ROUTERS :=
+              fun destination => unspecified ⟨zero, destination⟩
+            simp [zero, notMld]
+          · simp [zero]
+        rw [ordinary, bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte, unspecified, false_or]
+        obtain ⟨held, heldRun, heldExact⟩ :=
+          ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
+        rw [heldRun, bind_ok, ← heldExact]
+        cases held with
+        | false => simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        | true =>
+          simp only [↓reduceIte]
+          exact next_hop6_at_spec mem host addresses addressRead addressFits noStatic header.destination now
+
+#print axioms revalidated_owed_hop_spec
 
 /-- `Icmp.next` returns `q.count` when full, else `(q.start + q.len) % q.count`. -/
 theorem next_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
