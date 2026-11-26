@@ -1862,13 +1862,24 @@ Timestamps off. -/
 def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool :=
   (match c.opened with | .Passive => true | .Active => false) && c.offer_timestamps
 
-/-- RFC 6191 §2 and RFC 9293 §3.6.1 (MAY-2 / SHLD-4, `TimeWaitReuseOk`):
-`arrive.Conn.can_reopen_time_wait` returns `true` iff the connection is in
-`State.TimeWait`, `send.max < LIMIT - 2^33`, the arriving segment is a pure
-`SYN` (`SYN ∧ ¬ACK ∧ ¬RST ∧ ¬FIN`), `lt32 (wire recv.next - 1) seg.seq`
-(RFC 6191 §2 `SEG.SEQ > peerFinSeq`), and, when the new incarnation will use
-Timestamps (they are `On`, the row's `rowTsForNew`, and the segment carries
-`TSval`), `lt32 ts_recent TSval ∨ TSval = ts_recent`. -/
+/-- The freshness test for a bare SYN on a reusable TIME-WAIT row.
+When both incarnations use Timestamps, a newer TSval suffices and an equal
+TSval requires sequence progress. Otherwise the sequence number decides. -/
+def timeWaitSynFresh {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
+  let seqGt := TcpProtoSpec.lt32
+    (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
+    (UInt32.ofNat seg.seq.val)
+  if (match c.agreed.stamps with | .On => true | .Off => false) && rowTsForNew c then
+    match seg.stamps with
+    | none => seqGt
+    | some (tsval, _) =>
+      TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+        (decide (tsval = c.ts_recent) && seqGt)
+  else seqGt
+
+/-- The native TIME-WAIT admission guard applies RFC 6191's timestamp and
+sequence ordering once the row is eligible to reopen and the segment is a
+bare SYN. -/
 theorem can_reopen_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
@@ -1881,18 +1892,8 @@ theorem can_reopen_time_wait_rfc {B E : Type}
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
-          let seqGt := TcpProtoSpec.lt32
-            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
-            (UInt32.ofNat seg.seq.val)
-          if (match c.agreed.stamps with | .On => true | .Off => false) && rowTsForNew c then
-            match seg.stamps with
-            | none => seqGt
-            | some (tsval, _) =>
-              seqGt &&
-                (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-                  decide (tsval = c.ts_recent))
-          else seqGt) := by
-  unfold arrive.Conn.can_reopen_time_wait rowTsForNew
+          timeWaitSynFresh c seg) := by
+  unfold arrive.Conn.can_reopen_time_wait timeWaitSynFresh rowTsForNew
   cases c.state with
   | TimeWait =>
     by_cases hack_ow : (c.ack_owed || (c.timers.ack != seq.FAR)) = true
@@ -2484,17 +2485,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
-          let seqGt := TcpProtoSpec.lt32
-            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
-            (UInt32.ofNat seg.seq.val)
-          if (match c.agreed.stamps with | .On => true | .Off => false) && rowTsForNew c then
-            match seg.stamps with
-            | none => seqGt
-            | some (tsval, _) =>
-              seqGt &&
-                (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-                  decide (tsval = c.ts_recent))
-          else seqGt)) ∧
+          timeWaitSynFresh c seg)) ∧
     ((c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.active = true →
       c_res = c_rst ∧
       c_res.state = .TimeWait ∧
