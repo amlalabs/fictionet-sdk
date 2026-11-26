@@ -618,26 +618,50 @@ private theorem plan_ecn_hold_zero_fin_not_nothing (row : conn.Conn Bf Rn)
   simp only [↓reduceIte, lift, bind_ok] at run
   cases ok_inj run
 
-/-- A cold planner that suppresses a queued pure FIN must be capped in Fast recovery. -/
-private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
-    (queued : row.send.fin = conn.Fin.Queued)
-    (run : output.Conn.plan_new_cold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+private theorem plan_new_text_empty_fin_not_nothing (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = .Queued)
+    (run : output.Conn.plan_new_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok output.Planned.Nothing) :
-    row.congestion.recovery = congestion.Recovery.Fast ∧
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 = ok .Nothing) : False := by
+  have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+  simp only [output.Conn.plan_new_text, output.Conn.fin_goes, queued, le_refl, decide_true,
+    Bool.true_and, bind_ok, zero, decide_false, Bool.false_or, ↓reduceIte, lift] at run
+  cases ok_inj run
+
+/-- A transmit planner that suppresses a queued pure FIN has exhausted its
+Fast recovery segment budget. -/
+private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (counted : Bool)
+    (queued : row.send.fin = .Queued)
+    (run : output.Conn.plan_new_tx mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 counted = ok .Nothing) :
+    row.congestion.recovery = .Fast ∧
       row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
-  unfold output.Conn.plan_new_cold at run
+  unfold output.Conn.plan_new_tx at run
   split at run
   · exact False.elim (plan_ecn_hold_zero_fin_not_nothing mem row queued run)
   · obtain ⟨mss, _, run⟩ := bind_ok_inv run
     obtain ⟨room, _, run⟩ := bind_ok_inv run
     obtain ⟨⟨recovery, inFast⟩, state, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
+    obtain ⟨hold, _, run⟩ := bind_ok_inv run
     split at run
-    · rename_i capped
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at capped
-      have fast : inFast = true := capped.1
-      have budget : row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := capped.2
+    · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+      simp only [zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        bind_ok, uncurry_apply_pair, output.Conn.fin_goes, queued, le_refl,
+        decide_true, Bool.true_and, Bool.false_or, lift] at run
+      cases ok_inj run
+    · rename_i denied
+      have budget : row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+        by_contra opposite
+        have below : row.send_cold.ep_seg_sent < row.send_cold.ep_seg_budget := by
+          change row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val
+          omega
+        exact denied (by simp [below])
+      have fast : inFast = true := by
+        cases flag : inFast
+        · exact False.elim (denied (by simp [flag]))
+        · rfl
       refine ⟨?_, budget⟩
       cases rec : row.congestion.recovery with
       | None =>
@@ -649,17 +673,25 @@ private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
         rw [rec] at state
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
         cases fast
-    · have zero : ¬ (0#u64 > 0#u64) := by decide
-      simp only [zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-        bind_ok, uncurry_apply_pair] at run
-      have fin : output.Conn.fin_goes mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with congestion := { row.congestion with recovery := recovery } } 0#u64 0#u64 = ok true := by
-        simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and]
-      rw [fin, bind_ok] at run
-      simp only [zero, decide_false, Bool.false_or, ↓reduceIte, lift, bind_ok] at run
-      cases ok_inj run
+
+private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
+    (queued : row.send.fin = .Queued)
+    (run : output.Conn.plan_new_cold mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok .Nothing) :
+    row.congestion.recovery = .Fast ∧
+      row.send_cold.ep_seg_budget.val ≤ row.send_cold.ep_seg_sent.val := by
+  unfold output.Conn.plan_new_cold at run
+  simp only [lift, bind_ok] at run
+  split at run
+  · unfold output.Conn.plan_new_initial at run
+    simp only [lift, bind_ok] at run
+    split at run
+    · exact plan_new_tx_empty_fin_nothing_cap mem row true queued run
+    · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+      simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair] at run
+      exact (plan_new_text_empty_fin_not_nothing mem row queued run).elim
+  · exact plan_new_tx_empty_fin_nothing_cap mem row false queued run
 
 /-- A queued FIN with no buffered text can be suppressed by the new-output planner only at the Fast cap. -/
 private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
@@ -687,14 +719,9 @@ private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     simp only [lift, bind_ok] at run
     split at run
     · exact plan_new_cold_zero_fin_nothing_cap mem row queued run
-    · obtain ⟨⟨agreed, text⟩, input, run⟩ := bind_ok_inv run
-      have zero : ¬ (0#u64 > 0#u64) := by decide
-      simp only [zero, decide_false, Bool.false_eq_true, ↓reduceIte] at input
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj input)
-      simp only [uncurry_apply_pair] at run
-      simp only [output.Conn.fin_goes, queued, decide_true, Bool.true_and, bind_ok,
-        uncurry_apply_pair, zero, decide_false, Bool.false_or, ↓reduceIte, lift] at run
-      cases ok_inj run
+    · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
+      simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair] at run
+      exact (plan_new_text_empty_fin_not_nothing mem _ rfl run).elim
 
 /-- The resend planner cannot hide a queued pure FIN except through the new-output Fast cap. -/
 private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
