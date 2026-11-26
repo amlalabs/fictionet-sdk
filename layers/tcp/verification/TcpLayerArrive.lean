@@ -4480,6 +4480,32 @@ theorem fin_room_spec {B E : Type}
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnle)]
     simp [seq.FAR, core.num.U64.MAX, U64.rMax]
 
+/-- The receive count is capped at the stored FIN before it is written. -/
+theorem take_text_cap {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {α : Type} (c : conn.Conn B E) (cnt : Usize) (K : Usize → Result α) :
+    ∃ actual : Usize,
+      actual.val = min cnt.val
+        (if c.recv.next.val ≤ c.recv_cold.early_fin.val
+          then c.recv_cold.early_fin.val - c.recv.next.val else seq.FAR.val) ∧
+      (do
+        let i5 ← lift (UScalar.cast .U64 cnt)
+        let i6 ← arrive.Conn.fin_room iR iM eR eM c
+        let i7 ← seq.min64 i5 i6
+        let count1 ← lift (UScalar.cast .Usize i7)
+        K count1) = K actual := by
+  obtain ⟨fr, hfr, hfrv⟩ := fin_room_spec iR iM eR eM c
+  obtain ⟨m, hm⟩ : ∃ m, seq.min64 (UScalar.cast .U64 cnt) fr = ok m := by
+    unfold seq.min64; split <;> exact ⟨_, rfl⟩
+  have hmv := min64_val _ _ _ hm
+  rw [cast_usize_u64] at hmv
+  refine ⟨UScalar.cast .Usize m, ?_, by simp only [lift, bind_ok, hfr, hm]⟩
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  rw [UScalar.cast_val_eq, hmv, hfrv, hfar]
+  exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.min_le_left _ _) cnt.hBounds)
+
 /-- With no FIN kept ahead of RCV.NXT inside the window, the cap at the
 kept FIN leaves a count inside the window as it was. -/
 theorem take_text_cap_nokept {B E : Type}
