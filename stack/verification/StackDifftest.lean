@@ -1954,6 +1954,42 @@ theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBou
 
 #print axioms sync6_owed_queue
 
+open FictionetSpec.Ip FictionetSpec.Ip.Host in
+/-- Native synchronization retains the exact modeled FIFO and re-establishes
+the existing route validity condition for every surviving frame. -/
+theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State}
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (run : Stack.sync6 s = ok (changed, s')) :
+    let addresses := s'.ip.host.v6.val.take s'.ip.host.v6_len.val
+    let frames := if changed then
+      q.owed.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses)
+      else q.owed
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp frames ∧
+      ∀ f ∈ frames, IpLayerSend.OwedFrameOk s'.ip.host.config e4
+        (if changed then addresses else e6) g4 g6 (IpLayerHost.redirOf s'.ip.host) f := by
+  refine ⟨sync6_owed_queue s s' changed q.owed inv.memLaws inv.owed inv.icmpCountHalf inv.defaults.2.2 run, ?_⟩
+  obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed inv.memLaws run
+  cases changed with
+  | false =>
+    rw [unchanged rfl]
+    simpa only [inv.cfgEq, Bool.false_eq_true, ↓reduceIte] using inv.owedOk
+  | true =>
+    obtain ⟨_, _, _, gateway, _, _, _, _, config, _, _, _, _, redirect, _⟩ :=
+      configure6_queue_clock s s' inv.memLaws (configured rfl)
+    intro f member
+    obtain ⟨packet, pending, survives⟩ := List.mem_filterMap.mp member
+    rw [config] at survives
+    simp only [config, inv.cfgEq, redirect, ↓reduceIte]
+    exact IpLayerDropTo.revalidate_frame6_owed_ok c e4 e6
+      (s'.ip.host.v6.val.take s'.ip.host.v6_len.val) g4 g6
+      (IpLayerHost.redirOf s.ip.host) q.paths inv.paths gateway packet f
+      (inv.owedOk packet pending) survives
+
+#print axioms sync6_owed_refines
+
 /-- When actual Link preparation has no upward notice to drain, native
 prepare_link keeps the complete IP state while installing the selected
 Link state and refreshing its deadline. -/
