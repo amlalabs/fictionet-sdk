@@ -6808,7 +6808,9 @@ RFC 9293 §3.8, verbatim:
   The window sent in each segment indicates the range of sequence
   numbers the sender of the window (the data receiver) is currently
   prepared to accept.
+-/
 
+/-
 The window a segment offers is the range SEG.ACK to SEG.ACK + SEG.WND
 (scaled by Snd.Wind.Shift, RFC 7323 §2.3). The right edge is where the peer
 says its buffer ends. §3.8.6 allows the peer to move that edge left (a shrink)
