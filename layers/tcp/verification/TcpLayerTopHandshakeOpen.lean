@@ -1202,7 +1202,7 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.pending_report_pullable at_ row inc ha0 hnp
         · exact hdue.pending_report_pullable i r0 inc ha0 hnp }
-  exact ⟨hRel.kept, hclk', hhq', ⟨cs, hreads, hrows', hnb', hdue'⟩⟩
+  exact ⟨hRel.kept, hclk', hhq', ⟨cs, hreads, hrows', hnb', hdue'⟩, hRel.no_wire_close⟩
 
 /-! ## `step_flush_row_reset_owed`: `Tcp.flush_row_reset` on `Closed` row with `Reset.Owed` -/
 
@@ -1859,7 +1859,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
       { kept := hKept'
         no_wire_close := by
           rw [hthl]
-          exact hRel.no_wire_close.append (NoWireClose.nonConn (by intro _ _ equal; cases equal))
+          exact hRel.no_wire_close.append (NoWireClose.nonConn (by intro _ _ equal; simp [he] at equal))
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq
             non_decreasing := hnd'
