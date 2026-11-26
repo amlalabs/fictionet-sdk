@@ -2183,7 +2183,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => self.take(d),
             Up::Upward(Upward::Error { e, .. }) => self.report(e),
-            Up::PathMtu { .. } | Up::ProbeDue { .. } => Arrival::Done,
+            Up::ProbeDue { .. } => Arrival::Done,
         }
     }
 

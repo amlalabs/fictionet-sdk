@@ -857,14 +857,6 @@ pub struct PathNotice {
 pub enum Up<D, E> {
     /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
     Upward(Upward<D, E>),
-    /// The Path MTU estimate of a path the protocol named uses changed (RFC
-    /// 1191 6.1, 6.3; RFC 8201 5.2).
-    PathMtu {
-        /// The protocol.
-        protocol: u8,
-        /// The path and its estimate.
-        notice: PathNotice,
-    },
     /// A path's estimate may be probed for a larger one (RFC 1191 6.5; RFC
     /// 8201 5.4).
     ProbeDue {
@@ -991,7 +983,6 @@ impl<D, E> Routed for Up<D, E> {
     fn protocol(&self) -> u8 {
         match self {
             Self::Upward(u) => upward_protocol(u),
-            Self::PathMtu { protocol, .. } => *protocol,
             Self::ProbeDue { protocol, .. } => *protocol,
         }
     }
