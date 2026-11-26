@@ -107,6 +107,32 @@ fn pair(mut a: Host, mut b: Host, ecn: bool) -> (Host, Host) {
     (a, b)
 }
 
+/// `count` segments of 20 octets from `a`, none yet given to `b`. One
+/// segment of 20 octets goes first and is acknowledged, so SND.UNA has
+/// moved and the initial window's segment count (RFC 5681 section 3.1)
+/// no longer limits the `count` that follow; `b` reads it, so its receive
+/// buffer is empty and its run table untouched.
+fn small_segments(a: &mut Host, b: &mut Host, count: usize) -> Vec<Vec<u8>> {
+    a.rows[0].set_nagle_off();
+    a.rows[0].send(&[7; 20]).unwrap();
+    settle(a, b, 2);
+    assert_eq!(
+        a.rows[0].send_queue(),
+        0,
+        "the first segment is acknowledged"
+    );
+    let have = b.rows[0].receive_queue();
+    b.rows[0].consume(have);
+    let mut out = vec![0u8; 1600];
+    (0..count)
+        .map(|_| {
+            a.rows[0].send(&[7; 20]).unwrap();
+            let (n, _) = a.pull(&mut out, 2).unwrap();
+            out[..n].to_vec()
+        })
+        .collect()
+}
+
 fn word(out: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([out[at], out[at + 1], out[at + 2], out[at + 3]])
 }
@@ -125,15 +151,8 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
 fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
     let (mut a_conn, mut b) = pair(made(4096, 4096, 64, 51), made(4096, 4096, 64, 52), false);
     assert!(matches!(b.rows[0].agreed.sack, Sack::On));
-    a_conn.rows[0].set_nagle_off();
+    let segments = small_segments(&mut a_conn, &mut b, 12);
     let mut out = vec![0u8; 1600];
-    let segments: Vec<Vec<u8>> = (0..12)
-        .map(|_| {
-            a_conn.rows[0].send(&[7; 20]).unwrap();
-            let (n, _) = a_conn.pull(&mut out, 2).unwrap();
-            out[..n].to_vec()
-        })
-        .collect();
     let max_blocks = if matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On) {
         3
     } else {
@@ -164,15 +183,8 @@ fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
 fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
     let (mut a, mut b) = pair(made(4096, 4096, 64, 53), made(4096, 4096, 2, 54), false);
     assert!(matches!(b.rows[0].agreed.sack, Sack::On));
-    a.rows[0].set_nagle_off();
+    let segments = small_segments(&mut a, &mut b, 6);
     let mut out = vec![0u8; 1600];
-    let segments: Vec<Vec<u8>> = (0..6)
-        .map(|_| {
-            a.rows[0].send(&[7; 20]).unwrap();
-            let (n, _) = a.pull(&mut out, 2).unwrap();
-            out[..n].to_vec()
-        })
-        .collect();
     for k in [1, 3] {
         b.take(&up(), &segments[k], Syns::Taken, 3);
         let _ = b.pull(&mut out, 3).expect("ACK");

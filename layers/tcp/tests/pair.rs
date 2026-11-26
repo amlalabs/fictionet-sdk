@@ -1551,7 +1551,11 @@ fn sack_and_ecn_end_to_end() {
 }
 
 /// An open pair whose receiver `b` has run tables of `runs` places, and
-/// `count` segments of 20 octets from `a`, none yet given to `b`.
+/// `count` segments of 20 octets from `a`, none yet given to `b`. One
+/// segment of 20 octets goes first and is acknowledged, so SND.UNA has
+/// moved and the initial window's segment count (RFC 5681 section 3.1)
+/// no longer limits the `count` that follow; `b` reads it, so its receive
+/// buffer is empty and its run tables untouched.
 fn pair_with_segments(runs: usize, count: usize) -> (Host, Host, Vec<Vec<u8>>) {
     let mut a = made_with_runs(1, 4096, 4096, 64, 51);
     let mut b = made_with_runs(1, 4096, 4096, runs, 52);
@@ -1571,6 +1575,15 @@ fn pair_with_segments(runs: usize, count: usize) -> (Host, Host, Vec<Vec<u8>>) {
         fictionet_layer_tcp::Sack::On
     ));
     a.rows[0].set_nagle_off();
+    a.rows[0].send(&[7; 20]).unwrap();
+    settle(&mut a, &mut b, 2);
+    assert_eq!(
+        a.rows[0].send_queue(),
+        0,
+        "the first segment is acknowledged"
+    );
+    let have = b.rows[0].receive_queue();
+    b.rows[0].consume(have);
     let mut out = vec![0u8; 1600];
     let segments = (0..count)
         .map(|_| {
