@@ -56,31 +56,6 @@ theorem sndFlight_lt_half_of_eventOk {net : Network} {cfg : LocalConfig} {a : Ag
     ((sndState a p).nxt - (sndState a p).una).toNat < 2147483648 :=
   TcpProtoSpec.SendStream.sndFlight_lt_half_of_eventOk events selected
 
-theorem outstanding_sndStep_sent (a : Agreed) (st : SndState) (p : List Event)
-    (x : Tx) (y : UInt32)
-    (flight : (st.nxt - st.una).toNat < 2147483648)
-    (old : outstanding st y = true) :
-    outstanding (sndStep a st (p, .sent x)) y = true := by
-  simp only [sndStep, Prod.snd]
-  split
-  · exact old
-  · cases selected : st.iss with
-    | none => simp [outstanding, selected] at old
-    | some iss =>
-      simp only [selected]
-      split
-      · rename_i forward
-        have hop := (TcpProtoSpec.SendStream.lt32_iff _ _).mp forward
-        have split := TcpProtoSpec.SendStream.u32_sub_add_split st.una st.nxt (x.seg.header.seq + UInt32.ofNat x.seg.segLen)
-        have grows : (st.nxt - st.una).toNat ≤
-            (x.seg.header.seq + UInt32.ofNat x.seg.segLen - st.una).toNat := by
-          rw [Nat.mod_eq_of_lt (by omega)] at split
-          omega
-        simp only [outstanding, selected, Option.isSome_some, Bool.true_and] at old ⊢
-        rw [TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq] at old ⊢
-        exact lt_of_lt_of_le old grows
-      · simpa only [outstanding, selected] using old
-
 /-- For any `ValidTraceUntimed` trace `p` whose `sndState` matches `(una, max)`
 with `max - una ≤ 1073741826`, every byte `y ∈ [max, una + 2^31)` satisfies
 `sentBefore a p (UInt32.ofNat y) = false`. -/
@@ -2220,7 +2195,6 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
 #print axioms sentBefore_false_of_ge_max
 #print axioms sndFlight_le_window_max_of_eventOk
 #print axioms sndFlight_lt_half_of_eventOk
-#print axioms outstanding_sndStep_sent
 #print axioms dataUser_preserves_meta
 #print axioms tcpTopRel_snoc_hostRefused
 #print axioms live_dataUser_step_invs
