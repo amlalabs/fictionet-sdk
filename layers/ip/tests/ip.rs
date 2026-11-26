@@ -283,7 +283,11 @@ fn transport_receives_ip_and_link_destination_class() {
         else {
             panic!("a datagram");
         };
-        assert_eq!(d.destination_unicast, unicast, "IPv4 {destination:#x}");
+        assert_eq!(
+            d.to_host() && matches!(d.link, LinkCast::Unicast),
+            unicast,
+            "IPv4 {destination:#x}"
+        );
     }
     for (destination, multicast, unicast) in [
         (ME6, false, true),
@@ -300,7 +304,11 @@ fn transport_receives_ip_and_link_destination_class() {
         )) else {
             panic!("a datagram");
         };
-        assert_eq!(d.destination_unicast, unicast, "IPv6 {destination:#x}");
+        assert_eq!(
+            d.to_host() && matches!(d.link, LinkCast::Unicast),
+            unicast,
+            "IPv6 {destination:#x}"
+        );
     }
 }
 
