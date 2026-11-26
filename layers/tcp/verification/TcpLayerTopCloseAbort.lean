@@ -321,7 +321,7 @@ private theorem call_abort_tw_expired
         owes := TcpLayerTopCloseSpec.resetOwes r.reset,
         ack_owed := false,
         changed := true,
-        cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
+        cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
         timers := conn.Timers.NONE,
         send := { r.send with fin := conn.Fin.None },
         keep_alive_at := seq.FAR,
@@ -356,7 +356,7 @@ private theorem call_abort_tw_expired
       owes := TcpLayerTopCloseSpec.resetOwes r.reset,
       ack_owed := false,
       changed := true,
-      cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
+      cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
       timers := conn.Timers.NONE,
       send := { r.send with fin := conn.Fin.None },
       keep_alive_at := seq.FAR,
@@ -629,7 +629,7 @@ private theorem call_abort_tw_expired
     simp [cs', TcpLayerTopRecoverable.csSnoc, hn]
   have hcm_r1 : ColdMaskSound r1 := by
     have h0 := hrows.cold_mask_sound nm.row r hslI
-    have hcd := coldMask_clear_deferred r.cold_mask
+    have hcd := coldMask_clear_deferred_iw r.cold_mask
     have htx_imp : coldTx r1 = true → coldTx r = true := by
       intro htx; unfold coldTx at htx ⊢; rw [hr1_eq] at htx
       simp only [Bool.false_and, Bool.or_false, Bool.or_eq_true] at htx ⊢
@@ -671,7 +671,7 @@ private theorem call_abort_tw_expired
       by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.1, by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.1,
       by rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.2.2.1,
       (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE],
-        by rw [hr1_eq]; exact (coldMask_clear_deferred r.cold_mask).1⟩),
+        by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩),
       (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
@@ -2130,7 +2130,7 @@ theorem call_abort
     have hgen1 : r1.generation = r.generation := by rw [hr1_eq]
     have hst1 : r1.state = .Closed := by rw [hr1_eq]
     have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq]
-    have hcm1 : r1.cold_mask = r.cold_mask &&& ~~~conn.COLD_DEFERRED := by rw [hr1_eq]
+    have hcm1 : r1.cold_mask = r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) := by rw [hr1_eq]
     have hlive_nr : r.reset = conn.Reset.None := hrows.live_no_reset nm.row r hslI hne_cl
     have hne_nmId : ∀ j (r0 : conn.Conn Bf Rn), j ≠ nm.row → slotRecordId j r0 ≠ nmId := by
       intro j r0 hji hid
@@ -2139,7 +2139,7 @@ theorem call_abort
     -- Common `ColdMaskSound` and `SlotWf` on `r1` (independent of `r1.reset`!)
     have hcm_r1 : ColdMaskSound r1 := by
       have h0 := hrows.cold_mask_sound nm.row r hslI
-      have hcd := coldMask_clear_deferred r.cold_mask
+      have hcd := coldMask_clear_deferred_iw r.cold_mask
       have htx_imp : coldTx r1 = true → coldTx r = true := by
         intro htx
         unfold coldTx at htx ⊢
@@ -2195,7 +2195,7 @@ theorem call_abort
         · have : r1.owes = TcpLayerTopCloseSpec.resetOwes r1.reset := by rw [hr1_eq]
           rw [this]; cases r1.reset <;> rfl
         · rw [htim1]; simp [conn.Timers.NONE]
-        · rw [hcm1]; exact (coldMask_clear_deferred r.cold_mask).1
+        · rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1
       · intro h; rw [hst1] at h; cases h
       · intro h; rw [hst1] at h; cases h
     -- Split on `AbortSends r.state`!

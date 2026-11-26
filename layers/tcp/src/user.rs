@@ -10,7 +10,7 @@ use crate::arrive::Seg;
 use crate::assemble::Run;
 use crate::congestion::Congestion;
 use crate::conn::{
-    Bound, COLD_DEFERRED, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
+    Bound, COLD_DEFERRED, COLD_IW, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
     DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, IcmpReport, Idle, Isn, MSS_V4, MSS_V6, Nagle, Opened,
     RecvCold, ReopenState, ReportSwitch, Reset, RetransLimits, Sack, SendCold, Stamps, State,
     Timers,
@@ -572,6 +572,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.send.fin = Fin::Queued;
                 self.owes = true;
             }
+        }
+        // No text can be queued after CLOSE: with none left unsent, the
+        // initial window has no new segments to count.
+        if self.unsent() == 0 {
+            self.cold_mask &= !COLD_IW;
         }
         self.changed = true;
         Ok(())

@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_SendCold
+public import FictionetLayerTcp.Groups.conn_PartialAck
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Fin
@@ -42,6 +42,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -126,6 +127,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_recovery_acked
+public import FictionetLayerTcp.Groups.arrive_Conn_left_handshake_edge
 public import FictionetLayerTcp.Groups.congestion_new_ack
 public import FictionetLayerTcp.Groups.assemble_prune_below_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_update_est
@@ -167,6 +169,7 @@ public import FictionetLayerTcp.Groups.congestion_Repair_Insts_CoreCmpPartialEqR
 public import FictionetLayerTcp.Groups.congestion_Recovery_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.congestion_Recovery_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.congestion_Recovery_Insts_CoreCmpPartialEqRecovery
+public import FictionetLayerTcp.Groups.congestion_initial_window_segments
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_idle_restart
 public import FictionetLayerTcp.Groups.congestion_Algorithm_Insts_CoreCloneClone_clone
@@ -215,6 +218,9 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive_Insts_CoreCmpPartialEqKeep
 public import FictionetLayerTcp.Groups.conn_Answered_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Answered_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Answered_Insts_CoreCmpPartialEqAnswered_eq
+public import FictionetLayerTcp.Groups.conn_PartialAck_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_PartialAck_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.conn_PartialAck_Insts_CoreCmpPartialEqPartialAck_eq
 public import FictionetLayerTcp.Groups.conn_Resend_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Resend_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Resend_Insts_CoreCmpPartialEqResend_eq
@@ -373,6 +379,10 @@ public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.output_Conn_ep_holds_new
+public import FictionetLayerTcp.Groups.output_Conn_sendable_counted
+public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
+public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.output_Conn_plan_again
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_SendCold
+public import FictionetLayerTcp.Groups.conn_PartialAck
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,8 +37,10 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     sack_resent := 0#u64,
     ep_seg_budget := 0#u64,
     ep_seg_sent := 0#u64,
+    iw_sent := 0#u64,
     ep_round_end := 0#u64,
     timer_resent_end := 0#u64,
+    ep_partial := conn.PartialAck.NotYet,
     path_mss := seq.FAR,
     ts_bytes_at := 0#u64,
     ts_bytes := 0#u32,

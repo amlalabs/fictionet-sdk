@@ -27,6 +27,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_recovery_acked
+public import FictionetLayerTcp.Groups.arrive_Conn_left_handshake_edge
 public import FictionetLayerTcp.Groups.congestion_new_ack
 public import FictionetLayerTcp.Groups.assemble_prune_below_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_update_est
@@ -469,43 +470,42 @@ def arrive.Conn.advance_una_inner
   let i2 ← if self.send.next < ack
              then ok ack
              else ok self.send.next
-  let t ←
-    if self.send.una = self.send.iss
-    then
-      if ack > self.send.iss
-      then fictionet_core.rtt.Tcp.begin_data self.rtt
-      else ok self.rtt
-    else ok self.rtt
-  let i3 ← lift (self.cold_mask &&& conn.COLD_RX)
   let self1 ←
-    if (i3 != 0#u8) || ece_block
+    if self.send.una <= i
     then
-      arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst
+      arrive.Conn.left_handshake_edge coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
           self
             with
             send :=
-              { self.send with una := ack, next := i2, buffer := r, fin := f },
-            rtt := t
-        } self.send.una ack acked stamps ece_block
+              { self.send with una := ack, next := i2, buffer := r, fin := f }
+        } self.send.una ack
+    else
+      ok
+        {
+          self
+            with
+            send :=
+              { self.send with una := ack, next := i2, buffer := r, fin := f }
+        }
+  let i3 ← lift (self1.cold_mask &&& conn.COLD_RX)
+  let self2 ←
+    if (i3 != 0#u8) || ece_block
+    then
+      arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1 self.send.una ack acked stamps
+        ece_block
     else
       do
-      let self2 ←
+      let self3 ←
         arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              send :=
-                { self.send with una := ack, next := i2, buffer := r, fin := f
-                },
-              rtt := t
-          } stamps ack
+          coreconvertAsMutESliceRunInst self1 stamps ack
       let (r1, b) ←
-        match self2.congestion.recovery with
+        match self3.congestion.recovery with
         | congestion.Recovery.None => ok (congestion.Recovery.None, false)
         | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
         | congestion.Recovery.Timeout =>
@@ -515,27 +515,27 @@ def arrive.Conn.advance_una_inner
         arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self2 with congestion := { self2.congestion with recovery := r1 } }
+          { self3 with congestion := { self3.congestion with recovery := r1 } }
           acked ack
       else
         let c ←
-          congestion.open_ack { self2.congestion with recovery := r1 } acked
-            self.send.una self2.send.max
-        ok { self2 with congestion := c }
-  if ack >= self1.send.max
+          congestion.open_ack { self3.congestion with recovery := r1 } acked
+            self.send.una self3.send.max
+        ok { self3 with congestion := c }
+  if ack >= self2.send.max
   then
-    let i4 ← lift (self1.cold_mask &&& conn.COLD_RX)
+    let i4 ← lift (self2.cold_mask &&& conn.COLD_RX)
     if i4 = 0#u8
     then
-      let self2 ←
+      let self3 ←
         conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self1 with retrans := { self1.retrans with probe_since := seq.FAR }
+          { self2 with retrans := { self2.retrans with probe_since := seq.FAR }
           } seq.FAR
-      ok { self2 with changed := true }
+      ok { self3 with changed := true }
     else
-      if self1.ecn.timer_hold
+      if self2.ecn.timer_hold
       then
         if ece_block
         then
@@ -544,125 +544,125 @@ def arrive.Conn.advance_una_inner
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
-                self1
+                self2
                   with
-                  retrans := { self1.retrans with probe_since := seq.FAR }
+                  retrans := { self2.retrans with probe_since := seq.FAR }
               }
-          let «at» ← lift (core.num.U64.saturating_add self1.now i5)
-          if (self1.timers.retransmit = seq.FAR) || («at» >
-            self1.timers.retransmit)
+          let «at» ← lift (core.num.U64.saturating_add self2.now i5)
+          if (self2.timers.retransmit = seq.FAR) || («at» >
+            self2.timers.retransmit)
           then
-            let self2 ←
+            let self3 ←
               conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
                 {
-                  self1
+                  self2
                     with
-                    retrans := { self1.retrans with probe_since := seq.FAR }
+                    retrans := { self2.retrans with probe_since := seq.FAR }
                 } «at»
-            ok { self2 with changed := true }
+            ok { self3 with changed := true }
           else
             ok
               {
-                self1
+                self2
                   with
                   changed := true,
-                  retrans := { self1.retrans with probe_since := seq.FAR }
+                  retrans := { self2.retrans with probe_since := seq.FAR }
               }
         else
           ok
             {
-              self1
+              self2
                 with
                 changed := true,
-                retrans := { self1.retrans with probe_since := seq.FAR }
+                retrans := { self2.retrans with probe_since := seq.FAR }
             }
       else
-        let self2 ←
+        let self3 ←
           conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              self1
+              self2
                 with
-                retrans := { self1.retrans with probe_since := seq.FAR }
+                retrans := { self2.retrans with probe_since := seq.FAR }
             } seq.FAR
-        ok { self2 with changed := true }
+        ok { self3 with changed := true }
   else
     let i4 ←
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self1
+          self2
             with
             retrans :=
-              { self1.retrans with una_since := self1.now, r1_advised := false
+              { self2.retrans with una_since := self2.now, r1_advised := false
               }
         }
-    let «at» ← lift (core.num.U64.saturating_add self1.now i4)
-    let i5 ← lift (self1.cold_mask &&& conn.COLD_RX)
-    let self2 ←
+    let «at» ← lift (core.num.U64.saturating_add self2.now i4)
+    let i5 ← lift (self2.cold_mask &&& conn.COLD_RX)
+    let self3 ←
       if i5 = 0#u8
       then
         conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
-            self1
+            self2
               with
               retrans :=
                 {
-                  self1.retrans
+                  self2.retrans
                     with
-                    una_since := self1.now, r1_advised := false
+                    una_since := self2.now, r1_advised := false
                 }
           } «at»
       else
-        if self1.ecn.timer_hold
+        if self2.ecn.timer_hold
         then
-          if self1.timers.retransmit = seq.FAR
+          if self2.timers.retransmit = seq.FAR
           then
             conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
-                self1
+                self2
                   with
                   retrans :=
                     {
-                      self1.retrans
+                      self2.retrans
                         with
-                        una_since := self1.now, r1_advised := false
+                        una_since := self2.now, r1_advised := false
                     }
               } «at»
           else
-            if «at» > self1.timers.retransmit
+            if «at» > self2.timers.retransmit
             then
               conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
                 {
-                  self1
+                  self2
                     with
                     retrans :=
                       {
-                        self1.retrans
+                        self2.retrans
                           with
-                          una_since := self1.now, r1_advised := false
+                          una_since := self2.now, r1_advised := false
                       }
                 } «at»
             else
               ok
                 {
-                  self1
+                  self2
                     with
                     retrans :=
                       {
-                        self1.retrans
+                        self2.retrans
                           with
-                          una_since := self1.now, r1_advised := false
+                          una_since := self2.now, r1_advised := false
                       }
                 }
         else
@@ -670,21 +670,21 @@ def arrive.Conn.advance_una_inner
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              self1
+              self2
                 with
                 retrans :=
                   {
-                    self1.retrans
+                    self2.retrans
                       with
-                      una_since := self1.now, r1_advised := false
+                      una_since := self2.now, r1_advised := false
                   }
             } «at»
     let b ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self2
+        coreconvertAsMutESliceRunInst self3
     if b
-    then ok { self2 with changed := true, outstanding_since := self2.now }
-    else ok { self2 with changed := true }
+    then ok { self3 with changed := true, outstanding_since := self3.now }
+    else ok { self3 with changed := true }
 
 end fictionet_layer_tcp

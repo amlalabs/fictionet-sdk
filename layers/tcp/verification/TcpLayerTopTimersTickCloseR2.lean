@@ -264,7 +264,11 @@ theorem tick_row_r2_rel_with_timing
   have hcm : ColdMaskSound row := hS.cold_mask_sound
   have hclk : row1.now.val ≤ s.clock.val := by
     rw [hrowF, hIeq]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot)
-  have hcold : ColdMaskSound row1 := coldMaskSound_r2_closed hcm (by rw [hrowF, hIeq])
+  have hcold : ColdMaskSound row1 := coldMaskSound_r2_cleared hcm
+    (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
+    (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide)
+    (by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide)
+    (by rw [hrowF, hIeq])
     (fun hc => coldTx_close_row (row := row) (row1 := row1) hc (by rw [hrowF])
       (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
       (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; simp) (by rw [hrowF, hIeq]))
@@ -307,7 +311,7 @@ theorem tick_row_r2_rel_with_timing
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; rfl)
         (by rw [hrowF])
-        (by rw [hrowF]; exact TcpLayerTopTimersDeferred.cleared_bit_zero _)
+        (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
         (by rw [hrowF]; exact htwf0) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]))
     (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf

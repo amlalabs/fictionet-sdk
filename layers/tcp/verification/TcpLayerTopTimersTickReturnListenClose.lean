@@ -59,7 +59,7 @@ abbrev closedOf (R : conn.Conn Bf Rn) (rs2 : conn.ReopenState) : conn.Conn Bf Rn
     ack_owed := false,
     changed := true,
     keep_alive_owed := conn.KeepAlive.No,
-    cold_mask := R.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+    cold_mask := R.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
     timers := conn.Timers.NONE,
     send := { R.send with fin := conn.Fin.None },
     keep_alive_at := seq.FAR,
@@ -220,7 +220,7 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       (TcpLayerTopTimersTickCloseRow.ringWf_cleared a2) a7
       (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl
-      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred R rs) hrs2.2 rfl rfl rfl
+      (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw R.cold_mask).1 hrs2.2 rfl rfl rfl
 
   · intro postClock postQueue postRows
     have activeBefore : ActiveRowInc mem laws s cs l at_ row inc := by

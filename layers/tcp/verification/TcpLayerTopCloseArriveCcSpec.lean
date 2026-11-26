@@ -583,7 +583,7 @@ theorem init_recovery_budget_total_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flight una next : U64) :
     ∃ (bud : U64), arrive.Conn.init_recovery_budget iR iM eR eM c flight una next =
-      ok { c with send_cold := { c.send_cold with ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_round_end := una } } := by
+      ok { c with send_cold := { c.send_cold with ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_round_end := una, ep_partial := .NotYet } } := by
   unfold arrive.Conn.init_recovery_budget
   let fl : U64 := match c.send.fin with
     | conn.Fin.Sent at' => if (at' >= una) && (at' < next) then 1#u64 else 0#u64

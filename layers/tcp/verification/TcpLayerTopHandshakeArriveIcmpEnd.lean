@@ -48,7 +48,7 @@ private theorem abort_syn_sent_exact {B E : Type}
       { row with
         state := .Closed, owes := false, ack_owed := false, changed := true,
         keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+        cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
         timers := conn.Timers.NONE,
         send := { row.send with
           fin := .None,
@@ -68,7 +68,7 @@ private theorem abort_syn_sent_exact {B E : Type}
       ok { row with
         state := .Closed, owes := false, ack_owed := false, changed := true,
         keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+        cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
         timers := conn.Timers.NONE,
         send := { row.send with fin := .None },
         keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
@@ -79,30 +79,30 @@ private theorem abort_syn_sent_exact {B E : Type}
   simp only [bind_ok]
 
 private theorem cold_mask_clear_deferred_bits (cm : U8) :
-    ((cm &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 ∧
-    ((cm &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (cm.val &&& conn.COLD_TX.val) ∧
-    ((cm &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) = (cm.val &&& conn.COLD_RX.val) := by
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 ∧
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) = (cm.val &&& conn.COLD_TX.val) ∧
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) = (cm.val &&& conn.COLD_RX.val) := by
   have hand_val : ∀ a b : U8, (a.val &&& b.val) = (a.bv &&& b.bv).toNat := fun a b => by
     change a.bv.toNat &&& b.bv.toNat = (a.bv &&& b.bv).toNat
     rw [BitVec.toNat_and]
   refine ⟨?_, ?_, ?_⟩
   · rw [hand_val]
-    change ((cm.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_DEFERRED.bv).toNat = 0
+    change ((cm.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_DEFERRED.bv).toNat = 0
     rw [BitVec.and_assoc]
-    have h0 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_DEFERRED.bv = 0#8 := by
-      simp only [conn.COLD_DEFERRED]; decide
+    have h0 : ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv = 0#8 := by
+      simp only [conn.COLD_DEFERRED, conn.COLD_IW]; decide
     rw [h0, BitVec.and_zero]; rfl
   · rw [hand_val, hand_val]
-    change ((cm.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv).toNat = (cm.bv &&& conn.COLD_TX.bv).toNat
+    change ((cm.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_TX.bv).toNat = (cm.bv &&& conn.COLD_TX.bv).toNat
     rw [BitVec.and_assoc]
-    have h1 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
-      simp only [conn.COLD_DEFERRED, conn.COLD_TX]; decide
+    have h1 : ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
+      simp only [conn.COLD_DEFERRED, conn.COLD_IW, conn.COLD_TX]; decide
     rw [h1]
   · rw [hand_val, hand_val]
-    change ((cm.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv).toNat = (cm.bv &&& conn.COLD_RX.bv).toNat
+    change ((cm.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_RX.bv).toNat = (cm.bv &&& conn.COLD_RX.bv).toNat
     rw [BitVec.and_assoc]
-    have h2 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
-      simp only [conn.COLD_DEFERRED, conn.COLD_RX]; decide
+    have h2 : ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
+      simp only [conn.COLD_DEFERRED, conn.COLD_IW, conn.COLD_RX]; decide
     rw [h2]
 
 private theorem withPrefix_snoc (xs : List Event) (e : Event) :
@@ -273,7 +273,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           { row with
             state := .Closed, owes := false, ack_owed := false, changed := true,
             keep_alive_owed := conn.KeepAlive.No,
-            cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+            cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
             timers := conn.Timers.NONE,
             send := { row.send with
               fin := .None,
@@ -289,7 +289,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     { row with
       state := .Closed, owes := false, ack_owed := false, changed := true,
       keep_alive_owed := conn.KeepAlive.No,
-      cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+      cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
       timers := conn.Timers.NONE,
       send := { row.send with
         fin := .None,
@@ -686,7 +686,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · obtain ⟨htx, hrx⟩ := hrows.cold_mask_sound at_ row hslot
           constructor
           · intro h1
-            rw [show row2.cold_mask = row.cold_mask &&& ~~~conn.COLD_DEFERRED from rfl, hcm_bits.2.1]
+            rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.1]
             apply htx
             simp only [coldTx, row2, Bool.or_eq_true] at h1 ⊢
             rcases h1 with (((((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h) | h) | h)
@@ -703,7 +703,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
             · simp at h
             · exact Or.inr h
           · intro h2
-            rw [show row2.cold_mask = row.cold_mask &&& ~~~conn.COLD_DEFERRED from rfl, hcm_bits.2.2]
+            rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.2]
             apply hrx
             simp only [coldRx, row2, Bool.or_eq_true] at h2 ⊢
             rcases h2 with (((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h)
@@ -1417,7 +1417,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                     { row with
                       state := .Closed, owes := false, ack_owed := false, changed := true,
                       keep_alive_owed := conn.KeepAlive.No,
-                      cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+                      cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
                       timers := conn.Timers.NONE,
                       send := { row.send with
                         fin := .None,

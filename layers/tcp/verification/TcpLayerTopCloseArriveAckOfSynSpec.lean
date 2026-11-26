@@ -62,15 +62,25 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- `refresh_cold_mask` reads the old cold mask only through its deferred bit. -/
+/-- `refresh_cold_mask` keeps the `COLD_DEFERRED` and `COLD_IW` bits. -/
+theorem refresh_cold_mask_kept (x : conn.Conn B E) (m : U8)
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with cold_mask := m }) :
+    (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) = (x.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
+  obtain ⟨i, _, run, _, kept⟩ :=
+    TcpLayerTopTimersTickRow.refresh_cold_mask_eval iR iM eR eM x
+  rw [run] at h
+  have same := congrArg conn.Conn.cold_mask (TcpLayerArrive.ok_inj h)
+  exact (congrArg (· &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) same).symm.trans kept
+
+/-- `refresh_cold_mask` reads the old cold mask only through its
+`COLD_DEFERRED` and `COLD_IW` bits. -/
 theorem refresh_cold_mask_deferred_spec (x : conn.Conn B E) (m : U8)
-    (hm : (m.val &&& conn.COLD_DEFERRED.val) = (x.cold_mask.val &&& conn.COLD_DEFERRED.val)) :
+    (hu : (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) =
+      (x.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) :
     conn.Conn.refresh_cold_mask iR iM eR eM { x with cold_mask := m } =
       conn.Conn.refresh_cold_mask iR iM eR eM x := by
-  have hu : (m &&& conn.COLD_DEFERRED) = (x.cold_mask &&& conn.COLD_DEFERRED) :=
-    UScalar.eq_of_val_eq (by rw [UScalar.val_and, UScalar.val_and]; exact hm)
   unfold conn.Conn.refresh_cold_mask
-  simp only [hu]
+  simp only [lift, bind_ok, hu]
 
 /-- Refreshing the cold mask of a row whose mask was just refreshed returns
 the row unchanged. -/
@@ -78,12 +88,7 @@ theorem refresh_cold_mask_again_spec (x : conn.Conn B E) (m : U8)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with cold_mask := m }) :
     conn.Conn.refresh_cold_mask iR iM eR eM { x with cold_mask := m } =
       ok { x with cold_mask := m } := by
-  obtain ⟨cm, hcm, hdef, -⟩ := refresh_cold_mask_spec iR iM eR eM x
-  have hcm_m : cm = m := by
-    rw [h] at hcm
-    exact (congrArg conn.Conn.cold_mask (TcpLayerArrive.ok_inj hcm)).symm
-  subst hcm_m
-  rw [refresh_cold_mask_deferred_spec iR iM eR eM x _ hdef, h]
+  rw [refresh_cold_mask_deferred_spec iR iM eR eM x _ (refresh_cold_mask_kept iR iM eR eM x m h), h]
 
 /-- `ack_of_syn` writes SND.WND, SND.WL1, SND.WL2 and MAX.SND.WND (and, in
 SYN-RECEIVED, the state and the changed flag), then refreshes the cold mask. -/

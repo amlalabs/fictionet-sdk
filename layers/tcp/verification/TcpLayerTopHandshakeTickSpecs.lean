@@ -129,6 +129,18 @@ private theorem clear_deferred_zero (cm : U8) :
     simp only [conn.COLD_DEFERRED]; decide
   rw [h0, BitVec.and_zero]; rfl
 
+private theorem clear_deferred_iw_zero (cm : U8) :
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 := by
+  have hand_val : ∀ a b : U8, (a.val &&& b.val) = (a.bv &&& b.bv).toNat := fun a b => by
+    change a.bv.toNat &&& b.bv.toNat = (a.bv &&& b.bv).toNat
+    rw [BitVec.toNat_and]
+  rw [hand_val]
+  change ((cm.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_DEFERRED.bv).toNat = 0
+  rw [BitVec.and_assoc]
+  have h0 : ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv = 0#8 := by
+    simp only [conn.COLD_DEFERRED, conn.COLD_IW]; decide
+  rw [h0, BitVec.and_zero]; rfl
+
 private theorem coldTx_eq_of_fields {B E : Type} (c1 c2 : conn.Conn B E)
     (h1 : c1.tos = c2.tos) (h2 : c1.hop_limit = c2.hop_limit)
     (h3 : c1.ecn = c2.ecn) (h4 : c1.agreed = c2.agreed)
@@ -210,7 +222,7 @@ theorem idle_due_syn_spec {B E : Type}
           c' = { c with
             state := .Closed, owes := false, ack_owed := false, changed := true,
             keep_alive_owed := conn.KeepAlive.No,
-            cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+            cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
             timers := conn.Timers.NONE,
             send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
             recv := { c.recv with
@@ -277,7 +289,7 @@ theorem idle_due_syn_spec {B E : Type}
          ok (true, { c with
            state := .Closed, owes := false, ack_owed := false, changed := true,
            keep_alive_owed := conn.KeepAlive.No,
-           cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+           cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
            timers := conn.Timers.NONE,
            send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
            recv := { c.recv with
@@ -491,7 +503,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             c' = { c_r1 with
               state := .Closed, owes := false, ack_owed := false, changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := c_r1.cold_mask &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := c_r1.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
               timers := conn.Timers.NONE,
               send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
               recv := { c.recv with
@@ -666,7 +678,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         { c_r1 with
           state := .Closed, owes := false, ack_owed := false, changed := true,
           keep_alive_owed := conn.KeepAlive.No,
-          cold_mask := cm1 &&& ~~~conn.COLD_DEFERRED,
+          cold_mask := cm1 &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
           timers := conn.Timers.NONE,
           send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
           recv := { c.recv with
@@ -704,7 +716,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               ok { c_tw with
                 state := .Closed, owes := false, ack_owed := false, changed := true,
                 keep_alive_owed := conn.KeepAlive.No,
-                cold_mask := c_tw.cold_mask &&& ~~~conn.COLD_DEFERRED,
+                cold_mask := c_tw.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
                 timers := conn.Timers.NONE,
                 send := { c_tw.send with fin := .None },
                 keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
@@ -732,7 +744,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             { c_r1 with
               state := .Closed, owes := false, ack_owed := false, changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := cm1 &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := cm1 &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
               timers := conn.Timers.NONE,
               send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
               recv := { c.recv with
@@ -994,7 +1006,7 @@ theorem tick_syn_spec {B E : Type}
              c' = { c with
                state := .Closed, owes := false, ack_owed := false, changed := true,
                keep_alive_owed := conn.KeepAlive.No,
-               cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+               cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
                now := now,
                timers := conn.Timers.NONE,
                send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
@@ -1281,7 +1293,7 @@ theorem tick_syn_spec {B E : Type}
               (fun hc => by rw [hss] at hc; cases hc),
               (fun hc => by rw [hss] at hc; cases hc), fun _ => ?_⟩
             rw [hs2_eq]
-            refine ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_zero _,
+            refine ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_iw_zero _,
               hs1_now, hs1_gen, rfl, rfl, rfl, hrs_ft, hrs_tw, hrs_act,
               by simp [hs1_rtr, hs1_rep], rfl, by rw [hs1_send], rfl, by rw [hs1_recv], rfl,
               by rw [hs1_recv], rfl, by rw [hs1_sack], rfl, by rw [hs1_recv], by rw [hs1_recv],
@@ -1328,7 +1340,7 @@ theorem tick_syn_spec {B E : Type}
                   (fun _ h1 h2 => absurd ⟨h1, h2⟩ htw_re),
                   (fun _ _ hc => absurd hc hop), fun _ => ?_⟩
                 rw [hs2_eq]
-                refine ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_zero _,
+                refine ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_iw_zero _,
                   hs1_now, hs1_gen, rfl, rfl, rfl, hrs_ft, hrs_tw, hrs_act,
                   by simp [hs1_rtr, hs1_rep], rfl, by rw [hs1_send], rfl, by rw [hs1_recv], rfl,
                   by rw [hs1_recv], rfl, by rw [hs1_sack], rfl, by rw [hs1_recv], by rw [hs1_recv],
