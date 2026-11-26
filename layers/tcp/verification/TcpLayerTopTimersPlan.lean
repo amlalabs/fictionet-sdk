@@ -375,14 +375,18 @@ theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
   have hu64 := u64_max_val
   obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.send.iss) (y := 1#u64) (by
     change row.send.iss.val + 1 ≤ UScalar.max .U64; omega))
-  rw [hi, bind_ok]
+  rw [hi]
   have hseg : ∃ n, congestion.initial_window_segments row.congestion.mss = ok n := by
     unfold congestion.initial_window_segments
     split
     · exact ⟨_, rfl⟩
     · split <;> exact ⟨_, rfl⟩
   obtain ⟨n, hn⟩ := hseg
-  cases phase : row.congestion.recovery <;> simp only [phase, bind_ok, hn]
+  cases phase : row.congestion.recovery <;>
+    by_cases small : row.congestion.cwnd ≤ row.congestion.mss <;>
+    simp only [phase, small, decide_true, decide_false, Bool.false_eq_true,
+      Bool.true_and, Bool.false_and, not_false_eq_true, not_true_eq_false, ↓reduceIte,
+      bind_ok, uncurry_apply_pair, hn]
   all_goals
     split
     · obtain ⟨d, hd, _⟩ := sub0_exists row.send.max row.send.next
@@ -553,7 +557,9 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                     let pipe_win ← seq.min64 row.send.window pipe_cwnd
                     let i2 ← lift (core.num.U64.saturating_add row.send.una pipe_win)
                     let pipe_room ← seq.sub0 i2 row.send.next
-                    let text1 ← seq.min64 raw pipe_room
+                    let cwnd_start ← lift (core.num.U64.saturating_add row.send.una pipe_cwnd)
+                    let cwnd_room ← seq.sub0 cwnd_start row.send.next
+                    let text1 ← if cwnd_room < row.congestion.mss then ok 0#u64 else seq.min64 raw pipe_room
                     ok (row.send, text1)
                   else ok (row.send, raw)
                 ok (s1, r2, i1)
@@ -628,7 +634,9 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                   let pipe_win ← seq.min64 row.send.window pipe_cwnd
                   let i2 ← lift (core.num.U64.saturating_add row.send.una pipe_win)
                   let pipe_room ← seq.sub0 i2 row.send.next
-                  let text1 ← seq.min64 raw pipe_room
+                  let cwnd_start ← lift (core.num.U64.saturating_add row.send.una pipe_cwnd)
+                  let cwnd_room ← seq.sub0 cwnd_start row.send.next
+                  let text1 ← if cwnd_room < row.congestion.mss then ok 0#u64 else seq.min64 raw pipe_room
                   ok (row.send, text1)
                 else ok (row.send, raw)
               ok (s1, r2, i1)
@@ -644,10 +652,12 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               · obtain ⟨pc, hpc, _⟩ := sub0_exists row.congestion.cwnd row.send_cold.sack_resent
                 obtain ⟨pw, hpw, _⟩ := min64_exists row.send.window pc
                 obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pw) row.send.next
+                obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pc) row.send.next
                 obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
-                refine ⟨congestion.Repair.Partial, t1, ?_⟩
+                refine ⟨congestion.Repair.Partial, if cr < row.congestion.mss then 0#u64 else t1, ?_⟩
                 rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
-                rw [hpr, bind_ok, ht1, bind_ok, bind_ok]; rfl
+                rw [hpr, bind_ok, hcr, bind_ok]
+                by_cases hroom : cr < row.congestion.mss <;> simp [hroom, ht1]
               · exact ⟨congestion.Repair.Partial, raw, by rw [bind_ok]; rfl⟩
             | Sack =>
               rw [bind_ok]; simp only [uncurry_apply_pair]
@@ -655,10 +665,12 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               · obtain ⟨pc, hpc, _⟩ := sub0_exists row.congestion.cwnd row.send_cold.sack_resent
                 obtain ⟨pw, hpw, _⟩ := min64_exists row.send.window pc
                 obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pw) row.send.next
+                obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pc) row.send.next
                 obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
-                refine ⟨congestion.Repair.Sack, t1, ?_⟩
+                refine ⟨congestion.Repair.Sack, if cr < row.congestion.mss then 0#u64 else t1, ?_⟩
                 rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
-                rw [hpr, bind_ok, ht1, bind_ok, bind_ok]; rfl
+                rw [hpr, bind_ok, hcr, bind_ok]
+                by_cases hroom : cr < row.congestion.mss <;> simp [hroom, ht1]
               · exact ⟨congestion.Repair.Sack, raw, by rw [bind_ok]; rfl⟩
           · exact ⟨row.congestion.repair, 0#u64, rfl⟩
         obtain ⟨r1, text, htxt⟩ := htxt
