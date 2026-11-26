@@ -107,6 +107,22 @@ overflow-checks = true
 lto = "fat"
 codegen-units = 1
 
+# Use the unchecked release profile for the network layers and fused stack.
+[profile.release.package.fictionet-layer-tcp]
+overflow-checks = false
+
+[profile.release.package.fictionet-layer-ip]
+overflow-checks = false
+
+[profile.release.package.fictionet-layer-link]
+overflow-checks = false
+
+[profile.release.package.fictionet-layer-udp]
+overflow-checks = false
+
+[profile.release.package.fictionet-stack]
+overflow-checks = false
+
 # The references the benches compare against, each as its own release
 # profile builds it: without overflow checks.
 [profile.bench.package.internet-checksum]
