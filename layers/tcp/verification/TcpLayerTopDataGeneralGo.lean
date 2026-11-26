@@ -1739,6 +1739,13 @@ theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
 #print axioms go_slice_karn_writeback
 
 
+open TcpLayerTopDataGeneralGoAckObs in
+private theorem reaction_not_sent {e : Entry Msg} (reaction : ReactEntry e) (sent : Tx)
+    (more : SendMore) : e ≠ .sent sent more := by
+  intro selected
+  rcases reaction with ⟨_, _, same⟩ | ⟨_, _, same⟩ | ⟨_, _, same⟩ |
+    ⟨_, same⟩ | ⟨_, _, same⟩ <;> rw [same] at selected <;> cases selected
+
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
 private theorem karn_reaction_append (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
@@ -1751,10 +1758,8 @@ private theorem karn_reaction_append (lwB : PoolProofs.Lawful iR iM)
     simpa only [procInc, List.map_nil, List.append_nil] using prior
   | cons e es ih =>
     have frame : FieldKept .karn_sync nm l l inc (Inc.appendOwn inc [.entry e]) :=
-      karn_kept_snoc (fun z more sent => by
-        have classified := reaction e List.mem_cons_self
-        rcases classified with ⟨_, _, same⟩ | ⟨_, _, same⟩ | ⟨_, _, same⟩ |
-          ⟨_, same⟩ | ⟨_, _, same⟩ <;> rw [same] at sent <;> cases sent)
+      karn_kept_snoc (fun sent more selected =>
+        (reaction_not_sent (reaction e List.mem_cons_self) sent more selected).elim)
     have next := frame B E iR iM eR eM lwB lwE row prior
     have result := ih (inc := Inc.appendOwn inc [.entry e])
       (fun elt inTail => reaction elt (List.mem_cons_of_mem _ inTail)) next
@@ -1802,6 +1807,43 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
     List.singleton_append] using result
 
 #print axioms advancing_ack_karn_received
+
+open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
+/-- A recorded RTT sample follows every original send when the reaction clears
+the Karn marker. -/
+theorem karn_cleared_by_rtt_reaction (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {row : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (cleared : row.karn.active = false)
+    (reaction : ∀ e ∈ es, ReactEntry e)
+    {j t delay : Nat} (sample : es[j]? = some (.rtt t delay)) :
+    Fld.karn_sync.holds lwB lwE l nm row (procInc inc (.received x m :: es)) := by
+  dsimp only [Fld.holds]
+  intro _
+  constructor
+  · rw [cleared]
+    intro active
+    cases active
+  · rw [procInc_entries, ← List.singleton_append, ← List.append_assoc]
+    intro _ _ i sent more _ entry _ _ _ _ _ _
+    let prefixLog := entries inc.log ++ [Entry.received x m]
+    have sendBefore : i < prefixLog.length := by
+      by_contra late
+      have outside : prefixLog.length ≤ i := Nat.le_of_not_gt late
+      change (prefixLog ++ es)[i]? = _ at entry
+      rw [List.getElem?_append_right outside] at entry
+      exact reaction_not_sent (reaction (.sent sent more) (List.mem_of_getElem? entry))
+        sent more rfl
+    let point := prefixLog.length + j
+    have pointGe : prefixLog.length ≤ point := Nat.le_add_right _ _
+    have pointEntry : (prefixLog ++ es)[point]? = some (.rtt t delay) := by
+      rw [List.getElem?_append_right pointGe, Nat.add_sub_cancel_left]
+      exact sample
+    have pointBound := (List.getElem?_eq_some_iff.mp pointEntry).1
+    exact Or.inl ⟨point, t, delay, Nat.lt_of_lt_of_le sendBefore pointGe, pointBound, pointEntry⟩
+
+#print axioms karn_cleared_by_rtt_reaction
 
 open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
   TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
