@@ -40,4 +40,19 @@ def Udp.acquiring_sender
   then Udp.find_acquiring memoryMemoryInst self port
   else ok none
 
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::acquiring_of]:
+    Source: 'layers/udp/src/lib.rs' -/
+def Udp.acquiring_of
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (source : Option fictionet_core.addresses.Address) (port : Std.U16)
+  (destination : fictionet_core.addresses.Address) :
+  Result (Option Std.Usize)
+  := do
+  match source with
+  | none => ok none
+  | some a => Udp.acquiring_sender memoryMemoryInst self port a destination
+
 end fictionet_layer_udp

@@ -102,18 +102,13 @@ def Udp.send
     let b1 ← fits_family req.destination i self.size4_max self.size6_max
     if b1
     then
-      let (o, acquiring1) ←
-        match req.source with
-        | none => ok (none, none)
-        | some a =>
-          do
-          let acquiring2 ←
-            Udp.acquiring_sender memoryMemoryInst self req.src_port a
-              req.destination
-          ok (req.source, acquiring2)
+      let acquiring1 ←
+        Udp.acquiring_of memoryMemoryInst self req.source req.src_port
+          req.destination
       match acquiring1 with
       | none =>
-        let r ← Udp.choose_source memoryMemoryInst self o req.destination
+        let r ←
+          Udp.choose_source memoryMemoryInst self req.source req.destination
         match r with
         | core.result.Result.Ok a =>
           let tos ← match req.tos with
@@ -157,11 +152,11 @@ def Udp.send
         let tos ← match req.tos with
                     | none => ok 0#u8
                     | some t => ok t
-        let (o1, row_mut_back) ←
+        let (o, row_mut_back) ←
           memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
             self.rows «at»
         let (t, queued) ←
-          match o1 with
+          match o with
           | none => let t1 := row_mut_back none
                     ok (t1, false)
           | some s =>
