@@ -50,7 +50,7 @@ private theorem no_owed_replies_of_reopen {B E : Type}
     (sent : row.send.iss.val < row.send.next.val) :
     owedReplies inc.agreed inc.proto = [] := by
   have four : HasFourTuple row.state := by rw [tw]; trivial
-  have quiet := (reopen_ack_inactive tw seg can).1
+  have quiet := (reopen_ack_inactive seg can).1
   cases read : owedReplies inc.agreed inc.proto with
   | nil => rfl
   | cons head tail =>
@@ -78,155 +78,11 @@ private theorem reopen_all_acks_sent {M Bf Rn Rw Ow : Type}
     cases accepted : acksRx inc.agreed (inc.proto.take idx) rx tx
     · rfl
     · exact False.elim (missing ⟨k, tx, after, sent, accepted⟩)
-  obtain ⟨quiet, unarmed⟩ := reopen_ack_inactive tw seg can
+  obtain ⟨quiet, unarmed⟩ := reopen_ack_inactive seg can
   have due := (dueInv.ack_deadline_armed i row inc idx rx active read needs noAck).2.2.2
   simp [quiet, unarmed] at due
 
 /-! ## Named wrapper over `reopen_from_time_wait_spec` -/
-
-private structure ReopenFacts {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
-    (lwB : PoolProofs.Lawful iR iM)
-    (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) : Prop where
-  state : c'.state = conn.State.SynReceived
-  owes : c'.owes = true
-  ack_owed : c'.ack_owed = false
-  changed : c'.changed = true
-  ends_eq : c'.ends = ends
-  now_eq : c'.now = now
-  generation : c'.generation = c.generation
-  bound : c'.bound = c.bound
-  opened : c'.opened = conn.Opened.Active
-  isn : c'.isn = conn.Isn.Due
-  reset : c'.reset = conn.Reset.None
-  timers : c'.timers = conn.Timers.NONE
-  nagle : c'.nagle = conn.Nagle.On
-  idle : c'.idle = conn.Idle.Off
-  ack_delay_ms : c'.ack_delay_ms = 0#u64
-  keep_alive_ms : c'.keep_alive_ms = seq.FAR
-  user_timeout_ms : c'.user_timeout_ms = seq.FAR
-  keep_alive_at : c'.keep_alive_at = seq.FAR
-  user_timeout_at : c'.user_timeout_at = seq.FAR
-  keep_alive_owed : c'.keep_alive_owed = conn.KeepAlive.No
-  r1_ms : c'.retrans.r1_ms = 3000#u64
-  r2_syn_ms : c'.retrans.r2_syn_ms = 180000#u64
-  r2_ms : c'.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms
-  r1_advised : c'.retrans.r1_advised = false
-  neg_adv : c'.retrans.negative_advice_owed = false
-  una_since : c'.retrans.una_since = now
-  probe_since : c'.retrans.probe_since = seq.FAR
-  probe_seen : c'.retrans.probe_seen = false
-  tos : c'.tos = 0#u8
-  hop_limit : c'.hop_limit = none
-  reports : c'.reports = { c.reports with enabled := conn.ReportSwitch.On }
-  challenge : c'.challenge = conn.ChallengeLimit.DEFAULT
-  ecn : c'.ecn = conn.EcnState.OFF
-  cc : c'.cc = conn.Cc.DEFAULT
-  offer_ts : c'.offer_timestamps = false
-  send_iss : c'.send.iss = seq.CYCLE
-  send_una : c'.send.una = seq.CYCLE
-  send_next : c'.send.next = seq.CYCLE
-  send_max : c'.send.max = seq.CYCLE
-  send_wl2 : c'.send.wl2 = seq.CYCLE
-  send_window : c'.send.window.val = seg.window.val
-  send_max_window : c'.send.max_window = 0#u64
-  send_wl1 : c'.send.wl1.val = seq.CYCLE.val + seg.seq.val
-  send_fin : c'.send.fin = conn.Fin.None
-  send_buffer : c'.send.buffer = { c.send.buffer with start := 0#usize, len := 0#usize }
-  send_cold : c'.send_cold = { conn.SendCold.EMPTY with ts_offset := c.send_cold.ts_offset }
-  sacked : c'.sacked = { c.sacked with len := 0#usize }
-  recv_irs : c'.recv.irs.val = seq.CYCLE.val + seg.seq.val
-  recv_next : c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1
-  recv_urgent : c'.recv.urgent = c'.recv.next
-  recv_cold : c'.recv_cold = { conn.RecvCold.EMPTY with consumed := c'.recv.next }
-  last_ack_sent : c'.last_ack_sent = c'.recv.next
-  recv_fin : c'.recv.fin = false
-  recv_unack : c'.recv.unacknowledged = 0#u8
-  no_rx_ack_window : c'.has_rx_ack_window = false
-  recv_buffer : c'.recv.buffer = { c.recv.buffer with start := 0#usize, len := 0#usize }
-  recv_early : c'.recv.early = { c.recv.early with len := 0#usize }
-  edge_ge : c'.recv.next.val ≤ c'.recv.edge.val
-  edge_diff : c'.recv.edge.val - c'.recv.next.val ≤ 1073725440
-  edge_scaled : c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val
-  edge_capacity : c'.recv.edge.val - c'.recv.next.val ≤ (lwB.view c.recv.buffer.storage).length
-  edge_lim : c'.recv.edge.val < seq.LIMIT.val - 1
-  agreed_send_mss : c'.agreed.send_mss.val =
-    min (match decoded.options.mss with
-         | none => (match ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4 | .V6 _ _ => conn.DEFAULT_MSS_V6).val
-         | some m => m.val)
-        (match ends.network with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6).val
-  agreed_recv_mss : c'.agreed.receive_mss =
-    (match ends.network with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6)
-  agreed_send_shift : c'.agreed.send_shift.val =
-    (match decoded.options.window_scale with | none => 0 | some s => min s.val 14)
-  agreed_recv_shift : c'.agreed.receive_shift.val =
-    (match decoded.options.window_scale with | none => 0 | some _ => TcpProtoSpec.HostCalls.tcpShiftFor (lwB.view c.recv.buffer.storage).length)
-  agreed_recv_shift_le : c'.agreed.receive_shift.val ≤ 14
-  agreed_stamps : c'.agreed.stamps = conn.Stamps.Off
-  agreed_scaling : c'.agreed.scaling =
-    (match decoded.options.window_scale with | none => conn.Scaling.Off | some _ => conn.Scaling.On)
-  agreed_sack : c'.agreed.sack =
-    (match decoded.options.sack_permitted with | .Yes => conn.Sack.On | .No => conn.Sack.Off)
-  agreed_ecn : c'.agreed.ecn = conn.Ecn.Off
-  karn : c'.karn = { c.karn with active := false }
-  keep_alive_from : c'.keep_alive_from = now
-  outstanding_since : c'.outstanding_since = now
-  last_heard : c'.last_heard = now
-  probes_unanswered : c'.probes_unanswered = 0#u8
-  probe_answered : c'.probe_answered = conn.Answered.No
-  tx_ok : TxChecksumAndMtuOk c'
-  cg_wf : CongestionWf c'.congestion c'.cc.cubic
-  rtt_cfg_valid : (RttProofs.config c'.rtt_config).Valid
-  rtt_min : 1000 ≤ c'.rtt_config.minimum.val
-  rtt_config : c'.rtt_config =
-    { granularity := 1#u64, initial_rto := 1000#u64,
-      minimum := 1000#u64, maximum := some 60000#u64 }
-  rtt_bounded : (RttProofs.tcp c'.rtt).Bounded
-  rtt : c'.rtt = { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false }
-  rto_ge : 1000 ≤ c'.rtt.rto.val
-  rto_le : c'.rtt.rto.val ≤ 60000
-  cold_def0 : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-  cold_sound : ColdMaskSound c'
-  reopen : c'.reopen = {
-    from_tw := true,
-    tw_at_far := false,
-    prev_max := c.send.max,
-    saved := {
-      active := true,
-      tw_at_far := c.reopen.tw_at_far,
-      time_wait_at := c.timers.time_wait,
-      recv_next := c.recv.next,
-      recv_irs := c.recv.irs,
-      recv_edge := c.recv.edge,
-      recv_urgent := c.recv.urgent,
-      last_ack_sent := c.last_ack_sent,
-      has_rx_ack_window := c.has_rx_ack_window,
-      last_rx_ack_window := c.last_rx_ack_window,
-      send_fin := c.send.fin,
-      send_iss := c.send.iss,
-      send_max := c.send.max,
-      send_max_window := c.send.max_window,
-      send_window := c.send.window,
-      send_wl1 := c.send.wl1,
-      send_wl2 := c.send.wl2,
-      cc_state := c.congestion,
-      ecn := c.ecn,
-      send_cold := c.send_cold,
-      probe_answered := c.probe_answered,
-      rtt := c.rtt,
-      ts_recent := c.ts_recent,
-      ts_recent_at := c.recv_cold.ts_recent_at,
-      agreed := c.agreed,
-      tos := c.tos,
-      hop_limit := c.hop_limit,
-      nagle := c.nagle,
-      reports_enabled := c.reports.enabled,
-      r2_ms := c.retrans.r2_ms,
-      user_timeout_ms := c.user_timeout_ms,
-      keep_alive_ms := c.keep_alive_ms,
-      algorithm := c.cc.algorithm,
-      opened := c.opened } }
 
 private theorem reopen_facts_of_ok {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -234,24 +90,13 @@ private theorem reopen_facts_of_ok {B E : Type}
     (lwB : PoolProofs.Lawful iR iM)
     {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (hrun : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
-    ReopenFacts lwB c c' decoded seg ends now := by
-  obtain ⟨c0, hrun0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
-    h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36,
-    h37, h38, h39, h40, h41, h42, h43, h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55,
-    h56, h57, h58, h59, h60, h61, h62, h63, h64, h65, h66, h67, h68, h69, h70, h71, h72, h73, h74,
-    _, _, _, _, _, _, h81, h82, h83, h84, h85, h86, h87, h88,
-    hr1, hr2syn, hnoackwnd, hrtt, hrtcfg, hscaled, hcapacity⟩ :=
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
+    ReopenNativeFacts lwB c c' decoded seg ends now := by
+  obtain ⟨actual, selected, facts⟩ :=
     reopen_from_time_wait_frame_spec iR iM eR eM lwB c decoded seg ends now
-  rw [hrun] at hrun0; obtain rfl := Result.ok_injective hrun0
-  have hscaled' : c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val := by
-    rw [h61]; exact hscaled
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-    h20, hr1, hr2syn, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37, h38,
-    h39, h40, h41, h42, h43, h44, h45, h46, h47, h48, h49, h50, h51, h52, hnoackwnd, h53, h54, h55, h56,
-    hscaled', hcapacity, h57, h58, h59, h60, h61, h62, h63, h64, h65, h66, h67, h68, h69, h70,
-    h71, h72, h73, h74, h81, h82, hrtcfg,
-    h83, hrtt, h84, h85, h86, h87, h88⟩
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact facts
 
 /-! ## Section 1: `arrive_row_with` and `Tcp.take_general` execution for `TIME-WAIT` reopen -/
 
@@ -293,7 +138,7 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
       exact ⟨{ row1 with now := now1 }, rfl,
         ⟨htp1.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hntw1⟩
+         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩, hntw1⟩
   obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ := hrow1_step
   have htp02 : TwPreserved row0 row1b now1 := htp1.trans htp1b
   have hcan2 := htp02.can_reopen htw0 seg hcan
