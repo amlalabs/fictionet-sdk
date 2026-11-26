@@ -35,6 +35,13 @@ report's `queueReport`, in the same order.
 * `go_slice_reads_adv`, `goStep_adv_react_reads`, `goStep_adv_react`: the
   host reads the receive and every reaction, and `ProcOut` holds given the
   processed row's `ProcRowOk`.
+* `goStep_adv`: `goStep_adv_react` joined with
+  `TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk`. The record's log step
+  gives `no_pending_obl` and `pending_report_pullable`; `AdvReactionOk`'s
+  RTT obligation gives the reaction entries' RTT sample for a covered Karn
+  marker. What stays open is named there: `w_rto_hold`, `w_est_fin_unsent`,
+  `w_karn_covered`, and the fields of the processed row's match that
+  `goStep_adv_procRowOk` does not prove.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -986,7 +993,8 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .listening_eq → f ≠ .phase_eq →
         f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
         f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
-        f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .no_pending_obl →
+        f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
+        f ≠ .no_pending_obl →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
@@ -1023,13 +1031,13 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hr]
     rfl
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23
-      h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45
+      h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45 h46
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
     · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
         h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43
-        h44 h45 hnpo
+        h44 h45 h46 hnpo
 
 #print axioms goStep_adv
 
