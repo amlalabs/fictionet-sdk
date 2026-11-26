@@ -17,7 +17,9 @@
 //! - Async readiness notification (`core::task::Waker`) lives strictly
 //!   here in `fictionet-net`, never in `fictionet-proto-dns` or
 //!   `fictionet-engine-dns`.
-//! - This module uses only `core` (no `std`, no heap allocation).
+//! - Each query goes out on an ordinary UDP socket of the interface's,
+//!   bound to its source port, whose buffers the socket set allocates; a
+//!   reply comes back to it through IP and UDP like any other datagram.
 
 use core::fmt;
 use core::ops::{Deref, Index};
@@ -39,12 +41,19 @@ use fictionet_proto_dns::dns_message::{
     Section,
 };
 
-use crate::iface::{Context, IFACE_MAX_ADDR_COUNT, SocketHandle, SocketStorage};
+use crate::iface::{
+    Context, IFACE_MAX_ADDR_COUNT, Queues, Service, ServiceSockets, SocketHandle, SocketStorage,
+    open_kept,
+};
+use crate::phy::PacketMeta;
 use crate::socket::Socket as SetSocket;
 #[cfg(feature = "async")]
 use crate::socket::WakerRegistration;
+use crate::socket::udp::UdpMetadata;
 use crate::storage::ManagedSlice;
-use crate::wire::{DnsQueryType, IpAddress, IpEndpoint, Ipv4Address, Ipv6Address};
+use crate::wire::{
+    DnsQueryType, IpAddress, IpEndpoint, IpListenEndpoint, Ipv4Address, Ipv6Address,
+};
 
 mod link;
 
@@ -127,124 +136,23 @@ pub type DnsEngine = Dns<
     MAX_EXCLUDED,
 >;
 
-/// Maximum queued outbound UDP DNS queries held by [`DnsRuntime`].
-const MAX_DNS_TX_QUEUE: usize = 8;
-
 /// Maximum wire length of a single outbound DNS query (12-byte header +
 /// 255-byte name + 4-byte qtype/qclass + 11-byte EDNS0 OPT <= 282 bytes).
 const MAX_DNS_QUERY_WIRE: usize = 512;
 
-/// One queued outbound DNS UDP query waiting to be framed through IP/link,
-/// with the engine handle of the lookup that sent it.
-#[derive(Clone, Copy)]
-pub(crate) struct DnsTxItem {
-    pub(crate) owner: u64,
-    pub(crate) local_ip: IpAddress,
-    pub(crate) local_port: u16,
-    pub(crate) remote_ip: IpAddress,
-    pub(crate) remote_port: u16,
-    pub(crate) hop_limit: Option<u8>,
-    pub(crate) payload: [u8; MAX_DNS_QUERY_WIRE],
-    pub(crate) len: usize,
-}
+/// The queues of the UDP socket a query goes out on: room for the one
+/// query sent from its port, and for two replies of the size the resolver
+/// offers.
+const QUERY_SOCKET: Queues = Queues {
+    rx_entries: 2,
+    rx_octets: 2 * UDP_RECEIVE_SIZE as usize,
+    tx_entries: 1,
+    tx_octets: MAX_DNS_QUERY_WIRE,
+};
 
-impl DnsTxItem {
-    const EMPTY: Self = Self {
-        owner: 0,
-        local_ip: IpAddress::v4(0, 0, 0, 0),
-        local_port: 0,
-        remote_ip: IpAddress::v4(0, 0, 0, 0),
-        remote_port: 0,
-        hop_limit: None,
-        payload: [0; MAX_DNS_QUERY_WIRE],
-        len: 0,
-    };
-}
-
-/// Fixed-capacity, allocation-free ring of outbound DNS UDP queries.
-pub(crate) struct DnsTxQueue {
-    items: [DnsTxItem; MAX_DNS_TX_QUEUE],
-    head: usize,
-    len: usize,
-}
-
-impl DnsTxQueue {
-    const fn new() -> Self {
-        Self {
-            items: [DnsTxItem::EMPTY; MAX_DNS_TX_QUEUE],
-            head: 0,
-            len: 0,
-        }
-    }
-
-    fn push(&mut self, owner: u64, route: &DnsRoute, payload: &[u8]) -> bool {
-        if self.len >= MAX_DNS_TX_QUEUE || payload.len() > MAX_DNS_QUERY_WIRE {
-            return false;
-        }
-        let slot = (self.head + self.len) % MAX_DNS_TX_QUEUE;
-        let item = &mut self.items[slot];
-        item.owner = owner;
-        item.local_ip = route.local_ip;
-        item.local_port = route.local_port;
-        item.remote_ip = route.remote_ip;
-        item.remote_port = route.remote_port;
-        item.hop_limit = route.hop_limit;
-        item.payload[..payload.len()].copy_from_slice(payload);
-        item.len = payload.len();
-        self.len += 1;
-        true
-    }
-
-    pub(crate) const fn front(&self) -> Option<&DnsTxItem> {
-        if self.len == 0 {
-            None
-        } else {
-            Some(&self.items[self.head])
-        }
-    }
-
-    pub(crate) const fn pop(&mut self) {
-        if self.len > 0 {
-            self.head = (self.head + 1) % MAX_DNS_TX_QUEUE;
-            self.len -= 1;
-        }
-    }
-
-    /// Keeps the queries whose owner `keep` accepts, in order, and drops
-    /// the others.
-    fn retain(&mut self, mut keep: impl FnMut(u64) -> bool) {
-        let mut kept = 0;
-        let mut at = 0;
-        while at < self.len {
-            let from = (self.head + at) % MAX_DNS_TX_QUEUE;
-            if keep(self.items[from].owner) {
-                let to = (self.head + kept) % MAX_DNS_TX_QUEUE;
-                if to != from {
-                    self.items[to] = self.items[from];
-                }
-                kept += 1;
-            }
-            at += 1;
-        }
-        self.len = kept;
-    }
-}
-
-/// Where one query goes: the endpoints and the sending socket's hop limit.
-struct DnsRoute {
-    local_ip: IpAddress,
-    local_port: u16,
-    remote_ip: IpAddress,
-    remote_port: u16,
-    hop_limit: Option<u8>,
-}
-
-/// What a received datagram was to the DNS sockets.
+/// What a reply was to the DNS sockets.
 pub(crate) enum DnsArrival {
-    /// No pending query sent from its destination port.
-    Unclaimed,
-    /// A pending query sent from that port, but the datagram settled no
-    /// query.
+    /// It settled no query.
     Claimed,
     /// It settled a query.
     Settled,
@@ -257,12 +165,12 @@ pub(crate) enum DnsArrival {
 /// one per submitted query under a handle no other query of the set
 /// shares, so each output and each reply reaches the query it belongs
 /// to. A lookup whose query is gone (cancelled, settled, or its socket
-/// removed) is cancelled in the engine and its queued sends are dropped
-/// on the next poll, before anything is transmitted.
+/// removed) is cancelled in the engine, and the UDP sockets its queries
+/// went out on are closed on the next poll, before anything is
+/// transmitted, which drops what they still held.
 ///
 /// Kept out-of-line from [`Socket`] so `Socket` stays small inside
-/// `SocketSet`'s enum while `dns.rs` itself remains `#![no_std]` and
-/// free of heap allocation.
+/// `SocketSet`'s enum.
 pub struct DnsRuntime {
     engine: Option<DnsEngine>,
     epoch_ms: u64,
@@ -276,7 +184,6 @@ pub struct DnsRuntime {
     next_key: u64,
     parser: ReadMessage,
     scratch: Scratch,
-    pub(crate) tx_queue: DnsTxQueue,
 }
 
 impl DnsRuntime {
@@ -293,7 +200,6 @@ impl DnsRuntime {
             next_key: 1,
             parser: ProtoMessage::parser(),
             scratch: Scratch::new(),
-            tx_queue: DnsTxQueue::new(),
         }
     }
 
@@ -303,22 +209,38 @@ impl DnsRuntime {
     }
 
     /// Drives the verified DNS engine (`fictionet_engine_dns::Dns`) for
-    /// every DNS socket in `sockets`, for one poll: drops what queries
-    /// that are gone left behind, keeps the engine's source addresses
-    /// current, hands new queries to the engine, advances its clock,
-    /// supplies RFC 5452 entropy draws, and gives each engine output to
-    /// the query it belongs to: a UDP query is encoded into `tx_queue`
-    /// with its socket's hop limit, a failure fails the query.
+    /// every DNS socket in `sockets`, for one poll: takes the replies the
+    /// queries' UDP sockets in `kept` received, drops what queries that
+    /// are gone left behind, keeps the engine's source addresses current,
+    /// hands new queries to the engine, advances its clock, supplies RFC
+    /// 5452 entropy draws, and gives each engine output to the query it
+    /// belongs to: a UDP query is sent on a UDP socket bound to its source
+    /// port, with its socket's hop limit, a failure fails the query. A UDP
+    /// socket no pending query sent from any more is closed, which drops
+    /// what it still held.
     ///
-    /// Returns `true` if any query state changed or any datagram was
-    /// queued.
+    /// Returns `true` if any query state changed.
     pub(crate) fn drive(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
+        kept: &mut ServiceSockets<'_>,
         cx: &mut Context,
         now_ms: u64,
     ) -> bool {
-        let mut changed = false;
+        let changed = self.drive_engine(sockets, kept, cx, now_ms);
+        release(sockets, kept);
+        changed
+    }
+
+    /// [`Self::drive`] up to closing the UDP sockets no query uses.
+    fn drive_engine(
+        &mut self,
+        sockets: &mut [SocketStorage<'_>],
+        kept: &mut ServiceSockets<'_>,
+        cx: &mut Context,
+        now_ms: u64,
+    ) -> bool {
+        let mut changed = self.take_datagrams(sockets, kept, now_ms);
         for sock in dns_sockets(sockets) {
             sock.started = false;
             changed |= sock.fail_queries_without_servers();
@@ -346,10 +268,37 @@ impl DnsRuntime {
             tick_to(engine, self.epoch_ms, now_ms);
         }
         changed |= self.poll_links(sockets);
-        changed |= self.submit(sockets, cx, now_ms);
-        changed |= self.service(sockets, cx);
+        changed |= self.submit(sockets, kept, cx, now_ms);
+        changed |= self.service(sockets, kept, cx);
         self.wake_ms = self.next_wake(sockets, now_ms);
         changed
+    }
+
+    /// Takes every datagram the queries' UDP sockets received, each
+    /// through the reply step ([`Self::arrive`]). True if one settled a
+    /// query.
+    fn take_datagrams(
+        &mut self,
+        sockets: &mut [SocketStorage<'_>],
+        kept: &mut ServiceSockets<'_>,
+        now_ms: u64,
+    ) -> bool {
+        let mut settled = false;
+        for socket in kept.iter_mut() {
+            if socket.service != Service::Dns {
+                continue;
+            }
+            let port = socket.socket.endpoint().port;
+            while let Ok((payload, meta)) = socket.socket.recv() {
+                let Some(local) = meta.local_address else {
+                    continue;
+                };
+                let local = IpEndpoint::new(local, port);
+                let arrival = self.arrive(sockets, now_ms, local, meta.endpoint, payload);
+                settled |= matches!(arrival, DnsArrival::Settled);
+            }
+        }
+        settled
     }
 
     /// Cancels the engine lookups no pending query owns any more and drops
@@ -365,8 +314,6 @@ impl DnsRuntime {
                 }
             }
         }
-        self.tx_queue
-            .retain(|owner| owner_of(sockets, owner).is_some());
         link::retract(sockets, |sockets, owner| owner_of(sockets, owner).is_some());
     }
 
@@ -392,7 +339,6 @@ impl DnsRuntime {
         self.epoch_ms = now_ms;
         self.sources = sources;
         self.source_count = source_count;
-        self.tx_queue.retain(|_| false);
         Self::reset_links(sockets);
         for sock in dns_sockets(sockets) {
             sock.restart_lookups();
@@ -404,12 +350,18 @@ impl DnsRuntime {
     /// their queries (which frees the room they held), and hands it every
     /// pending query it has not seen, each under a new handle. True if a
     /// query changed or a datagram was queued.
-    fn submit(&mut self, sockets: &mut [SocketStorage<'_>], cx: &mut Context, now_ms: u64) -> bool {
+    fn submit(
+        &mut self,
+        sockets: &mut [SocketStorage<'_>],
+        kept: &mut ServiceSockets<'_>,
+        cx: &mut Context,
+        now_ms: u64,
+    ) -> bool {
         let Some(engine) = self.engine.as_mut() else {
             return false;
         };
         tick_to(engine, self.epoch_ms, now_ms);
-        let mut changed = drain(engine, sockets, &mut self.scratch, &mut self.tx_queue, cx);
+        let mut changed = drain(engine, sockets, kept, &mut self.scratch, cx);
         for sock in dns_sockets(sockets) {
             changed |= sock.submit(engine, cx, &mut self.next_handle, self.epoch_ms, now_ms);
         }
@@ -418,7 +370,12 @@ impl DnsRuntime {
 
     /// Drains the engine's outputs to the queries they belong to and
     /// gives it entropy draws while a lookup is due now.
-    fn service(&mut self, sockets: &mut [SocketStorage<'_>], cx: &mut Context) -> bool {
+    fn service(
+        &mut self,
+        sockets: &mut [SocketStorage<'_>],
+        kept: &mut ServiceSockets<'_>,
+        cx: &mut Context,
+    ) -> bool {
         let Some(engine) = self.engine.as_mut() else {
             return false;
         };
@@ -427,11 +384,11 @@ impl DnsRuntime {
         while steps < MAX_LOOKUPS * 4 {
             steps += 1;
             let drained_any = engine.holds();
-            changed |= drain(engine, sockets, &mut self.scratch, &mut self.tx_queue, cx);
+            changed |= drain(engine, sockets, kept, &mut self.scratch, cx);
             if !matches!(engine.wake(), Some(w) if w <= engine.now()) {
                 break;
             }
-            let Some((id, port)) = free_draw(sockets, cx) else {
+            let Some((id, port)) = free_draw(sockets, kept, cx) else {
                 break;
             };
             let _ = engine.step(EngineInput::Entropy { id, port });
@@ -468,10 +425,9 @@ impl DnsRuntime {
         wake
     }
 
-    /// Takes one UDP datagram to `local` from `remote` that no UDP socket
-    /// took. It is claimed when a pending query has sent from its
-    /// destination port, and goes through the reply step (`take_reply`).
-    pub(crate) fn arrive(
+    /// Takes one UDP datagram to `local` from `remote`, which a query's
+    /// UDP socket received, through the reply step (`take_reply`).
+    fn arrive(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         now_ms: u64,
@@ -479,9 +435,6 @@ impl DnsRuntime {
         remote: IpEndpoint,
         payload: &[u8],
     ) -> DnsArrival {
-        if !dns_sockets(sockets).any(|sock| sock.uses_port(local.port)) {
-            return DnsArrival::Unclaimed;
-        }
         let Some(engine) = self.engine.as_mut() else {
             return DnsArrival::Claimed;
         };
@@ -494,7 +447,7 @@ impl DnsRuntime {
             local: engine_endpoint(local.addr, local.port),
             remote: engine_endpoint(remote.addr, remote.port),
         };
-        take_reply(engine, &mut self.tx_queue, sockets, &route, &msg, payload)
+        take_reply(engine, sockets, &route, &msg, payload)
     }
 }
 
@@ -509,7 +462,6 @@ impl DnsRuntime {
 /// queued sends.
 fn take_reply(
     engine: &mut DnsEngine,
-    tx_queue: &mut DnsTxQueue,
     sockets: &mut [SocketStorage<'_>],
     route: &EngineRoute,
     msg: &Reply<'_>,
@@ -531,7 +483,6 @@ fn take_reply(
     };
     sock.settle(slot, msg, payload);
     let _ = engine.step(EngineInput::Cancel { handle });
-    tx_queue.retain(|owner| owner != handle);
     link::retract(sockets, |_, owner| owner != handle);
     DnsArrival::Settled
 }
@@ -554,21 +505,36 @@ fn dns_sockets<'s, 'a>(
         })
 }
 
+/// The DNS sockets among `sockets`, in slot order, to read.
+fn dns_sockets_ref<'s, 'a>(
+    sockets: &'s [SocketStorage<'a>],
+) -> impl Iterator<Item = &'s Socket<'a>> {
+    sockets.iter().filter_map(|slot| match &slot.socket {
+        Some(SetSocket::Dns(sock)) => Some(sock),
+        _ => None,
+    })
+}
+
 /// The most draws [`free_draw`] makes before it gives up.
 const DRAWS_MAX: usize = 64;
 
 /// A query ID and a source port from the interface's DNS keystream, the
-/// port one no UDP socket of the set is bound to: a reply to a port a UDP
-/// socket holds goes to that socket, never to the DNS query (RFC 5452
-/// section 9.2: ports "from the range of available ports"). Ports a socket
-/// holds are drawn again, which keeps the free ports equally likely. None
-/// when no free port came up.
-fn free_draw(sockets: &[SocketStorage<'_>], cx: &mut Context) -> Option<(u16, u16)> {
+/// port one no UDP socket of the set is bound to, neither the caller's nor
+/// one the set keeps (another query's): a reply to a port a UDP socket
+/// holds goes to that socket, never to this query (RFC 5452 section 9.2:
+/// ports "from the range of available ports"). Ports a socket holds are
+/// drawn again, which keeps the free ports equally likely. None when no
+/// free port came up.
+fn free_draw(
+    sockets: &[SocketStorage<'_>],
+    kept: &ServiceSockets<'_>,
+    cx: &mut Context,
+) -> Option<(u16, u16)> {
     let mut tries = 0;
     while tries < DRAWS_MAX {
         tries += 1;
         let (id, port) = cx.dns_draw()?;
-        if !udp_bound(sockets, port) {
+        if !udp_bound(sockets, port) && !kept.iter().any(|k| k.socket.endpoint().port == port) {
             return Some((id, port));
         }
     }
@@ -603,8 +569,8 @@ fn owner_of(sockets: &[SocketStorage<'_>], handle: u64) -> Option<(usize, usize)
 fn drain(
     engine: &mut DnsEngine,
     sockets: &mut [SocketStorage<'_>],
+    kept: &mut ServiceSockets<'_>,
     scratch: &mut Scratch,
-    tx_queue: &mut DnsTxQueue,
     cx: &mut Context,
 ) -> bool {
     let mut changed = false;
@@ -621,7 +587,7 @@ fn drain(
                 question,
                 opt,
             } => changed |= link::send(sockets, scratch, handle, key, id, &question, opt),
-            other => changed |= dispatch(sockets, scratch, tx_queue, &other),
+            other => changed |= dispatch(sockets, kept, scratch, &other),
         }
     }
     changed
@@ -639,13 +605,13 @@ fn tick_to(engine: &mut DnsEngine, epoch_ms: u64, now_ms: u64) {
 }
 
 /// Gives one engine output to the query it belongs to: a UDP query is
-/// recorded on it and encoded into `tx_queue` with its socket's hop
-/// limit, a failure fails it. An output of a lookup no query owns is
-/// dropped. True if a query changed or a datagram was queued.
+/// recorded on it and sent, with its socket's hop limit, on a UDP socket
+/// bound to its source address and port, a failure fails it. An output
+/// of a lookup no query owns is dropped. True if a query changed.
 fn dispatch(
     sockets: &mut [SocketStorage<'_>],
+    kept: &mut ServiceSockets<'_>,
     scratch: &mut Scratch,
-    tx_queue: &mut DnsTxQueue,
     out: &EngineOutput,
 ) -> bool {
     match out {
@@ -662,19 +628,29 @@ fn dispatch(
             let Some(SetSocket::Dns(sock)) = &mut sockets[at].socket else {
                 return false;
             };
-            sock.record_attempt(slot, local.port);
             let mut wire_buf = [0u8; MAX_DNS_QUERY_WIRE];
             let Some(len) = query_wire(*id, question, *opt, scratch, &mut wire_buf) else {
                 return false;
             };
-            let route = DnsRoute {
-                local_ip: ip_from_engine(local),
-                local_port: local.port,
-                remote_ip: ip_from_engine(remote),
-                remote_port: remote.port,
-                hop_limit: sock.hop_limit,
+            let from = IpListenEndpoint {
+                addr: Some(ip_from_engine(local)),
+                port: local.port,
             };
-            tx_queue.push(*handle, &route, &wire_buf[..len])
+            let Some(place) = query_socket(kept, from) else {
+                // No room for another query socket: the query fails, and
+                // holds no port.
+                return sock.fail(slot);
+            };
+            sock.record_attempt(slot, local.port);
+            let socket = &mut kept[place].socket;
+            socket.set_hop_limit(sock.hop_limit);
+            let to = UdpMetadata {
+                endpoint: IpEndpoint::new(ip_from_engine(remote), remote.port),
+                local_address: Some(ip_from_engine(local)),
+                meta: PacketMeta::default(),
+            };
+            let _ = socket.send_slice(&wire_buf[..len], to);
+            false
         }
         EngineOutput::Failed { handle, .. } => {
             let Some((at, slot)) = owner_of(sockets, *handle) else {
@@ -691,6 +667,42 @@ fn dispatch(
         }
         | EngineOutput::Connect { .. }
         | EngineOutput::Close { .. } => false,
+    }
+}
+
+/// The most UDP sockets the queries hold at once: each lookup the engine
+/// runs sends at most once to each of its servers, from a port of its own.
+const QUERY_SOCKETS_MAX: usize = MAX_LOOKUPS * MAX_ATTEMPTS;
+
+/// The place of the UDP socket a query sends from `from` on: the one the
+/// query already holds there, else a new one bound to it, unless the
+/// queries hold [`QUERY_SOCKETS_MAX`] already.
+fn query_socket(kept: &mut ServiceSockets<'_>, from: IpListenEndpoint) -> Option<usize> {
+    if let Some(at) = kept
+        .iter()
+        .position(|k| (k.service == Service::Dns) && (k.socket.endpoint() == from))
+    {
+        return Some(at);
+    }
+    if kept.iter().filter(|k| k.service == Service::Dns).count() >= QUERY_SOCKETS_MAX {
+        return None;
+    }
+    open_kept(kept, Service::Dns, from, QUERY_SOCKET)
+}
+
+/// Closes each UDP socket of the queries that no pending query sent from
+/// any more (cancelled, settled, failed, or its socket removed), which
+/// drops what it still held: nothing more is sent for those queries.
+fn release(sockets: &[SocketStorage<'_>], kept: &mut ServiceSockets<'_>) {
+    for socket in kept.iter_mut() {
+        if socket.service != Service::Dns {
+            continue;
+        }
+        let port = socket.socket.endpoint().port;
+        if !dns_sockets_ref(sockets).any(|sock| sock.uses_port(port)) {
+            socket.socket.close();
+            socket.service = Service::Free;
+        }
     }
 }
 
@@ -1978,5 +1990,89 @@ const fn build_engine_config(
         excluded_count: 0,
         unicast,
         unicast_count: source_count,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::{QUERY_SOCKETS_MAX, free_draw, query_socket};
+    use crate::iface::{Context, IpAddrs, Routes, Service, ServiceSockets};
+    use crate::time::Instant;
+    use crate::wire::{IpAddress, IpListenEndpoint};
+
+    /// A context whose DNS keystream is the seed's.
+    fn context(seed: u64) -> Context {
+        Context {
+            now: Instant::from_millis(0),
+            addrs: IpAddrs::new(),
+            routes: Routes::default(),
+            tcp_key: [0; 32],
+            draw: 1,
+            due: false,
+            dns_stream: fictionet_core::Stream::new(crate::iface::types::dns_key(seed)),
+        }
+    }
+
+    fn from(port: u16) -> IpListenEndpoint {
+        IpListenEndpoint {
+            addr: Some(IpAddress::v4(10, 0, 0, 1)),
+            port,
+        }
+    }
+
+    #[test]
+    fn each_outstanding_query_port_has_one_bound_socket() {
+        // Concurrent queries hold distinct bindings; a second send from a
+        // port a query holds reuses its binding.
+        let mut kept: ServiceSockets<'_> = Vec::new();
+        let a = query_socket(&mut kept, from(40_000)).unwrap();
+        let b = query_socket(&mut kept, from(40_001)).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(query_socket(&mut kept, from(40_000)), Some(a));
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[a].socket.endpoint(), from(40_000));
+        assert_eq!(kept[b].socket.endpoint(), from(40_001));
+    }
+
+    #[test]
+    fn a_released_query_socket_is_reused() {
+        let mut kept: ServiceSockets<'_> = Vec::new();
+        let a = query_socket(&mut kept, from(40_000)).unwrap();
+        kept[a].socket.close();
+        kept[a].service = Service::Free;
+        let b = query_socket(&mut kept, from(41_000)).unwrap();
+        assert_eq!(b, a);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[b].socket.endpoint(), from(41_000));
+    }
+
+    #[test]
+    fn query_sockets_are_bounded_and_exhaustion_reserves_nothing() {
+        let mut kept: ServiceSockets<'_> = Vec::new();
+        let mut port = 50_000;
+        while kept.len() < QUERY_SOCKETS_MAX {
+            assert!(query_socket(&mut kept, from(port)).is_some());
+            port += 1;
+        }
+        assert_eq!(query_socket(&mut kept, from(port)), None);
+        assert_eq!(kept.len(), QUERY_SOCKETS_MAX);
+        assert!(kept.iter().all(|k| k.socket.endpoint().port != port));
+        // A port a query already holds still has its socket.
+        assert!(query_socket(&mut kept, from(50_000)).is_some());
+    }
+
+    #[test]
+    fn a_port_another_query_holds_is_drawn_again() {
+        // The first draw of the keystream, then the same keystream with a
+        // query socket already on that port: the draw skips it.
+        let (id, port) = context(7).dns_draw().unwrap();
+        let mut kept: ServiceSockets<'_> = Vec::new();
+        query_socket(&mut kept, from(port)).unwrap();
+        let mut cx = context(7);
+        let (id2, port2) = free_draw(&[], &kept, &mut cx).unwrap();
+        assert_ne!(port2, port);
+        assert_ne!((id2, port2), (id, port));
     }
 }

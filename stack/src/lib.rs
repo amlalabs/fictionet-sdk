@@ -253,7 +253,7 @@ pub struct Stack {
     link_failed: bool,
 }
 
-fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
+const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
     matches!(record, fictionet_interface_packets::ToIp::Unreachable(_))
 }
 
