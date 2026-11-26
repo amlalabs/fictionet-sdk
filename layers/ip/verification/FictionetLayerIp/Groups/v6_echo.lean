@@ -5,7 +5,7 @@ public import FictionetProtoIp.Groups.icmp_Echo
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast

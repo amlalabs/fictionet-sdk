@@ -17,10 +17,12 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::DHCP_SERVER_PORT]
-    Source: 'layers/udp/src/lib.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def DHCP_SERVER_PORT : Std.U16 := 67#u16
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
-end fictionet_layer_udp
+namespace fictionet_layer_ip
+/-- [fictionet_layer_ip::UDP]
+    Source: 'layers/ip/src/lib.rs' -/
+@[global_simps, irreducible] def UDP : Std.U8 := 17#u8
+
+end fictionet_layer_ip

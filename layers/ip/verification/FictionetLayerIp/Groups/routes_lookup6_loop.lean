@@ -15,7 +15,7 @@ public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask6
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.Host_holds6_loop
 @[expose] public section
@@ -234,8 +234,9 @@ def Host.revalidate_owed6_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
   (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Array PathMtu4 61#usize)
-  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Acquiring)
+  (a4 : Array PathMtu4 61#usize) (now : Std.U64) (kept : Std.Usize)
+  (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := do
@@ -279,13 +280,14 @@ def Host.revalidate_owed6_loop
           groups6 := a1,
           pmtu6 := a2,
           link_mtu6 := i15,
-          pmtu4 := a3
+          acquiring4 := a3,
+          pmtu4 := a4
         } «from» message.hop now
     match hop with
     | none =>
       let index1 ← index + 1#usize
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1
-        i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 now
+        i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 a4 now
         kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
@@ -303,7 +305,7 @@ def Host.revalidate_owed6_loop
       let t5 := as_mut_back s2
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1
         { i16 with queue := t5 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
-        i13 i14 a a1 a2 i15 a3 now kept1 index1
+        i13 i14 a a1 a2 i15 a3 a4 now kept1 index1
   else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -332,8 +334,8 @@ def Host.revalidate_owed6
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.pmtu4 now1
-      0#usize 0#usize
+      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.acquiring4
+      self.pmtu4 now1 0#usize 0#usize
   ok
     {
       self

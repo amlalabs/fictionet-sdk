@@ -51,6 +51,8 @@ public import FictionetStack.Groups.Stack_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_ethernet_addr
 public import FictionetStack.Groups.Stack_sync6
+public import FictionetStack.Groups.Stack_set_acquiring4
+public import FictionetStack.Groups.Stack_learn_neighbour4
 public import FictionetStack.Groups.Stack_join_group4
 public import FictionetStack.Groups.Stack_join_group6
 public import FictionetStack.Groups.Stack_leave_group4
@@ -73,7 +75,6 @@ public import FictionetStack.Groups.tx_TcpIpStep
 public import FictionetStack.Groups.tx_TcpEthStep
 public import FictionetStack.Groups.tx_UdpIpStep
 public import FictionetStack.Groups.tx_UdpEthStep
-public import FictionetStack.Groups.tx_RawUdpPlan
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
 public import FictionetStack.Groups.tx_Stack_has_link_owed
 public import FictionetStack.Groups.tx_Stack_needs_link_drain
@@ -94,5 +95,3 @@ public import FictionetStack.Groups.tx_Stack_emit_udp_ip
 public import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 public import FictionetStack.Groups.tx_Stack_prepare_udp_after_link_failure
 public import FictionetStack.Groups.tx_Stack_emit_udp_eth
-public import FictionetStack.Groups.tx_Stack_prepare_raw_udp
-public import FictionetStack.Groups.tx_Stack_emit_raw_udp

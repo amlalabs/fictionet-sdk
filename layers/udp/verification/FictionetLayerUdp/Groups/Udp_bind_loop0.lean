@@ -16,7 +16,7 @@ public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.Udp_query
-public import FictionetLayerUdp.Groups.Udp_send_loop
+public import FictionetLayerUdp.Groups.Udp_choose_source
 public import FictionetLayerUdp.Groups.port_family
 public import FictionetLayerUdp.Groups.Udp_find_free_row_loop
 @[expose] public section

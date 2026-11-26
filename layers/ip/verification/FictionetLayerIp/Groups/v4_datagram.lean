@@ -10,7 +10,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.v4_ICMP
@@ -61,16 +61,28 @@ def v4.datagram
     | v4.Cast4.Broadcast => ok false
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
+    | v4.Cast4.Acquiring => ok false
   let b ←
     match cast with
     | v4.Cast4.Ours => ok false
     | v4.Cast4.Broadcast => ok true
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
+    | v4.Cast4.Acquiring => ok false
   let i ← lift (UScalar.cast .U32 h.header_len)
   let i1 ← lift (UScalar.cast .U32 h.total_len)
-  let s ← v4.specific memoryMemoryInst host ours
-  let b1 ← v4.may_report4 h.source cast link
+  let b1 ←
+    match cast with
+    | v4.Cast4.Ours => ok false
+    | v4.Cast4.Broadcast => ok false
+    | v4.Cast4.Multicast => ok false
+    | v4.Cast4.Not => ok false
+    | v4.Cast4.Acquiring => ok true
+  let s ←
+    if b1
+    then ok fictionet_interface_datagrams.Specific.Acquiring
+    else v4.specific memoryMemoryInst host ours
+  let b2 ← v4.may_report4 h.source cast link
   ok
     {
       packet,
@@ -78,7 +90,7 @@ def v4.datagram
       «end» := i1,
       specific := s,
       link,
-      reply_allowed := b1,
+      reply_allowed := b2,
       directed_broadcast := (b && (h.destination != core.num.U32.MAX)),
       source_directed_broadcast := false,
       from_outside := true,
@@ -115,6 +127,7 @@ def v4.held
       | v4.Cast4.Broadcast => ok false
       | v4.Cast4.Multicast => ok false
       | v4.Cast4.Not => ok true
+      | v4.Cast4.Acquiring => ok false
     if b
     then ok none
     else

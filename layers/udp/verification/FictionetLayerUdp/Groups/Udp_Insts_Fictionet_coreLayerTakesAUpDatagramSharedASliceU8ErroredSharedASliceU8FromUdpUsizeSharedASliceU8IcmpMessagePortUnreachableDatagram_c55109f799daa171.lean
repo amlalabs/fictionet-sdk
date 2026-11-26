@@ -15,7 +15,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.RecvError
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp_find_loop
+public import FictionetLayerUdp.Groups.Udp_find_acquiring_loop
 public import FictionetLayerUdp.Groups.Udp_sender_loop
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_header

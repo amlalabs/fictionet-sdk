@@ -9,7 +9,7 @@ public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.v6_HEADER
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_next_hop6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

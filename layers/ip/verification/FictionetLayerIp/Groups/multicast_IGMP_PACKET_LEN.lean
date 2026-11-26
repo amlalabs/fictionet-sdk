@@ -11,7 +11,7 @@ public import FictionetLayerIp.Groups.igmp_HEADER_LEN
 public import FictionetLayerIp.Groups.igmp_ALL_ROUTERS
 public import FictionetLayerIp.Groups.igmp_Kind
 public import FictionetLayerIp.Groups.igmp_write
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

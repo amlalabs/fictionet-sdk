@@ -10,6 +10,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.group4
+public import FictionetLayerUdp.Groups.Bootstrap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,6 +38,7 @@ structure Socket (M : Type _) (P : Type _) where
   checked4 : SourceCheck
   checked6 : SourceCheck
   remote : Option (fictionet_core.addresses.Address × Std.U16)
+  bootstrap : Bootstrap
   rx : Queue M P
   tx : Queue M P
 
@@ -81,7 +83,8 @@ def Socket.bind
             address := req.address,
             checked4 := SourceCheck.Unchecked,
             checked6 := SourceCheck.Unchecked,
-            remote := req.remote
+            remote := req.remote,
+            bootstrap := Bootstrap.Off
         }
     ok (fictionet_interface_datagrams_with_ports.BindOutcome.Bound rp,
       {
@@ -91,7 +94,8 @@ def Socket.bind
           address := req.address,
           checked4 := SourceCheck.Unchecked,
           checked6 := SourceCheck.Unchecked,
-          remote := req.remote
+          remote := req.remote,
+          bootstrap := Bootstrap.Off
       })
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::check_source]:

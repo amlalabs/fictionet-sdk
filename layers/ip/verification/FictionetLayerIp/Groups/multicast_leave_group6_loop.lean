@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.multicast_NO_GROUP6
 public import FictionetLayerIp.Groups.mld_ALL_NODES
 @[expose] public section

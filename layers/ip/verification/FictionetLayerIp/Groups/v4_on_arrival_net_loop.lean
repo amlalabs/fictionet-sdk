@@ -13,7 +13,7 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
@@ -269,6 +269,7 @@ def v4.reassembled
                 | v4.Cast4.Broadcast => ok false
                 | v4.Cast4.Multicast => ok false
                 | v4.Cast4.Not => ok true
+                | v4.Cast4.Acquiring => ok false
               if b2
               then ok ip.host
               else
@@ -288,6 +289,7 @@ def v4.reassembled
                     | v4.Cast4.Broadcast => ok false
                     | v4.Cast4.Multicast => ok false
                     | v4.Cast4.Not => ok false
+                    | v4.Cast4.Acquiring => ok false
                   if ((kind = 8#u8) && (i4 = 0#u8)) && b3
                   then
                     let i5 ← Slice.index_usize message 4#usize

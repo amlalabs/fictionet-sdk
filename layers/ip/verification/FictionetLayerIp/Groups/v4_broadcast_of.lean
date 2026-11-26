@@ -11,7 +11,7 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_has_group4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
@@ -65,6 +65,7 @@ def v4.classify4
     | v4.Cast4.Broadcast => ok false
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok true
+    | v4.Cast4.Acquiring => ok false
   if b
   then
     if cidr.address = destination
@@ -102,8 +103,8 @@ def v4.Host.addressed4_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
   (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Array PathMtu4 61#usize)
-  (source : Std.U32) (destination : Std.U32)
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Acquiring)
+  (a4 : Array PathMtu4 61#usize) (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result v4.Cast4
@@ -117,7 +118,7 @@ def v4.Host.addressed4_loop
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 source
+        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 a4 source
         destination link cast1 addresses at1
     | some b1 =>
       if b1 = source
@@ -126,8 +127,8 @@ def v4.Host.addressed4_loop
         let cast1 ← v4.classify4 cast cidr destination
         let at1 ← «at» + 1#usize
         v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 source
-          destination link cast1 addresses at1
+          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 a4
+          source destination link cast1 addresses at1
   else
     let b1 ←
       match cast with
@@ -135,6 +136,7 @@ def v4.Host.addressed4_loop
       | v4.Cast4.Broadcast => ok false
       | v4.Cast4.Multicast => ok false
       | v4.Cast4.Not => ok false
+      | v4.Cast4.Acquiring => ok false
     if b1
     then
       let b2 ←
@@ -152,6 +154,7 @@ def v4.Host.addressed4_loop
         | v4.Cast4.Broadcast => ok false
         | v4.Cast4.Multicast => ok false
         | v4.Cast4.Not => ok true
+        | v4.Cast4.Acquiring => ok false
       if b2
       then
         let i16 ← destination >>> 28#i32
@@ -190,7 +193,8 @@ def v4.Host.addressed4_loop
                 groups6 := a1,
                 pmtu6 := a2,
                 link_mtu6 := i15,
-                pmtu4 := a3
+                acquiring4 := a3,
+                pmtu4 := a4
               } destination
           if b3
           then ok v4.Cast4.Multicast
@@ -201,6 +205,7 @@ def v4.Host.addressed4_loop
               | v4.Cast4.Broadcast => ok false
               | v4.Cast4.Multicast => ok false
               | v4.Cast4.Not => ok true
+              | v4.Cast4.Acquiring => ok false
             if b4
             then
               if c.any_ip
@@ -246,7 +251,8 @@ def v4.Host.addressed4_loop
                         groups6 := a1,
                         pmtu6 := a2,
                         link_mtu6 := i15,
-                        pmtu4 := a3
+                        acquiring4 := a3,
+                        pmtu4 := a4
                       } destination
                   if b6
                   then ok v4.Cast4.Ours
@@ -260,6 +266,7 @@ def v4.Host.addressed4_loop
             | v4.Cast4.Broadcast => ok false
             | v4.Cast4.Multicast => ok false
             | v4.Cast4.Not => ok true
+            | v4.Cast4.Acquiring => ok false
           if b3
           then
             if c.any_ip
@@ -305,7 +312,8 @@ def v4.Host.addressed4_loop
                       groups6 := a1,
                       pmtu6 := a2,
                       link_mtu6 := i15,
-                      pmtu4 := a3
+                      acquiring4 := a3,
+                      pmtu4 := a4
                     } destination
                 if b5
                 then ok v4.Cast4.Ours
@@ -319,6 +327,7 @@ def v4.Host.addressed4_loop
           | v4.Cast4.Broadcast => ok false
           | v4.Cast4.Multicast => ok false
           | v4.Cast4.Not => ok true
+          | v4.Cast4.Acquiring => ok false
         if b3
         then
           if c.any_ip
@@ -364,7 +373,8 @@ def v4.Host.addressed4_loop
                     groups6 := a1,
                     pmtu6 := a2,
                     link_mtu6 := i15,
-                    pmtu4 := a3
+                    acquiring4 := a3,
+                    pmtu4 := a4
                   } destination
               if b5
               then ok v4.Cast4.Ours
@@ -411,8 +421,8 @@ def v4.Host.addressed4
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.pmtu4 source
-      destination link cast addresses 0#usize
+      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.acquiring4
+      self.pmtu4 source destination link cast addresses 0#usize
 
 /-- [fictionet_layer_ip::v4::timed_out]:
     Source: 'layers/ip/src/v4.rs'
