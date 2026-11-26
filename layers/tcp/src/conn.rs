@@ -656,6 +656,10 @@ pub struct RecvCold {
     pub sack_recent: [u64; 4],
     /// Number of valid entries in `sack_recent` (`0..=4`).
     pub sack_recent_len: usize,
+    /// Lifted position of a FIN that came ahead of RCV.NXT right after
+    /// held text, taken when the held text joins up to it (RFC 9293
+    /// section 3.10.7.4, SHLD-31); `FAR` when none.
+    pub early_fin: u64,
 }
 
 impl RecvCold {
@@ -667,6 +671,7 @@ impl RecvCold {
         ts_recent_at: 0,
         sack_recent: [0; 4],
         sack_recent_len: 0,
+        early_fin: FAR,
     };
 }
 

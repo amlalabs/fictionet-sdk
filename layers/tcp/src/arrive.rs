@@ -1855,6 +1855,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             } else {
                 self.ack_owed = true;
             }
+        } else if has(seg.flags, FIN) & takes_text {
+            self.hold_fin(text_pos + seg.text as u64);
         }
         if self.recv.next >= LIMIT {
             self.reset();
@@ -2017,6 +2019,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.recv.buffer.extend((end - next) as usize);
             self.recv.next = end;
             self.refresh_cold_mask();
+            if (end == self.recv_cold.early_fin) & (end < self.recv.edge) {
+                self.arrive_fin();
+            }
+        }
+    }
+
+    /// A FIN at `at`, ahead of RCV.NXT: kept when held text ends at it, so
+    /// it is taken once that text joins RCV.NXT (RFC 9293 section 3.10.7.4,
+    /// SHLD-31: "segments with higher beginning sequence numbers SHOULD be
+    /// held for later processing").
+    #[cold]
+    #[inline(never)]
+    fn hold_fin(&mut self, at: u64) {
+        if at <= self.recv.next {
+            return;
+        }
+        let rows = self.recv.early.rows.as_ref();
+        let mut i = 0;
+        while i < self.recv.early.len {
+            if rows[i].end == at {
+                self.recv_cold.early_fin = at;
+                return;
+            }
+            i += 1;
         }
     }
 

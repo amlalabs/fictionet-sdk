@@ -361,3 +361,40 @@ fn zero_receive_window_does_not_abort_a_live_connection() {
         "b closed a connection whose peer acknowledged its text"
     );
 }
+
+/// RFC 9293 section 3.10.7.4 (SHLD-31): segments with higher beginning
+/// sequence numbers SHOULD be held for later processing. A FIN that comes
+/// ahead of RCV.NXT, with text or alone after held text, is kept with the
+/// text; when the gap fills, the FIN is taken in order and the connection
+/// goes to CLOSE-WAIT without the peer sending its FIN again.
+#[test]
+fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
+    for bare in [false, true] {
+        let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+        let mut segs = small_segments(&mut a, &mut b, 2);
+        a.rows[0].send(&[7; 20]).unwrap();
+        let mut out = vec![0u8; 1600];
+        if bare {
+            let (n, _) = a.pull(&mut out, 2).unwrap();
+            segs.push(out[..n].to_vec());
+        }
+        a.rows[0].close().unwrap();
+        while let Some((n, _)) = a.pull(&mut out, 2) {
+            segs.push(out[..n].to_vec());
+        }
+        let fin = segs.last().unwrap();
+        assert_ne!(fin[13] & 1, 0, "the last segment carries the FIN");
+        // Everything but the first segment, then the first.
+        for s in segs[1..].iter().chain(segs[..1].iter()) {
+            let _ = b.take(&up(), s, Syns::Taken, 3);
+        }
+        assert_eq!(
+            b.rows[0].state,
+            State::CloseWait,
+            "bare FIN {bare}: the held FIN is taken once the gap fills"
+        );
+        assert_eq!(b.rows[0].receive_queue(), 60);
+        settle(&mut a, &mut b, 4);
+        assert_eq!(a.rows[0].state, State::FinWait2, "bare FIN {bare}");
+    }
+}
