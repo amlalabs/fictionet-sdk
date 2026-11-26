@@ -407,6 +407,61 @@ fn a_refusal_is_answered_with_destination_unreachable() {
 }
 
 #[test]
+fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
+    let mut l = ip();
+    let source = 0x2001_0db8_0001_0000_0000_0000_0000_0001;
+    let remote = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
+    let old_router = YOU6;
+    let new_router = YOU6 + 1;
+    assert!(l.host.add6(Cidr6 {
+        address: source,
+        prefix: 64
+    }));
+    l.host.config.gateway6 = old_router;
+    let packet = v6(17, remote, source, &[0, 1, 0, 2, 0, 8, 0, 0]);
+    let Up::Upward(Upward::Transport { d, .. }) = handed(arrive6(&mut l, &packet)) else {
+        panic!("a datagram");
+    };
+    l.refused(0, PairRefusal::Refused(PortUnreachable { datagram: d }));
+    assert_eq!(
+        l.host.icmp.front().unwrap().requested.next_hop,
+        Address::v6(old_router)
+    );
+    let before = l.host.icmp.first_bytes().to_vec();
+
+    l.host.config.gateway6 = new_router;
+    l.host.revalidate_owed6(0);
+
+    let ready = l.prepare(0).expect("the error is still owed");
+    assert_eq!(ready.requested.next_hop, Address::v6(new_router));
+    let mut out = vec![0; ready.len];
+    l.emit(0, &mut out);
+    assert_eq!(out, before);
+}
+
+#[test]
+fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
+    let mut l = ip();
+    l.host.v6_len = 0;
+    assert!(
+        l.host
+            .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
+    );
+    let before = l.host.icmp.first_bytes().to_vec();
+
+    l.host.revalidate_owed6(0);
+
+    let ready = l.prepare(0).expect("the report is still owed");
+    assert_eq!(
+        ready.requested.next_hop,
+        Address::v6(fictionet_layer_ip::mld::ALL_MLDV2_ROUTERS)
+    );
+    let mut out = vec![0; ready.len];
+    l.emit(0, &mut out);
+    assert_eq!(out, before);
+}
+
+#[test]
 fn headers_are_written_for_the_transports() {
     let mut l = ip();
     let d = send(ME, YOU);

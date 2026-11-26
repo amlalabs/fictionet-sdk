@@ -296,65 +296,8 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
-    (hinv6 : ReasmV6Inv cfg q.reasm) : ReasmV6Inv cfg q'.reasm := by
-  cases ev with
-  | frag6 t p g pos fld => exact absurd rfl (hnot6 t p g pos fld)
-  | frag4 now p link =>
-    obtain ⟨_, _, _, _, _, _, r', _, hq'⟩ := hstep
-    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
-      (rw [hq']; exact reasmV6Inv_append_v4 (reasmV6Inv_filter hinv6 _) ⟨_, _, _, _, rfl⟩)
-  | completeReasm4 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmIcmp4 _ _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | dropReasm4 _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | expireReasm4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasm6 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmIcmp6 _ _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmReject6 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | dropReasm6 _ =>
-    obtain ⟨_, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | releaseHeld _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | expireReasm6 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | recv4 _ _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send6Unsent _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | maxSizes _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | reject6 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | icmp4 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | icmp6 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | handBack4 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | handBack6 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send4 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | send6 _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | out _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, hq'⟩ := hstep
-    have hqr : q'.reasm = q.reasm := by
-      split_ifs at hq' <;> [rw [hq']; (obtain ⟨_, _, _, hq''⟩ := hq'; rw [hq''])]
-    rw [hqr]; exact hinv6
-  | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | linkUnreachable _ => rw [hstep]; exact hinv6
-  | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
-    obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+    (hinv6 : ReasmV6Inv cfg q.reasm) : ReasmV6Inv cfg q'.reasm :=
+  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a1 a2 : List α} {b1 b2 : List β}
@@ -439,16 +382,22 @@ via `IpInv.heldNone`; when `arrive` answers `Arrival.Held`, the transient
 delivers via `.completeReasm*` or releases via `.releaseHeld k` upon an
 explicit upper-layer `.released` event), matching `LayerJoin.chain_arrive` /
 `LayerJoin.chain_held` and `LayerRfc.Reach.release` / `Reach.heldRefused`. -/
-private def IpRelCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+def IpRelEntries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv) : Prop :=
   ∃ q : Whole.State,
     Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q ∧
     IpInv mem c e4 e6 g4 g6 s q ∧
-    ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm ∧
+    ReasmV6Entries zeroOk q.reasm ∧
     Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h ∧
     s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l
+
+private abbrev IpRelCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) :=
+  IpRelEntries mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6))
 
 /-! ## Arrivals that end the reassembly of their key first
 
@@ -1270,20 +1219,22 @@ private theorem held_v4_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · rw [hts, Option.some.injEq] at ht'; omega
     · exact hfrom e h2 t' ht'
 
-private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hkept : Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l)
     (hnow_ge : now.val ≤ s.host.now.val)
-    (hd : V6HeldData mem c e4 e6 g4 g6 s q) :
+    (hd : V6HeldStoredData mem c e4 e6 g4 g6 s q)
+    (remainder : ReasmV6Entries zeroOk (q.reasm.filter (fun e => decide (e.1 ≠ hd.k)))) :
     Machines.Calls.HeldThen
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
-      (IpRelCore mem c e4 e6 g4 g6) s l h now := by
+      (IpRelEntries mem c e4 e6 g4 g6 zeroOk) s l h now := by
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, r, ← hnow_eq]; omega
@@ -1305,7 +1256,7 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       frozen := ⟨hd.hostInv.frozen.1.trans (by rw [hcnt_r']), hd.hostInv.frozen.2.1,
         by show _ ≤ r'.data_max.val + 20; rw [hdm_r']; exact hd.hostInv.frozen.2.2⟩,
       sound := hd.hostInv.sound, v4Live := hd.hostInv.v4Live, pmtu := hd.hostInv.pmtu }
-  have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := hd.reasm6Inv
+  have hinv6_filt : ReasmV6Entries zeroOk q_filt.reasm := remainder
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
   -- The records after the release: the PMTU records the entries `t` stand for.
   let qN : Std.Array Pmtu6 61#usize → Whole.State := fun t =>
@@ -1423,7 +1374,7 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         | transport _ _ => cases hrecv
   have hinv_new : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu6 := t }, reasm := r' } (qN t) :=
     ipInv_with_pmtu hinv_r' t htab
-  have hinv6_new : ReasmV6Inv (hostOf c e4 e6 g4 g6) (qN t).reasm := hd.reasm6Inv
+  have hinv6_new : ReasmV6Entries zeroOk (qN t).reasm := remainder
   have hrel_none : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now none =
       ok { host := { s.host with pmtu6 := t }, reasm := r' } := by
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
@@ -1527,7 +1478,7 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             (l ++ [ev_comp, ev_rf]) q_fin := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
           cases which <;> exact .snoc hrun_comp' hstep_rf
-        have hinv6_fin := reasmV6Inv_of_step hstep_rf (fun _ _ _ _ _ h => by cases h) hinv6_filt
+        have hinv6_fin := reasmV6Entries_of_step hstep_rf (fun _ _ _ _ _ h => by cases h) hinv6_filt
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
             .handBack (wire hd.unit.val) (castOf hd.cast) hb := by
           rcases hwhich with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
@@ -1597,6 +1548,44 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         · show s.host.now.val = r.latest (l ++ [ev_comp, ev_rf])
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
+
+#print axioms heldThen_v6_entries
+
+/-- Native held delivery, release and refusal retain stored fragment facts.
+The run and current host invariant are supplied by the actual caller. -/
+theorem heldThen_v6_stored {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
+    (now : U64)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hkept : Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h)
+    (hnow_eq : s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l)
+    (hnow_ge : now.val ≤ s.host.now.val)
+    (hd : V6HeldStoredData mem c e4 e6 g4 g6 s q) :
+    Machines.Calls.HeldThen
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
+      (IpRelEntries mem c e4 e6 g4 g6 (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))) s l h now :=
+  heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hkept hnow_eq hnow_ge hd hd.reasm6Stored
+
+private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
+    (now : U64)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hkept : Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h)
+    (hnow_eq : s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l)
+    (hnow_ge : now.val ≤ s.host.now.val)
+    (hd : V6HeldData mem c e4 e6 g4 g6 s q) :
+    Machines.Calls.HeldThen
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
+      (IpRelCore mem c e4 e6 g4 g6) s l h now :=
+  heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hkept hnow_eq hnow_ge hd.toV6HeldStoredData hd.reasm6Inv
+
+#print axioms heldThen_v6_stored
 
 private theorem held_v6_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)

@@ -14,7 +14,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_first
-public import FictionetLayerIp.Groups.icmp_Icmp_first_bytes
+public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
 public import FictionetLayerIp.Groups.pmtu6_slot
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
@@ -74,6 +74,9 @@ public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
+public import FictionetLayerIp.Groups.Host_holds6_loop
+public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.multicast_has_group4_loop
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
 public import FictionetLayerIp.Groups.multicast_leave_group4_loop
@@ -89,7 +92,6 @@ public import FictionetLayerIp.Groups.mld_put128
 public import FictionetLayerIp.Groups.mld_put16
 public import FictionetLayerIp.Groups.mld_RecordType
 public import FictionetLayerIp.Groups.mld_V2_REPORT_TYPE
-public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_addresses4
 public import FictionetLayerIp.Groups.Host_addresses6
@@ -109,9 +111,11 @@ public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_at
 public import FictionetLayerIp.Groups.Host_route4
 public import FictionetLayerIp.Groups.Host_next_hop4
-public import FictionetLayerIp.Groups.routes_lookup6_loop
+public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.Host_holds6_loop
+public import FictionetLayerIp.Groups.Host_next_hop6_v6
+public import FictionetLayerIp.Groups.Host_hop6
+public import FictionetLayerIp.Groups.Host_route6_for
 public import FictionetLayerIp.Groups.tx_frag_TxFrag
 public import FictionetLayerIp.Groups.tx_frag_MIN_MTU
 public import FictionetLayerIp.Groups.tx_frag_MAX_PAYLOAD

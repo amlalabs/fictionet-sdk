@@ -512,6 +512,9 @@ impl Stack {
         };
         host.last6 = (0, 0, None);
         host.last6_until = u64::MAX;
+        if host.icmp.len != 0 {
+            host.revalidate_owed6(self.last_now);
+        }
         self.generation = link.nd.generation;
         self.sources = self.first_addresses();
         let mtu = self.ip.host.config.mtu;
@@ -1014,5 +1017,42 @@ mod tests {
             0,
         );
         assert!(!stack.ip.host.redirect4_set);
+    }
+
+    #[test]
+    fn ipv6_sync_removes_an_owed_packet_from_a_withdrawn_source() {
+        let source = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
+        let ipv4_group = 0xef00_0001;
+        let mut stack = Stack::new(LinkMedium::Ip, [0; 6], 1500, 1, 0).unwrap();
+        let mut addresses4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+        addresses4[0] = Cidr4 {
+            address: 0x0a00_0001,
+            prefix: 24,
+        };
+        let mut addresses6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+        addresses6[0] = Cidr6 {
+            address: source,
+            prefix: 64,
+        };
+        stack.configure(&addresses4, 1, &addresses6, 1, 0, 0);
+        assert!(stack.ip.host.holds6(source));
+
+        assert!(
+            stack
+                .ip
+                .host
+                .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
+        );
+        assert!(stack.ip.host.emit_igmp_report(ipv4_group));
+        stack.link.request(0, AddressRequest::Withdraw(source));
+
+        assert!(stack.sync6());
+        assert!(!stack.ip.host.holds6(source));
+        assert_eq!(stack.ip.host.icmp.len, 1);
+        let remaining = stack.ip.host.icmp.front().unwrap();
+        assert_eq!(
+            remaining.requested.next_hop,
+            fictionet_core::Address::v4(ipv4_group)
+        );
     }
 }

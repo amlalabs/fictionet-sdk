@@ -8,7 +8,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.routes_lookup6_loop
+public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_cut
 public import FictionetLayerIp.Groups.v6_Report6
