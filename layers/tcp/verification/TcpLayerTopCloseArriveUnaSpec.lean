@@ -1138,9 +1138,63 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         exact ⟨t, by simp [h1, h2, ht], hbt⟩
       · exact ⟨c.rtt, by simp [h1, h2], hbound⟩
     · exact ⟨c.rtt, by simp [h1], hbound⟩
-  obtain ⟨t, hrtt_ok, hbound_t⟩ := hrtt
+  obtain ⟨t0, hrtt_ok, hbound_t0⟩ := hrtt
+  -- SND.UNA leaves ISS or ISS + 1 (`left_handshake_edge`): RTT measurement of data
+  -- begins, and `COLD_IW` says whether SND.UNA = ISS + 1; no other bit changes.
+  have hedge : ∃ (t : fictionet_core.rtt.Tcp) (cm0 : U8),
+      (if c.send.una ≤ iss1 then
+          arrive.Conn.left_handshake_edge iR iM eR eM
+            { c with send := { c.send with una := ack, next := nxt', buffer := r, fin := c.send.fin } }
+            c.send.una ack
+        else ok { c with send := { c.send with una := ack, next := nxt', buffer := r, fin := c.send.fin } }) =
+        ok { c with send := { c.send with una := ack, next := nxt', buffer := r, fin := c.send.fin }, rtt := t, cold_mask := cm0 } ∧
+      (RttProofs.tcp t).Bounded ∧
+      (cm0 &&& conn.COLD_RX) = (c.cold_mask &&& conn.COLD_RX) ∧
+      (cm0.val &&& conn.COLD_TX.val) = (c.cold_mask.val &&& conn.COLD_TX.val) ∧
+      (cm0.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    have hbit : ∀ (x : U8) (k : Nat), x.val &&& k = 0 → 247 &&& k = k →
+        (((c.cold_mask &&& ~~~conn.COLD_IW) ||| x).val &&& k) = (c.cold_mask.val &&& k) := by
+      intro x k hx hk
+      have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
+      rw [UScalar.val_or, UScalar.val_and, hn, Nat.and_or_distrib_right, hx, Nat.or_zero, Nat.and_assoc, hk]
+    by_cases hle : c.send.una ≤ iss1
+    · simp only [hle, ↓reduceIte]
+      unfold arrive.Conn.left_handshake_edge
+      dsimp only
+      rw [hrtt_ok, bind_ok, hiss1, bind_ok]
+      simp only [lift, bind_ok]
+      have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
+      obtain ⟨i4, hi4, hi4v, -⟩ := ok_of_spec
+        (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = iss1))) 3#i32
+          (UScalar.size .U8) (by decide) (by decide) rfl)
+      rw [hi4, bind_ok]
+      have hsz : UScalar.size .U8 = 256 := by scalar_tac
+      have hto : (3#i32).toNat = 3 := by decide
+      have hi4c : i4.val = 0 ∨ i4.val = 8 := by
+        rw [hi4v, hsz, hto, Nat.shiftLeft_eq]
+        rcases (by have := hcb (decide (ack = iss1)); omega :
+          (UScalar.cast_fromBool .U8 (decide (ack = iss1))).val = 0 ∨
+          (UScalar.cast_fromBool .U8 (decide (ack = iss1))).val = 1) with h0 | h0 <;> rw [h0] <;> decide
+      refine ⟨t0, _, rfl, hbound_t0, ?_, ?_, ?_⟩
+      · apply UScalar.eq_of_val_eq
+        rw [UScalar.val_and, UScalar.val_and]
+        exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_RX <;> decide)
+          (by unfold conn.COLD_RX; decide)
+      · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_TX <;> decide)
+          (by unfold conn.COLD_TX; decide)
+      · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_DEFERRED <;> decide)
+          (by unfold conn.COLD_DEFERRED; decide)
+    · simp only [hle, ↓reduceIte]
+      exact ⟨c.rtt, c.cold_mask, rfl, hbound, rfl, rfl, rfl⟩
+  obtain ⟨t, cm0, hedge_ok, hbound_t, hcm0_rx, hcm0_tx, hcm0_def⟩ := hedge
+  have hcms1 : ColdMaskSound { c with cold_mask := cm0 } := by
+    have hrxv : (cm0.val &&& conn.COLD_RX.val) = (c.cold_mask.val &&& conn.COLD_RX.val) := by
+      have := congrArg UScalar.val hcm0_rx
+      rwa [UScalar.val_and, UScalar.val_and] at this
+    exact ⟨fun h => by dsimp only; rw [hcm0_tx]; exact hcms.1 h,
+      fun h => by dsimp only; rw [hrxv]; exact hcms.2 h⟩
   let c1 : conn.Conn B E := { c with
-    send := { c.send with una := ack, next := nxt', buffer := r, fin := c.send.fin }, rtt := t }
+    send := { c.send with una := ack, next := nxt', buffer := r, fin := c.send.fin }, rtt := t, cold_mask := cm0 }
   have hs1 : ∃ (self1 : conn.Conn B E),
       ((((c.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block) = true →
         arrive.Conn.advance_una_cold iR iM eR eM c1 c.send.una ack acked stamps ece_block = ok self1) ∧
@@ -1198,7 +1252,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           reopen := reop, send_cold := sc, sacked := sk,
           cc := { c1.cc with cubic := cb } },
         (fun _ => hrun), (fun hf => by rw [hcold] at hf; cases hf),
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdef', hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdef'.trans hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hftw, htwf, hact, hsk', hcap', hu, hrxt, hpm, htba, htb, hto⟩
@@ -1225,11 +1279,11 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         have hwf' : CongestionWf cg c.cc.cubic :=
           ⟨by rw [hm_eq]; exact hwf.1, by rw [hrec_eq]; exact hwf.2.1, by rw [hrec_eq]; exact hwf.2.2⟩
         have hsound : ColdMaskSound { s2 with congestion := cg } :=
-          coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl (by simp [hrec_none]) (by simp [hrec_none]) rfl rfl rfl rfl rfl rfl id rfl rfl
+          coldMaskSound_of_fields hcms1 rfl rfl rfl rfl rfl rfl (by simp [hrec_none]) (by simp [hrec_none]) rfl rfl rfl rfl rfl rfl id rfl rfl
         refine ⟨{ s2 with congestion := cg },
           (fun ht => absurd ht hcold),
           (fun _ => ⟨rtt', ka, cg, hsamp, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -1448,7 +1502,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     unfold arrive.Conn.advance_una_inner
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.send.fin, fin_at))).trans ?_
     · dsimp only [fin_at]; cases c.send.fin <;> rfl
-    simp only [bind_ok, uncurry_apply_pair, hiss1, hts, hte, hacked, lift, hbuf_ok, hnxt_m, hrtt_ok]
+    simp only [bind_ok, uncurry_apply_pair, hiss1, hts, hte, hacked, lift, hbuf_ok, hnxt_m, hedge_ok,
+      hcm0_rx]
     refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self1)).trans ?_
     · cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block with
       | true =>
