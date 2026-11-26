@@ -482,19 +482,7 @@ impl<M: Memory> Host<M> {
         while index < self.icmp.len {
             let from = self.icmp.place(index);
             let message = self.icmp.queue.as_ref()[from];
-            let hop = match message.hop {
-                Address::V4(_) => Some(message.hop),
-                Address::V6(_) => match ipv6::fixed(self.icmp.message_bytes(from)) {
-                    Some(header)
-                        if self.holds6(header.source)
-                            || (header.source == 0
-                                && header.destination == mld::ALL_MLDV2_ROUTERS) =>
-                    {
-                        self.next_hop6_at(header.destination, now)
-                    }
-                    _ => None,
-                },
-            };
+            let hop = self.revalidated_owed_hop(from, message.hop, now);
             if let Some(hop) = hop {
                 let to = self.icmp.place(kept);
                 if kept != index {
@@ -506,6 +494,18 @@ impl<M: Memory> Host<M> {
             index += 1;
         }
         self.icmp.len = kept;
+    }
+
+    fn revalidated_owed_hop(&self, at: usize, old: Address, now: u64) -> Option<Address> {
+        if matches!(old, Address::V4(_)) {
+            return Some(old);
+        }
+        let header = ipv6::fixed(self.icmp.message_bytes(at))?;
+        let unspecified_mld = header.source == 0 && header.destination == mld::ALL_MLDV2_ROUTERS;
+        if !unspecified_mld && !self.holds6(header.source) {
+            return None;
+        }
+        self.next_hop6_at(header.destination, now)
     }
 
     /// Advances the host's monotonic clock to at least `now` and returns it.
