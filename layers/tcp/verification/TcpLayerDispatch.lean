@@ -475,11 +475,14 @@ private theorem start_sending_path_and_offer (x d : conn.Conn B E)
     d.send_cold.path_mss = seq.FAR ∧ d.send_cold.active_ts_offer = .Current := by
   unfold user.Conn.start_sending at h
   iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM s2 d h
-  unfold alive.Conn.start_idle at hs2
-  rw [arm_idle_cold iR iM eR eM _ _ hs2]
-  simp [conn.SendCold.EMPTY]
+  obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
+  obtain ⟨started, startRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
+  unfold alive.Conn.start_idle at startRun
+  rw [arm_idle_cold iR iM eR eM _ _ startRun]
+  unfold alive.Conn.settle_idle at settleRun
+  simp only [lift, bind_ok] at settleRun
+  split at settleRun <;> rw [← ok_inj settleRun] <;> simp [conn.Conn.send_cold, conn.SendCold.EMPTY]
 
 /-- `seat_iss` leaves the Timestamps setting. -/
 private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
@@ -510,12 +513,15 @@ private theorem start_sending_offer (x d : conn.Conn B E)
   unfold user.Conn.start_sending at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   iterate 11 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM s2 d h
-  unfold alive.Conn.start_idle at hs2
-  have h1 := seat_iss_offer iR iM eR eM _ _ _ hs1
-  rw [arm_idle_offer iR iM eR eM _ _ hs2]
-  exact h1
+  obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
+  obtain ⟨started, startRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
+  unfold alive.Conn.start_idle at startRun
+  rw [arm_idle_offer iR iM eR eM _ _ startRun]
+  unfold alive.Conn.settle_idle at settleRun
+  simp only [lift, bind_ok] at settleRun
+  have unchanged := seat_iss_offer iR iM eR eM _ _ _ hs1
+  split at settleRun <;> (rw [← ok_inj settleRun]; exact unchanged)
 
 /-- RFC 9293 section 3.7.1 on `send_mss_for`: with a path MSS above the
 twelve octets of the Timestamps option, Eff.snd.MSS is zero only for an MSS
@@ -856,12 +862,12 @@ theorem bound_to_spec (bd : conn.Bound) (net : fictionet_proto_tcp.segment.Netwo
 theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
       (m = .Connection ↔
-        row.state ≠ .Closed ∧ row.state ≠ .Listen ∧
-        endsPair row.ends = endsPair ends) ∧
+        row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧
+        endsPair row.incarnation.ends = endsPair ends) ∧
       (m = .Listener ↔
-        row.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
+        row.incarnation.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
   unfold matches_row
-  cases hs : row.state with
+  cases hs : row.incarnation.state with
   | Listen =>
     have hbd_spec : ∃ b1, bound_to row.bound ends.network = ok b1 ∧
         (b1 = true ↔ ∀ a, (match row.bound with
@@ -889,7 +895,7 @@ theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
           exact (bv128_inj x s).symm
     obtain ⟨b1, hb1, hb1_iff⟩ := hbd_spec
     simp only [bind_ok, ↓reduceIte, hb1]
-    by_cases hc : ((row.ends.local_port = ends.local_port) && b1) = true
+    by_cases hc : ((row.incarnation.ends.local_port = ends.local_port) && b1) = true
     · simp only [hc, ↓reduceIte]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       refine ⟨.Listener, rfl, by simp, ?_⟩
@@ -906,7 +912,7 @@ theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     refine ⟨.No, ?_, by simp, by simp⟩
     simp
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    by_cases hc : endsPair row.ends = endsPair ends
+    by_cases hc : endsPair row.incarnation.ends = endsPair ends
     · refine ⟨.Connection, ?_, by simp [hc], by simp⟩
       simp [same_ends_iff, hc]
     · refine ⟨.No, ?_, by simp [hc], by simp⟩
