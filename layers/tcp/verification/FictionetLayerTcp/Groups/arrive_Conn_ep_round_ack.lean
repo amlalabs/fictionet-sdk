@@ -67,7 +67,10 @@ def arrive.Conn.recovery_ack
   then
     let i ← seq.max64 self2.incarnation.send_cold.loss_flight 1#u64
     let end_est ← lift (core.num.U64.saturating_add ack i)
-    let i1 ← seq.max64 end_est self2.incarnation.send.max
+    let i1 ←
+      if ack < self2.incarnation.send.max
+      then seq.max64 end_est self2.incarnation.send.max
+      else ok 0#u64
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
