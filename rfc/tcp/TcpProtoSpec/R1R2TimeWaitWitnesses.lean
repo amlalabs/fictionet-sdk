@@ -113,7 +113,6 @@ def ecfgR : EndpointConfig where
   probeBackoff := 2
   challengeLimit := 100
   challengeIntervalMs := 1000
-  timestampsForNew := false
 
 /-- The effective R2 for each pair of units: in one unit, R1 plus one at the
 least; an elapsed R2 after an R1 of `n` timeouts needs `n + 1` timeouts and
@@ -523,7 +522,8 @@ theorem audit2_row10_ts_syn_ack_reopen_allowed :
       { agreed with tsOk := true } ∧
     ActionOk cfg6191 agreed (proj c4ActiveTr) (withTimestampOffer row10Syn true) ∧
     TimestampOfferOk { agreed with tsOk := true }
-      ([.received row10SynNew rMore, .sent (twSynAck true) sMore] : List (Entry Unit)) true := by
+      ([.user 0 (.setTimestampOffer true), .received row10SynNew rMore,
+        .sent (twSynAck true) sMore] : List (Entry Unit)) true := by
   refine ⟨?_, by decide +kernel, ?_⟩
   · intro x hx
     simp at hx
@@ -531,17 +531,19 @@ theorem audit2_row10_ts_syn_ack_reopen_allowed :
     decide +kernel
   · refine ⟨fun j x m hj hsa _ s hs => ?_, fun i x m hi htw => ?_⟩
     swap
-    · have hlt : i < 2 := (List.getElem?_eq_some_iff.1 hi).1
-      rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl
+    · have hlt : i < 3 := (List.getElem?_eq_some_iff.1 hi).1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
+      · simp at hi
       · exact absurd htw (by decide +kernel)
       · simp at hi
-    have hlt : j < 2 := (List.getElem?_eq_some_iff.1 hj).1
-    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;>
+    have hlt : j < 3 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl <;>
       (simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
         reduceCtorEq, Entry.sent.injEq] at hj)
     obtain ⟨rfl, rfl⟩ := hj
-    have hs' : peerInitialSyn (proj (List.take 1
-        ([Entry.received row10SynNew rMore, .sent (twSynAck true) sMore] : List (Entry Unit)))) =
+    have hs' : peerInitialSyn (proj (List.take 2
+        ([Entry.user 0 (.setTimestampOffer true), .received row10SynNew rMore,
+          .sent (twSynAck true) sMore] : List (Entry Unit)))) =
         some row10SynNew.seg := by decide +kernel
     rw [hs'] at hs
     cases hs

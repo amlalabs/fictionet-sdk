@@ -874,9 +874,6 @@ structure RtoProfile where
 * `sendFraction`, `receiveFraction`: Fs and Fr (§§3.8.6.2.1, 3.8.6.2.2).
 * `overrideMs`: the sender SWS override timeout.
 * `probeBackoff`: the factor by which probe intervals grow (SHLD-30).
-* `timestampsForNew`: a SYN,ACK this side sends carries TSopt (RFC 6191 §2,
-  "the SYN/ACK segment that would be sent in response to it would also
-  contain a Timestamps option").
 * `challengeLimit`, `challengeIntervalMs`: the default number of challenge
   ACKs that can be sent out in a given interval, and that interval in ms
   (RFC 5961 §7). -/
@@ -897,7 +894,6 @@ structure EndpointConfig where
   receiveFraction : Rat
   overrideMs : Nat
   probeBackoff : Rat
-  timestampsForNew : Bool
   challengeLimit : Nat
   challengeIntervalMs : Nat
 
@@ -1050,6 +1046,9 @@ structure Settings where
   challengeIntervalMs : Nat := 1000
 deriving DecidableEq, Repr
 
+/-- A fresh connection starts with the default offered Timestamp setting. -/
+def EndpointConfig.timestampsForNew (_ : EndpointConfig) : Bool := ({} : Settings).timestamps
+
 /-- Read all settings from the latest successful calls on a connection. -/
 abbrev Settings.read (defaults : Settings) (tr : List (Entry Message)) : Settings where
   nagle := (lastCall tr fun | .setNagle on => some on | _ => none).getD defaults.nagle
@@ -1086,6 +1085,11 @@ def UserCall.isSetting : UserCall → Bool
   | .setAckDelay _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
   | .setReports _ | .setDiffserv _ | .setTtl _ | .setChallengeLimit _
   | .setChallengeInterval _ => true
+  | _ => false
+
+/-- A successful SET entry contributes to the configuration history. -/
+def Entry.setting : Entry Message → Bool
+  | .user _ c => c.isSetting
   | _ => false
 
 /- RFC 9293 §3.7.4, verbatim:
@@ -1127,10 +1131,10 @@ def timestampOfferNow (_a : Agreed) (tr : List (Entry Message)) : Bool :=
 -/
 
 /-- The setting for a future <SYN,ACK> in response to a peer offering
-Timestamps. The most recent call wins. A reopened connection starts
-with the Timestamps use negotiated for its new incarnation. -/
-def tsOfferSetting (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
-  (Settings.read { timestamps := reopened && a.tsOk } tr).timestamps
+Timestamps. Each new incarnation on the same connection reads the carried
+SETTING calls before its opening segment. -/
+def tsOfferSetting (_a : Agreed) (tr : List (Entry Message)) (_reopened : Bool) : Bool :=
+  (Settings.read {} tr).timestamps
 
 /-- Appending a successful setting call makes its value the future offer. -/
 theorem tsOfferSetting_snoc_set (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
@@ -5817,12 +5821,12 @@ def connectionLive (a : Agreed) (pre : List (Entry Message)) (reopened : Bool :=
 /-- RFC 9293 §3.10.7.1 (CLOSED STATE) and §3.6.1 (MAY-2): processing an
 incoming `<SYN>` at `Phase.start` requires an open passive `LISTEN`
 (`listening pe.1 = true`), unless this incarnation was reopened directly
-from `TIME-WAIT` (`reopened = true` at the initial carried entry `pe.1 = []`). -/
+from `TIME-WAIT` (`reopened = true` after its carried setting calls). -/
 def SynRequiresOpenOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .received x _ =>
       phase a (proj pe.1) = .start → x.d.action = .process →
-        listening pe.1 = true ∨ (reopened = true ∧ pe.1 = [])
+        listening pe.1 = true ∨ (reopened = true ∧ pe.1.all Entry.setting = true)
     | _ => True
 
 /- RFC 9293 §3.10.1 (LISTEN STATE), verbatim:

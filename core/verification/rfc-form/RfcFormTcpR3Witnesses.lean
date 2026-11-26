@@ -102,7 +102,6 @@ private def ecfg : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
-  timestampsForNew := false
   challengeLimit := 100
   challengeIntervalMs := 1000
 
@@ -1861,6 +1860,36 @@ private def peerSynRx : Rx :=
         queued := [] } }
 
 private def peerSynEv : Ev Unit := .entry (.received peerSynRx recvMore1)
+
+private def customizedSettingsLog : List (Ev Unit) :=
+  ([.setNagle false, .setCubic true, .setTimestampOffer false, .setTimestampOffer true,
+    .setEcnOffer true, .setR2 none, .setUserTimeout (some 17000), .setKeepAlive true 41000,
+    .setReports false, .setDiffserv 10, .setTtl 51, .setAckDelay 310,
+    .setChallengeLimit 7, .setChallengeInterval 0] : List UserCall).map
+      (fun call => .entry (.user 2 call))
+
+private def customizedSettings : Settings :=
+  { nagle := false, cubic := true, timestamps := true, ecn := true, r2 := none,
+    userTimeout := some 17000, keepAlive := (true, 41000), reports := false,
+    diffserv := 10, ttl := 51, ackDelayMs := 200, challengeLimit := 7,
+    challengeIntervalMs := 1 }
+
+theorem settings_survive_reopen :
+    settingsNow ecfg (entries (reopenCarried (customizedSettingsLog ++ [peerSynEv])
+      peerSynRx recvMore1)) = customizedSettings := by
+  decide +kernel
+
+theorem settings_survive_restore_and_relisten :
+    let later : List (Ev Unit) :=
+      [.entry (.user 11 (.setTimestampOffer false)), .entry (.user 12 (.setChallengeLimit 11)),
+       .entry (.refused 13 (.setChallengeLimit 17) .connectionDoesNotExist)]
+    let expected := { customizedSettings with timestamps := false, challengeLimit := 11 }
+    settingsNow ecfg (entries (resumeCarried (customizedSettingsLog ++ [peerSynEv]) later)) =
+      expected ∧
+    settingsNow ecfg (entries (listenCarried exWireAgreed
+      ([.entry (.user 1 (.openPassive (some addr1)))] ++
+        customizedSettingsLog ++ [peerSynEv] ++ later))) = expected := by
+  decide +kernel
 
 /-- `M3` negative witness: in `RfcFormTcp.form`, a fresh log `[peerSynEv]` that
 processes an incoming `<SYN>` with NO prior `OPEN` is rejected for EVERY `cs` and
