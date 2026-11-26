@@ -239,7 +239,9 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return if len <= capacity { Some(0) } else { None };
         }
         let head = self.meta.as_ref()[self.start].offset;
-        if self.tail > head {
+        // Unwrapped when the tail is at or past the oldest run: a tail at
+        // the oldest run's offset means every live run is empty.
+        if self.tail >= head {
             if self.tail + len <= capacity {
                 return Some(self.tail);
             }
