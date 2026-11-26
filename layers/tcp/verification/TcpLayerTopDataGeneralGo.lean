@@ -20,6 +20,7 @@ import TcpLayerTopDataGeneralEnvTrace
 import TcpLayerTopHandshakeStatusSet
 import TcpLayerCalls
 import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopCloseArriveSpec
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -453,6 +454,23 @@ def tailEcn {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : conn.EcnState :
   if ecnB c.agreed.ecn && (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr then { c.ecn with ece_owed := false }
   else c.ecn
 
+theorem tail_ecn_echo_negotiated {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg)
+    (echo : TcpLayerTopCloseArriveSpec.EchoNegotiated c.agreed c.ecn) :
+    TcpLayerTopCloseArriveSpec.EchoNegotiated c.agreed (tailEcn c sg) := by
+  simp only [tailEcn]
+  split
+  · intro owed
+    cases owed
+  · exact echo
+
+theorem tail_ecn_cwr_clear {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg)
+    (echo : TcpLayerTopCloseArriveSpec.EchoNegotiated c.agreed c.ecn)
+    (cwr : (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr = true) :
+    (tailEcn c sg).ece_owed = false := by
+  cases ecn : c.agreed.ecn
+  · simpa only [tailEcn, ecn, ecnB, Bool.false_and, Bool.false_eq_true, ↓reduceIte] using echo.off ecn
+  · simp [tailEcn, ecn, ecnB, cwr]
+
 /-- The `Go` tail of `arrive_open_general_with` on a segment without `<RST>`
 or SYN, with `<ACK>`, past the first checks, whose ACK check answered `Go`
 from `c2`: `heard`, then `note_timestamp` when the segment is acceptable and
@@ -629,6 +647,31 @@ theorem aogw_go_tail {B E : Type}
       have hcl : c6.state = .Closed := hb10.mp rfl
       have e := Prod.mk.inj (ok_inj h)
       exact ⟨e.1.symm, fun _ => e.2.symm, fun hn => absurd hcl hn⟩
+
+/-- The receive path can set the echo only in the negotiated branch.
+The other branch preserves the invariant through the CWR update. -/
+theorem go_tail_echo_negotiated {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {before after : conn.Conn B E} {sg : arrive.Seg} {ce : Bool}
+    (echo : TcpLayerTopCloseArriveSpec.EchoNegotiated before.agreed before.ecn)
+    (marked : ce = true → before.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { before with ecn := { tailEcn before sg with ece_owed := true } } = ok after)
+    (unmarked : (ce = true → before.agreed.ecn = .Off) →
+      after = { before with ecn := tailEcn before sg }) :
+    TcpLayerTopCloseArriveSpec.EchoNegotiated after.agreed after.ecn := by
+  by_cases acceptMark : ce = true ∧ before.agreed.ecn = .On
+  · obtain ⟨_, actual, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+      { before with ecn := { tailEcn before sg with ece_owed := true } }
+    have same := Result.ok_injective ((marked acceptMark.1 acceptMark.2).symm.trans actual)
+    rw [same]
+    exact fun _ => acceptMark.2
+  · rw [unmarked (fun ceMarked => by
+        cases hp : before.agreed.ecn
+        · rfl
+        · exact False.elim (acceptMark ⟨ceMarked, hp⟩))]
+    exact tail_ecn_echo_negotiated before sg echo
 
 end GoTail
 
