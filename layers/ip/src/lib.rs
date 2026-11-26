@@ -200,8 +200,8 @@ pub const fn pmtu6_slot(destination: u128) -> usize {
 /// On a link whose longest is `link`, with the Path MTU entries `pmtu6`:
 /// the link's, or less when a Packet Too Big lowered the PMTU of its path (RFC 8201
 /// section 5.4: a packetization layer "must use the PMTU for the path(s)
-/// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - <IP header
-/// size>").
+/// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - &lt;IP header
+/// size&gt;").
 #[must_use]
 pub const fn path_payload6(pmtu6: &[Pmtu6; PMTU6_SLOTS], link: u32, destination: u128) -> u32 {
     let entry = pmtu6[pmtu6_slot(destination)];
