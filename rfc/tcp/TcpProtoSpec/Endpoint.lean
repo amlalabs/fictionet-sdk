@@ -1747,6 +1747,17 @@ def lossEpisode (a : Agreed) (tr : List (Entry Message)) : Option LossEpisode ×
       (none, prev)
     | _ => acc) (none, none)
 
+/-- The trace position of the loss detection that opened the active episode.
+An identical recovery boundary and identical flight can arise again after a
+timeout, so the episode's state cannot identify its opening. -/
+def lossEpisodeStart (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
+  if (lossEpisode a tr).1.isSome then
+    ((prefixes tr).filter fun pe =>
+      match pe.2 with
+      | .lossDetected _ _ => (lossEpisode a pe.1).1.isNone
+      | _ => false).getLast?.map fun pe => pe.1.length
+  else none
+
 /-- The ACK that repairs the episode: it covers the recover point. -/
 def repairs (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Bool :=
   match (lossEpisode a tr).1 with
@@ -3932,10 +3943,11 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
       lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
+    let start := lossEpisodeStart a (tr.take i)
     (((List.range tr.length).filter fun k => decide (i ≤ k) && decide (k < j) &&
       (match tr[k]? with
        | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-           (lossEpisode a (tr.take k)).1.isSome
+           start.isSome && (lossEpisodeStart a (tr.take k) == start)
        | _ => false)).length) ≤ max (e.segments / 2) 1) ∧
   (∀ i x m, tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
     reactionEnd tr i < tr.length →

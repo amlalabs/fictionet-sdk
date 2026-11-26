@@ -1775,6 +1775,145 @@ theorem item29_loss_recovery_floor_neg_seg4 : ¬ LossRecoveryOk agreed i29Neg4Tr
   revert hcl
   decide +kernel
 
+/-! ## Consecutive loss recovery budgets -/
+
+private def recoveryCwnd : CongestionVars := { cwnd := 1460, ssthresh := 2920, smss := 1460 }
+private def laterRetransmission : Tx := { i29Retx1 with t := 32 }
+private def finalRecoveryAck : Rx := mkRx 40 5001 1005 fAck 5001
+
+private def twoRecoveryEpisodes : List (Entry Unit) :=
+  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
+   .congestion 11 r3c6CwndInit, .sent i29S1 sMore,
+   .lossDetected 20 1001, .congestion 20 r3c6CwndRed, .sent i29Retx1 sMore,
+   .timerExpired 30, .congestion 30 r3c6CwndRed,
+   .lossDetected 31 1001, .congestion 31 recoveryCwnd, .sent laterRetransmission sMore,
+   .received finalRecoveryAck rMore, .congestion 40 recoveryCwnd, .user 41 .status]
+
+private theorem sentRecoveryIndices {i : Nat} {s : Tx} {n : SendMore}
+    (h : twoRecoveryEpisodes[i]? = some (.sent s n)) :
+    i = 0 ∨ i = 2 ∨ i = 4 ∨ i = 7 ∨ i = 12 := by
+  have hBound : i < 16 := (List.getElem?_eq_some_iff.1 h).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨
+    i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp_all [twoRecoveryEpisodes]
+
+private theorem receivedRecoveryIndices {i : Nat} {x : Rx} {m : RecvMore}
+    (h : twoRecoveryEpisodes[i]? = some (.received x m)) : i = 1 ∨ i = 13 := by
+  have hBound : i < 16 := (List.getElem?_eq_some_iff.1 h).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨
+    i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp_all [twoRecoveryEpisodes]
+
+private theorem lossRecoveryIndices {i t : Nat} {y : UInt32}
+    (h : twoRecoveryEpisodes[i]? = some (.lossDetected t y)) : i = 5 ∨ i = 10 := by
+  have hBound : i < 16 := (List.getElem?_eq_some_iff.1 h).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨
+    i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp_all [twoRecoveryEpisodes]
+
+/-- The timeout ends the first episode without changing the outstanding
+position. The two episode records match but retain distinct opening indices. -/
+theorem consecutive_recovery_openings_distinct :
+    (lossEpisode agreed (twoRecoveryEpisodes.take 7)).1 =
+      (lossEpisode agreed (twoRecoveryEpisodes.take 12)).1 ∧
+    lossEpisodeStart agreed (twoRecoveryEpisodes.take 7) = some 5 ∧
+    lossEpisodeStart agreed (twoRecoveryEpisodes.take 12) = some 10 := by
+  exact ⟨rfl, by decide +kernel, by decide +kernel⟩
+
+/-- The ACK covering the earlier retransmission follows a second episode with
+the same outstanding flight. Each episode sends one segment against its cap. -/
+theorem consecutive_recovery_budgets_allowed : LossRecoveryOk agreed twoRecoveryEpisodes := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i t y h _ _
+    rcases lossRecoveryIndices h with rfl | rfl
+    · exact ⟨6, 20, r3c6CwndRed, by omega, by decide +kernel, rfl, by decide +kernel⟩
+    · exact ⟨11, 31, recoveryCwnd, by omega, by decide +kernel, rfl, by decide +kernel⟩
+  · intro i j s n x m e hij hs hr _ he _
+    rcases sentRecoveryIndices hs with rfl | rfl | rfl | rfl | rfl <;>
+      try (change none = some e at he; cases he)
+    · change some {recover := 1005, segments := 1, flight := 4} = some e at he
+      cases he
+      rcases receivedRecoveryIndices hr with rfl | rfl <;> first | omega | decide +kernel
+    · change some {recover := 1005, segments := 1, flight := 4} = some e at he
+      cases he
+      rcases receivedRecoveryIndices hr with rfl | rfl <;> first | omega | decide +kernel
+  · intro i x m hi hRepair _
+    rcases receivedRecoveryIndices hi with rfl | rfl
+    · obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj hi)
+      exact absurd hRepair (by decide +kernel)
+    · exact ⟨14, 40, recoveryCwnd, by omega, by decide +kernel, rfl, by decide +kernel⟩
+  · intro i x m hi hRepair k t c hAfter hk _ _ pc hPc
+    rcases receivedRecoveryIndices hi with rfl | rfl
+    · obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj hi)
+      exact absurd hRepair (by decide +kernel)
+    · change 15 ≤ k at hAfter
+      have hBound : k < 16 := (List.getElem?_eq_some_iff.1 hk).1
+      have : k = 15 := by omega
+      subst k
+      cases hk
+  · intro i _ _ _ x m hi hRepair k hik _ hk
+    rcases receivedRecoveryIndices hi with rfl | rfl
+    · obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj hi)
+      exact absurd hRepair (by decide +kernel)
+    · rcases sentRecoveryIndices hk with rfl | rfl | rfl | rfl | rfl <;> omega
+  · intro i t y hi _
+    dsimp only
+    intro hLoss
+    rcases lossRecoveryIndices hi with rfl | rfl
+    · change ((none : Option LossEpisode).isSome = true ∧ _) ∨
+        ((none : Option LossEpisode).isNone = true ∧
+          ∃ w, (none : Option PrevLossWindow) = some w ∧ _) at hLoss
+      rcases hLoss with ⟨h, _⟩ | ⟨_, _, h, _⟩ <;> cases h
+    · obtain ⟨rfl, rfl⟩ := Entry.lossDetected.inj (Option.some.inj hi)
+      have hBefore : lossEpisode agreed (twoRecoveryEpisodes.take 10) =
+          (none, some { start := 1005, windowEnd := 1009 }) := rfl
+      rw [hBefore] at hLoss
+      rcases hLoss with ⟨h, _⟩ | ⟨_, w, hw, hStart, _⟩
+      · cases h
+      · cases hw
+        exact absurd hStart (by decide +kernel)
+  · intro i _ _ _ r hi _ _ hr
+    have hSample := congrArg Option.isSome hr
+    simp only [Option.isSome_some] at hSample
+    rcases sentRecoveryIndices hi with rfl | rfl | rfl | rfl | rfl <;>
+      exact absurd hSample (by decide +kernel)
+
+local instance : DecidableEq LossEpisode := fun a b =>
+  if h : a.recover = b.recover ∧ a.segments = b.segments ∧ a.flight = b.flight then
+    isTrue (by cases a; cases b; obtain ⟨rfl, rfl, rfl⟩ := h; rfl)
+  else isFalse (fun e => by cases e; exact h ⟨rfl, rfl, rfl⟩)
+
+/-- Comparing recovery state values would still charge both transmissions
+against the earlier episode's one-segment cap. -/
+theorem consecutive_recovery_equal_value_count_exceeds_cap :
+    1 < ((List.range twoRecoveryEpisodes.length).filter fun k =>
+      decide (7 ≤ k) && decide (k < 13) &&
+      match twoRecoveryEpisodes[k]? with
+      | some (Entry.sent tx _) =>
+        streamSend agreed (proj (twoRecoveryEpisodes.take k)) tx.seg &&
+          decide (0 < tx.seg.segLen) &&
+          decide ((lossEpisode agreed (twoRecoveryEpisodes.take k)).1 =
+            (lossEpisode agreed (twoRecoveryEpisodes.take 7)).1)
+      | _ => false).length := by decide +kernel
+
+private def overBudgetRecovery : List (Entry Unit) :=
+  twoRecoveryEpisodes.take 13 ++
+    [.sent (mkTx 33 1005 5001 fAck (data := [9, 10, 11, 12])) sMore] ++
+    twoRecoveryEpisodes.drop 13
+
+/-- A second transmission in the later episode exceeds that episode's own
+one-segment cap, even with the earlier episode excluded from the count. -/
+theorem consecutive_recovery_excess_rejected : ¬ LossRecoveryOk agreed overBudgetRecovery := by
+  intro h
+  have hCount := h.2.1 12 14 laterRetransmission sMore finalRecoveryAck rMore
+    { recover := 1005, segments := 1, flight := 4 } (by omega) rfl rfl (by decide +kernel) rfl
+    ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  revert hCount
+  decide +kernel
+
 /-! ## 2H Audit Spec Witnesses (S1, WALL #2, F1, F3, F5, F7, C4, C6) -/
 
 /-! ### 2H S1: `receivePositions` trims `SYN,ACK` text to our SYN's unscaled window -/
