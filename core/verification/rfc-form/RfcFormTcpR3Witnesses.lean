@@ -214,7 +214,8 @@ private theorem syn2_validTrace :
   have hsend : SendOk net12 exWireConfig exWireAgreed [] syn2Tx := by
     unfold SendOk
     refine ⟨hencode, ?_⟩
-    simp [SendRules, SendSequenceOk, DataWindowOk, keepAliveForm,
+    simp [SendRules, SendSequenceOk, DataWindowOk, OfferedEdgeOk, maxOfferedEdge,
+      keepAliveForm,
       PathMtuSendOk, SegmentSizeOk, effSndMss, sendMssNow,
       owedReplies, withPrefix, withPrefixAux, sndState, SndState.init,
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
