@@ -487,7 +487,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         };
         let deferred = self.incarnation.cold_mask & crate::conn::COLD_DEFERRED;
+        let r1_advised = self.incarnation.retrans.r1_advised;
+        let negative_advice_owed = self.incarnation.retrans.negative_advice_owed;
         self.incarnation = saved;
+        self.incarnation.state = State::TimeWait;
+        self.incarnation.retrans.r1_advised = r1_advised;
+        self.incarnation.retrans.negative_advice_owed = negative_advice_owed;
         self.incarnation.cold_mask = (saved.cold_mask & !crate::conn::COLD_DEFERRED) | deferred;
         self.incarnation.timers = crate::conn::Timers {
             time_wait: saved.timers.time_wait,
