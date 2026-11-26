@@ -259,7 +259,8 @@ restarted on an ACK of new data), or whose data is all acknowledged, for the
 record's new last log: the receive, the optional sample, then reaction entries
 without a sample. `rto` is the row's `rto_sync` against the new log; `htime`:
 the old log's entries are no later than `now`; `lastRto`: without a sample,
-the RTO `lastSend` gives SND.UNA is at most the old log's `rtoAfter`. -/
+the RTO `lastSend` gives SND.UNA, while data is outstanding, is at most the old log's
+`rtoAfter`. -/
 theorem advancing_ack_retrans_timer {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -275,7 +276,7 @@ theorem advancing_ack_retrans_timer {B E : Type}
         (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).agreed
         (entries (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).log)).rto
       ≤ (row.rtt.rto.val : Rat))
-    (lastRto : optRtt = none → ∀ t0 r0,
+    (lastRto : optRtt = none → row.send.una.val < row.send.max.val → ∀ t0 r0,
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
         (UInt32.ofNat row.send.una.val) = some (t0, r0) →
       r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
@@ -325,7 +326,7 @@ theorem advancing_ack_retrans_timer {B E : Type}
       rw [recvKeep] at last
       rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ beforeEstablished
         trivial] at rto
-      exact ⟨r0, last, le_trans (lastRto rfl t0 r0 last) rto⟩
+      exact ⟨r0, last, le_trans (lastRto rfl outstanding t0 r0 last) rto⟩
     | some r =>
       rw [show optEntry (some r) (Entry.rtt (Message := Msg) t) = [Entry.rtt t r] from rfl] at last rto
       rw [TcpLayerTopDataProcRetransObs.lastSend_snoc_rtt, recvKeep] at last
@@ -366,6 +367,79 @@ theorem advancing_ack_retrans_timer {B E : Type}
   · exact absurd (congrArg UScalar.val allAcked) (Nat.ne_of_lt outstanding)
 
 #print axioms advancing_ack_retrans_timer
+
+/-- `RowMatchesInc.last_send_rto` after the receive, the optional sample and reaction
+entries without a sample, from the old log's: every position outstanding after the ACK was
+outstanding before; without a sample neither `lastSend` nor the RTO of the established log
+moves, and a sample sets both to the RTO after it (RFC 6298 section 2). -/
+theorem advancing_ack_last_send_rto {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm' : Nat} {row : conn.Conn B E}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
+    {es2 : List (Entry Msg)}
+    (beforeEstablished : established inc.agreed inc.proto = true)
+    (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (reaction : ∀ e ∈ es2, ReactEntry e) (noSamples : ∀ e ∈ es2, e.isRtt = false)
+    (old : ∀ y t0 r0, outstanding (sndState inc.agreed inc.proto) y = true →
+      lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y = some (t0, r0) →
+      r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
+    (shrinks : ∀ y, outstanding (sndState inc.agreed
+        (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).proto) y = true →
+      outstanding (sndState inc.agreed inc.proto) y = true) :
+    Fld.last_send_rto.holds lwB lwE l' nm' row
+      (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
+  dsimp only [Fld.holds]
+  intro _ _ y t0 r0 outNew last
+  have outOld := shrinks y outNew
+  let received := entries inc.log ++ [Entry.received x m]
+  have logEq : entries (procInc inc (.received x m ::
+      (optEntry optRtt (Entry.rtt t) ++ es2))).log =
+      received ++ optEntry optRtt (Entry.rtt t) ++ es2 := by
+    rw [procInc_entries]
+    simp [received]
+  have agreement : (procInc inc (.received x m ::
+      (optEntry optRtt (Entry.rtt t) ++ es2))).agreed = inc.agreed := rfl
+  rw [logEq, agreement] at last ⊢
+  have establishedReceived : established inc.agreed (proj received) = true := by
+    rw [show proj received = inc.proto ++ [.received x] from
+      TcpLayerTopDataRfcRx.proj_snoc_received (entries inc.log) x m]
+    exact afterEstablished
+  have optReact : ∀ e ∈ optEntry optRtt (Entry.rtt (Message := Msg) t), ReactEntry e := by
+    intro e he
+    cases optRtt with
+    | none => cases he
+    | some r =>
+      rw [show optEntry (some r) (Entry.rtt (Message := Msg) t) = [Entry.rtt t r] from rfl,
+        List.mem_singleton] at he
+      exact Or.inl ⟨t, r, he⟩
+  rw [lastSend_append_react _ _ _ _ _ reaction noSamples] at last
+  rw [rtoAfter_append_react _ _ _ _
+    (established_append_react _ _ _ optReact establishedReceived) reaction noSamples]
+  have recvKeep : lastSend tcpEndpointConfig.rto inc.agreed received y =
+      lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y :=
+    TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ _ trivial
+  cases optRtt with
+  | none =>
+    rw [show optEntry none (Entry.rtt (Message := Msg) t) = [] from rfl,
+      List.append_nil] at last ⊢
+    rw [recvKeep] at last
+    rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ beforeEstablished
+      trivial]
+    exact old y t0 r0 outOld last
+  | some r =>
+    rw [show optEntry (some r) (Entry.rtt (Message := Msg) t) = [Entry.rtt t r] from rfl]
+      at last ⊢
+    rw [TcpLayerTopDataProcRetransObs.lastSend_snoc_rtt, recvKeep] at last
+    cases hp : lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y with
+    | none => rw [hp] at last; cases last
+    | some v =>
+      rw [hp] at last
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at last
+      rw [← last.2]
+
+#print axioms advancing_ack_last_send_rto
 
 /-! ## The retransmission bookkeeping (`retrans_sync`) -/
 

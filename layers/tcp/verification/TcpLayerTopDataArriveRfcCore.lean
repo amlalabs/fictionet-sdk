@@ -1500,6 +1500,12 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hent_eq, hsend, hrr.2.2.2.2] at hls
         rw [htimers] at hne_rt ⊢
         exact hm.retrans_timer_ge_lastSend hft hne_rt (by rw [hsend] at hlt; exact hlt) t0 r0 hls
+      last_send_rto := fun _ he y t0 r0 hout hls => by
+        rw [hent_eq, hrr.2.2.2.2] at hls
+        rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at he
+        rw [hproto_eq, sndState_snoc_nonProcess _ _ _ hne] at hout
+        rw [hent_eq, hrr.2.2.2.1]
+        exact hm.last_send_rto hft he y t0 r0 hout hls
       karn_sync := fun _ => by
         obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
         rw [hkarn, hsend, hagreed, hent_eq]
