@@ -72,6 +72,13 @@ const SEED: u64 = 0x5eed_0f90_09d7_u64;
 const REORDER_EXTRA_NS: u64 = 1_000_000;
 /// A transfer not done after this much simulated time is reported as such.
 const SIM_LIMIT_NS: u64 = 1_800 * 1_000_000_000;
+/// The silence before a retransmission that marks it a timeout's. This
+/// crate's retransmission timer never runs less than 1 s (RFC 6298, rule
+/// 2.4) and restarts only when SND.UNA advances, so a sender waiting for it
+/// sends nothing for about that long or more; a loss recovery round waits
+/// one RTT, at most twice the base RTT with the queue full, and so less
+/// than 1 s on every link here.
+const TIMEOUT_SILENCE_NS: u64 = 1_000_000_000;
 
 /// One link and its load.
 #[derive(Clone, Copy)]
@@ -426,6 +433,21 @@ struct Wire {
     isn: u32,
     /// When the trace next prints the flight.
     next_sample_ns: u64,
+    /// The first loss episode: the highest sequence number sent before its
+    /// first retransmission, until an ACK reaches it.
+    episode: Episode,
+    /// Retransmissions of the first loss episode, its first included, after
+    /// at least `TIMEOUT_SILENCE_NS` with no data segment sent: timeouts.
+    episode_timeouts: u64,
+}
+
+/// Where a flow is in its first loss episode.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Episode {
+    #[default]
+    Before,
+    Open(u32),
+    Over,
 }
 
 /// `GOODPUT_TRACE=1` prints each retransmission, stall and drop of a
@@ -471,6 +493,12 @@ impl Wire {
         {
             self.stalls += 1;
             self.stall_ns += g;
+            if g >= TIMEOUT_SILENCE_NS
+                && self.episode != Episode::Over
+                && seq_lt(s.seq, self.snd_max.unwrap_or(s.seq))
+            {
+                self.episode_timeouts += 1;
+            }
             if tracing() {
                 println!(
                     "    {:.3} ms: stall of {:.3} ms ends",
@@ -488,6 +516,9 @@ impl Wire {
         let max = self.snd_max.unwrap_or(s.seq);
         if seq_lt(s.seq, max) {
             self.retransmissions += 1;
+            if self.episode == Episode::Before {
+                self.episode = Episode::Open(max);
+            }
             let old = if seq_lt(end, max) {
                 s.payload
             } else {
@@ -561,6 +592,11 @@ impl Wire {
         match self.una {
             Some(u) if !seq_lt(u, s.ack) => {}
             _ => self.una = Some(s.ack),
+        }
+        if let Episode::Open(recover) = self.episode
+            && !seq_lt(s.ack, recover)
+        {
+            self.episode = Episode::Over;
         }
         if s.flags & SYN == 0 {
             let rwnd = u64::from(s.window) << self.receiver_shift();
@@ -984,6 +1020,79 @@ enum Row {
     Ours(&'static str, ours::Setup),
 }
 
+/// The scenarios the recovery check runs: a slow-start overshoot into a
+/// full queue drops many segments of one window, and Reno once waited for
+/// its retransmission timer to repair the last of them.
+const RECOVERY_CHECKED: [&str; 3] = ["10M 200ms 0%", "1G 1ms 0%", "100M 50ms 0% 2 flows"];
+
+/// Octets each flow of the recovery check transfers: enough for the first
+/// loss episode and the congestion avoidance after it.
+const RECOVERY_BYTES: usize = 4 << 20;
+
+/// smoltcp 0.14.0 Reno's goodput (Mbit/s) on `RECOVERY_CHECKED` with
+/// `RECOVERY_BYTES` per flow, as this harness measures it with the feature
+/// `bench-smoltcp-cc`, under which the check runs smoltcp's rows itself.
+#[cfg(not(feature = "bench-smoltcp-cc"))]
+const SMOLTCP_RENO: [f64; 3] = [3.5512, 31.4228, 22.3219];
+
+/// Goodput of a row, Mbit/s: octets delivered over the time to the last.
+fn goodput_of(o: &Outcome) -> f64 {
+    let delivered: u64 = o.flows.iter().map(|f| f.delivered).sum();
+    let end = o
+        .flows
+        .iter()
+        .map(|f| f.done_ns.unwrap_or(o.end_ns))
+        .max()
+        .unwrap_or(o.end_ns);
+    mbit(delivered, end)
+}
+
+/// Ours Reno on `RECOVERY_CHECKED`: every flow has a loss episode, repairs
+/// it with no retransmission timeout, and the goodput is at least smoltcp
+/// Reno's.
+///
+/// # Panics
+///
+/// When any of that fails, or an octet goes undelivered.
+pub fn check_recovery() {
+    for (i, name) in RECOVERY_CHECKED.iter().enumerate() {
+        let s = SCENARIOS
+            .iter()
+            .find(|s| s.name == *name)
+            .expect("a scenario of the table");
+        let o = ours::run(s, RECOVERY_BYTES, ours_reno, None);
+        let delivered: u64 = o.flows.iter().map(|f| f.delivered).sum();
+        assert_eq!(
+            delivered,
+            RECOVERY_BYTES as u64 * s.flows as u64,
+            "{name}: every octet delivered"
+        );
+        for (f, w) in o.link.wire.iter().enumerate() {
+            assert!(
+                w.episode != Episode::Before,
+                "{name}: flow {f} had no loss episode"
+            );
+            assert_eq!(
+                w.episode_timeouts, 0,
+                "{name}: flow {f} waited for the retransmission timer in its first loss episode"
+            );
+        }
+        #[cfg(feature = "bench-smoltcp-cc")]
+        let smol = {
+            let _ = i;
+            goodput_of(&smol::run(s, RECOVERY_BYTES, smol_reno, None))
+        };
+        #[cfg(not(feature = "bench-smoltcp-cc"))]
+        let smol = SMOLTCP_RENO[i];
+        let ours = goodput_of(&o);
+        println!("RECOVERY\t{name}\tours reno {ours:.2}\tsmoltcp reno {smol:.2}");
+        assert!(
+            ours >= smol,
+            "{name}: ours Reno {ours:.2} Mbit/s, below smoltcp Reno's {smol:.2}"
+        );
+    }
+}
+
 fn rows() -> Vec<Row> {
     let mut rows = vec![Row::Smol("smoltcp none (default)", smol_none)];
     #[cfg(feature = "bench-smoltcp-cc")]
@@ -1131,7 +1240,11 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let bench = args.iter().any(|a| a == "--bench");
     let filters: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
-    // Under `cargo test --benches`, a short transfer per row.
+    // Under `cargo test --benches`, a short transfer per row, and the
+    // recovery check.
+    if !bench {
+        check_recovery();
+    }
     let bytes = if bench { 16 * MIB as usize } else { 256 * 1024 };
     let counter = if bench { Counter::open() } else { None };
     if bench {
