@@ -999,45 +999,37 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   owes_mono := fun h => h23.owes_mono (h12.owes_mono h)
   cold_deferred := h23.cold_deferred.trans h12.cold_deferred
 
-private theorem setting_preserves_refresh {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
-  obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c
-  refine ⟨_, run, { settingPreserves_refl c with cold_deferred := deferred }⟩
-
 private theorem setting_preserves_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
-    ∃ c', alive.Conn.start_keeping bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+    ∃ c', alive.Conn.start_keeping bR bM eR eM c = ok c' ∧ SettingPreserves c c' ∧ c'.settings = c.settings := by
   unfold alive.Conn.start_keeping
   obtain ⟨idle, run⟩ := idle_on_spec bR bM eR eM c
   rw [run, bind_ok]
   cases idle
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    split <;> refine ⟨_, rfl, ?_⟩ <;> constructor <;> first | rfl | exact id
-  · exact ⟨_, rfl, settingPreserves_refl c⟩
+    split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id
+  · exact ⟨_, rfl, settingPreserves_refl c, rfl⟩
 
 private theorem setting_preserves_settle_idle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
-    ∃ c', alive.Conn.settle_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+    ∃ c', alive.Conn.settle_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' ∧ c'.settings = c.settings := by
   unfold alive.Conn.settle_idle
   simp only [lift, bind_ok]
-  split <;> refine ⟨_, rfl, ?_⟩ <;> constructor <;> first | rfl | exact id
+  split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id
 
 private theorem setting_preserves_arm_idle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E)
     (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
-    ∃ c', alive.Conn.arm_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+    ∃ c', alive.Conn.arm_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' ∧ c'.settings = c.settings := by
   obtain ⟨ka, ut, idle, wake, run, _, _, _, settled⟩ :=
     TcpLayerTopTimersTickRow.arm_idle_spec bR bM eR eM c hiss
-  refine ⟨_, run, { settingPreserves_refl c with timers_settled := fun _ => ?_ }⟩
+  refine ⟨_, run, { settingPreserves_refl c with timers_settled := fun _ => ?_ }, rfl⟩
   simpa only [conn.Conn.timers, Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using settled
 
 private theorem setting_preserves_arm_after_settle {B E : Type}
@@ -1047,25 +1039,41 @@ private theorem setting_preserves_arm_after_settle {B E : Type}
     (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
     ∃ c', (do
       let settled ← alive.Conn.settle_idle bR bM eR eM c1
-      alive.Conn.arm_idle bR bM eR eM settled) = ok c' ∧ SettingPreserves c c' := by
-  obtain ⟨c2, run, hsettled⟩ := setting_preserves_settle_idle bR bM eR eM c1
+      alive.Conn.arm_idle bR bM eR eM settled) = ok c' ∧ SettingPreserves c c' ∧
+      c'.settings = c1.settings := by
+  obtain ⟨c2, run, hsettled, hcfg⟩ := setting_preserves_settle_idle bR bM eR eM c1
   have frame2 := settingPreserves_trans frame hsettled
   have hiss2 : HasFourTuple c2.state → c2.send.iss.val ≤ c2.send.una.val := by
     rw [frame2.state, frame2.send]
     exact hiss
-  obtain ⟨c', armed, harm⟩ := setting_preserves_arm_idle bR bM eR eM c2 hiss2
-  exact ⟨c', by rw [run, bind_ok, armed], settingPreserves_trans frame2 harm⟩
+  obtain ⟨c', armed, harm, hcfg'⟩ := setting_preserves_arm_idle bR bM eR eM c2 hiss2
+  exact ⟨c', by rw [run, bind_ok, armed], settingPreserves_trans frame2 harm, hcfg'.trans hcfg⟩
 
 theorem apply_setting_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
     (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
-    ∃ c', conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧ SettingPreserves c c' := by
-  have refreshed {c1 : conn.Conn B E} (frame : SettingPreserves c c1) :
-      ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c1 = ok c' ∧ SettingPreserves c c' := by
-    obtain ⟨c', run, hmask⟩ := setting_preserves_refresh bR bM eR eM c1
-    exact ⟨c', run, settingPreserves_trans frame hmask⟩
+    ∃ c', conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧ SettingPreserves c c' ∧
+      c'.settings.offer_timestamps = (match setting with
+        | .Timestamps on => on
+        | _ => c.settings.offer_timestamps) := by
+  have refreshed {c1 : conn.Conn B E} (frame : SettingPreserves c c1)
+      (offer : c1.settings.offer_timestamps = c.settings.offer_timestamps) :
+      ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c1 = ok c' ∧ SettingPreserves c c' ∧
+        c'.settings.offer_timestamps = c.settings.offer_timestamps := by
+    obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c1
+    exact ⟨_, run, settingPreserves_trans frame
+      { settingPreserves_refl c1 with cold_deferred := deferred }, offer⟩
+  have armAfterSettle {c1 : conn.Conn B E} (frame : SettingPreserves c c1)
+      (offer : c1.settings.offer_timestamps = c.settings.offer_timestamps) :
+      ∃ c', (do
+        let ready ← alive.Conn.settle_idle bR bM eR eM c1
+        alive.Conn.arm_idle bR bM eR eM ready) = ok c' ∧ SettingPreserves c c' ∧
+        c'.settings.offer_timestamps = c.settings.offer_timestamps := by
+    obtain ⟨c', operation, preserve, settingsEq⟩ :=
+      setting_preserves_arm_after_settle bR bM eR eM c c1 frame hiss
+    exact ⟨c', operation, preserve, (congrArg conn.Settings.offer_timestamps settingsEq).trans offer⟩
   cases setting with
   | Nagle on =>
     cases on
@@ -1074,21 +1082,22 @@ theorem apply_setting_spec {B E : Type}
         Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair]
       all_goals try split
       all_goals
-        refine ⟨_, rfl, ?_⟩
+        refine ⟨_, rfl, ?_, rfl⟩
         constructor <;> first | rfl | exact hst.symm | exact id | intro; rfl
     · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok]
-      refine ⟨_, rfl, ?_⟩
+      refine ⟨_, rfl, ?_, rfl⟩
       constructor <;> first | rfl | exact id
   | R2Ms ms =>
-    refine ⟨_, rfl, ?_⟩
+    refine ⟨_, rfl, ?_, rfl⟩
     constructor <;> first | rfl | exact id
-  | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c⟩
+  | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl⟩
   | UserTimeoutMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_user_timeout
-    obtain ⟨c1, started, hf⟩ := setting_preserves_start_keeping bR bM eR eM c
+    obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
     obtain ⟨_, clamped, _, _⟩ := clamp_idle_ms_spec ms
     dsimp only
     rw [started, bind_ok]
+    have offerCfg := congrArg conn.Settings.offer_timestamps cfg
     by_cases disable : c1.settings.user_timeout_ms = seq.FAR <;>
       by_cases outstanding : c1.incarnation.send.max > c1.incarnation.send.una
     all_goals
@@ -1096,15 +1105,16 @@ theorem apply_setting_spec {B E : Type}
       rw [clamped, bind_ok]
       cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
           Bool.false_eq_true, ↓reduceIte] <;>
-          exact setting_preserves_arm_after_settle bR bM eR eM c _
-            (settingPreserves_trans hf (by constructor <;>
-              first | rfl | exact hst.symm | exact id | intro; rfl)) hiss
+          exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
+            first | rfl | exact hst.symm | exact id | intro; rfl))
+            offerCfg
   | KeepAliveMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_keep_alive
-    obtain ⟨c1, started, hf⟩ := setting_preserves_start_keeping bR bM eR eM c
+    obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
     obtain ⟨_, clamped, _, _⟩ := clamp_idle_ms_spec ms
     dsimp only
     rw [started, bind_ok]
+    have offerCfg := congrArg conn.Settings.offer_timestamps cfg
     by_cases disabled : c1.settings.keep_alive_ms = seq.FAR <;> by_cases disable : ms = seq.FAR
     all_goals
       have run := clamped
@@ -1112,20 +1122,20 @@ theorem apply_setting_spec {B E : Type}
       simp only [disabled, disable, ↓reduceIte, bind_ok, run]
       cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
         Bool.false_eq_true, ↓reduceIte] <;>
-        exact setting_preserves_arm_after_settle bR bM eR eM c _
-          (settingPreserves_trans hf (by constructor <;>
-            first | rfl | exact hst.symm | exact id | intro; rfl)) hiss
+        exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
+          first | rfl | exact hst.symm | exact id | intro; rfl))
+          offerCfg
   | Reports on =>
     unfold conn.Conn.apply_setting conn.Conn.set_reports
     cases h : c.settings.reports <;> cases on <;>
       simp only [h, bind_ok, Bool.false_and, Bool.true_and, Bool.and_false,
         Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
-      refine ⟨_, rfl, ?_⟩ <;> constructor <;>
+      refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;>
       first | rfl | exact id | intro h; cases h
   | Tos v =>
     unfold conn.Conn.apply_setting conn.Conn.set_tos
     simp only [lift, bind_ok]
-    apply refreshed
+    refine refreshed ?_ rfl
     constructor <;> first | rfl | exact id
   | HopLimit limit =>
     unfold conn.Conn.apply_setting conn.Conn.set_hop_limit
@@ -1133,19 +1143,19 @@ theorem apply_setting_spec {B E : Type}
     | Default =>
       dsimp only
       obtain ⟨c', run, frame⟩ := refreshed (c1 := { c with settings.hop_limit := none })
-        (by constructor <;> first | rfl | exact id)
+        (by constructor <;> first | rfl | exact id) rfl
       exact ⟨c', by simp [run], frame⟩
     | Set ms =>
       dsimp only
       by_cases zero : ms = 0#u8
-      · exact ⟨c, by simp [zero], settingPreserves_refl c⟩
+      · exact ⟨c, by simp [zero], settingPreserves_refl c, rfl⟩
       · obtain ⟨c', run, frame⟩ := refreshed
           (c1 := { c with settings.hop_limit := some ms })
-          (by constructor <;> first | rfl | exact id)
+          (by constructor <;> first | rfl | exact id) rfl
         exact ⟨c', by simp [zero, run], frame⟩
   | Timestamps on =>
     unfold conn.Conn.apply_setting
-    refine ⟨_, TcpLayerUser.set_timestamps_readback bR bM eR eM c on, ?_⟩
+    refine ⟨_, TcpLayerUser.set_timestamps_readback bR bM eR eM c on, ?_, rfl⟩
     constructor <;> first | rfl | exact id
   | Ecn on =>
     rw [apply_setting_ecn_readback bR bM eR eM c on]
@@ -1155,22 +1165,59 @@ theorem apply_setting_spec {B E : Type}
         | .SynSent => decide (c.incarnation.send.max = c.incarnation.send.iss)
         | _ => false) = true
     · simp only [updateWire, ↓reduceIte]
-      apply refreshed
+      refine refreshed ?_ rfl
       constructor <;> first | rfl | exact id
     · simp only [updateWire, ↓reduceIte]
-      refine ⟨_, rfl, ?_⟩
+      refine ⟨_, rfl, ?_, rfl⟩
       constructor <;> first | rfl | exact id
   | AckDelayMs ms =>
-    refine ⟨_, (apply_setting_ackDelay_readback bR bM eR eM c ms).1, ?_⟩
+    refine ⟨_, (apply_setting_ackDelay_readback bR bM eR eM c ms).1, ?_, rfl⟩
     constructor <;> first | rfl | exact id
   | Cubic on =>
     cases on <;> simp only [conn.Conn.apply_setting, conn.Conn.set_congestion_control,
-      Bool.false_eq_true, ↓reduceIte] <;> apply refreshed <;> constructor <;> first | rfl | exact id
+      Bool.false_eq_true, ↓reduceIte] <;> refine refreshed ?_ rfl <;> constructor <;> first | rfl | exact id
   | ChallengeAckLimit limit =>
-    refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_⟩
+    refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_, rfl⟩
     constructor <;> first | rfl | exact id
   | ChallengeAckIntervalMs ms =>
-    refine ⟨_, (apply_setting_challengeInterval_readback bR bM eR eM c ms).1, ?_⟩
+    refine ⟨_, (apply_setting_challengeInterval_readback bR bM eR eM c ms).1, ?_, rfl⟩
     constructor <;> first | rfl | exact id
+
+/-- The typed call records exactly the future timestamp offer stored by SET. -/
+theorem apply_setting_timestamp_trace {B E M : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
+    (a : Agreed) (tr : List (Entry M)) (reopened : Bool) (t : Nat) (call : UserCall)
+    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (run : conn.Conn.apply_setting bR bM eR eM row setting = ok row')
+    (ask : call.toAsk = tcpSettingAsk setting)
+    (before : row.settings.offer_timestamps = tsOfferSetting a tr reopened) :
+    row'.settings.offer_timestamps = tsOfferSetting a (tr ++ [.user t call]) reopened := by
+  obtain ⟨actual, operation, _, offer⟩ := apply_setting_spec bR bM eR eM row setting hiss
+  rw [operation] at run
+  obtain rfl := ok_inj run
+  let pick : UserAsk → Option Bool
+    | .setTimestampOffer on => some on
+    | _ => none
+  have asked := congrArg pick ask
+  have native : pick (tcpSettingAsk setting) = match setting with
+      | .Timestamps on => some on
+      | _ => none := by
+    cases setting <;> try rfl
+    case KeepAliveMs ms =>
+      simp only [tcpSettingAsk]
+      split <;> rfl
+    case HopLimit limit =>
+      cases limit with
+      | Default => rfl
+      | Set ms =>
+        simp only [tcpSettingAsk]
+        split <;> rfl
+  have logged : tsOfferSetting a (tr ++ [.user t call]) reopened =
+      (pick call.toAsk).getD (tsOfferSetting a tr reopened) := by
+    cases call <;> simp [tsOfferSetting, lastCall, UserCall.toAsk, pick]
+  rw [logged, asked, native, ← before]
+  exact offer.trans (by cases setting <;> rfl)
 
 end TcpLayerTopHandshakeRowSpecs
