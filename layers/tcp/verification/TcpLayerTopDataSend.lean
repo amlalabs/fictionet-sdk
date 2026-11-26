@@ -277,7 +277,9 @@ theorem seqState_ackedStreamOffset {net : Network} {cfg : LocalConfig} {a : Agre
       simp only [Entry.event?, Option.toList_none, List.append_nil, Nat.add_zero] at hev ⊢
       exact ih hshapeL hev
 
-private theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
+/-- The acknowledged stream offset of a record whose row has not sent its FIN:
+SND.UNA - ISS - 1 once the SYN is acknowledged (`textStart row - (ISS + 1)`). -/
+theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -287,16 +289,18 @@ private theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
       last.agreed (entries last.log) last.start.isReopened)
     (hm : RowMatchesInc lwB lwE l nm row last)
     (hft : HasFourTuple row.state)
-    (hfin : row.send.fin = .None)
+    (hfin : row.send.fin = .None ∨ row.send.fin = .Queued)
     (hiss_le : row.send.iss.val ≤ row.send.una.val)
     (huna_le : row.send.una.val ≤ row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hmax_le_buf : row.send.max.val ≤ textStart row + row.send.buffer.len.val) :
     ackedStreamOffset last.agreed last.proto = textStart row - (row.send.iss.val + 1) := by
-  have hofin : ourFinSeq last.proto = none := (hm.fin_sent_iff hft).2 (Or.inl hfin)
+  have hofin : ourFinSeq last.proto = none := (hm.fin_sent_iff hft).2 hfin
   have hwr := hm.written_eq hft
-  have hsb := (hm.send_buf_bytes hft).1
-  rw [hfin] at hsb; simp only [Nat.sub_zero] at hsb
+  have hsb : (sendStream (entries last.log)).length =
+      textStart row - (row.send.iss.val + 1) + row.send.buffer.len.val := by
+    have h0 := (hm.send_buf_bytes hft).1
+    rcases hfin with h | h <;> rw [h] at h0 <;> simpa only [Nat.sub_zero] using h0
   have hwr_eq : written (entries last.log) = (sendStream (entries last.log)).length := rfl
   have hlp : proj (entries last.log) = last.proto := rfl
   rcases seqState_ackedStreamOffset (entries last.log) htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
@@ -1078,7 +1082,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                   have hok_tr := (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hsplit_c]; simp)
                   obtain ⟨net0, _, _, htr0⟩ := hok_tr
                   have hack_eq := ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-                    (config := config) (key := key) htr0 hmatch0 hft hfin_none
+                    (config := config) (key := key) htr0 hmatch0 hft (Or.inl hfin_none)
                     hfw.2.1 (Nat.le_trans hfw.2.2.1 hfw.2.2.2.1) hfw.2.2.2.2.2.1 hmax_le_buf0
                   have hu64_max : U64.max = 2 ^ 64 - 1 := by simp [U64.max_def, U64.numBits]
                   have hmax_us : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [UScalar.max, U64.max_def, U64.numBits]
