@@ -410,6 +410,73 @@ private theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
   exact ⟨row1, rows1, raw, htp1, hcnt1.trans hsame.1, hget1_i,
     fun j other => (hget1_ne j other).trans (hsame.2 j)⟩
 
+private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s step : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (slot : Usize) (row final : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (ends : conn.Ends) (reply : arrive.Reply)
+    (clock : Tcp.step_clock mem s now = ok (now, s))
+    (read : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (admitted : syn_ignored seg.flags syns net = ok false)
+    (found : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
+    (tick : Tcp.tick_row_for_take mem s slot now = ok (false, step))
+    (mutate : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut step.rows slot = ok (some row, back))
+    (initial : row.incarnation.state = .TimeWait) (restored : final.incarnation.state = .TimeWait)
+    (endRead : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (queue : step.owed_len = Slice.len ((owedLaw laws).view step.owed) →
+      Tcp.row_would_owe_reset mem step slot seg = ok false ∧
+      Tcp.listen_syn_would_owe_reset mem step slot seg decoded.options.mss = ok false)
+    (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row step.key decoded seg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce now = ok (reply, final)) :
+    let written := { step with
+      rows := back (some final)
+      reports_owed := final.reports.pending || step.reports_owed }
+    Tcp.take_general mem s net bytes syns ce now =
+      (match reply with
+      | .None => ok (.Row slot, written)
+      | _ => do
+        let after ← Tcp.owe_with_ts mem written ends reply (final.settings.tos &&& 252#u8)
+          final.settings.hop_limit seg.stamps.isSome 0#u32 ((seg.stamps.map (·.1)).getD 0#u32)
+        ok (.Row slot, after)) := by
+  have initialFrame : ({ row with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row := by
+    rw [← initial]
+  have finalFrame : ({ final with settings := final.settings } : conn.Conn Bf Rn) = final := by
+    cases final; rfl
+  have resetTos := tx_tos_rst_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst final
+  unfold Tcp.take_general
+  rw [clock, bind_ok]
+  simp only [uncurry_apply_pair]
+  rw [read, bind_ok]
+  dsimp only
+  rw [segment, bind_ok, admitted, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  cases stamps : seg.stamps
+  case' some pair => cases pair
+  all_goals
+    have frame (o : Option (U32 × U32)) (read : seg.stamps = o) :
+        ({ seg with stamps := o } : arrive.Seg) = seg := by rw [← read]
+    simp only [bind_ok, uncurry_apply_pair, frame _ stamps, found, tick,
+      Bool.false_eq_true, ↓reduceIte]
+    rw [(owedLaw laws).as_ref, bind_ok]
+    by_cases full : step.owed_len = Slice.len ((owedLaw laws).view step.owed) <;>
+      first
+      | have legacy := (queue full).1
+        have opening := (queue full).2
+        simp only [full, ↓reduceIte, legacy, opening, bind_ok, Bool.false_eq_true]
+      | simp only [full, ↓reduceIte]
+    all_goals
+      simp only [bind_ok, mutate, uncurry_apply_pair, initial, initialFrame, arrived,
+        restored, Bool.false_eq_true, ↓reduceIte, resetTos, finalFrame]
+      cases reply <;> cases reports : final.reports.pending <;>
+        simp [endRead, bind_ok, reports, stamps, uncurry_apply_pair]
+
 /-! ## Section 2: RFC `RecvOk` and `AgreedOk` witnesses for `x_reop` and `y_syn` -/
 
 private theorem optionChoice_head_map {α : Type} (l : List α) :
