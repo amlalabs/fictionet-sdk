@@ -542,14 +542,15 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             · right
               exact ⟨by rw [htk_tr_r]; exact hts, i, s, n, hij, by rwa [getElem?_append_lt hij], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x0 m0 hij _ hi hj hss honce hout _hkarn
+    · intro i j s n x0 m0 hij _ hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout
+        have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0
@@ -1328,14 +1329,15 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       rw [getElem?_append_lt hilt] at hi
       exact absurd rfl (hno_loss _ (List.mem_of_getElem? hi) ti y)
     -- 10. RTT per RTT
-    · intro i j s n x0 m0 hij hi hj hss honce hout
+    · intro i j s n x0 m0 hij hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout
+        have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0
@@ -1393,17 +1395,26 @@ theorem inRecovery_estBurst {M : Type} (a : Agreed) (tr : List (Entry M)) (x : R
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
     (hacks : acksNew a (proj tr) x = true) :
     inRecovery a (tr ++ estBurst M x m rtt cg urg) = false := by
-  have hda1 : dupAcks a (tr ++ [Entry.received x m]) = 0 := by
-    unfold dupAcks; rw [prefixes_snoc, List.foldl_append]; simp [hacks]
-  have hda2 : ∀ r, dupAcks a (tr ++ [Entry.received x m, .rtt x.t r]) = 0 := fun r => by
-    unfold dupAcks; rw [prefixes_append, List.foldl_append]; simp [prefixes, prefixesAux, hacks]
+  have hdupe : isDuplicateAck a (proj tr) x = false := by
+    cases h : isDuplicateAck a (proj tr) x
+    · rfl
+    · rw [acksNew_false_of_duplicate h] at hacks
+      contradiction
+  have hrecord : fastRetransmitRecord a (tr ++ [.received x m]) = false := by
+    rw [fastRetransmitRecord_snoc_received]
+    simp [entersFastRecovery, hdupe]
+  have hrecord_rtt (r : Nat) :
+      fastRetransmitRecord a (tr ++ [.received x m, .rtt x.t r]) = false := by
+    change fastRetransmitRecord a (tr ++ ([.received x m] ++ [.rtt x.t r])) = false
+    rw [← List.append_assoc, fastRetransmitRecord_snoc_reaction a _ _ rfl]
+    exact hrecord
   unfold inRecovery
   rw [prefixes_append, List.foldl_append]
   cases rtt with
   | none =>
-    cases urg <;> simp [estBurst, prefixes, prefixesAux, hacks, hda1]
+    cases urg <;> simp [estBurst, prefixes, prefixesAux, hacks, hrecord]
   | some r =>
-    cases urg <;> simp [estBurst, prefixes, prefixesAux, hacks, hda2 r]
+    cases urg <;> simp [estBurst, prefixes, prefixesAux, hacks, hrecord_rtt r]
 
 theorem lastCall_estBurst {M α : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat) (f : UserCall → Option α) :
