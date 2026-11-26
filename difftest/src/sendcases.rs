@@ -1690,7 +1690,7 @@ fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
 /// a repair that waits for the timer ([`no_timer_pause`]) and on new data
 /// past the `NewReno` cwnd ([`newreno_window`]), and gives both.
 fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
-    let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause(r));
+    let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause_to_recover(r));
     if policy.echo == Echo::FromLoss && r.ecn.agreed && !r.ecn.echoed {
         return Err("no ACK carried ECN-Echo: the case did not run as meant".into());
     }
@@ -1847,6 +1847,96 @@ fn repaired_without_timer(r: &mut Remote<'_>, lost: &'static [u32]) -> Result<()
         30_000,
     )?;
     no_timer_pause(r)
+}
+
+/// Each `NewReno` fast recovery's start, replayed from the wire as
+/// [`newreno_window`] replays it: the moment of the third duplicate ACK
+/// that began it, and its `recover`, the offset of the highest octet sent
+/// by then (RFC 6582 section 3.2, 2: "the value of recover is incremented
+/// to the value of the highest sequence number transmitted by the TCP so
+/// far").
+fn recover_points(r: &Remote<'_>) -> Vec<(i64, u64)> {
+    let mut events: Vec<(i64, u8, Option<&Tcp>, u32)> = r
+        .log
+        .iter()
+        .filter(|(_, t)| !t.payload.is_empty())
+        .map(|(at, t)| (*at, 0, Some(t), 0))
+        .chain(r.acks.iter().map(|(at, ack, _)| (*at, 1, None, *ack)))
+        .collect();
+    events.sort_by_key(|e| (e.0, e.1));
+    let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
+    let mut recover: Option<u64> = None;
+    let mut last_recover: Option<u64> = None;
+    let mut points = Vec::new();
+    for (at, _, segment, ack) in events {
+        if let Some(t) = segment {
+            max_sent = max_sent.max(r.off(t.seq) + t.payload.len() as u64);
+            continue;
+        }
+        let a = r.off(ack);
+        if a > max_sent + 1 {
+            continue;
+        }
+        if a == una {
+            if max_sent > una {
+                dup += 1;
+                // RFC 6582 section 3.2, 2: a new recovery only when "the
+                // Cumulative Acknowledgment field covers more than recover".
+                if recover.is_none() && dup == 3 && last_recover.is_none_or(|rv| una > rv + 1) {
+                    recover = Some(max_sent - 1);
+                    points.push((at, max_sent - 1));
+                }
+            }
+        } else if a > una {
+            if let Some(rv) = recover
+                && a > rv
+            {
+                recover = None;
+                last_recover = Some(rv);
+            }
+            una = a;
+            dup = 0;
+        }
+    }
+    points
+}
+
+/// As [`no_timer_pause`], except for a hole above the `recover` of the
+/// fast recovery the pause came in: that segment was first sent after
+/// the third duplicate ACK, so its loss is a new one that `NewReno` leaves
+/// to the retransmission timer: RFC 6582 section 3.2 retransmits on a
+/// partial ACK ("If this ACK does *not* acknowledge all of the data up to
+/// and including recover ... retransmit the first unacknowledged
+/// segment") and exits at a full one ("Exit the fast recovery
+/// procedure"); RFC 6298 (5.4) then retransmits on the timer. A pause
+/// before resending a hole at or below `recover` still fails.
+fn no_timer_pause_to_recover(r: &Remote<'_>) -> Result<(), String> {
+    let points = recover_points(r);
+    let first = r
+        .log
+        .iter()
+        .find(|(_, s)| !s.payload.is_empty())
+        .map_or(0, |x| x.0);
+    let data = data_after(r, first);
+    for pair in data.windows(2) {
+        let at = r.off(pair[1].1.seq);
+        if pair[1].0 - pair[0].0 >= 200_000 && at < r.got {
+            let recover = points
+                .iter()
+                .rev()
+                .find(|(t, _)| *t <= pair[0].0)
+                .map(|(_, rv)| *rv);
+            if recover.is_some_and(|rv| at > rv) {
+                continue;
+            }
+            return Err(format!(
+                "a pause of {} ms before resending {at}, at or below recover {} (the harness answers at once: a retransmission timeout, not loss recovery; RFC 6582 3.2 step 5, RFC 6675 section 5)",
+                (pair[1].0 - pair[0].0) / 1000,
+                recover.map_or_else(|| "(no fast recovery)".to_string(), |rv| rv.to_string()),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Fails on a pause of 200 ms or more before a resend of what the harness
