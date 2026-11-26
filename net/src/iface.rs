@@ -724,17 +724,18 @@ impl Interface {
                     }
                 }
             }
-            if sockets.bounds.udp_count > 0 {
-                let udp_at = sockets.first_udp_tx();
-                if udp_at != usize::MAX {
-                    let sent = if udp_reverse(&sockets.bounds) {
-                        self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, udp_at)
-                    } else {
-                        self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, udp_at)
-                    };
-                    if sent {
-                        changed = true;
-                    }
+            if (sockets.bounds.udp_count > 0) && (sockets.first_udp_tx() != usize::MAX) {
+                // The round goes on from the turn the last egress left,
+                // so a socket that always has a datagram holds up no
+                // other socket's when the device takes few frames.
+                let turn = sockets.udp.turn;
+                let sent = if udp_reverse(&sockets.bounds) {
+                    self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, turn)
+                } else {
+                    self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, turn)
+                };
+                if sent {
+                    changed = true;
                 }
             }
             #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
