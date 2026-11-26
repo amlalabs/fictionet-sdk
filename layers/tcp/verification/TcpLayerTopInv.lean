@@ -1383,8 +1383,9 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   send_max_le_buf : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
     row.send.max.val ≤ textStart row + row.send_buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
+  /-- A reopened SYN stays clean when preceded by carried settings. -/
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
-    ∀ y m, inc.carried = [.entry (.received y m)] →
+    ∀ y m, inc.carried.getLast? = some (.entry (.received y m)) →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false
   listen_start_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     TcpProtoSpec.nextStart inc.toConn = .listen →
