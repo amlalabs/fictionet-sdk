@@ -1224,69 +1224,30 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
   · intro i e0 hi
     by_cases hlt : i < log.length
     · rw [getElem?_snoc_lt hlt] at hi
-      have h0 := hevok i e0 hi
-      have hh : held cs' ((log ++ [ev]).take i) = held cs (log.take i) := hheld_le i (Nat.le_of_lt hlt)
-      have hholds : ∀ n w, Holds cs' ((log ++ [ev]).take i) n w ↔ Holds cs (log.take i) n w := by
-        intro n w; cases w <;> simp [Holds, hrecAt_le i n (Nat.le_of_lt hlt)]
-      have hts : ∀ n, tsForNewAt cs' ((log ++ [ev]).take i) n = tsForNewAt cs (log.take i) n := by
-        intro n
-        rw [take_snoc_of_le (Nat.le_of_lt hlt)]
-        have read (rows : Nat → List (Inc Message)) :
+      have samePrefix := take_snoc_of_le (x := ev) (Nat.le_of_lt hlt)
+      rw [samePrefix]
+      have hrec n : recordAt cs' (log.take i) n = recordAt cs (log.take i) n := by
+        simpa only [samePrefix] using hrecAt_le i n (Nat.le_of_lt hlt)
+      have hkey n : (current (cs' n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key =
+          (current (cs n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key := by
+        by_cases hn : n = nm
+        · subst hn
+          simp only [cs', ↓reduceIte]
+          rw [hcs_nm]
+          apply TcpLayerTopRecoverable.current_key_extend
+          have bound := hsub_le i (Nat.le_of_lt hlt)
+          simpa [TcpLayerTopRecoverable.total, hsub_len] using bound
+        · simp only [cs', hn, ↓reduceIte]
+      have hts n : tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n := by
+        have reading (rows : Nat → List (Inc Message)) :
             tsForNewAt rows (log.take i) n =
               (((current (rows n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key).map
                 (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
           unfold tsForNewAt
           generalize current (rows n) (subLog n (log.take i)).length = cur
           cases cur <;> rfl
-        rw [read cs', read cs]
-        by_cases hn : n = nm
-        · subst hn
-          simp only [cs', ↓reduceIte]
-          rw [hcs_nm]
-          have same := TcpLayerTopRecoverable.current_key_extend last (.entry e) init
-            (subLog n (log.take i)).length
-            (by have := hsub_le i (Nat.le_of_lt hlt); simpa [TcpLayerTopRecoverable.total, hsub_len] using this)
-          exact congrArg (fun cur => (cur.map (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false) same
-        · simp only [cs', hn, ↓reduceIte]
-      cases e0 with
-      | conn n x =>
-        simp only [EvOk] at h0 ⊢
-        cases hx : x.ev with
-        | entry en =>
-          cases en with
-          | received r m =>
-            cases hp : x.pair with
-            | none => simp only [hx, hp]
-            | some p =>
-              simp only [hx, hp] at h0 ⊢
-              obtain ⟨w, hd, hho, hl⟩ := h0
-              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho, hl⟩
-          | icmp t0 ic =>
-            simp only [hx] at h0 ⊢
-            obtain ⟨p, h1, h2, hho, h3⟩ := h0
-            exact ⟨p, h1, h2, (hholds n (.tcb p)).mpr hho, h3⟩
-          | _ => simp only [hx]
-        | dropped t0 s err =>
-          cases hp : x.pair with
-          | none => simp only [hx, hp]
-          | some p =>
-            simp only [hx, hp] at h0 ⊢
-            exact (hholds n (.tcb p)).mpr h0
-        | reset t0 s err =>
-          cases hp : x.pair with
-          | none => simp only [hx, hp]
-          | some p =>
-            simp only [hx, hp] at h0 ⊢
-            exact (hholds n (.tcb p)).mpr h0
-      | closed t0 a rep => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
-      | listen t0 n a rep =>
-        simp only [EvOk] at h0 ⊢
-        obtain ⟨ha, hb, hc, l, hd, hho, hl⟩ := h0
-        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho,
-          by rw [hts n]; exact hl⟩
-      | ignored t0 a => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
-      | discarded t0 src dst s err => exact h0
-      | refused t0 l la why => exact h0
+        rw [reading cs', reading cs, hkey n]
+      exact (TcpLayerTopRecoverable.evOk_congr hrec hts hkey e0).mpr (hevok i e0 hi)
     · by_cases heq : i = log.length
       · subst heq; simp at hi; subst hi
         dsimp only [ev, EvOk]
@@ -1659,15 +1620,18 @@ theorem settings_snoc_timerOrAdvice (cfg : EndpointConfig) (tr : List (Entry Mes
     intro α f
     unfold lastCall
     rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
+  have settings (defaults : Settings) : Settings.read defaults (tr ++ [e]) = Settings.read defaults tr := by
+    rw [Settings.read_append]
+    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
+  · unfold nagleOn; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
+  · unfold cubicOn; rw [settings]
+  · unfold r2Now; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
+  · unfold userTimeoutNow; rw [settings]
+  · unfold keepAliveNow; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
+  · unfold reportsOn; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
+  · unfold diffservNow; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
+  · unfold ttlNow; rw [show settingsNow cfg (tr ++ [e]) = settingsNow cfg tr from settings _]
   · unfold openedPassively; rw [hlc]
   · unfold listening; rw [hlc, proj_snoc_timerOrAdvice tr e he]
 
