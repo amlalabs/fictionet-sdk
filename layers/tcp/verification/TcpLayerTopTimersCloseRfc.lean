@@ -253,7 +253,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         probesAnswered a (proj tr) = false ∧
         earliestOutstanding a (proj tr) = some y ∧
         (thresholds cfg a tr y).2 = some r2 ∧
-        reached a tr y t r2 = true ∧
+        r2ReachedAtTimeout a tr y t r2 = true ∧
         (awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t)) ∧
       (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
@@ -268,7 +268,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         probesAnswered a (proj tr) = false ∧
         earliestOutstanding a (proj tr) = some y ∧
         (thresholds cfg a tr y).2 = some r2 ∧
-        reached a tr y t r2 = true ∧
+        r2ReachedAtTimeout a tr y t r2 = true ∧
         (awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t)) ∧
       (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
@@ -342,21 +342,14 @@ private theorem snoc_timerExpired_probeTransmissions {M : Type} (a : Agreed)
 private theorem snoc_timerExpired_reached {M : Type} (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (y : UInt32) (th : Threshold)
     (hout : outstanding (sndState a (proj tr)) y = true) :
-    reached a (tr ++ [Entry.timerExpired t]) y t th = reached a tr y t th := by
+    reached a (tr ++ [Entry.timerExpired t]) y t th = r2ReachedAtTimeout a tr y t th := by
   cases th with
   | count n =>
-    unfold reached effectiveTransmissions
+    unfold r2ReachedAtTimeout reached effectiveTransmissions
     rw [snoc_timerExpired_proj, snoc_timerExpired_probeTransmissions a tr t y hout,
       snoc_timerExpired_transmissions a tr t y hout]
-  | elapsed ms =>
-    unfold reached
-    rw [snoc_timerExpired_proj, snoc_timerExpired_probeTransmissions a tr t y hout]
-    have hst : stalledSince a (tr ++ [Entry.timerExpired t]) y = stalledSince a tr y :=
-      TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a tr (.timerExpired t) y
-        ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-         (fun _ h => by cases h), (fun _ h => by cases h)⟩
-        hout
-    rw [hst]
+  | elapsed ms => exact reached_elapsed_snoc_timeout a tr y t ms hout
+  | timeouts _ | timeoutsAndElapsed _ _ => rfl
 
 private theorem outstanding_of_earliest {a : Agreed} {p : List Event} {y : UInt32}
     (hy : earliestOutstanding a p = some y) :
