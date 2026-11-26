@@ -564,7 +564,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             && offers
             && let Some((tsval, _)) = seg.stamps
         {
-            return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
+            return lt32(self.ts_recent, tsval) | ((tsval == self.ts_recent) & seq_gt);
         }
         seq_gt
     }
