@@ -432,7 +432,7 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     dsimp only at noPending
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, noAckNeeded, -, -, -, -, -⟩ := noPending
+      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, noAckNeeded, -, -, -, -, -⟩ := noPending
     have resumedTimed := TcpLayerTopHandshakeSynRecvEndNextCases.resumedNext_ack
       (l' := l ++ suffix) (t := t)
       prev inc y my hlastp (fun _ member => List.mem_append_left _ member) prevAck noAckNeeded
