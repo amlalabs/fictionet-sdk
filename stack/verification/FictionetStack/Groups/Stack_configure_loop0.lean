@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_add4
+public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.icmp_Message
@@ -271,6 +272,14 @@ def Stack.configure
     l, i18, i19, i20, i21, a11, e, i22, i23, w1, w2, i24, a12, i25, i26, a13,
     i27, i28, i29, i30, w3, i31) ←
     Stack.configure_loop3 addrs6 self.last_now len6 link1 0#usize
+  let i32 ←
+    fictionet_layer_ip.Ip.configured
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      {
+        self.ip
+          with
+          host := { host with config := { host.config with gateway4 } }
+      }
   let self1 ←
     Stack.configure6
       {
@@ -323,12 +332,7 @@ def Stack.configure
               unheld_since := w3,
               arp_due := i31
             },
-          ip :=
-            {
-              self.ip
-                with
-                host := { host with config := { host.config with gateway4 } }
-            }
+          ip := i32
       }
   let self2 ←
     if self1.link.owed_up_len > 0#usize
