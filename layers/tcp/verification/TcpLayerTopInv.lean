@@ -1705,7 +1705,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
       (∀ e ∈ pProto, ∀ t n,
         (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
+          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) ∧
+      sv.state = .TimeWait
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
