@@ -21,7 +21,8 @@ theorem phase_one_handshake {M Bf Rn Rw Ow : Type}
       (tcpHostForm config.receive_bytes key).Recoverable l
         ((tcpHostForm config.receive_bytes key).latest l))
     (prepare : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
-      0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+      s.owed_len.val = ((owedLaw laws).view s.owed).length →
+      OwesPrepare (tcpTakes mem) s now)
     (synSent : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
       ConnectedHandshakeArrival mem laws config key s l h now .SynSent)
     (synReceived : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
