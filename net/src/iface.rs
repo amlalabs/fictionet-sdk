@@ -623,6 +623,32 @@ impl Interface {
         self.drain_udp_tx_body::<D, IS_IP, true>(timestamp, device, sockets, start_at)
     }
 
+    /// UDP's turn ahead of TCP's, after the device ran out of tokens while
+    /// TCP still had segments (`SocketSet::udp_first`): the queued datagrams
+    /// go first this time, and TCP's turn follows with the tokens left.
+    #[cold]
+    #[inline(never)]
+    fn udp_turn_first<D: Device + ?Sized, const IS_IP: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
+        sockets.udp_first = false;
+        if sockets.bounds.udp_count == 0 {
+            return false;
+        }
+        if sockets.first_udp_tx() == usize::MAX {
+            return false;
+        }
+        let turn = sockets.udp.turn;
+        if udp_reverse(&sockets.bounds) {
+            self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, turn)
+        } else {
+            self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, turn)
+        }
+    }
+
     /// Out-of-line link TX/timer drain and IPv6 generation sync when
     /// `needs_link_drain()` triggers inside `egress_loop`. Returns
     /// `(changed, should_break)`.
@@ -681,6 +707,10 @@ impl Interface {
                     continue;
                 }
             }
+            let udp_went_first = sockets.udp_first;
+            if udp_went_first {
+                changed |= self.udp_turn_first::<D, IS_IP>(timestamp, device, sockets);
+            }
             if (sockets.bounds.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
                 if IS_IP {
                     loop {
@@ -689,6 +719,8 @@ impl Interface {
                             TcpIpStep::Retry => changed = true,
                             TcpIpStep::Emit(plan) => {
                                 let Some(tx) = device.transmit(timestamp) else {
+                                    sockets.udp_first =
+                                        !udp_went_first & (sockets.bounds.udp_count > 0);
                                     break;
                                 };
                                 tx.consume(plan.total, |buf| {
@@ -713,6 +745,8 @@ impl Interface {
                             }
                             TcpEthStep::Emit(plan) => {
                                 let Some(tx) = device.transmit(timestamp) else {
+                                    sockets.udp_first =
+                                        !udp_went_first & (sockets.bounds.udp_count > 0);
                                     break;
                                 };
                                 tx.consume(plan.frame_len, |buf| {
@@ -1467,6 +1501,10 @@ pub struct SocketSet<'a> {
     seeded: bool,
     config_gen: u64,
     arrived_changed: bool,
+    /// The device ran out of transmit tokens while TCP, which goes first,
+    /// still had segments and UDP had sockets: UDP goes first at the next
+    /// egress, so a bulk TCP sender does not hold UDP's datagrams back.
+    udp_first: bool,
     #[cfg(feature = "socket-dhcpv4")]
     dhcp_count: usize,
     #[cfg(feature = "socket-dns")]
@@ -1533,6 +1571,7 @@ impl<'a> SocketSet<'a> {
             seeded: false,
             config_gen: 0,
             arrived_changed: false,
+            udp_first: false,
             #[cfg(feature = "socket-dhcpv4")]
             dhcp_count: 0,
             #[cfg(feature = "socket-dns")]
