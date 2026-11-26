@@ -366,13 +366,19 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     (hstmp_eq : seg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)))
     (hdis_f : discardsSyn (dgArrival dg net segSpec) = false)
     (hloc_f : (segSpec.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
-    (hcan : canReopenTw row seg = true) :
+    (hcan : canReopenTw row seg = true) (action : RxAction)
+    (reply : action = .reopen ∨
+      noSendRoom (tsUsedWith row.settings.offer_timestamps segSpec) segSpec = true ∧
+      action = .replyRst) :
     ∃ x_reop : Rx,
       x_reop.t = now1.val ∧
       x_reop.bytes = tcpOcts bytes.val ∧
       x_reop.seg = segSpec ∧
       x_reop.arrival = dgArrival dg net segSpec ∧
-      x_reop.d.action = .reopen ∧
+      x_reop.d.action = action ∧
+      x_reop.d.timestampOffer = row.settings.offer_timestamps ∧
+      ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+        inc.agreed (entries inc.log) x_reop ∧
       RecvOk (netSwap (TcpSegmentRfc.netOf net))
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x_reop := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
@@ -438,7 +444,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
         decide (tsIdleLimitMs < now1.val - state.lastSegmentMs)
   let dPre : RxDecision :=
     { rcvNxt := rcvNxt, rcvWnd := 0, inWindow := inWin, tsVal := tsVal, invalidate := invalidate,
-      rstEcho := none, verdict := .accept, action := .reopen, queued := [],
+      rstEcho := none, verdict := .accept, action := action, queued := [],
       rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps }
   let xPre : Rx :=
     { t := now1.val, bytes := tcpOcts bytes.val,
@@ -455,13 +461,15 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     cases tsState inc.agreed inc.proto
     · dsimp only; split <;> [split <;> rfl; rfl]
     · dsimp only; split <;> [split <;> rfl; (split <;> rfl)]
-  -- `isHandshakeSyn inc.proto x_reop = false` because `x_reop.d.action = .reopen` and `ack = false`
+  have notProcess : action ≠ .process := by
+    rcases reply with rfl | ⟨_, rfl⟩ <;> decide
   have hnot_hs : isHandshakeSyn inc.proto x_reop = false := by
     unfold isHandshakeSyn crossingSynAck
     simp only [x_reop, Rx.seg, dgArrival, d, dPre, Segment.isSynAck, hack, Bool.and_false,
-      Bool.false_and, Bool.or_false]
+      Bool.false_and, Bool.or_false, beq_eq_false_iff_ne.mpr notProcess]
     split <;> simp
-  refine ⟨x_reop, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨x_reop, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · simp [ChallengeArrivalOk, x_reop, d, dPre]
   refine ⟨hrec_net, by simp [x_reop, Rx.seg, dgArrival, d, dPre, hrst], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hnot_hs]; simp only [Bool.false_eq_true, ↓reduceIte]
     unfold PawsTsInput
@@ -498,7 +506,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     change if rfc6191Honor row.settings.offer_timestamps inc.agreed inc.proto segSpec then
       twReopenOk x_reop else _
     rw [hHonor]
-    exact Or.inl rfl
+    exact reply
   · intro h; cases h
   · intro h; rw [hsy_t] at h; cases h
   · intro _
@@ -508,7 +516,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
       exact decide_eq_true_iff
     · unfold RcvNxtOk; rw [hrs]; exact hrs_nxt.symm
     · dsimp only [x_reop, d, dPre]; exact Nat.mul_pos (by decide) (Nat.pow_pos (by decide))
-    · intro _ _ hproc; cases hproc
+    · intro _ _ hproc; exact False.elim (notProcess hproc)
 
 /-- Construct the fresh reopened `Agreed` parameters `aNew` and `y_syn : Rx`
 and prove `RecvOk` + `AgreedOk`. -/
@@ -1163,8 +1171,9 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     rw [← hpair_eq, hsrcp_s]; unfold endsToPair; rw [hsp_eq]
   -- Construct `x_reop`, `y_syn`, `m`, `aNew`, `xTag`, `es`, `cs'`
   let net' := netSwap (TcpSegmentRfc.netOf net)
-  obtain ⟨x_reop, hxt, hxb, hxs, hxarr, hxact, hrecv_old⟩ :=
+  obtain ⟨x_reop, hxt, hxb, hxs, hxarr, hxact, hxoffer, hxchallenge, hrecv_old⟩ :=
     reopen_recvOk_old hR hact htw hrec_net hrep hseq_s hfl_s hstmp_d hdis_f hloc_f hcan
+      .reopen (Or.inl rfl)
   let aNew : Agreed :=
     { sendMss := (decoded.options.mss.map (·.val)).getD (defaultSendMss net'.version)
       rcvShift := if decoded.options.window_scale.isSome then tcpShiftFor config.receive_bytes.val else 0
