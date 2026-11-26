@@ -470,7 +470,68 @@ theorem arrive_synSent_full_reset {M Bf Rn Rw Ow : Type}
     refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram syns ceRead ?_
     cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using take
 
-/-- Remaining SYN-SENT arrivals after the decoded quiet and full reset ring branches. -/
+/-- A quiet SYN-SENT row with a sent SYN can process a peer SYN without RST
+when the ACK is absent or the native lifted ACK is acceptable. -/
+def SynSentProcessGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
+    (flags : U8) (wireAck : U32) : Prop :=
+  ((flags &&& arrive.SYN) != 0#u8) = true ∧
+  ((flags &&& arrive.RST) != 0#u8) = false ∧
+  (((flags &&& arrive.ACK) != 0#u8) = true →
+    ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
+      ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+
+private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
+    {time : Nat} {flags : U8} {wireAck : U32}
+    (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR))
+    (unaBound : row.send.una.val < 2 ^ 62)
+    (capacity : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
+    QuietSynSentNonProcess laws s time row flags wireAck ∨
+      QuietSynSentFullReset laws s time row flags wireAck ∨
+      SynSentProcessGuard row flags wireAck := by
+  have withoutReset (noRst : ((flags &&& arrive.RST) != 0#u8) = false)
+      (acceptable : ((flags &&& arrive.ACK) != 0#u8) = true →
+        ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
+          ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
+      QuietSynSentNonProcess laws s time row flags wireAck ∨
+        QuietSynSentFullReset laws s time row flags wireAck ∨
+        SynSentProcessGuard row flags wireAck := by
+    by_cases syn : ((flags &&& arrive.SYN) != 0#u8) = true
+    · exact Or.inr (Or.inr ⟨syn, noRst, acceptable⟩)
+    · refine Or.inl ⟨sent, quiet, .dropSilent, Or.inl (Bool.eq_false_iff.mpr syn), ?_⟩
+      intro ackFlag ack lift
+      exact (acceptable ackFlag ack lift).trans noRst.symm
+  by_cases ackSet : ((flags &&& arrive.ACK) != 0#u8) = true
+  · obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una wireAck unaBound)
+    have check : ∀ picked, seq.lift_seq row.send.una wireAck = ok picked →
+        ((picked <= row.send.iss) || (picked > row.send.max)) =
+        ((ack <= row.send.iss) || (ack > row.send.max)) := by
+      intro picked cameFrom
+      obtain rfl := TcpLayerArrive.ok_inj (cameFrom.symm.trans lifted)
+      rfl
+    by_cases bad : ((ack <= row.send.iss) || (ack > row.send.max)) = true
+    · by_cases rstSet : ((flags &&& arrive.RST) != 0#u8) = true
+      · exact Or.inl ⟨sent, quiet, .dropSilent, Or.inr rstSet,
+          fun _ picked native => (check picked native).trans (bad.trans rstSet.symm)⟩
+      · have reply : SynSentReplyResetGuard row flags wireAck :=
+          ⟨ackSet, Bool.eq_false_iff.mpr rstSet, fun picked native => (check picked native).trans bad⟩
+        by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
+        · exact Or.inl ⟨sent, quiet, .replyRst, reply, room⟩
+        · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
+            Nat.le_antisymm capacity (Nat.le_of_not_gt room)
+          exact Or.inr (Or.inl ⟨full, sent, quiet, reply⟩)
+    · have acceptable := fun picked native => (check picked native).trans (Bool.eq_false_iff.mpr bad)
+      by_cases rstSet : ((flags &&& arrive.RST) != 0#u8) = true
+      · exact Or.inl ⟨sent, quiet, .reset, ackSet, rstSet, acceptable⟩
+      · exact withoutReset (Bool.eq_false_iff.mpr rstSet) (fun _ => acceptable)
+  · by_cases rstSet : ((flags &&& arrive.RST) != 0#u8) = true
+    · exact Or.inl ⟨sent, quiet, .dropSilent, Or.inr rstSet,
+        fun ackFlag => False.elim (ackSet ackFlag)⟩
+    · exact withoutReset (Bool.eq_false_iff.mpr rstSet) (fun ackFlag => False.elim (ackSet ackFlag))
+
+/-- SYN-SENT arrivals with an unsent SYN, due work, or a peer SYN to process. -/
 def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
@@ -486,9 +547,10 @@ def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynSent →
-    ¬ QuietSynSentNonProcess laws s ((tcpHostForm config.receive_bytes key).clock l now) row decoded.fields.flags decoded.fields.acknowledgment →
-    ¬ QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
-      row decoded.fields.flags decoded.fields.acknowledgment →
+    (row.send.max.val ≤ row.send.iss.val ∨
+      (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+        row.timers.wake < seq.FAR) ∨
+      SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) →
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
@@ -504,7 +566,21 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now .SynSent := by
   classical
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode syns ignore find selected state
-  by_cases quiet : QuietSynSentNonProcess laws s ((tcpHostForm config.receive_bytes key).clock l now) row decoded.fields.flags decoded.fields.acknowledgment
+  have continueWith := remainder proto dg src dst net bytes decoded sy slot row
+    addresses network datagram decode syns ignore find selected state
+  by_cases sent : row.send.iss.val < row.send.max.val <;>
+    try exact continueWith (Or.inl (Nat.le_of_not_gt sent))
+  by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR
+  · exact continueWith (Or.inr (Or.inl due))
+  obtain ⟨_, _, rows, _, _⟩ := rel.witness
+  have tuple : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨_, _, unaNext, nextMax, limitBound, _⟩ :=
+    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
+  rcases quiet_synSent_partition sent due unaBound rel.clock_inv.owed_len_le
+      (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with quiet | full | process
   · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
     have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
@@ -527,12 +603,9 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
       rfl
     subst decoded'
     exact outcome
-  · by_cases full : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
-        row decoded.fields.flags decoded.fields.acknowledgment
-    · exact arrive_synSent_full_reset rel prepare addresses network datagram decode syns ignore
-        find selected state full
-    · exact remainder proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-        syns ignore find selected state quiet full
+  · exact arrive_synSent_full_reset rel prepare addresses network datagram decode syns ignore
+      find selected state full
+  · exact continueWith (Or.inr (Or.inr process))
 
 #print axioms arrive_synSent_quiet
 #print axioms arrive_synSent_full_reset
