@@ -593,7 +593,7 @@ theorem ep_round_ack_result (x d : conn.Conn B E) (ack : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   exact ep_round_check_result iR iM eR eM x d _ h
 
-private theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
+theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.finish_fast_recovery iR iM eR eM x ack = ok d) :
     ∃ endEst,
       d = { x with

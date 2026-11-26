@@ -575,6 +575,15 @@ private theorem ep_round_check_total (c : conn.Conn B E) (covered : Bool) :
         | refine ⟨c.incarnation.send_cold.ep_seg_sent, ?_⟩
           rw [← h]
 
+theorem ep_round_ack_total (c : conn.Conn B E) (ack : U64) :
+    ∃ segments : U64,
+      arrive.Conn.ep_round_ack iR iM eR eM c ack =
+        ok { c with incarnation.send_cold.ep_seg_sent := segments } := by
+  unfold arrive.Conn.ep_round_ack
+  unfold seq.min64
+  split <;> simp only [bind_ok]
+  all_goals exact ep_round_check_total iR iM eR eM c _
+
 /-- SACK ingestion always returns on a well-formed scoreboard. It reports
 whether new data was learned and may reset the fast recovery round counter. -/
 theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
