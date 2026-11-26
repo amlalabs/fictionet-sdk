@@ -141,7 +141,7 @@ theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)
   obtain ⟨q, e⟩ := pe
   obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
   cases e <;>
-    simp only [earliestOutstanding, sndState_agreed_noProc a a' _ h2,
+    simp only [earliestOutstanding_noProc a a' h2,
       zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2,
       probeTransmissions_noProc a a' h1]
 
