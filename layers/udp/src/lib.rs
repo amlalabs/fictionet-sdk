@@ -1273,19 +1273,6 @@ const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address)
     }
 }
 
-/// Whether the datagram queued with `m` on the socket `s` goes from the
-/// unspecified address: the socket holds the permission now, under the port
-/// the datagram was queued from, and the datagram goes from 0.0.0.0 to the
-/// limited broadcast address (`bootstrap_send`). A datagram a socket queued
-/// before it was closed and bound again goes no more.
-const fn goes_unspecified<M, P>(s: &Socket<M, P>, m: &Meta) -> bool {
-    let port = match m.entry {
-        Entry::Outbound { source_port, .. } => source_port,
-        Entry::Datagram { .. } => 0,
-    };
-    bootstrap_send(s.bootstrap, &m.local, &m.remote) & (port == s.port)
-}
-
 /// Whether the datagram queued with `m` names the unspecified address under
 /// its socket's bootstrap permission (`SourceCheck::Unspecified`), in a
 /// memory whose sockets may hold it (`Memory::BOOTSTRAP`): in one whose
@@ -1819,15 +1806,15 @@ impl<M: Memory> Udp<M> {
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
-    /// Whether UDP may send the datagram queued with `m` on the socket at
-    /// `at`, which names the unspecified address under its socket's
-    /// bootstrap permission (`SourceCheck::Unspecified`): its socket holds
-    /// the permission now and it goes to the limited broadcast address
-    /// (`boots`), and it fits.
+    /// Whether UDP may send the datagram queued with `m`, which names the
+    /// unspecified address under the bootstrap permission
+    /// (`SourceCheck::Unspecified`): its port's binding holds the permission
+    /// now and it goes to the limited broadcast address (`boots`), and it
+    /// fits.
     #[cold]
     #[inline(never)]
-    fn sendable_unspecified(&self, at: usize, m: &Meta) -> bool {
-        self.boots(at, m) && fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+    fn sendable_unspecified(&self, m: &Meta) -> bool {
+        self.boots(m) && fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
     /// `prepare` for the datagram queued with `m` on the socket at `at`,
@@ -1838,7 +1825,7 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn prepare_unspecified(&mut self, at: usize, m: &Meta) -> Option<Header<ToIp>> {
-        if !self.sendable_unspecified(at, m) {
+        if !self.sendable_unspecified(m) {
             self.chosen = usize::MAX;
             return None;
         }
@@ -1850,20 +1837,37 @@ impl<M: Memory> Udp<M> {
         })
     }
 
-    /// Whether the datagram queued with `m` on the socket at `at` goes from
-    /// the unspecified address (`bootstrap_send`, with the socket's
-    /// permission as it is now).
+    /// Whether the datagram queued with `m` goes from the unspecified
+    /// address: it names 0.0.0.0 under the bootstrap permission
+    /// (`unspecified_source`), it goes to the limited broadcast address
+    /// (`bootstrap_send`), and the socket bound to the port it was queued
+    /// from holds the permission now (`find_acquiring`). Read at each
+    /// `prepare`, so a datagram queued under the permission goes from 0.0.0.0
+    /// only while its port's binding still holds it.
     #[allow(
         clippy::inline_always,
         reason = "checked on every datagram prepare chooses"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn boots(&self, at: usize, m: &Meta) -> bool {
+    fn boots(&self, m: &Meta) -> bool {
         if !unspecified_source::<M>(m) {
             return false;
         }
-        match self.rows.row(at) {
-            Some(s) => goes_unspecified(s, m),
+        let port = match m.entry {
+            Entry::Outbound { source_port, .. } => source_port,
+            Entry::Datagram { .. } => 0,
+        };
+        bootstrap_send(Bootstrap::Acquiring, &m.local, &m.remote)
+            && self.find_acquiring(port).is_some()
+    }
+
+    /// Whether the datagram first on the socket at `at` goes from the
+    /// unspecified address (`boots`).
+    #[allow(clippy::inline_always, reason = "read on every datagram emit writes")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn first_boots(&self, at: usize) -> bool {
+        match self.first(at) {
+            Some(m) => self.boots(&m),
             None => false,
         }
     }
@@ -2531,7 +2535,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
             Some(at) => match self.first(at) {
                 Some(m) => {
                     let sendable = if unspecified_source::<M>(&m) {
-                        self.sendable_unspecified(at, &m)
+                        self.sendable_unspecified(&m)
                     } else {
                         self.sendable(&m)
                     };
@@ -2614,6 +2618,7 @@ impl<M: Memory> Layer for Udp<M> {
         self.chosen = usize::MAX;
         let source4 = self.source4;
         let source6 = self.source6;
+        let boots = self.first_boots(at);
         let Some(s) = self.rows.row_mut(at) else {
             return;
         };
@@ -2628,7 +2633,7 @@ impl<M: Memory> Layer for Udp<M> {
             Entry::Outbound { source_port, .. } => source_port,
             Entry::Datagram { .. } => s.port,
         };
-        let local = if unspecified_source::<M>(&m) && goes_unspecified(s, &m) {
+        let local = if boots {
             m.local
         } else {
             resolved(m.local, source4, source6)

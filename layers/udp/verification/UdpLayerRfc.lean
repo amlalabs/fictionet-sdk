@@ -2510,17 +2510,6 @@ def portOfEntry : Entry → U16
   | .Outbound sp _ _ _ _ => sp
   | .Datagram _ _ _ => 0#u16
 
-/-- What `goes_unspecified` answers: `bootstrap_send`, under the port the
-datagram was queued from. -/
-def goesOf {M P : Type} (s : Socket M P) (m : Meta) : Bool :=
-  bootSendOf s.bootstrap m.local m.remote && decide (portOfEntry m.entry = s.port)
-
-theorem goes_unspecified_eq {M P : Type} (s : Socket M P) (m : Meta) :
-    goes_unspecified s m = ok (goesOf s m) := by
-  unfold goes_unspecified goesOf
-  rcases m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, b, k⟩ <;>
-    simp only [bootstrap_send_eq, portOfEntry, bind_ok] <;> congr
-
 /-- `sendable`: the source checked when the datagram was queued, or
 `source_ok`, and the datagram fits. -/
 theorem sendable_eq {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta))
@@ -2580,33 +2569,162 @@ theorem sendable_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Met
   obtain ⟨b, hb⟩ := hex
   exact ⟨b, hb, sendable_iff refM mutM refP mutP rowsI refA BOOT self m b hb⟩
 
-/-- What `boots` answers on a marked entry in a memory whose bound has a
-value: the bound lets a socket hold the permission, and the socket at `at'`
-holds it for a datagram from 0.0.0.0 to 255.255.255.255 (`bootSendOf`). -/
-theorem boots_eq {X M P R A : Type} (b : Bootstrap) (refM : core.convert.AsRef M (Slice Meta))
+/-- A socket among the first `n` rows of `t`, bound to `port` (not zero),
+holds the bootstrap permission. -/
+def AcqRow {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R) (n : Usize)
+    (port : U16) : Prop :=
+  ∃ j s, j.val < n.val ∧ rowsI.row t j = ok (some s) ∧ s.port = port ∧ port ≠ 0#u16 ∧
+    s.bootstrap = .Acquiring
+
+theorem find_acquiring_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (refA : core.convert.AsRef A memory.Addresses) (BOOT : Result Bootstrap)
+    (t : R) (port : U16) (count : Usize) (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
+    ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
+      ∃ r, Udp.find_acquiring_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
+          memory.Memory X M P R A) t port count at' = ok r ∧
+        match r with
+        | some j => at'.val ≤ j.val ∧ j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧
+            s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
+        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
+            rowsI.row t j = ok (some s) → ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring) := by
+  intro k
+  induction k with
+  | zero =>
+    intro at' hk
+    refine ⟨none, ?_, ?_⟩
+    · rw [Udp.find_acquiring_loop]
+      have : ¬ at' < count := by scalar_tac
+      simp only [this, ↓reduceIte]
+    · intro j hj hj' s _ _
+      omega
+  | succ k ih =>
+    intro at' hk
+    have hlt : at' < count := by scalar_tac
+    obtain ⟨o, ho⟩ := hrow at'
+    obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize, at' + 1#usize = ok at1 ∧ at1.val = at'.val + 1 := by
+      have := Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac)
+      obtain ⟨v, hv, hvv⟩ := ok_of_spec this
+      exact ⟨v, hv, by simpa using hvv⟩
+    obtain ⟨r, hr, hm⟩ := ih at1 (by omega)
+    have hnext : ∀ (hn : ∀ s, rowsI.row t at' = ok (some s) →
+        ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring)),
+        match r with
+        | some j => at'.val ≤ j.val ∧ j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧
+            s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
+        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
+            rowsI.row t j = ok (some s) →
+              ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring) := by
+      intro hn
+      rcases r with _ | j
+      · intro j hj hj' s hs
+        by_cases e : j.val = at'.val
+        · have : j = at' := UScalar.eq_of_val_eq e
+          subst this
+          exact hn s hs
+        · exact hm j (by omega) hj' s hs
+      · obtain ⟨h1, h2, h3⟩ := hm
+        exact ⟨by omega, h2, h3⟩
+    rcases o with _ | s
+    · refine ⟨r, ?_, hnext (fun s hs => by rw [ho] at hs; simp at hs)⟩
+      rw [Udp.find_acquiring_loop]
+      simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hr]
+    · by_cases hT : s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
+      · refine ⟨some at', ?_, le_refl _, hlt, s, ho, hT⟩
+        rw [Udp.find_acquiring_loop]
+        obtain ⟨h1, h2, h3⟩ := hT
+        simp [hlt, ho, h1, h2, h3]
+      · refine ⟨r, ?_, hnext (fun s' hs' => by rw [ho] at hs'; simp at hs'; subst hs'; exact hT)⟩
+        rw [Udp.find_acquiring_loop]
+        have hcond : ¬ (((s.port = port) && (port != 0#u16)) &&
+            (match s.bootstrap with | .Off => false | .Acquiring => true)) = true := by
+          intro hc
+          apply hT
+          cases hb : s.bootstrap <;> simp_all
+        cases hb : s.bootstrap <;> simp_all
+
+/-- What `find_acquiring` answers once the memory's bound has a value: a
+socket bound to `port` holding the permission, in a memory whose sockets may
+hold it, or none. -/
+theorem find_acquiring_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+    (refA : core.convert.AsRef A memory.Addresses) (b : Bootstrap)
+    (self : Udp X M P R A) (port : U16) (n : Usize) (hn : rowsI.count self.rows = ok n)
+    (hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o) :
+    ∃ r, Udp.find_acquiring (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
+        memory.Memory X M P R A) self port = ok r ∧
+      (r.isSome = true ↔ acquiringOf b = true ∧ AcqRow rowsI self.rows n port) ∧
+      ∀ j, r = some j → j.val < n.val ∧ ∃ s, rowsI.row self.rows j = ok (some s) ∧
+        s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring := by
+  cases b
+  · refine ⟨none, by unfold Udp.find_acquiring; simp, by simp [acquiringOf], fun j h => by cases h⟩
+  · obtain ⟨r, hr, hm⟩ := find_acquiring_loop_spec (X := X) refM mutM refP mutP rowsI refA
+      (ok .Acquiring) self.rows port n hrow n.val 0#usize (by simp)
+    refine ⟨r, by unfold Udp.find_acquiring; simp [hn, hr], ?_, ?_⟩
+    · rcases r with _ | j
+      · simp only [Option.isSome_none, Bool.false_eq_true, acquiringOf, true_and, false_iff]
+        rintro ⟨j, s, hj, hs, hT⟩
+        exact hm j (by simp) hj s hs hT
+      · simp only [Option.isSome_some, acquiringOf, true_and, true_iff]
+        obtain ⟨-, hj, s, hs, hT⟩ := hm
+        exact ⟨j, s, hj, hs, hT⟩
+    · intro j hj
+      subst hj
+      obtain ⟨-, hj, s, hs, hT⟩ := hm
+      exact ⟨hj, s, hs, hT⟩
+
+/-- A datagram queued from 0.0.0.0 under the permission goes from there now:
+to 255.255.255.255, and the socket bound to the port it was queued from holds
+the permission. -/
+def BootsNow {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R) (n : Usize)
+    (m : Meta) : Prop :=
+  bootSendOf .Acquiring m.local m.remote = true ∧ AcqRow rowsI t n (portOfEntry m.entry)
+
+/-- What `boots` answers once the memory's bound has a value. -/
+theorem boots_spec {X M P R A : Type} (b : Bootstrap) (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses)
-    (self : Udp X M P R A) (at' : Usize) (s : Socket M P) (m : Meta)
-    (hs : rowsI.row self.rows at' = ok (some s)) :
-    Udp.boots ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self at' m =
-      ok (unspecOf m.entry && acquiringOf b && goesOf s m) := by
+    (self : Udp X M P R A) (m : Meta) (n : Usize) (hn : rowsI.count self.rows = ok n)
+    (hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o) :
+    ∃ c, Udp.boots ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self m = ok c ∧
+      (c = true ↔ (unspecOf m.entry && acquiringOf b) = true ∧ BootsNow rowsI self.rows n m) := by
+  obtain ⟨r, hr, hiff, -⟩ := find_acquiring_spec refM mutM refP mutP rowsI refA b self
+    (portOfEntry m.entry) n hn hrow
   unfold Udp.boots
   rw [unspecified_source_spec b refM mutM refP mutP rowsI refA m]
-  cases unspecOf m.entry <;> cases acquiringOf b <;> simp [hs, goes_unspecified_eq]
+  cases hu : (unspecOf m.entry && acquiringOf b)
+  · exact ⟨false, by simp, by simp⟩
+  · have hacq : acquiringOf b = true := by simp only [Bool.and_eq_true] at hu; exact hu.2
+    cases hbs : bootSendOf .Acquiring m.local m.remote
+    · refine ⟨false, ?_, by simp [BootsNow, hbs]⟩
+      rcases hm : m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, bb, k⟩ <;> simp [bootstrap_send_eq, hbs]
+    · refine ⟨r.isSome, ?_, ?_⟩
+      · rcases hm : m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, bb, k⟩ <;>
+          (rw [hm] at hr; simp only [portOfEntry] at hr; simp [bootstrap_send_eq, hbs, hr])
+      · rw [hiff]; simp [BootsNow, hbs, hacq]
 
-/-- What `sendable_unspecified` answers (`boots_eq`, then `fits_family`). -/
-theorem sendable_unspecified_eq {X M P R A : Type} (b : Bootstrap) (refM : core.convert.AsRef M (Slice Meta))
+/-- What `sendable_unspecified` answers once the memory's bound has a value. -/
+theorem sendable_unspecified_spec {X M P R A : Type} (b : Bootstrap) (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
     (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses)
-    (self : Udp X M P R A) (at' : Usize) (s : Socket M P) (m : Meta)
-    (hs : rowsI.row self.rows at' = ok (some s)) :
-    Udp.sendable_unspecified ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self at' m =
-      if unspecOf m.entry && acquiringOf b && goesOf s m then
-        fits_family m.remote m.len self.size4_max self.size6_max
-      else ok false := by
+    (self : Udp X M P R A) (m : Meta) (n : Usize) (hn : rowsI.count self.rows = ok n)
+    (hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o) :
+    ∃ c, Udp.sendable_unspecified ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self m = ok c ∧
+      (c = true ↔ (unspecOf m.entry && acquiringOf b) = true ∧ BootsNow rowsI self.rows n m ∧
+        fits_family m.remote m.len self.size4_max self.size6_max = ok true) := by
   unfold Udp.sendable_unspecified
-  rw [boots_eq b refM mutM refP mutP rowsI refA self at' s m hs]
-  simp only [bind_ok]
+  obtain ⟨c, hc, hcv⟩ := boots_spec b refM mutM refP mutP rowsI refA self m n hn hrow
+  obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len self.size4_max self.size6_max
+  rw [hc]
+  cases c
+  · exact ⟨false, by simp, by simp only [Bool.false_eq_true, false_iff]; intro h; exact absurd (hcv.2 ⟨h.1, h.2.1⟩) (by simp)⟩
+  · refine ⟨f, by simp [hf], ?_⟩
+    rw [hf]
+    constructor
+    · intro h; subst h; exact ⟨(hcv.1 rfl).1, (hcv.1 rfl).2, rfl⟩
+    · rintro ⟨-, -, h⟩; simpa using h
 
 theorem refuse_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta))
     (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
@@ -2696,7 +2814,7 @@ theorem prepare_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta
             ((unspecOf m.entry && acquiringOf b) = false ∧
               Udp.sendable ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self m = ok false ∨
              (unspecOf m.entry && acquiringOf b) = true ∧
-              (goesOf s m = false ∨
+              (¬ BootsNow rowsI self.rows n m ∨
                fits_family m.remote m.len self.size4_max self.size6_max = ok false))
       | some h => ∃ at' s met m i rq, self1.chosen = at' ∧ at'.val < n.val ∧
           rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
@@ -2707,7 +2825,7 @@ theorem prepare_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta
             (∃ addrR, resolved m.local self1.source4 self1.source6 = ok addrR ∧
               send_of addrR m.remote m.entry i false = ok rq) ∨
            (unspecOf m.entry && acquiringOf b) = true ∧
-            goesOf s m = true ∧
+            BootsNow rowsI self1.rows n m ∧
             fits_family m.remote m.len self1.size4_max self1.size6_max = ok true ∧
             send_of m.local m.remote m.entry i true = ok rq) := by
   have hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o := fun i => by
@@ -2778,34 +2896,33 @@ theorem prepare_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta
         · obtain ⟨c', hc', hcv'⟩ := sendable_spec refM mutM refP mutP rowsI refA (ok b) { self with chosen := at' } m
           rw [hc', hcv'.2 (hcv.1 rfl)]
     · rw [hu] at hus
-      have hsu := sendable_unspecified_eq b refM mutM refP mutP rowsI refA self at' s m hs
-      cases hbs : goesOf s m
-      · rw [hu, hbs] at hsu
+      obtain ⟨c, hsu, hcv⟩ := sendable_unspecified_spec b refM mutM refP mutP rowsI refA self m n hn hrow
+      cases c
+      · have hnot : ¬ BootsNow rowsI self.rows n m ∨
+            fits_family m.remote m.len self.size4_max self.size6_max = ok false := by
+          by_cases hB : BootsNow rowsI self.rows n m
+          · right
+            cases f
+            · exact hf
+            · exact absurd (hcv.2 ⟨hu, hB, hf⟩) (by simp)
+          · exact Or.inl hB
         refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr ⟨hu, Or.inl hbs⟩⟩⟩
+          Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr ⟨hu, hnot⟩⟩⟩
         unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
-      · rw [hu, hbs] at hsu
-        simp only [Bool.and_self, ↓reduceIte] at hsu
-        cases f
-        · rw [hf] at hsu
-          refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr ⟨hu, Or.inr hf⟩⟩⟩
-          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
-        · rw [hf] at hsu
-          have hsm := hsmall rfl
-          obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
-            simp only [Udp.maxLength] at hsm; simp only [HEADER]; scalar_tac))
-          obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
-            unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
-          obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i true = ok rq := by
-            unfold send_of; split <;> simp [hl]
-          refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, at', s, met, m, i, rq, rfl, hatn, hs, hne, hmet, hmm, hi, rfl,
-            Or.inr ⟨hu, hbs, hf, hrq⟩⟩
-          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-          simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
+      · obtain ⟨-, hB, hfit⟩ := hcv.1 rfl
+        have hsm := hsmall (by rw [hf, Result.ok.injEq] at hfit; exact hfit)
+        obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
+          simp only [Udp.maxLength] at hsm; simp only [HEADER]; scalar_tac))
+        obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
+          unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
+        obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i true = ok rq := by
+          unfold send_of; split <;> simp [hl]
+        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, at', s, met, m, i, rq, rfl, hatn, hs, hne, hmet, hmm, hi, rfl,
+          Or.inr ⟨hu, hB, hfit, hrq⟩⟩
+        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
 
 /-- A source `source_ok` accepts, as `resolved` gives it: of the remote's
 family, and the interface's nonzero non-group address. -/
@@ -3215,7 +3332,7 @@ theorem send_rfc {X M P R A : Type}
             ((unspecOf m.entry && acquiringOf b) = false ∧
                 source_ok m.local m.remote self.source4 self.source6 = ok false ∨
               (unspecOf m.entry && acquiringOf b) = true ∧
-                goesOf s m = false ∨
+                ¬ BootsNow rowsI self.rows n m ∨
               ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
                 req.destination.isV4 = (match (generalizing := false) m.remote with
                   | .V4 _ => true | .V6 _ => false) →
@@ -3242,7 +3359,7 @@ theorem send_rfc {X M P R A : Type}
               (∀ f : Udp.Host.SendFacts, (hostAddr h.requested.source) ∈ f.hostAddresses →
                 Udp.Host.SourceOk f (hostAddr h.requested.source) (hostAddr h.requested.destination))) ∨
              (h.requested.source = m.local ∧ h.requested.initializing = true ∧
-              sc = .Unspecified ∧ b = .Acquiring ∧ s.bootstrap = .Acquiring ∧
+              sc = .Unspecified ∧ b = .Acquiring ∧ AcqRow rowsI self.rows n sp ∧
               (∀ f : Udp.Host.SendFacts, f.bootstrap = true →
                 Udp.Host.SourceOk f (hostAddr h.requested.source) (hostAddr h.requested.destination)))) ∧
             (∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
@@ -3316,16 +3433,15 @@ theorem send_rfc {X M P R A : Type}
     have hfront := front_spec refM mutM refP mutP s.tx met hmet hne hst'
     rw [← hmeq] at hfront
     -- The source IP is given, its facts, and the source `emit` writes.
-    obtain ⟨src, init, hrq, hsrcIs, hemitLocal, ⟨A, hA⟩, hgoal⟩ :
+    obtain ⟨src, init, hrq, hsrcIs, hemitLocal, ⟨AA, hA⟩, hgoal⟩ :
         ∃ src init, rq = (fictionet_interface_datagrams.IpSend.mk src m.remote PROTOCOL tos hl df
             () l none init : fictionet_interface_datagrams.IpSend U32 Unit) ∧
           (src = m.local ∨ resolved m.local self.source4 self.source6 = ok src) ∧
-          ((unspecified_source (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
-                memory.Memory X M P R A) m = ok false ∧
+          ((Udp.boots (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A)
+                { self1 with chosen := core.num.Usize.MAX } m = ok false ∧
               resolved m.local self1.source4 self1.source6 = ok src) ∨
-            (unspecified_source (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
-                memory.Memory X M P R A) m = ok true ∧
-              goes_unspecified s m = ok true ∧ src = m.local)) ∧
+            (Udp.boots (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A)
+                { self1 with chosen := core.num.Usize.MAX } m = ok true ∧ src = m.local)) ∧
           (∃ A, SameIp src m.remote A) ∧
           ((resolved m.local self.source4 self.source6 = ok src ∧
               (match (generalizing := false) src with
@@ -3339,7 +3455,7 @@ theorem send_rfc {X M P R A : Type}
               (∀ f : Udp.Host.SendFacts, (hostAddr src) ∈ f.hostAddresses →
                 Udp.Host.SourceOk f (hostAddr src) (hostAddr m.remote))) ∨
              (src = m.local ∧ init = true ∧ sc = .Unspecified ∧ b = .Acquiring ∧
-              s.bootstrap = .Acquiring ∧
+              AcqRow rowsI self.rows n sp ∧
               (∀ f : Udp.Host.SendFacts, f.bootstrap = true →
                 Udp.Host.SourceOk f (hostAddr src) (hostAddr m.remote)))) := by
       rcases hcase with ⟨hu, hsend, addrR, haddrR, hrq⟩ | ⟨hu, hbs, -, hrq⟩
@@ -3355,8 +3471,11 @@ theorem send_rfc {X M P R A : Type}
           · rw [hu] at h1; cases h1
           · exact Or.inl h1
           · exact Or.inr h1
+        have hbo : Udp.boots (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A)
+            { self1 with chosen := core.num.Usize.MAX } m = ok false := by
+          unfold Udp.boots; simp [hus]
         refine ⟨addrR, false, hrq.symm, Or.inr haddrR,
-          Or.inl ⟨hus, by rw [hs4, hs6]; exact haddrR⟩, ?_⟩
+          Or.inl ⟨hbo, by rw [hs4, hs6]; exact haddrR⟩, ?_⟩
         · rcases hsrc0 with hsok | hoth
           · obtain ⟨⟨A, hA⟩, hnum, hgrp, hzero⟩ :=
               source_facts m.local m.remote self.source4 self.source6 hsok addrR haddrR
@@ -3377,21 +3496,34 @@ theorem send_rfc {X M P R A : Type}
         have hus : unspecified_source (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
             memory.Memory X M P R A) m = ok true := by
           rw [unspecified_source_spec, hu]
-        have hbs' : bootSendOf s.bootstrap m.local m.remote = true := by
-          unfold goesOf at hbs; simp only [Bool.and_eq_true] at hbs; exact hbs.1
-        obtain ⟨hbsA, hv4, hz, hbc, ⟨A, hA⟩⟩ := bootSendOf_true hbs'
+        obtain ⟨-, hv4, hz, hbc, ⟨AA, hA⟩⟩ := bootSendOf_true hbs.1
+        have hn1 : rowsI.count ({ self1 with chosen := core.num.Usize.MAX } : Udp X M P R A).rows =
+            ok n := by simp only; rw [hrows1]; exact hn
+        have hrow1 : ∀ j, ∃ o, rowsI.row ({ self1 with chosen := core.num.Usize.MAX } :
+            Udp X M P R A).rows j = ok o := fun j => by
+          obtain ⟨o, _, h, _⟩ := hlaw.1 self1.rows j
+          exact ⟨o, h⟩
+        obtain ⟨c, hc, hcv⟩ := boots_spec b refM mutM refP mutP rowsI refA
+          { self1 with chosen := core.num.Usize.MAX } m n hn1 hrow1
+        have hbo : Udp.boots (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A)
+            { self1 with chosen := core.num.Usize.MAX } m = ok true := by
+          rw [hc, hcv.2 ⟨hu, hbs⟩]
+        have hacq : AcqRow rowsI self.rows n sp := by
+          have h2 := hbs.2
+          rw [hent] at h2
+          rw [← hrows1]; exact h2
         have hmark : sc = .Unspecified ∧ b = .Acquiring := by
           rw [hent] at hu
           cases sc <;> cases b <;> simp [unspecOf, acquiringOf] at hu ⊢
         refine ⟨m.local, true, hrq.symm, Or.inl rfl,
-          Or.inr ⟨hus, by rw [goes_unspecified_eq, hbs], rfl⟩, ⟨A, hA⟩,
-          Or.inr ⟨rfl, rfl, hmark.1, hmark.2, hbsA, fun f hf => Or.inr ?_⟩⟩
+          Or.inr ⟨hbo, rfl⟩, ⟨AA, hA⟩,
+          Or.inr ⟨rfl, rfl, hmark.1, hmark.2, hacq, fun f hf => Or.inr ?_⟩⟩
         · rw [hostAddr_eq, hostAddr_eq]
           simp [Udp.Host.InitializationSend, hf, hv4, hz, hbc]
     subst hrq
     refine ⟨by show PROTOCOL.val = 17; simp only [PROTOCOL]; rfl,
       at', s, met, pay, m, sp, sc, tos, hl, df, hatn, hs, hne, hmet, hpay, hmm, hent, rfl, rfl, rfl, rfl,
-      hgoal, ?_, ?_, A, ?_, ?_⟩
+      hgoal, ?_, ?_, AA, ?_, ?_⟩
     · intro f req h1 h2 h3 h4 h5 h6 hroute h7
       rw [hz4, hz6] at hfam
       revert h1 h7 hfam
@@ -3420,12 +3552,12 @@ theorem send_rfc {X M P R A : Type}
       rw [← hmeq] at hdv
       have hdl : d.length = m.len.val := by
         show d.val.length = _; rw [hdv]; exact hdatalen
-      have hAc : SameIp src m.remote ({ addrs := A } : Udp.SendCtx).checksumAddrs := by
+      have hAc : SameIp src m.remote ({ addrs := AA } : Udp.SendCtx).checksumAddrs := by
         rw [checksumAddrs_eq]; exact hA
       obtain ⟨x, hx, hsame⟩ := udp_addresses_spec src m.remote _ hAc
       rw [checksumAddrs_eq] at hsame
       obtain ⟨sum0, sum1, s2, s3, out2, imb, cnt, hbegin, hs2, hcopy, hseal, hout_lay, henc⟩ :=
-        begin_copy_seal_rfc x A hsame sp m.port i d out (by omega) hout
+        begin_copy_seal_rfc x AA hsame sp m.port i d out (by omega) hout
           (by simp only [Udp.maxLength] at hsmall; omega)
       rw [hdv] at hout_lay henc
       obtain ⟨q', hq'⟩ := pop_spec refM mutM refP mutP s.tx met hmet hne hst'
@@ -3438,11 +3570,18 @@ theorem send_rfc {X M P R A : Type}
         rw [hch] at ht1' ⊢
         have hm' : ({ m with entry := Entry.Outbound sp sc tos hl df } : Meta) = m := by
           rw [← hent]
-        rcases hemitLocal with ⟨hus, hres⟩ | ⟨hus, hbs, hsrc⟩
-        · simp [lift, hrm, hfront, hi, hlenout, hent, hm', hus, hres, hx, hbegin, hd, hs2, hcopy,
-            hseal, hq', ht1']
+        have hfb : ∀ bb, Udp.boots (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
+              memory.Memory X M P R A) { self1 with chosen := core.num.Usize.MAX } m = ok bb →
+            Udp.first_boots (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A)
+              { self1 with chosen := core.num.Usize.MAX } at' = ok bb := by
+          intro bb hbb
+          unfold Udp.first_boots Udp.first
+          simp [hs, hfront, hbb]
+        rcases hemitLocal with ⟨hbo, hres⟩ | ⟨hbo, hsrc⟩
+        · simp [lift, hfb false hbo, hrm, hfront, hi, hlenout, hent, hres, hx, hbegin, hd, hs2,
+            hcopy, hseal, hq', ht1']
         · subst hsrc
-          simp [lift, hrm, hfront, hi, hlenout, hent, hm', hus, hbs, hx, hbegin, hd, hs2, hcopy,
+          simp [lift, hfb true hbo, hrm, hfront, hi, hlenout, hent, hx, hbegin, hd, hs2, hcopy,
             hseal, hq', ht1']
       exact ⟨_, out2, hemit, hout_lay, henc⟩
 

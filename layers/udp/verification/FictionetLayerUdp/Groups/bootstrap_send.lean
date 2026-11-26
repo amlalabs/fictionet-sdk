@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetLayerUdp.Groups.Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,16 +43,5 @@ def bootstrap_send
       | fictionet_core.addresses.Address.V6 _ => ok false
     | fictionet_core.addresses.Address.V6 _ => ok false
   else ok false
-
-/-- [fictionet_layer_udp::goes_unspecified]:
-    Source: 'layers/udp/src/lib.rs' -/
-def goes_unspecified
-  {M : Type _} {P : Type _} (s : Socket M P) (m : Meta) : Result Bool := do
-  let port ←
-    match m.entry with
-    | Entry.Outbound source_port _ _ _ _ => ok source_port
-    | Entry.Datagram _ _ _ => ok 0#u16
-  let b ← bootstrap_send s.bootstrap m.local m.remote
-  ok (b && (port = s.port))
 
 end fictionet_layer_udp

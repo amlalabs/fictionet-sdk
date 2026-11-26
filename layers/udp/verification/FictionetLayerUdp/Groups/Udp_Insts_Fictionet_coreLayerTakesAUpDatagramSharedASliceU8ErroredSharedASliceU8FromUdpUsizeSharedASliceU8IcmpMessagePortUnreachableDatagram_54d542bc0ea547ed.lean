@@ -72,7 +72,7 @@ def
         let b ← unspecified_source memoryMemoryInst m
         let sendable ←
           if b
-          then Udp.sendable_unspecified memoryMemoryInst self1 at1 m
+          then Udp.sendable_unspecified memoryMemoryInst self1 m
           else Udp.sendable memoryMemoryInst self1 m
         if sendable
         then ok (fictionet_core.layer.Pulled.Nothing, self1)
