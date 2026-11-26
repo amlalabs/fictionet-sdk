@@ -43,7 +43,7 @@ a `Query`, a bind), and what UDP gives in return (an `ArrivalResult`, an
 | 768 User Interface; 8085 5 | The receive ports change only by the application creating or closing one | `Step` |
 | 1122 3.3.3 | Without local fragmentation, no datagram larger than MMS_S is sent | `SendFacts.mmsS`, `SendAllowed` |
 | 1122 3.2.2; 4443 2.4 (e) | No ICMP error for a datagram to a broadcast or multicast address, sent as a link-layer broadcast, or from a source that is not a single host | `IcmpErrorForbidden`, `ArrivalAllowed` (`unclaimed`) |
-| 1191 6.2; 8201 5.2 | The packetization layers must be notified about decreases in the PMTU; a connectionless one may postpone the notification to its next SEND (recording the lowered PMTU for subsequent sends and `GET_MAXSIZES`) | `PathResult`, `pmtuBound`, `effectivePmtuBound`, `QueryAllowed`, `Step` (`pathMtu`, `send`, `query`) |
+| 1191 6.2; 8201 5.2; 1122 4.1.3.3 | The packetization layers must be notified about decreases in the PMTU: a Packet Too Big or Fragmentation Needed about a datagram a receive port sent reaches that port as an ICMP error; sends are bounded by IP's MMS_S, which follows the PMTU, and a larger send fails with IP's error indication; GET_MAXSIZES gives IP's MMS_S | `PathTooBig`, `IcmpAllowed`, `too_big_reaches_sender`, `SendFacts.mmsS`, `Step` (`sendError`), `QueryAllowed` |
 | 6936 4 item 4 | IPv6 nodes MUST provide a per-datagram method to require a UDP checksum at any time | `SendRequest.requireChecksum`, `sendCtx`, `Udp.MayOmitChecksum` |
 | 1122 4.1.4; 1122 3.4; 791 3.3 | The application interface to UDP MUST provide the full services of the IP/transport interface, including `SEND => result` error indications | `SendErrorResult`, `Step` (`sendError`) |
 
@@ -433,85 +433,13 @@ structure PathNotice where
   mtu : Nat
   deriving DecidableEq
 
-/-- How the host represents a path for PMTU storage (RFC 1191 6.2; RFC 8201 5.2).
-
-RFC 8201 5.2: "Rather, a node must associate a PMTU value with some local
-representation of a path.  It is left to the implementation to select the
-local representation of a path."
-"Minimally, an implementation could maintain a single PMTU value to be used
-for all packets originated from the node.  This PMTU value would be the
-minimum PMTU learned across the set of all paths in use by the node." -/
-inductive PathScope where
-  | perPath
-  | perFamilyMin
-  deriving DecidableEq
-
-/-- Effective `MMS_S` for `(src, dst, tos)` reflecting the most recent PMTU
-estimate recorded in `pmtus`, floored at the IPv4/IPv6 minimum PMTU (68 octets
-for IPv4, 1280 octets for IPv6) and never exceeding the first-hop link `mmsS`.
-
-"A host that does not implement local fragmentation MUST ensure that the
-transport layer (for TCP) or the application layer (for UDP) obtains MMS_S
-from the IP layer and does not send a datagram exceeding MMS_S in size."
-(RFC 1122 3.3.3).
-"A host MUST never reduce its estimate of the Path MTU below 68 octets."
-(RFC 1191 3).
-"When a PMTU value has not been decreased for a while (on the order of 10
-minutes), the PMTU estimate should be set to the first-hop data-link MTU, and
-the packetization layers should be notified of the change." (RFC 1191 6.3).
-RFC 8201 5.2: "The node then uses the value in the MTU field in the Packet Too
-Big message as a tentative PMTU value or the IPv6 minimum link MTU if that is
-larger, and compares the tentative PMTU to the existing PMTU.  If the tentative
-PMTU is less than the existing PMTU estimate, the tentative PMTU replaces the
-existing PMTU as the PMTU value for the path."
-
-Because newer notices are prepended to `pmtus`, looking up the first matching
-notice allows a later PMTU increase (up to `mmsS`) to supersede an earlier
-decrease rather than monotonically trapping `MMS_S` at the all-time minimum,
-while `Nat.min mmsS` guarantees no notice ever raises `MMS_S` above the
-first-hop link `mmsS`. When `pmtus` has no matching notice, this is `mmsS`
-unchanged. -/
-def pmtuBound (pmtus : List PathNotice) (src dst : Address) (tos : Nat) (mmsS : Nat) : Nat :=
-  match pmtus.find? (fun n =>
-    decide (n.destination = dst ∧ (dst.isV4 = false ∨ (n.source = src ∧ n.tos = tos)))) with
-  | some n =>
-      let minMtu := if dst.isV4 then 68 else 1280
-      let hdr := if dst.isV4 then 20 else 40
-      Nat.min mmsS (Nat.max n.mtu minMtu - hdr)
-  | none => mmsS
-
-/-- Effective `MMS_S` under RFC 8201 5.2's minimal per-family single-PMTU
-representation: the minimum PMTU learned across all paths of the same IP
-family, floored at 68 (IPv4) / 1280 (IPv6) and capped at the first-hop link
-`mmsS`.
-
-RFC 8201 5.2: "Minimally, an implementation could maintain a single PMTU value
-to be used for all packets originated from the node.  This PMTU value would be
-the minimum PMTU learned across the set of all paths in use by the node." -/
-def pmtuBoundFamily (pmtus : List PathNotice) (isV4 : Bool) (mmsS : Nat) : Nat :=
-  pmtus.foldl (fun acc n =>
-    if n.destination.isV4 = isV4 then
-      let minMtu := if isV4 then 68 else 1280
-      let hdr := if isV4 then 20 else 40
-      Nat.min acc (Nat.max n.mtu minMtu - hdr)
-    else acc) mmsS
-
-/-- Effective `MMS_S` under the host's configured `PathScope`. -/
-def effectivePmtuBound (scope : PathScope) (pmtus : List PathNotice) (src dst : Address)
-    (tos : Nat) (mmsS : Nat) : Nat :=
-  match scope with
-  | .perPath => pmtuBound pmtus src dst tos mmsS
-  | .perFamilyMin => pmtuBoundFamily pmtus dst.isV4 mmsS
-
 /-- The host's state that the rules read: its receive ports, the datagrams
-held for them that the application has not yet received (oldest first), any
-postponed PMTU decrease notices that tighten subsequent sends (RFC 1191 6.2;
-RFC 8201 5.2), and the count of sends handed to IP whose error indication has
-not been consumed (RFC 1122 3.4). -/
+held for them that the application has not yet received (oldest first), and
+the count of sends handed to IP whose error indication has not been consumed
+(RFC 1122 3.4). -/
 structure State where
   ports : List ReceivePort
   held : List Held := []
-  pmtus : List PathNotice := []
   sent : Nat := 0
 
 /-- The receive port holds a datagram the application has not received. -/
@@ -929,9 +857,9 @@ structure SendRequest where
 * `tunnelPorts`, `receiverTunnelPorts`: the zero-checksum port settings of
   RFC 6936 (`Udp.SendCtx`).
 * `mmsS`: GET_MAXSIZES's MMS_S for the source, destination and TOS;
-  `localFragmentation`: IP fragments outgoing datagrams (RFC 1122 3.3.3);
-  `pathScope`: the host's local path representation for PMTU notices
-  (RFC 1191 6.2; RFC 8201 5.2). -/
+  `localFragmentation`: IP fragments outgoing datagrams (RFC 1122 3.3.3).
+  IP's MMS_S follows the PMTU of the path (RFC 1191 6.1; RFC 8201 5.2), so a
+  send is bounded by the current PMTU. -/
 structure SendFacts where
   hostAddresses : List Address
   initialization : Bool := false
@@ -944,7 +872,6 @@ structure SendFacts where
   receiverTunnelPorts : TunnelPorts := noTunnelPorts
   mmsS : Nat
   localFragmentation : Bool := false
-  pathScope : PathScope := .perPath
   /-- Optional per-socket outbound send buffer capacity in octets of UDP data
   (`none` for unbounded). -/
   sendBuffer : Option Nat := none
@@ -1240,7 +1167,6 @@ def SendRecommended (f : SendFacts) (req : SendRequest) (r : SendOutcome) : Prop
 structure IpCalls where
   getSrcAddr : Address → UInt8 → Option Address
   getMaxSizes : Address → Address → UInt8 → Nat × Nat
-  pathScope : PathScope := .perPath
 
 /-- The host's current addresses and the IP calls that answer for them: the
 shared boundary record `StackBoundary.HostView`, over this file's addresses. -/
@@ -1274,18 +1200,20 @@ the advice as UDP passes it to IP: the shared boundary record
 `StackBoundary.Reply`. -/
 abbrev Reply := StackBoundary.Reply Address
 
-/-- Each call gives IP's answer (with `GET_MAXSIZES` reflecting any PMTU
-notices in `pmtus` under the host's configured `pathScope`), and advice goes to
-IP as the application gave it: the application has "the full services of the
-IP/transport interface" (RFC 1122 4.1.4), so UDP hands on what IP answers.
+/-- Each call gives IP's answer, and advice goes to IP as the application
+gave it: the application has "the full services of the IP/transport
+interface" (RFC 1122 4.1.4), so UDP hands on what IP answers. IP's
+`GET_MAXSIZES` answers the MMS_S of the path to `remote`, which follows its
+PMTU (RFC 1122 3.4; RFC 1191 6.1; RFC 8201 5.2), so the answer UDP gives
+follows a reduced PMTU.
 RFC 1122 4.1.4: "For example, GET_MAXSIZES() can be used to learn the effective
 maximum UDP maximum datagram size for a particular {interface,remote host,TOS}
 triplet." -/
-def QueryAllowed (pmtus : List PathNotice) (host : HostView) : Query → Reply → Prop
+def QueryAllowed (host : HostView) : Query → Reply → Prop
   | .srcAddr remote tos, .srcAddr l => l = host.services.getSrcAddr remote tos
   | .maxSizes l remote tos, .maxSizes r s =>
       let (r0, s0) := host.services.getMaxSizes l remote tos
-      r = r0 ∧ s = effectivePmtuBound host.services.pathScope pmtus l remote tos.toNat s0
+      r = r0 ∧ s = s0
   | .advise p l r t, .advise p' l' r' t' => p' = p ∧ l' = l ∧ r' = r ∧ t' = t
   | _, _ => False
 
@@ -1504,30 +1432,6 @@ def effectiveDestination (f : SendFacts) (dst : Address) : Address :=
         | none => .v6 d hd
       else .v6 d hd
 
-/-- What UDP does with IP's notice that a path's PMTU estimate changed.
-
-RFC 1191 6.2: "The packetization layers must be notified about decreases in
-the PMTU.  Any packetization layer instance (for example, a TCP connection)
-that is actively using the path must be notified if the PMTU estimate is
-decreased."
-“Alternatively, an implementation can avoid the use of an asynchronous
-notification mechanism for PMTU decreases by postponing notification until
-the next attempt to send a datagram larger than the PMTU estimate.  In this
-approach, when an attempt is made to SEND a datagram with the DF bit set, and
-the datagram is larger than the PMTU estimate, the SEND function should fail
-and return a suitable error indication.  This approach may be more suitable
-to a connectionless packetization layer (such as one using UDP), which (in
-some implementations) may be hard to "notify" from the ICMP layer.” (RFC
-1191 6.2).
-RFC 8201 5.2 states the same for ICMPv6.
-
-* `notified n`: UDP passes the PMTU notice up to the application immediately.
-* `postponed`: UDP records the notice in `State.pmtus` so that subsequent
-  sends on that path see the decreased effective `MMS_S` (`pmtuBound`). -/
-inductive PathResult where
-  | notified (n : PathNotice)
-  | postponed
-
 /-- What UDP does with IP's notice that a path's estimate may be probed for
 a larger one.
 "Hosts MAY detect increases in Path MTU" (RFC 1191 3);
@@ -1544,7 +1448,7 @@ inductive ProbeResult where
 /-! ## The host across events
 
 The host's state that the rules read is its receive ports, what is held for
-them, any postponed PMTU notices, and the count of sends handed to IP whose
+them, and the count of sends handed to IP whose
 error indication has not been consumed (`State`). Only the application changes
 the receive ports: creating a receive port adds it (RFC 768 User Interface:
 "the creation of new receive ports"), and closing one removes it. RFC 8085 5:
@@ -1585,7 +1489,6 @@ inductive Event (Message : Type) where
       (req : BindRequest) (maxPorts : Option Nat := none)
   | close (p : ReceivePort)
   | receive (p : ReceivePort) (bufCap : Option Nat := none)
-  | pathMtu (n : PathNotice)
   | probeDue (n : PathNotice)
   | sendError (reason : StackBoundary.SendRefusal)
 
@@ -1599,7 +1502,6 @@ inductive Result (Message : Type) where
   | closed
   | received (r : Option Held)
   | receiveTooSmall (needed : Nat)
-  | path (r : PathResult)
   | probe (r : ProbeResult)
   | sendError (r : SendErrorResult)
 
@@ -1609,39 +1511,26 @@ def State.afterArrival (st : State) : ArrivalResult → State
   | .deliver p d o t => { st with held := st.held ++ [⟨p, d, o, t⟩] }
   | _ => st
 
-/-- Effective `SendFacts` after applying any PMTU notice recorded in `st.pmtus`
-for the effective destination under `f.pathScope` (RFC 1191 6.2; RFC 8201 5.2). -/
-def State.effectiveSendFacts (st : State) (f : SendFacts) (req : SendRequest) : SendFacts :=
-  match f.pathScope with
-  | .perFamilyMin =>
-      let dst := effectiveDestination f req.destination
-      { f with mmsS := pmtuBoundFamily st.pmtus dst.isV4 f.mmsS }
-  | .perPath =>
-      match sendSource f req with
-      | some src =>
-          let dst := effectiveDestination f req.destination
-          { f with mmsS := pmtuBound st.pmtus src dst (sendTos req.tos) f.mmsS }
-      | none => f
-
 /-- One step of the host: from state `st`, event `e` gets result `r` and
 leaves state `st'`.
 
 RFC 1122 4.1.4: "For example, GET_MAXSIZES() can be used to learn the effective
 maximum UDP maximum datagram size for a particular {interface,remote host,TOS}
-triplet." Accordingly, `.query host q` uses `QueryAllowed st.pmtus host q r`,
-reflecting any PMTU estimate in `st.pmtus`. Both `.notified` and `.postponed`
-outcomes of `.pathMtu n` record `n` in `st.pmtus` so subsequent sends and
-`GET_MAXSIZES` queries always reflect the updated PMTU (RFC 1191 3, 6.2;
-RFC 8201 5.2). -/
+triplet." Accordingly, `.query host q` gives IP's answer (`QueryAllowed`),
+which follows the PMTU, and a send is bounded by IP's MMS_S (`SendFacts.mmsS`).
+UDP learns of a decreased PMTU as IP's Packet Too Big or Fragmentation Needed
+error about a datagram it sent, which goes up to the sending receive port
+(`IcmpAllowed`, `too_big_reaches_sender`), or as IP's error indication for a
+SEND larger than the PMTU (`sendError`) (RFC 1191 6.2; RFC 8201 5.2). -/
 def Step {Message : Type} (st : State) : Event Message → Result Message → State → Prop
   | .arrival s a, .arrival r, st' => ArrivalAllowed st s a r ∧ st' = st.afterArrival r
   | .icmp h tp e, .icmp r, st' => IcmpAllowed st.ports h tp e r ∧ st' = st
   | .send f req, .send r, st' =>
-      SendAllowed (st.effectiveSendFacts f req) req r ∧
+      SendAllowed f req r ∧
       st' = match r with
         | .sent _ _ => { st with sent := st.sent + 1 }
         | .refused _ => st
-  | .query host q, .reply r, st' => QueryAllowed st.pmtus host q r ∧ st' = st
+  | .query host q, .reply r, st' => QueryAllowed host q r ∧ st' = st
   | .bind h f d req mp, .bind r, st' => BindAllowed h st.ports f d req mp r ∧
       st' = { st with ports := match r with
         | .bound p => p :: st.ports
@@ -1653,8 +1542,6 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
   | .receive p (some cap), .receiveTooSmall needed, st' =>
       (∃ h ∈ st.held, h.port = p ∧ needed = h.datagram.data.length + h.options.length ∧
         cap < needed) ∧ st' = st
-  | .pathMtu n, .path (.notified n'), st' => n' = n ∧ st' = { st with pmtus := n :: st.pmtus }
-  | .pathMtu n, .path .postponed, st' => st' = { st with pmtus := n :: st.pmtus }
   | .probeDue n, .probe (.notified n'), st' => n' = n ∧ st' = st
   | .probeDue _, .probe .declined, st' => st' = st
   | .sendError reason, .sendError (.passedUp reason'), st' =>
@@ -1702,6 +1589,38 @@ theorem source_quench_discarded {Message : Type} (ports : List ReceivePort) (hos
   rintro ⟨_, hq, _⟩
   rw [q] at hq
   cases hq
+
+/-- The ICMP error reports a decreased PMTU: ICMPv4 Destination Unreachable,
+code 4, "fragmentation needed and DF set" (RFC 792; RFC 1191 4), or ICMPv6
+Packet Too Big, type 2 (RFC 4443 3.2; RFC 8201 4). -/
+def PathTooBig {Message : Type} (e : IcmpError Message) : Prop :=
+  if e.isV4 then e.type = 3 ∧ e.control.bytes.getD 1 0 = 4 else e.type = 2
+
+/-- A Packet Too Big or Fragmentation Needed about a datagram a receive port
+sent reaches that port as an ICMP error, whole, and is never discarded: the
+notification of a decreased PMTU UDP owes the application (RFC 1191 6.2: "The
+packetization layers must be notified about decreases in the PMTU"; RFC 1122
+4.1.3.3: "UDP MUST pass to the application layer all ICMP error messages that
+it receives from the IP layer"). The check of RFC 6936 section 4, item 10
+(`IcmpActOk`) still applies. -/
+theorem too_big_reaches_sender {Message : Type} (ports : List ReceivePort)
+    (hosts : List Address) (tp : TunnelPorts) (e : IcmpError Message) (hptb : PathTooBig e)
+    (p : ReceivePort) (hp : p ∈ ports) (hsent : p.Sent hosts e)
+    (hact : IcmpActOk ports hosts tp e) :
+    IcmpAllowed ports hosts tp e (.passedUp p e) ∧
+      ∀ logged, ¬ IcmpAllowed ports hosts tp e (.discarded logged) := by
+  have hsq : sourceQuench e.isV4 e.type = false := by
+    unfold PathTooBig at hptb
+    unfold sourceQuench
+    cases h4 : e.isV4
+    · rfl
+    · simp only [h4, ↓reduceIte] at hptb
+      rw [hptb.1]; decide
+  refine ⟨⟨rfl, hsq, hp, hsent, hact⟩, fun logged h => ?_⟩
+  rcases h with h | h | h
+  · rw [hsq] at h; cases h
+  · exact h p hp hsent
+  · exact h hact
 
 /-- A refused send needs a reason: a send that fits, from a valid named source
 of the destination's family and a port of the sending process, cannot be
