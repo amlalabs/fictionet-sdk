@@ -80,8 +80,11 @@ theorem earliestOutstanding_none {l : List (CallsEv Msg)} {nm : Nat} {row : conn
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max) :
     earliestOutstanding inc.agreed inc.proto = none := by
-  have huv : row.send.una.val = row.send.max.val := by rw [huna]
-  rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss (by omega) (by omega)]
+  have huv : row.send.una.val = row.send.max.val := congrArg UScalar.val huna
+  rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss (Nat.le_of_eq huv) (by
+    change row.send.max.val - row.send.una.val ≤ 1073741826
+    rw [huv, Nat.sub_self]
+    decide)]
   simp [huv]
 
 /-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with nothing
