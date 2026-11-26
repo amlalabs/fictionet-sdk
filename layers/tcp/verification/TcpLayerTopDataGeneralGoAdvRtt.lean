@@ -367,4 +367,141 @@ theorem advancing_ack_retrans_timer {B E : Type}
 
 #print axioms advancing_ack_retrans_timer
 
+/-! ## The retransmission bookkeeping (`retrans_sync`) -/
+
+/-- An entry a reaction adds keeps the stall clock of a position that stays
+outstanding (it sends nothing and receives nothing). -/
+private theorem stalledSince_snoc_react (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (y : UInt32) (he : ReactEntry e) :
+    stalledSince a (tr ++ [e]) y =
+      if outstanding (sndState a (proj (tr ++ [e]))) y then stalledSince a tr y else none := by
+  conv_lhs => unfold stalledSince
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rcases he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, z, rfl⟩ <;> rfl
+
+private theorem probeTransmissions_snoc_react (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (y : UInt32) (he : ReactEntry e) :
+    probeTransmissions a (tr ++ [e]) y =
+      if outstanding (sndState a (proj (tr ++ [e]))) y then probeTransmissions a tr y
+      else (0, none) := by
+  conv_lhs => unfold probeTransmissions
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rcases he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, z, rfl⟩ <;> rfl
+
+/-- After a processed receive that moves SND.UNA with `y` still outstanding,
+the stall clock of `y` is the receive's time (RFC 9293 section 3.8.3: the
+clock restarts when an ACK advances SND.UNA), and reaction entries keep it. -/
+theorem stalledSince_received_react (a : Agreed) (tr : List (Entry Msg)) (r : Rx) (m : RecvMore)
+    (es : List (Entry Msg)) (y : UInt32) (hes : ∀ e ∈ es, ReactEntry e)
+    (hout : outstanding (sndState a (proj (tr ++ [.received r m]))) y = true)
+    (hmoved : ((sndState a (proj tr)).una != (sndState a (proj (tr ++ [.received r m]))).una) = true) :
+    stalledSince a (tr ++ [.received r m] ++ es) y = some r.t := by
+  induction es using List.reverseRecOn with
+  | nil =>
+    rw [List.append_nil]
+    unfold stalledSince
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [hout, hmoved, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.true_or]
+  | append_singleton pre e ih =>
+    have hpre : ∀ z ∈ pre, ReactEntry z := fun z hz => hes z (List.mem_append_left _ hz)
+    have he := hes e (List.mem_append_right _ List.mem_cons_self)
+    have hsame : sndState a (proj (tr ++ [.received r m] ++ pre ++ [e])) =
+        sndState a (proj (tr ++ [.received r m])) := by
+      rw [show tr ++ [Entry.received r m] ++ pre ++ [e] =
+          (tr ++ [Entry.received r m]) ++ (pre ++ [e]) by simp,
+        TcpProtoSpec.SendStream.proj_append (tr ++ [Entry.received r m]) (pre ++ [e])]
+      exact sndState_cwnd _ _ _ (cwndOnly_proj (fun z hz => by
+        rcases List.mem_append.mp hz with hz | hz
+        · exact hpre z hz
+        · rw [List.mem_singleton.mp hz]; exact he))
+    rw [← List.append_assoc, stalledSince_snoc_react a _ e y he, hsame, hout]
+    simp only [↓reduceIte]
+    exact ih hpre
+
+/-- After a processed ACK while the peer's effective window was or became
+zero, the zero-window probe count of `y` restarts (RFC 9293 section 3.8.6.1,
+MUST-37), and reaction entries keep it at zero. -/
+theorem probeTransmissions_received_react (a : Agreed) (tr : List (Entry Msg)) (r : Rx)
+    (m : RecvMore) (es : List (Entry Msg)) (y : UInt32) (hes : ∀ e ∈ es, ReactEntry e)
+    (hack : r.seg.header.flags.ack = true) (hproc : r.d.action = .process)
+    (hzero : zeroWindowRegime a (proj (tr ++ [.received r m])) = true) :
+    probeTransmissions a (tr ++ [.received r m] ++ es) y = (0, none) := by
+  induction es using List.reverseRecOn with
+  | nil =>
+    rw [List.append_nil]
+    unfold probeTransmissions
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [hack, hproc, hzero, beq_self_eq_true, Bool.and_true, Bool.or_true, ↓reduceIte]
+  | append_singleton pre e ih =>
+    have hpre : ∀ z ∈ pre, ReactEntry z := fun z hz => hes z (List.mem_append_left _ hz)
+    have he := hes e (List.mem_append_right _ List.mem_cons_self)
+    rw [← List.append_assoc, probeTransmissions_snoc_react a _ e y he, ih hpre, ite_self]
+
+open TcpLayerTopDataGeneralGoAckObs (proto_procInc) in
+/-- `RowMatchesInc.retrans_sync` of the row a partial advancing ACK left, for
+the record's new last log (the receive, then reaction entries): SND.UNA's stall
+clock is the receive's time, with idle on the outstanding time is SND.UNA's,
+with the send window zero the probe clock is off (the ACK answered the
+zero-window regime), and the R1 advice is cleared. -/
+theorem advancing_ack_retrans_sync {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm' : Nat} {row : conn.Conn B E}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)))
+    (hmoved : ((sndState inc.agreed inc.proto).una !=
+      (sndState inc.agreed (inc.proto ++ [.received x])).una) = true)
+    (hiss : row.send.iss.val < row.send.una.val)
+    (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (notTw : row.state ≠ .TimeWait)
+    (hrxack : x.seg.header.flags.ack = true) (hproc : x.d.action = .process)
+    (since : row.retrans.una_since.val = x.t)
+    (r1 : row.retrans.r1_advised = false)
+    (outst : row.idle = .On → row.outstanding_since = row.retrans.una_since)
+    (probe : row.send.window = 0#u64 → row.retrans.probe_since = seq.FAR) :
+    Fld.retrans_sync.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
+  dsimp only [Fld.holds]
+  intro four outstandingRow
+  have hproto : (procInc inc (.received x m :: es)).proto = inc.proto ++ [.received x] ++ proj es :=
+    proto_procInc inc x m es
+  have hagreed : (procInc inc (.received x m :: es)).agreed = inc.agreed := rfl
+  have hentries : entries (procInc inc (.received x m :: es)).log =
+      entries inc.log ++ [Entry.received x m] ++ es := by
+    rw [procInc_entries]; simp
+  have hprojRx : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] :=
+    TcpLayerTopDataRfcRx.proj_snoc_received (entries inc.log) x m
+  obtain ⟨sIss, sUna, sNxt, sSyn, -, sWnd⟩ := hsnd four (Nat.lt_trans hiss outstandingRow)
+  rw [hproto, hagreed, sndState_cwnd _ _ _ (cwndOnly_proj hes)] at sIss sUna sNxt sSyn sWnd
+  have hissSome : (sndState inc.agreed (inc.proto ++ [.received x])).iss.isSome = true := by
+    rw [sIss]; rfl
+  have hout : outstanding (sndState inc.agreed (inc.proto ++ [.received x]))
+      (UInt32.ofNat row.send.una.val) = true :=
+    TcpLayerTopFrame.outstanding_una_of _ _ _ hissSome sUna sNxt outstandingRow hflight
+  rw [hagreed, hentries]
+  refine ⟨?_, outst, ?_, fun h => by rw [r1] at h; cases h⟩
+  · rw [stalledSince_received_react inc.agreed (entries inc.log) x m es _ hes
+      (by rw [hprojRx]; exact hout) (by rw [hprojRx]; exact hmoved), since]
+  · intro hw
+    rw [probe hw]
+    simp only [↓reduceIte]
+    have hsynAcked : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
+      rw [sSyn]
+      exact decide_eq_true (by omega)
+    obtain ⟨⟨wl1, wl2, wnd⟩, hw0⟩ := Option.isSome_iff_exists.mp
+      (TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _ hsynAcked)
+    have heff := (sWnd notTw wl1 wl2 wnd hw0).2.2
+    rw [hw] at heff
+    have hzero : zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m])) = true := by
+      rw [hprojRx]
+      unfold zeroWindowRegime adoptedZero effectiveWindow
+      simp [hsynAcked, hw0, heff]
+    rw [probeTransmissions_received_react inc.agreed (entries inc.log) x m es _ hes hrxack hproc
+      hzero]
+
+#print axioms stalledSince_received_react
+#print axioms probeTransmissions_received_react
+#print axioms advancing_ack_retrans_sync
+
 end TcpLayerTopDataGeneralGoAdvRtt
