@@ -23,9 +23,8 @@ namespace TcpLayerTopHandshakeUserTrace
 /-- A user call that is either `STATUS` (requiring `connectionLive`) or one of
 an RFC-visible per-connection setting call. -/
 def IsStatusOrSetting : UserCall → Prop
-  | .status | .setNagle _ | .setCubic _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
-  | .setReports _ | .setDiffserv _ | .setTtl _ | .setTimestampOffer _ => True
-  | _ => False
+  | .status => True
+  | c => if c.isSetting then True else False
 
 /-! ## Snoc helper lemmas on `List (Entry M)` -/
 
@@ -166,9 +165,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
   let e : Entry M := .user t c
   let tr' : List (Entry M) := tr ++ [e]
   have hnot_open : (∀ l b r, c ≠ .openActive l b r) ∧ (∀ l, c ≠ .openPassive l) := by
-    cases c <;> simp [IsStatusOrSetting] at hc <;> exact ⟨(fun _ _ _ h => nomatch h), (fun _ h => nomatch h)⟩
-  have hnot_close : c ≠ .close := by cases c <;> simp [IsStatusOrSetting] at hc <;> exact fun h => nomatch h
-  have hnot_abort : c ≠ .abort := by cases c <;> simp [IsStatusOrSetting] at hc <;> exact fun h => nomatch h
+    cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> exact ⟨(fun _ _ _ h => nomatch h), (fun _ h => nomatch h)⟩
+  have hnot_close : c ≠ .close := by cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> exact fun h => nomatch h
+  have hnot_abort : c ≠ .abort := by cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> exact fun h => nomatch h
   have hproj' : proj tr' = proj tr := proj_snoc_user tr t c hnot_close
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, hValidU,
@@ -465,7 +464,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     -- UserCallsStateOk
     · apply forall_prefixes_snoc hUserState
       dsimp only [e]
-      cases c <;> simp [IsStatusOrSetting] at hc <;> try trivial
+      cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> try trivial
       exact hlive rfl
     -- OpenOk
     · refine ⟨fun i ti ci hi => ?_, fun i ti ci er hi l b r hci hbad j x m hij hj hsyn => ?_⟩
@@ -659,14 +658,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
       · cases h
     -- SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk, ReceiveDataOk
     · exact forall_prefixes_snoc hSendData trivial
-    · exact forall_prefixes_snoc hSendAfter (by cases c <;> simp [IsStatusOrSetting] at hc <;> trivial)
+    · exact forall_prefixes_snoc hSendAfter (by cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> trivial)
     · exact forall_prefixes_snoc hFinAfter trivial
     · intro pe hpe hnf
       rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with h | rfl
       · exact hAbortCall pe h hnf
-      · cases c <;> simp [IsStatusOrSetting] at hc <;> trivial
-    · exact forall_prefixes_snoc hRecvData (by cases c <;> simp [IsStatusOrSetting] at hc <;> trivial)
+      · cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> trivial
+    · exact forall_prefixes_snoc hRecvData (by cases c <;> simp [IsStatusOrSetting, UserCall.isSetting] at hc <;> trivial)
     -- AbortCloseOk
     · intro i ti hi
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
