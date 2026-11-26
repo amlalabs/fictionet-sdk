@@ -83,11 +83,11 @@ def
             fictionet_interface_datagrams.DatagramSharedASliceU8.ipv6_endpoints
               d
           let i ← destination >>> 120#i32
-          if i != 255#u128
-          then
+          if i = 255#u128
+          then ok none
+          else
             ok (some (fictionet_proto_tcp.segment.Network.V6 source
               destination))
-          else ok none
         else
           do
           let (source, destination) ←
