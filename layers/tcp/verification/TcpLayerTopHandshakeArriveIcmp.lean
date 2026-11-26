@@ -1630,6 +1630,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hinc'_ent, rtoAfter_append2_icmp_report]; exact hrm.rto_sync hft0
       retrans_timer_ge_lastSend := fun hft0 hne hlt => by
         rw [hinc'_ent, lastSend_append2_icmp_report]; exact hrm.retrans_timer_ge_lastSend hft0 hne hlt
+      last_send_rto := fun hft0 he y t0 r0 hout hls => by
+        rw [hinc'_ent, lastSend_append2_icmp_report] at hls
+        rw [hinc'_ent, rtoAfter_append2_icmp_report]
+        rw [hinc'_proto] at he hout
+        exact hrm.last_send_rto hft0 he y t0 r0 hout hls
       karn_sync := fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
@@ -2704,6 +2709,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hinc'_ent, rtoAfter_append2_icmp_cong]; exact hrm.rto_sync hft0
       retrans_timer_ge_lastSend := fun hft0 hne hlt => by
         rw [hinc'_ent, lastSend_append2_icmp_cong]; exact hrm.retrans_timer_ge_lastSend hft0 hne hlt
+      last_send_rto := fun hft0 he y t0 r0 hout hls => by
+        rw [hinc'_ent, lastSend_append2_icmp_cong] at hls
+        rw [hinc'_ent, rtoAfter_append2_icmp_cong]
+        rw [hinc'_proto] at he hout
+        exact hrm.last_send_rto hft0 he y t0 r0 hout hls
       karn_sync := fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]

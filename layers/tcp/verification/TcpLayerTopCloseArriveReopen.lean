@@ -1036,6 +1036,9 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       retrans_timer_ge_lastSend := fun _ active => by
         rw [hrf.timers] at active
         exact False.elim (active (by simp [conn.Timers.NONE]))
+      last_send_rto := fun _ establishedNow => by
+        rw [hproto_eq, hest_new] at establishedNow
+        cases establishedNow
       karn_sync := fun _ => by
         rw [hrf.karn]
         constructor

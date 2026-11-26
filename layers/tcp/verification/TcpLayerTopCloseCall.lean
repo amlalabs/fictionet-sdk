@@ -1262,6 +1262,12 @@ private theorem call_close_sync
         rw [hr1_eq', htm_rto] at hrt_ne ⊢
         rw [hr1_eq'] at hlt0 hls
         exact hm.retrans_timer_ge_lastSend hft_r hrt_ne hlt0 t0 r0 hls
+      last_send_rto := fun _ he y t0 r0 hout hls => by
+        rw [hinc1_ent, lastSend_snoc_close] at hls
+        rw [hinc1_ent, rtoAfter_snoc_close]
+        rw [hinc1_proto, established_snoc_closeRequested] at he
+        rw [hinc1_proto, sndState_snoc_closeRequested] at hout
+        exact hm.last_send_rto hft_r he y t0 r0 hout hls
       karn_sync := fun _ => by
         obtain ⟨k1, k2⟩ := hm.karn_sync hft_r
         refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hss honce y hy1 hy2 hocc => ?_⟩

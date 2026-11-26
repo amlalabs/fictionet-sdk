@@ -2464,6 +2464,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_entries, lastSend_snoc_user, hpres.send] at hls
           rw [hpres.timer_retx]
           exact hrm.retrans_timer_ge_lastSend (hst_eq ▸ hft) (hpres.timer_retx ▸ hne) (hpres.send ▸ hlt) t0 r0 hls
+        last_send_rto := fun hft he y t0 r0 hout hls => by
+          rw [hinc'_entries, lastSend_snoc_user] at hls
+          rw [hinc'_entries, rtoAfter_snoc_user _ _ _ _ _ hnc_uc]
+          rw [hinc'_proto] at he hout
+          exact hrm.last_send_rto (hst_eq ▸ hft) he y t0 r0 hout hls
         karn_sync := fun hft => by
           obtain ⟨k1, k2⟩ := hrm.karn_sync (hst_eq ▸ hft)
           rw [hinc'_entries]
@@ -3304,6 +3309,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         retrans_timer_ge_lastSend := fun hft hne hlt => by
           rw [hpres.timer_retx, hpres.send]
           exact hm0.retrans_timer_ge_lastSend (hst_eq ▸ hft) (hpres.timer_retx ▸ hne) (hpres.send ▸ hlt)
+        last_send_rto := fun hft => hm0.last_send_rto (hst_eq ▸ hft)
         karn_sync := fun hft => by
           simpa only [hwf.karn_eq, hpres.send, hpres.agreed] using hm0.karn_sync (hst_eq ▸ hft)
         sent_before := fun hft => by rw [textStart, hpres.send]; exact hm0.sent_before (hst_eq ▸ hft)

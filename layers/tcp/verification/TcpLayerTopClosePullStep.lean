@@ -148,6 +148,7 @@ theorem rmi_reports {Bf Rn : Type}
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
+  last_send_rto := h.last_send_rto
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq

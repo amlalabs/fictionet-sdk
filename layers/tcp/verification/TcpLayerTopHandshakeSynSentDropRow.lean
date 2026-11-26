@@ -386,6 +386,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       retrans_timer_ge_lastSend := fun h hr hlt t0 r0 hls => by
         rw [hent, lastSend_snoc_rx] at hls
         exact hm.retrans_timer_ge_lastSend h hr hlt t0 r0 hls
+      last_send_rto := fun _ he => by
+        rw [hproto, established_snoc_np hne, hest] at he; exact absurd he (by decide)
       karn_sync := fun h => by
         obtain ⟨hk1, hk2⟩ := hm.karn_sync h
         refine ⟨fun hact' => ?_, fun hoff hna => ?_⟩
