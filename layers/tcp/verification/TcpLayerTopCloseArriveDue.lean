@@ -4,6 +4,7 @@ import TcpLayerTopTimersReset
 import TcpLayerTopCloseSpec
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopCloseArriveCommon
+import TcpLayerTopDataTake
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopHandshakeTakeRow
@@ -184,8 +185,18 @@ def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
               next after nextRow write ends reset present echo) ∨
          (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
             ok none ∧
-          ∀ ce, Tcp.take_general mem s net bytes sy ce now =
-            Tcp.take_general mem after net bytes sy ce clock))
+          ∀ ce,
+            Tcp.take_general mem s net bytes sy ce now =
+              Tcp.take_general mem after net bytes sy ce clock ∧
+            (after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
+              Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)) ∧
+            (after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
+              ∃ next ends reply present echo,
+                ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+                arrive.reset_for seg = ok reply ∧
+                TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo ∧
+                Tcp.owe_with_ts mem after ends reply 0#u8 none present 0#u32 echo = ok next ∧
+                Tcp.take_general mem s net bytes sy ce now = ok (.Closed, next))))
 
 /-- The second lookup finds a listener or continues on the ticked host
 with no matching row. The original connection is the only matching
@@ -206,8 +217,8 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
   let steppedHost := stepped s now
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, _⟩ := target
-  obtain ⟨_, _, _, offset, _⟩ := decode_received_ok_hdr_facts decode
-  obtain ⟨seg, segment, _, _, flags, _⟩ := seg_of_spec decoded bytes offset
+  obtain ⟨_, maxBytes, _, offset, _⟩ := decode_received_ok_hdr_facts decode
+  obtain ⟨seg, segment, _, _, flags, _, _, _, text, _⟩ := seg_of_spec decoded bytes offset
   have keepSegment : syn_ignored seg.flags sy net = ok false := by rw [flags]; exact keep
   have rowsSame : steppedHost.rows = s.rows := by
     unfold steppedHost stepped
@@ -299,9 +310,25 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
       simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
         step_clock_eq mem after clock
     intro ce
-    exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem
+    have reuse := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem
       s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
       decode segment keepSegment findBefore tick lookupAfter
+    obtain ⟨present, echo, marks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
+    obtain ⟨blocked, takes⟩ :=
+      TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
+        mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
+        step decode segment keepSegment marks findBefore tick lookupAfter
+    refine ⟨reuse, blocked, fun room => ?_⟩
+    obtain ⟨ends, endsRun, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+      decoded.fields.source_port decoded.fields.destination_port
+    obtain ⟨reply, resetRun, _⟩ :=
+      TcpLayerTopDataTake.arrive_reset_for_spec seg (by rw [text]; omega)
+    obtain ⟨next, owe, _, _, _, _, _⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec
+      mem laws after ends reply 0#u8 none present 0#u32 echo
+      kept.clock_inv.owed_cap_pos kept.clock_inv.owed_cap_ok kept.clock_inv.owed_len_le
+      kept.clock_inv.owed_start_lt
+    exact ⟨next, ends, reply, present, echo, endsRun, resetRun, marks, owe,
+      takes room ends reply next endsRun resetRun owe⟩
 
 /-- The native public arrival reaches the tick continuation through the
 actual CE or folded-header route. The snapshot used for the tick retains
