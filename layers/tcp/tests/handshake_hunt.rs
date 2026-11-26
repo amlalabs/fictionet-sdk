@@ -288,10 +288,11 @@ fn closed_with_timestamps(b_first: bool) -> (Host, Host) {
     (a, b)
 }
 
-/// The connection reopened from TIME-WAIT takes the listener's settings, as
-/// a fresh passive open would: B listened offering Timestamps with TOS
-/// 0x28, so a SYN with a newer TSval past the peer's FIN reopens B with
-/// Timestamps agreed (RFC 6191 section 2) and the same TOS.
+/// The connection reopened from a passively opened TIME-WAIT row keeps the
+/// listener's Timestamps offer (what RFC 6191 section 2's check depends
+/// on), and every other setting resets: B listened offering Timestamps
+/// with TOS 0x28, so a SYN with a newer TSval past the peer's FIN reopens
+/// B with Timestamps agreed and the default TOS.
 #[test]
 fn time_wait_reopen_keeps_the_listener_settings() {
     let (_, mut b) = closed_with_timestamps(true);
@@ -315,7 +316,7 @@ fn time_wait_reopen_keeps_the_listener_settings() {
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert_eq!(b.rows[0].state, State::SynReceived);
     assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
-    assert_eq!(b.rows[0].tos, 0x28);
+    assert_eq!(b.rows[0].tos, 0, "TOS resets as every setting but the offer");
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()

@@ -524,7 +524,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // RFC 6191 section 2: Timestamps decide only when the new
         // incarnation will use them: the SYN carries the option and this
         // end offers them (`reopen_from_time_wait` keeps a passively opened
-        // row's settings and resets an actively opened one's). Otherwise
+        // row's Timestamps offer and resets the rest). Otherwise
         // the sequence number alone decides, even when the previous
         // incarnation used them.
         let offers = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
@@ -540,10 +540,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
     /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
     /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
-    /// strictly greater, and transitions to SYN-RECEIVED. The new connection
-    /// takes the listener's settings, as a fresh passive open would: a
-    /// passively opened row keeps its own (it was the listener); an actively
-    /// opened row had none and takes the defaults a passive OPEN starts from.
+    /// strictly greater, and transitions to SYN-RECEIVED. Every setting
+    /// resets, except that a passively opened row keeps its Timestamps offer
+    /// (it was the listener's, and RFC 6191's check depends on it).
     #[cold]
     #[inline(never)]
     pub fn reopen_from_time_wait(
@@ -592,13 +591,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_max = self.send.max;
         let prev_ts_offset = self.send_cold.ts_offset;
         self.reopen.tw_at_far = false;
-        if matches!(self.opened, Opened::Passive) {
-            self.keep_alive_owed = crate::conn::KeepAlive::No;
-            self.keep_alive_at = FAR;
-            self.user_timeout_at = FAR;
-        } else {
-            self.reset_settings();
-        }
+        let offer_timestamps = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
+        self.reset_settings();
+        self.offer_timestamps = offer_timestamps;
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
