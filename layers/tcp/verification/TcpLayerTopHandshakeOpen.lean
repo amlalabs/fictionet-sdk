@@ -2849,7 +2849,7 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-! ## Fresh active OPEN (`Closed` slot with `reset = None`) -/
 
-private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
@@ -2875,7 +2875,7 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     ∃ (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s_in.rows at_ = ok (some row, back) ∧
+      (mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s_in.rows at_ = ok (some row, back) ∧
       user.Conn.open_active
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2886,7 +2886,16 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
                .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
-      OnTime r l [ev] t t := by
+      OnTime r l [ev] t t) ∧
+      ev = .host (.conn (slotRecordId at_ row')
+        ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),
+          .entry (.user t (.openActive (some (tcpToAddr la)) false none))⟩) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+        (back (some { row' with send_cold := { row'.send_cold with ts_offset := ts_off } })) at_ =
+        ok (some { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }) ∧
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto defaultAgreed
+          ([.user t (.openActive (some (tcpToAddr la)) false none)] : List (Entry Msg))).estimate := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -2895,17 +2904,17 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
   subst ho_eq
-  obtain ⟨row', hoa, hr'_st, hr'_gen, hr'_ends, hr'_op, hr'_now, hr'_owes, _, hr'_txm,
+  obtain ⟨row', rowFacts, emptyEstimator⟩ := open_active_full_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) row ends eff href
+  obtain ⟨hoa, hr'_st, hr'_gen, hr'_ends, hr'_op, hr'_now, hr'_owes, _, hr'_txm,
       hr'_ack, hr'_isn, hr'_rst, hr'_repp, hr'_iss, hr'_una, hr'_nxt, hr'_max, hr'_wnd, hr'_mwnd,
       hr'_sfin, hr'_sbs, hr'_sbst, hr'_sbl, hr'_irs, hr'_rnxt, hr'_redg, hr'_rbs, hr'_rbst, hr'_rbl,
       hr'_er, hr'_el, hr'_rfin, hr'_sr, hr'_sl, hr'_nag, hr'_idl, hr'_ad, hr'_ka, hr'_ut, hr'_kaa,
       hr'_uta, hr'_r1m, hr'_r2m, hr'_r2s, hr'_unas, hr'_r1a, hr'_nega, hr'_tos, hr'_hl, hr'_repen,
       hr'_ch, hr'_ecn, hr'_cc, hr'_ts, hr'_rsh_le, hr'_rsh_eq, _, _, hr'_tr, hr'_tp, hr'_ttw, hr'_ta,
-      hr'_tw, hr'_cd⟩ :=
-    open_active_ok_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row ends eff href
+      hr'_tw, hr'_cd⟩ := rowFacts
   obtain ⟨hcms', hr'_rep, hr'_rep_cl, hr'_rc_val, hr'_rcfg_eq, hr'_rt_bnd, hr'_rto_eq, hr'_sst,
       hr'_kaf, hr'_os, hr'_lh, hr'_ti, hr'_cgwf, hr'_ss0, hr'_stamps_off, hr'_kow, hr'_ftw, hr'_twf,
       hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn⟩ :=
@@ -3678,7 +3687,62 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         have namedOld := named.resolve_right same
         simp only [cs', same, ↓reduceIte, cs, namedOld] at member
         exact ⟨namedOld, member, fun active => inactive (hown_mpr n c0 active)⟩
-  exact ⟨row', back, ev, hmut, hoa, rfl, hRel', forward⟩
+  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row_ts) := by
+    rw [hrow']
+    simp only [↓reduceIte]
+  have containment : RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto defaultAgreed ([.user t uc] : List (Entry Msg))).estimate := by
+    have empty : (RttProofs.tcp row'.rtt).estimate = none := by
+      simp only [RttProofs.tcp, emptyEstimator, Option.map_none]
+    rw [empty]
+    change RttSpec.Precision.ContainsEstimate none none
+    trivial
+  exact ⟨row', back, ev, ⟨hmut, hoa, rfl, hRel', forward⟩, rfl, selected, containment⟩
+
+private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now eff : U64) (at_ : Usize)
+    (la : fictionet_core.addresses.Address) (lp : U16)
+    (ra : fictionet_core.addresses.Address) (rp : U16)
+    (net : fictionet_proto_tcp.segment.Network) (data out : Slice U8) (row : conn.Conn Bf Rn)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hrec_pre : (tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).latest l))
+    (heff : eff.val = max s.clock.val now.val)
+    (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
+    (hnet : network_of la ra = ok (some net))
+    (hslot : SlotSome mem s at_ row)
+    (hcl : row.state = .Closed)
+    (hrst : row.reset = conn.Reset.None)
+    (hgen : row.generation ≠ core.num.U64.MAX)
+    (hrep0 : row.reports.pending = false)
+    (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
+    (ts_off : U32)
+    (hts_sync : ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296) :
+    let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    ∃ (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s_in.rows at_ = ok (some row, back) ∧
+      user.Conn.open_active
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row ends eff = ok (.Ok (), row') ∧
+      ev.time = some t ∧
+      TcpTopRel mem laws config key
+        { s_in with rows := back (some { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }) }
+        (l ++ [ev])
+        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
+               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
+      OnTime r l [ev] t t := by
+  obtain ⟨result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
+    now eff at_ la lp ra rp net data out row hRel hrec_pre heff heq_in hnet hslot hcl hrst
+    hgen hrep0 hconf href ts_off hts_sync
+  exact ⟨result, back, event, facts⟩
+
+#print axioms step_fresh_open_active_with_estimator
 
 /-- A fresh active OPEN with no reset to flush uses the actual prior
 history's recovery certificate. The existing source walk supplies the
