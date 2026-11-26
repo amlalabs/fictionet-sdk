@@ -263,6 +263,7 @@ theorem refresh_cold_mask_eval {B E : Type}
     unfold coldTx
     cases c.agreed.stamps <;> cases c.congestion.recovery <;>
       simp [Bool.or_assoc]
+    congr 8
   have hrx_eq :
       (((((((((c.send_cold.urgent_active || (c.send_cold.prev_loss_end != 0#u64)) ||
         (match c.congestion.recovery with | .Fast => true | _ => false)) ||
@@ -743,7 +744,7 @@ private theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Con
   | Closed | Listen => simp [hs, HasFourTuple] at hft
   | TimeWait => exact absurd hs hntw
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    simp only [Bool.false_eq_true, or_false]
+    simp only [Bool.false_eq_true, or_false]; rfl
 
 private theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (hst : row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2)
