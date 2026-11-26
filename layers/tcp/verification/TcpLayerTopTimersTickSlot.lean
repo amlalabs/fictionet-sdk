@@ -155,8 +155,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     sv.cc_state.recover.val + 1 ≤ sv.send_max.val ∧
     sv.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
     sv.send_cold.ep_seg_sent.val ≤ sv.send_cold.ep_seg_budget.val ∧
-    sv.send_max.val ≤ sv.send_cold.ep_round_end.val ∧
-    sv.send_cold.ep_round_end.val ≤ sv.send_max.val ∧
+    (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_first_seq.val < sv.send_max.val) ∧
+    (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_last_seq.val < sv.send_max.val) ∧
     ∀ i s n, i < pTr.length →
       pTr[i]? = some (.sent s n) →
       streamSend prev.agreed (proj (pTr.take i)) s.seg = true →

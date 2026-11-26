@@ -294,7 +294,6 @@ theorem reached_of_row {Bf Rn : Type}
     · intro h; exact ⟨by rcases hfinite with h | h <;> omega, by omega⟩
     · rintro ⟨_, h2⟩; omega
   unfold reached
-  dsimp only
   rw [hproto]
   by_cases hsyn : row.send.una = row.send.iss
   · have hsa_f := hsyn_acked.mpr hsyn
