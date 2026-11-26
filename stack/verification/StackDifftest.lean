@@ -1768,9 +1768,7 @@ private theorem configure6_loop_queue_clock
 /-- Native IPv6 reconfiguration installs the actual address walk and gateway
 and runs the owed queue revalidation when the queue is nonempty. The clock,
 IPv4 route cache and redirect survive both branches. -/
-theorem configure6_queue_clock (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
-    (run : Stack.configure6 s = ok s') :
+abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
     s'.ip.host.now = s.ip.host.now ∧ s'.link = s.link ∧
     ∃ (host : fictionet_layer_ip.Host IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
@@ -1797,7 +1795,14 @@ theorem configure6_queue_clock (s s' : Stack)
          fictionet_layer_ip.Host.revalidate_owed6
            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
            ready s.last_now = ok s'.ip.host
-       else s'.ip.host = ready ∧ s'.ip.host.icmp = s.ip.host.icmp) := by
+       else s'.ip.host = ready ∧ s'.ip.host.icmp = s.ip.host.icmp)
+
+/-- The same native configuration walk preserves the reassembly slots,
+their bytes and deadlines, and the stack clock watermark. -/
+theorem configure6_state_frame (s s' : Stack)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (run : Stack.configure6 s = ok s') :
+    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
   unfold Stack.configure6 at run
   obtain ⟨host, hloop, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1841,6 +1846,7 @@ theorem configure6_queue_clock (s s' : Stack)
   iterate 19
     obtain ⟨value, hvalue, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain rfl := Result.ok_injective run
+  refine ⟨?_, rfl, rfl⟩
   refine ⟨?_, hgw.1, host, gateway, hloop, hgw.2, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, icmp, capacity, routes6, ?_⟩
   · rw [frame]; exact clock
@@ -1862,6 +1868,12 @@ theorem configure6_queue_clock (s s' : Stack)
       obtain rfl := Result.ok_injective queueRun
       exact ⟨rfl, icmp⟩
 
+theorem configure6_queue_clock (s s' : Stack)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (run : Stack.configure6 s = ok s') : Configure6QueueFrame s s' :=
+  (configure6_state_frame s s' hlaws run).1
+
+#print axioms configure6_state_frame
 #print axioms configure6_queue_clock
 
 /-- The actual configurator owes exactly the surviving queued frames under its
@@ -1913,23 +1925,33 @@ theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
 
 /-- Native sync retains the host clock. Equal generations preserve the
 entire stack; changed generations use the actual IPv6 configuration step. -/
+theorem sync6_state_frame (s s' : Stack) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (run : Stack.sync6 s = ok (changed, s')) :
+    (s'.ip.host.now = s.ip.host.now ∧
+      (changed = false → s' = s) ∧
+      (changed = true → Stack.configure6 s = ok s')) ∧
+      s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
+  unfold Stack.sync6 at run
+  by_cases hg : s.link.nd.generation = s.generation
+  · simp only [hg, ↓reduceIte] at run
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact ⟨⟨rfl, fun _ => rfl, fun h => Bool.noConfusion h⟩, rfl, rfl⟩
+  · simp only [hg, ↓reduceIte] at run
+    obtain ⟨configured, hconfigured, hret⟩ := (do_eq_ok_iff _ _ _).mp run
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hret)
+    have frame := configure6_state_frame s configured hlaws hconfigured
+    exact ⟨⟨frame.1.1, fun h => Bool.noConfusion h, fun _ => hconfigured⟩, frame.2⟩
+
 theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.sync6 s = ok (changed, s')) :
     s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
-      (changed = true → Stack.configure6 s = ok s') := by
-  unfold Stack.sync6 at run
-  by_cases hg : s.link.nd.generation = s.generation
-  · simp only [hg, ↓reduceIte] at run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, fun _ => rfl, fun h => Bool.noConfusion h⟩
-  · simp only [hg, ↓reduceIte] at run
-    obtain ⟨configured, hconfigured, hret⟩ := (do_eq_ok_iff _ _ _).mp run
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hret)
-    exact ⟨(configure6_queue_clock s configured hlaws hconfigured).1,
-      fun h => Bool.noConfusion h, fun _ => hconfigured⟩
+      (changed = true → Stack.configure6 s = ok s') :=
+  (sync6_state_frame s s' changed hlaws run).1
 
+#print axioms sync6_state_frame
 #print axioms sync6_queue_clock
 
 /-- The actual sync either keeps the original queue or produces the
