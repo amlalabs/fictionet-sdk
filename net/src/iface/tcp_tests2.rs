@@ -761,11 +761,11 @@ fn test_established_fin_after_missing() {
         &mut s,
         0,
         &[Repr {
-            window_len: 52,
-            ..ours(0, 12)
+            window_len: 51,
+            ..ours(0, 13)
         }],
     );
-    assert_eq!(s.state(), State::Established);
+    assert_eq!(s.state(), State::CloseWait);
 }
 
 #[test]
