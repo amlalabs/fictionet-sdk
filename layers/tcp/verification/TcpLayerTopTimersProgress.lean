@@ -1288,6 +1288,55 @@ theorem offer_tail_some
       obtain ⟨h1, _, h3, h4, _⟩ := offer_reset_facts mem hRows _ s1 at_ now (some len) h
       exact ⟨h1, by rw [h3]; exact hc1, Or.inl (h4 len rfl)⟩
 
+/-- A row offered for transmission has seen the prepare clock. This is also
+the clock for a lower deferral in the same progress step. -/
+theorem offer_tail_prepared_clock
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s after : Tcp M Bf Rn Rw Ow} {at_ len : Usize} {now : U64}
+    {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (slot : SlotSome mem s at_ row)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (run : offerTail mem s at_ now row back = ok (some len, after)) :
+    ∃ selected, SlotSome mem after at_ selected ∧
+      after.prepared = .Row at_ ∧ after.clock = effNow s now ∧
+      (effNow after now).val ≤ selected.now.val := by
+  have unchanged : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
+    rw [← owes, ← noReset]
+  have time : (if now > s.clock then ok (now, now) else ok (s.clock, s.clock)) =
+      ok (effNow s now, effNow s now) := by
+    unfold effNow
+    split <;> rfl
+  unfold offerTail at run
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, unchanged, time] at run
+  obtain ⟨⟨flags, selected, built⟩, planned, run⟩ := bind_ok_inv run
+  have result := (TcpLayerTopTimersEmitRow.plan_row_result mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row selected s.key s.built built
+    (effNow s now) flags planned).2
+  rcases result with empty | ⟨ready, clock⟩
+  · simp only [uncurry_apply_pair, empty, ↓reduceIte] at run
+    cases (Prod.mk.inj (ok_inj run)).1
+  · have nonzero : (1#u8 : U8) ≠ 0#u8 := by decide
+    simp only [uncurry_apply_pair, ready, nonzero, ↓reduceIte] at run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj run)
+    obtain ⟨count, counted, bound, _⟩ := slot
+    obtain ⟨sameCount, readBack⟩ := rows.2.1 s.rows at_ row back read selected
+    refine ⟨selected, ⟨count, sameCount.trans counted, bound, ?_⟩, rfl, rfl, ?_⟩
+    · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some selected)) at_ =
+        ok (some selected)
+      rw [readBack at_]
+      simp
+    · rw [effNow_val]
+      change max now.val (effNow s now).val ≤ selected.now.val
+      have prior : now.val ≤ (effNow s now).val := by
+        rw [effNow_val]
+        exact Nat.le_max_left _ _
+      simpa only [max_eq_right prior] using clock
+
+#print axioms offer_tail_prepared_clock
+
 private theorem row_matches_planner_writeback
     {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst}

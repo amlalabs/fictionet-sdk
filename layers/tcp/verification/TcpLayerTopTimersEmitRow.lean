@@ -1096,14 +1096,24 @@ theorem hold_retransmit_eq {B E : Type}
   obtain rfl := ok_inj run
   exact retained
 
-/-- Planning, holding and denial retain the previously armed flight timer. -/
-theorem plan_row_retransmit_eq {B E : Type}
+/-- Planning retains the armed flight timer and every selected packet is built at the planner clock or later. -/
+theorem plan_row_result {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (key : Array U8 32#usize)
     (built built' : output.Built) (now : U64) (flags : U8)
     (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
-    after.timers.retransmit = row.timers.retransmit := by
+    after.timers.retransmit = row.timers.retransmit ∧
+      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val)) := by
+  have chooseClock (current : conn.Conn B E) (clock : U64)
+      (selected : (if now > current.now then ok now else ok current.now) = ok clock) :
+      now.val ≤ clock.val := by
+    split at selected
+    · obtain rfl := ok_inj selected
+      exact Nat.le_refl _
+    · rename_i later
+      obtain rfl := ok_inj selected
+      exact Nat.le_of_not_gt later
   unfold plan_row at run
   obtain ⟨syn, _, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
@@ -1122,26 +1132,33 @@ theorem plan_row_retransmit_eq {B E : Type}
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
-    obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj run)
-    exact selectedTimer
+    obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
+    exact ⟨selectedTimer, Or.inl rfl⟩
   | Held =>
     obtain ⟨held, heldRun, finished⟩ := bind_ok_inv run
-    obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-    exact (hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer
+    obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer, Or.inl rfl⟩
   | Segment plan =>
     dsimp only at run
-    have builtTimer (current : conn.Conn B E) (clock : U64)
-        (chosen : output.Plan)
+    have builtFacts (current : conn.Conn B E) (clock : U64)
+        (timer : current.timers.retransmit = row.timers.retransmit)
+        (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
         (builtRun : (do
           let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
           match output with
           | none => ok (0#u8, { current with now := clock }, built)
           | some out => ok (1#u8, { current with now := clock }, out)) =
             ok (flags, after, built')) :
-        after.timers.retransmit = current.timers.retransmit := by
+        after.timers.retransmit = row.timers.retransmit ∧
+          (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val)) := by
       obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
-      cases output <;>
-        (obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj finished); rfl)
+      cases output with
+      | none =>
+        obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+        exact ⟨timer, Or.inl rfl⟩
+      | some output =>
+        obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+        exact ⟨timer, Or.inr ⟨rfl, clockOk⟩⟩
     split at run
     · simp only [lift, bind_ok] at run
       split at run
@@ -1160,8 +1177,9 @@ theorem plan_row_retransmit_eq {B E : Type}
         cases allow with
         | true =>
           simp only [↓reduceIte] at run
-          obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-          exact (builtTimer checked clock plan finished).trans (checkedTimer.trans selectedTimer)
+          obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+          exact builtFacts checked clock (checkedTimer.trans selectedTimer)
+            (chooseClock checked clock time) plan finished
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at run
           obtain ⟨hit, _, finished⟩ := bind_ok_inv run
@@ -1180,16 +1198,26 @@ theorem plan_row_retransmit_eq {B E : Type}
           obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
           cases ack with
           | none =>
-            obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-            exact timerEq.trans (checkedTimer.trans selectedTimer)
+            obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+            exact ⟨timerEq.trans (checkedTimer.trans selectedTimer), Or.inl rfl⟩
           | some ack =>
-            obtain ⟨clock, _, finished⟩ := bind_ok_inv finished
-            exact (builtTimer { checked with timers := timers } clock ack finished).trans
-              (timerEq.trans (checkedTimer.trans selectedTimer))
-      · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-        exact (builtTimer selected clock plan finished).trans selectedTimer
-    · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-      exact (builtTimer selected clock plan finished).trans selectedTimer
+            obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
+            exact builtFacts { checked with timers := timers } clock
+              (timerEq.trans (checkedTimer.trans selectedTimer)) (chooseClock checked clock time) ack finished
+      · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+        exact builtFacts selected clock selectedTimer (chooseClock selected clock time) plan finished
+    · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+      exact builtFacts selected clock selectedTimer (chooseClock selected clock time) plan finished
+
+/-- Planning, holding and denial retain the previously armed flight timer. -/
+theorem plan_row_retransmit_eq {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (built built' : output.Built) (now : U64) (flags : U8)
+    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
+    after.timers.retransmit = row.timers.retransmit :=
+  (plan_row_result bR bM eR eM row after key built built' now flags run).1
 
 /-- The first lower deferral arms its retry and stall clocks without changing the send range. -/
 theorem arm_deferred_first_fields {B E : Type}
@@ -1251,6 +1279,7 @@ theorem arm_deferred_first_fields {B E : Type}
 
 #print axioms arm_deferred_first_fields
 #print axioms hold_retransmit_eq
+#print axioms plan_row_result
 #print axioms plan_row_retransmit_eq
 #print axioms plan_row_denied_shape
 
