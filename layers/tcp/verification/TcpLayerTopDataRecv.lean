@@ -356,6 +356,11 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               retrans_timer_ge_lastSend := fun hft hne hlt t0 r0 hls => by
                 rw [hent_eq, hrr.2.2.2.2] at hls
                 exact hmatch0.retrans_timer_ge_lastSend hft hne hlt t0 r0 hls
+              last_send_rto := fun hft he y t0 r0 hout hls => by
+                rw [hent_eq, hrr.2.2.2.2] at hls
+                rw [hproto_eq] at he hout
+                rw [hent_eq, hrr.2.2.2.1]
+                exact hmatch0.last_send_rto hft he y t0 r0 hout hls
               karn_sync := hsync_karn
               sent_before := fun hft => by rw [hproto_eq]; exact hmatch0.sent_before hft
               written_eq := fun hft => by
@@ -874,6 +879,11 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 rw [hr_timers] at notFar ⊢
                 exact hmatch0.retrans_timer_ge_lastSend (hr_state ▸ hft) notFar
                   (by rw [hr_send] at outstanding; exact outstanding) t0 r0 sent
+              last_send_rto := fun hft he y t0 r0 hout hls => by
+                rw [hent_eq, hrr.2.2.2.2] at hls
+                rw [hproto_eq] at he hout
+                rw [hent_eq, hrr.2.2.2.1]
+                exact hmatch0.last_send_rto (hr_state ▸ hft) he y t0 r0 hout hls
               settings_sync := hsync_set
               cong_sync := hsync_cong
               ecn_sync := hsync_ecn

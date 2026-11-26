@@ -1392,6 +1392,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rw [hlog', rtoAfter_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more, h2_rto, h2_sst]
         exact ⟨by simp [tcpEndpointConfig], rfl⟩
       retrans_timer_ge_lastSend := fun _ hne => False.elim (hne h1_tr)
+      last_send_rto := fun _ hest => by
+        dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
       karn_sync := fun _ => by
         constructor
         · intro active

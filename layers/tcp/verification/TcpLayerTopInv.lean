@@ -740,6 +740,14 @@ structure RowMatchesInc {Bf Rn : Type}
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
         (UInt32.ofNat row.send.una.val) = some (t0, r0) →
       (t0 : Rat) + r0 ≤ (row.timers.retransmit.val : Rat)
+  /-- After establishment the RTO an outstanding position's last send recorded is at most
+  the RTO now: the send recorded the RTO in force, a timer expiry only raises it (capped), and
+  an RTT sample resets both (RFC 6298 sections 2, 5.5); the drop to 3 s at establishment
+  (RFC 6298 section 5.7) comes before any position past the SYN is outstanding. -/
+  last_send_rto     : HasFourTuple row.state → established inc.agreed inc.proto = true →
+    ∀ y t0 r0, outstanding (sndState inc.agreed inc.proto) y = true →
+      lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y = some (t0, r0) →
+      r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto
   karn_sync         : HasFourTuple row.state →
     (row.karn.active = true →
       let tr := entries inc.log
