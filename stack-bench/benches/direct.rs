@@ -288,7 +288,7 @@ mod direct {
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
             );
-            conn.ack_delay_ms = 0;
+            conn.settings.ack_delay_ms = 0;
             rows.push(conn);
         }
         let tcp_cfg = TcpConfig {
