@@ -193,7 +193,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
@@ -278,7 +278,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
   set zwpAns : Prop :=
     row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
   set r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAns
-  set r2Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+  set r2Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAns
   set rowR1 : conn.Conn B E :=
     if r1Hit then
@@ -322,7 +322,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
         simp only [rowR1, h1, ↓reduceIte])
   simp only [uncurry_apply_pair]
   have hr2_cond_iff :
-      (((((decide (since < seq.FAR) && decide (rtoExpiryCount row >= conn.R1_RETRANSMISSIONS)) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
+      (((((decide (since < seq.FAR) && decide (rtoExpiryCount row > conn.R1_RETRANSMISSIONS)) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
         decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
           pa) = true)) = true) ↔ r2Hit := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
@@ -502,7 +502,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered)) :
     let syn : Bool := decide (row.send.una = row.send.iss)
     let zwp : Bool := !syn && (row.send.window == 0#u64)
@@ -609,7 +609,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
   set zwpAns : Prop :=
     row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
   set r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAns
-  set r2Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+  set r2Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAns
   set rowR1 : conn.Conn B E :=
     if r1Hit then
@@ -653,13 +653,13 @@ private theorem retransmit_timeout_backoff {B E : Type}
         simp only [rowR1, h1, ↓reduceIte])
   simp only [uncurry_apply_pair]
   have hr2_cond_iff :
-      (((((decide (since < seq.FAR) && decide (rtoExpiryCount row >= conn.R1_RETRANSMISSIONS)) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
+      (((((decide (since < seq.FAR) && decide (rtoExpiryCount row > conn.R1_RETRANSMISSIONS)) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
         decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
           pa) = true)) = true) ↔ r2Hit := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
       helv, hpa_iff, r2Hit, zwpAns]
     tauto
-  have hf2 : ¬ ((((((decide (since < seq.FAR) && decide (rtoExpiryCount row >= conn.R1_RETRANSMISSIONS)) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
+  have hf2 : ¬ ((((((decide (since < seq.FAR) && decide (rtoExpiryCount row > conn.R1_RETRANSMISSIONS)) && decide (r2 < seq.FAR)) && decide (el >= r2)) &&
       decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
         pa) = true)) = true)) := fun ht => h2 (hr2_cond_iff.mp ht)
   rw [ite_eq_right hf2]
@@ -898,7 +898,7 @@ theorem retransmit_timeout_spec {B E : Type}
     let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
     let elapsed : Nat := now.val - since.val
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
-    let r2Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+    let r2Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
@@ -1014,7 +1014,7 @@ theorem retransmit_timeout_spec {B E : Type}
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
   · obtain ⟨row', hok, hr2⟩ := retransmit_timeout_r2 bR bM eR eM row now h2
     exact ⟨row', hok, fun _ => hr2, fun hn => absurd h2 hn⟩
@@ -1045,7 +1045,7 @@ theorem retransmit_timeout_backoff_estimate {B E : Type}
         row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
       let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+      since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ answered))
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok result) :
     (RttProofs.tcp result.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by

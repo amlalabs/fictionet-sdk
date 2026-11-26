@@ -247,6 +247,7 @@ theorem restore_time_wait_spec {B E : Type}
         then ok conn.Idle.Off else ok conn.Idle.On) = ok idle' := by
       by_cases h : (sv.keep_alive_ms &&& sv.user_timeout_ms) = seq.FAR <;> simp [idle', h]
     rw [hidle_eq, bind_ok]
+    rw [bind_eq_ok (v := match sv.offer with | .On => true | .Off => false) (by cases sv.offer <;> rfl)]
     obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { conn.Timers.NONE with time_wait := sv.time_wait_at }
     rw [hwake, bind_ok]
     have hwake_sv : wake_t.val = sv.time_wait_at.val := by

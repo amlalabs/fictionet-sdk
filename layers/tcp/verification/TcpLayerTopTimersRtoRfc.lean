@@ -227,7 +227,7 @@ theorem thresholds_of_row {Bf Rn : Type}
     let y := UInt32.ofNat row.send.una.val
     let r2 : U64 := if decide (row.send.una = row.send.iss) then row.retrans.r2_syn_ms else row.retrans.r2_ms
     thresholds tcpEndpointConfig inc.agreed (entries inc.log) y =
-      (.timeouts 3, if r2 = seq.FAR then none else some (.timeoutsAndElapsed 3 r2.val)) := by
+      (.timeouts 3, if r2 = seq.FAR then none else some (.timeoutsAndElapsed 4 r2.val)) := by
   dsimp only
   have hss := hrm.snd_sync hft (by omega)
   have hproto : proj (entries inc.log) = inc.proto := rfl
@@ -388,7 +388,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
-    (hcount : 3 ≤ retransmissionTimeouts inc.agreed
+    (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit :
       let syn : Bool := decide (row.send.una = row.send.iss)
@@ -430,11 +430,11 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       simpa [syn, hu, hw] using hr2_hit.1
   have hreach := reached_of_row now r2.val hrm hft hnot_tw hiss hmax huna_since_le
     hprobe_since_le hsyn_acked hfinite
-  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 3 r2.val, hpa_f, heo, ?_, ?_, ?_⟩
+  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 4 r2.val, hpa_f, heo, ?_, ?_, ?_⟩
   · rw [hth]
     change (Threshold.timeouts 3,
-      if r2 = seq.FAR then none else some (Threshold.timeoutsAndElapsed 3 r2.val)).2 =
-        some (Threshold.timeoutsAndElapsed 3 r2.val)
+      if r2 = seq.FAR then none else some (Threshold.timeoutsAndElapsed 4 r2.val)).2 =
+        some (Threshold.timeoutsAndElapsed 4 r2.val)
     dsimp only
     rw [ite_eq_right hr2_ne]
   · have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
@@ -735,12 +735,13 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         simp
       have hreach_s : reached a (xs ++ [e]) y t (thresholds cfg a xs y).1 =
           reached a xs y t (thresholds cfg a xs y).1 := by
-        unfold reached
-        cases (thresholds cfg a xs y).1 with
-        | count n => unfold effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
-        | elapsed ms => rw [hregime_s, hpt_s, hst_s]
-        | timeouts n => rw [hcount_s]
-        | timeoutsAndElapsed n ms => rw [hcount_s, hregime_s, hpt_s, hst_s]
+        generalize (thresholds cfg a xs y).1 = th
+        induction th with
+        | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
+        | elapsed ms => unfold reached; rw [hregime_s, hpt_s, hst_s]
+        | timeouts n => unfold reached; rw [hcount_s]
+        | timeoutsAndElapsed n ms => unfold reached; rw [hcount_s, hregime_s, hpt_s, hst_s]
+        | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
       exact ⟨heo', hpa_s, hth_s, hreach_s⟩
     have hinv_list : ∀ (ys : List (Entry M)) (xs : List (Entry M)),
         (∀ e ∈ ys, TcpLayerTopTimersUserTimeout.IsNonWireTxRx e ∧

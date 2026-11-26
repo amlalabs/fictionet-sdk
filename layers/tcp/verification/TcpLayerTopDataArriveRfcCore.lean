@@ -1627,8 +1627,8 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
           · exact h1
           · rw [hs] at h1; cases h1
           · rw [hs] at h1; cases h1
-        obtain ⟨hv1, _, ⟨xr, yr, tail, hgl_a, hlast_p, ht_y, hbs_y, har_y⟩, hisn, _⟩ := hr.1 hs net hnet
-        refine ⟨hv1, ?_, ⟨xr, yr, tail ++ [.received x], hgl_a, hlast_p, ?_, hbs_y, har_y⟩, ?_, ?_⟩
+        obtain ⟨hv1, _, ⟨xr, yr, tail, hgl_a, hlast_p, ht_y, hbs_y, har_y⟩, hisn, _, hTie⟩ := hr.1 hs net hnet
+        refine ⟨hv1, ?_, ⟨xr, yr, tail ++ [.received x], hgl_a, hlast_p, ?_, hbs_y, har_y⟩, ?_, ?_, hTie⟩
         · rw [hproto_eq]; exact hvalid' net (by rw [hpair_eq]; exact hnet)
         · rw [hproto_eq, ht_y]; simp
         · intro iss hiss
@@ -1643,7 +1643,7 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
         | nil =>
           simp only [List.cons_append, List.nil_append] at hr hl hp ⊢
           refine ⟨fun hs net hnet => ?_, ?_⟩
-          · obtain ⟨hv1, hv2, hhead, hisn, htl⟩ := hr.1 hs net hnet
+          · obtain ⟨hv1, hv2, hhead, hisn, htl, hTie⟩ := hr.1 hs net hnet
             by_cases hres : last.start.isResumed = true
             · obtain ⟨r_flag, hr_eq⟩ : ∃ r, last.start = .resumed r := by
                 cases hs0 : last.start <;> simp [Start.isResumed, hs0] at hres ⊢
@@ -1685,7 +1685,7 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
                 exact hown_eq
               simp only [List.map_cons, List.map_nil]
               rw [hres_eq]
-              refine ⟨hv1, hv2, hhead, hisn, fun hzb => ⟨?_, ?_⟩⟩
+              refine ⟨hv1, hv2, hhead, hisn, fun hzb => ⟨?_, ?_⟩, hTie⟩
               · have htot : a.proto.dropLast ++ (proj (entries last.own) ++ [.received x]) = last.proto ++ [.received x] := by
                   rw [← List.append_assoc, ← ha_drop, ← hcar_l.1]
                   show proj (entries last.carried) ++ proj (entries last.own) ++ [.received x] =

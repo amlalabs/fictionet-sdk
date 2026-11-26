@@ -1308,6 +1308,7 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨self1', hself1', hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1'
       have hs1_eq := ok_inj hrtw_eq

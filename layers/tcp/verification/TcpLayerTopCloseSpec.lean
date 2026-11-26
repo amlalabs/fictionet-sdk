@@ -53,7 +53,8 @@ def timeWaitSavedNoneVal : conn.TimeWaitSaved :=
     tos := 0#u8, hop_limit := none, nagle := conn.Nagle.On,
     reports_enabled := conn.ReportSwitch.On, r2_ms := conn.DEFAULT_R2_MS,
     user_timeout_ms := seq.FAR, keep_alive_ms := seq.FAR,
-    algorithm := congestion.Algorithm.Reno, opened := conn.Opened.Active }
+    algorithm := congestion.Algorithm.Reno, opened := conn.Opened.Active,
+    challenge := conn.ChallengeLimit.DEFAULT, offer := conn.Stamps.Off }
 
 /-- Pure `conn.ReopenState` value of `conn.ReopenState.NONE`. -/
 def reopenStateNoneVal : conn.ReopenState :=

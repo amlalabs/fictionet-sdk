@@ -735,6 +735,7 @@ private theorem restore_time_wait_coldTx {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨self1, href, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   exact (refresh_cold_mask_coldTx iR iM eR eM _ self1 href).2

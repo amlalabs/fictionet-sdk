@@ -52,7 +52,7 @@ def R2Hit (row : conn.Conn B E) (now : U64) : Prop :=
     row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
   let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
   let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-  since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧
+  since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
 
 /-- `rowR1` is `row` with `retransmit_timeout`'s R1 marks: negative advice owed, R1 advised
