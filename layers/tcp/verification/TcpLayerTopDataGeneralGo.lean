@@ -1328,6 +1328,68 @@ theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms third_duplicate_ack_history
 
+
+/-- A fresh duplicate-ACK loss starts outside an active episode and a
+covered timeout. The previous episode's wire window selects the runtime
+cap using the row's lifted sequence bounds. -/
+theorem third_duplicate_ack_recovery_history (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
+    (hfast : c.congestion.recovery ≠ .Fast)
+    (hcovered : c.congestion.recover.val < c.send.una.val - 1)
+    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una) :
+    let tr := entries inc.log ++ [Entry.received x m]
+    rtoRecoveryPoint inc.agreed tr = none ∧
+      (lossEpisode inc.agreed tr).1 = none ∧
+      (∀ prev, (lossEpisode inc.agreed tr).2 = some prev →
+        le32 prev.start (UInt32.ofNat c.send.una.val) = true →
+        TcpLayerTopCloseArriveUnaSpec.PrevLossCap c = true) := by
+  obtain ⟨_, _, _, _, _, hrec, _, _, hrto, _, _, hhistory⟩ := hm.cong_sync hft hest
+  have hno_rto : rtoRecoveryPoint inc.agreed (entries inc.log) = none := by
+    by_contra h
+    have := hrto h
+    omega
+  have hno_episode : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+    cases h : (lossEpisode inc.agreed (entries inc.log)).1 with
+    | none => rfl
+    | some ep => exact (hfast (hrec.mpr (Or.inr (by rw [h]; rfl)))).elim
+  have hnew : acksNew inc.agreed inc.proto x = false := by
+    unfold acksNew
+    rw [sndState_una_snoc_rx_at_una _ _ _ hak, TcpProtoSpec.SendStream.lt32_self]
+  have hsteady : lossEpisode inc.agreed (entries inc.log ++ [Entry.received x m]) =
+      lossEpisode inc.agreed (entries inc.log) := by
+    rw [TcpLayerTopDataProcSnd.lossEpisode_snoc_rx]
+    change (match (lossEpisode inc.agreed (entries inc.log)).1 with
+      | some _ => _
+      | none => _) = _
+    rw [hno_episode]
+    cases hprev : (lossEpisode inc.agreed (entries inc.log)).2 with
+    | none => rfl
+    | some _ => simp only [show proj (entries inc.log) = inc.proto from rfl,
+        hnew, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  dsimp only
+  refine ⟨?_, by rw [hsteady, hno_episode], ?_⟩
+  · rw [(TcpLayerTopDataProcRetransObs.retrans_obs_snoc_received _ _ _ _).2.2.2.2,
+      hno_rto]
+  · intro prev hprev hstart
+    rw [hsteady] at hprev
+    have hp := hhistory.1
+    unfold rowPreviousLoss at hp
+    rw [hprev] at hp
+    obtain ⟨hnonzero, hstartEq, _, _, hlt, _, hspan⟩ := hp
+    have hle : c.send_cold.prev_loss_start.val ≤ c.send.una.val := by
+      by_contra h
+      have hfalse := TcpLayerTopDataProcPos.le32_ofNat_false (Nat.lt_of_not_ge h)
+        (Nat.le_of_lt hspan)
+      rw [hstartEq, hstart] at hfalse
+      cases hfalse
+    simp [TcpLayerTopCloseArriveUnaSpec.PrevLossCap, hnonzero, hle, hlt]
+
+#print axioms third_duplicate_ack_recovery_history
+
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
