@@ -72,7 +72,7 @@ def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
     TickFrame mem s s' at_ ∧
     (¬ (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) →
-      ¬ (now = seq.FAR ∧ row.reopen.tw_at_far = true) → es = []) ∧
+      ¬ (now = seq.FAR ∧ row.incarnation.tw_at_far = true) → es = []) ∧
     ∃ row', SlotSome mem s' at_ row' ∧
       (closed = true ↔ row'.state = .Closed) ∧
       (row'.state = row.state ∨ row'.state = .Closed ∨
@@ -109,7 +109,7 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (due : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (now = seq.FAR ∧ row.reopen.tw_at_far = true))
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1)
     (state : row1.state = row.state ∨ row1.state = .Closed)
@@ -161,7 +161,7 @@ theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     unfold TickRun
     dsimp only
     by_cases hc : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-        (now = seq.FAR ∧ row.reopen.tw_at_far = true)
+        (now = seq.FAR ∧ row.incarnation.tw_at_far = true)
     · simp only [hc, ↓reduceIte]; exact h1
     · simp only [hc, ↓reduceIte]; rfl
   rw [tick_row_for_take_spec mem s at_ now row row0 back hmut' hrun] at htick
