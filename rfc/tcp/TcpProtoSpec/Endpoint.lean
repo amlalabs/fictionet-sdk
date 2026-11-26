@@ -705,6 +705,8 @@ deriving DecidableEq, Repr
 * `rtt t r`: an RTT measurement R of `r` ms was made (RFC 6298 §2).
 * `rttCleared t`: SRTT and RTTVAR were cleared (RFC 6298 §5, MAY).
 * `timerExpired t`: the retransmission timer expired (RFC 6298 §5).
+* `lowerDeferred t seq syn`: TCP handed its first sequence-occupying segment
+  to the next layer, which deferred delivery.
 * `negativeAdvice t`: negative advice was passed to IP (RFC 9293 §3.8.3 (b)).
 * `sourceSelected t addr`: IP selected the local address `addr` (MUST-44).
 * `interfaceMtus t mtus`: IP reports the effective MTUs the interface uses,
@@ -734,6 +736,7 @@ inductive Entry (Message : Type) where
   | rtt (t : Nat) (sample : Nat)
   | rttCleared (t : Nat)
   | timerExpired (t : Nat)
+  | lowerDeferred (t : Nat) (seq : UInt32) (syn : Bool)
   | negativeAdvice (t : Nat)
   | sourceSelected (t : Nat) (address : AddressesRoutes.Address)
   | interfaceMtus (t : Nat) (mtus : List Nat)
@@ -751,7 +754,7 @@ def Entry.time : Entry Message → Nat
   | .wire e => e.time
   | .sent x _ => x.t
   | .received x _ => x.t
-  | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t
+  | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .lowerDeferred t _ _
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .icmp t _ | .memoryLost t => t
   | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t => t
 
@@ -804,7 +807,7 @@ segments it sends, its reports, RTT samples, congestion and loss records,
 negative advice, and the deletion. -/
 def Entry.input : Entry Message → Bool
   | .received .. | .user .. | .refused .. | .timerExpired _ | .icmp .. | .sourceSelected .. => true
-  | .interfaceMtus .. | .memoryLost _ | .optionReset .. | .reclaimed _ => true
+  | .interfaceMtus .. | .memoryLost _ | .optionReset .. | .reclaimed _ | .lowerDeferred .. => true
   | .wire (.received _) | .wire (.pathMtuReduced ..) | .wire (.pathMtuConfirmed ..) => true
   | .wire (.pathProbeRequested ..) => true
   | _ => false
@@ -1689,6 +1692,41 @@ def awaitingSynAck (a : Agreed) (p : List Event) : Bool :=
   taken per (2.2) rather than using (2.3).
 -/
 
+/-- The first sequence-occupying segment of a stall that had to wait for
+the layer below. Its start clock survives the eventual first send. -/
+structure DeferredSend where
+  time : Nat
+  seq : UInt32
+  syn : Bool
+  probe : Option Nat
+
+/-- The deferred start of the live stall, if each intervening observation
+left the same position to be sent or acknowledged. -/
+def deferredRtoOrigin (a : Agreed) (tr : List (Entry Message)) : Option DeferredSend :=
+  (prefixes tr).foldl (fun previous (pre, e) =>
+    let q := proj pre
+    match e with
+    | .lowerDeferred t seq syn =>
+      if previous.isNone && (earliestOutstanding a q).isNone
+      then some ⟨t, seq, syn, if zeroWindowRegime a q then some t else none⟩
+      else previous
+    | .wire (.closed _ _) => none
+    | .received r _ =>
+      let qAfter := proj (pre ++ [e])
+      let before := earliestOutstanding a q
+      if before.isSome && earliestOutstanding a qAfter != before then none
+      else if r.seg.header.flags.ack && r.d.action == .process &&
+          (zeroWindowRegime a q || zeroWindowRegime a qAfter) then
+        if before.isSome then none
+        else previous.map fun origin => { origin with time := r.t, probe := none }
+      else previous
+    | _ => previous) none
+
+/-- The first segment waiting for its retransmission timer, including a
+selected first segment that the layer below deferred. -/
+def earliestRtoPosition (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
+  (earliestOutstanding a (proj tr)).or ((deferredRtoOrigin a tr).map (·.seq))
+
 /-- One endpoint log entry's effect on the RTO state.
 
 * RFC 6298 §2 (2.2): "When the first RTT measurement R is made, the host MUST
@@ -1730,11 +1768,12 @@ def rtoStep (p : RtoProfile) (a : Agreed) (st : RtoState) (pe : List (Entry Mess
       { st with estimate := some (s, var), rto := p.bound (s + max p.granularity (4 * var)), backoffs := 0 }
     | .rttCleared _ => { st with estimate := none }
     | .timerExpired _ =>
-      if (earliestOutstanding a (proj pe.1)).isSome then
+      if (earliestRtoPosition a pe.1).isSome then
         { st with
           rto := (match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto))
           backoffs := st.backoffs + 1
-          shortSyn := st.shortSyn || (awaitingSynAck a (proj pe.1) && decide (st.rto < 3000)) }
+          shortSyn := st.shortSyn || ((awaitingSynAck a (proj pe.1) ||
+            (deferredRtoOrigin a pe.1).any (·.syn)) && decide (st.rto < 3000)) }
       else st
     | _ => st
   if st1.shortSyn && established a (proj (pe.1 ++ [pe.2])) && !established a (proj pe.1) then
@@ -3157,18 +3196,136 @@ outstanding otherwise. -/
 def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
   if zeroWindowRegime a (proj tr) then probeTransmissions a tr y else transmissions a tr y
 
+/-- The peer answers zero-window probes (§3.8.6.1, MUST-37): its effective window is
+zero, a probe was sent, and an ACK arrived after the last probe. -/
+def probesAnswered (a : Agreed) (p : List Event) : Bool :=
+  adoptedZero a p &&
+  match ((withPrefix p).filter fun pe => match pe.2 with
+      | .sent x => isEffProbe a pe.1 x.seg
+      | _ => false).getLast? with
+  | none => false
+  | some last =>
+    ((withPrefix p).drop (last.1.length + 1)).any fun pe => match pe.2 with
+      | .received r => r.seg.header.flags.ack && r.d.action == .process
+      | _ => false
+
+/-- The local first-send deferral is invisible to the protocol history. -/
+theorem proj_snoc_lowerDeferred (tr : List (Entry Message)) (t : Nat) (y : UInt32) (syn : Bool) :
+    proj (tr ++ [.lowerDeferred t y syn]) = proj tr := by
+  unfold proj
+  rw [List.filterMap_append]
+  exact List.append_nil _
+
+/-- A due timer leaves the origin of the stall unchanged. -/
+theorem deferredRtoOrigin_snoc_timer (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
+    deferredRtoOrigin a (tr ++ [.timerExpired t]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- A first-send deferral records the position, origin and probe clock. -/
+theorem deferredRtoOrigin_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (y : UInt32) (syn : Bool)
+    (hflight : earliestOutstanding a (proj tr) = none) (horigin : deferredRtoOrigin a tr = none) :
+    deferredRtoOrigin a (tr ++ [.lowerDeferred t y syn]) =
+      some ⟨t, y, syn, if zeroWindowRegime a (proj tr) then some t else none⟩ := by
+  unfold deferredRtoOrigin at *
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp only [horigin, hflight]
+  rfl
+
+/-- Initially deferring an occupying segment starts the stall even though
+the TCP sending state still has no octet outstanding. -/
+theorem earliestRtoPosition_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (y : UInt32) (syn : Bool)
+    (hflight : earliestOutstanding a (proj tr) = none) (horigin : deferredRtoOrigin a tr = none) :
+    earliestRtoPosition a (tr ++ [.lowerDeferred t y syn]) = some y := by
+  simp [earliestRtoPosition, proj_snoc_lowerDeferred, hflight,
+    deferredRtoOrigin_snoc_lowerDeferred a tr t y syn hflight horigin]
+
+/-- The ordinary retransmission clock includes time spent waiting for the
+first send. User-timeout accounting still uses the transmitted stream. -/
+def ordinaryRtoStallSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
+  let deferred := (deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)
+  (deferred.map (·.time)).or (stalledSince a tr y)
+
+/-- An unanswered probe can have its first retransmission clock armed while
+the lower layer is still holding it. -/
+def rtoProbeSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
+  let deferred := (deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)
+  (deferred.bind (·.probe)).or (probeTransmissions a tr y).2
+
+/-- The first local deferral starts the retransmission clock at its own
+observation time. -/
+theorem ordinaryRtoStallSince_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (y : UInt32) (syn : Bool)
+    (hflight : earliestOutstanding a (proj tr) = none) (horigin : deferredRtoOrigin a tr = none) :
+    ordinaryRtoStallSince a (tr ++ [.lowerDeferred t y syn]) y = some t := by
+  simp [ordinaryRtoStallSince, deferredRtoOrigin_snoc_lowerDeferred a tr t y syn hflight horigin]
+
+/-- In the zero-window regime the first local deferral also starts the
+probe clock. -/
+theorem rtoProbeSince_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (y : UInt32) (syn : Bool)
+    (hflight : earliestOutstanding a (proj tr) = none) (horigin : deferredRtoOrigin a tr = none)
+    (hprobe : zeroWindowRegime a (proj tr) = true) :
+    rtoProbeSince a (tr ++ [.lowerDeferred t y syn]) y = some t := by
+  simp [rtoProbeSince, deferredRtoOrigin_snoc_lowerDeferred a tr t y syn hflight horigin, hprobe, Option.filter_some]
+
+/-- Emitting the waiting segment keeps its original retransmission clock. -/
+theorem deferredRtoOrigin_snoc_sent (a : Agreed) (tr : List (Entry Message))
+    (x : Tx) (m : SendMore) :
+    deferredRtoOrigin a (tr ++ [.sent x m]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- The retransmission and user-timeout clocks have separate start times
+when the actual first send follows a lower-layer deferral. -/
+theorem first_deferred_send_clocks (a : Agreed) (tr : List (Entry Message))
+    (origin : DeferredSend) (x : Tx) (m : SendMore)
+    (deferred : deferredRtoOrigin a tr = some origin)
+    (physical : stalledSince a tr origin.seq = none)
+    (stream : streamSend a (proj tr) x.seg = true)
+    (position : occupies x.seg origin.seq = true) :
+    ordinaryRtoStallSince a (tr ++ [.sent x m]) origin.seq = some origin.time ∧
+      stalledSince a (tr ++ [.sent x m]) origin.seq = some x.t := by
+  constructor
+  · simp [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, deferred]
+  · unfold stalledSince at physical ⊢
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [physical]
+    simp [stream, position]
+
+/-- The active stall clock for a timeout-count profile. -/
+def rtoStallSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
+  if zeroWindowRegime a (proj tr) then rtoProbeSince a tr y
+  else ordinaryRtoStallSince a tr y
+
+/-- Only a running stall with unanswered probes can add an R1 timeout. -/
+def rtoCounts (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Bool :=
+  (rtoStallSince a tr y).isSome &&
+    !(zeroWindowRegime a (proj tr) && probesAnswered a (proj tr))
+
+/-- A due timer has no effect on the oldest position that is waiting for
+transmission or acknowledgment. -/
+theorem earliestRtoPosition_snoc_timer (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
+    earliestRtoPosition a (tr ++ [.timerExpired t]) = earliestRtoPosition a tr := by
+  have hp : proj (tr ++ [.timerExpired t]) = proj tr := by
+    unfold proj
+    rw [List.filterMap_append]
+    exact List.append_nil _
+  simp only [earliestRtoPosition, hp, deferredRtoOrigin_snoc_timer]
+
 /-- Due retransmission timeouts during the current stall at SND.UNA.
 A processed acknowledgment resets the probe stall while the window is zero.
-A timer expiration with no segment outstanding does not count. -/
+A timer with neither an outstanding segment nor a first segment waiting
+for the layer below does not count. -/
 def retransmissionTimeouts (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat :=
   (prefixes tr).foldl (fun count (pre, e) =>
     let q := proj pre
     let qAfter := proj (pre ++ [e])
-    if earliestOutstanding a qAfter != some y then 0
+    if earliestRtoPosition a (pre ++ [e]) != some y then 0
     else match e with
-    | .timerExpired _ =>
-      if zeroWindowRegime a q && !(probeTransmissions a pre y).2.isSome then count
-      else count + 1
+    | .timerExpired _ => if rtoCounts a pre y then count + 1 else count
     | .received r _ =>
       if r.seg.header.flags.ack && r.d.action == .process &&
           (zeroWindowRegime a q || zeroWindowRegime a qAfter) then 0
@@ -3179,25 +3336,20 @@ def retransmissionTimeouts (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
 theorem retransmissionTimeouts_snoc_timeout (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (t : Nat) :
     retransmissionTimeouts a (tr ++ [.timerExpired t]) y =
-      if earliestOutstanding a (proj tr) != some y then 0
-      else if zeroWindowRegime a (proj tr) && !(probeTransmissions a tr y).2.isSome then
-        retransmissionTimeouts a tr y
-      else retransmissionTimeouts a tr y + 1 := by
-  have hproj : proj (tr ++ [.timerExpired t]) = proj tr := by
-    unfold proj
-    rw [List.filterMap_append]
-    exact List.append_nil _
+      if earliestRtoPosition a tr != some y then 0
+      else if rtoCounts a tr y then retransmissionTimeouts a tr y + 1
+      else retransmissionTimeouts a tr y := by
   unfold retransmissionTimeouts
   rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
   dsimp only
-  rw [hproj]
+  rw [earliestRtoPosition_snoc_timer]
 
 /-- Receiving an ACK can restart a zero-window stall and can advance the
 first outstanding position. -/
 theorem retransmissionTimeouts_snoc_received (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (r : Rx) (m : RecvMore) :
     retransmissionTimeouts a (tr ++ [.received r m]) y =
-      if earliestOutstanding a (proj (tr ++ [.received r m])) != some y then 0
+      if earliestRtoPosition a (tr ++ [.received r m]) != some y then 0
       else if r.seg.header.flags.ack && r.d.action == .process &&
           (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received r m]))) then 0
       else retransmissionTimeouts a tr y := by
@@ -3209,7 +3361,7 @@ theorem retransmissionTimeouts_snoc_other (a : Agreed) (tr : List (Entry Message
     (y : UInt32) (e : Entry Message)
     (ht : ∀ t, e ≠ .timerExpired t) (hr : ∀ r m, e ≠ .received r m) :
     retransmissionTimeouts a (tr ++ [e]) y =
-      if earliestOutstanding a (proj (tr ++ [e])) != some y then 0
+      if earliestRtoPosition a (tr ++ [e]) != some y then 0
       else retransmissionTimeouts a tr y := by
   unfold retransmissionTimeouts
   rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -3217,6 +3369,39 @@ theorem retransmissionTimeouts_snoc_other (a : Agreed) (tr : List (Entry Message
   | timerExpired t => exact (ht t rfl).elim
   | received r m => exact (hr r m rfl).elim
   | _ => rfl
+
+/-- Once the waiting position is actually sent, the same unacknowledged
+position keeps the timeouts already counted while the layer below held it. -/
+theorem retransmissionTimeouts_snoc_first_deferred_send (a : Agreed)
+    (tr : List (Entry Message)) (y : UInt32) (x : Tx) (m : SendMore)
+    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some y) :
+    retransmissionTimeouts a (tr ++ [.sent x m]) y = retransmissionTimeouts a tr y := by
+  rw [retransmissionTimeouts_snoc_other a tr y (.sent x m)
+    (by intro t impossible; cases impossible) (by intro r n impossible; cases impossible)]
+  simp [earliestRtoPosition, oldest]
+
+/-- A position without any active retransmission stall has a zero count. -/
+theorem retransmissionTimeouts_of_no_position (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (inactive : earliestRtoPosition a tr ≠ some y) :
+    retransmissionTimeouts a tr y = 0 := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton init e _ =>
+    unfold retransmissionTimeouts
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [inactive]
+
+/-- Arming a first send leaves the expiry count at zero. -/
+theorem retransmissionTimeouts_snoc_lowerDeferred (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (y : UInt32) (syn : Bool)
+    (hflight : earliestOutstanding a (proj tr) = none) (horigin : deferredRtoOrigin a tr = none) :
+    retransmissionTimeouts a (tr ++ [.lowerDeferred t y syn]) y = 0 := by
+  have inactive : earliestRtoPosition a tr ≠ some y := by
+    simp [earliestRtoPosition, hflight, horigin]
+  rw [retransmissionTimeouts_snoc_other a tr y (.lowerDeferred t y syn)
+    (by intro _ different; cases different) (by intro _ _ different; cases different),
+    retransmissionTimeouts_of_no_position a tr y inactive]
+  simp
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -3236,16 +3421,11 @@ time-based thresholds outside zero-window probing, elapsed time is measured
 from `stalledSince` (reset when `SND.UNA` advances). -/
 def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : Threshold → Bool
   | .count n => decide (n ≤ (effectiveTransmissions a tr y).1)
-  | .elapsed ms =>
-    if zeroWindowRegime a (proj tr) then
-      (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
-    else (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
+  | .elapsed ms => (rtoStallSince a tr y).any fun f => decide (f + ms ≤ now)
   | .timeouts n => decide (n ≤ retransmissionTimeouts a tr y)
   | .timeoutsAndElapsed n ms =>
     decide (n ≤ retransmissionTimeouts a tr y) &&
-      (if zeroWindowRegime a (proj tr) then
-        (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
-      else (stalledSince a tr y).any fun f => decide (f + ms ≤ now))
+      (rtoStallSince a tr y).any fun f => decide (f + ms ≤ now)
   | .both b c => reached a tr y now b && reached a tr y now c
 
 /-- Both thresholds are reached. -/
@@ -3265,8 +3445,8 @@ comes from the ordinary stall clock, whatever window the peer offered. -/
 theorem reached_elapsed_of_syn_unacked (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (now ms : Nat) (hsyn : (sndState a (proj tr)).synAcked = false) :
     reached a tr y now (.elapsed ms) =
-      (stalledSince a tr y).any (fun first => decide (first + ms ≤ now)) := by
-  simp [reached, zeroWindowRegime, hsyn]
+      (ordinaryRtoStallSince a tr y).any (fun first => decide (first + ms ≤ now)) := by
+  simp [reached, rtoStallSince, zeroWindowRegime, hsyn]
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -3335,11 +3515,9 @@ theorem reached_timeouts_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt
 theorem reached_elapsed_mono {a : Agreed} {tr : List (Entry Message)} {y : UInt32}
     {now m m' : Nat} (hle : m' ≤ m) (h : reached a tr y now (.elapsed m) = true) :
     reached a tr y now (.elapsed m') = true := by
-  simp only [reached] at h ⊢
-  cases hz : zeroWindowRegime a (proj tr) <;> simp only [hz, Bool.false_eq_true, ↓reduceIte] at h ⊢ <;>
-    (simp only [Option.any_eq_true, decide_eq_true_eq] at h ⊢
-     obtain ⟨f, hf, hle'⟩ := h
-     exact ⟨f, hf, by omega⟩)
+  simp only [reached, Option.any_eq_true, decide_eq_true_eq] at h ⊢
+  obtain ⟨f, hf, hle'⟩ := h
+  exact ⟨f, hf, by omega⟩
 
 set_option linter.unusedTactic false in
 /-- Whenever the effective R2 is reached, the user's R2 is reached and R1
@@ -3368,7 +3546,9 @@ greater than R1 per RFC 9293 §3.8.3 (c). -/
 def thresholds (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (y : UInt32) :
     Threshold × Option Threshold :=
   let st := sndState a (proj tr)
-  if st.iss == some y && !st.synAcked then (cfg.r1Syn, r2AboveR1 cfg.r1Syn cfg.r2Syn)
+  let deferredSyn := (deferredRtoOrigin a tr).any fun origin => origin.seq == y && origin.syn
+  if (st.iss == some y || deferredSyn) && !st.synAcked then
+    (cfg.r1Syn, r2AboveR1 cfg.r1Syn cfg.r2Syn)
   else (cfg.r1, r2AboveR1 cfg.r1 (r2Now cfg tr))
 
 /- RFC 9293 §3.8.3, verbatim:
@@ -3426,19 +3606,6 @@ def thresholds (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (
 
   *  Urgent pointer advance (see Section 3.8.5)
 -/
-
-/-- The peer answers zero-window probes (§3.8.6.1, MUST-37): its effective window is
-zero, a probe was sent, and an ACK arrived after the last probe. -/
-def probesAnswered (a : Agreed) (p : List Event) : Bool :=
-  adoptedZero a p &&
-  match ((withPrefix p).filter fun pe => match pe.2 with
-      | .sent x => isEffProbe a pe.1 x.seg
-      | _ => false).getLast? with
-  | none => false
-  | some last =>
-    ((withPrefix p).drop (last.1.length + 1)).any fun pe => match pe.2 with
-      | .received r => r.seg.header.flags.ack && r.d.action == .process
-      | _ => false
 
 /-- Index `k < j` belongs to the same uninterrupted retransmission stall of
 position `y` as index `j`: `y` remained continuously outstanding with unchanged
@@ -3552,21 +3719,19 @@ theorem reached_elapsed_snoc_timeout (a : Agreed) (tr : List (Entry Message))
     dsimp only
     rw [hp, hout]
     rfl
-  simp only [reached, hp, hs, hz]
+  simp only [reached, rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, hp, hs, hz,
+    deferredRtoOrigin_snoc_timer]
 
 /-- At an outstanding position the current RTO contributes exactly one to
 the R2 count unless a zero-window probe is still waiting to be started. -/
 theorem r2ReachedAtTimeout_timeoutsAndElapsed (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (t n ms : Nat)
-    (holdest : earliestOutstanding a (proj tr) = some y)
-    (hout : outstanding (sndState a (proj tr)) y = true) :
+    (holdest : earliestRtoPosition a tr = some y) :
     r2ReachedAtTimeout a tr y t (.timeoutsAndElapsed n ms) =
-      (decide (n ≤ if zeroWindowRegime a (proj tr) && !(probeTransmissions a tr y).2.isSome
-          then retransmissionTimeouts a tr y else retransmissionTimeouts a tr y + 1) &&
-        reached a tr y t (.elapsed ms)) := by
-  unfold r2ReachedAtTimeout
-  rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout a tr y t ms hout]
-  simp [reached, retransmissionTimeouts_snoc_timeout, holdest]
+      (decide (n ≤ if rtoCounts a tr y then
+          retransmissionTimeouts a tr y + 1 else retransmissionTimeouts a tr y) &&
+        reached a (tr ++ [.timerExpired t]) y t (.elapsed ms)) := by
+  simp [r2ReachedAtTimeout, reached, retransmissionTimeouts_snoc_timeout, holdest]
 
 /-- RFC 9293 §3.8.3: "(c) When the number of transmissions of the same
 segment reaches a threshold R2 greater than R1, close the connection." Once
@@ -3586,7 +3751,7 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
          reached a (tr.take j) y z.t r2 = false) ∨
       probesAnswered a (proj (tr.take j)) = true) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) → i + 1 < tr.length →
-    ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+    ∀ y, earliestRtoPosition a (tr.take i) = some y →
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → r2ReachedAtTimeout a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
     ∃ k t', inResponse tr i k = true ∧
@@ -3687,7 +3852,7 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
     let p := proj (tr.take i)
     (∃ j te y r2, inResponse tr j i = true ∧ tr[j]? = some (.timerExpired te) ∧
       let q := tr.take (j + 1)
-      probesAnswered a (proj q) = false ∧ earliestOutstanding a (proj q) = some y ∧
+      probesAnswered a (proj q) = false ∧ earliestRtoPosition a q = some y ∧
         (thresholds cfg a q y).2 = some r2 ∧ reached a q y te r2 = true ∧
         (awaitingSynAck a (proj q) = true → ∀ f,
           ordinaryRtoStallSince a q y = some f → f + 180000 ≤ t)) ∨
@@ -7296,7 +7461,8 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
         e.ipv6 = ipv6 ∧ e.type = typ ∧ e.code = code ∧
         e.sourceQuench = false ∧ e.seqInFlight a (proj (tr.take j)) = true
     | .excessiveRetransmission =>
-      ∃ y, outstanding (sndState a (proj (tr.take i))) y = true ∧
+      ∃ y, (outstanding (sndState a (proj (tr.take i))) y = true ∨
+            earliestRtoPosition a (tr.take i) = some y) ∧
         reached a (tr.take i) y t (thresholds cfg a (tr.take i) y).1 = true ∧
         probesAnswered a (proj (tr.take i)) = false
     | .userTimeout =>
@@ -7479,7 +7645,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
     i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length)) ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
-    ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+    ∀ y, earliestRtoPosition a (tr.take i) = some y →
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → r2ReachedAtTimeout a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
     i + 1 < tr.length) ∧
@@ -7654,12 +7820,13 @@ earlier expiry; or (b) to pace new data after a processed `ECE = 1` ACK at
 first non-empty segment after an expiry starts at `SND.UNA`. -/
 def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i (t : Nat), tr[i]? = some (.timerExpired t) →
-    (earliestOutstanding a (proj (tr.take i)) ≠ none ∧
+    (earliestRtoPosition a (tr.take i) ≠ none ∧
       ∃ k e, k < i ∧ tr[k]? = some e ∧
         (match e with
          | .sent x _ =>
            streamSend a (proj (tr.take k)) x.seg && decide (0 < x.seg.segLen) &&
-           earliestOutstanding a (proj (tr.take k)) == none
+           earliestRtoPosition a (tr.take k) == none
+         | .lowerDeferred .. => earliestRtoPosition a (tr.take k) == none
          | .received x _ => acksNew a (proj (tr.take k)) x
          | .timerExpired _ => true
          | _ => false) = true ∧
@@ -7667,7 +7834,8 @@ def TimerManagedOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : P
           (match e' with
            | .sent x _ =>
              streamSend a (proj (tr.take j)) x.seg && decide (0 < x.seg.segLen) &&
-             earliestOutstanding a (proj (tr.take j)) == none
+             earliestRtoPosition a (tr.take j) == none
+           | .lowerDeferred .. => earliestRtoPosition a (tr.take j) == none
            | .received x _ => acksNew a (proj (tr.take j)) x
            | .timerExpired _ => true
            | _ => false) = false) ∧
@@ -8028,7 +8196,7 @@ def DeliveryReportOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Messa
   ∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
     ∀ j te, inResponse tr j i = true → tr[j]? = some (.timerExpired te) →
     let q := tr.take (j + 1)
-    ∀ y, earliestOutstanding a (proj q) = some y →
+    ∀ y, earliestRtoPosition a q = some y →
     ∀ r2, (thresholds cfg a q y).2 = some r2 →
     reached a q y te r2 = true →
     reportsOn cfg (tr.take i) = true →

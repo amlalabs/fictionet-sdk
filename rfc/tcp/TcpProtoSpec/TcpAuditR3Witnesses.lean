@@ -1300,7 +1300,7 @@ theorem r3_m7_pos_keepalive :
   have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hte).1
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
     rfl | rfl | rfl | rfl | rfl <;> try cases hte
-  have heq4 : earliestOutstanding agreed (proj (r3m7PosKeepAliveTr.take 4)) = none := by decide +kernel
+  have heq4 : earliestRtoPosition agreed (r3m7PosKeepAliveTr.take 4) = none := by decide +kernel
   rw [heq4] at hout
   cases hout
 
@@ -3403,7 +3403,7 @@ theorem h2_t5_toListenTimeout_active_and_ut_neg :
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> (try cases hj)
     have hy : y = 5000 := by
-      have h5 : earliestOutstanding agreed (proj (t5TrNeg.take 4)) = some 5000 := by decide +kernel
+      have h5 : earliestRtoPosition agreed (t5TrNeg.take 4) = some 5000 := by decide +kernel
       rw [h5] at heo; exact (Option.some.inj heo).symm
     subst hy
     have hr : r2 = .elapsed 180000 := by
