@@ -250,7 +250,8 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     (now : U64)
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hfar : idleUtAtFar row now)
-    (hidle_iff : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
+    (hidle_iff : row.idle = conn.Idle.Off ↔
+      (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR))
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (hout_le : row.outstanding_since.val ≤ now.val)
@@ -258,7 +259,7 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .idleUserTimeout := by
   obtain ⟨_, hms_lt, hft, hnot_tw, hnz, hmax, hle_sub⟩ := hfar
-  have hms_ne : row.user_timeout_ms ≠ seq.FAR := fun h => by rw [h] at hms_lt; omega
+  have hms_ne : row.settings.user_timeout_ms ≠ seq.FAR := fun h => by rw [h] at hms_lt; omega
   have hidle_on : row.idle = conn.Idle.On := by
     cases hi : row.idle with
     | On => rfl
@@ -279,13 +280,14 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
         exact absurd ⟨hw, hp, hiss_lt⟩ hnz
   have hset := hrm.settings_sync.2.2.2.1
   simp only [hms_ne, ↓reduceIte] at hset
-  have heo := earliestOutstanding_of_row hrm hft hiss (by omega) hdiff
+  have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
   simp only [hmax, ↓reduceIte] at heo
   have hst := (hrm.retrans_sync hft hmax).1
   have hos := (hrm.retrans_sync hft hmax).2.1 hidle_on
   rw [← hos] at hst
+  change row.settings.user_timeout_ms.val ≤ now.val - row.outstanding_since.val at hle_sub
   exact ⟨htw_f, TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
-    row.user_timeout_ms.val row.outstanding_since.val (UInt32.ofNat row.send.una.val)
+    row.settings.user_timeout_ms.val row.outstanding_since.val (UInt32.ofNat row.send.una.val)
     hpa_f hset heo hst (by omega)⟩
 
 /-! ## 3. `una_eq_nxt_cong_clean`: when `st.una = st.nxt`, `dupAcks = 0`, `inRecovery = false`, `(lossEpisode).1 = none` -/
@@ -1691,9 +1693,9 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     RowMatchesInc lwB lwE
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)]) nm
       { row with
-        cold_mask := mask,
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } }
+        incarnation.cold_mask := mask,
+        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.ecn := { row.ecn with timer_hold := false } }
       (extendLast inc (.entry (.timerExpired now.val))) := by
   set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'_def
   have htr' : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by
@@ -1737,7 +1739,11 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     exact Or.inr (Nat.le_refl _)
   have heo_none : ∀ hft : HasFourTuple row.state, earliestOutstanding inc.agreed inc.proto = none := by
     intro hft
-    have h := earliestOutstanding_of_row hrm hft (hiss hft) (by rw [huna_eq]) (by rw [huna_eq]; omega)
+    have h := earliestOutstanding_of_row hrm hft (hiss hft)
+      (Nat.le_of_eq (congrArg UScalar.val huna_eq)) (by
+        change row.send.max.val - row.send.una.val ≤ 1073741826
+        rw [huna_eq, Nat.sub_self]
+        decide)
     have hnot : ¬ (row.send.una.val < row.send.max.val) := by rw [huna_eq]; omega
     simpa [hnot] using h
   refine
@@ -1758,7 +1764,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       syn_recv_reopened := hrm.syn_recv_reopened
       syn_recv_not_resumed := hrm.syn_recv_not_resumed
       syn_recv_listen_carried := fun hsr hp hftw => by
-        dsimp only at hsr hp hftw
+        change row.state = .SynReceived at hsr
         have hph : phase inc.agreed inc.proto ≠ .start := by
           rw [hrm.phase_eq]
           simp [rowPhase, hsr]
@@ -1839,8 +1845,10 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           (by rw [hloss']; exact c12), ?_,
           rowRepairHistory_after_timer (entries inc.log) [] now.val htr' (by simp)⟩
         intro tr i s n hi hget hss y hy1 hy2 hocc
-        dsimp only at hy1 hy2
-        rw [huna_eq] at hy1; omega
+        change row.send.una.val ≤ _ at hy1
+        change _ < row.send.max.val at hy2
+        rw [huna_eq] at hy1
+        omega
       ecn_sync := fun hft => by
         obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _⟩ := hrm.ecn_sync hft
         refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
@@ -1867,7 +1875,10 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       ack_timer_unacked := hrm.ack_timer_unacked
       syn_probe_unanswered := hrm.syn_probe_unanswered
       tw_una_max := hrm.tw_una_max
-      retrans_sync := fun _ hlt => by dsimp only at hlt; rw [huna_eq] at hlt; omega
+      retrans_sync := fun _ hlt => by
+        change row.send.una.val < row.send.max.val at hlt
+        rw [huna_eq] at hlt
+        exact (Nat.lt_irrefl _ hlt).elim
       rto_sync := fun hft => by
         have hrto_eq : rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log) =
             rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) := by
