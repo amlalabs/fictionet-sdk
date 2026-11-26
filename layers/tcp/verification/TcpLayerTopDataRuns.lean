@@ -82,10 +82,11 @@ theorem assemble_remove_total (rows : Slice assemble.Run) (len i count : Usize)
 /-! ## `assemble.prune_below` & `assemble.Runs.prune_below` totality + `RunsInv` -/
 
 theorem assemble_prune_below_total (rows : Slice assemble.Run) (len : Usize) (ack : U64)
-    (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
+    (hlen : len.val ≤ rows.length) :
     ∃ left rows', assemble.prune_below rows len ack = ok (left, rows') ∧
       left.val ≤ len.val ∧ rows'.length = rows.length := by
   unfold assemble.prune_below
+  have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
   have h1v : (1#usize).val = 1 := rfl
   have hloop : ∀ (fuel : Nat) (d : Usize),
       d.val ≤ len.val → len.val - d.val ≤ fuel →
@@ -141,15 +142,14 @@ theorem runs_prune_below_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (ack : U64) (lo hi : Nat)
-    (hinv : RunsInv lw r lo hi)
-    (hcap : (lw.view r.rows).length < Usize.max) :
+    (hinv : RunsInv lw r lo hi) :
     ∃ r', assemble.Runs.prune_below eR eM r ack = ok r' ∧
       RunsInv lw r' (max lo ack.val) hi ∧
       (lw.view r'.rows).length = (lw.view r.rows).length := by
   unfold assemble.Runs.prune_below
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   obtain ⟨left, rows1, hpb, -, hlen1⟩ :=
-    assemble_prune_below_total (lw.view r.rows) r.len ack hinv.len_le hcap
+    assemble_prune_below_total (lw.view r.rows) r.len ack hinv.len_le
   have hok : assemble.Runs.prune_below eR eM r ack = ok { rows := back rows1, len := left } := by
     unfold assemble.Runs.prune_below
     simp only [hmut, hpb, bind_ok, uncurry_apply_pair]

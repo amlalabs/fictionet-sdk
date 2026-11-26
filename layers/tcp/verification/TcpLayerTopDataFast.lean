@@ -1,4 +1,5 @@
 import TcpLayerTopDataTick
+import TcpLayerTopCloseArriveAckSpec
 
 /-! # Per-function `*_spec` lemmas for SACK ingest, scoreboard queries, `sack_recovery`, `unsent`, and `be32`
 
@@ -35,24 +36,11 @@ theorem runs_add_spec {E : Type}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (start stop : U64) (lo hi : Nat)
     (hinv : RunsInv lw r lo hi)
-    (hcap : (lw.view r.rows).length < Usize.max)
     (hlo : lo ≤ start.val) (hhi : stop.val ≤ hi) :
     ∃ added r', assemble.Runs.add eR eM r start stop = ok (added, r') ∧
       RunsInv lw r' lo hi ∧
-      (lw.view r'.rows).length = (lw.view r.rows).length := by
-  obtain ⟨at_, r', hadd_at, hinv', hcap'⟩ :=
-    runs_add_at_spec lw r start stop lo hi hinv hcap hlo hhi
-  unfold assemble.Runs.add
-  unfold assemble.Runs.add_at at hadd_at
-  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
-  rw [hmut, bind_ok] at hadd_at ⊢
-  obtain ⟨⟨⟨at1, len1⟩, s1⟩, hadd, hres⟩ := bind_ok_inv hadd_at
-  simp only [hadd, bind_ok, uncurry_apply_pair]
-  have hr' : r' = { rows := back s1, len := len1 } := by
-    simp only [uncurry_apply_pair] at hres
-    exact (Prod.mk.inj (ok_inj hres)).2.symm
-  refine ⟨core.option.Option.is_some at1, { rows := back s1, len := len1 }, rfl,
-    hr' ▸ hinv', hr' ▸ hcap'⟩
+      (lw.view r'.rows).length = (lw.view r.rows).length :=
+  TcpLayerTopCloseArriveAckSpec.runs_add_total eR eM lw r start stop lo hi hinv hlo hhi
 
 theorem arrive_ingest_sack_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -60,7 +48,6 @@ theorem arrive_ingest_sack_spec {B E : Type}
     (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hinv : SackBoardInv lwE c)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (huna_lt : c.send.una.val < 2 ^ 62) :
     ∃ c', arrive.Conn.ingest_sack_blocks bR bM eR eM c sack sack_len = ok c' ∧
       c' = { c with sacked := c'.sacked, cold_mask := c'.cold_mask } ∧
@@ -68,88 +55,11 @@ theorem arrive_ingest_sack_spec {B E : Type}
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  unfold arrive.Conn.ingest_sack_blocks
-  simp only [lift, bind_ok]
-  set count := UScalar.cast .Usize sack_len
-  set limit := if count <= 4#usize then count else 4#usize
-  have hlim_eq : (if count <= 4#usize then ok count else ok 4#usize) = ok limit := by
-    by_cases h : count <= 4#usize <;> simp only [h, ↓reduceIte, limit]
-  have h4v : (4#usize).val = 4 := rfl
-  have hlim_le4 : limit.val ≤ 4 := by
-    dsimp only [limit]
-    by_cases h : count <= 4#usize
-    · have : count.val ≤ 4 := h; simp only [h, ↓reduceIte]; omega
-    · simp only [h, ↓reduceIte]; omega
-  have h1v : (1#usize).val = 1 := rfl
-  have hloop : ∀ (fuel : Nat) (c0 : conn.Conn B E) (i : Usize),
-      i.val ≤ limit.val → limit.val - i.val ≤ fuel →
-      SackBoardInv lwE c0 →
-      (lwE.view c0.sacked.rows).length = (lwE.view c.sacked.rows).length →
-      c0.send.una = c.send.una → c0.send.max = c.send.max →
-      ∃ c1, arrive.Conn.ingest_sack_blocks_loop eR eM c0 sack limit i = ok c1 ∧
-        c1 = { c0 with sacked := c1.sacked } ∧
-        SackBoardInv lwE c1 ∧
-        (lwE.view c1.sacked.rows).length = (lwE.view c.sacked.rows).length := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro c0 i hi hfuel hinv0 hcap0 _ _
-      unfold arrive.Conn.ingest_sack_blocks_loop
-      have hge : ¬ (i < limit) := fun hlt => by have : i.val < limit.val := hlt; omega
-      simp only [hge, ↓reduceIte]
-      exact ⟨c0, rfl, rfl, hinv0, hcap0⟩
-    | succ fuel ih =>
-      intro c0 i hi hfuel hinv0 hcap0 huna0 hmax0
-      unfold arrive.Conn.ingest_sack_blocks_loop
-      by_cases hlt : i < limit
-      · have hltv : i.val < limit.val := hlt
-        simp only [hlt, ↓reduceIte]
-        obtain ⟨blk, hblk, -⟩ := ok_of_spec
-          (Array.index_usize_spec sack i (by
-            have hlen4 : sack.length = 4 := sack.property
-            omega))
-        obtain ⟨left, hleft, -⟩ := ok_of_spec
-          (lift_seq_spec c0.send.una blk.left (by rw [huna0]; exact huna_lt))
-        obtain ⟨right, hright, -⟩ := ok_of_spec
-          (lift_seq_spec c0.send.una blk.right (by rw [huna0]; exact huna_lt))
-        have hr_step : ∃ r,
-            (if ((left > c0.send.una) && (left < right)) && (right <= c0.send.max)
-             then do let (_, r1) ← assemble.Runs.add eR eM c0.sacked left right; ok r1
-             else ok c0.sacked) = ok r ∧
-            RunsInv lwE r c0.send.una.val c0.send.max.val ∧
-            (lwE.view r.rows).length = (lwE.view c.sacked.rows).length := by
-          by_cases hok : (((left > c0.send.una) && (left < right)) && (right <= c0.send.max)) = true
-          · simp only [hok, ↓reduceIte]
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
-            have hlo : c0.send.una.val ≤ left.val := by have : c0.send.una.val < left.val := hok.1.1; omega
-            have hhi : right.val ≤ c0.send.max.val := hok.2
-            obtain ⟨_, r1, hadd, hinv1, hcap1⟩ :=
-              runs_add_spec lwE c0.sacked left right c0.send.una.val c0.send.max.val
-                hinv0 (by omega) hlo hhi
-            simp only [hadd, bind_ok, uncurry_apply_pair]
-            exact ⟨r1, rfl, hinv1, hcap1.trans hcap0⟩
-          · simp only [hok, Bool.false_eq_true, ↓reduceIte]
-            exact ⟨c0.sacked, rfl, hinv0, hcap0⟩
-        obtain ⟨r, hr, hinv_r, hcap_r⟩ := hr_step
-        obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-          (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; have := usize_max_ge; omega))
-        rw [hblk, bind_ok, hleft, bind_ok, hright, bind_ok, hr, bind_ok, hi1, bind_ok]
-        obtain ⟨c1, hc1, hc1eq, hinv1, hcap1⟩ :=
-          ih { c0 with sacked := r } i1 (by omega) (by omega) hinv_r hcap_r huna0 hmax0
-        exact ⟨c1, hc1, by rw [hc1eq], hinv1, hcap1⟩
-      · simp only [hlt, ↓reduceIte]
-        exact ⟨c0, rfl, rfl, hinv0, hcap0⟩
-  have h0v : (0#usize).val = 0 := rfl
-  obtain ⟨c1, hc1, hc1eq, hinv1, hcap1⟩ :=
-    hloop 4 c 0#usize (by omega) (by omega) hinv rfl rfl rfl
-  obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM c1
-  rw [hlim_eq, bind_ok, hc1, bind_ok, hc']
-  refine ⟨c', rfl, by rw [hc'eq, hc1eq], ?_, ?_, ?_⟩
-  · have hs : c'.sacked = c1.sacked := by rw [hc'eq]
-    have hu : c'.send = c1.send := by rw [hc'eq]
-    unfold SackBoardInv; rw [hs, hu]; exact hinv1
-  · rw [hc'eq]; exact hcap1
-  · rw [hdef, hc1eq]
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨sacked, mask, run, inv, size, deferred, _⟩ :=
+    TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE c
+      sack sack_len hinv (by rw [limit]; exact huna_lt)
+  exact ⟨{ c with sacked := sacked, cold_mask := mask }, run, rfl, inv, size, deferred⟩
 
 /-! ## `arrive.Conn.time_wait_again` (when `state ≠ .TimeWait`), `conn.Conn.unsent`, `be32` -/
 
@@ -286,7 +196,6 @@ theorem assemble_pipe_spec {E : Type}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (una max_ edge rxt : U64)
     (hinv : RunsInv lw r una.val max_.val)
-    (hcap : (lw.view r.rows).length < Usize.max)
     (hle : una.val ≤ max_.val)
     (hspan : max_.val - una.val ≤ 2 ^ 31) :
     ∃ p : U64, assemble.Runs.pipe eR eM r una max_ edge rxt = ok p ∧
@@ -294,6 +203,7 @@ theorem assemble_pipe_spec {E : Type}
   unfold assemble.Runs.pipe assemble.pipe
   rw [lw.as_ref r.rows, bind_ok]
   set rows := lw.view r.rows
+  have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
   have hok : SliceRunsOk rows.val r.len.val una.val max_.val := runsInv_to_sliceRunsOk hinv
   have hrl : rows.val.length = rows.length := rfl
   have h1s : (1#usize).val = 1 := rfl
@@ -355,12 +265,12 @@ theorem assemble_first_hole_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (from_ max_ : U64)
-    (hlen : r.len.val ≤ (lw.view r.rows).length)
-    (hcap : (lw.view r.rows).length < Usize.max) :
+    (hlen : r.len.val ≤ (lw.view r.rows).length) :
     ∃ a b : U64, assemble.Runs.first_hole eR eM r from_ max_ = ok (a, b) := by
   unfold assemble.Runs.first_hole assemble.first_hole
   rw [lw.as_ref r.rows, bind_ok]
   set rows := lw.view r.rows
+  have storageBound : rows.length ≤ Usize.max := Slice.length_ineq rows
   by_cases hge : from_ >= max_
   · simp only [hge, ↓reduceIte]; exact ⟨from_, from_, rfl⟩
   · simp only [hge, ↓reduceIte]
@@ -428,7 +338,6 @@ theorem arrive_sack_recovery_spec {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (hinv : SackBoardInv lwE c)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
     (hmss : c.congestion.mss.val ≤ 65535) :
@@ -440,7 +349,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
   obtain ⟨edge, hedge, -⟩ := assemble_lost_edge_spec lwE c.sacked c.congestion.mss
     c.send.una.val c.send.max.val hinv hmss hspan
   obtain ⟨pipe, hpipe, hpipe_le⟩ := assemble_pipe_spec lwE c.sacked c.send.una c.send.max
-    edge c.send_cold.rxt hinv hcap hle hspan
+    edge c.send_cold.rxt hinv hle hspan
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec c.send.una c.send.max
   obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.congestion fl pipe
   rw [hedge, bind_ok, hpipe, bind_ok, hfl, bind_ok, hcg, bind_ok]
@@ -462,7 +371,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
         exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
       · simp only [hlt, ↓reduceIte]
         obtain ⟨m1, hm1, -⟩ := max64_spec c.send.una c.send_cold.rxt
-        obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le hcap
+        obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le
         simp only [hm1, hfh, bind_ok, uncurry_apply_pair]
         by_cases hge : h0 >= h1
         · simp only [hge, ↓reduceIte]

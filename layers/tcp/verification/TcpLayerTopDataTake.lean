@@ -56,8 +56,6 @@ structure OpenRowWf {B E : Type}
   wf_rx         : RingWf lwB c.recv.buffer
   sack_inv      : SackBoardInv lwE c
   sack_sync     : SackColdSync c
-  sack_cap      : (lwE.view c.sacked.rows).length < Usize.max
-  early_cap     : (lwE.view c.recv.early.rows).length < Usize.max
   early_inv     : RunsInv lwE c.recv.early c.recv.next.val
                     (min c.recv.edge.val
                       (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)))
@@ -122,8 +120,6 @@ private theorem openRowWf_with_meta {B E : Type}
     wf_rx := by rw [hrcv]; exact hwf.wf_rx
     sack_inv := by unfold SackBoardInv; rw [hsack, hsnd]; exact hwf.sack_inv
     sack_sync := by intro hz; rw [hcm] at hz; rw [hsack]; exact hwf.sack_sync hz
-    sack_cap := by rw [hsack]; exact hwf.sack_cap
-    early_cap := by rw [hrcv]; exact hwf.early_cap
     early_inv := by rw [hrcv]; exact hwf.early_inv
     send_cycle := by rw [hsnd]; exact hwf.send_cycle
     send_iss_una := by rw [hsnd]; exact hwf.send_iss_una
@@ -1132,8 +1128,6 @@ theorem arrive_text_nofin_open_spec {B E : Type}
         wf_rx := by rw [hc1eq]; exact hwf.wf_rx
         sack_inv := by unfold SackBoardInv; rw [hc1eq]; exact hwf.sack_inv
         sack_sync := hsync1
-        sack_cap := by rw [hc1eq]; exact hwf.sack_cap
-        early_cap := by rw [hc1eq]; exact hwf.early_cap
         early_inv := by rw [hc1eq]; exact hwf.early_inv
         send_cycle := by rw [hc1eq]; exact hwf.send_cycle
         send_iss_una := by rw [hc1eq]; exact hwf.send_iss_una
@@ -1313,8 +1307,6 @@ theorem arrive_text_nofin_open_spec {B E : Type}
           wf_rx := hwf2
           sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf1.sack_inv
           sack_sync := hsync2
-          sack_cap := by rw [hc2eq]; exact hwf1.sack_cap
-          early_cap := by rw [hcapE2]; exact hwf1.early_cap
           early_inv := hinv2
           send_cycle := by rw [hc2eq]; exact hwf1.send_cycle
           send_iss_una := by rw [hc2eq]; exact hwf1.send_iss_una
@@ -1356,7 +1348,6 @@ theorem arrive_ingest_sack_sync_spec {B E : Type}
     (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hinv : SackBoardInv lwE c)
-    (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (huna_lt : c.send.una.val < 2 ^ 62) :
     ∃ c', arrive.Conn.ingest_sack_blocks bR bM eR eM c sack sack_len = ok c' ∧
       c' = { c with sacked := c'.sacked, cold_mask := c'.cold_mask } ∧
@@ -1364,7 +1355,7 @@ theorem arrive_ingest_sack_sync_spec {B E : Type}
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       SackColdSync c' := by
-  obtain ⟨c', hc', hc'eq, hinv', hcap', hdef'⟩ := arrive_ingest_sack_spec lwE c sack sack_len hinv hcap huna_lt
+  obtain ⟨c', hc', hc'eq, hinv', hcap', hdef'⟩ := arrive_ingest_sack_spec lwE c sack sack_len hinv huna_lt
   refine ⟨c', hc', hc'eq, hinv', hcap', hdef', ?_⟩
   unfold arrive.Conn.ingest_sack_blocks at hc'
   simp only [lift, bind_ok] at hc'
@@ -1421,8 +1412,6 @@ theorem output_tick_open_spec {B E : Type}
             wf_rx := by rw [hc1eq]; exact hwf.wf_rx
             sack_inv := by unfold SackBoardInv; rw [hc1eq]; exact hwf.sack_inv
             sack_sync := by intro hz; rw [hc1eq] at hz ⊢; exact hwf.sack_sync hz
-            sack_cap := by rw [hc1eq]; exact hwf.sack_cap
-            early_cap := by rw [hc1eq]; exact hwf.early_cap
             early_inv := by rw [hc1eq]; exact hwf.early_inv
             send_cycle := by rw [hc1eq]; exact hwf.send_cycle
             send_iss_una := by rw [hc1eq]; exact hwf.send_iss_una
@@ -1491,8 +1480,6 @@ theorem output_tick_open_spec {B E : Type}
                       wf_rx := hrx2
                       sack_inv := sackBoardInv_of_empty lwE c2 hsack0
                       sack_sync := fun _ => hsack0
-                      sack_cap := by rw [hsst]; exact hwf1.sack_cap
-                      early_cap := by rw [hest]; exact hwf1.early_cap
                       early_inv := by rw [hrecv2]; exact hwf1.early_inv
                       send_cycle := by rw [hiss2]; exact hwf1.send_cycle
                       send_iss_una := by rw [hiss2, huna2]; exact hwf1.send_iss_una
@@ -1529,8 +1516,6 @@ theorem output_tick_open_spec {B E : Type}
                   wf_rx := by rw [hc2eq]; exact hwf1.wf_rx
                   sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf1.sack_inv
                   sack_sync := hsync2
-                  sack_cap := by rw [hc2eq]; exact hwf1.sack_cap
-                  early_cap := by rw [hc2eq]; exact hwf1.early_cap
                   early_inv := by rw [hc2eq]; exact hwf1.early_inv
                   send_cycle := by rw [hc2eq]; exact hwf1.send_cycle
                   send_iss_una := by rw [hc2eq]; exact hwf1.send_iss_una
@@ -1888,8 +1873,6 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
         wf_rx := by rw [hc5eq, hc4eq, hc3zeq, hc3eq, hrecv2]; exact hwf.wf_rx
         sack_inv := by unfold SackBoardInv; rw [hc5eq, hc4eq, hc3zeq, hc3eq]; exact hinv2
         sack_sync := by intro hz; rw [hc5eq, hc4eq] at hz ⊢; exact hsync3z hz
-        sack_cap := by rw [hc5eq, hc4eq, hc3zeq, hc3eq, hcap2]; exact hwf.sack_cap
-        early_cap := by rw [hc5eq, hc4eq, hc3zeq, hc3eq, hrecv2]; exact hwf.early_cap
         early_inv := by rw [hc5eq, hc4eq, hc3zeq, hc3eq, hrecv2]; exact hwf.early_inv
         send_cycle := by rw [hsend_same, hc3eq]; dsimp only [c2w]; rw [hiss2]; exact hwf.send_cycle
         send_iss_una := by rw [hsend_same, hc3eq]; dsimp only [c2w]; rw [hiss2]; have := hwf.send_iss_una; omega
@@ -1977,7 +1960,7 @@ private theorem accept_ack_open_spec {B E : Type}
       by_cases hcond : (decide (sack_len > 0#u8) && b2) = true
       · simp only [hcond, ↓reduceIte]
         obtain ⟨c0, hc0, hc0eq, hinv0, hcap0, hdef0, hsync0⟩ :=
-          arrive_ingest_sack_sync_spec lwE c_mw sack sack_len hwf.sack_inv hwf.sack_cap huna_lt
+          arrive_ingest_sack_sync_spec lwE c_mw sack sack_len hwf.sack_inv huna_lt
         exact ⟨c0, hc0, hc0eq, hinv0, hcap0, hdef0, hsync0⟩
       · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
         exact ⟨c_mw, rfl, rfl, hwf.sack_inv, rfl, rfl, hwf.sack_sync⟩
@@ -2074,7 +2057,7 @@ private theorem accept_ack_open_spec {B E : Type}
       obtain ⟨c2, hc2, hc2eq, hnxt2, hwf2, hst2, -, -, hinv2, hcap2, hsync2, hrtt2, hcg2,
         hdef2, -, hack2, htw2, hper2, hidle2, hwake2⟩ :=
         arrive_advance_una_inner_spec lwB lwE c1 ack seg.stamps eb
-          (by rw [hc1_send]; exact hwf.wf_tx) hinv1 (by rw [hcap1]; exact hwf.sack_cap) hsync1
+          (by rw [hc1_send]; exact hwf.wf_tx) hinv1 hsync1
           ⟨by rw [hc1_send]; exact hwf.send_iss_una, by rw [hc1_send]; exact hwf.send_una_nxt,
            by rw [hc1_send]; exact hwf.send_nxt_max, by rw [hc1_send]; exact hwf.send_max_lim⟩
           (by rw [hc1_send]; exact hwf.send_span)
@@ -2141,7 +2124,7 @@ private theorem accept_ack_open_spec {B E : Type}
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup
         have hgt_max : c1.send.una.val < c1.send.max.val := hdup.2
         obtain ⟨c2, hc2, hc2eq, hdef2, hsync2, hcg2⟩ :=
-          arrive_duplicate_spec lwE c1 seg.window eb hinv1 (by rw [hcap1]; exact hwf.sack_cap)
+          arrive_duplicate_spec lwE c1 seg.window eb hinv1
             (Nat.le_of_lt hgt_max)
             (by rw [hc1_send]; dsimp only [c_mw]; have := hwf.send_span; omega)
             hcg1.1 (by rw [hc1_ag]; exact hwf.send_shift)
@@ -2294,8 +2277,6 @@ theorem arrive_ack_with_open_spec {B E : Type}
           wf_rx := hwf.wf_rx
           sack_inv := hwf.sack_inv
           sack_sync := sackColdSync_of_coldMaskSound hcms1
-          sack_cap := hwf.sack_cap
-          early_cap := hwf.early_cap
           early_inv := hwf.early_inv
           send_cycle := hwf.send_cycle
           send_iss_una := hwf.send_iss_una
@@ -2798,8 +2779,6 @@ theorem arrive_open_general_with_nofin_spec {B E : Type}
                     wf_rx := by rw [hc5eq]; exact hwf4.wf_rx
                     sack_inv := by unfold SackBoardInv; rw [hc5eq]; exact hwf4.sack_inv
                     sack_sync := hsync5
-                    sack_cap := by rw [hc5eq]; exact hwf4.sack_cap
-                    early_cap := by rw [hc5eq]; exact hwf4.early_cap
                     early_inv := by rw [hc5eq]; exact hwf4.early_inv
                     send_cycle := by rw [hc5eq]; exact hwf4.send_cycle
                     send_iss_una := by rw [hc5eq]; exact hwf4.send_iss_una
@@ -2937,8 +2916,6 @@ theorem arrive_open_general_with_nofin_spec {B E : Type}
                       wf_rx := by rw [hc2eq]; exact hwf.wf_rx
                       sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf.sack_inv
                       sack_sync := hsync2
-                      sack_cap := by rw [hc2eq]; exact hwf.sack_cap
-                      early_cap := by rw [hc2eq]; exact hwf.early_cap
                       early_inv := by rw [hc2eq]; exact hwf.early_inv
                       send_cycle := by rw [hc2eq]; exact hwf.send_cycle
                       send_iss_una := by rw [hc2eq]; exact hwf.send_iss_una
@@ -3049,8 +3026,6 @@ private theorem arrive_open_fast_rx_step {B E : Type}
         wf_rx := by rw [hc3_base]; exact hwf_r
         sack_inv := by unfold SackBoardInv; rw [hc3_base]; exact hwf.sack_inv
         sack_sync := by intro hz; rw [hc3_base] at hz ⊢; exact hwf.sack_sync hz
-        sack_cap := by rw [hc3_base]; exact hwf.sack_cap
-        early_cap := by rw [hc3_base]; exact hwf.early_cap
         early_inv := by
           have hclr := runsInv_clear lwE c3.recv.early c3.recv.next.val
             (min c3.recv.edge.val (c3.recv.next.val + ((lwB.view c3.recv.buffer.storage).length - c3.recv.buffer.len.val)))
@@ -3281,7 +3256,6 @@ theorem arrive_open_nofin_spec {B E : Type}
                    arrive_advance_una_spec lwB lwE c_mw ack seg.stamps
                      (by rw [hc_mw_eq]; exact hwf.wf_tx)
                      (by unfold SackBoardInv; rw [hc_mw_eq]; exact hwf.sack_inv)
-                     (by rw [hc_mw_eq]; exact hwf.sack_cap)
                      (by intro hz; rw [hc_mw_eq] at hz ⊢; exact hwf.sack_sync hz)
                      ⟨by rw [hc_mw_eq]; exact hwf.send_iss_una, by rw [hc_mw_eq]; exact hwf.send_una_nxt,
                       by rw [hc_mw_eq]; exact hwf.send_nxt_max, by rw [hc_mw_eq]; exact hwf.send_max_lim⟩
@@ -3354,8 +3328,6 @@ theorem arrive_open_nofin_spec {B E : Type}
                        · intro hz; dsimp only [c3] at hz ⊢; rw [h] at hz ⊢; exact hsync1 hz
                        · have h2 := sackColdSync_of_coldMaskSound hcm
                          intro hz; dsimp only [c3] at hz ⊢; exact h2 hz
-                     sack_cap := by dsimp only [c3]; rw [hc2eq, hcap1, hc_mw_eq]; exact hwf.sack_cap
-                     early_cap := by rw [hc3_rx]; exact hwf.early_cap
                      early_inv := by rw [hc3_rx]; exact hwf.early_inv
                      send_cycle := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact hwf.send_cycle
                      send_iss_una := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; dsimp only; have := hwf.send_iss_una; omega
@@ -3973,8 +3945,6 @@ private theorem tcp_take_fast_rx_data_spec {M Bf Rn Rw Ow : Type}
       wf_rx := by rw [hrow3eq]; exact hwf_rx_new
       sack_inv := by unfold SackBoardInv; rw [hr3_base]; exact hwf.sack_inv
       sack_sync := by intro hz; rw [hr3_base] at hz ⊢; exact hwf.sack_sync hz
-      sack_cap := by rw [hr3_base]; exact hwf.sack_cap
-      early_cap := by rw [hr3_base]; exact hwf.early_cap
       early_inv := by
         have hclr := runsInv_clear (runsLaw laws) row3.recv.early row3.recv.next.val
           (min row3.recv.edge.val (row3.recv.next.val + (((bufLaw laws).view row3.recv.buffer.storage).length - row3.recv.buffer.len.val)))
@@ -4055,8 +4025,6 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
         · intro hz; rw [hrow3eq, h] at hz ⊢; exact hsync1 hz
         · have h2 := sackColdSync_of_coldMaskSound hcm
           intro hz; rw [hrow3eq] at hz ⊢; exact h2 hz
-      sack_cap := by rw [hrow3eq, hrow2eq, hcap1, hrow0_eq]; exact hwf.sack_cap
-      early_cap := by rw [hr3_rx]; exact hwf.early_cap
       early_inv := by rw [hr3_rx]; exact hwf.early_inv
       send_cycle := by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; exact hwf.send_cycle
       send_iss_una := by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; dsimp only; have := hwf.send_iss_una; omega
@@ -4616,7 +4584,6 @@ theorem tcp_take_phase2_spec {M Bf Rn Rw Ow : Type}
                       arrive_advance_una_spec (bufLaw laws) (runsLaw laws) row0 ack stamps
                         (by rw [hrow0_eq]; exact hwf.wf_tx)
                         (by unfold SackBoardInv; rw [hrow0_eq]; exact hwf.sack_inv)
-                        (by rw [hrow0_eq]; exact hwf.sack_cap)
                         (by intro hz; rw [hrow0_eq] at hz ⊢; exact hwf.sack_sync hz)
                         ⟨by rw [hrow0_eq]; exact hwf.send_iss_una, by rw [hrow0_eq]; exact hwf.send_una_nxt,
                          by rw [hrow0_eq]; exact hwf.send_nxt_max, by rw [hrow0_eq]; exact hwf.send_max_lim⟩
