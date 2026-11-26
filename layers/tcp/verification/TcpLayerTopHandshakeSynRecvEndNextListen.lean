@@ -164,15 +164,13 @@ private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}
       | .user _ (.openPassive la) => la = bnd
       | .user _ .status => True
       | .user _ (.receive []) => True
-      | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
-      | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
-      | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .user _ c => c.isSetting = true
       | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) :
     e.abortCall = false := by
   cases e with
-  | user t c => cases c <;> first | rfl | simp at h
+  | user t c => cases c <;> first | rfl | simp [UserCall.isSetting] at h
   | _ => first | rfl | simp at h
 
 /-- The LISTEN row matches a next log `d` that starts in LISTEN with the record's
