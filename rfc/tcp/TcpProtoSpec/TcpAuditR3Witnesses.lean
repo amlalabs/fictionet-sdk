@@ -3041,6 +3041,21 @@ private def dispBcastSynArr : Arrival :=
 private def dispBadSrcSynArr : Arrival :=
   { segment := dispSynSeg, broadcastDestination := false, sourceValid := false }
 
+private def synArrivalFrom (source : AddressesRoutes.Address) : Arrival :=
+  { dispKeptSynArr with sourceUnspecified := unspecifiedSource source }
+
+/-- Even when IP supplies a permissible address-learning source, a SYN
+cannot open a TCP connection to that source. -/
+theorem unspecified_syn_sources_are_discarded :
+    Lookup.Dispatch dispRecListen dispPair (synArrivalFrom (.v4 0)) .ignored ∧
+    Lookup.Dispatch dispRecListen dispPair (synArrivalFrom (.v4 (BitVec.ofNat 32 42))) .ignored ∧
+    Lookup.Dispatch dispRecListen dispPair (synArrivalFrom (.v6 0)) .ignored ∧
+    discardsSyn (synArrivalFrom (.v4 (BitVec.ofNat 32 0x0a000002))) = false := by
+  exact ⟨show discardsSyn (synArrivalFrom (.v4 0)) = true by decide,
+    show discardsSyn (synArrivalFrom (.v4 (BitVec.ofNat 32 42))) = true by decide,
+    show discardsSyn (synArrivalFrom (.v6 0)) = true by decide,
+    by decide⟩
+
 /-- **2H `#361` Positive:** A valid unicast SYN (`discardsSyn = false`) may be
 dispatched to a matching `.tcb` or `.listen` record. -/
 theorem h2_lookup_dispatch_kept_syn_pos :

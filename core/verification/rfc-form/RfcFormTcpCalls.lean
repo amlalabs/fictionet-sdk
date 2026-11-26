@@ -949,7 +949,7 @@ private def testCfgOf : Unit → LocalConfig := fun _ =>
 private def ackArr : Arriving where
   source := .v4 0
   destination := .v4 0
-  s := ⟨[], ⟨(), false, true, false, false, none⟩, ⟨.v4 0, []⟩⟩
+  s := ⟨[], { segment := () }, ⟨.v4 0, []⟩⟩
   seg :=
     { header :=
         { srcPort := 1, dstPort := 2, seq := 0, ack := 0, dataOffset := 5, reserved := 0,
@@ -997,7 +997,7 @@ private def testAckSeg : Segment where
 private def testRx (t : Nat) : Rx where
   t := t
   bytes := []
-  arrival := ⟨testDataSeg, false, true, false, false, none⟩
+  arrival := { segment := testDataSeg }
   d := { rcvNxt := 100, rcvWnd := 1024, inWindow := true, tsVal := none,
          invalidate := false, verdict := .accept, action := .process,
          ceHonored := false, queued := [], rttSampleTicks := none }
@@ -1020,7 +1020,7 @@ private def synSeg : Segment where
 private def synRx : Rx where
   t := 0
   bytes := []
-  arrival := ⟨synSeg, false, true, false, false, none⟩
+  arrival := { segment := synSeg }
   d := { rcvNxt := 0, rcvWnd := 0, inWindow := true, tsVal := none,
          invalidate := false, verdict := .accept, action := .process,
          ceHonored := false, queued := [], rttSampleTicks := none }
@@ -1047,7 +1047,7 @@ private def estAckSeg : Segment where
 private def estAckRx : Rx where
   t := 0
   bytes := []
-  arrival := ⟨estAckSeg, false, true, false, false, none⟩
+  arrival := { segment := estAckSeg }
   d := { rcvNxt := 100, rcvWnd := 1024, inWindow := true, tsVal := none,
          invalidate := false, verdict := .accept, action := .process,
          ceHonored := false, queued := [], rttSampleTicks := none }

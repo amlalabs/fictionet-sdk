@@ -47,6 +47,10 @@ local notation "connNet " n:max => (match n with
   | fictionet_proto_tcp.segment.Network.V6 src dst =>
     TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src) : TcpProtoSpec.Network)
 
+local notation "sourceAddress " n:max => (match n with
+  | fictionet_proto_tcp.segment.Network.V4 src _ => AddressesRoutes.Address.v4 src.bv
+  | fictionet_proto_tcp.segment.Network.V6 src _ => AddressesRoutes.Address.v6 src.bv)
+
 /-- What IP hands up with the segment `seg` in the datagram `d` over `n`, as
 `rfc/tcp`'s `Arrival` (`StackBoundary.Arrival`) reads it: addressed to a
 broadcast or multicast address when IP says the destination is a directed
@@ -63,7 +67,8 @@ local notation "arrivalOf " dg:max nn:max sg:max =>
          | _ => true) || TcpProtoSpec.Network.localGroup (connNet nn)
      sourceValid := !fictionet_interface_datagrams.Datagram.source_directed_broadcast dg &&
        !fictionet_interface_datagrams.Datagram.source_anycast dg &&
-       !TcpProtoSpec.Network.remoteGroup (connNet nn) } : TcpProtoSpec.Arrival)
+       !TcpProtoSpec.Network.remoteGroup (connNet nn)
+     sourceUnspecified := TcpProtoSpec.unspecifiedSource (sourceAddress nn) } : TcpProtoSpec.Arrival)
 
 /-! ## Groups -/
 
@@ -118,33 +123,67 @@ theorem addresses_of_v6 (s d : U128) :
       ok (.V6 (core.num.U128.to_be_bytes s), .V6 (core.num.U128.to_be_bytes d)) := by
   simp [addresses_of, fictionet_core.addresses.Address.v6, lift]
 
+theorem unspecified_source_eq (n : fictionet_proto_tcp.segment.Network) :
+    syn_source_unspecified n = ok (TcpProtoSpec.unspecifiedSource (sourceAddress n)) := by
+  cases n with
+  | V4 src dst =>
+    unfold syn_source_unspecified
+    obtain ⟨shifted, run, val, -⟩ :=
+      ok_of_spec (UScalar.ShiftRight_IScalar_spec src 24#i32 (by decide) (by decide))
+    rw [run, bind_ok]
+    simp only [TcpProtoSpec.unspecifiedSource, AddressesRoutes.thisNetwork4, ok.injEq]
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq, decide_eq_true_eq]
+    have shiftedVal : shifted.val = src.val / 2 ^ 24 := by
+      rw [val, Nat.shiftRight_eq_div_pow]
+    constructor
+    · intro zero
+      rw [← shiftedVal, zero]
+      rfl
+    · intro zero
+      exact UScalar.eq_of_val_eq (shiftedVal.trans zero)
+  | V6 src dst =>
+    unfold syn_source_unspecified
+    simp only [TcpProtoSpec.unspecifiedSource, ok.injEq]
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq, decide_eq_true_eq]
+    constructor
+    · intro zero
+      rw [zero]
+      rfl
+    · intro zero
+      exact UScalar.eq_of_val_eq (congrArg BitVec.toNat zero)
+
 /-- The group test of the two addresses of `n` is `rfc/tcp`'s: this host's
 address (`localGroup`) or the peer's (`remoteGroup`). -/
 theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
     (do
       let (source, destination) ← addresses_of n
+      let unspecified ← syn_source_unspecified n
       let b1 ← fictionet_core.endpoints.Address.is_group source
       let b2 ← fictionet_core.endpoints.Address.is_group destination
-      ok (b1 || b2)) = ok ((connNet n).remoteGroup || (connNet n).localGroup) := by
+      ok (unspecified || b1 || b2)) =
+    ok (TcpProtoSpec.unspecifiedSource (sourceAddress n) ||
+      (connNet n).remoteGroup || (connNet n).localGroup) := by
   cases n with
   | V4 s d =>
-    rw [addresses_of_v4, bind_ok]
+    rw [addresses_of_v4, bind_ok, unspecified_source_eq, bind_ok]
     show (do
         let b1 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes s))
         let b2 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes d))
-        ok (b1 || b2)) = _
+        ok (TcpProtoSpec.unspecifiedSource (sourceAddress (.V4 s d)) || b1 || b2)) = _
     rw [group_v4, group_v4]
     simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
   | V6 s d =>
-    rw [addresses_of_v6, bind_ok]
+    rw [addresses_of_v6, bind_ok, unspecified_source_eq, bind_ok]
     show (do
         let b1 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes s))
         let b2 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes d))
-        ok (b1 || b2)) = _
+        ok (TcpProtoSpec.unspecifiedSource (sourceAddress (.V6 s d)) || b1 || b2)) = _
     rw [group_v6, group_v6]
     simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
 
@@ -204,7 +243,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
       obtain ⟨⟨h1, h2⟩, h3, h4⟩ := hb
       rw [h1, h2, h3, h4]
       simp only [Bool.false_or, Bool.not_false, Bool.true_and, Bool.not_not]
-      rw [Bool.or_comm]
+      ac_rfl
     · simp only [↓reduceIte, bind_ok, ok.injEq]
       simp only [Bool.or_eq_true] at hb
       rcases hb with (h | h) | (h | h) <;> simp [h]
