@@ -350,7 +350,8 @@ private theorem ack_stage_spec
 /-- The identity and coverage of a Karn marker after an advancing ACK. -/
 def AckAdvancingKarn (before after : conn.Conn B E) (ack : U64) : Prop :=
   after.karn.seq = before.karn.seq ∧ after.karn.sent_at = before.karn.sent_at ∧
-  (after.karn.active = true → before.karn.active = true ∧ ack.val < before.karn.seq.val)
+  (after.karn.active = true →
+    before.karn.active = true ∧ ack.val < before.karn.seq.val ∧ before.agreed.stamps = .Off)
 
 private theorem advancing_ack_stage_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

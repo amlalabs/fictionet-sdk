@@ -695,7 +695,7 @@ private theorem active_karn_after_sample {c : conn.Conn B E} {ack : U64} {active
       (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val → active = false) ∧
       (¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) → active = c.karn.active))
     (kept : active = true) :
-    c.karn.active = true ∧ ack.val < c.karn.seq.val := by
+    c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off := by
   cases stamps : c.agreed.stamps with
   | On => simp [on stamps] at kept
   | Off =>
@@ -703,7 +703,7 @@ private theorem active_karn_after_sample {c : conn.Conn B E} {ack : U64} {active
     by_cases covered : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val
     · simp [rules.1 covered] at kept
     · have wasActive := (rules.2 covered).symm.trans kept
-      exact ⟨wasActive, Nat.lt_of_not_ge (fun le => covered ⟨wasActive, le⟩)⟩
+      exact ⟨wasActive, Nat.lt_of_not_ge (fun le => covered ⟨wasActive, le⟩), by simp [stamps]⟩
 
 theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (una ack acked : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -743,7 +743,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           karn := { c.karn with active := ka },
           reopen := reop, send_cold := sc, sacked := sk,
           cc := { c.cc with cubic := cb } } ∧
-      (ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      (ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off) ∧
       AckRttObservation iR iM eR eM c stamps ack rtt' hvalid := by
   unfold arrive.Conn.advance_una_cold
   set uact : Bool := if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false else c.send_cold.urgent_active
@@ -781,7 +781,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     sacked := sk }
   obtain ⟨rtt', ka1, hsamp, hbound', on, off, observed⟩ :=
     sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound
-  have sampleKeeps : ka1 = true → c.karn.active = true ∧ ack.val < c.karn.seq.val :=
+  have sampleKeeps : ka1 = true → c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off :=
     active_karn_after_sample (c := c0) (ack := ack) (fun h => (on h).1)
       (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
   let self1 : conn.Conn B E := { c0 with rtt := rtt', karn := { c.karn with active := ka1 } }
@@ -1109,7 +1109,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           c'.timers.retransmit = core.num.U64.saturating_add c'.now (connRtoU64 c')
         else c'.timers.retransmit = c.timers.retransmit) ∧
       c'.karn.seq = c.karn.seq ∧ c'.karn.sent_at = c.karn.sent_at ∧
-      (c'.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      (c'.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off) ∧
       (c.send.iss.val < c.send.una.val → AckRttObservation iR iM eR eM c stamps ack c'.rtt hvalid) := by
   intro finAt ackedNat
   unfold arrive.Conn.advance_una_inner
@@ -1219,7 +1219,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       self1.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
       self1.send_cold.ts_offset = c.send_cold.ts_offset ∧
       self1.karn.seq = c.karn.seq ∧ self1.karn.sent_at = c.karn.sent_at ∧
-      (self1.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      (self1.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off) ∧
       AckRttObservation iR iM eR eM c1 stamps ack self1.rtt hvalid := by
     by_cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block
     · obtain ⟨cm, rs, cg, rtt', ka, reop, sc, sk, cb, hrun, hwf', hbd', hsk', hcap', hdef',
@@ -1251,7 +1251,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
       obtain ⟨rtt', ka, hsamp, hbd', on, off, observed⟩ :=
         sample_from_ack_observation_spec iR iM eR eM c1 stamps ack hvalid hbound_t
-      have keepsActive : ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val :=
+      have keepsActive : ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off :=
         active_karn_after_sample (c := c1) (ack := ack) (fun h => (on h).1)
           (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
       let s2 : conn.Conn B E := { c1 with rtt := rtt', karn := { c.karn with active := ka } }
@@ -1713,7 +1713,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
       (ack.val < c.send.max.val → row.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) ∧
       row.karn.seq = c.karn.seq ∧ row.karn.sent_at = c.karn.sent_at ∧
-      (row.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      (row.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val ∧ c.agreed.stamps = .Off) ∧
       (c.send.iss.val < c.send.una.val → AckRttObservation iR iM eR eM c stamps ack row.rtt hvalid) := by
   obtain ⟨row, facts, armed, _, karn⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize

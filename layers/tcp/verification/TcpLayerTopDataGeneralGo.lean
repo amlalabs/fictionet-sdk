@@ -1788,7 +1788,7 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
     obtain ⟨activeBefore, inactiveBefore⟩ := matched.karn_sync four
     constructor
     · intro active
-      have ⟨wasActive, beyond⟩ := native.2.2 (by rw [← marker]; exact active)
+      have ⟨wasActive, beyond, _⟩ := native.2.2 (by rw [← marker]; exact active)
       obtain ⟨_, upper, i, sent, more, index, entry, time, stream, once, occupies⟩ :=
         activeBefore wasActive
       have seqEq : row.karn.seq = c.karn.seq := by rw [marker, native.1]
