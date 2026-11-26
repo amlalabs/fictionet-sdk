@@ -39,7 +39,7 @@ theorem refresh_cold_mask_sound {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask bR bM eR eM c = ok c') :
-    c' = { c with cold_mask := c'.cold_mask } ∧ ColdMaskSound c' := by
+    c' = { c with incarnation.cold_mask := c'.cold_mask } ∧ ColdMaskSound c' := by
   obtain ⟨rx, shift, run, _, _⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
   rw [run] at h
@@ -49,7 +49,7 @@ theorem refresh_cold_mask_sound {B E : Type}
     change coldTx c = true at tx
     have one : (UScalar.cast_fromBool .U8 true).val = 1 := by decide
     have txBit : conn.COLD_TX.val = 1 := by simp [conn.COLD_TX]
-    simp only [tx, UScalar.val_or, UScalar.val_and]
+    simp only [conn.Conn.cold_mask, tx, UScalar.val_or, UScalar.val_and]
     rw [one, txBit]
     exact bit0_set _ _
   · intro rxTrue
@@ -66,7 +66,7 @@ theorem refresh_cold_mask_sound {B E : Type}
       rw [shifted, one]
       decide
     have rxBit : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
-    simp only [UScalar.val_or, UScalar.val_and, rxTwo, rxBit]
+    simp only [conn.Conn.cold_mask, UScalar.val_or, UScalar.val_and, rxTwo, rxBit]
     exact bit1_set _ _
 
 
