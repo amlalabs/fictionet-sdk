@@ -2405,6 +2405,59 @@ theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt
 
+/-- The existing canonical established guard forces the matched native
+sender past ISS, including rows whose concrete close phase differs. -/
+theorem established_row_una_gt_iss
+    {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matching : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (live : established inc.agreed inc.proto = true)
+    (iss_una : row.send.iss.val ≤ row.send.una.val)
+    (una_max : row.send.una.val ≤ row.send.max.val) :
+    row.send.iss.val < row.send.una.val := by
+  have acknowledged : (sndState inc.agreed inc.proto).synAcked = true :=
+    ((Bool.and_eq_true _ _).mp live).2
+  have emitted : row.send.iss.val < row.send.max.val := by
+    by_contra absent
+    have same : row.send.max.val = row.send.iss.val := by omega
+    have empty := matching.unsent_syn_no_syns four same
+    have notAcknowledged := sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto empty
+    rw [notAcknowledged] at acknowledged
+    cases acknowledged
+  have synced := (matching.snd_sync four emitted).2.2.2.1
+  exact of_decide_eq_true (synced.symm.trans acknowledged)
+
+/-- Lift the actual planner's UNA-based payload span to the existing live
+buffer reading, without a new sender/history assumption. -/
+theorem established_plan_live_span
+    {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matching : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (live : established inc.agreed inc.proto = true)
+    (iss_una : row.send.iss.val ≤ row.send.una.val)
+    (una_max : row.send.una.val ≤ row.send.max.val)
+    (plan : output.Plan) (start : row.send.una.val ≤ plan.seq.val)
+    (finish : plan.seq.val + plan.text.val ≤ row.send.una.val + row.send.buffer.len.val) :
+    textStart row = row.send.una.val ∧ row.send.iss.val + 1 ≤ plan.seq.val ∧
+      textStart row ≤ plan.seq.val ∧
+      plan.seq.val + plan.text.val ≤ textStart row + row.send.buffer.len.val := by
+  have acknowledged := established_row_una_gt_iss matching four live iss_una una_max
+  have base : textStart row = row.send.una.val := by
+    unfold textStart
+    exact Nat.max_eq_left (by omega)
+  exact ⟨base, by omega, by rwa [base], by rwa [base]⟩
+
+#print axioms established_row_una_gt_iss
+#print axioms established_plan_live_span
+
 /-- Actual built and written payload that the canonical history counts as
 new extends the native send maximum and takes the counter's exact source arm.
 The live-buffer span is an explicit planner certificate, not a write-capacity fact. -/
@@ -2419,10 +2472,12 @@ theorem written_new_octets_initial_count
     (now : U64) (x : Tx) (more : SendMore)
     (matching : RowMatchesInc lwB lwE l nm old inc) (four : HasFourTuple old.state)
     (live : established inc.agreed inc.proto = true)
+    (iss_una : old.send.iss.val ≤ old.send.una.val)
+    (una_max : old.send.una.val ≤ old.send.max.val)
     (start_max : built.plan.seq.val ≤ old.send.max.val)
-    (start_live : textStart old ≤ built.plan.seq.val)
-    (end_live : built.plan.seq.val + built.plan.text.val ≤
-      min (textStart old + old.send.buffer.len.val) (old.send.una.val + 2147483648))
+    (start_una : old.send.una.val ≤ built.plan.seq.val)
+    (end_una : built.plan.seq.val + built.plan.text.val ≤ old.send.una.val + old.send.buffer.len.val)
+    (end_half : built.plan.seq.val + built.plan.text.val ≤ old.send.una.val + 2147483648)
     (no_syn : built.plan.flags.val.testBit 1 = false)
     (text_bound : built.plan.text.val ≤ 1073741826)
     (sender_span : old.send.max.val - old.send.una.val ≤ 1073741826)
@@ -2466,6 +2521,11 @@ theorem written_new_octets_initial_count
     · simp only [newOctets, h, Bool.false_eq_true, ↓reduceIte] at fresh
       omega
     · rfl
+  obtain ⟨base, _, start_live, end_live_buffer⟩ := established_plan_live_span matching four live
+    iss_una una_max built.plan start_una end_una
+  have end_live : built.plan.seq.val + built.plan.text.val ≤
+      min (textStart old + old.send.buffer.len.val) (old.send.una.val + 2147483648) := by
+    omega
   have newCount := TcpLayerSegmentFin.new_octets_from_span inc.agreed inc.proto x.seg
     built.plan.seq.val old.send.max.val (textStart old)
     (min (textStart old + old.send.buffer.len.val) (old.send.una.val + 2147483648))
