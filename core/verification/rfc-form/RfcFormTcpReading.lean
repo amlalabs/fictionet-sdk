@@ -180,6 +180,7 @@ def tcpClampIdleMs (ms : Nat) : Nat :=
 def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .Nagle on => .setNagle on
   | .Cubic on => .setCubic on
+  | .Timestamps on => .setTimestampOffer on
   | .R2Ms ms => .setR2 (if ms.val = U64.max then none else some (.elapsed ms.val))
   | .UserTimeoutMs ms =>
       .setUserTimeout (if ms.val = U64.max then none else some (tcpClampIdleMs ms.val))

@@ -124,6 +124,7 @@ inductive UserAsk where
   | status
   | setNagle (on : Bool)
   | setCubic (on : Bool)
+  | setTimestampOffer (on : Bool)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
@@ -146,6 +147,7 @@ def UserCall.toAsk : UserCall → UserAsk
   | .status => .status
   | .setNagle on => .setNagle on
   | .setCubic on => .setCubic on
+  | .setTimestampOffer on => .setTimestampOffer on
   | .setR2 r2 => .setR2 r2
   | .setUserTimeout ms => .setUserTimeout ms
   | .setKeepAlive on ms => .setKeepAlive on ms
@@ -255,7 +257,7 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
 listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
 def isListenerSetting : UserCall → Bool
   | .setNagle _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
-  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ => true
+  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ | .setTimestampOffer _ => true
   | _ => false
 
 /-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus

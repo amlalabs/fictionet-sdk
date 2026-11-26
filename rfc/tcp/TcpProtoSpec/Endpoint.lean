@@ -368,6 +368,7 @@ inductive UserCall where
   | status
   | setNagle (on : Bool)
   | setCubic (on : Bool)
+  | setTimestampOffer (on : Bool)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
@@ -1001,6 +1002,15 @@ def nagleOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
 (default `false`, i.e., RFC 5681 NewReno). -/
 def cubicOn (tr : List (Entry Message)) : Bool :=
   (lastCall tr fun | .setCubic on => some on | _ => none).getD false
+
+/-- Read the accepted Timestamps offer from the connection's history.
+TCP can change the offer until either SYN participates in the handshake. -/
+def timestampOfferNow (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  ((prefixes tr).filterMap fun (pre, e) =>
+    match e with
+    | .user _ (.setTimestampOffer on) =>
+      if phase a (proj pre) = .start then some on else none
+    | _ => none).getLast?.getD false
 
 /- RFC 9293 §3.8.3, verbatim:
 
