@@ -368,6 +368,56 @@ private theorem obs_replace_rows_trans {a b c : Tcp M Bf Rn Rw Ow}
   change { a with rows := c.rows } = { b with rows := c.rows } at step
   exact step.trans second.1
 
+/-- A pending row reset with queue space is selected by the native offer.
+The initial row writeback preserves the observations used by the host relation. -/
+theorem offer_pending_reset_rel
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (i : Usize) (row : conn.Conn Bf Rn)
+    (ends : conn.Ends) (sequence : U32) (tos : U8) (hop : Option U8)
+    (present : Bool) (value echo : U32)
+    (rel : TcpTopRel mem laws config key s l h) (slot : SlotSome mem s i row)
+    (future : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo)
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
+    ∃ len after es, Tcp.offer mem s i now = ok (some len, after) ∧
+      after.prepared = .Reset ∧ 0 < after.owed_len.val ∧ after.clock = effNow s now ∧
+      after.deferred_mask = s.deferred_mask ∧ after.deferred_at = s.deferred_at ∧
+      TcpTopRel mem laws config key after (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es
+        ((tcpHostForm config.receive_bytes key).clock l now)
+        ((tcpHostForm config.receive_bytes key).clock l now) := by
+  obtain ⟨count, counted, bound, read⟩ := slot
+  obtain ⟨found, back, actualRead, write⟩ := laws.rows.1 s.rows i
+  rw [read] at actualRead
+  obtain rfl := ok_inj actualRead
+  obtain ⟨sameCount, sameRead⟩ := laws.rows.2.1 s.rows i row back write row
+  let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+  have observed : TcpObsEq mem written s := by
+    refine ⟨rfl, sameCount, fun j => ?_⟩
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    rw [sameRead]
+    split
+    · rename_i same
+      rw [same, read]
+    · rfl
+  have writtenSlot : SlotSome mem written i row :=
+    ⟨count, observed.2.1.trans counted, bound, (observed.2.2 i).trans read⟩
+  obtain ⟨after, es, run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime⟩ :=
+    TcpLayerTopTimersReset.offer_reset_rel now i row ends sequence tos hop present value echo
+      (TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed rel) writtenSlot reset room
+  have offered : Tcp.offer mem s i now = Tcp.offer_reset mem written i now := by
+    rw [TcpLayerTopTimersProgress.offer_of_not_due mem now write future]
+    unfold TcpLayerTopTimersProgress.offerTail
+    simp only [owes, reset, ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+    have restored : ({ row with owes := true, reset := .Owed ends sequence tos hop present value echo } :
+        conn.Conn Bf Rn) = row := by rw [← reset, ← owes]
+    rw [restored]
+  exact ⟨_, after, es, offered.trans run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime⟩
+
+#print axioms offer_pending_reset_rel
+
 private theorem offer_reset_full_spec (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed)) :
