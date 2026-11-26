@@ -1,6 +1,5 @@
 import TcpLayerTopHandshakeIcmpTrace
 import TcpProtoSpec.SendStream
-import TcpLayerTopTimersUserTimeout
 
 /-! # Pure `TcpProtoSpec` endpoint-trace preservation for `SYN-SENT` / `SYN-RECEIVED` tick transitions
 
@@ -336,11 +335,23 @@ theorem lastCall_snoc_nonUser {M α : Type} (tr : List (Entry M)) (e : Entry M)
   | user t c => exact absurd rfl (hnu t c)
   | _ => simp
 
+theorem settings_read_snoc_nonUser {M : Type} (defaults : Settings) (tr : List (Entry M))
+    (e : Entry M) (hnu : ∀ t c, e ≠ .user t c) :
+    Settings.read defaults (tr ++ [e]) = Settings.read defaults tr := by
+  rw [Settings.read_append]
+  apply Settings.read_of_noSettings
+  intro entry member
+  simp only [List.mem_singleton] at member
+  subst entry
+  cases e with
+  | user t c => exact (hnu t c rfl).elim
+  | _ => rfl
+
 theorem thresholds_snoc_none {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
     (e : Entry M) (he : e.event? = none) (hnu : ∀ t c, e ≠ .user t c) (y : UInt32) :
     thresholds cfg a (tr ++ [e]) y = thresholds cfg a tr y := by
-  unfold thresholds r2Now
-  rw [proj_snoc_none tr e he, lastCall_snoc_nonUser tr e hnu]
+  unfold thresholds r2Now settingsNow
+  rw [proj_snoc_none tr e he, settings_read_snoc_nonUser _ tr e hnu]
 
 theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (t : Nat)
@@ -1058,7 +1069,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hle⟩
-      · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => RecoveryRoundOk a q cfg.rto) hLossRec.2.1
+      · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => RecoveryRoundOk a q cfg.rto) hLossRec.2.1
           (fun _ e member prior => recoveryRoundOk_snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member))))
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.1 x m)
         rw [getElem?_append_lt hilt] at hi
@@ -1351,7 +1362,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
             rw [htk] at hexp
             have hut_eq : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
               unfold userTimeoutNow
-              rw [lastCall_snoc_nonUser tr (.timerExpired t) (fun _ _ h => by cases h)]
+              rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
             have hutf := (hr2_close rfl).1
             unfold userTimeoutExpiredAt at hexp hutf
             rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq] at hexp
@@ -1506,9 +1517,9 @@ private theorem endpointTraceUntimed_and_noPending_tick
     · exact timestampOfferOk_append
         (fun e member => ⟨fun x m same => (hmisc.1 x m (same ▸ member)).elim,
           fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
-    · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc hChallenge
+    · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
-    · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn
+    · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn
         (fun _ e member prior => IsnClockDrivenOk.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member))))
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1722,7 +1733,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
           rw [htk] at hexp
           have hut_eq : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
             unfold userTimeoutNow
-            rw [lastCall_snoc_nonUser tr (.timerExpired t) (fun _ _ h => by cases h)]
+            rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
           have hutf := (hr2_close rfl).1
           unfold userTimeoutExpiredAt at hexp hutf
           rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq] at hexp
