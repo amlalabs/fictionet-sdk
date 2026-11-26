@@ -3186,6 +3186,51 @@ theorem header_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | V4 da => exact header_spec_v4 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
   | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
 
+/-- An IPv4 packet wrapped into a buffer admitted by the path MTU is atomic. -/
+theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
+    (src dst : Std.Array U8 4#usize) (out sent : Slice U8)
+    (source : rq.source = .V4 src) (destination : rq.destination = .V4 dst)
+    (room : 20 ≤ out.length) (packetSize : out.length ≤ 65535)
+    (pathMtu : Nat) (fits : out.length ≤ pathMtu)
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+      mem s now rq out = ok (s', sent)) :
+    ∃ d, Ipv4Encodes d (wire sent.val) ∧ Ipv4Atomic d ∧
+      d.header.identification.toNat = 0 ∧ d.header.totalLength.toNat ≤ pathMtu := by
+  let header : fictionet_proto_ip.ipv4.Outgoing :=
+    { tos := rq.tos, identification := 0#u16, dont_fragment := true,
+      ttl := rq.hop_limit.getD s.host.config.hop_limit, protocol := rq.protocol,
+      source := core.num.U32.from_be_bytes src, destination := core.num.U32.from_be_bytes dst }
+  obtain ⟨⟨flag, written⟩, hw, rules⟩ :=
+    Ipv4Write.ok_of_spec (Ipv4Write.ipv4_header_write out header)
+  have wrote : flag = true := by
+    cases flag with
+    | false => exact absurd ⟨room, packetSize⟩ rules.2
+    | true => rfl
+  subst wrote
+  have finish (chooseHost : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb))
+      (success : (do
+        let host ← chooseHost
+        let (_, bytes) ← fictionet_proto_ip.ipv4.write out header
+        ok ({ s with host }, bytes)) = ok (s', sent)) : sent = written := by
+    cases chooseHost <;> simp [hw, bind_ok, uncurry_apply_pair] at success
+    exact success.2.symm
+  have same : sent = written := by
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at run
+    by_cases clock : now > s.host.now
+    all_goals
+      cases ttl : rq.hop_limit <;> cases cache : s.host.last4
+      all_goals
+        simp only [clock, ↓reduceIte, bind_ok, uncurry_apply_pair, ttl, source, destination,
+          lift, cache] at run
+        simp only [header, ttl, Option.getD] at finish
+        exact finish _ run
+  obtain ⟨_, _, _, _, d, encodes, _, total, _, ident, _, df, mf, offset, _, _⟩ := rules
+  rw [same]
+  exact ⟨d, encodes, ⟨df, mf, offset⟩, ident, by rw [total]; exact fits⟩
+
 /-- `Ip.want` always succeeds and preserves `IpInv` (only possibly setting `want_wake := 0`). -/
 theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
