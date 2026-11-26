@@ -401,7 +401,8 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
-  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr
+  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
+  TimestampOfferOk a tr reopened
 
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
@@ -436,7 +437,8 @@ def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   (((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
     (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
-    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
+    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time) ∧
+  ReopenTsForNewOk aOld old aNew
 
 /-- `ReopenOkUntimed` of each reopened log, the log before it, and what the log
 after it adds when it is the TIME-WAIT log resumed. -/
@@ -459,10 +461,10 @@ theorem reopenOk_of_untimed {Secret : Type} {cfgOf : Secret → LocalConfig}
       (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
       AckDeadlinesOk aOld (old.dropLast ++ rest)) :
     ReopenOk cfgOf secret net tolPpm aOld old aNew opened rest := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := hu
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hu
   refine ⟨(validTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm aOld old).2 ⟨h1, haOld⟩,
     (validTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm aNew opened).2 ⟨h2, haNew⟩,
-    h3, h4, fun htl => ?_⟩
+    h3, h4, fun htl => ?_, h6⟩
   obtain ⟨h5a, h5b⟩ := h5 htl
   exact ⟨(validTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm aOld
     (old.dropLast ++ rest)).2 ⟨h5a, haRes htl⟩, h5b⟩

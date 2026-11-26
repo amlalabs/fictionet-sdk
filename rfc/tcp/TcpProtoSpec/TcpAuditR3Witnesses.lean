@@ -38,7 +38,7 @@ def ecfg : EndpointConfig where
   rto := rtoStd
   r1 := .count 3
   r2 := some (.elapsed 100000)
-  r1Syn := .count 3
+  r1Syn := .elapsed 3000
   r2Syn := some (.elapsed 180000)
   keepIdle := 2 * 60 * 60 * 1000
   keepAliveOctet := false

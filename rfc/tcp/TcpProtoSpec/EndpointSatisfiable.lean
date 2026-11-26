@@ -666,6 +666,15 @@ theorem wit_reportSound : ReportSoundOk ecfg agreed wit := by
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr rfl⟩
 
+/-- The active side sends no <SYN,ACK>. -/
+theorem wit_timestampOffer : TimestampOfferOk agreed wit false := by
+  refine ⟨fun j x m h hsa => ?_, fun i x m h _ => ?_⟩
+  · wit_at j h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hsa (by decide +kernel)
+  · wit_at i h
+    all_goals decide +kernel
+
 /-! ## The connection meets every MUST rule, and is finished -/
 
 /-- **Satisfiable.** The endpoint log meets every MUST rule of the endpoint:
@@ -680,7 +689,7 @@ theorem wit_valid :
    wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
-   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound⟩
+   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
