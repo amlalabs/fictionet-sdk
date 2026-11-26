@@ -732,25 +732,16 @@ impl<M: Memory> Tcp<M> {
             return;
         };
         let message = e.message();
-        let reported = if let Some(row) = self.rows.row_mut(at) {
-            if matches!(
-                row.icmp_error_with_quote(
-                    message,
-                    v6,
-                    quoted_seq,
-                    quoted_total_len,
-                    quoted_ihl_bytes,
-                ),
-                Effect::Abort
-            ) {
-                // Only SYN-SENT returns Effect::Abort (RFC 5461 §4); aborting
-                // SYN-SENT closes without emitting a RST (RFC 9293 §3.10.5).
-                let _ = row.abort();
-            }
-            row.reports.pending
-        } else {
-            false
+        let Some(row) = self.rows.row_mut(at) else {
+            return;
         };
+        let effect =
+            row.icmp_error_with_quote(message, v6, quoted_seq, quoted_total_len, quoted_ihl_bytes);
+        let returned_to_listen = matches!(effect, Effect::Abort) && row.hard_icmp_close();
+        let reported = row.reports.pending;
+        if returned_to_listen {
+            let _ = self.settle_listen(at);
+        }
         if reported {
             self.reports_owed = true;
         }

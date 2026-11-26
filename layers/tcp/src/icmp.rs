@@ -6,7 +6,7 @@ use fictionet_proto_tcp::segment::Network;
 
 use crate::arrive::TIMESTAMPS_LEN;
 use crate::assemble::Run;
-use crate::conn::{Conn, Stamps, State};
+use crate::conn::{Conn, Opened, Stamps, State};
 use crate::seq::lift_seq;
 
 /// What an ICMP or `ICMPv6` message says, as TCP acts on it (RFC 792,
@@ -109,12 +109,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// section 3); fragmentation needed or Packet Too Big lowers
     /// Eff.snd.MSS to the reported MTU (RFC 1191 section 6.1, RFC 8201
     /// section 5.2, with RFC 9293 section 3.7.1's formula); ICMP Protocol
-    /// and Port Unreachable abort a connection in SYN-SENT (RFC 9293 section
-    /// 3.9.2.2: "These are hard error conditions, so TCP implementations
-    /// SHOULD abort the connection (SHLD-26)"; RFC 5461 section 4 keeps
-    /// them soft once synchronized), and nothing else aborts it;
-    /// every other error is soft: the connection goes on and keeps it for
-    /// the application (RFC 1122 section 4.2.3.9: "TCP MUST NOT abort the
+    /// and Port Unreachable abort an opening connection (RFC 9293 section
+    /// 3.9.2.2). Other errors and hard errors after synchronization are
+    /// retained for the application (RFC 1122 section 4.2.3.9: "TCP MUST NOT abort the
     /// connection, and it SHOULD make the information available to the
     /// application").
     pub fn icmp_error(&mut self, message: IcmpMessage, v6: bool, quoted_seq: u32) -> Effect {
@@ -149,15 +146,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
             return Effect::Kept;
         }
-        let hard = matches!(said, Reading::Hard);
-        // RFC 5461 §4: treat hard ICMP errors in SYN-RECEIVED (already
-        // synchronized per RFC 9293 §3.3.2) as soft errors to prevent blind
-        // ICMP reset DoS; only SYN-SENT aborts on hard ICMP (SHLD-26).
-        let opening = matches!(self.state, State::SynSent);
-        if hard & opening {
-            return Effect::Abort;
+        let abort = matches!(said, Reading::Hard)
+            && matches!(self.state, State::SynSent | State::SynReceived);
+        if !abort {
+            self.soft_error = Some(message);
         }
-        self.soft_error = Some(message);
         let enabled = self.reports.enabled;
         if matches!(enabled, crate::conn::ReportSwitch::On) {
             self.reports.icmp = crate::conn::IcmpReport {
@@ -169,7 +162,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.reports.pending = true;
         }
         self.changed = true;
-        Effect::Kept
+        if abort { Effect::Abort } else { Effect::Kept }
+    }
+
+    pub(crate) const fn hard_icmp_close(&mut self) -> bool {
+        let passive = matches!(self.opened, Opened::Passive);
+        if passive {
+            self.listen_again();
+        } else {
+            self.close_row();
+            self.send.buffer.clear();
+            self.recv.buffer.clear();
+            self.recv.early.clear();
+        }
+        self.refresh_cold_mask();
+        passive
     }
 
     /// The path's MTU reported as `mtu`: `Eff.snd.MSS = min(SendMSS + 20,
