@@ -75,8 +75,8 @@ def burstEs (t : Nat) (optRtt optUrg : Option Nat) (optCong : Option CongestionV
 the log `tr`, exactly as `proc_rx_react_burst_ok` takes them: the
 congestion-avoidance and loss budgets of each send the ACK newly
 acknowledges, the RTT witness, the congestion step, the window cut, and the
-obligations the ACK opens (a repair's congestion step, an RTT sample for a
-once-sent segment). -/
+obligations the ACK opens (a repair's congestion step, and for a once-sent
+segment an RTT sample since its send or in this reaction). -/
 def AdvReactionOk {Message : Type} (net : Network) (a : Agreed) (tr : List (Entry Message))
     (x : Rx) (m : RecvMore)
     (optRtt optUrg : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool) : Prop :=
@@ -172,7 +172,7 @@ def AdvReactionOk {Message : Type} (net : Network) (a : Agreed) (tr : List (Entr
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
-    ∃ r, optRtt = some r)
+    (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r)
 
 section SliceTrace
 
@@ -871,10 +871,9 @@ theorem adv_reactEntry (t : Nat) (optRtt optUrg : Option Nat) (optCong : Option 
 row's `ProcRowOk`) and `TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk`
 (the row's `ProcRowOk`), joined. The record's own log step gives
 `no_pending_obl` and `pending_report_pullable` (no endpoint obligation is
-pending after the receive and its reactions), and the RTT sample owed for a
-newly acknowledged once-sent segment (`AdvReactionOk`'s `hrtt_new`) is the
-first reaction entry, which gives `karn_sync` when the ACK covers an active
-Karn marker. -/
+pending after the receive and its reactions), and the sample `sample_karn`
+takes when the ACK covers an active Karn marker (`w_karn_sampled`) is the
+first reaction entry, which gives `karn_sync`. -/
 theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -963,6 +962,10 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     -- the run clears an active Karn marker with timestamps off only when this ACK covers it
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val)
+    -- the reaction carries the sample `sample_karn` takes when this ACK covers the active
+    -- Karn marker with timestamps off
+    (w_karn_sampled : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.karn.seq.val ≤ ack.val → ∃ r, optRtt = some r)
     -- the host clock after the call
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -992,7 +995,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
         f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
         f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
-        f ≠ .no_pending_obl →
+        f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
@@ -1013,8 +1016,6 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hearly]
   have hxt : x.t = c.now.val := rfl
   have hrsx : ∀ e ∈ rs, Reaction e ∧ e.time = x.t := hrs
-  obtain ⟨-, -, -, -, -, -, -, hrtt_new⟩ := hreact
-    (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) optUrg
   refine TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
     hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv hdec hsg hbts hrep hdisc hce hrst hsyn hack
@@ -1022,20 +1023,21 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
     w_rto_hold w_karn_covered ?_ ?_ (fun hn => absurd hnp hn) hclk hnow'
-  · intro i s0 n0 hi hent hstream honce hy
-    obtain ⟨r, hr⟩ := hrtt_new i s0 n0 hi hent hstream honce hy
+  · intro hoff hcl hact_k hcov
+    obtain ⟨r, hr⟩ := w_karn_sampled hoff hcl hact_k hcov
     refine ⟨0, x.t, r, ?_⟩
     show (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)[0]? = _
     rw [hr]
     rfl
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45 h46
+      h47 h48
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
     · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
         h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43
-        h44 h45 h46 hnpo
+        h44 h45 h46 hnpo h47 h48
 
 #print axioms goStep_adv
 

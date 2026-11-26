@@ -467,7 +467,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
-      ∃ r, optRtt = some r) :
+      (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r) :
     let rs : List (Entry Message) :=
       optEntry optRtt (Entry.rtt x.t) ++
       optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++
@@ -754,9 +754,10 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
     simp [hc_opt]
   · intro i s n hilt hi hss hso hocc
-    obtain ⟨r, hr_opt⟩ := hrtt_new i s n hilt hi hss hso hocc
-    refine ⟨0, x.t, r, by simp [hr_opt], ?_⟩
-    simp [hr_opt]
+    rcases hrtt_new i s n hilt hi hss hso hocc with hold | ⟨r, hr_opt⟩
+    · exact Or.inl hold
+    · refine Or.inr ⟨0, x.t, r, by simp [hr_opt], ?_⟩
+      simp [hr_opt]
 
 #print axioms loss_detected_burst_ok
 #print axioms proc_rx_rtt_trace_ok
