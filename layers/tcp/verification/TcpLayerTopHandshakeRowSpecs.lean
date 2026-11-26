@@ -623,6 +623,7 @@ theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
   obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+    (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])

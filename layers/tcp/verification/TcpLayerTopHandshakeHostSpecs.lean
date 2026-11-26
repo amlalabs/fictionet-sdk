@@ -94,6 +94,8 @@ theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key s l h)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
     (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff }) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
@@ -105,7 +107,7 @@ theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
     rw [hrep eff, bind_ok]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h) icmp
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
@@ -1108,9 +1110,84 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · rw [List.pairwise_append, List.pairwise_append] at hpw
       rw [List.pairwise_append]
       exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+  have icmpAppend : ∀ {pre : List (CallsEv Msg)},
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre →
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (pre ++ [.host he]) :=
+    fun prior => unmatchedIcmpOk_append prior (by simp)
+  have icmpInsert (post : List (CallsEv Msg))
+      (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          ((l ++ [.host he]) ++ post) ↔
+        UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ post) := by
+    have takeTime (i : Nat) : ∀ b ∈ toHostLog (post.take i), ∀ tb, b.time = some tb → t ≤ tb := by
+      intro b member tb time
+      apply postTime b _ tb time
+      rw [← List.take_append_drop i post, toHostLog_append]
+      exact List.mem_append_left _ member
+    rw [unmatchedIcmpOk_append_iff, unmatchedIcmpOk_append_iff (pre := l) (post := post)]
+    constructor
+    · rintro ⟨before, later⟩
+      refine ⟨(unmatchedIcmpOk_append_iff.mp before).1, ?_⟩
+      intro i ti e atIndex protocol pair quote cs' reads
+      rw [toHostLog_append] at reads ⊢
+      have matched := hostReads_insert (toHostLog (post.take i)) cs' reads (takeTime i)
+      have unmatched := later i ti e atIndex protocol pair quote cs' (by
+        rw [toHostLog_append, hthl]
+        exact matched)
+      rwa [toHostLog_append, hthl, held_insert_non_conn cs' _ _ he hnc] at unmatched
+    · rintro ⟨before, later⟩
+      refine ⟨icmpAppend before, ?_⟩
+      intro i ti e atIndex protocol pair quote cs' reads
+      rw [toHostLog_append, hthl] at reads ⊢
+      rw [held_insert_non_conn cs' _ _ he hnc]
+      simpa only [toHostLog_append] using (later i ti e atIndex protocol pair quote cs' (by
+        rw [toHostLog_append]
+        exact hostReads_drop (toHostLog (post.take i)) cs' reads))
+  have throttleInsert (post : List (CallsEv Msg))
+      (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
+      HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          ((l ++ [.host he]) ++ post) ↔
+        HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (l ++ post) := by
+    have connectionMember (nm : Nat) (tag : Tagged Msg) :
+        HostEv.conn nm tag ∈ toHostLog ((l ++ [.host he]) ++ post) ↔
+          HostEv.conn nm tag ∈ toHostLog (l ++ post) := by
+      simp only [toHostLog_append, hthl, List.mem_append, List.mem_singleton]
+      constructor
+      · rintro ((before | same) | after)
+        · exact Or.inl before
+        · exact False.elim (hnc nm tag same.symm)
+        · exact Or.inr after
+      · rintro (before | after)
+        · exact Or.inl (Or.inl before)
+        · exact Or.inr after
+    constructor
+    · intro throttle cs' reads i nm tag rx more index entry withheld
+      obtain ⟨j, index'⟩ := List.mem_iff_getElem?.mp
+        ((connectionMember nm tag).mpr (List.mem_of_getElem? index))
+      rw [toHostLog_append] at reads
+      obtain ⟨_, _, limit, _⟩ := throttle cs' (by
+        rw [toHostLog_append, hthl]
+        exact hostReads_insert (toHostLog post) cs' reads postTime)
+        j nm tag rx more index' entry withheld
+      cases limit
+    · intro throttle cs' reads i nm tag rx more index entry withheld
+      obtain ⟨j, index'⟩ := List.mem_iff_getElem?.mp
+        ((connectionMember nm tag).mp (List.mem_of_getElem? index))
+      rw [toHostLog_append, hthl] at reads
+      obtain ⟨_, _, limit, _⟩ := throttle cs' (by
+        rw [toHostLog_append]
+        exact hostReads_drop (toHostLog post) cs' reads)
+        j nm tag rx more index' entry withheld
+      cases limit
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t
+    have postTime : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
+      intro b member tb time
+      obtain ⟨ce, ownEvent, eventTime⟩ := mem_toHostLog_of_own_time hown member time
+      simpa only [hlat_eq] using hfrom ce ownEvent tb eventTime
     have hreads_drop := hostReads_drop (toHostLog tail) cs_t hreads_t
     have hdef_back : ∀ nm rx, AckDeferredBelow ((l ++ [.host he]) ++ tail) nm rx → AckDeferredBelow (l ++ tail) nm rx := by
       rintro nm rx ⟨td, hmem, h1, h2⟩
@@ -1157,16 +1234,21 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         rw [hpr] at hf3
         simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, HostCalls.reportsStep] at hf3
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (icmpInsert tail postTime).mp unmatched, (throttleInsert tail postTime).mp throttle⟩
+      unfold NonDecreasing at times ⊢
+      rw [List.pairwise_append] at times
       rw [List.pairwise_append]
-      exact ⟨hRel.clock_inv.non_decreasing, hf4.2.1,
-        fun a ha b hb ta tb hta htb => hf4.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+      exact ⟨hRel.clock_inv.non_decreasing, times.2.1,
+        fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
   have hAllow' : r.Allowed (l ++ [.host he]) := by
-    obtain ⟨_, hq_some, hpr_some, _⟩ := hRel.kept.allowed
-    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd'⟩
+    obtain ⟨_, hq_some, hpr_some, _, unmatched, throttle⟩ := hRel.kept.allowed
+    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd', icmpAppend unmatched, ?_⟩
     · rw [howed_eq]; exact hq_some
     · rw [hrep_eq]; exact hpr_some
+    · have safe := (throttleInsert [] (by simp [toHostLog])).mpr
+          (by simpa only [List.append_nil] using throttle)
+      simpa only [List.append_nil] using safe
   have hKept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
@@ -1363,14 +1445,14 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     exact (Option.some.inj ht').symm
   have hOT : OnTime r l [.host he] t t := by
     intro ⟨tail, hown, hfrom, hf1, hf2, hf3, hf4⟩
+    have postTime : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
+      intro b hb tb htb
+      obtain ⟨ce, hce, htce⟩ := mem_toHostLog_of_own_time hown hb htb
+      exact hfrom ce hce tb htce
     refine ⟨tail, hown, hfrom, ?_, ?_, ?_, ?_⟩
     · obtain ⟨cs_t, hreads_t, hack_t, hfin_t⟩ := hf1
       rw [toHostLog_append] at hreads_t hack_t hfin_t
-      have hpost_ge : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
-        intro b hb tb htb
-        obtain ⟨ce, hce, htce⟩ := mem_toHostLog_of_own_time hown hb htb
-        exact hfrom ce hce tb htce
-      have hreads_ins := hostReads_insert (toHostLog tail) cs_t hreads_t hpost_ge
+      have hreads_ins := hostReads_insert (toHostLog tail) cs_t hreads_t postTime
       have hsub : ∀ e, e ∈ l ++ tail → e ∈ (l ++ [.host he]) ++ tail := fun e he' => by
         rcases List.mem_append.mp he' with h1 | h2
         · exact List.mem_append_left _ (List.mem_append_left _ h1)
@@ -1403,12 +1485,14 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         simp only [Option.bind_some] at hf3 ⊢
         simp only [List.singleton_append, pendingReportsFrom, HostCalls.reportsStep, Option.bind_some]
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (icmpInsert tail postTime).mpr unmatched, (throttleInsert tail postTime).mpr throttle⟩
+      unfold NonDecreasing at times ⊢
+      rw [List.pairwise_append] at times
       rw [List.pairwise_append]
-      refine ⟨hnd', hf4.2.1, fun a ha b hb ta tb hta htb => ?_⟩
+      refine ⟨hnd', times.2.1, fun a ha b hb ta tb hta htb => ?_⟩
       rcases List.mem_append.mp ha with ha' | ha'
-      · exact hf4.2.2 a ha' b hb ta tb hta htb
+      · exact times.2.2 a ha' b hb ta tb hta htb
       · rw [List.mem_singleton] at ha'; subst ha'
         simp only [CallsEv.time] at hta
         rw [htime] at hta; cases hta

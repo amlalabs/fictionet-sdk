@@ -229,6 +229,7 @@ theorem arrive_listen_reset_full_of_guard {M Bf Rn Rw Ow : Type}
   obtain ⟨clockRel, timing, onTime⟩ := step_noop_event
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ impossible => by simp [event] at impossible)
+    (unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 (by simp [event]))
     (by simp [event, CallsEv.below, tookBelow]) (by simp [event, CallsEv.above, tookAbove])
     (by simp [event, CallsEv.up, ups]) (by simp [event, CallsEv.down, downs])
   have nextRel := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump
