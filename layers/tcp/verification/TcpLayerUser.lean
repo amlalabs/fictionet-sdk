@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Endpoint
+import TcpLayerScoreboard
 import SocketsSpec
 
 /-! # The user's calls on a row, against `rfc/sockets` and `rfc/tcp`
@@ -331,5 +332,62 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
 #print axioms open_active_rfc
 #print axioms calls_rfc
 #print axioms send_after_close_rfc
+
+/-! ## Keep-alive control -/
+
+section KeepAlive
+
+open TcpLayerScoreboard (bind_ok_inv)
+
+variable {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+private theorem arm_idle_keep_alive_fields {row final : conn.Conn B E}
+    (h : alive.Conn.arm_idle bR bM eR eM row = ok final) :
+    final.keep_alive_ms = row.keep_alive_ms ∧ final.probes_unanswered = row.probes_unanswered ∧
+      final.keep_alive_owed = row.keep_alive_owed := by
+  unfold alive.Conn.arm_idle at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [← Result.ok_injective h]
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- Disabling keep-alive discards its unanswered probes and cancels pending sends. -/
+theorem set_keep_alive_off_readback {row final : conn.Conn B E}
+    (h : alive.Conn.set_keep_alive bR bM eR eM row seq.FAR = ok final) :
+    final.keep_alive_ms = seq.FAR ∧ final.probes_unanswered = 0#u8 ∧ final.keep_alive_owed = .No := by
+  unfold alive.Conn.set_keep_alive at h
+  obtain ⟨prepared, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  have resetCount : (if prepared.keep_alive_ms = seq.FAR then ok (0#u8)
+      else if seq.FAR = seq.FAR then ok (0#u8) else ok prepared.probes_unanswered) = ok (0#u8) := by
+    split
+    · rfl
+    · rw [ite_eq_left rfl]
+  have disabled : alive.clamp_idle_ms seq.FAR = ok seq.FAR := by
+    unfold alive.clamp_idle_ms
+    rw [ite_eq_left rfl]
+  rw [resetCount, bind_ok, disabled, bind_ok] at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
+  obtain ⟨hms, hcount, howed⟩ := arm_idle_keep_alive_fields h
+  rw [hms, hcount, howed]
+  unfold alive.Conn.settle_idle at settledRun
+  simp only [lift, bind_ok] at settledRun
+  split at settledRun <;> (rw [← Result.ok_injective settledRun]; exact ⟨rfl, rfl, rfl⟩)
+
+#print axioms set_keep_alive_off_readback
+
+
+end KeepAlive
 
 end TcpLayerUser
