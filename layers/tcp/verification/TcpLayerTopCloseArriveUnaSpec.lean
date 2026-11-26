@@ -1900,7 +1900,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
           | true => exact ⟨base2.send_cold, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           | false =>
             obtain ⟨bud, hbud⟩ := init_recovery_budget_total_spec iR iM eR eM base2 fl c.send.una c.send.max
-            exact ⟨{ base2.send_cold with ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_round_end := c.send.una },
+            exact ⟨{ base2.send_cold with ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_round_end := c.send.una, ep_partial := .NotYet },
               by simp only [Bool.false_eq_true, ↓reduceIte, hbud], rfl, rfl, rfl, rfl, rfl, rfl⟩
         obtain ⟨sc2, hs2_ok, hu2, hua2, hpm2, htba2, htb2, hto2⟩ := hs2
         let self2 : conn.Conn B E := { base2 with send_cold := sc2 }

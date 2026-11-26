@@ -74,7 +74,7 @@ private theorem or_rx_rx (x : Nat) : ((x ||| 2) &&& 2) ≠ 0 := by
   simp at hb
 
 /-- The cold mask of the row the R2 abort closes: the R1 write marked `COLD_RX` when
-`r1_advised` was not yet set, and `close_row` cleared `COLD_DEFERRED`. Every cold
+`r1_advised` was not yet set, and `close_row` cleared the deferred and initial-window bits. Every cold
 condition of the closed row is covered: the transmit ones by the row's own mask, the
 receive ones by `COLD_RX` (marked, or already sound on the row when `r1_advised` was
 set). -/
@@ -82,7 +82,7 @@ theorem coldMaskSound_r2_closed {Bf Rn : Type} {row rowC : conn.Conn Bf Rn}
     (h : ColdMaskSound row)
     (hmask : rowC.cold_mask =
       (if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX) &&&
-        ~~~ conn.COLD_DEFERRED)
+        ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
     (htx : coldTx rowC = true → coldTx row = true)
     (hrx : row.retrans.r1_advised = true → coldRx rowC = true → coldRx row = true) :
     ColdMaskSound rowC := by
