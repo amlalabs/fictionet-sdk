@@ -48,6 +48,9 @@ pub struct Open {
     pub window: u32,
     /// What of the handshake is lost.
     pub lost: Handshake,
+    /// ECN (RFC 3168 section 6.1.1): the harness agrees when the stack's
+    /// SYN asks (ECE and CWR set), and Linux is asked to ask.
+    pub ecn: bool,
 }
 
 const OPEN: Open = Open {
@@ -57,6 +60,7 @@ const OPEN: Open = Open {
     ts: false,
     window: 65535,
     lost: Handshake::Whole,
+    ecn: false,
 };
 
 /// What of the handshake the link loses.
@@ -68,6 +72,27 @@ pub enum Handshake {
     Syn,
     /// The harness's first SYN,ACK, lost on the way.
     SynAck,
+}
+
+/// The harness's ECN state (RFC 3168 section 6.1).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Ecn {
+    /// Agreed in the handshake.
+    pub agreed: bool,
+    /// The harness's ACKs carry ECN-Echo now.
+    pub echo: bool,
+    /// Some ACK the harness sent carried ECN-Echo.
+    pub echoed: bool,
+}
+
+/// When [`bulk`]'s ACKs carry ECN-Echo (with ECN agreed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Echo {
+    /// Never.
+    Never,
+    /// From the first segment lost by `lose` on, every ACK, as from a
+    /// receiver whose path marks congestion as it drops.
+    FromLoss,
 }
 
 /// What the stack under test's application sends.
@@ -524,6 +549,11 @@ pub struct Remote<'w> {
     backlog: Vec<Tcp>,
     /// The state of the harness's own random draws (random losses).
     rng: u64,
+    /// ECN, as the harness keeps it.
+    pub ecn: Ecn,
+    /// What the case could not exercise on this stack (a note, not a
+    /// failure).
+    pub notes: Vec<(&'static str, String)>,
 }
 
 const fn seq_lt(a: u32, b: u32) -> bool {
@@ -606,6 +636,11 @@ impl Remote<'_> {
         } else {
             Vec::new()
         };
+        let flags = if self.ecn.agreed && self.ecn.echo && flags & flag::ACK != 0 {
+            flags | flag::ECE
+        } else {
+            flags
+        };
         let segment = Segment {
             sport: self.ours,
             dport: self.theirs,
@@ -619,6 +654,7 @@ impl Remote<'_> {
         };
         if flags & flag::ACK != 0 {
             self.acks.push((self.w.now(), ack, window));
+            self.ecn.echoed |= flags & flag::ECE != 0;
         }
         wire::build_tcp4((SUBJECT_MAC, GUEST_MAC), HARNESS_IP, GUEST_V4, &segment)
     }
@@ -793,6 +829,16 @@ impl Remote<'_> {
         self.theirs = syn.sport;
         self.ts_on = self.open.ts && syn.options.timestamps.is_some();
         self.sack_on = self.open.sack && syn.options.sack_permitted;
+        // RFC 3168 section 6.1.1: an ECN-setup SYN has ECE and CWR set;
+        // the ECN-setup SYN-ACK has ECE set and CWR clear.
+        let asked = syn.has(flag::ECE) && syn.has(flag::CWR);
+        self.ecn.agreed = self.open.ecn && asked;
+        if self.open.ecn && !asked {
+            let note = "the stack's SYN did not ask for ECN (RFC 3168 6.1.1: ECE and CWR set), so the case's ECN requirement was not exercised".to_string();
+            if !self.notes.iter().any(|(_, n)| *n == note) {
+                self.notes.push(("not-exercised", note));
+            }
+        }
         let scaling = self.open.wscale.is_some() && syn.options.wscale.is_some();
         let mut o = Vec::new();
         if let Some(mss) = self.open.mss {
@@ -812,12 +858,13 @@ impl Remote<'_> {
             o.extend_from_slice(&val.to_be_bytes());
             o.extend_from_slice(&syn.options.timestamps.map_or(0, |t| t.0).to_be_bytes());
         }
+        let ecn = if self.ecn.agreed { flag::ECE } else { 0 };
         let segment = Segment {
             sport: self.ours,
             dport: self.theirs,
             seq: OUR_ISN,
             ack: syn.seq.wrapping_add(1),
-            flags: flag::SYN | flag::ACK,
+            flags: flag::SYN | flag::ACK | ecn,
             // A SYN's window is never scaled (RFC 7323 section 2.2).
             window: self.open.window.min(65535) as u16,
             options: o,
@@ -882,6 +929,8 @@ pub struct Policy {
     /// first 700 octets are taken, as a receiver trims what it has no
     /// room for (0: never).
     pub trim_every: u32,
+    /// When its ACKs carry ECN-Echo.
+    pub echo: Echo,
 }
 
 /// The default receiver: a 64 KiB window, nothing lost, an ACK a segment.
@@ -898,6 +947,7 @@ pub const RECEIVE: Policy = Policy {
     loss_ppm: 0,
     ack_loss_ppm: 0,
     trim_every: 0,
+    echo: Echo::Never,
 };
 
 /// An ACK [`bulk`] owes.
@@ -990,6 +1040,7 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
             if first {
                 index += 1;
                 if policy.lose.contains(&index) {
+                    r.ecn.echo |= policy.echo == Echo::FromLoss;
                     continue;
                 }
             }
@@ -1632,6 +1683,9 @@ fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
 /// past the `NewReno` cwnd ([`newreno_window`]), and gives both.
 fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
     let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause(r));
+    if policy.echo == Echo::FromLoss && r.ecn.agreed && !r.ecn.echoed {
+        return Err("no ACK carried ECN-Echo: the case did not run as meant".into());
+    }
     let errors: Vec<String> = [pause, newreno_window(r)]
         .into_iter()
         .filter_map(Result::err)
@@ -1641,6 +1695,24 @@ fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
     } else {
         Err(errors.join("; "))
     }
+}
+
+/// As [`newreno_partial`], with ECN agreed and every ACK from the first
+/// loss on carrying ECN-Echo, so each partial ACK carries it too. ECN-Echo
+/// may only make cwnd smaller (RFC 3168 section 6.1.2: "the congestion
+/// window should be halved"; "TCP should not react to congestion
+/// indications more than once every window of data"), so the bound of
+/// RFC 6582 section 3.2 holds as without it: a partial ACK deflates cwnd
+/// whether or not it carries ECN-Echo.
+fn newreno_partial_ece(r: &mut Remote<'_>) -> Result<(), String> {
+    newreno_holes(
+        r,
+        &Policy {
+            lose: &[10, 13, 16],
+            echo: Echo::FromLoss,
+            ..RECEIVE
+        },
+    )
 }
 
 /// RFC 5681 section 3.2 and RFC 6582 section 3.2 replayed from the wire:
@@ -2889,6 +2961,14 @@ pub fn all() -> Vec<Case> {
             )
         })
     });
+    all.push(Case {
+        open: Open { ecn: true, ..OPEN },
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-newreno-partial-ece", newreno_partial_ece)
+    });
     // NewReno with four and five holes in one window, and with three and
     // every ACK sent twice: each partial ACK repairs the next hole (RFC
     // 6582 3.2 step 5), and new data stays within cwnd.
@@ -3013,7 +3093,7 @@ fn judge(case: &Case, r: &mut Remote<'_>, result: Result<(), String>) -> Vec<Str
 fn cell(
     (case, seed): (&Case, u64),
     pairing: Pairing,
-    mut problems: Vec<String>,
+    (mut problems, notes): (Vec<String>, Vec<(&'static str, String)>),
     events: &[Event],
     state: Option<TcpState>,
     options: &Options,
@@ -3041,6 +3121,12 @@ fn cell(
             ),
         });
     }
+    violations.extend(notes.into_iter().map(|(rule, detail)| Violation {
+        rule,
+        sender: Direction::Out,
+        time_us: 0,
+        detail,
+    }));
     let peer_violations: Vec<Violation> = monitor
         .violations
         .iter()
@@ -3094,9 +3180,13 @@ fn wanted(options: &Options) -> Vec<(usize, Case)> {
         .collect()
 }
 
-/// Runs `case` on `w`; gives the problems, and the harness's SND.NXT and
-/// the stack's port (to reset what is left of the connection).
-fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> (Vec<String>, u32, u16) {
+/// What a case found on one stack: its problems, what it could not
+/// exercise, the harness's SND.NXT and the stack's port (to reset what is
+/// left of the connection).
+type Found = (Vec<String>, Vec<(&'static str, String)>, u32, u16);
+
+/// Runs `case` on `w`.
+fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> Found {
     let mut r = Remote {
         w,
         ours: ports.1,
@@ -3120,10 +3210,12 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> (Vec<
         our_fin_acked: false,
         backlog: Vec::new(),
         rng: rng | 1,
+        ecn: Ecn::default(),
+        notes: Vec::new(),
     };
     let result = r.accept().and_then(|()| (case.script)(&mut r));
     let problems = judge(case, &mut r, result);
-    (problems, r.snd_nxt, r.theirs)
+    (problems, r.notes, r.snd_nxt, r.theirs)
 }
 
 fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
@@ -3150,12 +3242,12 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                 }
             }
             let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
-            let (problems, ..) = run_case(&mut w, &case, ports, draw);
+            let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();
             let mut c = cell(
                 (&case, draw),
                 pairing,
-                problems,
+                (problems, notes),
                 &events,
                 w.state(),
                 options,
@@ -3196,7 +3288,7 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
             ("net/ipv4/tcp_sack", "1"),
             ("net/ipv4/tcp_window_scaling", "1"),
             ("net/ipv4/tcp_invalid_ratelimit", "0"),
-            ("net/ipv4/tcp_ecn", "0"),
+            ("net/ipv4/tcp_ecn", if case.open.ecn { "1" } else { "0" }),
             ("net/ipv4/tcp_no_metrics_save", "1"),
         ] {
             let _ = vm.run(
@@ -3222,7 +3314,7 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
             port: ports.1,
             early: Vec::new(),
         };
-        let (problems, snd_nxt, theirs) = run_case(&mut w, &case, ports, options.seed);
+        let (problems, notes, snd_nxt, theirs) = run_case(&mut w, &case, ports, options.seed);
         let events = w.take_events();
         // What is left of the connection goes, so it does not send into
         // the next case.
@@ -3246,7 +3338,7 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
         cells.push(cell(
             (&case, options.seed),
             Pairing::Linux,
-            problems,
+            (problems, notes),
             &events,
             None,
             options,
