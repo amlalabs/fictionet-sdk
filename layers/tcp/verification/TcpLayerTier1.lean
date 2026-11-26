@@ -477,41 +477,52 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val)) := by
   dsimp only
   unfold output.Conn.retransmit_timeout at h
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  have ⟨sameSend, sameRetrans, sameAnswer, sameState, sameReopen, sameOpened, sameReports⟩ :
+      cleared.send = c.send ∧ cleared.retrans = c.retrans ∧
+      cleared.probe_answered = c.probe_answered ∧ cleared.state = c.state ∧
+      cleared.reopen = c.reopen ∧ cleared.opened = c.opened ∧ cleared.reports = c.reports := by
+    unfold conn.Conn.clear_limited_transmit at clearRun
+    simp only [lift, bind_ok] at clearRun
+    split at clearRun <;> rw [← ok_inj clearRun] <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  simp only [← sameSend, ← sameRetrans, ← sameAnswer, ← sameState, ← sameReopen,
+    ← sameOpened, ← sameReports]
   obtain ⟨since, hsince_eq, h⟩ := bind_ok_inv h
   have hsince_def : since =
-      (if !(decide (c.send.una = c.send.iss)) && (c.send.window == 0#u64)
-       then c.retrans.probe_since else c.retrans.una_since) := by
-    by_cases hs : c.send.una = c.send.iss <;> by_cases hw : c.send.window = 0#u64 <;>
+      (if !(decide (cleared.send.una = cleared.send.iss)) && (cleared.send.window == 0#u64)
+       then cleared.retrans.probe_since else cleared.retrans.una_since) := by
+    by_cases hs : cleared.send.una = cleared.send.iss <;> by_cases hw : cleared.send.window = 0#u64 <;>
       simp [hs, hw] at hsince_eq ⊢ <;> exact hsince_eq.symm
   obtain ⟨el, hel_eq, h⟩ := bind_ok_inv h
   have hel_val : el.val = now.val - since.val := by
     obtain ⟨r, hr, hrv⟩ := sub0_eq now since
     rw [hr] at hel_eq; rw [← ok_inj hel_eq, hrv]
   obtain ⟨r2, hr2_eq, h⟩ := bind_ok_inv h
-  have hr2_def : r2 = (if decide (c.send.una = c.send.iss) then c.retrans.r2_syn_ms else c.retrans.r2_ms) := by
-    by_cases hs : c.send.una = c.send.iss <;> simp [hs] at hr2_eq ⊢ <;> exact hr2_eq.symm
+  have hr2_def : r2 = (if decide (cleared.send.una = cleared.send.iss) then cleared.retrans.r2_syn_ms else cleared.retrans.r2_ms) := by
+    by_cases hs : cleared.send.una = cleared.send.iss <;> simp [hs] at hr2_eq ⊢ <;> exact hr2_eq.symm
   obtain ⟨b, hb_eq, h⟩ := bind_ok_inv h
-  have hb_iff : b = true ↔ c.probe_answered = .Yes := by
-    cases hp : c.probe_answered <;> rw [hp] at hb_eq <;>
+  have hb_iff : b = true ↔ cleared.probe_answered = .Yes := by
+    cases hp : cleared.probe_answered <;> rw [hp] at hb_eq <;>
       simp [← ok_inj hb_eq]
   have hzwp_iff :
-      (((decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) && b) = true) ↔
-      (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false) := by
+      (((decide ¬(cleared.send.una = cleared.send.iss) && decide (cleared.send.window = 0#u64)) && b) = true) ↔
+      (cleared.send.window = 0#u64 ∧ cleared.probe_answered = .Yes ∧ decide (cleared.send.una = cleared.send.iss) = false) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not, hb_iff]
     exact ⟨fun ⟨⟨hs, hw⟩, hp⟩ => ⟨hw, hp, hs⟩, fun ⟨hw, hp, hs⟩ => ⟨⟨hs, hw⟩, hp⟩⟩
   obtain ⟨dueCount, hcount, h⟩ := bind_ok_inv h
   have countOnExpiry (finite : since.val < seq.FAR.val)
-      (unanswered : ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧
-        decide (c.send.una = c.send.iss) = false)) :
-      dueCount = core.num.U8.saturating_add c.retrans.retransmissions 1#u8 := by
+      (unanswered : ¬ (cleared.send.window = 0#u64 ∧ cleared.probe_answered = .Yes ∧
+        decide (cleared.send.una = cleared.send.iss) = false)) :
+      dueCount = core.num.U8.saturating_add cleared.retrans.retransmissions 1#u8 := by
     have finite' : since < seq.FAR := finite
-    have eligible : ¬ (((decide ¬ (c.send.una = c.send.iss) &&
-        decide (c.send.window = 0#u64)) && b) = true) := fun answered =>
+    have eligible : ¬ (((decide ¬ (cleared.send.una = cleared.send.iss) &&
+        decide (cleared.send.window = 0#u64)) && b) = true) := fun answered =>
       unanswered (hzwp_iff.mp answered)
     have takeCount :
         (decide (since < seq.FAR) &&
-          decide ¬ (((decide ¬ (c.send.una = c.send.iss) &&
-            decide (c.send.window = 0#u64)) && b) = true)) = true := by
+          decide ¬ (((decide ¬ (cleared.send.una = cleared.send.iss) &&
+            decide (cleared.send.window = 0#u64)) && b) = true)) = true := by
       rw [decide_eq_true finite', decide_eq_true eligible]
       rfl
     rw [ite_eq_left takeCount] at hcount
@@ -520,10 +531,10 @@ theorem r1_r2_thresholds_rfc {B E : Type}
   simp only [uncurry_apply_pair] at h
   have hr1_post :
       (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤
-        (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
-        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) →
+        (core.num.U8.saturating_add cleared.retrans.retransmissions 1#u8).val ∧
+        ¬ (cleared.send.window = 0#u64 ∧ cleared.probe_answered = .Yes ∧ decide (cleared.send.una = cleared.send.iss) = false)) →
       b1 = true ∧ b2 = true ∧
-      (c.retrans.r1_advised = false → c.reports.enabled = .On →
+      (cleared.retrans.r1_advised = false → cleared.reports.enabled = .On →
         rep.r1 = true ∧ rep.pending = true) := by
     rintro ⟨hsince_lt, hel_r1, hnot_zwp⟩
     have hlt_since : since < seq.FAR := hsince_lt
@@ -537,9 +548,9 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       have hb2 : b2 = true := (Prod.mk.inj (Prod.mk.inj hpair).2).1.symm
       have hrep_eq : rep = r1' := (Prod.mk.inj (Prod.mk.inj hpair).2).2.symm
       subst hb1; subst hb2; subst hrep_eq
-      cases hadv : c.retrans.r1_advised
+      cases hadv : cleared.retrans.r1_advised
       · simp only [hadv, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hinner
-        cases henab : c.reports.enabled
+        cases henab : cleared.reports.enabled
         · rw [henab] at hinner
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hinner
           have hp2 := (Prod.mk.inj (ok_inj hinner)).2
@@ -559,12 +570,12 @@ theorem r1_r2_thresholds_rfc {B E : Type}
   have hcond_iff :
       (((((decide (since < seq.FAR) && decide (dueCount > conn.R1_RETRANSMISSIONS)) &&
         decide (r2 < seq.FAR)) && decide (el ≥ r2)) &&
-        decide ¬((decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) && b) = true) = true) ↔
+        decide ¬((decide ¬(cleared.send.una = cleared.send.iss) && decide (cleared.send.window = 0#u64)) && b) = true) = true) ↔
       (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val <
-        (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
+        (core.num.U8.saturating_add cleared.retrans.retransmissions 1#u8).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧
-          decide (c.send.una = c.send.iss) = false)) := by
+        ¬ (cleared.send.window = 0#u64 ∧ cleared.probe_answered = .Yes ∧
+          decide (cleared.send.una = cleared.send.iss) = false)) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨⟨⟨⟨finite, count⟩, r2Finite⟩, elapsed⟩, noAnswer⟩
@@ -591,13 +602,13 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     have hcond_p := hcond_iff.mp hcond
     obtain ⟨⟨s_st, b3⟩, hst_eq, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
-    have hs_eq : s_st = c.state ∧ (b3 = true ↔ c.state = .SynReceived) := by
-      cases hcst : c.state <;> rw [hcst] at hst_eq <;>
+    have hs_eq : s_st = cleared.state ∧ (b3 = true ↔ cleared.state = .SynReceived) := by
+      cases hcst : cleared.state <;> rw [hcst] at hst_eq <;>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_eq) <;> simp
     obtain ⟨rfl, hb3_iff⟩ := hs_eq
     split at h
     · rename_i hrtw
-      have hrtw_p : c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true := by
+      have hrtw_p : cleared.state = .SynReceived ∧ cleared.reopen.from_tw = true ∧ cleared.reopen.saved.active = true := by
         simp only [Bool.and_eq_true] at hrtw
         exact ⟨hb3_iff.mp hrtw.1.1, hrtw.1.2, hrtw.2⟩
       obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
@@ -628,21 +639,21 @@ theorem r1_r2_thresholds_rfc {B E : Type}
               ⟨hs1_r1.trans (hrep h1 h2).1, hs1_pend.trans (hrep h1 h2).2⟩⟩,
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
     · rename_i hno_rtw
-      have hno_rtw_p : ¬ (c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true) := by
+      have hno_rtw_p : ¬ (cleared.state = .SynReceived ∧ cleared.reopen.from_tw = true ∧ cleared.reopen.saved.active = true) := by
         rintro ⟨h1, h2, h3⟩; apply hno_rtw
         simp [hb3_iff.mpr h1, h2, h3]
       obtain ⟨b4, hb4_eq, h⟩ := bind_ok_inv h
-      have hb4_iff : b4 = true ↔ c.state = .SynReceived := by
-        cases hcst : c.state <;> rw [hcst] at hb4_eq <;> simp [← ok_inj hb4_eq]
+      have hb4_iff : b4 = true ↔ cleared.state = .SynReceived := by
+        cases hcst : cleared.state <;> rw [hcst] at hb4_eq <;> simp [← ok_inj hb4_eq]
       obtain ⟨⟨o_op, b5⟩, hop_eq, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      have ho_eq : o_op = c.opened ∧ (b5 = true ↔ c.opened = .Passive) := by
-        cases hop : c.opened <;> rw [hop] at hop_eq <;>
+      have ho_eq : o_op = cleared.opened ∧ (b5 = true ↔ cleared.opened = .Passive) := by
+        cases hop : cleared.opened <;> rw [hop] at hop_eq <;>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hop_eq) <;> simp
       obtain ⟨rfl, hb5_iff⟩ := ho_eq
       split at h
       · rename_i hlis
-        have hlis_p : c.state = .SynReceived ∧ c.opened = .Passive := by
+        have hlis_p : cleared.state = .SynReceived ∧ cleared.opened = .Passive := by
           simp only [Bool.and_eq_true] at hlis
           exact ⟨hb4_iff.mp hlis.1, hb5_iff.mp hlis.2⟩
         unfold arrive.Conn.listen_again at h
@@ -659,7 +670,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
           fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
       · rename_i hno_lis
-        have hno_lis_p : ¬ (c.state = .SynReceived ∧ c.opened = .Passive) := by
+        have hno_lis_p : ¬ (cleared.state = .SynReceived ∧ cleared.opened = .Passive) := by
           rintro ⟨h1, h2⟩; apply hno_lis; simp [hb4_iff.mpr h1, hb5_iff.mpr h2]
         obtain ⟨r1, hr1_c, h⟩ := bind_ok_inv h
         unfold ring.Ring.clear at hr1_c; have hr1' := ok_inj hr1_c
@@ -684,11 +695,11 @@ theorem r1_r2_thresholds_rfc {B E : Type}
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
   · rename_i hcond
     have hnot_p : ¬ (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val <
-        (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
+        (core.num.U8.saturating_add cleared.retrans.retransmissions 1#u8).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) :=
+        ¬ (cleared.send.window = 0#u64 ∧ cleared.probe_answered = .Yes ∧ decide (cleared.send.una = cleared.send.iss) = false)) :=
       fun hp => hcond (hcond_iff.mpr hp)
-    by_cases empty : c.send.max = c.send.una
+    by_cases empty : cleared.send.max = cleared.send.una
     · rw [ite_eq_left empty] at h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1364,17 +1375,25 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
   have hnotge : ¬ (pos ≥ c.send.max) := by
     intro hge; have : c.send.max.val ≤ pos.val := hge; omega
   rw [ite_eq_right hnotlt, ite_eq_right hnotge] at h
-  obtain ⟨⟨s, op⟩, _, h⟩ := bind_ok_inv h
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
   cases henab : c.reports.enabled
-  · rw [henab] at h
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    have ep := Prod.mk.inj (ok_inj h)
-    exact ⟨ep.1.symm, fun hOn => by cases hOn⟩
-  · rw [henab] at h
-    simp only [bind_ok, ↓reduceIte] at h
-    have ep := Prod.mk.inj (ok_inj h)
-    exact ⟨ep.1.symm, fun _ => ⟨by rw [← ep.2], by rw [← ep.2]⟩⟩
+  · rw [henab, bind_ok] at h
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+    change ok (icmp.Effect.Kept, _) = ok (eff, c') at h
+    have reply := Prod.mk.inj (ok_inj h)
+    exact ⟨reply.1.symm, fun enabled => by cases enabled⟩
+  · rw [henab, bind_ok] at h
+    simp only [↓reduceIte, bind_ok] at h
+    let reported : conn.Conn B E :=
+      { c with
+        changed := true
+        soft_error := some m
+        reports := { c.reports with
+          enabled := .On
+          icmp := { active := true, ipv6 := v6, kind := m.kind, code := m.code }
+          pending := true } }
+    change ok (icmp.Effect.Kept, reported) = ok (eff, c') at h
+    have reply := Prod.mk.inj (ok_inj h)
+    exact ⟨reply.1.symm, fun _ => ⟨by rw [← reply.2], by rw [← reply.2]⟩⟩
 
 /-- Combined Tier-1 Gap 4 theorem (`upward_reports_and_urgent_rfc`):
 summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
