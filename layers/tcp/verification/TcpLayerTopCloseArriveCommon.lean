@@ -2149,9 +2149,9 @@ theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
     Bool.not_eq_true', decide_eq_true_eq] at scope
   exact scope.1.1.1.1.1.1.2
 
-theorem TwPreserved.reopen_eq {r0 r1 : conn.Conn B E} {now1 : U64}
+theorem TwPreserved.reopen_scope_eq {r0 r1 : conn.Conn B E} {now1 : U64}
     (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg) :
-    canReopenTw r1 seg = canReopenTw r0 seg := by
+    reopenTwScope r1 seg = reopenTwScope r0 seg := by
   have quiet :
       (!r1.incarnation.ack_owed && decide (r1.incarnation.timers.ack = seq.FAR)) =
         (!r0.incarnation.ack_owed && decide (r0.incarnation.timers.ack = seq.FAR)) := by
@@ -2159,13 +2159,23 @@ theorem TwPreserved.reopen_eq {r0 r1 : conn.Conn B E} {now1 : U64}
     simpa only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] using pres.ack_inactive
   have state : r1.incarnation.state = r0.incarnation.state := pres.state.trans tw.symm
   have send : r1.incarnation.send = r0.incarnation.send := pres.send
+  unfold reopenTwScope TcpLayerTier1.timeWaitSynScope
+  rw [state, quiet, pres.recv_buffer, pres.send_buffer, pres.early, pres.sacked, send]
+
+theorem TwPreserved.reopen_freshness_eq {r0 r1 : conn.Conn B E} {now1 : U64}
+    (pres : TwPreserved r0 r1 now1) (seg : arrive.Seg) :
+    TcpLayerTier1.timeWaitSynFresh r1 seg = TcpLayerTier1.timeWaitSynFresh r0 seg := by
   have recv : r1.incarnation.recv = r0.incarnation.recv := pres.recv
   have agreed : r1.incarnation.agreed = r0.incarnation.agreed := pres.agreed
   have recent : r1.incarnation.ts_recent = r0.incarnation.ts_recent := pres.ts_recent
-  unfold canReopenTw reopenTwScope TcpLayerTier1.timeWaitSynScope
-    TcpLayerTier1.timeWaitSynFresh TcpLayerTier1.rowTsForNew
-  rw [state, quiet, pres.recv_buffer, pres.send_buffer, pres.early, pres.sacked,
-    pres.settings, send, recv, agreed, recent]
+  unfold TcpLayerTier1.timeWaitSynFresh TcpLayerTier1.rowTsForNew
+  rw [pres.settings, recv, agreed, recent]
+
+theorem TwPreserved.reopen_eq {r0 r1 : conn.Conn B E} {now1 : U64}
+    (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg) :
+    canReopenTw r1 seg = canReopenTw r0 seg := by
+  unfold canReopenTw
+  rw [pres.reopen_scope_eq tw seg, pres.reopen_freshness_eq seg]
 
 theorem TwPreserved.can_reopen {r0 r1 : conn.Conn B E} {now1 : U64}
     (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg)
