@@ -196,14 +196,14 @@ theorem set_retransmit_spec {B E : Type}
   rw [hw, bind_ok]
   exact ⟨w, rfl, hwv⟩
 
-theorem syn_acked_spec {B E : Type}
+theorem syn_acked_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
     ∃ c' : conn.Conn B E,
-      arrive.Conn.syn_acked bR bM eR eM c seg = ok c' ∧
+      (arrive.Conn.syn_acked bR bM eR eM c seg = ok c' ∧
       c'.state = c.state ∧
       c'.generation = c.generation ∧
       c'.ends = c.ends ∧
@@ -234,7 +234,14 @@ theorem syn_acked_spec {B E : Type}
         c'.timers.retransmit.val = min (c.now.val + min (RttProofs.tcp c'.rtt).rto seq.FAR.val) U64.max) ∧
       c'.timers.wake.val =
         min c'.timers.retransmit.val (min c'.timers.persist.val
-          (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) := by
+          (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val)))) ∧
+      ∃ (dataRtt : fictionet_core.rtt.Tcp) (sampledKarn : conn.KarnRtt),
+        fictionet_core.rtt.Tcp.begin_data c.rtt = ok dataRtt ∧
+        RttProofs.tcp dataRtt = RttSpec.FiniteTcp.beginData (RttProofs.tcp c.rtt) ∧
+        (RttProofs.tcp dataRtt).estimate = (RttProofs.tcp c.rtt).estimate ∧
+        (RttProofs.tcp dataRtt).Bounded ∧
+        arrive.Conn.sample_from_ack bR bM eR eM { c with rtt := dataRtt } seg.stamps c.send.una =
+          ok { c with rtt := c'.rtt, karn := sampledKarn } := by
   unfold arrive.Conn.syn_acked
   obtain ⟨rtt1, hbd, hbdv⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.rtt)
   rw [hbd, bind_ok]
@@ -305,17 +312,68 @@ theorem syn_acked_spec {B E : Type}
   cases c2.idle with
   | Off =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨c2, rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
+    refine ⟨c2, ⟨rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
-      h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩
+      h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
+    · rw [hbdv]; rfl
+    · rw [h2_rtt]; exact hs1
   | On =>
     simp only [bind_ok, ↓reduceIte]
     obtain ⟨ka, ut, idle1, w, harm, -, htw, -, -, -⟩ := arm_idle_spec bR bM eR eM c2
     rw [harm]
-    refine ⟨_, rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
+    refine ⟨_, ⟨rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
       h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge,
-      fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩
+      fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩, rtt1, karn2, rfl, hbdv, ?_, hrb1, ?_⟩
+    · rw [hbdv]; rfl
+    · change arrive.Conn.sample_from_ack bR bM eR eM { c with rtt := rtt1 } seg.stamps c.send.una =
+        ok { c with rtt := c2.rtt, karn := karn2 }
+      rw [h2_rtt]
+      exact hs1
+
+theorem syn_acked_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbnd : (RttProofs.tcp c.rtt).Bounded) :
+    ∃ c' : conn.Conn B E,
+      arrive.Conn.syn_acked bR bM eR eM c seg = ok c' ∧
+      c'.state = c.state ∧
+      c'.generation = c.generation ∧
+      c'.ends = c.ends ∧
+      c'.bound = c.bound ∧
+      c'.opened = c.opened ∧
+      c'.reopen = c.reopen ∧
+      c'.send = c.send ∧
+      c'.recv = c.recv ∧
+      c'.agreed = c.agreed ∧
+      c'.congestion = c.congestion ∧
+      c'.rtt_config = c.rtt_config ∧
+      (RttProofs.tcp c'.rtt).Bounded ∧
+      c'.sacked = c.sacked ∧
+      c'.isn = c.isn ∧
+      c'.reset = c.reset ∧
+      c'.now = c.now ∧
+      c'.owes = c.owes ∧
+      c'.ack_owed = c.ack_owed ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      c'.tx_base_sum = c.tx_base_sum ∧
+      c'.tx_max_len = c.tx_max_len ∧
+      c'.reports = c.reports ∧
+      c'.timers.persist = c.timers.persist ∧
+      c'.timers.time_wait = c.timers.time_wait ∧
+      c'.timers.ack = c.timers.ack ∧
+      (c.send.una.val ≥ c.send.max.val → c'.timers.retransmit = seq.FAR) ∧
+      (c.send.una.val < c.send.max.val →
+        c'.timers.retransmit.val = min (c.now.val + min (RttProofs.tcp c'.rtt).rto seq.FAR.val) U64.max) ∧
+      c'.timers.wake.val =
+        min c'.timers.retransmit.val (min c'.timers.persist.val
+          (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) := by
+  obtain ⟨row, facts, _⟩ := syn_acked_with_estimator_spec bR bM eR eM c seg hvalid hbnd
+  exact ⟨row, facts⟩
+
+#print axioms syn_acked_with_estimator_spec
 
 /-! ## `note_urgent` and `close_row` / `reset` -/
 
