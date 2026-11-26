@@ -669,7 +669,8 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
   have hNb' : NotBeforeInv mem laws s' cs' l' :=
     { rto_floor := fun j r' c0 hact' hne => hNb.rto_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
       persist_floor := fun j r' c0 hact' hne => hNb.persist_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
-      persist_at_una := fun j r' c0 hact' hne => hNb.persist_at_una j r' c0 (hact_back j r' c0 hact').2.2 hne
+      persist_at_una := fun j r' c0 hact' =>
+        (hNb.persist_at_una j r' c0 (hact_back j r' c0 hact').2.2).clock_mono hclk_le
       time_wait_exact := fun j r' c0 hact' htw' => hNb.time_wait_exact j r' c0 (hact_back j r' c0 hact').2.2 htw'
       time_wait_only := fun j r' hsl' hne_tw => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

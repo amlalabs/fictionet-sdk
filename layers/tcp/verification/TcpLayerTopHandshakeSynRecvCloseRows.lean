@@ -274,8 +274,9 @@ theorem close_notBefore (H : CloseStep mem laws config key s s' cs l now at_ row
     exact hNB.rto_floor i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hrt
   · intro i r0 inc0 hact_i hpe
     exact hNB.persist_floor i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hpe
-  · intro i r0 inc0 hact_i hpe
-    exact hNB.persist_at_una i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hpe
+  · intro i r0 inc0 hact_i
+    have clock : s.clock.val ≤ s'.clock.val := by rw [H.clk]; omega
+    exact (hNB.persist_at_una i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2).clock_mono clock
   · intro i r0 inc0 hact_i htw
     exact hNB.time_wait_exact i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 htw
   · intro i r0 hs' hne_tw

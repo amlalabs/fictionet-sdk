@@ -1145,7 +1145,9 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
   have hNB' : NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)
-      persist_at_una := fun i row inc hact => hNB.persist_at_una i row inc ((hact_iff _ _ _).mp hact)
+      persist_at_una := fun i row inc hact =>
+        (hNB.persist_at_una i row inc ((hact_iff _ _ _).mp hact)).clock_mono (by
+          rw [hsClk_val, hclk.clock_eq]; exact latest_le_clock l now)
       time_wait_exact := fun i row inc hact => hNB.time_wait_exact i row inc ((hact_iff _ _ _).mp hact)
       time_wait_only := fun i row hs => hNB.time_wait_only i row ((hslot_iff i row).mp hs)
       user_timeout_valid := fun i row hs => hNB.user_timeout_valid i row ((hslot_iff i row).mp hs)

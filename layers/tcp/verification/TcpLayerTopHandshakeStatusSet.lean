@@ -2907,12 +2907,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 (by rwa [← hpres.timer_persist])
               exact ⟨t_arm, Nat.le_trans hle hnow_ge, by rw [hpres.timer_persist]; exact hfl⟩
             · exact hnb.persist_floor j rj c0 ha0 hne
-          persist_at_una := fun j rj c0 ha hne => by
+          persist_at_una := fun j rj c0 ha => by
+            rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rw [hpres.send]
-              exact hnb.persist_at_una i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-                (by rwa [← hpres.timer_persist])
-            · exact hnb.persist_at_una j rj c0 ha0 hne
+            · unfold PersistWake
+              rw [hpres.send, hpres.agreed, hpres.timer_persist]
+              exact (hnb.persist_at_una i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono hclk_le
+            · exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha htw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hpres.timer_tw, hpres.reopen, hinc'_proto]
@@ -3598,11 +3599,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             · obtain ⟨t_arm, hle, hfl⟩ := hnb.persist_floor nm.row row c0 ha0 (by rwa [← hpres.timer_persist])
               exact ⟨t_arm, Nat.le_trans hle hnow_ge, by rw [hpres.timer_persist]; exact hfl⟩
             · exact hnb.persist_floor j rj c0 ha0 hne
-          persist_at_una := fun j rj c0 ha hne => by
+          persist_at_una := fun j rj c0 ha => by
+            rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · rw [hpres.send]
-              exact hnb.persist_at_una nm.row row c0 ha0 (by rwa [← hpres.timer_persist])
-            · exact hnb.persist_at_una j rj c0 ha0 hne
+            · unfold PersistWake
+              rw [hpres.send, hpres.agreed, hpres.timer_persist]
+              exact (hnb.persist_at_una nm.row row c0 ha0).clock_mono hclk_le
+            · exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha htw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rw [hpres.timer_tw, hpres.reopen]; exact hnb.time_wait_exact nm.row row c0 ha0 (hpres.state ▸ htw)

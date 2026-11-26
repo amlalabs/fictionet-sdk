@@ -1316,6 +1316,18 @@ def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Pro
       (row.send.una.val < row.send.max.val ∨
        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))))
 
+/-- The persist field can also hold a retry at the next host millisecond
+when the negotiated timestamp byte budget holds back output. -/
+def PersistWake {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop :=
+  row.timers.persist ≠ seq.FAR →
+    row.send.next = row.send.una ∨
+      (row.agreed.stamps = .On ∧ row.timers.persist.val ≤ clock.val + 1)
+
+theorem PersistWake.clock_mono {Bf Rn : Type} {before after : U64} {row : conn.Conn Bf Rn}
+    (wake : PersistWake before row) (clock : before.val ≤ after.val) : PersistWake after row :=
+  fun finite => (wake finite).imp_right fun ⟨stamps, bound⟩ =>
+    ⟨stamps, bound.trans (Nat.add_le_add_right clock 1)⟩
+
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
 exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
 and exact `timers.wake = min` across all 5 deadlines). -/
@@ -1331,7 +1343,7 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
   persist_at_una : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
-    row.timers.persist ≠ seq.FAR → row.send.next = row.send.una
+    PersistWake s.clock row
   time_wait_exact : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =

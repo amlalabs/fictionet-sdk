@@ -548,10 +548,10 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.persist_floor hne0
       · exact hNB.persist_floor i r0 inc0 hact0 hne0
-    · intro i r0 inc0 hact_i hne0
+    · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0; exact hok.persist_at_una hne0
-      · exact hNB.persist_at_una i r0 inc0 hact0 hne0
+      · subst i; subst r0; subst inc0; exact hok.persist_at_una
+      · exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i htw
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.time_wait_exact htw

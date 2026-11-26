@@ -43,7 +43,7 @@ structure ChangedNotBefore {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
   persist_at_una : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
-    row'.timers.persist ≠ seq.FAR → row'.send.next = row'.send.una
+    PersistWake s'.clock row'
   time_wait_exact : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.state = .TimeWait →
     row'.timers.time_wait.val =
@@ -227,7 +227,7 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
   · intro i r0 inc0 hact_i
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.persist_at_una hact_i
-    · exact hNB.persist_at_una i r0 inc0 hact1
+    · exact (hNB.persist_at_una i r0 inc0 hact1).clock_mono H.clk_le
   · intro i r0 inc0 hact_i
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.time_wait_exact hact_i
@@ -353,8 +353,8 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
   persist_floor := fun hact hne0 => by
     obtain ⟨t0, ht0, hm0⟩ := hNB.persist_floor at_ row inc (active_before H hact.2.1) hne0
     exact ⟨t0, le_trans ht0 hnow, hm0⟩
-  persist_at_una := fun hact hne0 =>
-    hNB.persist_at_una at_ row inc (active_before H hact.2.1) hne0
+  persist_at_una := fun hact =>
+    (hNB.persist_at_una at_ row inc (active_before H hact.2.1)).clock_mono H.clk_le
   time_wait_exact := fun hact htw0 => by
     have h0 := hNB.time_wait_exact at_ row inc (active_before H hact.2.1) htw0
     rw [htw htw0]

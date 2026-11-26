@@ -1282,7 +1282,9 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) := by
     refine ⟨fun i row' inc hact => hnb.rto_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hnb.persist_floor i row' inc ((hact_iff i row' inc).mp hact),
-      fun i row' inc hact => hnb.persist_at_una i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' inc hact =>
+        (hnb.persist_at_una i row' inc ((hact_iff i row' inc).mp hact)).clock_mono
+          (by rw [hclk, hnow1]; exact Nat.le_max_right _ _),
       fun i row' inc hact => hnb.time_wait_exact i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' hs' hne => ?_,
       fun i row' hs' hcl => ?_,
@@ -2016,11 +2018,13 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · obtain ⟨t_arm, hta, hle⟩ := hnb.persist_floor nm.row row last hact0 (hr_timers ▸ hne_far)
         exact ⟨t_arm, Nat.le_trans hta hnow_mono, by rw [hr_timers]; exact hle⟩
       · exact hnb.persist_floor i r0 inc' hact0 hne_far
-    · intro i r0 inc' hact hne_far
+    · intro i r0 inc' hact
+      have clock : s.clock.val ≤ s'.clock.val := by rw [hclk, hnow1]; exact Nat.le_max_right _ _
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · rw [hr_next, hr_una]
-        exact hnb.persist_at_una nm.row row last hact0 (hr_timers ▸ hne_far)
-      · exact hnb.persist_at_una i r0 inc' hact0 hne_far
+      · unfold PersistWake
+        rw [hr_next, hr_una, hr_agreed, hr_timers]
+        exact (hnb.persist_at_una nm.row row last hact0).clock_mono clock
+      · exact (hnb.persist_at_una i r0 inc' hact0).clock_mono clock
     · intro i r0 inc' hact htw
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hr_timers, hr_reopen, hproto_last']; exact hnb.time_wait_exact nm.row row last hact0 (hr_state ▸ htw)

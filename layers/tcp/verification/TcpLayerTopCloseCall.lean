@@ -1662,12 +1662,11 @@ private theorem call_close_sync
             obtain ⟨ta, hta, hle0⟩ := hnb.persist_floor nm.row r inc ha0 hne0
             exact ⟨ta, Nat.le_trans hta hX.1, hle0⟩
           · exact hnb.persist_floor j r' c ha0 hne0
-        persist_at_una := fun j r' c hact hne0 => by
+        persist_at_una := fun j r' c hact => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-          · rw [hr1_eq', htm_per] at hne0
-            rw [hr1_eq']
-            exact hnb.persist_at_una nm.row r inc ha0 hne0
-          · exact hnb.persist_at_una j r' c ha0 hne0
+          · have wake := (hnb.persist_at_una nm.row r inc ha0).clock_mono (after := now1) hle
+            simpa only [PersistWake, hr1_eq', htm_per] using wake
+          · exact (hnb.persist_at_una j r' c ha0).clock_mono hle
         time_wait_exact := fun j r' c hact htw => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at htw; cases htw)
@@ -2701,7 +2700,8 @@ theorem call_close
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-                persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+                persist_at_una := fun j r' c hact =>
+                  (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
                 time_wait_only := fun j r' hsl hntw => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -3215,7 +3215,8 @@ theorem call_close
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-                persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+                persist_at_una := fun j r' c hact =>
+                  (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
                 time_wait_only := fun j r' hsl hntw => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

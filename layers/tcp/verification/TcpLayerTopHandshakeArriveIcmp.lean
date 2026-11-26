@@ -1077,11 +1077,12 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
         · rw [htm_eq, hnow_eq]; exact hnb.persist_floor at_ row c0 ha0 (htm_eq ▸ hne)
         · exact hnb.persist_floor j rj c0 ha0 hne
-      persist_at_una := fun j rj c0 ha hne => by
+      persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-        · rw [hsnd_eq]
-          exact hnb.persist_at_una at_ row c0 ha0 (htm_eq ▸ hne)
-        · exact hnb.persist_at_una j rj c0 ha0 hne
+        · unfold PersistWake
+          rw [htm_eq, hsnd_eq, hag_other.2.2.1]
+          exact (hnb.persist_at_una at_ row c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
         · rw [htm_eq, hreop_eq]; exact hnb.time_wait_exact at_ row c0 ha0 (hst_eq ▸ htw)
@@ -2065,10 +2066,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact hnb.persist_floor at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
         · exact hnb.persist_floor j rj c0 ha0 hne
-      persist_at_una := fun j rj c0 ha finite => by
+      persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ finite
-        · exact hnb.persist_at_una j rj c0 ha0 finite
+        · exact (hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono
+            (by rw [hf_clk]; exact hclk_le)
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto]; exact hnb.time_wait_exact at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ htw
@@ -3066,10 +3068,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact hnb.persist_floor at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
         · exact hnb.persist_floor j rj c0 ha0 hne
-      persist_at_una := fun j rj c0 ha hne => by
+      persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
-        · exact hnb.persist_at_una j rj c0 ha0 hne
+        · exact (hnb.persist_at_una at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).clock_mono
+            (by rw [hf_clk]; exact hclk_le)
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono (by rw [hf_clk]; exact hclk_le)
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto]; exact hnb.time_wait_exact at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ htw

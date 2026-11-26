@@ -1994,7 +1994,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     reopen_saved_sync := ?_
     rto_floor := fun _ _ => rtoFloor
     persist_floor := fun _ _ => persistFloor
-    persist_at_una := fun _ _ _ => persistNext
+    persist_at_una := fun _ _ _ => Or.inl persistNext
     time_wait_exact := ?_
     time_wait_only := ?_
     user_timeout_valid := timeout

@@ -2083,6 +2083,7 @@ private theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
     {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hnb : NotBeforeInv mem laws s cs l)
+    (clock : s.clock.val ≤ s2.clock.val)
     (hact_cases : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j rj c0 →
       (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0))
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
@@ -2100,7 +2101,7 @@ private theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       persist_at_una := fun j rj c0 ha hpt => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact (hpt hnb_row'.2.1).elim
-        · exact hnb.persist_at_una j rj c0 ha0 hpt
+        · exact (hnb.persist_at_una j rj c0 ha0).clock_mono clock hpt
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hr'_st] at htw; cases htw
@@ -2804,7 +2805,8 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hnm_ne := hslot_ne_nm j rj hja ha0.1
           have hnm_l := (hnames' _).mp (hrm_other _ _ _ hnm_ne ha0.2.2.2).in_names
           simpa [cs', hnm_ne, hnm_l] using h0 }
-  have hnb' := listen_syn_not_before hnb hact_cases hslot2_cases hr'_st hnb_row'
+  have hnb' := listen_syn_not_before hnb (by rw [finalClock]; exact hclk_le)
+    hact_cases hslot2_cases hr'_st hnb_row'
   have hdue' : DueInv mem laws s2 cs' (l ++ [.host he]) :=
     dueInv_after_listen_syn hdue hact_cases hslot2_cases hr'_owes hr'_rst
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)

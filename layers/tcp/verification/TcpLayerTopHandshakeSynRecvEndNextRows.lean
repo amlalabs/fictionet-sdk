@@ -361,8 +361,9 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key s s' cs l now at_
     · exact hNB.persist_floor i r0 inc0 hact0 hpe
   · intro i r0 inc0 hact_i hpe
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact H.persist_at_una hpe
-    · exact hNB.persist_at_una i r0 inc0 hact0 hpe
+    · exact Or.inl (H.persist_at_una hpe)
+    · have clock : s.clock.val ≤ s'.clock.val := by rw [H.clk]; omega
+      exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono clock hpe
   · intro i r0 inc0 hact_i htw
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.time_wait_exact htw
