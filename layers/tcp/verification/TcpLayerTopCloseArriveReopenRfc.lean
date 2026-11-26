@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveRfc
 import TcpLayerTopDataRfc
+import TcpLayerTopDataRfcRx
 import TcpLayerTopHandshakeUserTrace
 
 /-! # Pure `TcpProtoSpec` endpoint lemmas for RFC 6191 §2 `TIME-WAIT` reopen (Phase 3)
@@ -1728,6 +1729,102 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
           subst c
           simp [Entry.setting, UserCall.isSetting] at hsetting)
     | _ => simp [Entry.setting] at hsetting
+
+private theorem settings_prefix_protocol {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    (hsettings : ∀ e ∈ tr, e.setting = true) :
+    proj tr = [] ∧ lossEpisode a tr = (none, none) ∧ tr.any Entry.abortCall = false := by
+  induction tr using List.reverseRecOn with
+  | nil => exact ⟨rfl, rfl, rfl⟩
+  | append_singleton tr e ih =>
+    have hprev : ∀ x ∈ tr, x.setting = true :=
+      fun x hx => hsettings x (List.mem_append_left _ hx)
+    obtain ⟨hproj, hloss, habort⟩ := ih hprev
+    have he := hsettings e (List.mem_append_right _ List.mem_cons_self)
+    cases e with
+    | user t c =>
+      constructor
+      · rw [HostCalls.Uniq.proj_append, hproj]
+        cases c <;> simp [proj, Entry.event?, Entry.setting, UserCall.isSetting] at he ⊢
+      · constructor
+        · unfold lossEpisode at hloss ⊢
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, hloss]
+          rfl
+        · cases c <;> simp [List.any_append, Entry.setting, UserCall.isSetting,
+            Entry.abortCall, habort] at he ⊢
+    | _ => simp [Entry.setting] at he
+
+/-- The accepted SYN extends the log of settings carried into a reopened connection. -/
+theorem endpoint_reopen_settings_received {Secret Message : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (y : Rx) (m : RecvMore)
+    (hcfg : cfg.Valid) (hts : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
+    (hempty : ValidTraceUntimed cfgOf secret net tolPpm a [])
+    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [.received y])
+    (hsettings : ∀ e ∈ tr, e.setting = true) (htimes : EntryTimesOk tr)
+    (hwhen : ∀ e ∈ tr, e.time ≤ y.t)
+    (hprocess : y.d.action = .process) (hestablished : established a [.received y] = false)
+    (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
+    (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received y m]) true ∧
+      NoPendingEndpointObligations cfg a (tr ++ [.received y m]) true := by
+  have ⟨htr, hno⟩ := endpoint_reopen_settings_prefix cfgOf secret net tolPpm cfg a tr
+    hcfg hts hempty hsettings htimes
+  have ⟨hproj, hloss, habort⟩ := settings_prefix_protocol a tr hsettings
+  have hkey : ∀ i (e : Entry Message), tr[i]? = some e → e.setting = true :=
+    fun _ _ he => hsettings _ (List.mem_of_getElem? he)
+  have honly : ∀ i e, (tr ++ [.received y m])[i]? = some e → e.setting = false →
+      i = tr.length ∧ e = .received y m := by
+    intro i e he hs
+    by_cases hi : i < tr.length
+    · rw [List.getElem?_append_left hi] at he
+      have hh := hkey i e he
+      simp [hs] at hh
+    · have hle := (List.getElem?_eq_some_iff.mp he).1
+      simp only [List.length_append, List.length_singleton] at hle
+      have hieq : i = tr.length := by omega
+      subst i
+      simpa using he.symm
+  have htake : (tr ++ [Entry.received y m]).take tr.length = tr := by simp
+  have hrepairs : ∀ x, repairs a tr x = false := by simp [repairs, hloss]
+  constructor
+  · refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received htr hno ?_ ?_ ?_ hwhen
+      ?_ hlocal ?_ habort ?_ ?_ ?_
+    · simp [hproj, timeWait, peerFinSeq, receiveState, withPrefix, withPrefixAux]
+    · simp [ChallengeArrivalOk, hthrottle, hhost]
+    · simp [hproj, ended, withPrefix, withPrefixAux]
+    · simpa [hproj] using hvalid
+    · simp [hroute]
+    · exact fun _ _ => .inr ⟨rfl, List.all_eq_true.mpr hsettings⟩
+    · intro i s n _ hi
+      have := hkey i (.sent s n) hi
+      simp [Entry.setting] at this
+    · intro i x n r m' _ hi
+      have := hkey i (.received r m') hi
+      simp [Entry.setting] at this
+  · have hnot : ∀ i (e : Entry Message), (tr ++ [.received y m])[i]? = some e → e.setting = false →
+        e ≠ .received y m → False :=
+      fun i e he hs hne => hne (honly i e he hs).2
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro i x n hi hreset
+      obtain ⟨_, he⟩ := honly i _ hi rfl
+      obtain ⟨rfl, rfl⟩ := Entry.received.inj he
+      simp [hprocess] at hreset
+    · intro i _ _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i x n hi _
+      obtain ⟨rfl, he⟩ := honly i _ hi rfl
+      obtain ⟨rfl, rfl⟩ := Entry.received.inj he
+      simp [htake, hproj, hestablished]
+    · intro i _ _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i t hi; exact (hnot i (.user t .close) hi rfl (by intro h; cases h)).elim
+    · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i _ _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i x n hi hr
+      obtain ⟨rfl, _⟩ := honly i _ hi rfl
+      simp [htake, hrepairs] at hr
+    · intro i _ _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i _ _ _ _ _ _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
+    · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
 
 /-- Complete endpoint-trace and protocol facts for the 1-entry fresh reopened
 incarnation `[Entry.received y m]` (`reopened = true`). -/
