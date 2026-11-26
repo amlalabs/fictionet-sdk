@@ -292,6 +292,10 @@ theorem connRst_hostReads {Secret : Type}
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, TcpLayerTopDataRfcRx.proj_snoc_received]
       exact hv2)
     hobl
+    (by
+      intro synAck
+      have noSyn := (replyRstTx_flags net x.seg t stamp hold).2.1
+      simp [tx, Segment.isSynAck, noSyn] at synAck)
   -- The extended logs are correct for their pair.
   have hok1 : inc1.Ok cfgOf secret tolPpm cfg := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩

@@ -327,7 +327,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hne : ended (proj tr) = false)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
-    (hobl : SentEndpointObl net cfg a tr x m) :
+    (hobl : SentEndpointObl net cfg a tr x m)
+    (timestamp : x.seg.isSynAck = true → passiveOpen (proj tr) = true →
+      ∀ syn, peerInitialSyn (proj tr) = some syn →
+        (!x.seg.tsValues.isEmpty) = (tsOfferSetting a tr reopened && !syn.tsValues.isEmpty)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
   let e : Entry M := Entry.sent x m
@@ -352,7 +355,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -360,7 +363,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
   -- Part 1: EndpointTraceUntimed
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro y hy
       rw [List.mem_append, List.mem_singleton] at hy
@@ -1090,6 +1093,27 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         · have hji := lt_of_inResponse hir
           exact Or.inr ⟨j, tc, by rwa [inResponse_append_of_lt tr [e] hilt],
             by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
+    · refine ⟨?_, ?_⟩
+      · intro j sent more entry synAck passive syn initial
+        by_cases before : j < tr.length
+        · rw [List.getElem?_append_left before] at entry
+          rw [List.take_append_of_le_length (Nat.le_of_lt before)] at passive initial ⊢
+          exact hTsOffer.1 j sent more entry synAck passive syn initial
+        · have atEnd : j = tr.length := by
+            have bound := (List.getElem?_eq_some_iff.mp entry).1
+            simp only [List.length_append, List.length_singleton] at bound
+            omega
+          subst j
+          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+            List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at entry
+          obtain ⟨rfl, rfl⟩ := entry
+          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at passive initial ⊢
+          exact timestamp synAck passive syn initial
+      · intro i received more entry waiting
+        have before := lt_of_getElem?_snoc_ne entry (hne_recv received more)
+        rw [List.getElem?_append_left before] at entry
+        rw [List.take_append_of_le_length (Nat.le_of_lt before)] at waiting ⊢
+        exact hTsOffer.2 i received more entry waiting
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r m' hi hact
