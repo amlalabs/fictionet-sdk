@@ -392,14 +392,182 @@ theorem timer_resent_end_spec (cold : conn.SendCold)
   · rename_i disabled
     have outside := mt base.mpr disabled
     exact ⟨_, rfl, rfl, by rw [ite_eq_right (fun h => outside ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)]⟩
+/-- `Conn::sent_cold` past the initial window's count: the body it had
+before that count. -/
+def sentColdTail
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)
+  (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64) :
+  Result (conn.Conn B E)
+  := do
+  let self1 ←
+    if self.send.window = 0#u64
+    then
+      output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self plan «end» now
+    else ok self
+  let (e, b) ←
+    match self1.agreed.ecn with
+    | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+    | conn.Ecn.On => ok (conn.Ecn.On, true)
+  let i1 ← lift (plan.flags &&& arrive.SYN)
+  let i2 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+  let self2 ←
+    if ((((self1.ecn.cwr_owed && b) && (i1 = 0#u8)) && (plan.text > 0#u64))
+      && (i2 > prev_max)) && (self1.send.window > 0#u64)
+    then
+      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self1
+            with
+            agreed := { self1.agreed with ecn := e },
+            ecn := { self1.ecn with cwr_owed := false }
+        }
+    else ok { self1 with agreed := { self1.agreed with ecn := e } }
+  let (r, b1) ←
+    match self2.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
+  let i3 ← lift (plan.flags &&& arrive.SYN)
+  let sc ←
+    if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
+      ((self2.send.window > 0#u64) || (i3 != 0#u8))
+    then
+      do
+      let i4 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
+      let i5 ←
+        if plan.seq <= i4
+        then
+          do
+          let i6 ← seq.min64 «end» prev_max
+          seq.max64 self2.send_cold.timer_resent_end i6
+        else ok self2.send_cold.timer_resent_end
+      ok { self2.send_cold with timer_resent_end := i5 }
+    else ok self2.send_cold
+  let b2 ←
+    match r with
+    | congestion.Recovery.None => ok false
+    | congestion.Recovery.Fast => ok true
+    | congestion.Recovery.Timeout => ok false
+  let sc1 ←
+    if b2 && («end» > plan.seq)
+    then
+      do
+      let i4 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+      let i5 ←
+        if «end» > sc.ep_round_end
+        then ok «end»
+        else ok sc.ep_round_end
+      ok { sc with ep_seg_sent := i4, ep_round_end := i5 }
+    else ok sc
+  let b3 ←
+    match r with
+    | congestion.Recovery.None => ok false
+    | congestion.Recovery.Fast => ok true
+    | congestion.Recovery.Timeout => ok false
+  let i4 ←
+    if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
+      sc1.prev_loss_start)) && (self2.send.max > sc1.prev_loss_end)
+    then ok self2.send.max
+    else ok sc1.prev_loss_end
+  let (s, b4) ←
+    match self2.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+    | conn.Stamps.On => ok (conn.Stamps.On, true)
+  if b4 && (plan.text > 0#u64)
+  then
+    let delta ← lift (UScalar.cast .U32 plan.text)
+    if now > sc1.ts_bytes_at
+    then
+      ok
+        {
+          self2
+            with
+            agreed := { self2.agreed with stamps := s },
+            congestion := { self2.congestion with recovery := r },
+            send_cold :=
+              {
+                sc1
+                  with
+                  prev_loss_end := i4, ts_bytes_at := now, ts_bytes := delta
+              }
+        }
+    else
+      let i5 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
+      ok
+        {
+          self2
+            with
+            agreed := { self2.agreed with stamps := s },
+            congestion := { self2.congestion with recovery := r },
+            send_cold := { sc1 with prev_loss_end := i4, ts_bytes := i5 }
+        }
+  else
+    ok
+      {
+        self2
+          with
+          agreed := { self2.agreed with stamps := s },
+          congestion := { self2.congestion with recovery := r },
+          send_cold := { sc1 with prev_loss_end := i4 }
+      }
+
+/-- The send state `Conn::sent_cold` leaves in the initial window: one more
+segment of new text counted when the segment carries new text. -/
+def scIW {B E : Type} (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq : U64) :
+    conn.SendCold :=
+  if (decide (plan.text > 0#u64) && decide (endSeq > prev_max)) = true then
+    { row.send_cold with iw_sent := core.num.U64.saturating_add row.send_cold.iw_sent 1#u64 }
+  else row.send_cold
+
+/-- `Conn::sent_cold`: with `COLD_IW` set it counts the segment (`scIW`)
+and, with `COLD_TX` clear, stops there; otherwise it goes on as before
+(`sentColdTail`). -/
+theorem sent_cold_eq {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64) :
+    output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now =
+      if (row.cold_mask &&& conn.COLD_IW) != 0#u8 then
+        if (row.cold_mask &&& conn.COLD_TX) = 0#u8 then
+          ok { row with send_cold := scIW row plan prev_max endSeq }
+        else sentColdTail bR bM eR eM { row with send_cold := scIW row plan prev_max endSeq }
+          plan prev_max endSeq now
+      else sentColdTail bR bM eR eM row plan prev_max endSeq now := by
+  unfold output.Conn.sent_cold
+  rw [show lift (row.cold_mask &&& conn.COLD_IW) = ok (row.cold_mask &&& conn.COLD_IW) from rfl,
+    bind_ok]
+  split
+  · have hsc_eq : ∀ (c : Bool) (x : U64),
+        (if c = true then (do let i1 ← lift x; ok { row.send_cold with iw_sent := i1 })
+          else ok row.send_cold) =
+          ok (if c = true then { row.send_cold with iw_sent := x } else row.send_cold) := by
+      intro c x
+      split
+      · simp only [lift, bind_ok]
+      · rfl
+    rw [hsc_eq, bind_ok,
+      show lift (row.cold_mask &&& conn.COLD_TX) = ok (row.cold_mask &&& conn.COLD_TX) from rfl,
+      bind_ok]
+    split
+    · rfl
+    · rfl
+  · rfl
 
 open Classical in
-theorem sent_cold_spec {B E : Type}
+private theorem sent_cold_tail_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64) :
     ∃ row',
-      output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row' ∧
+      sentColdTail bR bM eR eM row plan prev_max endSeq now = ok row' ∧
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       row'.state = row.state ∧
       row'.owes = row.owes ∧
@@ -452,7 +620,7 @@ theorem sent_cold_spec {B E : Type}
         timerResentEndAfter row.send_cold row.send.una plan.seq prev_max endSeq row.send.window
           (plan.flags &&& arrive.SYN)
           (match row.congestion.recovery with | .Timeout => true | _ => false) := by
-  unfold output.Conn.sent_cold
+  unfold sentColdTail
   set row1 : conn.Conn B E :=
     if row.send.window = 0#u64 then
       if (plan.flags &&& arrive.SYN) ≠ 0#u8 then row
@@ -731,6 +899,211 @@ theorem sent_cold_spec {B E : Type}
       hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
       fun h1 h2 => absurd ⟨h1, h2⟩ hts,
       fun _ => hsc_ts, hsc_end⟩
+
+open Classical in
+theorem sent_cold_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64)
+    (hsound : ColdMaskSound row) :
+    ∃ row',
+      output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row' ∧
+      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      row'.state = row.state ∧
+      row'.owes = row.owes ∧
+      row'.ack_owed = row.ack_owed ∧
+      row'.timers = row.timers ∧
+      row'.send = row.send ∧
+      row'.recv = row.recv ∧
+      row'.congestion = row.congestion ∧
+      row'.rtt = row.rtt ∧
+      row'.agreed = row.agreed ∧
+      row'.karn = row.karn ∧
+      row'.reports = row.reports ∧
+      row'.reopen = row.reopen ∧
+      row'.sacked = row.sacked ∧
+      row'.cc = row.cc ∧
+      row'.now = row.now ∧
+      row'.last_send = row.last_send ∧
+      row'.keep_alive_ms = row.keep_alive_ms ∧
+      row'.user_timeout_ms = row.user_timeout_ms ∧
+      row'.keep_alive_at = row.keep_alive_at ∧
+      row'.user_timeout_at = row.user_timeout_at ∧
+      row'.outstanding_since = row.outstanding_since ∧
+      row'.retrans.una_since = row.retrans.una_since ∧
+      row'.retrans.r1_advised = row.retrans.r1_advised ∧
+      row'.retrans.r1_ms = row.retrans.r1_ms ∧
+      row'.retrans.r2_ms = row.retrans.r2_ms ∧
+      row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧
+      row'.ecn.timer_hold = row.ecn.timer_hold ∧
+      row'.ecn.ece_owed = row.ecn.ece_owed ∧
+      row'.ecn.reduced_until = row.ecn.reduced_until ∧
+      row'.ecn.enabled = row.ecn.enabled ∧
+      (let clearCwr : Prop :=
+        row.ecn.cwr_owed = true ∧ row.agreed.ecn = conn.Ecn.On ∧
+        (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val ∧
+        prev_max.val < min (plan.seq.val + plan.text.val) seq.FAR.val ∧
+        0 < row.send.window.val
+       row'.ecn.cwr_owed = if clearCwr then false else row.ecn.cwr_owed) ∧
+      (row.agreed.stamps = conn.Stamps.On → 0 < plan.text.val →
+        (row.send_cold.ts_bytes_at.val < now.val →
+          row'.send_cold.ts_bytes_at = now ∧
+          row'.send_cold.ts_bytes = UScalar.cast .U32 plan.text) ∧
+        (now.val ≤ row.send_cold.ts_bytes_at.val →
+          row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at ∧
+          row'.send_cold.ts_bytes =
+            core.num.U32.saturating_add row.send_cold.ts_bytes (UScalar.cast .U32 plan.text))) ∧
+      (row.agreed.stamps = conn.Stamps.Off ∨ plan.text = 0#u64 →
+        row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
+        row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) ∧
+      row'.send_cold.timer_resent_end.val =
+        timerResentEndAfter row.send_cold row.send.una plan.seq prev_max endSeq row.send.window
+          (plan.flags &&& arrive.SYN)
+          (match row.congestion.recovery with | .Timeout => true | _ => false) := by
+  -- The initial window's count (`COLD_IW`) changes only `send_cold.iw_sent`; with
+  -- `COLD_TX` clear the rest is skipped, and `ColdMaskSound` says nothing of it applies.
+  have hsc : ∀ sc : conn.SendCold, sc.ts_bytes = row.send_cold.ts_bytes →
+      sc.ts_bytes_at = row.send_cold.ts_bytes_at →
+      sc.timer_resent_end = row.send_cold.timer_resent_end →
+      (∃ row', sentColdTail bR bM eR eM { row with send_cold := sc } plan prev_max endSeq now = ok row' ∧
+        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        row'.state = row.state ∧ row'.owes = row.owes ∧ row'.ack_owed = row.ack_owed ∧
+        row'.timers = row.timers ∧ row'.send = row.send ∧ row'.recv = row.recv ∧
+        row'.congestion = row.congestion ∧ row'.rtt = row.rtt ∧ row'.agreed = row.agreed ∧
+        row'.karn = row.karn ∧ row'.reports = row.reports ∧ row'.reopen = row.reopen ∧
+        row'.sacked = row.sacked ∧ row'.cc = row.cc ∧ row'.now = row.now ∧
+        row'.last_send = row.last_send ∧ row'.keep_alive_ms = row.keep_alive_ms ∧
+        row'.user_timeout_ms = row.user_timeout_ms ∧ row'.keep_alive_at = row.keep_alive_at ∧
+        row'.user_timeout_at = row.user_timeout_at ∧
+        row'.outstanding_since = row.outstanding_since ∧
+        row'.retrans.una_since = row.retrans.una_since ∧
+        row'.retrans.r1_advised = row.retrans.r1_advised ∧
+        row'.retrans.r1_ms = row.retrans.r1_ms ∧ row'.retrans.r2_ms = row.retrans.r2_ms ∧
+        row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧
+        row'.ecn.timer_hold = row.ecn.timer_hold ∧ row'.ecn.ece_owed = row.ecn.ece_owed ∧
+        row'.ecn.reduced_until = row.ecn.reduced_until ∧ row'.ecn.enabled = row.ecn.enabled ∧
+        (let clearCwr : Prop :=
+          row.ecn.cwr_owed = true ∧ row.agreed.ecn = conn.Ecn.On ∧
+          (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val ∧
+          prev_max.val < min (plan.seq.val + plan.text.val) seq.FAR.val ∧
+          0 < row.send.window.val
+         row'.ecn.cwr_owed = if clearCwr then false else row.ecn.cwr_owed) ∧
+        (row.agreed.stamps = conn.Stamps.On → 0 < plan.text.val →
+          (row.send_cold.ts_bytes_at.val < now.val →
+            row'.send_cold.ts_bytes_at = now ∧
+            row'.send_cold.ts_bytes = UScalar.cast .U32 plan.text) ∧
+          (now.val ≤ row.send_cold.ts_bytes_at.val →
+            row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at ∧
+            row'.send_cold.ts_bytes =
+              core.num.U32.saturating_add row.send_cold.ts_bytes (UScalar.cast .U32 plan.text))) ∧
+        (row.agreed.stamps = conn.Stamps.Off ∨ plan.text = 0#u64 →
+          row'.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
+          row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) ∧
+        row'.send_cold.timer_resent_end.val =
+        timerResentEndAfter row.send_cold row.send.una plan.seq prev_max endSeq row.send.window
+          (plan.flags &&& arrive.SYN)
+          (match row.congestion.recovery with | .Timeout => true | _ => false)) := by
+    intro sc hb hba hend
+    obtain ⟨row', h, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
+      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35⟩ :=
+      sent_cold_tail_spec bR bM eR eM { row with send_cold := sc } plan prev_max endSeq now
+    dsimp only at h33 h34
+    rw [hb, hba] at h33 h34
+    dsimp only at h35
+    rw [timerResentEndAfter_congr (congrArg UScalar.val hend)] at h35
+    exact ⟨row', h, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
+      h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35⟩
+  unfold output.Conn.sent_cold
+  rw [show lift (row.cold_mask &&& conn.COLD_IW) = ok (row.cold_mask &&& conn.COLD_IW) from rfl,
+    bind_ok]
+  split
+  · rename_i hiw
+    have hsc_eq : ∀ (c : Bool) (x : U64),
+        (if c = true then (do let i1 ← lift x; ok { row.send_cold with iw_sent := i1 })
+          else ok row.send_cold) =
+          ok (if c = true then { row.send_cold with iw_sent := x } else row.send_cold) := by
+      intro c x
+      split
+      · simp only [lift, bind_ok]
+      · rfl
+    rw [hsc_eq, bind_ok,
+      show lift (row.cold_mask &&& conn.COLD_TX) = ok (row.cold_mask &&& conn.COLD_TX) from rfl,
+      bind_ok]
+    generalize hsc_def : (if (decide (plan.text > 0#u64) && decide (endSeq > prev_max)) = true then
+      { row.send_cold with iw_sent := core.num.U64.saturating_add row.send_cold.iw_sent 1#u64 }
+      else row.send_cold) = sc
+    have hb : sc.ts_bytes = row.send_cold.ts_bytes := by rw [← hsc_def]; split <;> rfl
+    have hba : sc.ts_bytes_at = row.send_cold.ts_bytes_at := by rw [← hsc_def]; split <;> rfl
+    have hend : sc.timer_resent_end = row.send_cold.timer_resent_end := by
+      rw [← hsc_def]; split <;> rfl
+    split
+    · rename_i htx
+      have hctx : coldTx row = false := by
+        cases hc : coldTx row with
+        | false => rfl
+        | true =>
+          exfalso
+          apply hsound.1 hc
+          have := congrArg UScalar.val htx
+          simpa [UScalar.val_and] using this
+      unfold coldTx at hctx
+      simp only [Bool.or_eq_false_iff] at hctx
+      have hecn : row.agreed.ecn = conn.Ecn.Off := by
+        cases he : row.agreed.ecn with
+        | Off => rfl
+        | On => rw [he] at hctx; simp at hctx
+      have hstamps : row.agreed.stamps = conn.Stamps.Off := by
+        cases he : row.agreed.stamps with
+        | Off => rfl
+        | On => rw [he] at hctx; simp at hctx
+      refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+      · dsimp only
+        rw [ite_eq_right (fun h => by rw [hecn] at h; exact absurd h.2.1 (by simp))]
+      · intro h; rw [hstamps] at h; cases h
+      · intro _
+        exact ⟨hb, hba⟩
+      · have hrec : row.congestion.recovery = .None := by
+          cases hr : row.congestion.recovery <;> simp_all
+        rw [hend]
+        simp [timerResentEndAfter, hrec]
+    · exact hsc sc hb hba hend
+  · exact sent_cold_tail_spec bR bM eR eM row plan prev_max endSeq now
+
+/-- With cold transmission work enabled, the native post-send tail records
+exactly the contiguous timer retransmission end. -/
+theorem sent_cold_timer_end {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64)
+    (tx : row.cold_mask &&& conn.COLD_TX ≠ 0#u8)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row') :
+    row'.send_cold.timer_resent_end.val =
+      timerResentEndAfter row.send_cold row.send.una plan.seq prev_max endSeq row.send.window
+        (plan.flags &&& arrive.SYN)
+        (match row.congestion.recovery with | .Timeout => true | _ => false) := by
+  have tailEnd : ∀ (c c' : conn.Conn B E),
+      sentColdTail bR bM eR eM c plan prev_max endSeq now = ok c' →
+      c'.send_cold.timer_resent_end.val =
+        timerResentEndAfter c.send_cold c.send.una plan.seq prev_max endSeq c.send.window
+          (plan.flags &&& arrive.SYN)
+          (match c.congestion.recovery with | .Timeout => true | _ => false) := by
+    intro c c' h
+    obtain ⟨next, hrun, hrest⟩ := sent_cold_tail_spec bR bM eR eM c plan prev_max endSeq now
+    obtain rfl := ok_inj (hrun.symm.trans h)
+    exact hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  rw [sent_cold_eq] at run
+  split at run
+  · have hend := tailEnd _ _ run
+    have same : (scIW row plan prev_max endSeq).timer_resent_end = row.send_cold.timer_resent_end := by
+      unfold scIW
+      split <;> rfl
+    dsimp only at hend
+    rw [timerResentEndAfter_congr (congrArg UScalar.val same)] at hend
+    exact hend
+  · exact tailEnd _ _ run
+
+#print axioms sent_cold_timer_end
 
 /-! ## 4. `congestion.initial_window`, `idle_restart`, `cubic_idle_restart`, `sent_idle_restart` -/
 
