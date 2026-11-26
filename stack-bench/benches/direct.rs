@@ -317,6 +317,7 @@ mod direct {
             checked4: fictionet_layer_udp::SourceCheck::Unchecked,
             checked6: fictionet_layer_udp::SourceCheck::Unchecked,
             remote: None,
+            bootstrap: fictionet_layer_udp::Bootstrap::Off,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
             tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         };

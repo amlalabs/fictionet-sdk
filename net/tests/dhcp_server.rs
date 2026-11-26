@@ -288,7 +288,7 @@ fn the_stacks_client_gets_an_address_from_the_server() {
                 stored.push(binding.address);
             }
         };
-        server.poll(now, &s.iface, &mut s.device, &mut s.sockets, &mut store);
+        server.poll(now, &mut s.iface, &mut s.sockets, &mut store);
         s.iface.poll(now, &mut s.device, &mut s.sockets);
         for f in to_client.borrow().iter() {
             if let Some(r) = read_frame(f)
@@ -427,7 +427,7 @@ fn checksum(mut acc: u32) -> u16 {
 /// the server answers, the interface sends.
 fn turn(s: &mut Host<'_>, server: &mut DhcpServer<'_, Heap>, now: Instant) {
     s.iface.poll(now, &mut s.device, &mut s.sockets);
-    server.poll(now, &s.iface, &mut s.device, &mut s.sockets, &mut |_| {});
+    server.poll(now, &mut s.iface, &mut s.sockets, &mut |_| {});
     s.iface.poll(now, &mut s.device, &mut s.sockets);
 }
 

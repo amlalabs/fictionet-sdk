@@ -92,6 +92,12 @@ pub enum Specific {
     Own4([u8; 4]),
     /// None: the arrival interface has no address.
     Unknown,
+    /// None of the host's: a unicast the host took only because it is
+    /// acquiring its address, for the binding that acquires it alone (RFC
+    /// 2131 section 4.1: a server may unicast its DHCPOFFER and DHCPACK
+    /// "to the client's hardware address and 'yiaddr' address" before the
+    /// client holds that address). It never makes the address the host's.
+    Acquiring,
 }
 
 /// Octet `at` of `p`, zero past its end.
@@ -176,7 +182,7 @@ impl<P: AsRef<[u8]>> Datagram<P> {
         match self.specific {
             Specific::Destination => Some(self.destination()),
             Specific::Own4(a) => Some(Address::V4(a)),
-            Specific::Unknown => None,
+            Specific::Unknown | Specific::Acquiring => None,
         }
     }
 
@@ -766,7 +772,7 @@ impl<'a> Errored<&'a [u8]> {
         match self.specific {
             Specific::Destination => Some(self.destination()),
             Specific::Own4(a) => Some(Address::V4(a)),
-            Specific::Unknown => None,
+            Specific::Unknown | Specific::Acquiring => None,
         }
     }
 

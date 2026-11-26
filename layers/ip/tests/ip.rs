@@ -9,9 +9,9 @@ use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Sending, Takes}
 use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
-    Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout, lookup4,
-    lookup6, prefer6, scope6, select_source4, select_source6,
+    Above, Acquiring, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
+    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout,
+    lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
@@ -984,4 +984,119 @@ fn malformed_ipv4_headers_are_dropped_silently() {
         let mut l = ip();
         assert!(matches!(arrive4(&mut l, &p), Arrival::Up(_)), "TTL {ttl}");
     }
+}
+
+/// An IPv4 layer with no address yet, as a host acquiring one is.
+fn unaddressed() -> Ip<Heap> {
+    let limits = Limits::new(1500, 1504);
+    Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit")
+}
+
+/// RFC 1122 3.2.1.3 (a) and (b): {0, 0} and {0, Host-number} "MUST NOT be
+/// sent, except as a source address as part of an initialization procedure
+/// by which the host learns its own IP address". IP sends from this
+/// network only an initializing UDP datagram from 0.0.0.0 to the limited
+/// broadcast address; it never looks at a port.
+#[test]
+fn only_an_initializing_udp_broadcast_goes_from_this_network() {
+    let l = unaddressed();
+    let initializing = |from: u32, to: u32, protocol: u8| {
+        let mut s = send(from, to);
+        s.protocol = protocol;
+        s.initializing = true;
+        s
+    };
+    let ok = initializing(0, u32::MAX, 17);
+    let h = now(l.header(&ok));
+    assert_eq!(h.requested.next_hop, Address::v4(u32::MAX));
+    for (s, why) in [
+        (initializing(0, YOU, 17), "an initializing unicast"),
+        (initializing(0x0000_0005, u32::MAX, 17), "{0, Host-number}"),
+        (initializing(0, u32::MAX, 6), "not UDP"),
+        (send(0, u32::MAX), "not initializing"),
+    ] {
+        let mut s = s;
+        if why == "not initializing" {
+            s.protocol = 17;
+        }
+        assert!(
+            matches!(l.header(&s), Sending::Never(SendRefusal::Arguments)),
+            "{why}"
+        );
+    }
+    // A held source sends as before, initializing or not.
+    let held = ip();
+    let mut renew = send(ME, YOU);
+    renew.protocol = 17;
+    assert!(matches!(held.header(&renew), Sending::Now(_)));
+}
+
+/// A UDP datagram for port 68 from `YOU` to `to`.
+fn offer_to(to: u32) -> Vec<u8> {
+    let mut udp = vec![0u8; 12];
+    udp[0..2].copy_from_slice(&67u16.to_be_bytes());
+    udp[2..4].copy_from_slice(&68u16.to_be_bytes());
+    udp[4..6].copy_from_slice(&12u16.to_be_bytes());
+    v4(17, YOU, to, &udp)
+}
+
+/// RFC 2131 section 4.1: a server may unicast its DHCPOFFER and DHCPACK
+/// "to the client's hardware address and 'yiaddr' address" before the
+/// client holds that address. While a binding acquires the address on a
+/// link that addresses its frames, IP takes such a UDP datagram, in a
+/// frame to this interface alone, for that binding (`Specific::Acquiring`),
+/// with no ICMP error allowed; anything else not destined for the host is
+/// still discarded (RFC 1122 3.2.1.3), and the address never becomes the
+/// host's.
+#[test]
+fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
+    use fictionet_interface_datagrams::Specific;
+    let offered = 0x0a00_0005;
+    let mut l = unaddressed();
+    let p = offer_to(offered);
+    // Not acquiring: discarded.
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    l.host.acquiring4 = Acquiring::OnLink;
+    match handed(arrive4(&mut l, &p)) {
+        Up::Upward(Upward::Transport { protocol: 17, d }) => {
+            assert_eq!(d.specific, Specific::Acquiring);
+            assert!(!d.reply_allowed, "no ICMP error answers it");
+            assert_eq!(d.specific_destination(), None);
+        }
+        _ => panic!("a UDP datagram for the acquisition"),
+    }
+    assert!(!l.host.holds4(offered), "the address is not the host's");
+    // In a link-layer broadcast: discarded (RFC 1122 3.3.6).
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
+        Arrival::Done
+    ));
+    // Not UDP: discarded.
+    let tcp = v4(6, YOU, offered, &[0; 20]);
+    assert!(matches!(arrive4(&mut l, &tcp), Arrival::Done));
+    // A fragment: discarded.
+    let mut frag = offer_to(offered);
+    frag[6] = 0x20;
+    let sum = {
+        frag[10] = 0;
+        frag[11] = 0;
+        internet(&frag[..20])
+    };
+    frag[10..12].copy_from_slice(&sum.to_be_bytes());
+    assert!(matches!(arrive4(&mut l, &frag), Arrival::Done));
+    // A multicast or loopback destination, or an invalid source: discarded.
+    for (from, to) in [
+        (YOU, 0xe000_00fb),
+        (YOU, 0x7f00_0001),
+        (0x7f00_0001, offered),
+    ] {
+        let mut udp = vec![0u8; 12];
+        udp[2..4].copy_from_slice(&68u16.to_be_bytes());
+        udp[4..6].copy_from_slice(&12u16.to_be_bytes());
+        let q = v4(17, from, to, &udp);
+        assert!(matches!(arrive4(&mut l, &q), Arrival::Done), "{to:x}");
+    }
+    // The acquisition ended: discarded.
+    l.host.acquiring4 = Acquiring::No;
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
 }
