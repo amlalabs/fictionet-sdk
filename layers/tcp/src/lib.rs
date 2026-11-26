@@ -2873,11 +2873,14 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
                 let (source, destination) = d.addresses();
-                if d.to_host_at(&destination)
-                    && matches!(d.link, LinkCast::Unicast)
-                    && let Some(network) = network_of(source, destination)
+                if let Some(network) = network_of(source, destination)
+                    && (d.to_host_at(&destination) & matches!(d.link, LinkCast::Unicast))
                 {
-                    let syns = syns_of(&d);
+                    let syns = if d.source_directed_broadcast | d.source_anycast {
+                        Syns::Ignored
+                    } else {
+                        Syns::Taken
+                    };
                     if ce_of(&network, &d) {
                         let _ = self.take_with_ce(&network, d.datagram(), syns, true, now);
                     } else {
