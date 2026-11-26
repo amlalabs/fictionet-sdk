@@ -1211,8 +1211,8 @@ private theorem nextStart_eq_fresh_iff {Message : Type} (c : Conn Message)
 private theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (h : ActionOk cfg a p x) (hr : x.d.action = .reopen) :
     x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false := by
-  have hnc : ∀ (act : RxAction), ChallengeOk cfg act → act ≠ .reopen := by
-    intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, h1⟩ <;> cases h1
+  have hnc : ∀ (act : RxAction), ChallengeOk cfg x.d.throttled act → act ≠ .reopen := by
+    intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, -, h1⟩ <;> cases h1
   have hns : ∀ (act : RxAction), SyncedActionOk cfg a p x act → act ≠ .reopen := by
     intro act hs hre; subst hre; dsimp only [SyncedActionOk] at hs
     repeat (first | split at hs

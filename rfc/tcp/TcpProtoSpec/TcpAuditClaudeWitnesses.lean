@@ -215,7 +215,7 @@ def m5FastSynTx : Tx :=
   { t := 100, bytes := m5FastSynBytes,
     seg := { header := parseHeader m5FastSynBytes, options := [], data := [] },
     ect := false,
-    loc := { rcvWnd := 65535, mmsS := 1500, ipOptionSize := 0,
+    loc := { rcvWnd := 65535, ipOptionSize := 0,
              sndUp := none, held := fun _ => false } }
 def m5OldLog : List Event :=
   [.sent openSyn, .received peerSynAck, .sent (mkTx 11 1001 5001 fAck (data := List.replicate 100 65))]
@@ -475,7 +475,8 @@ theorem claude_c2_neg :
     have hrp := h1.2.2 (by decide +kernel)
     exact absurd hrp (by decide +kernel)
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
-    rcases h1 (by decide +kernel) 1001 (by decide +kernel) with ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩
+    rcases h1 (by decide +kernel) 1001 (by decide +kernel) with
+      ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩
     · exact absurd hnot (by decide +kernel)
     · have hls' : lastSend rtoStd agreed (c2NegDoubleRetx.take 12) 1001 = some (23, 1000) := by
         decide +kernel
@@ -483,6 +484,7 @@ theorem claude_c2_neg :
       cases hls
       revert hle
       decide +kernel
+    · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
 
 /-! ## M3 (Claude C1 check): Fresh log without OPEN cannot take SYN or become live -/
 
@@ -627,8 +629,8 @@ def m8NegTr : List (Entry Unit) :=
 theorem claude_m8_pos :
     earliestOutstanding agreed (proj (m8PosTr.take 6)) = none ∧
     CongestionStepOk agreed (m8PosTr.take 7) (some m8CwndHighSst) m8CwndHighSst ∧
-    CongestionRecordsOk net agreed m8PosTr := by
-  refine ⟨by decide +kernel, ?_, ?_, ?_, ?_⟩
+    CongestionRecordsOk exWireConfig net agreed m8PosTr := by
+  refine ⟨by decide +kernel, ?_, ?_, ?_, ?_, ?_⟩
   · unfold CongestionStepOk
     rw [show lastTrigger (m8PosTr.take 7) = some (6, .timerExpired 1020) from rfl]
     dsimp only
@@ -671,6 +673,12 @@ theorem claude_m8_pos :
       (dsimp only [m8PosTr] at hi; try cases hi)
     · exact absurd hrec (by decide +kernel)
     · exact absurd hrec (by decide +kernel)
+  · intro i t n hi
+    have hlti : i < 9 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
+                 i = 6 ∨ i = 7 ∨ i = 8 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [m8PosTr] at hi; cases hi)
 
 /-- **M8 Negative:** When data IS outstanding at `.timerExpired`, keeping
 `ssthresh = 20000` (> `lossThreshold 4 1460 = 2920`) violates `CongestionStepOk`. -/

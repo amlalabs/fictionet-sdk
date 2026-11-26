@@ -108,6 +108,8 @@ def ecfg : EndpointConfig where
   overrideMs := 200
   probeBackoff := 2
   timestampsForNew := false
+  challengeLimit := 100
+  challengeIntervalMs := 1000
 
 /-- The congestion state set when the connection is established: the RFC
 5681 §3.1 initial window for SMSS 1460, min(4*SMSS, max(2*SMSS, 4380)). -/
@@ -458,9 +460,9 @@ theorem wit_keepAlive : KeepAliveOk ecfg agreed wit := by
   unfold KeepAliveOk
   wit_prefix_rule
 
-theorem wit_congestion : CongestionRecordsOk exNet agreed wit := by
+theorem wit_congestion : CongestionRecordsOk (exWireCfgOf 0) exNet agreed wit := by
   unfold CongestionRecordsOk CongestionStepOk
-  refine ⟨?_, fun i t h => by wit_at i h, ?_⟩
+  refine ⟨?_, fun i t h => by wit_at i h, ?_, fun i t n h => by wit_at i h⟩
   · wit_prefix_rule
   · intro i x m h _ hrec
     wit_at i h
@@ -672,6 +674,17 @@ theorem wit_timestampOffer : TimestampOfferOk agreed wit false := by
   · wit_at i h
     all_goals decide +kernel
 
+theorem wit_challengeThrottle : ChallengeThrottleOk (exWireCfgOf 0) ecfg agreed wit := by
+  intro i x m h
+  wit_at i h <;> (obtain ⟨rfl, rfl⟩ := h
+                  exact ⟨fun hh => absurd hh (by decide), fun hth => absurd hth (by decide)⟩)
+
+/-- MUST-8: the SYN's ISS is the clock plus F() (`IsnFormulaOk`). -/
+theorem wit_isnClockDriven : IsnClockDrivenOk exNet (exWireCfgOf 0) agreed wit false := by
+  intro _
+  unfold IsnFormulaOk
+  wit_prefix_rule
+
 /-! ## The connection meets every MUST rule, and is finished -/
 
 /-- **Satisfiable.** The endpoint log meets every MUST rule of the endpoint:
@@ -686,7 +699,8 @@ theorem wit_valid :
    wit_open, wit_push, ⟨wit_icmp, fun i _ _ h => by wit_at i h⟩, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
-   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer⟩
+   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer, wit_challengeThrottle,
+   wit_isnClockDriven⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,

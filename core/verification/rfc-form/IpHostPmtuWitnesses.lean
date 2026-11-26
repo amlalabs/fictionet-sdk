@@ -58,8 +58,10 @@ open TcpProtoSpec
 private def tcpNetwork (k : PathKey) : Network :=
   .ipv6 (addr6 k.source) (addr6 k.destination)
 
-private def tcpSendAtLimit (limit : Nat) : Tx :=
-  { exWireSend with t := 8, loc := { exWireSend.loc with mmsS := limit } }
+private def tcpPathConfig : LocalConfig :=
+  { exWireConfig with initialPathLimit := 1460 }
+
+private def tcpPacket : Tx := { exWireSend with t := 8 }
 
 /-- A validated report for another flow keeps ordinary TCP sends to the
 shared destination within the new limit, including outside TCP's own ICMP
@@ -67,7 +69,7 @@ input. -/
 theorem tcp_reads_validated_shared_ipv6_path :
     TooBigReceived6 cfgDest st0 7 k6 1400 true stDest ∧
       HostForm.Ipv6PathMtuSendOk cfgDest st0 stDest 7 k6 1400 (tcpNetwork k6b) k6b.tos
-        (tcpSendAtLimit 1360) := by
+        tcpPathConfig [.pathMtuReduced 7 1360] tcpPacket := by
   refine ⟨perDestination_lowers.1, ?_⟩
   intro _ _ _ _ _ _ _
   decide +kernel
@@ -76,7 +78,7 @@ theorem tcp_reads_validated_shared_ipv6_path :
 for the shared destination fails the send rule. -/
 theorem tcp_stale_shared_ipv6_limit_rejected :
     ¬ HostForm.Ipv6PathMtuSendOk cfgDest st0 stDest 7 k6 1400 (tcpNetwork k6b) k6b.tos
-      (tcpSendAtLimit 1460) := by
+      tcpPathConfig [] tcpPacket := by
   intro stale
   have readback := stale (by decide +kernel) (by decide +kernel) (by decide +kernel)
     perDestination_lowers.1 (by decide +kernel) (by decide +kernel) rfl
@@ -85,7 +87,7 @@ theorem tcp_stale_shared_ipv6_limit_rejected :
 /-- The report does not impose its limit on a different destination. -/
 theorem tcp_other_ipv6_destination_keeps_limit :
     HostForm.Ipv6PathMtuSendOk cfgDest st0 stDest 7 k6 1400 (tcpNetwork k6c) k6c.tos
-      (tcpSendAtLimit 1460) := by
+      tcpPathConfig [] tcpPacket := by
   intro _ same
   exact ((by decide +kernel : k6.destination ≠ k6c.destination) same).elim
 

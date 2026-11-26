@@ -163,6 +163,7 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§11.2 s10"
   "Packets that fail authentication checks MUST be silently discarded." => stated Link.Nd.ExtensionChain.authentication Link.Nd.ExtensionChain.esp Link.Nd.ReceivesInEthernet
 
+-- note: equal in the whole-host model: Link.Nd.Host.nsLearn (the one ND message without host/router information that updates the cache) never changes IsRouter, applied by core/verification/rfc-form RfcFormLinkCalls.Accepts; this map cites rfc/ rules only
 #rfc_requirement "RFC 4861" "§D s14"
   "But when there is no host vs. router information in the ND message, the receipt of the message MUST NOT cause a change to the IsRouter state." => missing
 
@@ -224,6 +225,7 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
   "However, when responding to a Router Solicitation or while sending the first few initial unsolicited advertisements, a router SHOULD include all options so that all information (e.g., prefixes) is propagated quickly during system initialization." => not_applicable "RFC 4861 §6.2.3: 'a router SHOULD include all options' in the Router Advertisements it sends; a router-only requirement, this is a host"
 
 -- partial: Link.Nd.Encodes states a host sends no Router Advertisement while its advertisement state is disabled (the default) or advertisingRouter; it permits a host-role sender in the formerRouter or finalAdvertisements state to send Router Advertisements with Router Lifetime zero, so "at any time" is not stated
+-- note: the whole-host model has no event that sends a Router Advertisement (core/verification/rfc-form RfcFormLinkCalls.Ev sends only NA, NS, DAD NS and RS frames of its own), so the host there never sends one
 #rfc_requirement "RFC 4861" "§6.2.4 s1"
   "A host MUST NOT send Router Advertisement messages at any time." => missing
 
@@ -375,7 +377,7 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§7.1.2 s11"
   "The contents of any defined options that are not specified to be used with Neighbor Advertisement messages MUST be ignored and the packet processed as normal." => stated Link.Nd.Receives
 
--- note: computed only by the function Link.Nd.Host.nsLearn / redirectLearn / raLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn / redirectLearn / raLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2 s5"
   "These messages MUST NOT create or update neighbor cache entries, except with respect to the IsRouter flag as specified in Sections 6.3.4 and 7.2.5." => missing
 
@@ -409,7 +411,7 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§7.2.2 s15"
   "However, the number of queued packets per neighbor SHOULD be limited to some small value." => missing
 
--- note: computed only by the function Link.Nd.Host.enqueue (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: Link.Nd.Host.enqueue is a function no model uses: an IPv6 packet awaiting resolution waits in IP (core/verification/rfc-form RfcFormLinkCalls: 'the packets queued for it wait in IP'), so no per-neighbor queue or overflow rule is stated
 #rfc_requirement "RFC 4861" "§7.2.2 s16"
   "When a queue overflows, the new arrival SHOULD replace the oldest entry." => missing
 
@@ -426,27 +428,27 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§7.2.3 s1"
   "A valid Neighbor Solicitation that does not meet any of the following requirements MUST be silently discarded:" => stated Link.Nd.Receives Link.Nd.Valid
 
--- note: computed only by the function Link.Nd.Host.nsLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.3 s5"
   "If the Source Address is not the unspecified address and, on link layers that have addresses, the solicitation includes a Source Link-Layer Address option, then the recipient SHOULD create or update the Neighbor Cache entry for the IP Source Address of the solicitation." => missing
 
--- note: computed only by the function Link.Nd.Host.nsLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.3 s6"
   "If an entry does not already exist, the node SHOULD create a new one and set its reachability state to STALE as specified in Section 7.3.3." => missing
 
--- note: computed only by the function Link.Nd.Host.nsLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.3 s7"
   "If an entry already exists, and the cached link-layer address differs from the one in the received Source Link-Layer option, the cached address should be replaced by the received address, and the entry's reachability state MUST be set to STALE." => missing
 
--- note: computed only by the function Link.Nd.Host.nsLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.3 s8"
   "If a Neighbor Cache entry is created, the IsRouter flag SHOULD be set to FALSE." => missing
 
--- note: computed only by the function Link.Nd.Host.nsLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.3 s11"
   "If a Neighbor Cache entry already exists, its IsRouter flag MUST NOT be modified." => missing
 
--- note: computed only by the function Link.Nd.Host.nsLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.3 s12"
   "If the Source Address is the unspecified address, the node MUST NOT create or update the Neighbor Cache entry." => missing
 
@@ -471,39 +473,39 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§7.2.4 s11"
   "If the Target Address is an anycast address, the sender SHOULD delay sending a response for a random time between 0 and MAX_ANYCAST_DELAY_TIME seconds." => stated Link.Nd.Host.AnycastNaDelayRecommended
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s2"
   "If no entry exists, the advertisement SHOULD be silently discarded." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s6"
   "If the link layer has addresses and no Target Link-Layer Address option is included, the receiving node SHOULD silently discard the received advertisement." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s16"
   "Otherwise, the received advertisement should be ignored and MUST NOT update the cache." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s18"
   "If the Override flag is set, or the supplied link-layer address is the same as that in the cache, or no Target Link-Layer Address option was supplied, the received advertisement MUST update the Neighbor Cache entry as follows:" => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s19"
   "- The link-layer address in the Target Link-Layer Address option MUST be inserted in the cache (if one is supplied and differs from the already recorded address)." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s20"
   "- If the Solicited flag is set, the state of the entry MUST be set to REACHABLE." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s21"
   "If the Solicited flag is zero and the link- layer address was updated with a different address, the state MUST be set to STALE." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s28"
   "- The IsRouter flag in the cache entry MUST be set based on the Router flag in the received advertisement." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (Action.removeRouter) / DestinationCache.dropRouter (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate (Action.removeRouter) / DestinationCache.dropRouter to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.2.5 s29"
   "In those cases where the IsRouter flag changes from TRUE to FALSE as a result of this update, the node MUST remove that router from the Default Router List and update the Destination Cache entries for all destinations using that neighbor as a router as specified in Section 7.3.3." => missing
 
@@ -540,7 +542,7 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§7.3.1 s8"
   "When available, this upper-layer information SHOULD be used." => stated Link.Nd.Host.NudAllows
 
--- note: computed only by the function Link.Nd.Host.naUpdate / raLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate / raLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.3.1 s12"
   "Receipt of other Neighbor Discovery messages, such as Router Advertisements and Neighbor Advertisement with the Solicited flag set to zero, MUST NOT be treated as a reachability confirmation." => missing
 
@@ -553,15 +555,15 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§7.3.3 s20"
   "A node MUST NOT send Neighbor Solicitations to the same neighbor more frequently than once every RetransTimer milliseconds." => stated Link.Nd.Host.NsSpacing
 
--- note: computed only by the function Link.Nd.Host.nsLearn / raLearn / redirectLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.nsLearn / raLearn / redirectLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.3.3 s25"
   "In addition, should a cached link-layer address be modified due to receiving one of the above messages, the state SHOULD also be set to STALE to provide prompt verification that the path to the new link-layer address is working." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.3.3 s26"
   "To properly detect the case where a router switches from being a router to being a host (e.g., if its IP forwarding capability is turned off by system management), a node MUST compare the Router flag field in all received Neighbor Advertisement messages with the IsRouter flag recorded in the Neighbor Cache entry." => missing
 
--- note: computed only by the function Link.Nd.Host.naUpdate (Action.removeRouter) / DestinationCache.dropRouter (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.naUpdate (Action.removeRouter) / DestinationCache.dropRouter to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§7.3.3 s27"
   "When a node detects that a neighbor has changed from being a router to being a host, the node MUST remove that router from the Default Router List and update the Destination Cache as described in Section 6.3.5." => missing
 
@@ -598,27 +600,27 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4861" "§8.2 s13"
   "A router MUST NOT update its routing tables upon receipt of a Redirect." => not_applicable "RFC 4861 §8.2 Router Specification: 'A router MUST NOT update its routing tables upon receipt of a Redirect'; a router-only requirement, this is a host"
 
--- note: computed only by the function Link.Nd.Host.DestinationCache.redirect (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.DestinationCache.redirect to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§8.3 s1"
   "A host receiving a valid redirect SHOULD update its Destination Cache accordingly so that subsequent traffic goes to the specified target." => missing
 
--- note: computed only by the function Link.Nd.Host.DestinationCache.redirect (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.DestinationCache.redirect to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§8.3 s2"
   "If no Destination Cache entry exists for the destination, an implementation SHOULD create such an entry." => missing
 
--- note: computed only by the function Link.Nd.Host.redirectLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.redirectLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§8.3 s5"
   "If a Neighbor Cache entry is created for the target, its reachability state MUST be set to STALE as specified in Section 7.3.3." => missing
 
--- note: computed only by the function Link.Nd.Host.redirectLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.redirectLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§8.3 s6"
   "If a cache entry already existed and it is updated with a different link-layer address, its reachability state MUST also be set to STALE." => missing
 
--- note: computed only by the function Link.Nd.Host.DestinationCache.redirect (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.DestinationCache.redirect to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§8.3 s8"
   "If the Target and Destination Addresses are the same, the host MUST treat the Target as on-link." => missing
 
--- note: computed only by the function Link.Nd.Host.redirectLearn (returns data, not a Prop/Bool rule); no rfc/ rule uses it
+-- note: equal in the whole-host model: core/verification/rfc-form RfcFormLinkCalls (Accepts, NdState.act) applies Link.Nd.Host.redirectLearn to the Neighbor Cache and Destination Cache (checked against the RFC text, IP/UDP/link sweep 2026-11-26); this map cites rfc/ rules only, and these are functions
 #rfc_requirement "RFC 4861" "§8.3 s9"
   "If the Target Address is not the same as the Destination Address, the host MUST set IsRouter to TRUE for the target." => missing
 

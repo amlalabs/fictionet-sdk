@@ -489,6 +489,27 @@ open fictionet_proto_tcp TcpSegmentCheck
   -- segment announces with those announced before. Should cover:
   -- TcpLayerTop.lean, by a theorem against RecommendedTrace.
   TcpProtoSpec.WindowKeptOk => not covered
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). SHLD-5, RFC
+  -- 9293 section 3.7.1: "TCP implementations SHOULD send an MSS Option in
+  -- every SYN segment when its receive MSS differs from the default".
+  -- Should cover: TcpLayerTop.lean, by a theorem against RecommendedTrace.
+  TcpProtoSpec.MssOfferedOk => not covered
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 7323
+  -- section 2.3: a <SYN,ACK> answering a <SYN> with a Window Scale option
+  -- carries one. Should cover: TcpLayerTop.lean, by a theorem against
+  -- RecommendedTrace.
+  TcpProtoSpec.WsReplyOk => not covered
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 7323
+  -- sections 3.2 and 5.2: TSecr zero without ACK; an <RST> answering a
+  -- segment with TSopt echoes its TSval with TSval zero; an abort <RST>
+  -- carries TSopt when Snd.TS.OK. Should cover: TcpLayerTop.lean, by a
+  -- theorem against RecommendedTrace.
+  TcpProtoSpec.TsOptionRecommendedOk => not covered
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 7323
+  -- section 3.2: "If a non-<RST> segment is received without a TSopt, a TCP
+  -- SHOULD silently drop the segment." Should cover: TcpLayerTop.lean, by a
+  -- theorem against RecommendedTrace.
+  TcpProtoSpec.MissingTsDropOk => not covered
   -- Arithmetic over RCV.NXT, RCV.WND and a lifted sequence position, no
   -- octets. RFC 9293 section 3.10.7.4 and RFC 5961 section 3.2: a nonexact
   -- RST in the current receive window draws a challenge ACK; other RSTs are

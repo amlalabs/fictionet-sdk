@@ -145,7 +145,7 @@ def peerNet : Network := .ipv4 0x0a000002#32 0x0a000001#32
 /-- The passive side's ISN timer, with its origin picked so that its ISS at
 6 ms is 5000 for the secret 0. -/
 def peerConfig : LocalConfig :=
-  { initialPathLimit := 1500, mmsR := 1500, rcvShiftWanted := 7,
+  { initialPathLimit := 1500, mmsR := 1500, rcvBuff := 65535, rcvShiftWanted := 7,
     clock := { ticks := fun t => t, offset := 0 },
     isnClock := fun t => t * 250 + (2 ^ 32 + 3500 - exWireOffset 0 peerNet 80 12345),
     isnOffset := exWireOffset 0,
