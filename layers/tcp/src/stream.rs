@@ -57,7 +57,7 @@ impl<M: Memory> Tcp<M> {
     fn named(&self, slot: &Name) -> Option<&Conn<M::Buffer, M::Runs>> {
         match self.rows.row(slot.row) {
             Some(row) => {
-                let st = row.state;
+                let st = row.incarnation.state;
                 if matches!(st, State::Closed) | (row.generation != slot.generation) {
                     None
                 } else {
@@ -73,7 +73,7 @@ impl<M: Memory> Tcp<M> {
     fn named_mut(&mut self, slot: &Name) -> Option<&mut Conn<M::Buffer, M::Runs>> {
         match self.rows.row_mut(slot.row) {
             Some(row) => {
-                let st = row.state;
+                let st = row.incarnation.state;
                 if matches!(st, State::Closed) | (row.generation != slot.generation) {
                     None
                 } else {
@@ -95,10 +95,10 @@ fn ready_of<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
 /// STATUS of `row`.
 const fn status_of<B, E>(row: &Conn<B, E>) -> Status {
     Status {
-        state: row.state,
-        ready: row.recv.buffer.len as u64,
-        queued: row.send.buffer.len as u64,
-        ended: row.recv.fin,
+        state: row.incarnation.state,
+        ready: row.recv_buffer.len as u64,
+        queued: row.send_buffer.len as u64,
+        ended: row.incarnation.recv.fin,
     }
 }
 
@@ -128,10 +128,10 @@ impl<M: Memory> InPlace<Name> for Tcp<M> {
                 if matches!(row.send_refusal(), Some(_)) {
                     return None;
                 }
-                if row.send.buffer.len == 0 {
-                    row.send.buffer.start = 0;
+                if row.send_buffer.len == 0 {
+                    row.send_buffer.start = 0;
                 }
-                let free = row.send.buffer.free_mut();
+                let free = row.send_buffer.free_mut();
                 if free.is_empty() { None } else { Some(free) }
             }
             None => None,
@@ -140,14 +140,14 @@ impl<M: Memory> InPlace<Name> for Tcp<M> {
 
     fn room(&self, slot: &Name) -> usize {
         match self.named(slot) {
-            Some(row) => row.send.buffer.room(),
+            Some(row) => row.send_buffer.room(),
             None => 0,
         }
     }
 
     fn ready(&self, slot: &Name) -> u64 {
         match self.named(slot) {
-            Some(row) => row.recv.buffer.len as u64,
+            Some(row) => row.recv_buffer.len as u64,
             None => 0,
         }
     }
@@ -171,7 +171,7 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
         let Some(row) = self.named_mut(slot) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
-        if matches!(row.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) {
             return Called::Refused(CallError::ConnectionDoesNotExist);
         }
         if now > row.now {
@@ -182,7 +182,7 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
                 row.send_written_urgent(count as usize, SendParams::NONE.urgent)
             }
             Call::Receive { count } => {
-                if count > row.recv.buffer.len as u64 {
+                if count > row.recv_buffer.len as u64 {
                     Err(CallError::InsufficientResources)
                 } else {
                     row.receive_read(count as usize)
@@ -211,7 +211,7 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
         let Some(row) = self.named_mut(slot) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
-        if matches!(row.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) {
             return Called::Refused(CallError::ConnectionDoesNotExist);
         }
         if now > row.now {

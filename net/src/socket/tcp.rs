@@ -258,9 +258,9 @@ impl core::fmt::Debug for Socket<'_> {
             .field("state", &self.state())
             .field("local", &self.local_endpoint())
             .field("remote", &self.remote_endpoint())
-            .field("snd_una", &self.conn.send.una)
-            .field("snd_nxt", &self.conn.send.next)
-            .field("rcv_nxt", &self.conn.recv.next)
+            .field("snd_una", &self.conn.incarnation.send.una)
+            .field("snd_nxt", &self.conn.incarnation.send.next)
+            .field("rcv_nxt", &self.conn.incarnation.recv.next)
             .finish_non_exhaustive()
     }
 }
@@ -389,7 +389,7 @@ impl<'a> Socket<'a> {
     /// error).
     #[cfg(feature = "async")]
     pub fn register_recv_waker(&mut self, waker: &Waker) {
-        self.last_waker_state = self.conn.state;
+        self.last_waker_state = self.conn.incarnation.state;
         self.rx_waker.register(waker);
     }
 
@@ -400,7 +400,7 @@ impl<'a> Socket<'a> {
     /// close, abort, or ICMP error).
     #[cfg(feature = "async")]
     pub fn register_send_waker(&mut self, waker: &Waker) {
-        self.last_waker_state = self.conn.state;
+        self.last_waker_state = self.conn.incarnation.state;
         self.tx_waker.register(waker);
     }
 
@@ -417,9 +417,9 @@ impl<'a> Socket<'a> {
     #[cold]
     #[inline(never)]
     fn wake_wakers_registered(&mut self) {
-        let state_changed = self.conn.state != self.last_waker_state;
-        self.last_waker_state = self.conn.state;
-        let has_error = self.conn.soft_error.is_some();
+        let state_changed = self.conn.incarnation.state != self.last_waker_state;
+        self.last_waker_state = self.conn.incarnation.state;
+        let has_error = self.conn.incarnation.soft_error.is_some();
         if self.rx_waker.is_registered()
             && (state_changed || self.can_recv() || !self.may_recv() || has_error)
         {
@@ -435,41 +435,49 @@ impl<'a> Socket<'a> {
     /// The connection's state.
     #[must_use]
     pub const fn state(&self) -> State {
-        state_of(self.conn.state)
+        state_of(self.conn.incarnation.state)
     }
 
     /// Takes the last soft ICMP error about the connection (RFC 1122
     /// section 4.2.3.9: TCP "SHOULD make the information available to the
     /// application"). smoltcp has no such call.
     pub const fn take_icmp_error(&mut self) -> Option<fictionet_interface_datagrams::IcmpMessage> {
-        self.conn.soft_error.take()
+        self.conn.incarnation.soft_error.take()
     }
 
     /// Whether the socket is open: neither CLOSED nor TIME-WAIT.
     #[must_use]
     pub const fn is_open(&self) -> bool {
-        !matches!(self.conn.state, Row::Closed | Row::TimeWait)
+        !matches!(self.conn.incarnation.state, Row::Closed | Row::TimeWait)
     }
 
     /// Whether the socket listens.
     #[must_use]
     pub const fn is_listening(&self) -> bool {
-        matches!(self.conn.state, Row::Listen)
+        matches!(self.conn.incarnation.state, Row::Listen)
     }
 
     /// Whether the socket has a connection, in any state but CLOSED,
     /// LISTEN and TIME-WAIT.
     #[must_use]
     pub const fn is_active(&self) -> bool {
-        !matches!(self.conn.state, Row::Closed | Row::Listen | Row::TimeWait)
+        !matches!(
+            self.conn.incarnation.state,
+            Row::Closed | Row::Listen | Row::TimeWait
+        )
     }
 
     /// Whether data may still be sent: ESTABLISHED or CLOSE-WAIT, before
     /// `close`.
     #[must_use]
     pub const fn may_send(&self) -> bool {
-        matches!(self.conn.state, Row::Established | Row::CloseWait)
-            & matches!(self.conn.send.fin, fictionet_layer_tcp::Fin::None)
+        matches!(
+            self.conn.incarnation.state,
+            Row::Established | Row::CloseWait
+        ) & matches!(
+            self.conn.incarnation.send.fin,
+            fictionet_layer_tcp::Fin::None
+        )
     }
 
     /// Whether data may still arrive: ESTABLISHED, FIN-WAIT-1 or
@@ -477,7 +485,7 @@ impl<'a> Socket<'a> {
     #[must_use]
     pub const fn may_recv(&self) -> bool {
         matches!(
-            self.conn.state,
+            self.conn.incarnation.state,
             Row::Established | Row::FinWait1 | Row::FinWait2
         ) | self.can_recv()
     }
@@ -485,7 +493,7 @@ impl<'a> Socket<'a> {
     /// Whether data can be sent now: `may_send` and room in the buffer.
     #[must_use]
     pub fn can_send(&self) -> bool {
-        self.may_send() & (self.conn.send.buffer.room() > 0)
+        self.may_send() & (self.conn.send_buffer.room() > 0)
     }
 
     /// Whether data waits to be read. Not in CLOSED: the octets a
@@ -493,19 +501,19 @@ impl<'a> Socket<'a> {
     /// (RFC 9293 section 3.10.3, CLOSED STATE).
     #[must_use]
     pub const fn can_recv(&self) -> bool {
-        (self.conn.recv.buffer.len > 0) && !matches!(self.conn.state, Row::Closed)
+        (self.conn.recv_buffer.len > 0) && !matches!(self.conn.incarnation.state, Row::Closed)
     }
 
     /// The receive buffer's size.
     #[must_use]
     pub fn recv_capacity(&self) -> usize {
-        self.conn.recv.buffer.capacity()
+        self.conn.recv_buffer.capacity()
     }
 
     /// The send buffer's size.
     #[must_use]
     pub fn send_capacity(&self) -> usize {
-        self.conn.send.buffer.capacity()
+        self.conn.send_buffer.capacity()
     }
 
     /// The octets waiting to be read.
@@ -524,35 +532,40 @@ impl<'a> Socket<'a> {
     /// The local endpoint of a connection.
     #[must_use]
     pub const fn local_endpoint(&self) -> Option<IpEndpoint> {
-        if matches!(self.conn.state, Row::Closed | Row::Listen) {
+        if matches!(self.conn.incarnation.state, Row::Closed | Row::Listen) {
             return None;
         }
-        let addr = match self.conn.ends.network {
+        let addr = match self.conn.incarnation.ends.network {
             Network::V4 { source, .. } => IpAddress::Ipv4(Ipv4Address::from_bits(source)),
             Network::V6 { source, .. } => IpAddress::Ipv6(Ipv6Address::from_bits(source)),
         };
-        Some(IpEndpoint::new(addr, self.conn.ends.local_port))
+        Some(IpEndpoint::new(addr, self.conn.incarnation.ends.local_port))
     }
 
     /// The remote endpoint of a connection.
     #[must_use]
     pub const fn remote_endpoint(&self) -> Option<IpEndpoint> {
-        if matches!(self.conn.state, Row::Closed | Row::Listen) {
+        if matches!(self.conn.incarnation.state, Row::Closed | Row::Listen) {
             return None;
         }
-        let addr = match self.conn.ends.network {
+        let addr = match self.conn.incarnation.ends.network {
             Network::V4 { destination, .. } => IpAddress::Ipv4(Ipv4Address::from_bits(destination)),
             Network::V6 { destination, .. } => IpAddress::Ipv6(Ipv6Address::from_bits(destination)),
         };
-        Some(IpEndpoint::new(addr, self.conn.ends.remote_port))
+        Some(IpEndpoint::new(
+            addr,
+            self.conn.incarnation.ends.remote_port,
+        ))
     }
 
     /// What the socket listens on, or listened on before its connection;
     /// the unspecified endpoint for an active socket.
     #[must_use]
     pub const fn listen_endpoint(&self) -> IpListenEndpoint {
-        if matches!(self.conn.opened, fictionet_layer_tcp::Opened::Active)
-            | matches!(self.conn.state, Row::Closed)
+        if matches!(
+            self.conn.incarnation.opened,
+            fictionet_layer_tcp::Opened::Active
+        ) | matches!(self.conn.incarnation.state, Row::Closed)
         {
             return IpListenEndpoint {
                 addr: None,
@@ -561,7 +574,7 @@ impl<'a> Socket<'a> {
         }
         IpListenEndpoint {
             addr: bound_address(self.conn.bound),
-            port: self.conn.ends.local_port,
+            port: self.conn.incarnation.ends.local_port,
         }
     }
 
@@ -593,7 +606,7 @@ impl<'a> Socket<'a> {
     /// Sets the delayed-ACK time.
     pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
         self.ack_delay = duration;
-        self.conn.ack_delay_ms = match duration {
+        self.conn.settings.ack_delay_ms = match duration {
             Some(d) => ack_delay_ms(d),
             None => 0,
         };
@@ -613,7 +626,7 @@ impl<'a> Socket<'a> {
     /// Whether Nagle's algorithm is on.
     #[must_use]
     pub const fn nagle_enabled(&self) -> bool {
-        matches!(self.conn.nagle, Nagle::On)
+        matches!(self.conn.settings.nagle, Nagle::On)
     }
 
     /// The hop limit set, `None` for the interface's.
@@ -644,7 +657,7 @@ impl<'a> Socket<'a> {
     /// The per-connection Diffserv / TOS field.
     #[must_use]
     pub const fn tos(&self) -> u8 {
-        self.conn.tos
+        self.conn.settings.tos
     }
 
     /// Selects the congestion control algorithm (Reno or RFC 9438 CUBIC).
@@ -655,13 +668,13 @@ impl<'a> Socket<'a> {
     /// The selected congestion control algorithm.
     #[must_use]
     pub const fn congestion_control(&self) -> Algorithm {
-        self.conn.cc.algorithm
+        self.conn.settings.algorithm
     }
 
     /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
     /// TCB"), so it can be opened again.
     const fn leave_time_wait(&mut self) {
-        if matches!(self.conn.state, Row::TimeWait) {
+        if matches!(self.conn.incarnation.state, Row::TimeWait) {
             let _ = self.conn.abort();
         }
     }
@@ -685,7 +698,7 @@ impl<'a> Socket<'a> {
             self.conn.set_keep_alive(millis_or_far(self.keep_alive));
         }
         if let Some(d) = self.ack_delay {
-            self.conn.ack_delay_ms = ack_delay_ms(d);
+            self.conn.settings.ack_delay_ms = ack_delay_ms(d);
         }
         if self.hop_limit.is_some() {
             let _ = self.conn.set_hop_limit(self.hop_limit);
@@ -714,9 +727,9 @@ impl<'a> Socket<'a> {
             Some(IpAddress::Ipv6(a)) => Bound::V6(a.to_bits()),
         };
         self.leave_time_wait();
-        let nagle = self.conn.nagle;
-        let tos = self.conn.tos;
-        let algorithm = self.conn.cc.algorithm;
+        let nagle = self.conn.settings.nagle;
+        let tos = self.conn.settings.tos;
+        let algorithm = self.conn.settings.algorithm;
         match self.conn.open_passive(endpoint.port, bound) {
             Ok(()) => {
                 self.restore_socket_settings(nagle, tos, algorithm);
@@ -789,9 +802,9 @@ impl<'a> Socket<'a> {
             return Err(ConnectError::Unaddressable);
         }
         self.leave_time_wait();
-        let nagle = self.conn.nagle;
-        let tos = self.conn.tos;
-        let algorithm = self.conn.cc.algorithm;
+        let nagle = self.conn.settings.nagle;
+        let tos = self.conn.settings.tos;
+        let algorithm = self.conn.settings.algorithm;
         match self.conn.open_active(ends, cx.now_ms()) {
             Ok(()) => {
                 self.restore_socket_settings(nagle, tos, algorithm);
@@ -813,10 +826,11 @@ impl<'a> Socket<'a> {
     pub(crate) fn take_ends(&mut self, ends: Option<Ends>) {
         match ends {
             Some(ends) => {
-                self.conn.ends = ends;
-                self.conn.tx_base_sum = fictionet_proto_tcp::segment::pseudo_const(&ends.network)
-                    + u64::from(ends.local_port)
-                    + u64::from(ends.remote_port);
+                self.conn.incarnation.ends = ends;
+                self.conn.incarnation.tx_base_sum =
+                    fictionet_proto_tcp::segment::pseudo_const(&ends.network)
+                        + u64::from(ends.local_port)
+                        + u64::from(ends.remote_port);
             }
             None => self.abort(),
         }
@@ -835,7 +849,7 @@ impl<'a> Socket<'a> {
             if !self.may_recv() {
                 self.rx_waker.wake();
             }
-            self.last_waker_state = self.conn.state;
+            self.last_waker_state = self.conn.incarnation.state;
         }
     }
 
@@ -851,7 +865,7 @@ impl<'a> Socket<'a> {
         {
             self.rx_waker.wake();
             self.tx_waker.wake();
-            self.last_waker_state = self.conn.state;
+            self.last_waker_state = self.conn.incarnation.state;
         }
     }
 
@@ -880,7 +894,7 @@ impl<'a> Socket<'a> {
         if self.conn.send(&[]).is_err() {
             return Err(SendError::InvalidState);
         }
-        let (n, r) = f(self.conn.send.buffer.free_mut());
+        let (n, r) = f(self.conn.send_buffer.free_mut());
         self.conn.commit(n);
         Ok(r)
     }
@@ -898,16 +912,16 @@ impl<'a> Socket<'a> {
 
     /// The first run of ready octets, `size` at most.
     fn first_run(&mut self, size: usize) -> &mut [u8] {
-        let len = self.conn.recv.buffer.len;
-        let start = self.conn.recv.buffer.start;
-        let capacity = self.conn.recv.buffer.capacity();
+        let len = self.conn.recv_buffer.len;
+        let start = self.conn.recv_buffer.start;
+        let capacity = self.conn.recv_buffer.capacity();
         let ready = if start + len <= capacity {
             len
         } else {
             capacity - start
         };
         let count = ready.min(size);
-        let storage: &mut [u8] = self.conn.recv.buffer.storage.as_mut();
+        let storage: &mut [u8] = self.conn.recv_buffer.storage.as_mut();
         &mut storage[start..start + count]
     }
 

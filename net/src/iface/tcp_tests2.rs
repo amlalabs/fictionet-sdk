@@ -71,9 +71,9 @@ fn test_syn_sent_syn_ack_window_scaling() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.agreed.send_shift, 7);
+    assert_eq!(s.conn.incarnation.agreed.send_shift, 7);
     // Scaling does not apply to the window of a SYN.
-    assert_eq!(s.conn.send.window, 42);
+    assert_eq!(s.conn.incarnation.send.window, 42);
 }
 
 // =============================================================================================
@@ -505,7 +505,7 @@ fn test_established_bad_ack() {
         },
     );
     recv(&mut s, 0, &[ours(0, 0)]);
-    assert_eq!(s.conn.send.una, s.conn.send.next);
+    assert_eq!(s.conn.incarnation.send.una, s.conn.incarnation.send.next);
 }
 
 /// smoltcp's `test_established_bad_seq`: each unacceptable segment is
@@ -526,7 +526,7 @@ fn test_established_bad_seq() {
         recv(&mut s, time, &[ours(0, 0)]);
     }
     assert_eq!(
-        s.conn.recv.next,
+        s.conn.incarnation.recv.next,
         fictionet_layer_tcp::CYCLE + u64::from(REMOTE_SEQ) + 1
     );
 }
@@ -614,7 +614,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
             ..their_syn()
         },
     );
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     recv(
         &mut s,
         0,
@@ -646,7 +646,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
 #[test]
 fn test_established_options_reduce_payload_when_local_mss_limited() {
     let mut s = established_with_stamps(64, 64);
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     s.send_slice(&[0; 64]).unwrap();
     recv(
         &mut s,
@@ -663,7 +663,7 @@ fn test_established_options_reduce_payload_when_local_mss_limited() {
 fn test_established_options_reduce_payload_when_remote_mss_limited() {
     let mss = usize::from(BASE_MSS);
     let mut s = established_with_stamps(mss, 9999);
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     s.send_slice(&vec![0; mss]).unwrap();
     recv(
         &mut s,
@@ -1156,7 +1156,7 @@ fn test_time_wait_retransmit() {
         }],
     );
     assert_eq!(
-        s.conn.timers.time_wait,
+        s.conn.incarnation.timers.time_wait,
         5_000 + 2 * fictionet_layer_tcp::MSL_MS
     );
 }
@@ -1281,7 +1281,7 @@ fn test_last_ack_partial_ack_no_challenge_ack() {
     recv_nothing(&mut s, 0);
     assert_eq!(s.state(), State::LastAck);
     assert_eq!(
-        s.conn.send.una,
+        s.conn.incarnation.send.una,
         fictionet_layer_tcp::CYCLE + u64::from(LOCAL_SEQ) + 2
     );
 }

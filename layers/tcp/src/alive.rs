@@ -51,29 +51,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     #[must_use]
     pub const fn idle_on(&self) -> bool {
-        let idle = self.idle;
+        let idle = self.incarnation.idle;
         matches!(idle, Idle::On)
     }
 
     /// `idle` from the two settings.
-    const fn settle_idle(&mut self) {
-        self.idle = if (self.keep_alive_ms & self.user_timeout_ms) == FAR {
-            Idle::Off
-        } else {
-            Idle::On
-        };
+    pub(crate) const fn settle_idle(&mut self) {
+        self.incarnation.idle =
+            if (self.settings.keep_alive_ms & self.settings.user_timeout_ms) == FAR {
+                Idle::Off
+            } else {
+                Idle::On
+            };
     }
 
     /// A new connection at `self.now`: heard now, no keep-alive sent,
     /// nothing outstanding.
     pub(crate) const fn start_idle(&mut self) {
         let now = self.now;
-        self.last_heard = now;
-        self.keep_alive_from = now;
-        self.probes_unanswered = 0;
-        self.keep_alive_owed = KeepAlive::No;
-        self.probe_answered = Answered::No;
-        self.outstanding_since = now;
+        self.incarnation.last_heard = now;
+        self.incarnation.keep_alive_from = now;
+        self.incarnation.probes_unanswered = 0;
+        self.incarnation.keep_alive_owed = KeepAlive::No;
+        self.incarnation.probe_answered = Answered::No;
+        self.incarnation.outstanding_since = now;
         self.arm_idle();
     }
 
@@ -83,10 +84,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !self.idle_on() {
             return;
         }
-        self.last_heard = now;
-        self.probes_unanswered = 0;
-        self.keep_alive_owed = KeepAlive::No;
-        self.keep_alive_from = now;
+        self.incarnation.last_heard = now;
+        self.incarnation.probes_unanswered = 0;
+        self.incarnation.keep_alive_owed = KeepAlive::No;
+        self.incarnation.keep_alive_from = now;
         self.arm_idle();
     }
 
@@ -96,51 +97,73 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub(crate) const fn arm_idle(&mut self) {
         let eligible = matches!(
-            self.state,
+            self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2
         );
-        let keep_alive =
-            if (self.keep_alive_ms == FAR) | !eligible | (self.send.max != self.send.una) {
-                FAR
+        let keep_alive = if (self.settings.keep_alive_ms == FAR)
+            | !eligible
+            | (self.incarnation.send.max != self.incarnation.send.una)
+        {
+            FAR
+        } else {
+            let by_idle = self
+                .incarnation
+                .keep_alive_from
+                .saturating_add(self.settings.keep_alive_ms);
+            if self.incarnation.probes_unanswered > 0 {
+                max64(
+                    by_idle,
+                    self.incarnation
+                        .keep_alive_from
+                        .saturating_add(self.rto_ms()),
+                )
             } else {
-                let by_idle = self.keep_alive_from.saturating_add(self.keep_alive_ms);
-                if self.probes_unanswered > 0 {
-                    max64(by_idle, self.keep_alive_from.saturating_add(self.rto_ms()))
-                } else {
-                    by_idle
-                }
-            };
-        let owed = self.keep_alive_owed;
-        self.keep_alive_at = if matches!(owed, KeepAlive::Owed) {
+                by_idle
+            }
+        };
+        let owed = self.incarnation.keep_alive_owed;
+        self.incarnation.keep_alive_at = if matches!(owed, KeepAlive::Owed) {
             FAR
         } else {
             keep_alive
         };
-        self.user_timeout_at = self.user_timeout_deadline();
-        self.timers.idle = min64(self.keep_alive_at, self.user_timeout_at);
-        self.timers.settle();
+        self.incarnation.user_timeout_at = self.user_timeout_deadline();
+        self.incarnation.timers.idle = min64(
+            self.incarnation.keep_alive_at,
+            self.incarnation.user_timeout_at,
+        );
+        self.incarnation.timers.settle();
     }
 
     /// When the user timeout expires, from the fields.
     const fn user_timeout_deadline(&self) -> u64 {
-        if self.user_timeout_ms == FAR {
+        if self.settings.user_timeout_ms == FAR {
             return FAR;
         }
-        let st = self.state;
+        let st = self.incarnation.state;
         if matches!(st, State::Closed | State::Listen | State::TimeWait) {
             return FAR;
         }
-        let synchronized = self.send.una > self.send.iss;
-        let answered = self.probe_answered;
-        if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
+        let synchronized = self.incarnation.send.una > self.incarnation.send.iss;
+        let answered = self.incarnation.probe_answered;
+        if (self.incarnation.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
             return FAR;
         }
-        if self.send.max > self.send.una {
-            return self.outstanding_since.saturating_add(self.user_timeout_ms);
+        if self.incarnation.send.max > self.incarnation.send.una {
+            return self
+                .incarnation
+                .outstanding_since
+                .saturating_add(self.settings.user_timeout_ms);
         }
-        if (self.keep_alive_ms != FAR) & (self.probes_unanswered >= 2) {
-            let by_idle = self.last_heard.saturating_add(self.user_timeout_ms);
-            let by_rto = self.keep_alive_from.saturating_add(self.rto_ms());
+        if (self.settings.keep_alive_ms != FAR) & (self.incarnation.probes_unanswered >= 2) {
+            let by_idle = self
+                .incarnation
+                .last_heard
+                .saturating_add(self.settings.user_timeout_ms);
+            let by_rto = self
+                .incarnation
+                .keep_alive_from
+                .saturating_add(self.rto_ms());
             return max64(by_idle, by_rto);
         }
         FAR
@@ -152,15 +175,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         let now = self.now;
-        self.last_heard = now;
-        self.keep_alive_from = now;
-        self.probes_unanswered = 0;
-        self.keep_alive_owed = KeepAlive::No;
-        self.outstanding_since = if self.send.max > self.send.una {
-            self.retrans.una_since
-        } else {
-            now
-        };
+        self.incarnation.last_heard = now;
+        self.incarnation.keep_alive_from = now;
+        self.incarnation.probes_unanswered = 0;
+        self.incarnation.keep_alive_owed = KeepAlive::No;
+        self.incarnation.outstanding_since =
+            if self.incarnation.send.max > self.incarnation.send.una {
+                self.incarnation.retrans.una_since
+            } else {
+                now
+            };
     }
 
     /// Sets the keep-alive interval to `interval_ms`, `FAR` for off.
@@ -168,16 +192,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// always lie strictly in the future and below `FAR`.
     pub const fn set_keep_alive(&mut self, interval_ms: u64) {
         self.start_keeping();
-        let was_off = self.keep_alive_ms == FAR;
+        let was_off = self.settings.keep_alive_ms == FAR;
         if was_off {
-            self.keep_alive_from = self.now;
+            self.incarnation.keep_alive_from = self.now;
         }
         if was_off || interval_ms == FAR {
-            self.probes_unanswered = 0;
+            self.incarnation.probes_unanswered = 0;
         }
-        self.keep_alive_ms = clamp_idle_ms(interval_ms);
-        self.keep_alive_owed = KeepAlive::No;
-        if !matches!(self.state, State::Closed) {
+        self.settings.keep_alive_ms = clamp_idle_ms(interval_ms);
+        self.incarnation.keep_alive_owed = KeepAlive::No;
+        if !matches!(self.incarnation.state, State::Closed) {
             self.owes = true;
         }
         self.settle_idle();
@@ -189,16 +213,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// always lie strictly in the future and below `FAR`.
     pub const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
-        if self.user_timeout_ms == FAR {
-            self.outstanding_since = if self.send.max > self.send.una {
-                self.retrans.una_since
-            } else {
-                self.now
-            };
-            self.last_heard = self.now;
+        if self.settings.user_timeout_ms == FAR {
+            self.incarnation.outstanding_since =
+                if self.incarnation.send.max > self.incarnation.send.una {
+                    self.incarnation.retrans.una_since
+                } else {
+                    self.now
+                };
+            self.incarnation.last_heard = self.now;
         }
-        self.user_timeout_ms = clamp_idle_ms(timeout_ms);
-        if !matches!(self.state, State::Closed) {
+        self.settings.user_timeout_ms = clamp_idle_ms(timeout_ms);
+        if !matches!(self.incarnation.state, State::Closed) {
             self.owes = true;
         }
         self.settle_idle();
@@ -210,18 +235,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
-        let keep_alive =
-            (plan.seq < self.send.next) & (plan.text == 0) & (plan.flags & crate::arrive::FIN == 0);
+        let keep_alive = (plan.seq < self.incarnation.send.next)
+            & (plan.text == 0)
+            & (plan.flags & crate::arrive::FIN == 0);
         if keep_alive {
             // A keep-alive (SND.NXT-1).
-            self.keep_alive_owed = KeepAlive::No;
-            self.probes_unanswered = self.probes_unanswered.saturating_add(1);
-            self.keep_alive_from = now;
+            self.incarnation.keep_alive_owed = KeepAlive::No;
+            self.incarnation.probes_unanswered =
+                self.incarnation.probes_unanswered.saturating_add(1);
+            self.incarnation.keep_alive_from = now;
         }
         let flags = plan.flags & (crate::arrive::SYN | crate::arrive::FIN);
         let occupies = (plan.text > 0) | (flags != 0);
-        if occupies & (self.send.max == self.send.una) {
-            self.outstanding_since = now;
+        if occupies & (self.incarnation.send.max == self.incarnation.send.una) {
+            self.incarnation.outstanding_since = now;
         }
     }
 
@@ -233,54 +260,58 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub(crate) const fn zwp_acked(&mut self) {
-        if self.retrans.probe_seen {
-            self.probe_answered = Answered::Yes;
+        if self.incarnation.retrans.probe_seen {
+            self.incarnation.probe_answered = Answered::Yes;
         }
-        self.retrans.una_since = self.now;
-        self.outstanding_since = self.now;
+        self.incarnation.retrans.una_since = self.now;
+        self.incarnation.outstanding_since = self.now;
         // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
-        self.retrans.r1_advised = false;
-        self.retrans.probe_since = FAR;
-        self.retrans.retransmissions = 0;
+        self.incarnation.retrans.r1_advised = false;
+        self.incarnation.retrans.probe_since = FAR;
+        self.incarnation.retrans.retransmissions = 0;
         self.refresh_cold_mask();
     }
 
     /// Whether the idle timer expired by `now` and deleted the connection
     /// for the user timeout.
     pub(crate) const fn idle_due(&mut self, now: u64) -> bool {
-        let synchronized = self.send.una > self.send.iss;
-        let answered = self.probe_answered;
+        let synchronized = self.incarnation.send.una > self.incarnation.send.iss;
+        let answered = self.incarnation.probe_answered;
         let zwp_answered =
-            (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized;
+            (self.incarnation.send.window == 0) & matches!(answered, Answered::Yes) & synchronized;
         let ut_at_far = (now == FAR)
-            & (self.user_timeout_ms < FAR)
-            & !matches!(self.state, State::Closed | State::Listen | State::TimeWait)
+            & (self.settings.user_timeout_ms < FAR)
+            & !matches!(
+                self.incarnation.state,
+                State::Closed | State::Listen | State::TimeWait
+            )
             & !zwp_answered
-            & (self.send.max > self.send.una)
-            & (crate::seq::sub0(now, self.outstanding_since) >= self.user_timeout_ms);
-        let ut_due = reached(self.user_timeout_at, now) | ut_at_far;
-        if !reached(self.timers.idle, now) && !ut_due {
+            & (self.incarnation.send.max > self.incarnation.send.una)
+            & (crate::seq::sub0(now, self.incarnation.outstanding_since)
+                >= self.settings.user_timeout_ms);
+        let ut_due = reached(self.incarnation.user_timeout_at, now) | ut_at_far;
+        if !reached(self.incarnation.timers.idle, now) && !ut_due {
             return false;
         }
         if ut_due {
             if zwp_answered {
-                self.outstanding_since = now;
+                self.incarnation.outstanding_since = now;
             } else {
-                self.reports.close = if self.send.max > self.send.una {
+                self.reports.close = if self.incarnation.send.max > self.incarnation.send.una {
                     crate::conn::CloseReport::UserTimeout
                 } else {
                     crate::conn::CloseReport::Aborted
                 };
                 self.reports.pending = true;
-                self.send.buffer.clear();
-                self.recv.buffer.clear();
-                self.recv.early.clear();
+                self.send_buffer.clear();
+                self.recv_buffer.clear();
+                self.early.clear();
                 self.sacked.clear();
                 self.close_row();
                 return true;
             }
         }
-        if reached(self.keep_alive_at, now) {
+        if reached(self.incarnation.keep_alive_at, now) {
             self.keep_alive_due(now);
         }
         self.arm_idle();
@@ -292,13 +323,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// included; else the timer starts again.
     const fn keep_alive_due(&mut self, now: u64) {
         let eligible = matches!(
-            self.state,
+            self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2
         );
-        if eligible & (self.send.max == self.send.una) {
-            self.keep_alive_owed = KeepAlive::Owed;
+        if eligible & (self.incarnation.send.max == self.incarnation.send.una) {
+            self.incarnation.keep_alive_owed = KeepAlive::Owed;
             return;
         }
-        self.keep_alive_from = now;
+        self.incarnation.keep_alive_from = now;
     }
 }

@@ -143,8 +143,8 @@ fn open_pair() -> (Host, Host) {
     };
     a.connect(0, ends, 1).unwrap();
     assert_eq!(settle(&mut a, &mut b, 1), 3);
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     (a, b)
 }
 
@@ -169,19 +169,19 @@ fn odd_receive_buffer_waits_for_half_to_open_its_window() {
     )
     .unwrap();
     assert_eq!(settle(&mut a, &mut b, 1), 3);
-    assert_eq!(b.rows[0].recv.buffer.capacity(), 1025);
-    assert!(b.rows[0].agreed.send_mss >= 513);
+    assert_eq!(b.rows[0].recv_buffer.capacity(), 1025);
+    assert!(b.rows[0].incarnation.agreed.send_mss >= 513);
     assert_eq!(a.rows[0].send(&[7; 1025]).unwrap(), 1025);
     settle(&mut a, &mut b, 2);
-    assert_eq!(a.rows[0].send.window, 0);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
 
     b.rows[0].consume(512);
     settle(&mut a, &mut b, 3);
-    assert_eq!(a.rows[0].send.window, 0);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
 
     b.rows[0].consume(1);
     settle(&mut a, &mut b, 4);
-    assert_eq!(a.rows[0].send.window, 513);
+    assert_eq!(a.rows[0].incarnation.send.window, 513);
 }
 
 #[test]
@@ -195,28 +195,28 @@ fn handshake_text_and_close() {
     assert_eq!(a.rows[0].send_queue(), 0);
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 3);
-    assert_eq!(a.rows[0].state, State::FinWait2);
-    assert_eq!(b.rows[0].state, State::CloseWait);
+    assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+    assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 4);
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    assert_eq!(b.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
     // TIME-WAIT lasts 2 MSL, the MSL 2 minutes (RFC 9293 3.4.1, 3.10.7.4).
     a.tick(4 + 2 * 120_000 - 1);
-    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     a.tick(4 + 2 * 120_000);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
 #[test]
 fn old_router_zero_mtu_reduces_the_send_size() {
     use fictionet_interface_datagrams::IcmpMessage;
     let (mut a, _) = open_pair();
-    let before = a.rows[0].agreed.send_mss;
+    let before = a.rows[0].incarnation.agreed.send_mss;
     a.rows[0].send(&[1; 1000]).unwrap();
     let mut out = [0; 1600];
     a.pull(&mut out, 10).unwrap();
-    let seq = fictionet_layer_tcp::wire(a.rows[0].send.una);
+    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
     a.rows[0].icmp_error_with_quote(
         IcmpMessage {
             kind: 3,
@@ -229,7 +229,7 @@ fn old_router_zero_mtu_reduces_the_send_size() {
         20,
     );
     assert!(
-        a.rows[0].agreed.send_mss < before,
+        a.rows[0].incarnation.agreed.send_mss < before,
         "old router notification left send MSS unchanged at {before}"
     );
 }
@@ -241,7 +241,7 @@ fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
     a.rows[0].send(&[1; 1000]).unwrap();
     let mut out = [0; 1600];
     a.pull(&mut out, 10).unwrap();
-    let seq = fictionet_layer_tcp::wire(a.rows[0].send.una);
+    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
     a.rows[0].icmp_error(
         IcmpMessage {
             kind: 3,
@@ -251,15 +251,15 @@ fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
         false,
         seq,
     );
-    assert_eq!(a.rows[0].agreed.send_mss, 60);
-    let deadline = a.rows[0].timers.retransmit;
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 60);
+    let deadline = a.rows[0].incarnation.timers.retransmit;
     a.tick(deadline);
     assert!(
-        a.rows[0].congestion.cwnd <= a.rows[0].agreed.send_mss,
+        a.rows[0].incarnation.congestion.cwnd <= a.rows[0].incarnation.agreed.send_mss,
         "cwnd {} exceeds current SMSS {}; congestion SMSS {}",
-        a.rows[0].congestion.cwnd,
-        a.rows[0].agreed.send_mss,
-        a.rows[0].congestion.mss
+        a.rows[0].incarnation.congestion.cwnd,
+        a.rows[0].incarnation.agreed.send_mss,
+        a.rows[0].incarnation.congestion.mss
     );
 }
 
@@ -278,7 +278,7 @@ fn disabling_nagle_releases_already_buffered_small_send() {
         "Nagle disabled with sendable {} but owes {} and wake {}",
         a.rows[0].sendable(),
         a.rows[0].owes,
-        a.rows[0].timers.wake
+        a.rows[0].incarnation.timers.wake
     );
 }
 
@@ -290,7 +290,7 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
     let mut out = [0; 1600];
     a.rows[0].send(&[1; 1000]).unwrap();
     a.pull(&mut out, 10).unwrap();
-    let seq = fictionet_layer_tcp::wire(a.rows[0].send.una);
+    let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
     a.rows[0].icmp_error(
         IcmpMessage {
             kind: 3,
@@ -300,12 +300,12 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
         false,
         seq,
     );
-    assert_eq!(a.rows[0].agreed.send_mss, 28);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 28);
     let net = Network::V4 {
         source: B,
         destination: A,
     };
-    let recv_next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
+    let recv_next = fictionet_layer_tcp::wire(a.rows[0].incarnation.recv.next);
     for offset in [100, 200, 300, 400] {
         let header = Outgoing {
             source_port: 80,
@@ -322,7 +322,7 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
         assert!(segment::write(&net, &header, &[], 20, &mut packet));
         a.take(&net, &packet, Syns::Taken, 11);
     }
-    assert_eq!(a.rows[0].recv.early.len, 4);
+    assert_eq!(a.rows[0].early.len, 4);
     let (len, _) = a.pull(&mut out, 12).unwrap();
     assert!(
         len <= 48,
@@ -386,7 +386,7 @@ fn segment_for_no_connection_is_reset() {
         Syns::Taken,
         1,
     );
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
 #[test]
@@ -428,7 +428,7 @@ fn early_text_is_held_until_the_gap_fills() {
 #[test]
 fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     let (mut a, mut b) = open_pair();
-    b.rows[0].ack_delay_ms = 10;
+    b.rows[0].settings.ack_delay_ms = 10;
     a.rows[0].set_nagle_off();
     let up = Network::V4 {
         source: A,
@@ -543,12 +543,12 @@ fn window_scale_in_effect_only_if_both_sent_it() {
     assert_eq!(syn_ack.options.window_scale, Some(0));
     let _ = a.take(&back, &out[..n], Syns::Taken, 1);
     settle(&mut a, &mut b, 1);
-    assert_eq!(b.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].agreed.send_shift, offered);
-    assert_eq!(b.rows[0].agreed.receive_shift, 0);
-    assert_eq!(a.rows[0].agreed.send_shift, 0);
-    assert_eq!(a.rows[0].agreed.receive_shift, offered);
-    assert!(b.rows[0].send.window > 65_535);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.agreed.send_shift, offered);
+    assert_eq!(b.rows[0].incarnation.agreed.receive_shift, 0);
+    assert_eq!(a.rows[0].incarnation.agreed.send_shift, 0);
+    assert_eq!(a.rows[0].incarnation.agreed.receive_shift, offered);
+    assert!(b.rows[0].incarnation.send.window > 65_535);
 }
 
 /// RFC 9293 sections 3.7.4 and 3.8.6.2.1: with Nagle on, a write of more
@@ -557,7 +557,7 @@ fn window_scale_in_effect_only_if_both_sent_it() {
 #[test]
 fn nagle_holds_the_short_rest() {
     let (mut a, mut b) = open_pair();
-    let mss = a.rows[0].agreed.send_mss as usize;
+    let mss = a.rows[0].incarnation.agreed.send_mss as usize;
     assert_eq!(mss, 1460, "Eff.snd.MSS without Timestamps (default)");
     assert_eq!(a.rows[0].send(&[7; 1472]).unwrap(), 1472);
     let mut out = vec![0u8; 1600];
@@ -589,8 +589,11 @@ fn sws_hold_and_override() {
     // b reads nothing: its window closes to 100 octets of its 4096.
     assert_eq!(a.rows[0].send(&[7; 3996]).unwrap(), 3996);
     settle(&mut a, &mut b, 2);
-    assert_eq!(a.rows[0].send.window, 100);
-    assert_eq!(a.rows[0].send.next, a.rows[0].send.una);
+    assert_eq!(a.rows[0].incarnation.send.window, 100);
+    assert_eq!(
+        a.rows[0].incarnation.send.next,
+        a.rows[0].incarnation.send.una
+    );
     // 1000 octets: not a full segment's worth in the window, not all of
     // them, not half the largest window offered.
     assert_eq!(a.rows[0].send(&[7; 1000]).unwrap(), 1000);
@@ -630,7 +633,10 @@ fn ack_after_timeout_covers_what_was_sent() {
     a.tick(wake);
     a.take(&down, &ack, Syns::Taken, wake);
     assert_eq!(a.rows[0].send_queue(), 0, "all 300 octets acknowledged");
-    assert_eq!(a.rows[0].send.una, a.rows[0].send.max);
+    assert_eq!(
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.max
+    );
 }
 
 /// Rows take turns: a row with more to send holds up no other row's
@@ -659,7 +665,7 @@ fn rows_take_turns() {
         settle(&mut a, &mut b, 1);
     }
     for at in 0..2 {
-        assert_eq!(a.rows[at].state, State::Established);
+        assert_eq!(a.rows[at].incarnation.state, State::Established);
         a.rows[at].set_nagle_off();
         a.rows[at].send(&[3; 2000]).unwrap();
     }
@@ -692,16 +698,20 @@ fn fin_again_restarts_time_wait() {
     let (n, _) = b.pull(&mut out, 4).unwrap();
     let fin = out[..n].to_vec();
     a.take(&down, &fin, Syns::Taken, 4);
-    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     let (m, _) = a.pull(&mut out, 4).unwrap();
     b.take(&up, &out[..m], Syns::Taken, 4);
     let later = 4 + 200_000;
     a.take(&down, &fin, Syns::Taken, later);
     assert!(a.pull(&mut out, later).is_some(), "the FIN is acknowledged");
     a.tick(4 + 2 * 120_000);
-    assert_eq!(a.rows[0].state, State::TimeWait, "the timeout restarted");
+    assert_eq!(
+        a.rows[0].incarnation.state,
+        State::TimeWait,
+        "the timeout restarted"
+    );
     a.tick(later + 2 * 120_000);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
 /// RFC 9293 section 3.8.6.2.2 (MUST-39): the receiver keeps the right
@@ -711,7 +721,7 @@ fn fin_again_restarts_time_wait() {
 #[test]
 fn receiver_moves_the_right_edge_in_whole_steps() {
     let (mut a, mut b) = open_pair();
-    let first = b.rows[0].recv.edge;
+    let first = b.rows[0].incarnation.recv.edge;
     let step = b.rows[0].update_step();
     assert_eq!(
         step, 1460,
@@ -723,7 +733,7 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
         assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
         settle(&mut a, &mut b, now);
         assert_eq!(
-            b.rows[0].recv.edge, first,
+            b.rows[0].incarnation.recv.edge, first,
             "the edge holds after {read} read"
         );
         b.rows[0].consume(64);
@@ -732,15 +742,15 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
     }
     assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
     settle(&mut a, &mut b, now);
-    let next = b.rows[0].recv.next;
+    let next = b.rows[0].incarnation.recv.next;
     assert_eq!(
-        b.rows[0].recv.edge,
+        b.rows[0].incarnation.recv.edge,
         next + b.rows[0].room(),
         "a whole step read: the next acknowledgment moves the edge to all the room"
     );
     assert_eq!(
-        a.rows[0].send.una + a.rows[0].send.window,
-        b.rows[0].recv.edge
+        a.rows[0].incarnation.send.una + a.rows[0].incarnation.send.window,
+        b.rows[0].incarnation.recv.edge
     );
 }
 
@@ -751,10 +761,10 @@ fn a_read_reopening_a_small_window_sends_an_update() {
     let (mut a, mut b) = open_pair();
     assert_eq!(a.rows[0].send(&[7; 3000]).unwrap(), 3000);
     settle(&mut a, &mut b, 2);
-    assert_eq!(a.rows[0].send.window, 4096 - 3000);
+    assert_eq!(a.rows[0].incarnation.send.window, 4096 - 3000);
     b.rows[0].consume(3000);
     assert_eq!(settle(&mut a, &mut b, 3), 1, "the window update");
-    assert_eq!(a.rows[0].send.window, 4096);
+    assert_eq!(a.rows[0].incarnation.send.window, 4096);
 }
 
 /// RFC 9293 section 3.8.6.1: the first zero-window probe goes once the
@@ -766,7 +776,7 @@ fn zero_window_probes_back_off() {
     assert_eq!(a.rows[0].send(&[7; 4096]).unwrap(), 4096);
     settle(&mut a, &mut b, 2);
     assert_eq!(
-        a.rows[0].send.window, 0,
+        a.rows[0].incarnation.send.window, 0,
         "b read nothing: its window is zero"
     );
     assert_eq!(a.rows[0].send(&[7; 10]).unwrap(), 10);
@@ -780,7 +790,7 @@ fn zero_window_probes_back_off() {
         assert!(
             wake < u64::MAX,
             "a timer runs while text waits: {probes:?} at {now}, {:?}",
-            a.rows[0].timers
+            a.rows[0].incarnation.timers
         );
         now = if wake > now { wake } else { now };
         if let Some((n, net)) = a.pull(&mut out, now) {
@@ -868,11 +878,11 @@ fn syn_ignored_by_the_address_rules_changes_nothing() {
     let mut syn = vec![0u8; 1600];
     let (n, up) = a.pull(&mut syn, 1).unwrap();
     assert_eq!(b.take(&up, &syn[..n], Syns::Ignored, 1), Arrived::Ignored);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut out = vec![0u8; 1600];
     assert!(b.pull(&mut out, 1).is_none(), "no reply");
     assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 1), Arrived::Row(0));
-    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 }
 
 /// The facts that have TCP ignore a SYN: IP's verdicts (a directed
@@ -1053,7 +1063,7 @@ fn calls_on_names() {
     };
     let name = a.connect(0, ends, 1).unwrap();
     assert_eq!(settle(&mut a, &mut b, 1), 3);
-    let room = a.rows[0].send.buffer.room();
+    let room = a.rows[0].send_buffer.room();
     assert!(matches!(
         a.call(
             2,
@@ -1255,8 +1265,8 @@ fn only_rfc_9293_hard_errors_abort() {
         rest: [0; 4],
     };
     assert_eq!(a.rows[0].icmp_error(v6_soft, true, seq), Effect::Kept);
-    assert_eq!(a.rows[0].state, State::SynSent);
-    assert_eq!(a.rows[0].soft_error, Some(v6_soft));
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    assert_eq!(a.rows[0].incarnation.soft_error, Some(v6_soft));
     let (mut a, seq) = opening();
     let v6_port = IcmpMessage {
         kind: 1,
@@ -1296,7 +1306,7 @@ fn r1_r2_thresholds_and_negative_advice() {
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     a.rows[0].set_r2(10_000);
     a.rows[0].set_reports(true);
-    a.rows[0].send.buffer.write(b"hello");
+    a.rows[0].send_buffer.write(b"hello");
     a.rows[0].send_written(5).unwrap();
     let mut out = vec![0u8; 1600];
     assert!(a.pull(&mut out, 0).is_some());
@@ -1325,7 +1335,7 @@ fn r1_r2_thresholds_and_negative_advice() {
     assert!(saw_neg, "R1 must raise negative advice");
     assert!(saw_r1_report, "R1 must emit upward report when enabled");
     assert!(saw_abort, "R2 must abort and report Aborted");
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
 
     // SYN R2 floor: setting r2 to 1000 ms still waits at least 180_000 ms for SYN.
     let mut syn_host = host(1, 30);
@@ -1334,7 +1344,7 @@ fn r1_r2_thresholds_and_negative_advice() {
     let _ = syn_host.pull(&mut out, 0);
     syn_host.tick(5_000);
     assert_eq!(
-        syn_host.rows[0].state,
+        syn_host.rows[0].incarnation.state,
         State::SynSent,
         "SYN must not abort before 180 s"
     );
@@ -1365,7 +1375,7 @@ fn non_timestamp_rtt_and_karn() {
     let (n, net) = a.pull(&mut out, 0).unwrap();
     b.take(&net, &out[..n], Syns::Taken, 250);
     assert!(
-        matches!(b.rows[0].agreed.stamps, Stamps::Off),
+        matches!(b.rows[0].incarnation.agreed.stamps, Stamps::Off),
         "Timestamps must be OFF by default"
     );
     let (n, net) = b.pull(&mut out, 250).unwrap();
@@ -1374,10 +1384,10 @@ fn non_timestamp_rtt_and_karn() {
     b.take(&net, &out[..n], Syns::Taken, 750);
 
     assert!(
-        matches!(a.rows[0].agreed.stamps, Stamps::Off),
+        matches!(a.rows[0].incarnation.agreed.stamps, Stamps::Off),
         "default handshake negotiates Stamps::Off"
     );
-    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
     let rto_after_syn = a.rows[0].rto_ms();
     assert_eq!(
         rto_after_syn, 1_500,
@@ -1460,7 +1470,7 @@ fn upward_pull_urgent_and_normal_close() {
     b.rows[0].set_reports(true);
 
     // Send urgent data via Call::Send with urgent: true.
-    a.rows[0].send.buffer.write(b"urgent");
+    a.rows[0].send_buffer.write(b"urgent");
     assert!(matches!(
         a.call(
             1,
@@ -1564,18 +1574,18 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     b.rows[0].now = 1_000;
     let mut acks = 0u32;
     for _ in 0..5 {
-        b.rows[0].ack_owed = false;
+        b.rows[0].incarnation.ack_owed = false;
         b.rows[0].owe_challenge_ack();
-        if b.rows[0].ack_owed {
+        if b.rows[0].incarnation.ack_owed {
             acks += 1;
         }
     }
     assert_eq!(acks, 2, "RFC 5961 §7 must cap challenge ACKs at limit");
     b.rows[0].now = 2_000;
-    b.rows[0].ack_owed = false;
+    b.rows[0].incarnation.ack_owed = false;
     b.rows[0].owe_challenge_ack();
     assert!(
-        b.rows[0].ack_owed,
+        b.rows[0].incarnation.ack_owed,
         "challenge ACK budget resets after 1000 ms"
     );
 
@@ -1585,8 +1595,8 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     settle(&mut a, &mut b, 10);
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 20);
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    let prev_snd_max = wire(a.rows[0].send.next);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    let prev_snd_max = wire(a.rows[0].incarnation.send.next);
 
     // Peer `b` (now CLOSED) initiates a new connection on the exact same 4-tuple
     // with a higher sequence number.
@@ -1600,11 +1610,11 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     };
     let mut b2 = host(1, 777);
     b2.connect(0, rev_ends, 5_000).unwrap();
-    b2.rows[0].seat_iss(wire(a.rows[0].recv.next).wrapping_add(100));
+    b2.rows[0].seat_iss(wire(a.rows[0].incarnation.recv.next).wrapping_add(100));
     let (n, net) = b2.pull(&mut out, 5_000).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 5_000);
     assert_eq!(
-        a.rows[0].state,
+        a.rows[0].incarnation.state,
         State::SynReceived,
         "RFC 6191 must reopen TIME-WAIT on higher-seq SYN"
     );
@@ -1614,6 +1624,196 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
         new_iss.wrapping_sub(prev_snd_max) < 0x8000_0000 && new_iss != prev_snd_max,
         "reopened ISS must advance strictly beyond previous SND.NXT"
     );
+}
+
+fn set_lifecycle_setting(
+    host: &mut Host,
+    now: u64,
+    setting: fictionet_interface_streams::tcp::TcpSetting,
+) {
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
+
+    let name = TcpName {
+        row: 0,
+        generation: host.rows[0].generation,
+    };
+    assert_eq!(
+        host.host_call(now, TcpHostCall::Set { name, setting }, &[], &mut []),
+        TcpHostAnswer::Taken
+    );
+}
+
+fn configured_listener() -> Host {
+    use fictionet_interface_streams::tcp::{TcpHopLimit, TcpSetting};
+
+    let mut listener = made(1, 2048, 3072, 32);
+    listener
+        .listen(0, 80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    for setting in [
+        TcpSetting::Timestamps(true),
+        TcpSetting::Ecn(true),
+        TcpSetting::Nagle(false),
+        TcpSetting::R2Ms(45_000),
+        TcpSetting::UserTimeoutMs(40_000),
+        TcpSetting::KeepAliveMs(30_000),
+        TcpSetting::Reports(false),
+        TcpSetting::Tos(0x28),
+        TcpSetting::HopLimit(TcpHopLimit::Set(37)),
+        TcpSetting::AckDelayMs(37),
+        TcpSetting::Cubic(true),
+        TcpSetting::ChallengeAckLimit(7),
+        TcpSetting::ChallengeAckIntervalMs(2300),
+    ] {
+        set_lifecycle_setting(&mut listener, 1, setting);
+    }
+    listener
+}
+
+fn assert_lifecycle_settings(
+    row: &Conn<Vec<u8>, Vec<Run>>,
+    challenge_limit: u32,
+    challenge_interval_ms: u64,
+) {
+    use fictionet_layer_tcp::{Algorithm, Ecn, Nagle, ReportSwitch, Settings};
+
+    #[cfg(feature = "cubic")]
+    let algorithm = Algorithm::Cubic;
+    #[cfg(not(feature = "cubic"))]
+    let algorithm = Algorithm::Reno;
+    assert_eq!(
+        row.settings,
+        Settings {
+            nagle: Nagle::Off,
+            r2_ms: 45_000,
+            user_timeout_ms: 40_000,
+            keep_alive_ms: 30_000,
+            reports: ReportSwitch::Off,
+            tos: 0x28,
+            hop_limit: Some(37),
+            offer_timestamps: true,
+            offer_ecn: Ecn::On,
+            ack_delay_ms: 37,
+            algorithm,
+            challenge_limit,
+            challenge_interval_ms,
+        }
+    );
+    assert_eq!(row.recv_buffer.capacity(), 2048);
+    assert_eq!(row.send_buffer.capacity(), 3072);
+}
+
+const LIFECYCLE_NETWORK: Network = Network::V4 {
+    source: A,
+    destination: B,
+};
+const LIFECYCLE_ENDS: Ends = Ends {
+    network: LIFECYCLE_NETWORK,
+    local_port: 10000,
+    remote_port: 80,
+};
+
+fn listener_in_time_wait() -> (Host, Host) {
+    let mut peer = host(1, 31);
+    let mut listener = configured_listener();
+    peer.connect(0, LIFECYCLE_ENDS, 2).unwrap();
+    assert_eq!(settle(&mut peer, &mut listener, 2), 3);
+    assert_eq!(listener.rows[0].incarnation.state, State::Established);
+    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
+
+    listener.rows[0].close().unwrap();
+    settle(&mut peer, &mut listener, 10);
+    peer.rows[0].close().unwrap();
+    settle(&mut peer, &mut listener, 20);
+    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(peer.rows[0].incarnation.state, State::Closed);
+    (peer, listener)
+}
+
+fn receive_lifecycle_segment(listener: &mut Host, now: u64, sequence: u32, flags: u8) {
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+
+    let outgoing = Outgoing {
+        source_port: LIFECYCLE_ENDS.local_port,
+        destination_port: LIFECYCLE_ENDS.remote_port,
+        sequence,
+        acknowledgment: 0,
+        flags,
+        window: 4096,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let header = segment::encode(&LIFECYCLE_NETWORK, &outgoing, &[]).unwrap();
+    assert_eq!(
+        listener.take(
+            &LIFECYCLE_NETWORK,
+            &header.bytes[..usize::from(header.len)],
+            Syns::Taken,
+            now,
+        ),
+        Arrived::Row(0)
+    );
+}
+
+#[test]
+fn settings_survive_a_successful_time_wait_reopen() {
+    let (mut peer, mut listener) = listener_in_time_wait();
+    let old_next = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
+    peer.connect(0, LIFECYCLE_ENDS, 100).unwrap();
+    peer.rows[0].set_ecn(true);
+    peer.rows[0].seat_iss(old_next.wrapping_add(100));
+
+    let mut bytes = [0; 1600];
+    let (len, net) = peer.pull(&mut bytes, 100).unwrap();
+    listener.take(&net, &bytes[..len], Syns::Taken, 100);
+    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
+    assert_eq!(settle(&mut peer, &mut listener, 100), 2);
+    assert_eq!(listener.rows[0].incarnation.state, State::Established);
+    assert_eq!(
+        listener.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::Off
+    );
+    assert_eq!(
+        listener.rows[0].incarnation.agreed.ecn,
+        fictionet_layer_tcp::Ecn::On
+    );
+    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
+}
+
+#[test]
+fn settings_updated_during_a_failed_reopen_survive_time_wait_restoration() {
+    use fictionet_interface_streams::tcp::TcpSetting;
+    let (_, mut listener) = listener_in_time_wait();
+    let deadline = listener.rows[0].incarnation.timers.time_wait;
+    let next = listener.rows[0].incarnation.recv.next;
+    let new_syn = fictionet_layer_tcp::wire(next).wrapping_add(100);
+
+    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
+    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(11));
+    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckIntervalMs(1800));
+    let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
+    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
+
+    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);
+    assert_eq!(listener.rows[0].incarnation.recv.next, next);
+    assert_lifecycle_settings(&listener.rows[0], 11, 1800);
+}
+
+#[test]
+fn settings_survive_return_to_listen() {
+    let mut listener = configured_listener();
+    receive_lifecycle_segment(&mut listener, 100, 4000, fictionet_layer_tcp::SYN);
+    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+    receive_lifecycle_segment(&mut listener, 101, 4001, fictionet_layer_tcp::RST);
+    assert_eq!(listener.rows[0].incarnation.state, State::Listen);
+    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
+
+    receive_lifecycle_segment(&mut listener, 102, 5000, fictionet_layer_tcp::SYN);
+    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
 }
 
 /// Gap 7 (RFC 2018 / RFC 6675 SACK & RFC 3168 ECN): SACK negotiates in the
@@ -1638,46 +1838,49 @@ fn sack_and_ecn_end_to_end() {
     b.rows[0].set_ecn(true);
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     assert!(
-        matches!(a.rows[0].agreed.sack, Sack::On),
+        matches!(a.rows[0].incarnation.agreed.sack, Sack::On),
         "SACK must negotiate on"
     );
     assert!(
-        matches!(b.rows[0].agreed.sack, Sack::On),
+        matches!(b.rows[0].incarnation.agreed.sack, Sack::On),
         "peer SACK must negotiate on"
     );
     assert!(
-        matches!(a.rows[0].agreed.ecn, Ecn::On),
+        matches!(a.rows[0].incarnation.agreed.ecn, Ecn::On),
         "ECN must negotiate on"
     );
     assert!(
-        matches!(b.rows[0].agreed.ecn, Ecn::On),
+        matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On),
         "peer ECN must negotiate on"
     );
 
     // Send 2 segments, drop the first, deliver the second with IP CE=true.
-    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+    let mss = usize::try_from(a.rows[0].incarnation.agreed.send_mss).unwrap();
     assert_eq!(a.rows[0].send(&vec![0xAB; mss * 2]).unwrap(), mss * 2);
     let mut out = vec![0u8; 1600];
     let _dropped = a.pull(&mut out, 10).unwrap();
     let (n2, net2) = a.pull(&mut out, 10).unwrap();
     b.take_with_ce(&net2, &out[..n2], Syns::Taken, true, 15);
-    assert_eq!(b.rows[0].recv.early.len, 1, "out-of-order block queued");
+    assert_eq!(b.rows[0].early.len, 1, "out-of-order block queued");
     assert!(
-        b.rows[0].ecn.ece_owed,
+        b.rows[0].incarnation.ecn.ece_owed,
         "CE must trigger ECE echo on receiver"
     );
 
     // Pull SACK+ECE ACK from `b` and feed to `a`.
     let (ack_len, ack_net) = b.pull(&mut out, 15).unwrap();
     assert_ne!(out[13] & 0x40, 0, "ECE flag must be set on ACK");
-    let cwnd_before = a.rows[0].congestion.cwnd;
+    let cwnd_before = a.rows[0].incarnation.congestion.cwnd;
     a.take(&ack_net, &out[..ack_len], Syns::Taken, 20);
     assert_eq!(a.rows[0].sacked.len, 1, "sender must record SACKed range");
     assert!(
-        a.rows[0].congestion.cwnd < cwnd_before,
+        a.rows[0].incarnation.congestion.cwnd < cwnd_before,
         "ECE must reduce sender cwnd"
     );
-    assert!(a.rows[0].ecn.cwr_owed, "sender must arm CWR after ECE");
+    assert!(
+        a.rows[0].incarnation.ecn.cwr_owed,
+        "sender must arm CWR after ECE"
+    );
 
     // RTO must clear the SACK scoreboard (RFC 6675 §5.1 / TimeoutResendOk).
     let rto_at = 20 + a.rows[0].rto_ms() + 50;
@@ -1706,7 +1909,7 @@ fn pair_with_segments(runs: usize, count: usize) -> (Host, Host, Vec<Vec<u8>>) {
     a.connect(0, ends, 1).unwrap();
     assert_eq!(settle(&mut a, &mut b, 1), 3);
     assert!(matches!(
-        b.rows[0].agreed.sack,
+        b.rows[0].incarnation.agreed.sack,
         fictionet_layer_tcp::Sack::On
     ));
     a.rows[0].set_nagle_off();
@@ -1771,13 +1974,16 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
     let mut out = vec![0u8; 1600];
 
     let (_a, mut b, segments) = pair_with_segments(64, 81);
-    let next = b.rows[0].recv.next;
+    let next = b.rows[0].incarnation.recv.next;
     for k in 0..40 {
         b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
-        assert_eq!(b.rows[0].recv.early.len, k + 1, "run {k} is kept");
+        assert_eq!(b.rows[0].early.len, k + 1, "run {k} is kept");
     }
-    assert_eq!(b.rows[0].recv.next, next, "nothing is in order yet");
-    for (k, run) in b.rows[0].recv.early.rows[..40].iter().enumerate() {
+    assert_eq!(
+        b.rows[0].incarnation.recv.next, next,
+        "nothing is in order yet"
+    );
+    for (k, run) in b.rows[0].early.rows[..40].iter().enumerate() {
         let start = next + 20 * (2 * k as u64 + 1);
         assert_eq!((run.start, run.end), (start, start + 20), "run {k}");
     }
@@ -1793,18 +1999,22 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         "most recently reported second"
     );
     b.take(&up, &segments[0], Syns::Taken, 4);
-    assert_eq!(b.rows[0].recv.next, next + 40, "the first run joined");
-    assert_eq!(b.rows[0].recv.early.len, 39);
+    assert_eq!(
+        b.rows[0].incarnation.recv.next,
+        next + 40,
+        "the first run joined"
+    );
+    assert_eq!(b.rows[0].early.len, 39);
 
     let (_a, mut b, segments) = pair_with_segments(4, 11);
-    let next = b.rows[0].recv.next;
+    let next = b.rows[0].incarnation.recv.next;
     for k in 0..4 {
         b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
     }
-    assert_eq!(b.rows[0].recv.early.len, 4);
+    assert_eq!(b.rows[0].early.len, 4);
     b.take(&up, &segments[9], Syns::Taken, 3);
     assert_eq!(
-        b.rows[0].recv.early.len, 4,
+        b.rows[0].early.len, 4,
         "evicting the highest run keeps the table at capacity"
     );
     let (n, _) = b.pull(&mut out, 3).unwrap();
@@ -1815,11 +2025,8 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         "RFC 2018 §8: first SACK block reports the newest segment after evicting highest run"
     );
     b.take(&up, &segments[2], Syns::Taken, 4);
-    assert_eq!(
-        b.rows[0].recv.early.len, 3,
-        "text joining two runs is taken"
-    );
-    let run = b.rows[0].recv.early.rows[0];
+    assert_eq!(b.rows[0].early.len, 3, "text joining two runs is taken");
+    let run = b.rows[0].early.rows[0];
     assert_eq!((run.start, run.end), (next + 20, next + 80));
 }
 
@@ -1852,16 +2059,19 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
-    assert!(matches!(a.rows[0].agreed.sack, Sack::On));
-    assert!(matches!(a.rows[0].congestion.repair, Repair::Sack));
+    assert!(matches!(a.rows[0].incarnation.agreed.sack, Sack::On));
+    assert!(matches!(
+        a.rows[0].incarnation.congestion.repair,
+        Repair::Sack
+    ));
     a.rows[0].set_nagle_off();
-    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+    let mss = usize::try_from(a.rows[0].incarnation.agreed.send_mss).unwrap();
 
     // Slow start until cwnd holds sixteen segments.
     let mut now = 1;
     let mut wrote = 0usize;
     let mut read = 0usize;
-    while a.rows[0].congestion.cwnd < 16 * mss as u64 {
+    while a.rows[0].incarnation.congestion.cwnd < 16 * mss as u64 {
         wrote += a.rows[0].send(&vec![7; 4 * mss]).unwrap();
         settle(&mut a, &mut b, now);
         let have = b.rows[0].receive_queue();
@@ -1890,12 +2100,9 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
         }
     }
     assert_eq!(sent, 16);
-    assert_eq!(
-        b.rows[0].recv.early.len, 2,
-        "two runs wait past the first hole"
-    );
-    let max = a.rows[0].send.max;
-    let flight = max - a.rows[0].send.una;
+    assert_eq!(b.rows[0].early.len, 2, "two runs wait past the first hole");
+    let max = a.rows[0].incarnation.send.max;
+    let flight = max - a.rows[0].incarnation.send.una;
 
     // The ACKs come back; every segment the sender then sends is one sent
     // before, and goes to the receiver, whose ACKs come back in turn.
@@ -1922,15 +2129,24 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
         ],
         "exactly the two lost segments go again, in order"
     );
-    assert_eq!(a.rows[0].send.una, max, "the whole window is acknowledged");
-    assert!(matches!(a.rows[0].congestion.recovery, Recovery::None));
     assert_eq!(
-        a.rows[0].congestion.cwnd, a.rows[0].congestion.ssthresh,
+        a.rows[0].incarnation.send.una, max,
+        "the whole window is acknowledged"
+    );
+    assert!(matches!(
+        a.rows[0].incarnation.congestion.recovery,
+        Recovery::None
+    ));
+    assert_eq!(
+        a.rows[0].incarnation.congestion.cwnd, a.rows[0].incarnation.congestion.ssthresh,
         "fast recovery ends at ssthresh"
     );
     // The first of the sixteen was acknowledged before the third duplicate
     // ACK: equation (4) halves the fifteen then outstanding.
-    assert_eq!(a.rows[0].congestion.ssthresh, (flight - mss as u64) / 2);
+    assert_eq!(
+        a.rows[0].incarnation.congestion.ssthresh,
+        (flight - mss as u64) / 2
+    );
     assert_eq!(a.rows[0].sacked.len, 0);
     assert_eq!(b.rows[0].receive_queue(), 16 * mss);
     let (x, y) = b.rows[0].readable();
@@ -1968,9 +2184,9 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     a.rows[0].set_nagle_off();
-    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+    let mss = usize::try_from(a.rows[0].incarnation.agreed.send_mss).unwrap();
     let mut now = 1;
-    while a.rows[0].congestion.cwnd < 16 * mss as u64 {
+    while a.rows[0].incarnation.congestion.cwnd < 16 * mss as u64 {
         a.rows[0].send(&vec![7; 4 * mss]).unwrap();
         settle(&mut a, &mut b, now);
         let have = b.rows[0].receive_queue();
@@ -2001,7 +2217,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
         }
     }
     assert_eq!(sent, 12);
-    let max = a.rows[0].send.max;
+    let max = a.rows[0].incarnation.send.max;
     let first = (max - 12 * mss as u64) as u32;
 
     // Four duplicate ACKs: fast retransmit of the first segment.
@@ -2011,8 +2227,11 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
         let _ = a.take(&down, &acks[at], Syns::Taken, now);
         at += 1;
     }
-    assert!(matches!(a.rows[0].congestion.recovery, Recovery::Fast));
-    let ssthresh = a.rows[0].congestion.ssthresh;
+    assert!(matches!(
+        a.rows[0].incarnation.congestion.recovery,
+        Recovery::Fast
+    ));
+    let ssthresh = a.rows[0].incarnation.congestion.ssthresh;
     while let Some((n, _)) = a.pull(&mut out, now) {
         again.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
         let _ = b.take(&up, &out[..n], Syns::Taken, now);
@@ -2027,7 +2246,8 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
         let _ = a.take(&down, &acks[at], Syns::Taken, now);
         at += 1;
         assert!(
-            a.rows[0].send.una > max || a.rows[0].congestion.cwnd <= ssthresh + 3 * mss as u64,
+            a.rows[0].incarnation.send.una > max
+                || a.rows[0].incarnation.congestion.cwnd <= ssthresh + 3 * mss as u64,
             "cwnd stays within what the scoreboard shows"
         );
         while let Some((n, _)) = a.pull(&mut out, now) {
@@ -2042,9 +2262,12 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
             }
         }
     }
-    assert_eq!(a.rows[0].send.una, max);
-    assert!(matches!(a.rows[0].congestion.recovery, Recovery::None));
-    assert_eq!(a.rows[0].congestion.cwnd, ssthresh);
+    assert_eq!(a.rows[0].incarnation.send.una, max);
+    assert!(matches!(
+        a.rows[0].incarnation.congestion.recovery,
+        Recovery::None
+    ));
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, ssthresh);
 }
 
 /// RFC 9438 pure-integer fixed-point CUBIC: verifies exact cube root, K,
@@ -2101,9 +2324,9 @@ fn cubic_rfc9438_fixed_point() {
         vec![Run::EMPTY; runs_for(4096)],
         vec![Run::EMPTY; runs_for(4096)],
     );
-    assert_eq!(conn.cc.algorithm, Algorithm::Reno);
+    assert_eq!(conn.settings.algorithm, Algorithm::Reno);
     conn.set_congestion_control(Algorithm::Cubic);
-    assert_eq!(conn.cc.algorithm, Algorithm::Cubic);
+    assert_eq!(conn.settings.algorithm, Algorithm::Cubic);
 }
 
 /// A corrupted established data segment or pure ACK taking the speculative
@@ -2117,10 +2340,10 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
     let mut out = vec![0u8; 1600];
     let (len, net) = a.pull(&mut out, 10).expect("data segment");
 
-    let recv_next_before = b.rows[0].recv.next;
-    let recv_len_before = b.rows[0].recv.buffer.len;
-    let ts_before = b.rows[0].ts_recent;
-    let ack_owed_before = b.rows[0].ack_owed;
+    let recv_next_before = b.rows[0].incarnation.recv.next;
+    let recv_len_before = b.rows[0].recv_buffer.len;
+    let ts_before = b.rows[0].incarnation.ts_recent;
+    let ack_owed_before = b.rows[0].incarnation.ack_owed;
 
     let mut bad = out[..len].to_vec();
     bad[len - 1] ^= 0x80;
@@ -2128,10 +2351,10 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
         b.take(&net, &bad, Syns::Taken, 10),
         Arrived::Dropped
     ));
-    assert_eq!(b.rows[0].recv.next, recv_next_before);
-    assert_eq!(b.rows[0].recv.buffer.len, recv_len_before);
-    assert_eq!(b.rows[0].ts_recent, ts_before);
-    assert_eq!(b.rows[0].ack_owed, ack_owed_before);
+    assert_eq!(b.rows[0].incarnation.recv.next, recv_next_before);
+    assert_eq!(b.rows[0].recv_buffer.len, recv_len_before);
+    assert_eq!(b.rows[0].incarnation.ts_recent, ts_before);
+    assert_eq!(b.rows[0].incarnation.ack_owed, ack_owed_before);
 
     // Delivering the uncorrupted segment overwrites the speculative free tail
     // and commits exact payload bytes.
@@ -2139,27 +2362,30 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
         b.take(&net, &out[..len], Syns::Taken, 10),
         Arrived::Row(0)
     ));
-    assert_eq!(b.rows[0].recv.buffer.len, payload.len());
+    assert_eq!(b.rows[0].recv_buffer.len, payload.len());
     let mut got = vec![0u8; payload.len()];
-    b.rows[0].recv.buffer.read_at(0, &mut got);
+    b.rows[0].recv_buffer.read_at(0, &mut got);
     b.rows[0].consume(payload.len());
     assert_eq!(&got, payload);
 
     // Pure ACK with corrupted checksum is also dropped cleanly.
     let (ack_len, ack_net) = b.pull(&mut out, 10).expect("pure ACK");
-    let una_before = a.rows[0].send.una;
+    let una_before = a.rows[0].incarnation.send.una;
     let mut bad_ack = out[..ack_len].to_vec();
     bad_ack[17] ^= 1;
     assert!(matches!(
         a.take(&ack_net, &bad_ack, Syns::Taken, 10),
         Arrived::Dropped
     ));
-    assert_eq!(a.rows[0].send.una, una_before);
+    assert_eq!(a.rows[0].incarnation.send.una, una_before);
     assert!(matches!(
         a.take(&ack_net, &out[..ack_len], Syns::Taken, 10),
         Arrived::Row(0)
     ));
-    assert_eq!(a.rows[0].send.una, una_before + payload.len() as u64);
+    assert_eq!(
+        a.rows[0].incarnation.send.una,
+        una_before + payload.len() as u64
+    );
 }
 
 /// Decision 4: RFC 7323 Timestamps are off by default (`Eff.snd.MSS = 1460`,
@@ -2184,9 +2410,9 @@ fn timestamps_opt_in_and_default_off() {
     a.connect(0, ends, 1).unwrap();
     a.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 2);
-    assert!(matches!(a.rows[0].agreed.stamps, Stamps::Off));
-    assert!(matches!(b.rows[0].agreed.stamps, Stamps::Off));
-    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+    assert!(matches!(a.rows[0].incarnation.agreed.stamps, Stamps::Off));
+    assert!(matches!(b.rows[0].incarnation.agreed.stamps, Stamps::Off));
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
 
     // 2. Both ends opt in: negotiates Stamps::On, Eff.snd.MSS = 1448, 32-byte headers.
     let mut a = host(1, 303);
@@ -2196,18 +2422,18 @@ fn timestamps_opt_in_and_default_off() {
     a.rows[0].set_timestamps(true);
     b.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 2);
-    assert!(matches!(a.rows[0].agreed.stamps, Stamps::On));
-    assert!(matches!(b.rows[0].agreed.stamps, Stamps::On));
-    assert_eq!(a.rows[0].agreed.send_mss, 1448);
-    assert_eq!(b.rows[0].agreed.send_mss, 1448);
+    assert!(matches!(a.rows[0].incarnation.agreed.stamps, Stamps::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.stamps, Stamps::On));
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1448);
+    assert_eq!(b.rows[0].incarnation.agreed.send_mss, 1448);
     assert_eq!(a.rows[0].send(b"hello").unwrap(), 5);
     let mut out = vec![0u8; 1600];
     let (n, net) = a.pull(&mut out, 10).unwrap();
     assert_eq!(n, 32 + 5, "32-byte header with Timestamps option");
     let _ = b.take(&net, &out[..n], Syns::Taken, 15);
     assert_eq!(
-        b.rows[0].ts_recent,
-        10u32.wrapping_add(a.rows[0].send_cold.ts_offset)
+        b.rows[0].incarnation.ts_recent,
+        10u32.wrapping_add(a.rows[0].incarnation.send_cold.ts_offset)
     );
 }
 /// A second expiry before emission still uses the current segment size.
@@ -2238,15 +2464,15 @@ fn check_ssthresh_after_unsent_timer_resend(
     sender.rows[0].send(&[1; 1000]).unwrap();
     let mut out = [0; 1600];
     sender.pull(&mut out, 10).unwrap();
-    let una = sender.rows[0].send.una;
-    assert_eq!(sender.rows[0].send.max - una, 1000);
-    let mss = sender.rows[0].congestion.mss;
+    let una = sender.rows[0].incarnation.send.una;
+    assert_eq!(sender.rows[0].incarnation.send.max - una, 1000);
+    let mss = sender.rows[0].incarnation.congestion.mss;
     assert!(mss > 500);
 
-    let first_expiry = sender.rows[0].timers.retransmit;
+    let first_expiry = sender.rows[0].incarnation.timers.retransmit;
     sender.tick(first_expiry);
-    assert_eq!(sender.rows[0].congestion.ssthresh, 2 * mss);
-    assert_eq!(sender.rows[0].send.next, una);
+    assert_eq!(sender.rows[0].incarnation.congestion.ssthresh, 2 * mss);
+    assert_eq!(sender.rows[0].incarnation.send.next, una);
     sender.rows[0].icmp_error(
         IcmpMessage {
             kind: 3,
@@ -2256,14 +2482,14 @@ fn check_ssthresh_after_unsent_timer_resend(
         false,
         fictionet_layer_tcp::wire(una),
     );
-    assert_eq!(sender.rows[0].congestion.mss, 60);
-    assert_eq!(sender.rows[0].send.next, una);
+    assert_eq!(sender.rows[0].incarnation.congestion.mss, 60);
+    assert_eq!(sender.rows[0].incarnation.send.next, una);
     if refuse {
         assert!(sender.choose(first_expiry).is_some());
         sender.unsent_chosen(first_expiry);
     }
-    sender.tick(sender.rows[0].timers.retransmit);
-    assert_eq!(sender.rows[0].congestion.ssthresh, expected);
+    sender.tick(sender.rows[0].incarnation.timers.retransmit);
+    assert_eq!(sender.rows[0].incarnation.congestion.ssthresh, expected);
 }
 
 /// RFC 5681 section 3.1: "when a TCP sender detects segment loss using the
@@ -2300,11 +2526,11 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     a.rows[0].set_nagle_off();
-    let mss = a.rows[0].congestion.mss;
+    let mss = a.rows[0].incarnation.congestion.mss;
 
     // Slow start until cwnd holds more than the eighty small segments.
     let mut now = 1;
-    while a.rows[0].congestion.cwnd < 16 * mss {
+    while a.rows[0].incarnation.congestion.cwnd < 16 * mss {
         a.rows[0].send(&vec![7; 4 * mss as usize]).unwrap();
         settle(&mut a, &mut b, now);
         let have = b.rows[0].receive_queue();
@@ -2324,14 +2550,14 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
             first = Some(out[..n].to_vec());
         }
     }
-    let una = a.rows[0].send.una;
-    assert_eq!(a.rows[0].send.max - una, 8000);
+    let una = a.rows[0].incarnation.send.una;
+    assert_eq!(a.rows[0].incarnation.send.max - una, 8000);
 
     // The first expiry: equation (4) halves the flight, and the timer's
     // retransmission (one full segment from SND.UNA) is lost.
-    let rto_at = a.rows[0].timers.retransmit;
+    let rto_at = a.rows[0].incarnation.timers.retransmit;
     a.tick(rto_at);
-    let held = a.rows[0].congestion.ssthresh;
+    let held = a.rows[0].incarnation.congestion.ssthresh;
     assert_eq!(held, 4000);
     let (n, _) = a
         .pull(&mut out, rto_at)
@@ -2358,15 +2584,15 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
         }
     }
     assert!(acked);
-    assert_eq!(a.rows[0].send.una, una + 100);
+    assert_eq!(a.rows[0].incarnation.send.una, una + 100);
     // Whatever a sends now is lost.
     while a.pull(&mut out, rto_at + 500).is_some() {}
 
     // The second expiry: the octet at SND.UNA went with the timer's
     // retransmission, so ssthresh is held.
-    let rto_at = a.rows[0].timers.retransmit;
+    let rto_at = a.rows[0].incarnation.timers.retransmit;
     a.tick(rto_at);
-    assert_eq!(a.rows[0].congestion.ssthresh, held);
+    assert_eq!(a.rows[0].incarnation.congestion.ssthresh, held);
 }
 
 /// RFC 9293 section 3.8.3 (SHLD-10): "The value of R1 SHOULD correspond to
@@ -2392,7 +2618,7 @@ fn r1_comes_at_the_third_retransmission() {
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     a.rows[0].set_reports(true);
-    a.rows[0].send.buffer.write(b"hello");
+    a.rows[0].send_buffer.write(b"hello");
     a.rows[0].send_written(5).unwrap();
     let mut out = vec![0u8; 1600];
     assert!(a.pull(&mut out, 0).is_some(), "the first transmission");

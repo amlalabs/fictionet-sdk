@@ -134,7 +134,7 @@ fn rto_three_seconds_after_lost_syn_active() {
         &[],
     );
     let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 1_100);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = drain(&mut a, 1_100);
     let _ = a.rows[0].send(b"hello");
     let first: usize = drain(&mut a, 1_100).iter().map(|x| x.1).sum();
@@ -174,7 +174,7 @@ fn rto_three_seconds_after_lost_syn_ack_passive() {
         ..syn
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &ack, &[]), Syns::Taken, 1_100);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     let _ = b.rows[0].send(b"hello");
     let first: usize = drain(&mut b, 1_100).iter().map(|x| x.1).sum();
     assert_eq!(first, 5);
@@ -225,14 +225,17 @@ fn time_wait_reopen_by_syn_without_timestamps() {
     .unwrap();
     a.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 0);
-    assert_eq!(b.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    assert_eq!(
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    );
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 10);
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 20);
-    assert_eq!(b.rows[0].state, State::TimeWait);
-    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let syn = Outgoing {
         source_port: 10000,
         destination_port: 80,
@@ -244,7 +247,7 @@ fn time_wait_reopen_by_syn_without_timestamps() {
         options: Summary::absent(),
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()
@@ -277,8 +280,8 @@ fn closed_after_timestamp_offer(b_first: bool, peer_offered: bool) -> (Host, Hos
     } else {
         fictionet_layer_tcp::Stamps::Off
     };
-    assert_eq!(b.rows[0].agreed.stamps, expected);
-    assert_eq!(a.rows[0].agreed.stamps, expected);
+    assert_eq!(b.rows[0].incarnation.agreed.stamps, expected);
+    assert_eq!(a.rows[0].incarnation.agreed.stamps, expected);
     if b_first {
         b.rows[0].close().unwrap();
         settle(&mut a, &mut b, 10);
@@ -336,7 +339,7 @@ fn timestamp_setting_after_active_syn_keeps_its_retry_and_negotiation() {
         assert_eq!(first[0].0.options.timestamps.is_some(), initial);
         set_timestamp_offer(&mut a, 1, !initial);
 
-        let retry_at = a.rows[0].timers.retransmit;
+        let retry_at = a.rows[0].incarnation.timers.retransmit;
         let retry = drain(&mut a, retry_at);
         assert_eq!(retry.len(), 1);
         assert_eq!(retry[0].0.fields.sequence, first[0].0.fields.sequence);
@@ -360,35 +363,39 @@ fn timestamp_setting_after_active_syn_keeps_its_retry_and_negotiation() {
             Syns::Taken,
             retry_at + 1,
         );
-        assert_eq!(a.rows[0].state, State::Established);
+        assert_eq!(a.rows[0].incarnation.state, State::Established);
         assert_eq!(
-            a.rows[0].agreed.stamps,
+            a.rows[0].incarnation.agreed.stamps,
             if initial {
                 fictionet_layer_tcp::Stamps::On
             } else {
                 fictionet_layer_tcp::Stamps::Off
             },
         );
-        assert_eq!(a.rows[0].offer_timestamps, !initial);
+        assert_eq!(a.rows[0].settings.offer_timestamps, !initial);
     }
 }
 
 #[test]
 fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
-    assert_eq!(b.rows[0].state, State::TimeWait);
-    let deadline = b.rows[0].timers.time_wait;
-    let syn = time_wait_syn(&b, -1, Some(b.rows[0].ts_recent.wrapping_add(1)));
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let deadline = b.rows[0].incarnation.timers.time_wait;
+    let syn = time_wait_syn(
+        &b,
+        -1,
+        Some(b.rows[0].incarnation.ts_recent.wrapping_add(1)),
+    );
 
     set_timestamp_offer(&mut b, 1000, false);
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1001);
-    assert_eq!(b.rows[0].state, State::TimeWait);
-    assert_eq!(b.rows[0].timers.time_wait, deadline);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut b, 1001).is_empty());
 
     set_timestamp_offer(&mut b, 1002, true);
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1003);
-    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let replies = drain(&mut b, 1003);
     assert!(replies.iter().any(|(d, _)| {
         d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
@@ -403,11 +410,11 @@ fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
 #[test]
 fn time_wait_reopen_keeps_the_listener_settings() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
-    assert_eq!(b.rows[0].state, State::TimeWait);
-    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
     options.timestamps = Some(segment::Timestamps {
-        value: b.rows[0].ts_recent.wrapping_add(1_000),
+        value: b.rows[0].incarnation.ts_recent.wrapping_add(1_000),
         echo: 0,
     });
     let syn = Outgoing {
@@ -421,10 +428,13 @@ fn time_wait_reopen_keeps_the_listener_settings() {
         options,
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].state, State::SynReceived);
-    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
-        b.rows[0].tos, 0,
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    );
+    assert_eq!(
+        b.rows[0].settings.tos, 0,
         "TOS resets as every setting but the offer"
     );
     let got = drain(&mut b, 1_000);
@@ -444,11 +454,14 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
         [(1, -2, true), (1, -1, true), (0, -1, false), (0, 0, true)]
     {
         let (_, mut b) = closed_after_timestamp_offer(true, true);
-        assert_eq!(b.rows[0].state, State::TimeWait);
-        let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+        assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+        let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
         let mut options = Summary::absent();
         options.timestamps = Some(segment::Timestamps {
-            value: b.rows[0].ts_recent.wrapping_add(timestamp_advance),
+            value: b.rows[0]
+                .incarnation
+                .ts_recent
+                .wrapping_add(timestamp_advance),
             echo: 0,
         });
         let syn = Outgoing {
@@ -468,11 +481,14 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
             State::TimeWait
         };
         assert_eq!(
-            b.rows[0].state, expected,
+            b.rows[0].incarnation.state, expected,
             "timestamp advance {timestamp_advance}, sequence delta {sequence_delta}"
         );
         if reopens {
-            assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+            assert_eq!(
+                b.rows[0].incarnation.agreed.stamps,
+                fictionet_layer_tcp::Stamps::On
+            );
             let got = drain(&mut b, 1_000);
             assert!(got.iter().any(|(d, _)| {
                 d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
@@ -488,12 +504,12 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
 #[test]
 fn time_wait_active_row_with_offer_refuses_older_tsval() {
     let (mut a, _) = closed_after_timestamp_offer(false, true);
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    let deadline = a.rows[0].timers.time_wait;
-    let next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    let deadline = a.rows[0].incarnation.timers.time_wait;
+    let next = fictionet_layer_tcp::wire(a.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
     options.timestamps = Some(segment::Timestamps {
-        value: a.rows[0].ts_recent.wrapping_sub(1_000),
+        value: a.rows[0].incarnation.ts_recent.wrapping_sub(1_000),
         echo: 0,
     });
     let syn = Outgoing {
@@ -507,8 +523,8 @@ fn time_wait_active_row_with_offer_refuses_older_tsval() {
         options,
     };
     let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    assert_eq!(a.rows[0].timers.time_wait, deadline);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut a, 1_000).is_empty());
 }
 
@@ -518,10 +534,10 @@ fn time_wait_active_row_with_offer_refuses_older_tsval() {
 #[test]
 fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
-    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
     options.timestamps = Some(segment::Timestamps {
-        value: b.rows[0].ts_recent.wrapping_sub(1_000),
+        value: b.rows[0].incarnation.ts_recent.wrapping_sub(1_000),
         echo: 0,
     });
     let syn = Outgoing {
@@ -535,14 +551,14 @@ fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
         options,
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].state, State::TimeWait);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     assert!(drain(&mut b, 1_000).is_empty());
 }
 
 fn time_wait_syn(row: &Host, sequence_delta: i32, timestamp: Option<u32>) -> Vec<u8> {
     let mut options = Summary::absent();
     options.timestamps = timestamp.map(|value| segment::Timestamps { value, echo: 0 });
-    let next = fictionet_layer_tcp::wire(row.rows[0].recv.next);
+    let next = fictionet_layer_tcp::wire(row.rows[0].incarnation.recv.next);
     let syn = Outgoing {
         source_port: 10000,
         destination_port: 80,
@@ -559,12 +575,15 @@ fn time_wait_syn(row: &Host, sequence_delta: i32, timestamp: Option<u32>) -> Vec
 #[test]
 fn time_wait_reopen_can_begin_timestamp_negotiation_without_sequence_advance() {
     let (_, mut b) = closed_after_timestamp_offer(true, false);
-    assert_eq!(b.rows[0].state, State::TimeWait);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     let syn = time_wait_syn(&b, -2, Some(100));
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
 
-    assert_eq!(b.rows[0].state, State::SynReceived);
-    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    );
     let replies = drain(&mut b, 1_000);
     assert!(replies.iter().any(|(d, _)| {
         d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
@@ -575,12 +594,15 @@ fn time_wait_reopen_can_begin_timestamp_negotiation_without_sequence_advance() {
 fn time_wait_reopen_without_new_timestamps_uses_sequence() {
     for old_timestamps in [false, true] {
         let (_, mut b) = closed_after_timestamp_offer(true, old_timestamps);
-        assert_eq!(b.rows[0].state, State::TimeWait);
+        assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         let syn = time_wait_syn(&b, 0, None);
         let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
 
-        assert_eq!(b.rows[0].state, State::SynReceived);
-        assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+        assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+        assert_eq!(
+            b.rows[0].incarnation.agreed.stamps,
+            fictionet_layer_tcp::Stamps::Off
+        );
         let replies = drain(&mut b, 1_000);
         assert!(replies.iter().any(|(d, _)| {
             d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_none()
@@ -592,13 +614,13 @@ fn time_wait_reopen_without_new_timestamps_uses_sequence() {
 fn time_wait_stale_syn_without_new_timestamps_is_silent() {
     for old_timestamps in [false, true] {
         let (_, mut b) = closed_after_timestamp_offer(true, old_timestamps);
-        assert_eq!(b.rows[0].state, State::TimeWait);
-        let deadline = b.rows[0].timers.time_wait;
+        assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+        let deadline = b.rows[0].incarnation.timers.time_wait;
         let syn = time_wait_syn(&b, -1, None);
         let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
 
-        assert_eq!(b.rows[0].state, State::TimeWait);
-        assert_eq!(b.rows[0].timers.time_wait, deadline);
+        assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+        assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
         assert!(drain(&mut b, 1_000).is_empty());
     }
 }
@@ -611,13 +633,13 @@ fn time_wait_stale_syn_without_new_timestamps_is_silent() {
 #[test]
 fn time_wait_older_tsval_and_old_sequence_is_silent() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
-    assert_eq!(b.rows[0].state, State::TimeWait);
-    let deadline = b.rows[0].timers.time_wait;
-    let older = b.rows[0].ts_recent.wrapping_sub(1_000);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let deadline = b.rows[0].incarnation.timers.time_wait;
+    let older = b.rows[0].incarnation.ts_recent.wrapping_sub(1_000);
     let syn = time_wait_syn(&b, -1, Some(older));
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].state, State::TimeWait);
-    assert_eq!(b.rows[0].timers.time_wait, deadline);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut b, 1_000).is_empty());
 }
 
@@ -629,11 +651,11 @@ fn time_wait_older_tsval_and_old_sequence_is_silent() {
 #[test]
 fn time_wait_active_row_with_offer_honors_newer_tsval() {
     let (mut a, _) = closed_after_timestamp_offer(false, true);
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    let next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(a.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
     options.timestamps = Some(segment::Timestamps {
-        value: a.rows[0].ts_recent.wrapping_add(1_000),
+        value: a.rows[0].incarnation.ts_recent.wrapping_add(1_000),
         echo: 0,
     });
     let syn = Outgoing {
@@ -647,14 +669,14 @@ fn time_wait_active_row_with_offer_honors_newer_tsval() {
         options,
     };
     let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let replies = drain(&mut a, 1_000);
     assert!(replies.iter().any(|(d, _)| {
         d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
     }));
     a.rows[0].reset();
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    assert!(a.rows[0].offer_timestamps);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert!(a.rows[0].settings.offer_timestamps);
 }
 
 /// A listener's SYN,ACK carries the Timestamps option exactly when the
@@ -681,7 +703,7 @@ fn listener_syn_ack_timestamps_follow_the_offer_and_the_syn() {
                 options,
             };
             let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 10);
-            assert_eq!(b.rows[0].state, State::SynReceived);
+            assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
             let replies = drain(&mut b, 10);
             let syn_ack = replies
                 .iter()
@@ -706,7 +728,7 @@ fn reset_in_active_syn_received_reports_refused() {
     let (mut a, _) = active(0);
     let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
     let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut a, 10);
     let rst = bytes_of(
         &B_TO_A,
@@ -714,7 +736,7 @@ fn reset_in_active_syn_received_reports_refused() {
         &[],
     );
     let _ = a.take(&B_TO_A, &rst, Syns::Taken, 20);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(format!("{:?}", a.rows[0].take_report()), "Some(Refused)");
 }
 
@@ -738,7 +760,7 @@ fn syn_ack_with_mss_zero_is_reset_and_reported() {
     let mut options = Summary::absent();
     options.mss = Some(0);
     let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         a.rows[0].take_report(),
         Some(fictionet_layer_tcp::Report::Aborted)
@@ -776,7 +798,7 @@ fn syn_ack_with_mss_twelve_and_timestamps_is_reset_and_reported() {
         echo: tsval,
     });
     let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         a.rows[0].take_report(),
         Some(fictionet_layer_tcp::Report::Aborted)
@@ -798,7 +820,7 @@ fn simultaneous_syn_with_mss_zero_is_reset_and_row_stays_syn_sent() {
     options.mss = Some(0);
     let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, options), &[]);
     let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].take_report(), None);
     let got = drain(&mut a, 10);
     assert_eq!(got.len(), 1);
@@ -810,8 +832,8 @@ fn simultaneous_syn_with_mss_zero_is_reset_and_row_stays_syn_sent() {
     let mut options = Summary::absent();
     options.mss = Some(1460);
     let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 20);
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
 }
 
 /// A SYN,ACK with MSS 0 whose ACK is not acceptable (here ISS + 2, above
@@ -828,7 +850,7 @@ fn syn_ack_with_mss_zero_and_bad_ack_is_reset_and_row_stays_syn_sent() {
         &[],
     );
     let _ = a.take(&B_TO_A, &bad, Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].take_report(), None);
     let got = drain(&mut a, 10);
     assert_eq!(got.len(), 1);
@@ -854,7 +876,7 @@ fn listen_syn_with_mss_zero_is_reset() {
         options,
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(b.rows[0].take_report(), None);
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
@@ -906,12 +928,12 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
         let arrived = b.take(&A_TO_B, &packet, Syns::Taken, 0);
         if needs_reset {
             assert_eq!(arrived, Arrived::Untaken);
-            assert_eq!(b.rows[0].state, State::Listen);
+            assert_eq!(b.rows[0].incarnation.state, State::Listen);
             assert_eq!(b.owed_len, RESETS);
             let mut out = [0; 60];
             assert!(b.pull(&mut out, 0).is_some());
             assert_eq!(b.take(&A_TO_B, &packet, Syns::Taken, 0), Arrived::Row(0));
-            assert_eq!(b.rows[0].state, State::Listen);
+            assert_eq!(b.rows[0].incarnation.state, State::Listen);
             assert_eq!(b.rows[0].take_report(), None);
             let replies = drain(&mut b, 0);
             assert_eq!(replies.len(), RESETS);
@@ -921,7 +943,7 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
             assert_eq!(reset.acknowledgment, 7001);
         } else {
             assert_eq!(arrived, Arrived::Row(0));
-            assert_eq!(b.rows[0].state, State::SynReceived);
+            assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
             assert_eq!(b.owed_len, RESETS);
         }
     }
@@ -932,7 +954,7 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
 #[test]
 fn time_wait_reopen_syn_with_mss_zero_is_reset() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
-    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
     options.mss = Some(0);
     let syn = Outgoing {
@@ -946,7 +968,7 @@ fn time_wait_reopen_syn_with_mss_zero_is_reset() {
         options,
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].state, State::TimeWait);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     let got = drain(&mut b, 1_000);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
@@ -959,7 +981,7 @@ fn time_wait_reopen_syn_with_mss_zero_is_reset() {
 #[test]
 fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
     let (mut a, _) = closed_after_timestamp_offer(false, true);
-    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     // Unmatched segments fill A's owed resets.
     let mut port = 20000;
     loop {
@@ -983,7 +1005,7 @@ fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
     let rst = Outgoing {
         source_port: 80,
         destination_port: 10000,
-        sequence: fictionet_layer_tcp::wire(a.rows[0].recv.next),
+        sequence: fictionet_layer_tcp::wire(a.rows[0].incarnation.recv.next),
         acknowledgment: 0,
         flags: F_RST,
         window: 0,
@@ -992,6 +1014,6 @@ fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
     };
     let due = 20 + 2 * fictionet_layer_tcp::MSL_MS + 1_000;
     let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &rst, &[]), Syns::Taken, due);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(got, Arrived::Closed, "the RST needs no reset slot");
 }

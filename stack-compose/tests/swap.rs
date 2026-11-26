@@ -129,7 +129,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
         vec![Run::EMPTY; runs_for(TCP_BUF)],
         vec![Run::EMPTY; runs_for(TCP_BUF)],
     );
-    conn.ack_delay_ms = 0;
+    conn.settings.ack_delay_ms = 0;
     let config = TcpConfig {
         connections: 1,
         receive_bytes: TCP_BUF,
@@ -267,10 +267,10 @@ where
 // ------------------------------------------------------------ the exchanges
 
 fn read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>) -> Vec<u8> {
-    let n = conn.recv.buffer.len;
+    let n = conn.recv_buffer.len;
     let mut out = vec![0; n];
     if n > 0 {
-        conn.recv.buffer.read_at(0, &mut out);
+        conn.recv_buffer.read_at(0, &mut out);
         conn.consume(n);
     }
     out
@@ -300,8 +300,8 @@ fn tcp_exchange<A, B>(
         .open_active(ends, world.now)
         .expect("open");
     world.settle();
-    assert_eq!(row_a(&mut world.a).state, TcpState::Established);
-    assert_eq!(row_b(&mut world.b).state, TcpState::Established);
+    assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::Established);
+    assert_eq!(row_b(&mut world.b).incarnation.state, TcpState::Established);
 
     let ask = b"GET / over a swapped stack";
     assert_eq!(row_a(&mut world.a).send(ask).expect("send"), ask.len());
@@ -320,8 +320,8 @@ fn tcp_exchange<A, B>(
     world.settle();
     let _ = row_b(&mut world.b).close();
     world.settle();
-    assert_eq!(row_b(&mut world.b).state, TcpState::Closed);
-    assert_eq!(row_a(&mut world.a).state, TcpState::TimeWait);
+    assert_eq!(row_b(&mut world.b).incarnation.state, TcpState::Closed);
+    assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::TimeWait);
 }
 
 const fn outbound(source_port: u16) -> Entry {

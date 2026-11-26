@@ -1642,11 +1642,15 @@ impl<'a> SocketSet<'a> {
                 continue;
             }
             s.port_drawn = false;
-            if !(s.conn.syn_unsent() & matches!(s.conn.state, fictionet_layer_tcp::State::SynSent))
+            if !(s.conn.syn_unsent()
+                & matches!(
+                    s.conn.incarnation.state,
+                    fictionet_layer_tcp::State::SynSent
+                ))
             {
                 continue;
             }
-            let mut ends = s.conn.ends;
+            let mut ends = s.conn.incarnation.ends;
             if !self.tcp.connect_conflicts(at, &ends) {
                 continue;
             }

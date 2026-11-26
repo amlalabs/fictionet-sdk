@@ -125,15 +125,15 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
         vec![Run::EMPTY; 4],
         vec![Run::EMPTY; 4],
     );
-    dirty.state = State::Established;
+    dirty.incarnation.state = State::Established;
     dirty.generation = 42;
-    dirty.tos = 0x28;
-    dirty.hop_limit = Some(32);
-    dirty.cold_mask = COLD_DEFERRED;
-    dirty.challenge.count = 99;
+    dirty.settings.tos = 0x28;
+    dirty.settings.hop_limit = Some(32);
+    dirty.incarnation.cold_mask = COLD_DEFERRED;
+    dirty.incarnation.challenge.count = 99;
     dirty.reports.close = CloseReport::Aborted;
     dirty.reports.pending = true;
-    dirty.ack_delay_ms = 150;
+    dirty.settings.ack_delay_ms = 150;
     dirty.set_keep_alive(50);
 
     let cfg = Config {
@@ -153,17 +153,17 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
     )
     .expect("dirty row accepted and reset");
     let r = &host.rows[0];
-    assert_eq!(r.state, State::Closed);
+    assert_eq!(r.incarnation.state, State::Closed);
     assert_eq!(r.generation, 0);
-    assert_eq!(r.tos, 0);
-    assert_eq!(r.hop_limit, None);
-    assert_eq!(r.cold_mask, 0);
-    assert_eq!(r.challenge.count, 0);
+    assert_eq!(r.settings.tos, 0);
+    assert_eq!(r.settings.hop_limit, None);
+    assert_eq!(r.incarnation.cold_mask, 0);
+    assert_eq!(r.incarnation.challenge.count, 0);
     assert!(!r.reports.pending);
-    assert_eq!(r.ack_delay_ms, 0);
-    assert_eq!(r.keep_alive_ms, FAR);
-    assert_eq!(r.recv.buffer.capacity(), 256);
-    assert_eq!(r.send.buffer.capacity(), 256);
+    assert_eq!(r.settings.ack_delay_ms, 0);
+    assert_eq!(r.settings.keep_alive_ms, FAR);
+    assert_eq!(r.recv_buffer.capacity(), 256);
+    assert_eq!(r.send_buffer.capacity(), 256);
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
         ),
         TcpHostAnswer::Taken
     );
-    assert_eq!(a.rows[0].ack_delay_ms, 200);
+    assert_eq!(a.rows[0].settings.ack_delay_ms, 200);
     assert_eq!(
         a.host_call(
             20,
@@ -242,7 +242,7 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
         ),
         TcpHostAnswer::Taken
     );
-    assert_eq!(a.rows[0].hop_limit, Some(64));
+    assert_eq!(a.rows[0].settings.hop_limit, Some(64));
 
     // Local side A closes first (FIN-WAIT-1 -> FIN-WAIT-2), then peer B sends data + FIN.
     assert_eq!(
@@ -274,8 +274,8 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
     settle(&mut a, &mut b, 40);
 
     // A is now in TIME-WAIT with 5 unread bytes buffered.
-    assert_eq!(a.rows[0].state, State::TimeWait);
-    assert_eq!(a.rows[0].recv.buffer.len, 5);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(a.rows[0].recv_buffer.len, 5);
     // U4 Option A (RFC 9293 §3.6, §3.10.3): both Conn::receive() and
     // Tcp::host_call deliver unread buffered octets in TIME-WAIT before
     // signaling Closing/ConnectionClosing once drained.
@@ -285,7 +285,7 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
         TcpHostAnswer::Received(5)
     );
     assert_eq!(&scratch[..5], b"hello");
-    assert_eq!(a.rows[0].recv.buffer.len, 0);
+    assert_eq!(a.rows[0].recv_buffer.len, 0);
     assert_eq!(a.rows[0].receive(), Receive::Closing);
     assert_eq!(
         a.host_call(51, TcpHostCall::Receive { name: an }, &[], &mut scratch),
@@ -379,13 +379,13 @@ fn alive_arm_idle_clamps_zero_and_gates_ineligible_states() {
         )
         .expect("connect");
     a.rows[0].set_keep_alive(0);
-    assert_eq!(a.rows[0].keep_alive_ms, 1);
+    assert_eq!(a.rows[0].settings.keep_alive_ms, 1);
     // In SynSent (!eligible), keep_alive_at MUST remain FAR (no no-op idle wakeup).
-    assert_eq!(a.rows[0].keep_alive_at, FAR);
-    assert_eq!(a.rows[0].timers.idle, FAR);
+    assert_eq!(a.rows[0].incarnation.keep_alive_at, FAR);
+    assert_eq!(a.rows[0].incarnation.timers.idle, FAR);
 
     a.rows[0].set_user_timeout(0);
-    assert_eq!(a.rows[0].user_timeout_ms, 1);
+    assert_eq!(a.rows[0].settings.user_timeout_ms, 1);
 }
 
 #[test]

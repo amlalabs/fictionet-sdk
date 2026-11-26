@@ -135,30 +135,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(said, Reading::Quench) {
             return Effect::Kept;
         }
-        let position = lift_seq(self.send.una, quoted_seq);
-        if position < self.send.una {
+        let position = lift_seq(self.incarnation.send.una, quoted_seq);
+        if position < self.incarnation.send.una {
             return Effect::Kept;
         }
-        if position >= self.send.max {
+        if position >= self.incarnation.send.max {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
-            let old_mss = self.congestion.mss;
+            let old_mss = self.incarnation.congestion.mss;
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
-            let new_mss = self.congestion.mss;
-            if new_mss < old_mss && self.send.una == self.send.iss.saturating_add(1) {
+            let new_mss = self.incarnation.congestion.mss;
+            if new_mss < old_mss
+                && self.incarnation.send.una == self.incarnation.send.iss.saturating_add(1)
+            {
                 // Preserve the initial window's size in segments after a path reduction.
-                self.congestion.cwnd = ((u128::from(self.congestion.cwnd) * u128::from(new_mss))
-                    / u128::from(old_mss)) as u64;
+                self.incarnation.congestion.cwnd =
+                    ((u128::from(self.incarnation.congestion.cwnd) * u128::from(new_mss))
+                        / u128::from(old_mss)) as u64;
             }
             return Effect::Kept;
         }
         let abort = matches!(said, Reading::Hard)
-            && matches!(self.state, State::SynSent | State::SynReceived);
+            && matches!(self.incarnation.state, State::SynSent | State::SynReceived);
         if !abort {
-            self.soft_error = Some(message);
+            self.incarnation.soft_error = Some(message);
         }
-        let enabled = self.reports.enabled;
+        let enabled = self.settings.reports;
         if matches!(enabled, crate::conn::ReportSwitch::On) {
             self.reports.icmp = crate::conn::IcmpReport {
                 active: true,
@@ -173,14 +176,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     pub(crate) const fn hard_icmp_close(&mut self) -> bool {
-        let passive = matches!(self.opened, Opened::Passive);
+        let passive = matches!(self.incarnation.opened, Opened::Passive);
         if passive {
             self.listen_again();
         } else {
             self.close_row();
-            self.send.buffer.clear();
-            self.recv.buffer.clear();
-            self.recv.early.clear();
+            self.send_buffer.clear();
+            self.recv_buffer.clear();
+            self.early.clear();
         }
         self.refresh_cold_mask();
         passive
@@ -198,13 +201,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
     /// SMSS (RFC 5681 section 2).
     pub(crate) fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
-        let v6 = matches!(self.ends.network, Network::V6 { .. });
+        let v6 = matches!(self.incarnation.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
             (40, MTU_MIN_V6)
         } else {
             (20, MTU_MIN_V4)
         };
-        let options = match self.agreed.stamps {
+        let options = match self.incarnation.agreed.stamps {
             Stamps::On => TIMESTAMPS_LEN,
             Stamps::Off => 0,
         };
@@ -218,8 +221,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 return;
             }
             let cur_raw = crate::seq::min64(
-                self.send_cold.path_mss,
-                self.agreed.send_mss.saturating_add(options),
+                self.incarnation.send_cold.path_mss,
+                self.incarnation.agreed.send_mss.saturating_add(options),
             );
             let cur_pmtu = cur_raw.saturating_add(ip + 20);
             let total = u64::from(quoted_total_len);
@@ -240,16 +243,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         let raw_mss = room - ip - 20;
-        if raw_mss < self.send_cold.path_mss {
-            self.send_cold.path_mss = raw_mss;
+        if raw_mss < self.incarnation.send_cold.path_mss {
+            self.incarnation.send_cold.path_mss = raw_mss;
         }
         let mss = raw_mss - options;
-        if mss < self.agreed.send_mss {
-            self.agreed.send_mss = mss;
+        if mss < self.incarnation.agreed.send_mss {
+            self.incarnation.agreed.send_mss = mss;
             self.owes = true;
         }
-        if mss < self.congestion.mss {
-            self.congestion.mss = mss;
+        if mss < self.incarnation.congestion.mss {
+            self.incarnation.congestion.mss = mss;
         }
     }
 }

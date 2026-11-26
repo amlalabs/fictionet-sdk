@@ -102,8 +102,8 @@ fn pair(mut a: Host, mut b: Host, ecn: bool) -> (Host, Host) {
         b.rows[0].set_ecn(true);
     }
     assert_eq!(settle(&mut a, &mut b, 1), 3);
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     (a, b)
 }
 
@@ -150,10 +150,13 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
 #[test]
 fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
     let (mut a_conn, mut b) = pair(made(4096, 4096, 64, 51), made(4096, 4096, 64, 52), false);
-    assert!(matches!(b.rows[0].agreed.sack, Sack::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.sack, Sack::On));
     let segments = small_segments(&mut a_conn, &mut b, 12);
     let mut out = vec![0u8; 1600];
-    let max_blocks = if matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On) {
+    let max_blocks = if matches!(
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    ) {
         3
     } else {
         4
@@ -182,14 +185,14 @@ fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
 #[test]
 fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
     let (mut a, mut b) = pair(made(4096, 4096, 64, 53), made(4096, 4096, 2, 54), false);
-    assert!(matches!(b.rows[0].agreed.sack, Sack::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.sack, Sack::On));
     let segments = small_segments(&mut a, &mut b, 6);
     let mut out = vec![0u8; 1600];
     for k in [1, 3] {
         b.take(&up(), &segments[k], Syns::Taken, 3);
         let _ = b.pull(&mut out, 3).expect("ACK");
     }
-    assert_eq!(b.rows[0].recv.early.len, 2, "the table is full");
+    assert_eq!(b.rows[0].early.len, 2, "the table is full");
     b.take(&up(), &segments[5], Syns::Taken, 4);
     let (n, _) = b
         .pull(&mut out, 4)
@@ -208,17 +211,17 @@ fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
 #[test]
 fn ce_on_an_out_of_window_segment_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 61), made(4096, 4096, 8, 62), true);
-    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
     a.rows[0].send(&[9; 100]).unwrap();
     let mut out = vec![0u8; 1600];
     let (n, _) = a.pull(&mut out, 5).unwrap();
     let old = out[..n].to_vec();
     b.take(&up(), &old, Syns::Taken, 5);
     settle(&mut a, &mut b, 5);
-    assert!(!b.rows[0].ecn.ece_owed);
+    assert!(!b.rows[0].incarnation.ecn.ece_owed);
     b.take_with_ce(&up(), &old, Syns::Taken, true, 6);
     assert!(
-        !b.rows[0].ecn.ece_owed,
+        !b.rows[0].incarnation.ecn.ece_owed,
         "CE on an out-of-window segment must not turn ECE on"
     );
 }
@@ -226,10 +229,10 @@ fn ce_on_an_out_of_window_segment_is_ignored() {
 #[test]
 fn ce_on_a_zero_window_ack_allowance_is_ignored() {
     let (_, mut b) = pair(made(4096, 4096, 8, 67), made(4096, 4096, 8, 68), true);
-    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
-    b.rows[0].recv.edge = b.rows[0].recv.next;
-    let next = b.rows[0].recv.next as u32;
-    let acknowledgment = b.rows[0].send.una as u32;
+    assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
+    b.rows[0].incarnation.recv.edge = b.rows[0].incarnation.recv.next;
+    let next = b.rows[0].incarnation.recv.next as u32;
+    let acknowledgment = b.rows[0].incarnation.send.una as u32;
     let ack = |sequence, window| {
         let outgoing = segment::Outgoing {
             source_port: 20000,
@@ -249,17 +252,17 @@ fn ce_on_a_zero_window_ack_allowance_is_ignored() {
 
     let allowed = ack(next.wrapping_add(1), 321);
     b.take_with_ce(&up(), &allowed, Syns::Taken, true, 2);
-    assert_eq!(b.rows[0].last_rx_ack_window, 321);
+    assert_eq!(b.rows[0].incarnation.last_rx_ack_window, 321);
     assert!(
-        !b.rows[0].ecn.ece_owed,
+        !b.rows[0].incarnation.ecn.ece_owed,
         "CE outside the window must be ignored"
     );
 
     let acceptable = ack(next, 654);
     b.take_with_ce(&up(), &acceptable, Syns::Taken, true, 2);
-    assert_eq!(b.rows[0].last_rx_ack_window, 654);
+    assert_eq!(b.rows[0].incarnation.last_rx_ack_window, 654);
     assert!(
-        b.rows[0].ecn.ece_owed,
+        b.rows[0].incarnation.ecn.ece_owed,
         "CE on the acceptable ACK must be echoed"
     );
 }
@@ -267,7 +270,7 @@ fn ce_on_a_zero_window_ack_allowance_is_ignored() {
 #[test]
 fn ce_on_data_without_ack_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 65), made(4096, 4096, 8, 66), true);
-    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
     a.rows[0].send(&[9; 100]).unwrap();
     let mut sent = [0; 1600];
     let (len, _) = a.pull(&mut sent, 5).unwrap();
@@ -297,11 +300,11 @@ fn ce_on_data_without_ack_is_ignored() {
 
     b.take_with_ce(&up(), &without_ack, Syns::Taken, true, 6);
     assert_eq!(b.rows[0].receive_queue(), 0);
-    assert!(!b.rows[0].ecn.ece_owed);
+    assert!(!b.rows[0].incarnation.ecn.ece_owed);
 
     b.take_with_ce(&up(), &sent[..len], Syns::Taken, true, 6);
     assert_eq!(b.rows[0].receive_queue(), payload.len());
-    assert!(b.rows[0].ecn.ece_owed);
+    assert!(b.rows[0].incarnation.ecn.ece_owed);
 }
 
 /// R3: CE on a segment past the window is ignored.
@@ -332,7 +335,7 @@ fn ce_on_a_segment_past_the_window_is_ignored() {
     assert!(segment::write(&up(), &outgoing, &[], hlen, &mut spoof));
     b.take_with_ce(&up(), &spoof, Syns::Taken, true, 6);
     assert!(
-        !b.rows[0].ecn.ece_owed,
+        !b.rows[0].incarnation.ecn.ece_owed,
         "CE on a segment past the window must not turn ECE on"
     );
 }
@@ -348,8 +351,8 @@ fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
         made(200_000, 4096, runs_for(200_000), 72),
         false,
     );
-    assert!(matches!(b.rows[0].agreed.scaling, Scaling::On));
-    let shift = b.rows[0].agreed.receive_shift;
+    assert!(matches!(b.rows[0].incarnation.agreed.scaling, Scaling::On));
+    let shift = b.rows[0].incarnation.agreed.receive_shift;
     assert_eq!(shift, 2);
     a.rows[0].set_nagle_off();
     let mut out = vec![0u8; 1600];
@@ -396,15 +399,15 @@ fn acks_reach_a_receiver_whose_window_is_zero() {
         settle(&mut a, &mut b, t);
     }
     assert!(
-        a.rows[0].send.max > a.rows[0].send.una,
+        a.rows[0].incarnation.send.max > a.rows[0].incarnation.send.una,
         "a has a probe octet out"
     );
     b.rows[0].send(&[3; 100]).unwrap();
     t += 1;
     settle(&mut a, &mut b, t);
-    assert_eq!(a.rows[0].recv.buffer.len, 100, "a took b's text");
+    assert_eq!(a.rows[0].recv_buffer.len, 100, "a took b's text");
     assert_eq!(
-        b.rows[0].send.una, b.rows[0].send.max,
+        b.rows[0].incarnation.send.una, b.rows[0].incarnation.send.max,
         "b learns that a acknowledged its text"
     );
 }
@@ -430,14 +433,14 @@ fn zero_receive_window_does_not_abort_a_live_connection() {
     b.rows[0].send(&[3; 100]).unwrap();
     settle(&mut a, &mut b, t);
     let end = t + 400_000;
-    while t < end && b.rows[0].state != State::Closed {
+    while t < end && b.rows[0].incarnation.state != State::Closed {
         t += 500;
         a.tick(t);
         b.tick(t);
         settle(&mut a, &mut b, t);
     }
     assert_ne!(
-        b.rows[0].state,
+        b.rows[0].incarnation.state,
         State::Closed,
         "b closed a connection whose peer acknowledged its text"
     );
@@ -470,13 +473,17 @@ fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
             let _ = b.take(&up(), s, Syns::Taken, 3);
         }
         assert_eq!(
-            b.rows[0].state,
+            b.rows[0].incarnation.state,
             State::CloseWait,
             "bare FIN {bare}: the held FIN is taken once the gap fills"
         );
         assert_eq!(b.rows[0].receive_queue(), 60);
         settle(&mut a, &mut b, 4);
-        assert_eq!(a.rows[0].state, State::FinWait2, "bare FIN {bare}");
+        assert_eq!(
+            a.rows[0].incarnation.state,
+            State::FinWait2,
+            "bare FIN {bare}"
+        );
     }
 }
 
@@ -551,7 +558,7 @@ fn text_past_a_held_fin_does_not_extend_the_stream() {
             let _ = b.take(&up(), &segs[0], Syns::Taken, 3);
         }
         assert_eq!(
-            b.rows[0].state,
+            b.rows[0].incarnation.state,
             State::CloseWait,
             "in order {in_order}: the held FIN is taken when the gap fills"
         );
@@ -587,7 +594,10 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
     // [20, 40) and the FIN at 40 are held: the FIN is kept.
     let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
     let _ = b.take(&up(), &fin, Syns::Taken, 3);
-    assert_ne!(b.rows[0].recv_cold.early_fin, fictionet_layer_tcp::FAR);
+    assert_ne!(
+        b.rows[0].incarnation.recv_cold.early_fin,
+        fictionet_layer_tcp::FAR
+    );
     // [5, 10) arrives; the one-run table is full, so [20, 40) is evicted,
     // and the FIN with it.
     let _ = b.take(
@@ -597,7 +607,7 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
         3,
     );
     assert_eq!(
-        b.rows[0].recv_cold.early_fin,
+        b.rows[0].incarnation.recv_cold.early_fin,
         fictionet_layer_tcp::FAR,
         "no FIN is kept once its text is evicted"
     );
@@ -611,7 +621,11 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
         3,
     );
     assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
-    assert_eq!(b.rows[0].state, State::Established, "no FIN was taken");
+    assert_eq!(
+        b.rows[0].incarnation.state,
+        State::Established,
+        "no FIN was taken"
+    );
 }
 
 /// RFC 9293 section 3.10.7.4: a FIN exactly at the right window edge is
@@ -623,7 +637,7 @@ fn a_fin_at_the_right_window_edge_is_not_kept() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
     let segs = small_segments(&mut a, &mut b, 1);
     let first = word(&segs[0], 4);
-    let room = (b.rows[0].recv.edge - b.rows[0].recv.next) as u32;
+    let room = (b.rows[0].incarnation.recv.edge - b.rows[0].incarnation.recv.next) as u32;
     assert!(room > 20);
     // Held text [20, room) with a FIN at room, the right window edge.
     let mut held = text_at(&segs[0], first.wrapping_add(20), (room - 20) as usize);
@@ -632,14 +646,14 @@ fn a_fin_at_the_right_window_edge_is_not_kept() {
     held[16..18].copy_from_slice(&sum.to_be_bytes());
     let _ = b.take(&up(), &held, Syns::Taken, 3);
     assert_eq!(
-        b.rows[0].recv_cold.early_fin,
+        b.rows[0].incarnation.recv_cold.early_fin,
         fictionet_layer_tcp::FAR,
         "a FIN at the window edge is not kept"
     );
     // [0, 20) fills the gap; the window is now closed.
     let _ = b.take(&up(), &text_at(&segs[0], first, 20), Syns::Taken, 3);
     assert_eq!(b.rows[0].receive_queue(), room as usize);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     // The application reads it all and the window opens.
     b.rows[0].consume(room as usize);
     let mut out = vec![0u8; 1600];
@@ -651,5 +665,5 @@ fn a_fin_at_the_right_window_edge_is_not_kept() {
         5,
     );
     assert_eq!(b.rows[0].receive_queue(), 10, "text past the edge is taken");
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
 }

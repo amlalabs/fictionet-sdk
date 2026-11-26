@@ -153,18 +153,20 @@ fn run(s: Setup) {
     while now < limit {
         a.tick(now);
         b.tick(now);
-        if !opened && a.rows[0].state == State::Established && b.rows[0].state == State::Established
+        if !opened
+            && a.rows[0].incarnation.state == State::Established
+            && b.rows[0].incarnation.state == State::Established
         {
             opened = true;
             if !s.sack {
-                a.rows[0].agreed.sack = Sack::Off;
-                a.rows[0].congestion.repair = fictionet_layer_tcp::Repair::Partial;
-                b.rows[0].agreed.sack = Sack::Off;
-                b.rows[0].congestion.repair = fictionet_layer_tcp::Repair::Partial;
+                a.rows[0].incarnation.agreed.sack = Sack::Off;
+                a.rows[0].incarnation.congestion.repair = fictionet_layer_tcp::Repair::Partial;
+                b.rows[0].incarnation.agreed.sack = Sack::Off;
+                b.rows[0].incarnation.congestion.repair = fictionet_layer_tcp::Repair::Partial;
             }
         }
-        if opened && written < s.total && a.rows[0].state == State::Established {
-            let room = a.rows[0].send.buffer.room();
+        if opened && written < s.total && a.rows[0].incarnation.state == State::Established {
+            let room = a.rows[0].send_buffer.room();
             let n = room.min(s.total - written);
             if n > 0 {
                 a.rows[0].send(&data[written..written + n]).unwrap();
@@ -173,16 +175,16 @@ fn run(s: Setup) {
         }
         // A's segments.
         loop {
-            let c = a.rows[0].congestion;
-            let una = a.rows[0].send.una;
-            let max = a.rows[0].send.max;
-            let wnd = a.rows[0].send.window;
-            let limited_credit = a.rows[0].send_cold.limited_credit;
+            let c = a.rows[0].incarnation.congestion;
+            let una = a.rows[0].incarnation.send.una;
+            let max = a.rows[0].incarnation.send.max;
+            let wnd = a.rows[0].incarnation.send.window;
+            let limited_credit = a.rows[0].incarnation.send_cold.limited_credit;
             let edge = a.rows[0].sacked.lost_edge(c.mss);
             let pipe = a.rows[0]
                 .sacked
-                .pipe(una, max, edge, a.rows[0].send_cold.rxt);
-            let sack_on = a.rows[0].agreed.sack == Sack::On;
+                .pipe(una, max, edge, a.rows[0].incarnation.send_cold.rxt);
+            let sack_on = a.rows[0].incarnation.agreed.sack == Sack::On;
             let Some((n, _)) = a.pull(&mut out, now) else {
                 break;
             };
@@ -197,10 +199,11 @@ fn run(s: Setup) {
                     if end > lim && !(wnd == 0 && text == 1) {
                         assert!(
                             limited_credit > 0
-                                && a.rows[0].send_cold.limited_credit + 1 == limited_credit
+                                && a.rows[0].incarnation.send_cold.limited_credit + 1
+                                    == limited_credit
                                 && (1..=2).contains(&c.duplicate_acks)
                                 && c.recovery != Recovery::Fast
-                                && a.rows[0].congestion.cwnd == c.cwnd
+                                && a.rows[0].incarnation.congestion.cwnd == c.cwnd
                                 && seq == max
                                 && text <= c.mss
                                 && end <= una + wnd.min(c.cwnd + 2 * c.mss),
@@ -262,12 +265,15 @@ fn run(s: Setup) {
             if ba[i].at <= now {
                 let p = ba.remove(i);
                 let row = &a.rows[0];
-                let before = row.congestion;
-                let credit = row.send_cold.limited_credit;
-                let una = row.send.una;
-                let sent = row.send.max;
-                let before_window = row.has_rx_ack_window.then_some(row.last_rx_ack_window);
-                let sack_on = row.agreed.sack == Sack::On;
+                let before = row.incarnation.congestion;
+                let credit = row.incarnation.send_cold.limited_credit;
+                let una = row.incarnation.send.una;
+                let sent = row.incarnation.send.max;
+                let before_window = row
+                    .incarnation
+                    .has_rx_ack_window
+                    .then_some(row.incarnation.last_rx_ack_window);
+                let sack_on = row.incarnation.agreed.sack == Sack::On;
                 let previous_sack = if sack_on && before.duplicate_acks < 2 {
                     row.sacked.rows[..row.sacked.len].to_vec()
                 } else {
@@ -276,8 +282,8 @@ fn run(s: Setup) {
                 let ece = flags_of(&p.bytes) & ECE != 0;
                 a.take(&BA, &p.bytes, Syns::Taken, now);
                 let row = &a.rows[0];
-                let after = row.congestion;
-                if row.send_cold.limited_credit > credit {
+                let after = row.incarnation.congestion;
+                if row.incarnation.send_cold.limited_credit > credit {
                     use fictionet_layer_tcp::{ACK, FIN, SYN, lift_seq, wire};
                     let ack = fictionet_proto_tcp::segment::decode(&BA, &p.bytes)
                         .expect("decode the ACK offering Limited Transmit");
@@ -288,7 +294,7 @@ fn run(s: Setup) {
                     assert!(una < sent);
                     assert_eq!(after.duplicate_acks, before.duplicate_acks + 1);
                     assert!((1..=2).contains(&after.duplicate_acks));
-                    assert_eq!(row.send_cold.limited_credit, credit + 1);
+                    assert_eq!(row.incarnation.send_cold.limited_credit, credit + 1);
                     assert_eq!(after.cwnd, before.cwnd);
                     if sack_on {
                         assert!(
@@ -343,7 +349,7 @@ fn run(s: Setup) {
             got.extend_from_slice(y);
             b.rows[0].consume(n);
         }
-        if opened && a.rows[0].state == State::Closed && got.len() < s.total {
+        if opened && a.rows[0].incarnation.state == State::Closed && got.len() < s.total {
             // R2 gave up (RFC 9293 3.8.3) under heavy loss: no stall.
             return;
         }
@@ -355,17 +361,17 @@ fn run(s: Setup) {
     }
     panic!(
         "{s:?}: transfer stalled, A state {:?} B state {:?}, B rcv.nxt {}: {} of {} delivered, A una {} max {} cwnd {} ssthresh {} recovery {:?} wnd {}",
-        a.rows[0].state,
-        b.rows[0].state,
-        b.rows[0].recv.next,
+        a.rows[0].incarnation.state,
+        b.rows[0].incarnation.state,
+        b.rows[0].incarnation.recv.next,
         got.len(),
         s.total,
-        a.rows[0].send.una,
-        a.rows[0].send.max,
-        a.rows[0].congestion.cwnd,
-        a.rows[0].congestion.ssthresh,
-        a.rows[0].congestion.recovery,
-        a.rows[0].send.window
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.max,
+        a.rows[0].incarnation.congestion.cwnd,
+        a.rows[0].incarnation.congestion.ssthresh,
+        a.rows[0].incarnation.congestion.recovery,
+        a.rows[0].incarnation.send.window
     );
 }
 
@@ -490,9 +496,9 @@ mod scripted {
         o.sack_permitted = Permitted::Yes;
         let syn_ack = from_peer(iss, 1, SYN | ACK, &[], o);
         a.take(&PEER, &syn_ack, Syns::Taken, 10);
-        assert_eq!(a.rows[0].state, State::Established);
+        assert_eq!(a.rows[0].incarnation.state, State::Established);
         while pull(&mut a, iss, 10).is_some() {}
-        assert_eq!(a.rows[0].congestion.mss, SMSS);
+        assert_eq!(a.rows[0].incarnation.congestion.mss, SMSS);
         // Slow start to cwnd 9000: five segments, each acknowledged.
         let mut base = 1u64;
         let mut now = 20;
@@ -504,7 +510,7 @@ mod scripted {
             let ack = from_peer(iss, base, ACK, &[], Summary::absent());
             a.take(&PEER, &ack, Syns::Taken, now);
         }
-        assert_eq!(a.rows[0].congestion.cwnd, 9 * SMSS);
+        assert_eq!(a.rows[0].incarnation.congestion.cwnd, 9 * SMSS);
         a.rows[0].send(&[2u8; 9 * SMSS as usize]).unwrap();
         for i in 0..9 {
             assert_eq!(pull(&mut a, iss, now), Some((base + i * SMSS, SMSS)));
@@ -514,8 +520,8 @@ mod scripted {
         dup(&mut a, iss, base, &[(at(1), at(2))], now);
         dup(&mut a, iss, base, &[(at(3), at(4)), (at(1), at(2))], now);
         dup(&mut a, iss, base, &[(at(3), at(5)), (at(1), at(2))], now);
-        assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
-        assert_eq!(a.rows[0].congestion.ssthresh, 4500);
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+        assert_eq!(a.rows[0].incarnation.congestion.ssthresh, 4500);
         assert_eq!(pull(&mut a, iss, now), Some((at(0), SMSS)));
         assert_eq!(pull(&mut a, iss, now), None);
         a.rows[0].send(&[3u8; 10 * SMSS as usize]).unwrap();
@@ -524,7 +530,7 @@ mod scripted {
         dup(&mut a, iss, base, &[(at(3), at(7)), (at(1), at(2))], now);
         dup(&mut a, iss, base, &[(at(3), at(8)), (at(1), at(2))], now);
         dup(&mut a, iss, base, &[(at(3), at(8)), (at(1), at(2))], now);
-        assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
         // NextSeg rule 1: the hole at segment 2, lost.
         assert_eq!(pull(&mut a, iss, now), Some((at(2), SMSS)));
         // pipe 3000 (segments 0, 2 and 8): 4500 - 3000 leaves one SMSS.

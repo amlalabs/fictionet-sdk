@@ -12,8 +12,7 @@ use crate::congestion::Congestion;
 use crate::conn::{
     Bound, COLD_DEFERRED, COLD_IW, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
     DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, IcmpReport, Idle, Isn, MSS_V4, MSS_V6, Nagle, Opened,
-    RecvCold, ReopenState, ReportSwitch, Reset, RetransLimits, Sack, SendCold, Stamps, State,
-    Timers,
+    RecvCold, ReopenState, Reset, RetransLimits, Sack, SendCold, Stamps, State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR};
@@ -111,7 +110,7 @@ impl<B, E> Conn<B, E> {
     /// multicast remote.
     #[must_use]
     pub const fn open_active_refusal(&self, ends: &Ends) -> Option<CallError> {
-        let state = self.state;
+        let state = self.incarnation.state;
         if !matches!(state, State::Closed | State::Listen) {
             return Some(CallError::ConnectionAlreadyExists);
         }
@@ -129,7 +128,7 @@ impl<B, E> Conn<B, E> {
     /// already exists" in the states after.
     #[must_use]
     pub const fn open_passive_refusal(&self) -> Option<CallError> {
-        let state = self.state;
+        let state = self.incarnation.state;
         match state {
             State::Closed => None,
             State::Listen => Some(CallError::RemoteSocketUnspecified),
@@ -143,11 +142,11 @@ impl<B, E> Conn<B, E> {
     /// "error: remote socket unspecified" in LISTEN.
     #[must_use]
     pub const fn send_refusal(&self) -> Option<CallError> {
-        let fin = self.send.fin;
+        let fin = self.incarnation.send.fin;
         if !matches!(fin, Fin::None) {
             return Some(CallError::ConnectionClosing);
         }
-        let state = self.state;
+        let state = self.incarnation.state;
         match state {
             State::SynSent | State::SynReceived | State::Established | State::CloseWait => None,
             State::Closed => Some(CallError::ConnectionDoesNotExist),
@@ -162,11 +161,11 @@ impl<B, E> Conn<B, E> {
     /// exist" in CLOSED.
     #[must_use]
     pub const fn close_refusal(&self) -> Option<CallError> {
-        let fin = self.send.fin;
+        let fin = self.incarnation.send.fin;
         if !matches!(fin, Fin::None) {
             return Some(CallError::ConnectionClosing);
         }
-        let state = self.state;
+        let state = self.incarnation.state;
         match state {
             State::Closed => Some(CallError::ConnectionDoesNotExist),
             State::Listen
@@ -182,7 +181,7 @@ impl<B, E> Conn<B, E> {
     /// connection does not exist" in CLOSED alone.
     #[must_use]
     pub const fn abort_refusal(&self) -> Option<CallError> {
-        let state = self.state;
+        let state = self.incarnation.state;
         match state {
             State::Closed => Some(CallError::ConnectionDoesNotExist),
             _ => None,
@@ -205,54 +204,54 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// counted from now.
     fn start_sending(&mut self) {
         self.seat_iss(0);
-        self.isn = Isn::Due;
-        self.send.window = 0;
-        self.send.max_window = 0;
-        self.send.fin = Fin::None;
-        self.send_cold = SendCold::EMPTY;
-        self.has_rx_ack_window = false;
-        self.last_rx_ack_window = 0;
+        self.incarnation.isn = Isn::Due;
+        self.incarnation.send.window = 0;
+        self.incarnation.send.max_window = 0;
+        self.incarnation.send.fin = Fin::None;
+        self.incarnation.send_cold = SendCold::EMPTY;
+        self.incarnation.has_rx_ack_window = false;
+        self.incarnation.last_rx_ack_window = 0;
         self.sacked.clear();
-        self.send.buffer.clear();
-        self.recv.buffer.clear();
-        self.recv.early.clear();
-        self.recv_cold = RecvCold::EMPTY;
-        self.recv.unacknowledged = 0;
-        self.recv.fin = false;
-        self.timers = Timers::NONE;
-        self.ack_owed = false;
-        self.agreed.stamps = Stamps::Off;
-        self.agreed.send_shift = 0;
-        self.agreed.scaling = crate::conn::Scaling::Off;
-        self.agreed.sack = Sack::Off;
-        self.agreed.ecn = Ecn::Off;
-        self.agreed.receive_shift = shift_for(self.recv.buffer.capacity());
-        self.retrans.una_since = self.now;
-        self.retrans.probe_since = FAR;
-        self.retrans.probe_seen = false;
-        self.retrans.r1_advised = false;
-        self.retrans.retransmissions = 0;
-        self.retrans.negative_advice_owed = false;
-        self.karn.active = false;
-        let ecn_on = self.ecn.enabled;
-        self.ecn = EcnState {
-            enabled: ecn_on,
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
+        self.incarnation.recv_cold = RecvCold::EMPTY;
+        self.incarnation.recv.unacknowledged = 0;
+        self.incarnation.recv.fin = false;
+        self.incarnation.timers = Timers::NONE;
+        self.incarnation.ack_owed = false;
+        self.incarnation.agreed.stamps = Stamps::Off;
+        self.incarnation.agreed.send_shift = 0;
+        self.incarnation.agreed.scaling = crate::conn::Scaling::Off;
+        self.incarnation.agreed.sack = Sack::Off;
+        self.incarnation.agreed.ecn = Ecn::Off;
+        self.incarnation.agreed.receive_shift = shift_for(self.recv_buffer.capacity());
+        self.incarnation.retrans.una_since = self.now;
+        self.incarnation.retrans.probe_since = FAR;
+        self.incarnation.retrans.probe_seen = false;
+        self.incarnation.retrans.r1_advised = false;
+        self.incarnation.retrans.retransmissions = 0;
+        self.incarnation.retrans.negative_advice_owed = false;
+        self.incarnation.karn.active = false;
+        self.incarnation.ecn = EcnState {
+            enabled: self.settings.offer_ecn,
             ..EcnState::OFF
         };
         #[cfg(feature = "cubic")]
         {
-            self.cc.cubic = crate::congestion::Cubic::INITIAL;
+            self.incarnation.cc.cubic = crate::congestion::Cubic::INITIAL;
         }
-        self.rtt_config = TcpConfig::default();
-        self.rtt = Estimator::new(&self.rtt_config);
-        self.congestion = Congestion::opened(
+        self.incarnation.rtt_config = TcpConfig::default();
+        self.incarnation.rtt = Estimator::new(&self.incarnation.rtt_config);
+        self.incarnation.congestion = Congestion::opened(
             DEFAULT_MSS_V4,
-            self.send.iss,
+            self.incarnation.send.iss,
             crate::congestion::Repair::Partial,
         );
         // A reset an ABORT still owes is the deleted connection's: it stays
         // owed and goes before this one's first segment (section 3.10.5).
-        self.cold_mask &= !COLD_DEFERRED;
+        self.incarnation.cold_mask &= !COLD_DEFERRED;
+        self.settle_idle();
         self.start_idle();
         self.refresh_cold_mask();
     }
@@ -262,13 +261,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// past ISS), and no ISS was seated.
     #[must_use]
     pub const fn syn_unsent(&self) -> bool {
-        if !matches!(self.isn, Isn::Due) {
+        if !matches!(self.incarnation.isn, Isn::Due) {
             return false;
         }
-        if !matches!(self.state, State::SynSent | State::SynReceived) {
+        if !matches!(self.incarnation.state, State::SynSent | State::SynReceived) {
             return false;
         }
-        self.send.max == self.send.iss
+        self.incarnation.send.max == self.incarnation.send.iss
     }
 
     /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
@@ -276,16 +275,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// is sent (RFC 9293 section 3.4.1).
     pub fn seat_iss(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);
-        if self.send_cold.urgent_active {
-            let off = crate::seq::sub0(self.send_cold.urgent, self.send.iss.saturating_add(1));
-            self.send_cold.urgent = start.saturating_add(1).saturating_add(off);
+        if self.incarnation.send_cold.urgent_active {
+            let off = crate::seq::sub0(
+                self.incarnation.send_cold.urgent,
+                self.incarnation.send.iss.saturating_add(1),
+            );
+            self.incarnation.send_cold.urgent = start.saturating_add(1).saturating_add(off);
         }
-        self.send.iss = start;
-        self.send.una = start;
-        self.send.next = start;
-        self.send.max = start;
-        self.send.wl2 = start;
-        self.isn = Isn::Seated;
+        self.incarnation.send.iss = start;
+        self.incarnation.send.una = start;
+        self.incarnation.send.next = start;
+        self.incarnation.send.max = start;
+        self.incarnation.send.wl2 = start;
+        self.incarnation.isn = Isn::Seated;
     }
 
     /// Resets per-connection settings to their `Conn::closed` defaults so
@@ -294,22 +296,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub(crate) const fn reset_settings(&mut self) {
-        self.nagle = Nagle::On;
-        self.reports.enabled = ReportSwitch::On;
-        self.tos = 0;
-        self.hop_limit = None;
-        self.keep_alive_ms = FAR;
-        self.user_timeout_ms = FAR;
-        self.idle = Idle::Off;
-        self.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.keep_alive_at = FAR;
-        self.user_timeout_at = FAR;
-        self.retrans = RetransLimits::DEFAULT;
-        self.ack_delay_ms = 0;
-        self.challenge = ChallengeLimit::DEFAULT;
-        self.offer_timestamps = false;
-        self.ecn = EcnState::OFF;
-        self.cc = Cc::DEFAULT;
+        self.settings = crate::conn::Settings::DEFAULT;
+        self.incarnation.idle = Idle::Off;
+        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
+        self.incarnation.keep_alive_at = FAR;
+        self.incarnation.user_timeout_at = FAR;
+        self.incarnation.retrans = RetransLimits::DEFAULT;
+        self.incarnation.challenge = ChallengeLimit::DEFAULT;
+        self.incarnation.ecn = EcnState::OFF;
+        self.incarnation.cc = Cc::DEFAULT;
         self.refresh_cold_mask();
     }
 
@@ -328,12 +323,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.reset_settings();
         self.owes = true;
-        self.ends = ends;
-        self.tx_base_sum = segment::pseudo_const(&ends.network)
+        self.incarnation.ends = ends;
+        self.incarnation.tx_base_sum = segment::pseudo_const(&ends.network)
             + u64::from(ends.local_port)
             + u64::from(ends.remote_port);
-        self.tx_max_len = segment::max_segment_len(&ends.network);
-        self.opened = Opened::Active;
+        self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
+        self.incarnation.opened = Opened::Active;
         self.generation = self.generation.wrapping_add(1);
         self.now = now;
         self.start_sending();
@@ -343,16 +338,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.reports.r1 = false;
         self.reports.pending = false;
         let mss = Self::mss_for(&ends.network);
-        self.agreed.receive_mss = mss.0;
-        self.agreed.send_mss = mss.1;
-        self.congestion =
-            Congestion::opened(mss.1, self.send.iss, crate::congestion::Repair::Partial);
-        self.recv.irs = CYCLE;
-        self.recv.edge = CYCLE;
-        self.recv.next = CYCLE;
-        self.recv_cold.consumed = CYCLE;
+        self.incarnation.agreed.receive_mss = mss.0;
+        self.incarnation.agreed.send_mss = mss.1;
+        self.incarnation.congestion = Congestion::opened(
+            mss.1,
+            self.incarnation.send.iss,
+            crate::congestion::Repair::Partial,
+        );
+        self.incarnation.recv.irs = CYCLE;
+        self.incarnation.recv.edge = CYCLE;
+        self.incarnation.recv.next = CYCLE;
+        self.incarnation.recv_cold.consumed = CYCLE;
         self.reopen = ReopenState::NONE;
-        self.state = State::SynSent;
+        self.incarnation.tw_at_far = false;
+        self.incarnation.state = State::SynSent;
         self.refresh_cold_mask();
         self.changed = true;
         Ok(())
@@ -371,10 +370,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Err(e);
         }
         self.reset_settings();
-        self.ends.local_port = port;
-        self.ends.remote_port = 0;
+        self.incarnation.ends.local_port = port;
+        self.incarnation.ends.remote_port = 0;
         self.bound = bound;
-        self.opened = Opened::Passive;
+        self.incarnation.opened = Opened::Passive;
         self.generation = self.generation.wrapping_add(1);
         self.listen_again();
         Ok(())
@@ -395,32 +394,32 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         now: u64,
     ) {
         self.owes = true;
-        self.ends = ends;
-        self.tx_base_sum = segment::pseudo_const(&ends.network)
+        self.incarnation.ends = ends;
+        self.incarnation.tx_base_sum = segment::pseudo_const(&ends.network)
             + u64::from(ends.local_port)
             + u64::from(ends.remote_port);
-        self.tx_max_len = segment::max_segment_len(&ends.network);
+        self.incarnation.tx_max_len = segment::max_segment_len(&ends.network);
         self.now = now;
         self.start_sending();
-        let shift = shift_for(self.recv.buffer.capacity());
-        self.recv.irs = CYCLE + u64::from(seg.seq);
-        self.recv.next = self.recv.irs + 1;
-        self.recv.urgent = self.recv.next;
-        self.recv_cold.consumed = self.recv.next;
-        self.recv.edge = self.recv.next;
-        self.last_ack_sent = self.recv.next;
+        let shift = shift_for(self.recv_buffer.capacity());
+        self.incarnation.recv.irs = CYCLE + u64::from(seg.seq);
+        self.incarnation.recv.next = self.incarnation.recv.irs + 1;
+        self.incarnation.recv.urgent = self.incarnation.recv.next;
+        self.incarnation.recv_cold.consumed = self.incarnation.recv.next;
+        self.incarnation.recv.edge = self.incarnation.recv.next;
+        self.incarnation.last_ack_sent = self.incarnation.recv.next;
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
-        let ecn_enabled = self.ecn.enabled;
+        let ecn_enabled = self.incarnation.ecn.enabled;
         if matches!(ecn_enabled, Ecn::On)
             & crate::arrive::has(seg.flags, crate::arrive::ECE)
             & crate::arrive::has(seg.flags, crate::arrive::CWR)
         {
-            self.agreed.ecn = Ecn::On;
+            self.incarnation.agreed.ecn = Ecn::On;
         }
-        self.send.window = u64::from(seg.window);
-        self.send.max_window = 0;
-        self.send.wl1 = self.recv.irs;
-        self.state = State::SynReceived;
+        self.incarnation.send.window = u64::from(seg.window);
+        self.incarnation.send.max_window = 0;
+        self.incarnation.send.wl1 = self.incarnation.recv.irs;
+        self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();
         self.offer_window();
         self.changed = true;
@@ -439,12 +438,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
-        let cap = self.send.buffer.capacity() as u64;
-        if self.send.una.saturating_add(cap).saturating_add(4) >= crate::seq::LIMIT {
+        let cap = self.send_buffer.capacity() as u64;
+        if self
+            .incarnation
+            .send
+            .una
+            .saturating_add(cap)
+            .saturating_add(4)
+            >= crate::seq::LIMIT
+        {
             return Err(CallError::InsufficientResources);
         }
         self.owes = true;
-        Ok(self.send.buffer.write(data))
+        Ok(self.send_buffer.write(data))
     }
 
     /// What a RECEIVE finds now (section 3.10.3, section 3.6).
@@ -456,15 +462,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// returns `Closing`.
     #[must_use]
     pub const fn receive(&self) -> Receive {
-        if matches!(self.state, State::Closed) {
+        if matches!(self.incarnation.state, State::Closed) {
             return Receive::DoesNotExist;
         }
-        if self.recv.buffer.len > 0 {
+        if self.recv_buffer.len > 0 {
             return Receive::Ready;
         }
-        if self.recv.fin
+        if self.incarnation.recv.fin
             || matches!(
-                self.state,
+                self.incarnation.state,
                 State::Closing | State::LastAck | State::TimeWait
             )
         {
@@ -476,7 +482,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The octets ready to read, in the one or two runs they lie in.
     #[must_use]
     pub fn readable(&self) -> (&[u8], &[u8]) {
-        self.recv.buffer.front(self.recv.buffer.len)
+        self.recv_buffer.front(self.recv_buffer.len)
     }
 
     /// RECEIVE (section 3.10.3): the reader took `count` of the ready
@@ -488,26 +494,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// the next acknowledgment the text owes. Nothing else a pull sends
     /// changes with the room read.
     pub fn consume(&mut self, count: usize) {
-        if (count >= self.recv.buffer.len) & (self.recv.early.len == 0) {
-            self.recv.buffer.clear();
+        if (count >= self.recv_buffer.len) & (self.early.len == 0) {
+            self.recv_buffer.clear();
         } else {
-            self.recv.buffer.consume(count);
+            self.recv_buffer.consume(count);
         }
-        if (self.cold_mask & COLD_RX) != 0 {
+        if (self.incarnation.cold_mask & COLD_RX) != 0 {
             self.consume_cold();
         }
         let offered = self.receive_window();
-        let cap = self.recv.buffer.capacity() as u64;
+        let cap = self.recv_buffer.capacity() as u64;
         let synchronized = matches!(
-            self.state,
+            self.incarnation.state,
             State::Established | State::FinWait1 | State::FinWait2
         );
         if synchronized && (2 * offered <= cap) {
             let room = self.room();
-            let shift = self.agreed.receive_shift;
+            let shift = self.incarnation.agreed.receive_shift;
             let scaled = crate::seq::min64(room >> shift, 65_535) << shift;
             if (scaled > offered) && (room >= offered + self.update_step()) {
-                self.ack_owed = true;
+                self.incarnation.ack_owed = true;
                 self.owes = true;
             }
         }
@@ -517,10 +523,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn consume_cold(&mut self) {
-        let held = (self.recv.buffer.len as u64) + (self.recv.fin as u64);
-        self.recv_cold.consumed = crate::seq::sub0(self.recv.next, held);
-        if self.recv_cold.consumed >= self.recv.urgent {
-            self.recv_cold.urgent_signaled = false;
+        let held = (self.recv_buffer.len as u64) + (self.incarnation.recv.fin as u64);
+        self.incarnation.recv_cold.consumed = crate::seq::sub0(self.incarnation.recv.next, held);
+        if self.incarnation.recv_cold.consumed >= self.incarnation.recv.urgent {
+            self.incarnation.recv_cold.urgent_signaled = false;
             self.refresh_cold_mask();
         }
     }
@@ -542,15 +548,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.close_refusal() {
             return Err(e);
         }
-        let state = self.state;
+        let state = self.incarnation.state;
         match state {
             State::Listen => self.close_row(),
             State::SynSent => {
-                if self.send.buffer.len > 0 {
+                if self.send_buffer.len > 0 {
                     self.reports.close = CloseReport::Closing;
                     self.reports.pending = true;
                 }
-                self.send.buffer.clear();
+                self.send_buffer.clear();
                 self.close_row();
             }
             State::SynReceived => {
@@ -558,27 +564,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 // actually sent on the wire (`after_fin_sent` transitions to
                 // FIN-WAIT-1) or the peer's ACK completes the handshake
                 // (`arrive_ack` transitions to FIN-WAIT-1), RFC 9293 §3.10.4.
-                self.send.fin = Fin::Queued;
+                self.incarnation.send.fin = Fin::Queued;
                 self.owes = true;
             }
             State::Established => {
-                self.send.fin = Fin::Queued;
+                self.incarnation.send.fin = Fin::Queued;
                 self.owes = true;
-                self.state = State::FinWait1;
+                self.incarnation.state = State::FinWait1;
                 if self.idle_on() {
                     self.arm_idle();
                 }
             }
             // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.
             _ => {
-                self.send.fin = Fin::Queued;
+                self.incarnation.send.fin = Fin::Queued;
                 self.owes = true;
             }
         }
         // No text can be queued after CLOSE: with none left unsent, the
         // initial window has no new segments to count.
         if self.unsent() == 0 {
-            self.cold_mask &= !COLD_IW;
+            self.incarnation.cold_mask &= !COLD_IW;
         }
         self.changed = true;
         Ok(())
@@ -596,7 +602,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.abort_refusal() {
             return Err(e);
         }
-        let state = self.state;
+        let state = self.incarnation.state;
         let sends = matches!(
             state,
             State::SynReceived
@@ -608,27 +614,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
         // (`send.max`).
         if sends {
-            let tos = self.tos & 0xfc;
-            let ts_present = matches!(self.agreed.stamps, Stamps::On);
+            let tos = self.settings.tos & 0xfc;
+            let ts_present = matches!(self.incarnation.agreed.stamps, Stamps::On);
             let ts_val = if ts_present { self.tx_tsval() } else { 0 };
             self.reset = Reset::Owed {
-                ends: self.ends,
-                seq: if self.send.max > self.send.iss {
-                    crate::seq::wire(self.send.max)
+                ends: self.incarnation.ends,
+                seq: if self.incarnation.send.max > self.incarnation.send.iss {
+                    crate::seq::wire(self.incarnation.send.max)
                 } else {
                     0
                 },
                 tos,
-                hop_limit: self.hop_limit,
+                hop_limit: self.settings.hop_limit,
                 ts_present,
                 ts_val,
                 ts_ecr: 0,
             };
         }
         self.close_row();
-        self.send.buffer.clear();
-        self.recv.buffer.clear();
-        self.recv.early.clear();
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
         Ok(())
     }
 }
@@ -638,7 +644,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// buffer's free room (`Ring::free_mut`) as held (SEND in place).
     pub fn commit(&mut self, count: usize) {
         self.owes = true;
-        self.send.buffer.commit(count);
+        self.send_buffer.commit(count);
     }
 
     /// SEND of `count` octets the user wrote in place, in the send buffer's
@@ -663,16 +669,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
-        if count > self.send.buffer.room() {
+        if count > self.send_buffer.room() {
             return Err(CallError::InsufficientResources);
         }
         self.owes = true;
-        self.send.buffer.commit(count);
+        self.send_buffer.commit(count);
         if urgent {
-            let text_start = crate::seq::max64(self.send.una, self.send.iss.saturating_add(1));
-            let end = text_start.saturating_add(self.send.buffer.len as u64);
-            self.send_cold.urgent = end;
-            self.send_cold.urgent_active = self.send.buffer.len > 0;
+            let text_start = crate::seq::max64(
+                self.incarnation.send.una,
+                self.incarnation.send.iss.saturating_add(1),
+            );
+            let end = text_start.saturating_add(self.send_buffer.len as u64);
+            self.incarnation.send_cold.urgent = end;
+            self.incarnation.send_cold.urgent_active = self.send_buffer.len > 0;
             self.refresh_cold_mask();
         }
         Ok(())
@@ -712,16 +721,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
-        if data.len() > self.send.buffer.room() {
+        if data.len() > self.send_buffer.room() {
             return Err(CallError::InsufficientResources);
         }
         self.owes = true;
-        let _ = self.send.buffer.write(data);
+        let _ = self.send_buffer.write(data);
         if urgent {
-            let text_start = crate::seq::max64(self.send.una, self.send.iss.saturating_add(1));
-            let end = text_start.saturating_add(self.send.buffer.len as u64);
-            self.send_cold.urgent = end;
-            self.send_cold.urgent_active = self.send.buffer.len > 0;
+            let text_start = crate::seq::max64(
+                self.incarnation.send.una,
+                self.incarnation.send.iss.saturating_add(1),
+            );
+            let end = text_start.saturating_add(self.send_buffer.len as u64);
+            self.incarnation.send_cold.urgent = end;
+            self.incarnation.send_cold.urgent_active = self.send_buffer.len > 0;
             self.refresh_cold_mask();
         }
         Ok(())
@@ -731,14 +743,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// yet sent (STATUS, section 3.10.6: "send buffer").
     #[must_use]
     pub const fn send_queue(&self) -> usize {
-        self.send.buffer.len
+        self.send_buffer.len
     }
 
     /// The octets ready to read (STATUS, section 3.10.6: "number of
     /// octets awaiting acceptance").
     #[must_use]
     pub const fn receive_queue(&self) -> usize {
-        self.recv.buffer.len
+        self.recv_buffer.len
     }
 }
 
@@ -746,7 +758,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
     /// Disabling Nagle immediately schedules any buffered small send.
     pub const fn set_nagle(&mut self, enabled: bool) {
-        self.nagle = if enabled { Nagle::On } else { Nagle::Off };
+        self.settings.nagle = if enabled { Nagle::On } else { Nagle::Off };
         if !enabled {
             self.release_nagle();
         }
@@ -755,7 +767,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Turns Nagle's algorithm off: small segments go at once, releasing any
     /// already buffered small send immediately.
     pub const fn set_nagle_off(&mut self) {
-        self.nagle = Nagle::Off;
+        self.settings.nagle = Nagle::Off;
         self.release_nagle();
     }
 
@@ -763,10 +775,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// unsent text in a synchronized sending state.
     const fn release_nagle(&mut self) {
         let can_send = matches!(
-            self.state,
+            self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait1 | State::Closing
         );
-        if can_send & (self.send.buffer.len > 0) {
+        if can_send & (self.send_buffer.len > 0) {
             self.owes = true;
             self.changed = true;
         }

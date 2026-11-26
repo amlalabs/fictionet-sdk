@@ -138,8 +138,8 @@ where
     let mut at = 0;
     while at < count {
         if let Some(row) = rows.row(at) {
-            let rx_cap = row.recv.buffer.capacity();
-            let tx_cap = row.send.buffer.capacity();
+            let rx_cap = row.recv_buffer.capacity();
+            let tx_cap = row.send_buffer.capacity();
             if (rx_cap < layout.receive_bytes)
                 | (rx_cap > MAX_HALF)
                 | (tx_cap < layout.send_bytes)
@@ -150,7 +150,7 @@ where
             if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
                 return false;
             }
-            if row.recv.early.capacity() < layout.runs {
+            if row.early.capacity() < layout.runs {
                 return false;
             }
             if row.sacked.capacity() < layout.runs {
