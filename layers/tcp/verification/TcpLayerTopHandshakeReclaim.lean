@@ -30,6 +30,16 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeReclaim
 
+theorem property_append_of_snoc {α : Type} {P : List α → Prop} {log suffix : List α}
+    (base : P log) (step : ∀ leading e, e ∈ suffix → P (log ++ leading) → P (log ++ leading ++ [e])) :
+    P (log ++ suffix) := by
+  induction suffix using List.reverseRecOn with
+  | nil => simpa using base
+  | append_singleton leading e ih =>
+    rw [← List.append_assoc]
+    exact step leading e (List.mem_append_right _ (List.mem_singleton_self _))
+      (ih fun pre current inPrefix => step pre current (List.mem_append_left _ inPrefix))
+
 /-! ## Basic snoc helper lemmas -/
 
 theorem proj_snoc_reclaimed {M : Type} (tr : List (Entry M)) (t : Nat) :
