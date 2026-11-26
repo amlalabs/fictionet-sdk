@@ -2883,8 +2883,8 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
     obtain ⟨ba, hba, hba_t, -⟩ := has_ok sg.flags arrive.ACK
     rw [hba] at hrwor; obtain rfl := ok_inj hrwor
     have hack_t : seg.header.flags.ack = true := hack_iff.mp (by simp [hba_t.mp rfl])
-    refine ⟨cs, hreads, Or.inr (Or.inl ⟨by rw [hph_hdr]; exact hrst_f,
-      by rw [hph_hdr]; exact hack_t, ?_, ?_⟩)⟩
+    refine ⟨cs, hreads, Or.inr (Or.inl (Or.inl ⟨by rw [hph_hdr]; exact hrst_f,
+      by rw [hph_hdr]; exact hack_t, ?_, ?_⟩))⟩
     · intro p hp heqs
       obtain ⟨j, rj, hsj, hft, hpeq⟩ := (mem_held_tcbs_iff hreads hrows p).mp hp
       have hp_pair : endsToPair rj.ends =
