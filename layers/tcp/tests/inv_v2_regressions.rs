@@ -6105,11 +6105,10 @@ fn reg_v21_436_syn_window_zero_refreshes_cold_mask() {
     );
 }
 
-/// v2.1 (`#441`): `path_mtu` always lowers `agreed.send_mss`, but skips
-/// lowering `congestion.mss` when `recovery != Fast && duplicate_acks >= 3`
-/// (post-RTO pre-recover window) so `inRecovery` is not falsely flipped.
+/// RFC 1191 section 6.4 applies the reduced path limit even after duplicate
+/// ACKs. The new segment size leaves the recovery state and ACK count intact.
 #[test]
-fn reg_v21_441_path_mtu_skips_congestion_mss_when_not_fast_and_3_dupacks() {
+fn path_mtu_reduces_smss_with_three_duplicate_acks_outside_fast_recovery() {
     use fictionet_interface_datagrams::IcmpMessage;
     use fictionet_layer_tcp::Recovery;
     let mut a = make_host(1, RESETS, 254);
@@ -6129,15 +6128,20 @@ fn reg_v21_441_path_mtu_skips_congestion_mss_when_not_fast_and_3_dupacks() {
         code: 4,
         rest: [0, 0, 0x02, 0x40], // MTU 576
     };
-    let _ = a.rows[0].icmp_error(ptu, false, seq_in_flight);
+    let old = a.rows[0].congestion;
+    let effect = a.rows[0].icmp_error(ptu, false, seq_in_flight);
+    assert_eq!(effect, fictionet_layer_tcp::Effect::Kept);
     assert!(
         a.rows[0].agreed.send_mss < orig_cong_mss,
         "agreed.send_mss must still be lowered by path_mtu"
     );
-    assert_eq!(
-        a.rows[0].congestion.mss, orig_cong_mss,
-        "congestion.mss must not be lowered when recovery==None and duplicate_acks>=3"
-    );
+    let row = &a.rows[0];
+    assert_eq!(row.agreed.send_mss, 536);
+    assert_eq!(row.congestion.mss, row.agreed.send_mss);
+    assert_eq!(row.congestion.recovery, old.recovery);
+    assert_eq!(row.congestion.recover, old.recover);
+    assert_eq!(row.congestion.duplicate_acks, old.duplicate_acks);
+    assert_eq!(row.congestion.ssthresh, old.ssthresh);
 }
 
 #[test]
