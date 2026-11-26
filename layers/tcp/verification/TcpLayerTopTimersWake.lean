@@ -1,4 +1,5 @@
-import TcpLayerTopInv
+import TcpLayerScoreboard
+import StorageLaws
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
 
@@ -19,9 +20,6 @@ Proves, per function:
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -48,18 +46,18 @@ abbrev planOf (row : conn.Conn Bf Rn) : Result output.Planned :=
 
 /-- The wake after a row: the less of the two. -/
 def lessWake (row : conn.Conn Bf Rn) (wake : U64) : U64 :=
-  if row.timers.wake < wake then row.timers.wake else wake
+  if row.incarnation.timers.wake < wake then row.incarnation.timers.wake else wake
 
 theorem lessWake_le (row : conn.Conn Bf Rn) (wake : U64) :
-    (lessWake row wake).val ≤ wake.val ∧ (lessWake row wake).val ≤ row.timers.wake.val ∧
-      (lessWake row wake = wake ∨ lessWake row wake = row.timers.wake) := by
+    (lessWake row wake).val ≤ wake.val ∧ (lessWake row wake).val ≤ row.incarnation.timers.wake.val ∧
+      (lessWake row wake = wake ∨ lessWake row wake = row.incarnation.timers.wake) := by
   unfold lessWake
   split
   · rename_i h
-    have h' : row.timers.wake.val < wake.val := h
+    have h' : row.incarnation.timers.wake.val < wake.val := h
     exact ⟨by omega, le_refl _, Or.inr rfl⟩
   · rename_i h
-    have h' : ¬ row.timers.wake.val < wake.val := h
+    have h' : ¬ row.incarnation.timers.wake.val < wake.val := h
     exact ⟨le_refl _, by omega, Or.inl rfl⟩
 
 /-- The row walk of `Tcp::earliest` over the host `s`'s rows. -/
@@ -87,10 +85,10 @@ theorem earliest_loop_cold (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
       walk mem s count (lessWake row w) at1 := by
   conv_lhs => unfold walk; rw [Tcp.earliest_loop]
   unfold lessWake
-  by_cases hw : row.timers.wake.val < w.val
-  · have hw' : row.timers.wake < w := hw
+  by_cases hw : row.incarnation.timers.wake.val < w.val
+  · have hw' : row.incarnation.timers.wake < w := hw
     simp [hlt, hrow, howes, hat1, hw, hw']
-  · have hw' : ¬ row.timers.wake < w := hw
+  · have hw' : ¬ row.incarnation.timers.wake < w := hw
     simp [hlt, hrow, howes, hat1, hw, hw']
 
 theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : U64)
@@ -141,10 +139,10 @@ theorem earliest_loop_owes (s : Tcp M Bf Rn Rw Ow) (count at_ at1 : Usize) (w : 
       subst hpn
       conv_lhs => unfold walk; rw [Tcp.earliest_loop]
       unfold lessWake
-      by_cases hw : row.timers.wake.val < w.val
-      · have hw' : row.timers.wake < w := hw
+      by_cases hw : row.incarnation.timers.wake.val < w.val
+      · have hw' : row.incarnation.timers.wake < w := hw
         simp [hlt, hrow, howes, hr, hp'', hp3, hat1, hw, hw']
-      · have hw' : ¬ row.timers.wake < w := hw
+      · have hw' : ¬ row.incarnation.timers.wake < w := hw
         simp [hlt, hrow, howes, hr, hp'', hp3, hat1, hw, hw']
   · -- a reset owed: always hot
     have hwith : ({ row with reset := conn.Reset.Owed e sq tos hl ts_p ts_v ts_e } : conn.Conn Bf Rn) = row := by
@@ -179,10 +177,10 @@ def MinIn (s : Tcp M Bf Rn Rw Ow) (count at_ : Usize) (wake m : U64) : Prop :=
   m.val ≤ wake.val ∧
   (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
-    m.val ≤ row.timers.wake.val) ∧
+    m.val ≤ row.incarnation.timers.wake.val) ∧
   (m = wake ∨ ∃ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val ∧ j.val < count.val ∧
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) ∧
-    m = row.timers.wake)
+    m = row.incarnation.timers.wake)
 
 /-- How the walk ends with least wake `m`: `earliest_near_max` when every
 row deadline is `FAR` and the host clock is past `FAR / 2`, else `m`. -/
@@ -271,8 +269,8 @@ theorem earliest_loop_spec
       obtain ⟨o0, -, hrow0, -⟩ := hRows.1 s.rows at_
       have hcont : ∀ w' : U64, walk mem s count wake at_ = walk mem s count w' at1 →
           w'.val ≤ wake.val →
-          (∀ row, o0 = some row → w'.val ≤ row.timers.wake.val ∧
-            (w' = wake ∨ w' = row.timers.wake)) →
+          (∀ row, o0 = some row → w'.val ≤ row.incarnation.timers.wake.val ∧
+            (w' = wake ∨ w' = row.incarnation.timers.wake)) →
           (o0 = none → w' = wake) →
           (∀ row p, o0 = some row → planOf mem row = ok p → ¬ Hot row p) →
           (HotIn mem s count at_ ∧ walk mem s count wake at_ = ok 0#u64) ∨
@@ -341,22 +339,22 @@ theorem earliest_loop_spec
 
 /-- A row the near-max check counts as having unfinished timer-governed work. -/
 def NearWork (row : conn.Conn Bf Rn) : Prop :=
-  row.state ≠ .Closed ∧ row.state ≠ .Listen ∧
-  (row.state = .TimeWait ∨ row.send.una.val < row.send.max.val ∨
-    0 < row.send.buffer.len.val ∨ row.send.fin ≠ conn.Fin.None ∨ row.idle = conn.Idle.On)
+  row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧
+  (row.incarnation.state = .TimeWait ∨ row.incarnation.send.una.val < row.incarnation.send.max.val ∨
+    0 < row.send_buffer.len.val ∨ row.incarnation.send.fin ≠ conn.Fin.None ∨ row.incarnation.idle = conn.Idle.On)
 
 /-- The near-max check on one row, as the Rust computes it. -/
 def nearB (row : conn.Conn Bf Rn) : Bool :=
-  (!(match row.state with
+  (!(match row.incarnation.state with
       | conn.State.Closed => true | conn.State.Listen => true | _ => false)) &&
-  ((match row.state with | conn.State.TimeWait => true | _ => false) ||
-    decide (row.send.una < row.send.max) || decide (row.send.buffer.len > 0#usize) ||
-    (!(match row.send.fin with | conn.Fin.None => true | _ => false)) ||
-    (match row.idle with | conn.Idle.Off => false | conn.Idle.On => true))
+  ((match row.incarnation.state with | conn.State.TimeWait => true | _ => false) ||
+    decide (row.incarnation.send.una < row.incarnation.send.max) || decide (row.send_buffer.len > 0#usize) ||
+    (!(match row.incarnation.send.fin with | conn.Fin.None => true | _ => false)) ||
+    (match row.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true))
 
 theorem nearB_iff (row : conn.Conn Bf Rn) : nearB row = true ↔ NearWork row := by
   unfold nearB NearWork
-  rcases hs : row.state <;> rcases hf : row.send.fin <;> rcases hi : row.idle <;>
+  rcases hs : row.incarnation.state <;> rcases hf : row.incarnation.send.fin <;> rcases hi : row.incarnation.idle <;>
     simp [UScalar.lt_equiv]
 
 theorem near_loop_row (t : Rw) (count at_ at1 : Usize) (row : conn.Conn Bf Rn)
@@ -368,7 +366,7 @@ theorem near_loop_row (t : Rw) (count at_ at1 : Usize) (row : conn.Conn Bf Rn)
   conv_lhs => rw [Tcp.earliest_near_max_loop]
   simp only [hlt, ↓reduceIte, hrow, bind_ok]
   unfold nearB
-  rcases hs : row.state <;> rcases hf : row.send.fin <;> rcases hi : row.idle <;>
+  rcases hs : row.incarnation.state <;> rcases hf : row.incarnation.send.fin <;> rcases hi : row.incarnation.idle <;>
     simp [alive.Conn.idle_on, hat1]
 
 theorem near_max_loop_spec
