@@ -1410,7 +1410,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
           match e with
           | .received x _ => if acksNew a (proj ys) x then false else inRecovery a ys
           | .timerExpired _ => false
-          | .congestion _ _ => inRecovery a ys || decide (3 ≤ dupAcks a ys)
+          | .congestion _ _ => inRecovery a ys || fastRetransmitRecord a ys
           | _ => inRecovery a ys := by
         unfold inRecovery; rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
         cases e <;> rfl
@@ -1463,7 +1463,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
         refine ⟨ih_dup, fun h => ?_, ih_le⟩
         rcases (Bool.or_eq_true _ _).mp h with h1 | h2
         · exact ih_ir h1
-        · exact ih_dup (by simp at h2; omega)
+        · exact ih_dup (by rw [dupAcks_three_of_fastRetransmitRecord a h2]; decide)
       | lossDetected t y =>
         have hp_eq : proj (ys ++ [.lossDetected t y]) = proj ys := by rw [hproj_snoc]; rfl
         rw [hp_eq, hdup_s, hir_s, hle_s]
