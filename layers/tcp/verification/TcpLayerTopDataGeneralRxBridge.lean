@@ -4,7 +4,7 @@ import TcpLayerTopDataGeneralRx
 
 `arrive_open_general_with`'s checks on an open row `c` read the Rust segment
 `sg`; `openRx` reads the segment `s` the octets decode to. `SegRel sg s` ties
-the two (flags, SEG.SEQ, SEG.ACK, text length, the first TSopt). Under it:
+the two (flags, SEG.SEQ, SEG.ACK, SEG.WND, text length, the first TSopt). Under it:
 
 * `pawsRejects_eq`: the Rust PAWS verdict is `rxPawsRej`;
 * `missingStamp_eq`: the Rust missing-TSopt test is `rxMissing` (non-<RST>);
@@ -34,6 +34,7 @@ structure SegRel (sg : arrive.Seg) (s : Segment) : Prop where
   flags : s.header.flags = Flags.ofNat sg.flags.val
   seq : s.header.seq = UInt32.ofNat sg.seq.val
   ack : s.header.ack = UInt32.ofNat sg.ack.val
+  window : s.header.window = UInt16.ofNat sg.window.val
   text : sg.text.val = s.data.length
   stamps : sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) = s.tsValues.head?
   text_le : sg.text.val ≤ 65535

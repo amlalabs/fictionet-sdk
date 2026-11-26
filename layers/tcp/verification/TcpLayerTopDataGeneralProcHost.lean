@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralProcEvs
 import TcpLayerTopDataGeneralProcRow
+import TcpLayerTopDataGeneralUrgentReport
+import TcpLayerTopCloseReports
 import TcpLayerTopDataRelOnTime
 
 /-! # The `.process` step, host side (`TcpLayerTopDataGeneralProcHost`)
@@ -15,8 +17,8 @@ ACK deadlines hold after it (`hack'`).
 
 The step moves every other slot, the host queue, the clock and `Kept`
 itself; it reads nothing of the row's state, so the handshake, data and close
-phases all use it. This version takes bursts with no queued report and a row
-whose pending reports did not change.
+phases all use it. An urgent report updates the actual row's urgent slot
+and the corresponding entry in the pending-report log.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -61,6 +63,69 @@ theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
          exact hm1)
       | replace hY := hY.2)
 
+private theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {n : Nat} (hclose : row'.reports.close = row.reports.close)
+    (hicmp : row'.reports.icmp = row.reports.icmp) (hr1 : row'.reports.r1 = row.reports.r1)
+    (hu : row'.reports.urgent = true) (hn : row'.reports.urgent_remaining.val = n) (r : Report) :
+    r ∈ rowPendingReports row' ↔
+      r = .urgent n ∨ (r ∈ rowPendingReports row ∧ ∀ k, r ≠ .urgent k) := by
+  unfold rowPendingReports
+  rw [hclose, hicmp, hr1, hu, hn]
+  by_cases hur : ∃ k, r = .urgent k
+  · obtain ⟨k, rfl⟩ := hur
+    cases hcl : row.reports.close <;> cases hi : row.reports.icmp.active <;>
+      cases hr : row.reports.r1 <;> simp [hcl, hi, hr, List.mem_append]
+  · have hne (k : Nat) : r ≠ .urgent k := fun he => hur ⟨k, he⟩
+    cases row.reports.urgent <;> simp [List.mem_append, hne]
+
+open TcpLayerTopDataGeneralUrgentReport in
+private theorem matched_reports_after_urgent {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm n : Nat} {prs : List (Nat × Report)}
+    (hslot : SlotSome mem s at_ row) (hslot' : SlotSome mem s' at_ row')
+    (hnm : slotRecordId at_ row = nm) (hnm' : slotRecordId at_ row' = nm)
+    (hother : ∀ i (r : conn.Conn Bf Rn), i ≠ at_ → slotRecordId i r ≠ nm)
+    (hforward : ∀ i r, SlotSome mem s i r → (i = at_ ∧ r = row) ∨ (i ≠ at_ ∧ SlotSome mem s' i r))
+    (hback : ∀ i r, SlotSome mem s' i r → (i = at_ ∧ r = row') ∨ (i ≠ at_ ∧ SlotSome mem s i r))
+    (hnd : prs.Nodup)
+    (hold : ∀ a r, (a, r) ∈ prs ↔
+      ∃ i b, SlotSome mem s i b ∧ slotRecordId i b = a ∧ r ∈ rowPendingReports b)
+    (hrow : ∀ r, r ∈ rowPendingReports row' ↔
+      r = .urgent n ∨ (r ∈ rowPendingReports row ∧ ∀ k, r ≠ .urgent k)) :
+    (upsertReport prs nm (.urgent n)).Nodup ∧
+    ∀ a r, (a, r) ∈ upsertReport prs nm (.urgent n) ↔
+      ∃ i b, SlotSome mem s' i b ∧ slotRecordId i b = a ∧ r ∈ rowPendingReports b := by
+  have hurg k (hk : (nm, .urgent k) ∈ prs) : .urgent k ∈ rowPendingReports row := by
+    obtain ⟨i, b, hi, hid, hr⟩ := (hold nm (.urgent k)).mp hk
+    rcases hforward i b hi with ⟨rfl, rfl⟩ | ⟨hne, _⟩
+    · exact hr
+    · exact (hother i b hne hid).elim
+  have huniq k k' (hk : (nm, .urgent k) ∈ prs) (hk' : (nm, .urgent k') ∈ prs) : k = k' :=
+    Report.urgent.inj (TcpLayerTopCloseReports.rowPendingReports_sameSlot_eq row
+      (hurg k hk) (hurg k' hk') rfl)
+  obtain ⟨hnd', hmem⟩ := upsertReport_urgent_spec nm n prs hnd huniq
+  refine ⟨hnd', fun a r => ?_⟩
+  rw [hmem]
+  constructor
+  · rintro (hnew | ⟨hprev, hnone⟩)
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hnew
+      exact ⟨at_, row', hslot', hnm', (hrow _).mpr (Or.inl rfl)⟩
+    · obtain ⟨i, b, hi, hid, hr⟩ := (hold a r).mp hprev
+      rcases hforward i b hi with ⟨hidx, hrow_eq⟩ | ⟨_, hs⟩
+      · subst i; subst b
+        exact ⟨at_, row', hslot', hnm'.trans (hnm.symm.trans hid),
+          (hrow r).mpr (Or.inr ⟨hr, fun k he => hnone ⟨k, Prod.ext (hid.symm.trans hnm) he⟩⟩)⟩
+      · exact ⟨i, b, hs, hid, hr⟩
+  · rintro ⟨i, b, hi, hid, hr⟩
+    rcases hback i b hi with ⟨hidx, hrow_eq⟩ | ⟨hne, hs⟩
+    · subst i; subst b
+      rcases (hrow r).mp hr with hrnew | ⟨hprev, hnone⟩
+      · exact Or.inl (Prod.ext (hid.symm.trans hnm') hrnew)
+      · exact Or.inr ⟨(hold a r).mpr ⟨at_, row, hslot, hnm.trans (hnm'.symm.trans hid), hprev⟩,
+          fun ⟨k, he⟩ => hnone k (congrArg Prod.snd he)⟩
+    · exact Or.inr ⟨(hold a r).mpr ⟨i, b, hs, hid, hr⟩,
+        fun ⟨_, he⟩ => hother i b hne (hid.trans (congrArg Prod.fst he))⟩
+
 theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -68,7 +133,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
+    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -82,7 +147,10 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) x.t e)
-    (hno_rep : ∀ e ∈ rest, ∀ r, e ≠ .queueReport (slotRecordId at_ row) x.t r)
+    (hno_rep : urg = none → ∀ e ∈ rest, ∀ r, e ≠ .queueReport (slotRecordId at_ row) x.t r)
+    (hurgent_events : ∀ n, urg = some n →
+      (rest.filter fun e => match e with | .queueReport .. => true | _ => false) =
+        [.queueReport (slotRecordId at_ row) x.t (.urgent n)])
     -- The record's logs after the events:
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
@@ -110,7 +178,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     (hs'_len : s'.owed_len = s.owed_len)
     (hs'_key : s'.key = s.key)
     (hs'_turn : s'.turn = s.turn)
-    (hs'_rep : s'.reports_owed = s.reports_owed)
+    (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row'.reports.pending))
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
@@ -127,8 +195,12 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     (hnow' : row'.now.val ≤ s'.clock.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (hrep_row : row'.reports.pending = row.reports.pending ∧
+    (hrep_row : urg = none → row'.reports.pending = row.reports.pending ∧
       rowPendingReports row' = rowPendingReports row)
+    (hurgent_row : ∀ n, urg = some n →
+      row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
+      row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
+      row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hok : ProcRowOk mem laws config key s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc') :
@@ -246,8 +318,6 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     obtain ⟨ost, host, hlen_ost, hrep_ost, hnodup_ab, hab_fwd, hab_bwd⟩ := hq_inv.owed_match
     obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq_inv.pending_reports_match
     have howed_l' : owedState (l ++ es) = owedState l := owedState_append_burst hrest l
-    have hprs_l' : pendingReports (l ++ es) = some prs :=
-      pendingReports_append_burst hrest hno_rep hprs
     refine ⟨⟨ost, by rw [howed_l']; exact host, by rw [hs'_len]; exact hlen_ost,
         fun k hk => by rw [hs'_owed, hs'_start]; exact hrep_ost k (by rw [← hs'_len]; exact hk),
         hnodup_ab, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -278,33 +348,53 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     · rw [hs'_dm]; exact hq_inv.deferred_mask_bits
     · intro hdm0; rw [hs'_da]; exact hq_inv.deferred_at_far (by rw [← hs'_dm]; exact hdm0)
     · intro hro i r0 hsi
+      have hflags : s.reports_owed = false ∧ row.reports.pending = false ∧ row'.reports.pending = false := by
+        simpa only [Bool.or_eq_false_iff, and_assoc] using hs'_rep.symm.trans hro
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0
-        rw [hrep_row.1]; exact hq_inv.reports_owed_sound (by rw [← hs'_rep]; exact hro) at_ row hslot
-      · exact hq_inv.reports_owed_sound (by rw [← hs'_rep]; exact hro) i r0 hsi0
+        exact hflags.2.2
+      · exact hq_inv.reports_owed_sound hflags.1 i r0 hsi0
     · intro hao i r0 hsi
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0
         rw [hadv_row]; exact hq_inv.advice_owed_sound (by rw [← hs'_adv]; exact hao) at_ row hslot
       · exact hq_inv.advice_owed_sound (by rw [← hs'_adv]; exact hao) i r0 hsi0
-    · refine ⟨prs, hprs_l', hnodup_prs, fun i r0 hsi => ?_, fun nm0 rp => ?_⟩
-      · rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
-        · subst i; subst r0
-          rw [hrep_row.1, hrep_row.2]; exact hpend_iff at_ row hslot
-        · exact hpend_iff i r0 hsi0
-      · rw [hprs_iff nm0 rp]
-        constructor
-        · rintro ⟨i, r0, hsi, hrid, hrp⟩
-          rcases hslot_fwd i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi'⟩
+    · cases urg with
+      | none =>
+        obtain ⟨hrow_pending, hrow_reports⟩ := hrep_row rfl
+        refine ⟨prs, pendingReports_append_burst hrest (hno_rep rfl) hprs, hnodup_prs,
+          fun i r0 hsi => ?_, fun nm0 rp => ?_⟩
+        · rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
           · subst i; subst r0
-            exact ⟨at_, row', hslot_at', by rw [hrec_id']; exact hrid, by rw [hrep_row.2]; exact hrp⟩
-          · exact ⟨i, r0, hsi', hrid, hrp⟩
-        · rintro ⟨i, r0, hsi, hrid, hrp⟩
-          rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
-          · subst i; subst r0
-            exact ⟨at_, row, hslot, by rw [hrec_id'] at hrid; exact hrid,
-              by rw [hrep_row.2] at hrp; exact hrp⟩
-          · exact ⟨i, r0, hsi0, hrid, hrp⟩
+            rw [hrow_pending, hrow_reports]; exact hpend_iff at_ row hslot
+          · exact hpend_iff i r0 hsi0
+        · rw [hprs_iff nm0 rp]
+          constructor
+          · rintro ⟨i, r0, hsi, hrid, hrp⟩
+            rcases hslot_fwd i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi'⟩
+            · subst i; subst r0
+              exact ⟨at_, row', hslot_at', hrec_id'.trans hrid, by rwa [hrow_reports]⟩
+            · exact ⟨i, r0, hsi', hrid, hrp⟩
+          · rintro ⟨i, r0, hsi, hrid, hrp⟩
+            rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
+            · subst i; subst r0
+              exact ⟨at_, row, hslot, hrec_id'.symm.trans hrid, by rwa [hrow_reports] at hrp⟩
+            · exact ⟨i, r0, hsi0, hrid, hrp⟩
+      | some n =>
+        obtain ⟨hrow_pending, hclose, hicmp, hr1, hu, hn⟩ := hurgent_row n rfl
+        have hrow_reports := row_pending_urgent_membership hclose hicmp hr1 hu hn
+        obtain ⟨hnd, hmem⟩ := matched_reports_after_urgent hslot hslot_at' rfl hrec_id'
+          hother_id_ne hslot_fwd hslot_rel hnodup_prs hprs_iff hrow_reports
+        refine ⟨upsertReport prs nm (.urgent n), ?_, hnd, fun i r0 hsi => ?_, hmem⟩
+        · rw [pendingReports_append_burst_reports hrest hprs]
+          exact congrArg (pendingReportsFrom prs) (hurgent_events n rfl)
+        · rcases hslot_rel i r0 hsi with ⟨rfl, rfl⟩ | ⟨_, hsi0⟩
+          · rw [hrow_pending]
+            refine ⟨fun _ hnil => ?_, fun _ => rfl⟩
+            have hh := (hrow_reports (.urgent n)).mpr (Or.inl rfl)
+            rw [hnil] at hh
+            cases hh
+          · exact hpend_iff i r0 hsi0
   -- 3. `RowMatchesInc` of the processed row and of every other row.
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' := by
     have hY := hok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hst'_ft
@@ -652,7 +742,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.pending_report_pullable hnot_np
       · obtain ⟨h1, h2⟩ := hDue.pending_report_pullable i r0 inc0 hact0 hnot_np
-        exact ⟨h1, by rw [hs'_rep]; exact h2⟩
+        exact ⟨h1, by simp [hs'_rep, h2]⟩
   -- 7. `Allowed` and `Kept`.
   have hall_exact : r.Allowed (l ++ es) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
