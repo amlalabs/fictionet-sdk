@@ -6244,6 +6244,15 @@ fn peer_fin_before_local_close_requires_a_syn_acknowledgment() {
 /// field comes from real traffic: none is seeded.
 #[test]
 fn timestamp_held_resend_sends_the_owed_ack_first() {
+    check_timestamp_held_ack(200);
+}
+
+#[test]
+fn timestamp_held_resend_survives_an_ack_at_the_next_clock() {
+    check_timestamp_held_ack(201);
+}
+
+fn check_timestamp_held_ack(ack_at: u64) {
     let mut a = make_host(1, RESETS, 250);
     let mut b = make_host(1, RESETS, 251);
     b.listen(0, 80, Bound::Any).unwrap();
@@ -6310,6 +6319,8 @@ fn timestamp_held_resend_sends_the_owed_ack_first() {
     assert!(a.rows[0].ack_owed);
     assert!(a.rows[0].owes);
     assert_eq!(a.rows[0].timers.ack, FAR);
+    assert_eq!(a.rows[0].now, 200);
+    assert!(a.rows[0].timers.wake > ack_at);
 
     let una = a.rows[0].send.una;
     let max = a.rows[0].send.max;
@@ -6321,8 +6332,8 @@ fn timestamp_held_resend_sends_the_owed_ack_first() {
     let cwnd = a.rows[0].congestion.cwnd;
     let retransmit = a.rows[0].timers.retransmit;
 
-    // The owed ACK goes at 200: no text, SEG.SEQ = SND.MAX, SEG.ACK = RCV.NXT.
-    let (length, network) = a.pull(&mut forward, 200).expect("the owed ACK goes now");
+    // The owed ACK has no text, SEG.SEQ = SND.MAX, and SEG.ACK = RCV.NXT.
+    let (length, network) = a.pull(&mut forward, ack_at).expect("the owed ACK goes now");
     assert_eq!(forward[13], ACK);
     assert_eq!(length, usize::from(forward[12] >> 4) * 4, "no text");
     assert_eq!(
@@ -6334,7 +6345,7 @@ fn timestamp_held_resend_sends_the_owed_ack_first() {
         wire(a.rows[0].recv.next)
     );
     assert!(!a.rows[0].ack_owed);
-    let _ = b.take(&network, &forward[..length], Syns::Taken, 200);
+    let _ = b.take(&network, &forward[..length], Syns::Taken, ack_at);
     assert_eq!(b.rows[0].send.una, b.rows[0].send.max);
 
     // The held retransmit is kept with its cursor and budgets.
@@ -6350,10 +6361,12 @@ fn timestamp_held_resend_sends_the_owed_ack_first() {
     assert_eq!(a.rows[0].timers.retransmit, retransmit);
     assert_eq!(a.rows[0].send_cold.ts_bytes, 0x7fff_ffff);
 
-    // Nothing else goes at 200; the retransmit waits for 201.
-    assert!(a.prepare(200).is_none());
-    assert!(!a.rows[0].owes);
-    assert_eq!(a.rows[0].timers.persist, 201);
+    if ack_at == 200 {
+        // Nothing else goes at 200; the retransmit waits for 201.
+        assert!(a.prepare(200).is_none());
+        assert!(!a.rows[0].owes);
+        assert_eq!(a.rows[0].timers.persist, 201);
+    }
 
     // At 201 the budget is new and the first segment goes again.
     let (length, _) = a
