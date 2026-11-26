@@ -1,5 +1,4 @@
 import TcpLayerTopDataProcNoPend
-import TcpLayerTopDataProcBurstObs
 
 /-! # Pure `TcpProtoSpec` burst-tail, `lastTrigger`, and `CongestionStepOk` helpers (`TcpLayerTopDataProcTail`)
 
@@ -8,12 +7,8 @@ every reaction entry (`.rtt`, `.wire (.cwndReduced)`, `.congestion`, `.report`)
 emitted inside an open-row `.process`, `.lossDetected`, or non-closing
 `.timerExpired` burst `tr ++ head :: rs`:
 * `lastTrigger_append_head_react`, `inResponse_append_head_react`
-* `burst_tail_obligations_process`, `burst_tail_obligations_lossDetected`,
-  `burst_tail_obligations_timerExpired_nonClose`
-* `congestionStepOk_of_second_in_burst`, `congestionStepOk_of_open_ack`,
-  `congestionStepOk_of_recovery_ack`, `congestionStepOk_of_dup_ack_in_rec`,
-  `congestionStepOk_of_dup_ack_reduce`, `congestionStepOk_of_non_dup_reduce`,
-  `congestionStepOk_of_lossDetected`, `congestionStepOk_of_timerExpired`
+* `burst_tail_obligations` preserves settled obligations across the appended reactions.
+* The congestion lemmas handle advancing ACKs, loss detection, and timer expiry.
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm
@@ -65,14 +60,6 @@ theorem take_append_head_react (tr : List (Entry Message)) (head : Entry Message
     (rs : List (Entry Message)) :
     (tr ++ head :: rs).take tr.length = tr := by
   rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-
-theorem take_succ_append_head_react (tr : List (Entry Message)) (head : Entry Message)
-    (rs : List (Entry Message)) :
-    (tr ++ head :: rs).take (tr.length + 1) = tr ++ [head] := by
-  rw [show tr ++ head :: rs = (tr ++ [head]) ++ rs by simp]
-  rw [List.take_append_of_le_length (by simp)]
-  have hlen : (tr ++ [head]).length = tr.length + 1 := by simp
-  rw [← hlen, List.take_length]
 
 theorem inResponse_append_head_react (tr : List (Entry Message)) (head : Entry Message)
     (rs : List (Entry Message)) (e : Entry Message)
@@ -245,19 +232,6 @@ theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
 
 /-! ## `CongestionStepOk` single-step discharge lemmas on `tr ++ head :: rs` -/
 
-theorem congestionStepOk_of_second_in_burst {a : Agreed} {tr : List (Entry Message)}
-    {head : Entry Message} {rs : List (Entry Message)} {pc c : CongestionVars}
-    (hnr : head.isReaction = false)
-    (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hhas_cong : rs.any Entry.isCongestion = true)
-    (hcw : c.cwnd ≤ pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) :
-    CongestionStepOk a (tr ++ head :: rs) (some pc) c := by
-  unfold CongestionStepOk
-  rw [lastTrigger_append_head_react tr head rs hnr hreact]
-  dsimp only
-  rw [drop_append_head_react]
-  exact ⟨Or.inl hss, by simp [hhas_cong, hcw, hss]⟩
-
 theorem congestionStepOk_of_open_ack {a : Agreed} {tr : List (Entry Message)}
     {x : Rx} {m : RecvMore} {rs : List (Entry Message)} {pc c : CongestionVars}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
@@ -266,8 +240,9 @@ theorem congestionStepOk_of_open_ack {a : Agreed} {tr : List (Entry Message)}
     (hno_ep : (lossEpisode a tr).1 = none)
     (hno_rec : inRecovery a tr = false)
     (hss : c.ssthresh ≤ pc.ssthresh)
-    (hcw : (cubicOn tr = false → c.cwnd ≤ pc.cwnd + c.smss) ∧
-           (cubicOn tr = true → pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)) :
+    (hcw : c.cwnd ≤ pc.cwnd + c.smss)
+    (hcubic : cubicOn tr = true → pc.ssthresh < pc.cwnd →
+      c.cwnd ≤ (cubicCaBounds a (tr ++ Entry.received x m :: rs)).1) :
     CongestionStepOk a (tr ++ Entry.received x m :: rs) (some pc) c := by
   unfold CongestionStepOk
   rw [lastTrigger_append_head_react tr (.received x m) rs rfl hreact]
@@ -276,114 +251,22 @@ theorem congestionStepOk_of_open_ack {a : Agreed} {tr : List (Entry Message)}
   refine ⟨Or.inl hss, ?_⟩
   simp only [hno_cong, Bool.false_eq_true, ↓reduceIte, han, hno_ep, Option.isSome_none, hno_rec]
   cases hcub : cubicOn tr with
-  | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hcw.1 hcub
-  | true => simp only [↓reduceIte]; exact hcw.2 hcub
-
-theorem congestionStepOk_of_recovery_ack {a : Agreed} {tr : List (Entry Message)}
-    {x : Rx} {m : RecvMore} {rs : List (Entry Message)} {pc c : CongestionVars}
-    (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hno_cong : rs.any Entry.isCongestion = false)
-    (han : acksNew a (proj tr) x = true)
-    (hss : c.ssthresh ≤ pc.ssthresh)
-    (hbranch :
-      ((lossEpisode a tr).1.isSome = true → repairs a tr x = true → c.cwnd ≤ c.ssthresh) ∧
-      ((lossEpisode a tr).1.isSome = true → repairs a tr x = false →
-        (cubicOn tr = false → c.cwnd ≤ pc.cwnd + c.smss) ∧
-        (cubicOn tr = true → pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)) ∧
-      ((lossEpisode a tr).1 = none → inRecovery a tr = true → c.cwnd ≤ pc.ssthresh) ∧
-      ((lossEpisode a tr).1 = none → inRecovery a tr = false →
-        (cubicOn tr = false → c.cwnd ≤ pc.cwnd + c.smss) ∧
-        (cubicOn tr = true → pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss))) :
-    CongestionStepOk a (tr ++ Entry.received x m :: rs) (some pc) c := by
-  unfold CongestionStepOk
-  rw [lastTrigger_append_head_react tr (.received x m) rs rfl hreact]
-  dsimp only
-  rw [drop_append_head_react, take_append_head_react]
-  refine ⟨Or.inl hss, ?_⟩
-  simp only [hno_cong, Bool.false_eq_true, ↓reduceIte, han]
-  cases hep : (lossEpisode a tr).1 with
-  | some ep =>
-    simp only [Option.isSome_some, ↓reduceIte]
-    cases hrep : repairs a tr x with
-    | true => simp only [↓reduceIte]; exact hbranch.1 (by simp [hep]) hrep
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have h2 := hbranch.2.1 (by simp [hep]) hrep
-      cases hcub : cubicOn tr with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact h2.1 hcub
-      | true => simp only [↓reduceIte]; exact h2.2 hcub
-  | none =>
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    cases hrec : inRecovery a tr with
-    | true => simp only [↓reduceIte]; exact hbranch.2.2.1 hep hrec
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have h4 := hbranch.2.2.2 hep hrec
-      cases hcub : cubicOn tr with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact h4.1 hcub
-      | true => simp only [↓reduceIte]; exact h4.2 hcub
-
-theorem congestionStepOk_of_dup_ack_in_rec {a : Agreed} {tr : List (Entry Message)}
-    {x : Rx} {m : RecvMore} {rs : List (Entry Message)} {pc c : CongestionVars}
-    (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hno_cong : rs.any Entry.isCongestion = false)
-    (hno_new : acksNew a (proj tr) x = false)
-    (hdup : isDuplicateAck a (proj tr) x = true)
-    (hrec : inRecovery a tr = true ∨ (lossEpisode a tr).1.isSome = true)
-    (hcw : c.cwnd ≤ pc.cwnd + c.smss) (hss : c.ssthresh ≤ pc.ssthresh) :
-    CongestionStepOk a (tr ++ Entry.received x m :: rs) (some pc) c := by
-  unfold CongestionStepOk
-  rw [lastTrigger_append_head_react tr (.received x m) rs rfl hreact]
-  dsimp only
-  rw [drop_append_head_react, take_append_head_react]
-  refine ⟨Or.inl hss, ?_⟩
-  simp only [hno_cong, Bool.false_eq_true, ↓reduceIte, hno_new, hdup]
-  have hnot_out : ¬ (inRecovery a tr = false ∧ (lossEpisode a tr).1 = none) := by
-    rintro ⟨h1, h2⟩
-    rcases hrec with h | h
-    · rw [h1] at h; cases h
-    · rw [h2] at h; simp at h
-  have h1 : ¬ (dupAcks a ((tr ++ Entry.received x m :: rs).take (tr.length + 1)) ≤ 2 ∧
-      inRecovery a tr = false ∧ (lossEpisode a tr).1 = none) := fun h => hnot_out h.2
-  have h2 : ¬ (dupAcks a ((tr ++ Entry.received x m :: rs).take (tr.length + 1)) = 3 ∧
-      inRecovery a tr = false ∧ (lossEpisode a tr).1 = none) := fun h => hnot_out h.2
-  simp only [h1, h2, hrec, ↓reduceIte]
-  exact ⟨hcw, hss⟩
-
-theorem congestionStepOk_of_non_dup_reduce {a : Agreed} {tr : List (Entry Message)}
-    {x : Rx} {m : RecvMore} {rs : List (Entry Message)} {pc c : CongestionVars}
-    (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hno_cong : rs.any Entry.isCongestion = false)
-    (hno_new : acksNew a (proj tr) x = false)
-    (hno_dup3 : ¬ (isDuplicateAck a (proj tr) x = true ∧
-      dupAcks a (tr ++ [.received x m]) = 3 ∧
-      inRecovery a tr = false ∧ (lossEpisode a tr).1 = none))
-    (hcw : c.cwnd ≤ pc.cwnd) (hss : c.ssthresh ≤ pc.ssthresh) :
-    CongestionStepOk a (tr ++ Entry.received x m :: rs) (some pc) c := by
-  unfold CongestionStepOk
-  rw [lastTrigger_append_head_react tr (.received x m) rs rfl hreact]
-  dsimp only
-  rw [drop_append_head_react, take_append_head_react, take_succ_append_head_react]
-  refine ⟨Or.inl hss, ?_⟩
-  simp only [hno_cong, Bool.false_eq_true, ↓reduceIte, hno_new]
-  cases hdup : isDuplicateAck a (proj tr) x with
-  | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨hcw, hss⟩
+  | false => simpa only [Bool.false_eq_true, ↓reduceIte] using hcw
   | true =>
     simp only [↓reduceIte]
     split
     · exact hcw
-    · split
-      · exfalso; exact hno_dup3 ⟨hdup, ‹_›⟩
-      · split
-        · exact ⟨by omega, hss⟩
-        · exact ⟨hcw, hss⟩
+    · exact ⟨hcw, hcubic hcub (by omega)⟩
 
 theorem congestionStepOk_of_lossDetected {a : Agreed} {tr : List (Entry Message)}
     {t : Nat} {y : UInt32} {rs : List (Entry Message)} {pc c : CongestionVars}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
     (hno_cong : rs.any Entry.isCongestion = false)
-    (hss : c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss)
-    (hcw : c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss) :
+    (hbound : if fastRetransmitLoss a tr t y then
+      c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr) - limitedSent a tr) c.smss ∧
+        c.cwnd ≤ c.ssthresh + 3 * c.smss
+      else c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss ∧
+        (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)) :
     CongestionStepOk a (tr ++ Entry.lossDetected t y :: rs) (some pc) c := by
   unfold CongestionStepOk
   rw [lastTrigger_append_head_react tr (.lossDetected t y) rs rfl hreact]
@@ -391,7 +274,7 @@ theorem congestionStepOk_of_lossDetected {a : Agreed} {tr : List (Entry Message)
   rw [drop_append_head_react, take_append_head_react]
   refine ⟨Or.inr ⟨by simp [hno_cong], trivial⟩, ?_⟩
   simp only [hno_cong, Bool.false_eq_true, ↓reduceIte]
-  exact ⟨hss, hcw⟩
+  exact hbound
 
 theorem congestionStepOk_of_timerExpired {a : Agreed} {tr : List (Entry Message)}
     {t : Nat} {rs : List (Entry Message)} {pc c : CongestionVars}
@@ -415,14 +298,9 @@ theorem congestionStepOk_of_timerExpired {a : Agreed} {tr : List (Entry Message)
 #print axioms lastTrigger_append_head_react
 #print axioms drop_append_head_react
 #print axioms take_append_head_react
-#print axioms take_succ_append_head_react
 #print axioms inResponse_append_head_react
 #print axioms burst_tail_obligations
-#print axioms congestionStepOk_of_second_in_burst
 #print axioms congestionStepOk_of_open_ack
-#print axioms congestionStepOk_of_recovery_ack
-#print axioms congestionStepOk_of_dup_ack_in_rec
-#print axioms congestionStepOk_of_non_dup_reduce
 #print axioms congestionStepOk_of_lossDetected
 #print axioms congestionStepOk_of_timerExpired
 
