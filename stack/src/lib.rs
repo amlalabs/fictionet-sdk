@@ -472,6 +472,7 @@ impl Stack {
             }
         }
         host.config.gateway4 = gateway4;
+        self.ip.configured();
         self.configure6();
         if self.link.owed_up_len > 0 {
             self.drain_link_up();
@@ -509,8 +510,9 @@ impl Stack {
         } else {
             link.nd.default_router()
         };
+        host.last6 = (0, 0, None);
+        host.last6_until = u64::MAX;
         self.generation = link.nd.generation;
-        self.ip.configured();
         self.sources = self.first_addresses();
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
@@ -978,5 +980,39 @@ impl Stack {
         } else {
             self.deliver_frame_slow(upper, frame);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ipv6_sync_preserves_ipv4_redirect() {
+        let mut stack = Stack::new(LinkMedium::Ip, [0; 6], 1500, 1, 0).unwrap();
+        let host = &mut stack.ip.host;
+        host.redirect4_set = true;
+        host.redirect4_src = 0x0a00_0001;
+        host.redirect4_dst = 0x0a00_0101;
+        host.redirect4_gw = 0x0a00_0002;
+        host.last6 = (1, 2, Some(3));
+        host.last6_until = 1000;
+        stack.link.nd.generation = stack.generation.wrapping_add(1);
+
+        assert!(stack.sync6());
+        assert!(stack.ip.host.redirect4_set);
+        assert_eq!(stack.ip.host.redirect4_gw, 0x0a00_0002);
+        assert_eq!(stack.ip.host.last6, (0, 0, None));
+        assert_eq!(stack.ip.host.last6_until, u64::MAX);
+
+        stack.configure(
+            &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
+            0,
+            &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+            0,
+            0,
+            0,
+        );
+        assert!(!stack.ip.host.redirect4_set);
     }
 }
