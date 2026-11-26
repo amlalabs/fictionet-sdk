@@ -471,6 +471,43 @@ impl<M: Memory> Host<M> {
         }
     }
 
+    /// Rechecks owed IPv6 packets after changing the assigned addresses or
+    /// router. Retained packets keep their octets and queue order.
+    #[cold]
+    #[inline(never)]
+    pub fn revalidate_owed6(&mut self, now: u64) {
+        let now = now.max(self.now);
+        let mut kept = 0;
+        let mut index = 0;
+        while index < self.icmp.len {
+            let from = self.icmp.place(index);
+            let message = self.icmp.queue.as_ref()[from];
+            let hop = match message.hop {
+                Address::V4(_) => Some(message.hop),
+                Address::V6(_) => match ipv6::fixed(self.icmp.message_bytes(from)) {
+                    Some(header)
+                        if self.holds6(header.source)
+                            || (header.source == 0
+                                && header.destination == mld::ALL_MLDV2_ROUTERS) =>
+                    {
+                        self.next_hop6_at(header.destination, now)
+                    }
+                    _ => None,
+                },
+            };
+            if let Some(hop) = hop {
+                let to = self.icmp.place(kept);
+                if kept != index {
+                    self.icmp.move_message(from, to);
+                }
+                self.icmp.queue.as_mut()[to].hop = hop;
+                kept += 1;
+            }
+            index += 1;
+        }
+        self.icmp.len = kept;
+    }
+
     /// Advances the host's monotonic clock to at least `now` and returns it.
     pub const fn tick(&mut self, now: u64) -> u64 {
         if now > self.now {
