@@ -423,4 +423,25 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
 
 end KeepAlive
 
+/-- A timestamp setting updates the future offer while keeping the current agreement. -/
+theorem set_timestamps_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (on : Bool) :
+    conn.Conn.set_timestamps br bm er em row on =
+      ok { row with offer_timestamps := match row.state with
+        | .Closed | .Listen => on
+        | .SynSent => if row.send.max = row.send.iss then on else row.offer_timestamps
+        | .SynReceived => match row.opened with
+          | .Passive => on
+          | .Active => row.offer_timestamps
+        | _ => row.offer_timestamps } := by
+  unfold conn.Conn.set_timestamps
+  cases hs : row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  all_goals try (rw [← hs])
+  · split <;> rfl
+  · cases row.opened <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+
+#print axioms set_timestamps_readback
+
 end TcpLayerUser
