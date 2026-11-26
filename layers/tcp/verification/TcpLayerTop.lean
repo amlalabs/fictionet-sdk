@@ -1237,7 +1237,8 @@ private theorem earliest_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.turn s.prepared s.built
-        s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock n seq.FAR at' = ok seq.FAR
+        s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock s.link_mtu n seq.FAR at' =
+          ok seq.FAR
   | 0, at', hk => by
     unfold Tcp.earliest_loop
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
@@ -1434,7 +1435,7 @@ private theorem earliest_deferred_loop_closed {M Bf Rn Rw Ow : Type} {mem : memo
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.earliest_deferred_loop mem fm1 s.rows s.owed s.owed_start s.owed_len s.key s.turn
         s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
-        false floor n seq.FAR at' = ok fm1
+        s.link_mtu false floor n seq.FAR at' = ok fm1
   | 0, at', hk => by
     unfold Tcp.earliest_deferred_loop
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
@@ -3127,8 +3128,8 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
             have huns : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
                 mem s1 now f = ok s3 := by
-              unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-                Tcp.unsent_chosen
+              change Tcp.unsent_chosen mem s1 now = _
+              unfold Tcp.unsent_chosen
               rw [hs1_sc, bind_ok]
               simp [s1, s3, htake]
             let t' : Nat := rfc.clock (l ++ []) now
@@ -3496,8 +3497,8 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             · simp [s1, sClk, hgt]
           have huns' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
               mem s1 now f = ok { s2 with prepared := .Nothing } := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-              Tcp.unsent_chosen
+            change Tcp.unsent_chosen mem s1 now = _
+            unfold Tcp.unsent_chosen
             rw [hs1_sc, bind_ok]
             simp [s1, htake]
           have huns0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
