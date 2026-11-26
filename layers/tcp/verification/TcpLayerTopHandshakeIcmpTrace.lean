@@ -361,14 +361,15 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         exact ⟨by rwa [take_append2_le tr e1 e2 (by omega)],
           i, s, n, hij, by rwa [getElem?_append2_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout _hkarn
+    · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append2_ne hj (hne_recv x m).1.symm (hne_recv x m).2.symm
       have hilt : i < tr.length := by omega
       rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
       rw [take_append2_le tr e1 e2 (by omega)] at hss
       rw [take_append2_le tr e1 e2 (by omega)] at honce
       rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr [e1, e2] i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
         by rwa [getElem?_append2_lt hklt]⟩
@@ -755,7 +756,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         apply List.filter_congr
         intro k hk
         have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_append2_lt hklt, take_append2_le tr e1 e2 (by omega)]
+        rw [getElem?_append2_lt hklt, take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (show i ≤ tr.length by omega)]
       · have hilt := lt_of_getElem?_append2_ne hi (hne_recv x m).1.symm (hne_recv x m).2.symm
         rw [getElem?_append2_lt hilt] at hi
         rw [take_append2_le tr e1 e2 (by omega)] at hrep
@@ -1112,14 +1113,15 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hilt],
         by rwa [getElem?_append2_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout
+    · intro i j s n x m hij hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append2_ne hj (hne_recv x m).1.symm (hne_recv x m).2.symm
       have hilt : i < tr.length := by omega
       rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hjlt] at hj
       rw [take_append2_le tr e1 e2 (by omega)] at hss
       rw [take_append2_le tr e1 e2 (by omega)] at honce
       rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr [e1, e2] i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
         by rwa [getElem?_append2_lt hklt]⟩
@@ -1531,12 +1533,15 @@ theorem dupAcks_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) 
 theorem inRecovery_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (c : CongestionVars) :
     inRecovery a (tr ++ [.icmp t ie, .congestion t c]) =
-      (inRecovery a tr || decide (3 ≤ dupAcks a tr)) := by
+      inRecovery a tr := by
   unfold inRecovery
   rw [prefixes_append2, List.foldl_append]
-  have hd : dupAcks a (tr ++ [.icmp t ie]) = dupAcks a tr := by
-    unfold dupAcks; rw [prefixes_snoc, List.foldl_append]; rfl
-  simp [hd]
+  have hrecord : fastRetransmitRecord a (tr ++ [.icmp t ie]) = false := by
+    have htrigger := lastTrigger_of_getLast
+      (tr := tr ++ [Entry.icmp t ie]) (by simp) (show (Entry.icmp t ie).isReaction = false from rfl)
+    unfold fastRetransmitRecord
+    rw [htrigger]
+  simp [hrecord]
 
 theorem lossEpisode_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (c : CongestionVars) :
