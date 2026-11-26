@@ -499,6 +499,7 @@ theorem arrive_ack_with_sync_total_duplicate_spec
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
           before.karn = c.karn ∧ before.cc.algorithm = c.cc.algorithm ∧
+          before.send_cold = c.send_cold ∧ EceAckFrame c.congestion before.congestion ∧
           AckDuplicateOutcome before c' seg ack
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((seg.flags &&& arrive.ECE) != 0#u8))) := by
@@ -586,17 +587,18 @@ theorem arrive_ack_with_sync_total_duplicate_spec
         tm2.idle = c.timers.idle ∧
         (tm2.retransmit = c.timers.retransmit ∨
          tm2.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
-        (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ tm2.retransmit.val) := by
+        (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ tm2.retransmit.val) ∧
+        EceAckFrame c.congestion cg2 := by
       by_cases he : ece_on
       · obtain ⟨cm2, tm2, cg2, ecn2, cb2, hhe, hwf2, hdef2, hcms2, hack2, htw2, hpersist, hidle2,
-          hrt2, hwake2, he1, he2, hdeadline⟩ := handle_ece_total_spec iR iM eR eM self1 hwf
+          hrt2, hwake2, he1, he2, hdeadline, hframe⟩ := handle_ece_total_frame_spec iR iM eR eM self1 hwf
         exact ⟨cm2, tm2, cg2, ecn2, cb2, by simp only [he, ↓reduceIte, hhe],
-          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2, htw2, hwake2, hidle2, hrt2, hdeadline⟩
+          hwf2, hdef2.trans hdef1, hcms2 hcms1, he1, he2, hpersist, hack2, htw2, hwake2, hidle2, hrt2, hdeadline, hframe⟩
       · exact ⟨cm1, c.timers, c.congestion, c.ecn, c.cc.cubic,
           by simp only [he, Bool.false_eq_true, ↓reduceIte]; rfl, hwf, hdef1, hcms1, rfl, rfl, rfl, rfl, rfl,
-          Or.inr rfl, rfl, Or.inl rfl, fun _ => Nat.le_refl _⟩
+          Or.inr rfl, rfl, Or.inl rfl, fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩⟩
     obtain ⟨cm2, tm2, cg2, ecn2, cb2, hs2_ok, hwf2, hdef2, hcms2, he2_1, he2_2, h2_persist, h2_ack,
-      h2_tw, h2_wake, h2_idle, h2_rt, h2_deadline⟩ := hs2
+      h2_tw, h2_wake, h2_idle, h2_rt, h2_deadline, h2_frame⟩ := hs2
     let self2 : conn.Conn B E := { self1 with
       cold_mask := cm2, timers := tm2, congestion := cg2,
       ecn := ecn2, cc := { self1.cc with cubic := cb2 } }
@@ -1026,7 +1028,7 @@ theorem arrive_ack_with_sync_total_duplicate_spec
       fun _ => ⟨fun hle => ?winUp, fun hlt => ?winLow, fun hadv => ?bufAdv, fun hn => ?bufKeep⟩,
       (fun a b d _ e => sameAck a b d e),
       fun hn1 hnc hnl _ hnadv =>
-        ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl,
+        ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, h2_frame,
           duplicateAfter hn1 hnc hnl hnadv⟩⟩
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
@@ -1042,7 +1044,7 @@ theorem arrive_ack_with_sync_total_duplicate_spec
     case bufKeep => rw [hb']; exact h3_buf_keep hn
     clear hw' hl1' hl2' hb' h4_upd h4_low h3_buf_adv h3_buf_keep h3_win h3_wl1 h3_wl2
       sameAck h3_same h5_us h5_prs h5_os h6_rt h6_off h6_on h2_idle h2_rt h2_deadline
-      duplicateAfter sameAckRow postEceRun h3_duplicate
+      duplicateAfter sameAckRow postEceRun h3_duplicate h2_frame
     set finAcked := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false

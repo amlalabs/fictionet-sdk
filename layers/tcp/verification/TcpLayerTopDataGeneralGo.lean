@@ -1465,6 +1465,125 @@ theorem third_duplicate_ack_loss_trigger (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms third_duplicate_ack_loss_trigger
 
+
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
+  TcpLayerTopCloseArriveUnaSpec in
+/-- Compose the actual ACK writer's fresh loss outcome with endpoint history.
+ECE's intermediate congestion can only decrease, so the final cap also
+holds relative to the last recorded congestion. -/
+theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c before after : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
+    {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hempty : x.seg.data.isEmpty = true)
+    (huna : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hseen : c.has_rx_ack_window = true)
+    (hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val)
+    (hbefore_una : before.send.una = c.send.una)
+    (hbefore_max : before.send.max = c.send.max)
+    (hbefore_send : before.send_cold = c.send_cold)
+    (hbefore_alg : before.cc.algorithm = c.cc.algorithm)
+    (hframe : EceAckFrame c.congestion before.congestion)
+    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hguard : DuplicateFirstGuard before seg.window)
+    (hout : AckDuplicateOutcome before after seg ack ece) :
+    let tr := entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+    let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
+      after.congestion.mss.val⟩
+    let rest := Entry.lossDetected x.t (UInt32.ofNat c.send.una.val) ::
+      TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
+      TcpLayerTopDataProcBurst.optCwnd reduced x.t
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened →
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened →
+    (∀ y ∈ tr, y.time ≤ x.t) →
+    ended (proj tr) = false →
+    awaitingRstClose (proj tr) = false →
+    pendingAbort inc.agreed (proj tr) = false →
+    lastAck inc.agreed (proj tr) = false →
+    timeWait inc.agreed (proj tr) = false →
+    c.congestion.mss.val ≤ sendMssNow net.version inc.agreed (proj tr) →
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+      (tr ++ rest) inc.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened := by
+  dsimp only
+  intro htr hnp htime hend hrst hab hla htw hmss
+  obtain ⟨hmss0, hrecover, hrecovery, hcount, hcw, hss⟩ := hframe
+  have hguards := hguard
+  obtain ⟨_, _, hnotfast, htwo, hcovered⟩ := hguards
+  rw [hrecovery] at hnotfast
+  rw [hcount] at htwo
+  rw [hrecover, hbefore_una] at hcovered
+  have hflight : c.send.una.val < c.send.max.val := by
+    have h := hdup
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    have hlt : before.send.una.val < before.send.max.val := h.2
+    simpa only [hbefore_una, hbefore_max] using hlt
+  obtain ⟨hol, hthree, hnor, hpnone, hflightLog, hprev⟩ :=
+    third_duplicate_ack_loss_trigger lwB lwE (m := m) (optUrg := optUrg) env hm hft hest
+      hflight htwo hact hack hsyn hfin hempty huna hseen hwindow hnotfast hcovered
+  obtain ⟨_, _, _, _, _, _, hmss1, hthreshold, hwindow1, _⟩ := hout.2.2.2.1 hdup hguard
+  have hsmss : after.congestion.mss = c.congestion.mss := hmss1.trans hmss0
+  have ⟨pc, hpc, hpcw, hpss, _⟩ := (hm.cong_sync hft hest).1
+  have ⟨_, _, _, _, hpCong, hpAlg⟩ :=
+    urgent_report_loss_prefix inc.agreed (entries inc.log ++ [Entry.received x m]) x.t optUrg
+  have hsplit : entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+      (entries inc.log ++ [Entry.received x m]) ++
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) := by
+    simp [List.append_assoc]
+  have hprevCong : congestionNow (entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) = some pc := by
+    rw [hsplit, hpCong, TcpLayerTopDataProcSnd.congestionNow_snoc_rx, hpc]
+  have hctxAlg : cubicOn (entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
+        isCubic before.cc.algorithm := by
+    rw [hsplit, hpAlg, (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
+      tcpEndpointConfig (entries inc.log) x m hact hsyn hm.not_ended).2.1,
+      hm.settings_sync.2.1, hbefore_alg]
+    cases c.cc.algorithm <;> rfl
+  have hthreshold' := hthreshold
+  rw [← hctxAlg, hbefore_una, hbefore_max, ← hflightLog, ← hmss1] at hthreshold'
+  refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
+    (emitCwndRed := reduced) htr hnp htime hend hrst hab hla htw
+    ⟨hol, Or.inl hthree, fun _ => hnor⟩ ?_ (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
+  · intro v hv
+    cases hv
+    refine ⟨⟨pc, hprevCong, hthreshold', ?_⟩, ?_⟩
+    · exact hwindow1.imp (fun h => h.trans (hcw.trans_eq hpcw.symm))
+        (fun h => by simpa only [hmss1] using h)
+    · simpa only [hsmss] using hmss
+  · dsimp only
+    intro hp
+    rcases hp with hactive | ⟨_, prev, hprev_eq, hstart, _⟩
+    · simp [hpnone] at hactive
+    have hcap : PrevLossCap before = true := by
+      simpa only [PrevLossCap, hbefore_una, hbefore_send] using hprev prev hprev_eq hstart
+    obtain ⟨hcw1, hss1, hlim⟩ := hout.2.2.2.2 hdup hguard hcap
+    refine ⟨_, pc, rfl, hprevCong, ?_, ?_, ?_, hthreshold'⟩
+    · rw [hpcw]
+      change after.congestion.cwnd.val < c.congestion.cwnd.val ∨
+        c.congestion.cwnd.val ≤ after.congestion.mss.val
+      omega
+    · rw [hpss]
+      change after.congestion.ssthresh.val < c.congestion.ssthresh.val ∨
+        c.congestion.ssthresh.val ≤ 2 * after.congestion.mss.val
+      omega
+    · rw [hctxAlg, hpcw]
+      cases hAlg : isCubic before.cc.algorithm
+      · simp only [hAlg, Bool.false_eq_true, ↓reduceIte] at hlim ⊢
+        exact hlim.trans (max_le_max_right _ (Nat.div_le_div_right hcw))
+      · simpa only [hAlg, ↓reduceIte] using hlim
+
+#print axioms go_slice_third_duplicate_loss
+
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}

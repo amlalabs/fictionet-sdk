@@ -1489,8 +1489,8 @@ def PrevLossCap (c : conn.Conn B E) : Bool :=
 /-- The repeated-loss cap decreases the previous congestion values, apart
 from their segment floors, and retains the algorithm's cap. -/
 def PreviousLossCapOutcome (c : conn.Conn B E) (cg : congestion.Congestion) : Prop :=
-  (cg.cwnd.val < c.congestion.cwnd.val ∨ c.congestion.cwnd.val ≤ cg.mss.val) ∧
-  (cg.ssthresh.val < c.congestion.ssthresh.val ∨ c.congestion.ssthresh.val ≤ 2 * cg.mss.val) ∧
+  cg.cwnd.val ≤ max (c.congestion.cwnd.val - 1) cg.mss.val ∧
+  cg.ssthresh.val ≤ max (c.congestion.ssthresh.val - 1) (2 * cg.mss.val) ∧
   cg.cwnd.val ≤ (if isCubic c.cc.algorithm then cg.ssthresh.val
     else max (c.congestion.cwnd.val / 2) cg.mss.val)
 
@@ -1785,22 +1785,22 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
                  | .Reno => do let i2 ← c.congestion.cwnd / 2#u64; seq.max64 i2 cg2.mss
                  | .Cubic => if c.congestion.cwnd > cg2.mss then c.congestion.cwnd - 1#u64 else ok c.congestion.cwnd) =
                 ok cw_cap ∧
-                (cw_cap.val < c.congestion.cwnd.val ∨ c.congestion.cwnd.val ≤ cg2.mss.val) ∧
+                cw_cap.val ≤ max (c.congestion.cwnd.val - 1) cg2.mss.val ∧
                 (c.cc.algorithm = .Reno → cw_cap.val = max (c.congestion.cwnd.val / 2) cg2.mss.val) := by
               cases halg : c.cc.algorithm with
               | Reno =>
                 obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by decide)
                 obtain ⟨m, hm, hmv⟩ := seq_max64_total q cg2.mss
                 refine ⟨m, by simp only [hq, bind_ok, hm], ?_, fun _ => ?_⟩
-                · rw [hmv, hqv]; change max (c.congestion.cwnd.val / 2) cg2.mss.val < _ ∨ _; omega
+                · rw [hmv, hqv]; change max (c.congestion.cwnd.val / 2) cg2.mss.val ≤ _; omega
                 · rw [hmv, hqv]; rfl
               | Cubic =>
                 by_cases hgt : c.congestion.cwnd > cg2.mss
                 · have hgv : cg2.mss.val < c.congestion.cwnd.val := hgt
                   have h1v : (1#u64).val = 1 := rfl
                   obtain ⟨s, hs, hsv⟩ := ok_of_spec (UScalar.sub_spec (x := c.congestion.cwnd) (y := 1#u64) (by rw [h1v]; omega))
-                  exact ⟨s, by simp [hgt, hs], Or.inl (by rw [hsv.1]; omega), fun h => by cases h⟩
-                · exact ⟨c.congestion.cwnd, by simp [hgt], Or.inr (by change ¬ cg2.mss.val < c.congestion.cwnd.val at hgt; omega), fun h => by cases h⟩
+                  exact ⟨s, by simp [hgt, hs], (by rw [hsv.1]; omega), fun h => by cases h⟩
+                · exact ⟨c.congestion.cwnd, by simp [hgt], (by change ¬ cg2.mss.val < c.congestion.cwnd.val at hgt; omega), fun h => by cases h⟩
             obtain ⟨cw_cap, hcap, hcaplt, hcapR⟩ := hcap
             obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total sst cw_cap
             have hcapc : PrevLossCap c = true := by
@@ -1817,10 +1817,10 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             intro _ _
             dsimp only [PreviousLossCapOutcome]
             refine ⟨?_, ?_, ?_⟩
-            · rw [hi2v]; omega
+            · rw [hi2v]
+              exact (Nat.min_le_right sst.val cw_cap.val).trans hcaplt
             · rw [hsstv, hscv, hiv, hi1v]
-              change min cg2.ssthresh.val (max (c.congestion.ssthresh.val - 1) (2 * cg2.mss.val)) < _ ∨ _
-              omega
+              exact Nat.min_le_right _ _
             · rw [hi2v]
               cases halg : c.cc.algorithm with
               | Reno => simp only [isCubic, Bool.false_eq_true, ↓reduceIte]; rw [hcapR halg]; exact Nat.min_le_right _ _
@@ -2013,11 +2013,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       obtain ⟨hcw, hss, hbound⟩ := caps hwfa hcap
       have hcwle := hcwF hwfa
       dsimp only [PreviousLossCapOutcome] at hcw hss hbound ⊢
-      refine ⟨?_, hss, ?_⟩
-      · rcases hcw with h | h
-        · exact Or.inl (lt_of_le_of_lt hcwle h)
-        · exact Or.inr h
-      · exact le_trans hcwle hbound
+      exact ⟨hcwle.trans hcw, hss, hcwle.trans hbound⟩
     case run =>
       rw [hflight, bind_ok]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.congestion.recovery, was_fast))).trans ?_
