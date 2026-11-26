@@ -468,13 +468,13 @@ impl<'a> Socket<'a> {
     }
 
     /// Whether data may still arrive: ESTABLISHED, FIN-WAIT-1 or
-    /// FIN-WAIT-2, or data waits to be read.
+    /// FIN-WAIT-2, or data waits to be read (`can_recv`).
     #[must_use]
     pub const fn may_recv(&self) -> bool {
         matches!(
             self.conn.state,
             Row::Established | Row::FinWait1 | Row::FinWait2
-        ) | (self.conn.recv.buffer.len > 0)
+        ) | self.can_recv()
     }
 
     /// Whether data can be sent now: `may_send` and room in the buffer.
@@ -483,10 +483,12 @@ impl<'a> Socket<'a> {
         self.may_send() & (self.conn.send.buffer.room() > 0)
     }
 
-    /// Whether data waits to be read.
+    /// Whether data waits to be read. Not in CLOSED: the octets a
+    /// connection left unread went with it, and RECEIVE there is refused
+    /// (RFC 9293 section 3.10.3, CLOSED STATE).
     #[must_use]
     pub const fn can_recv(&self) -> bool {
-        self.conn.recv.buffer.len > 0
+        (self.conn.recv.buffer.len > 0) && !matches!(self.conn.state, Row::Closed)
     }
 
     /// The receive buffer's size.
