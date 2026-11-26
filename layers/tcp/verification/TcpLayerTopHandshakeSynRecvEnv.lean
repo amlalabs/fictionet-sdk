@@ -75,6 +75,35 @@ theorem unsent_synRecv_of_slot
   have huna := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
   exact ⟨hm.unsent_syn_no_syns hft hmax, huna, by omega, fun ack hAck => by omega⟩
 
+/-- The selected row still has no advancing ACK branch after the take
+moves its clock to the receive time. -/
+theorem before_synAck_spec_of_slot
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s i row)
+    (hsr : row.state = .SynReceived)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hunsent : ¬ row.send.iss.val < row.send.max.val)
+    (n : U64) (sg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) :
+    let current := { row with now := n }
+    let out := arrive.Conn.arrive_ack_with
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      current sg sack sackLen
+    out = ok (.Drop, { current with ack_owed := true }) ∨
+      out = ok (.Reset (.Reset sg.ack), current) := by
+  have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := hRows.slot_wf i row hslot
+  obtain ⟨_, _, hsendNext, hsendMax, hsendLimit, _, _, _, hshift, _, _, _, hrecvEdge, _, _,
+    hrecvLimit, _⟩ := bounds hft
+  have hlimit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hu : row.send.una.val < 2 ^ 62 := by omega
+  have hr : row.recv.next.val < 2 ^ 62 := by omega
+  have noAdvance := (unsent_synRecv_of_slot hRows hslot hsr hm hunsent).2.2.2
+  exact TcpLayerTopHandshakeSynRecvClassifyAck.arrive_ack_with_before_synAck_spec
+    _ _ _ _ { row with now := n } sg sack sackLen hsr hu hr hshift
+    (noAdvance row.send.max (Nat.le_refl _))
+
 theorem synRecvEnv_of_slot
     (hRows : RowsInv mem laws config key s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
