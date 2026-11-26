@@ -14,7 +14,7 @@ public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.after
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
-public import FictionetLayerTcp.Groups.output_Conn_resent
+public import FictionetLayerTcp.Groups.output_Conn_resend_waits
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
