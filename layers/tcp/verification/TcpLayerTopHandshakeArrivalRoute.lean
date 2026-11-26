@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeArriveListenSyn
 import TcpLayerTopHandshakeArriveDiscarded
+import TcpLayerTopHandshakeListenBackpressure
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,8 +84,8 @@ theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
 #print axioms phase_one_transport_target
 
 /-- Dispatch a decoded handshake arrival through the native selection.
-The full listener reset queue and the two connected handshake states are
-passed to their respective continuations at the exact translated lookup. -/
+The two connected handshake states are passed to their respective
+continuations at the exact translated lookup. -/
 theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -102,15 +103,6 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
       (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
-    (listenResetFull : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      syns_of dg = ok sy →
-      syn_ignored decoded.fields.flags sy net = ok false →
-      Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
-      SlotSome mem host slot row → row.state = .Listen →
-      host.owed_len.val = ((owedLaw laws).view host.owed).length →
-      (Flags.ofNat decoded.fields.flags.val).rst = false →
-      (Flags.ofNat decoded.fields.flags.val).ack = true →
-      ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)))
     (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
@@ -183,7 +175,9 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
             below (fun r s' => finish host s' now r)
         · by_cases reset : f.rst = false ∧ f.ack = true
           · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
-            exact listenResetFull sy slot row synsRead ignored find selected state full reset.1 reset.2
+            exact TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full now proto dg
+              src dst net bytes sy ce input decoded slot row rel prepare network decode ignored find
+              selected state full reset.1 reset.2 inputBytes below (fun r s' => finish host s' now r)
           · refine arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
               slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
               ?_ receivedWire header inputBytes inputLocal broadcast sourceValid pairNet
