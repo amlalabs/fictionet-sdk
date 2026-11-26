@@ -165,7 +165,7 @@ structure Arriving where
 /-- What IP handed up with it. -/
 def Arriving.arrival (a : Arriving) : Arrival :=
   ⟨a.seg, a.s.facts.broadcastDestination, a.s.facts.sourceValid, a.s.facts.more, a.s.facts.ce,
-    a.s.facts.returnRoute⟩
+    a.s.facts.returnRoute, unspecifiedSource a.source⟩
 
 /-- The pair it arrived for: its destination is the local socket. -/
 def Arriving.pair (a : Arriving) : Pair Address :=

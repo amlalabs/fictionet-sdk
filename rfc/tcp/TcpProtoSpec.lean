@@ -1596,7 +1596,7 @@ addressed to a broadcast or multicast address (MUST-57). Such a SYN that
 reaches TCP gets no reply and changes nothing. IP's verdicts come with the
 segment (`Arrival`). -/
 def discardsSyn (e : Arrival) : Bool :=
-  e.segment.header.flags.syn && (e.broadcastDestination || !e.sourceValid)
+  e.segment.header.flags.syn && (e.broadcastDestination || !e.sourceValid || e.sourceUnspecified)
 
 /- RFC 9293 §3.7.1, verbatim:
 

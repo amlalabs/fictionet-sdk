@@ -46,7 +46,7 @@ structure SegmentIn where
 /-- The segment a received entry was. -/
 def Rx.input (x : Rx) (m : RecvMore) : SegmentIn :=
   ⟨x.bytes, ⟨(), x.arrival.broadcastDestination, x.arrival.sourceValid, x.arrival.more,
-    x.arrival.ce, x.arrival.returnRoute⟩, m⟩
+    x.arrival.ce, x.arrival.returnRoute, x.arrival.sourceUnspecified⟩, m⟩
 
 /-- An event of one connection: an entry of the endpoint log, a segment
 dropped, or a segment reset. -/

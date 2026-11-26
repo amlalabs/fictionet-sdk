@@ -127,7 +127,10 @@ local notation "inArrival(" d ", " n ", " seg ")" =>
          | fictionet_proto_tcp.segment.Network.V4 src dst =>
            TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
          | fictionet_proto_tcp.segment.Network.V6 src dst =>
-           TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src))) } :
+           TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src))),
+     sourceUnspecified := TcpProtoSpec.unspecifiedSource (match (generalizing := false) n with
+       | fictionet_proto_tcp.segment.Network.V4 src _ => AddressesRoutes.Address.v4 src.bv
+       | fictionet_proto_tcp.segment.Network.V6 src _ => AddressesRoutes.Address.v6 src.bv) } :
     TcpProtoSpec.Arrival)
 
 /-! ## Host user calls (`Tcp.call`, `Tcp.connect`, `Tcp.listen`) -/

@@ -1,4 +1,5 @@
 import TcpProtoSpec
+import AddressesRoutes
 
 /-!
 # Which record an arriving segment reaches (RFC 9293 §§3.4.1, 3.9.1.1, 3.10.7)
@@ -104,6 +105,12 @@ connection's log rules after it) are stated elsewhere in `rfc/tcp`.
 -/
 
 namespace TcpProtoSpec
+
+/-- IPv4 sources in this network and the IPv6 unspecified address cannot
+identify a TCP peer. IPv4 may use such a source while learning its address. -/
+def unspecifiedSource : AddressesRoutes.Address → Bool
+  | .v4 a => AddressesRoutes.thisNetwork4 a
+  | .v6 a => a == 0
 
 namespace Lookup
 

@@ -222,6 +222,7 @@ scoped notation:max "tcpReadingN" =>
                    { segment := ()
                      broadcastDestination := bcast
                      sourceValid := srcValid
+                     sourceUnspecified := TcpProtoSpec.unspecifiedSource src
                      more := false
                      ce := ce
                      returnRoute := none }
@@ -2516,6 +2517,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
                             !dg.source_directed_broadcast &&
                             !dg.source_anycast &&
                             !(netSwap (netOf net)).remoteGroup
+                          sourceUnspecified := TcpProtoSpec.unspecifiedSource (toAddrN srcA)
                           more := false
                           ce :=
                             if dg.packet.val.length < 2 then false
@@ -2540,6 +2542,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
                     !dg.source_directed_broadcast &&
                     !dg.source_anycast &&
                     !(netSwap (netOf net)).remoteGroup
+                  sourceUnspecified := TcpProtoSpec.unspecifiedSource (toAddrN srcA)
                   more := false
                   ce :=
                     if dg.packet.val.length < 2 then false

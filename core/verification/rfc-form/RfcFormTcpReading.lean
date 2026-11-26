@@ -277,7 +277,8 @@ def tcpReading :
                 sourceValid := srcValid
                 more := false
                 ce := ce
-                returnRoute := none }
+                returnRoute := none
+                sourceUnspecified := unspecifiedSource src }
             ip := { localAddress := dst, ipOptions := [] } })
     | .record (.Upward (.Error _ e)) => .icmp (tcpErroredOf e)
     | .record (.ProbeDue _ pn) =>
