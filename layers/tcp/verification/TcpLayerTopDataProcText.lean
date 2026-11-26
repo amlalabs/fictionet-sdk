@@ -126,7 +126,6 @@ private theorem take_text_nofin_early_nonempty_spec {B E : Type}
     (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (hwf_rx : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early c.recv.next.val c.recv.edge.val)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
@@ -163,7 +162,7 @@ private theorem take_text_nofin_early_nonempty_spec {B E : Type}
   have hhi_le : hi_acc ≤ c.recv.edge.val := by dsimp only [hi_acc]; omega
   obtain ⟨c_u, hc_u, hc_ueq, hwf_u, hcap_u, hst_u, hlen_u, -, hbuf_u, hbytes_u⟩ :=
     arrive_write_uncovered_bytes_spec lwB lwE c c.recv.next s_sl c.recv.next.val c.recv.edge.val
-      hwf_rx hinv_early hcap_early (Nat.le_refl _) (by omega) (by omega)
+      hwf_rx hinv_early (Nat.le_refl _) (by omega) (by omega)
   have hcu_nxt : c_u.recv.next = c.recv.next := by rw [hc_ueq]
   have hcu_early : c_u.recv.early = c.recv.early := by rw [hc_ueq]
   obtain ⟨r1, hr1, hr1_st, hr1_start, hr1_wf, hr1_len⟩ := ring_extend_spec lwB c_u.recv.buffer cnt hwf_u
@@ -189,13 +188,11 @@ private theorem take_text_nofin_early_nonempty_spec {B E : Type}
     arrive_join_early_held_bytes_spec lwB lwE c_ext c.recv.next.val c.recv.edge.val
       (by rw [hcext_buf]; exact hr1_wf)
       (by rw [hcext_early]; exact hinv_early)
-      (by rw [hcext_early]; exact hcap_early)
       hnxt_le_ext hhi_room_ext
   obtain ⟨c_j', hc_j', -, -, -, -, -, -, -, -, -, hdef_j⟩ :=
     arrive_join_early_held_spec lwB lwE c_ext c.recv.next.val c.recv.edge.val
       (by rw [hcext_buf]; exact hr1_wf)
       (by rw [hcext_early]; exact hinv_early)
-      (by rw [hcext_early]; exact hcap_early)
       hnxt_le_ext hhi_room_ext
   have hjeq' : c_j = c_j' := TcpLayerArrive.ok_inj (hc_j.symm.trans hc_j')
   have hdef_j_c : (c_j.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
@@ -320,7 +317,6 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
     (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (hwf_rx : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early c.recv.next.val c.recv.edge.val)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
@@ -342,11 +338,11 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
     simp only [hgt, ↓reduceIte]
     obtain ⟨c2, hc2, hc2eq, hwf2, hcap2, hst2, hlen2, hrb2, hinv2, hcapE2, hboard2, hbytes2⟩ :=
       arrive_hold_early_bytes_spec lwB lwE c seg.at seg.text bytes pos_u c.recv.next.val c.recv.edge.val
-        hwf_rx hinv_early hcap_early (by omega) (Nat.le_refl _) (by omega) hseg hwin_le_rm rfl hedge_u64
+        hwf_rx hinv_early (by omega) (Nat.le_refl _) (by omega) hseg hwin_le_rm rfl hedge_u64
     obtain ⟨c2', hc2', -, -, -, -, -, -, -, -, hdef2⟩ :=
       arrive_hold_early_spec lwB lwE c seg.at seg.text bytes pos_u c.recv.next.val
         (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))
-        hwf_rx (runsInv_mono_hi hinv_early (by omega)) hcap_early (by omega) (by omega) hseg (Nat.le_refl _)
+        hwf_rx (runsInv_mono_hi hinv_early (by omega)) (by omega) (by omega) hseg (Nat.le_refl _)
         (by have := hwf_rx.1; have h64 : Usize.max ≤ 2 ^ 64 - 1 := by
               have h := usize_max_le_u64_max; simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
             rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega)
@@ -470,7 +466,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       · simp only [hz, ↓reduceIte]
         simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs_sl, lift, bind_ok, uncurry_apply_pair]
         obtain ⟨c3, hdo, hpost⟩ := take_text_nofin_early_nonempty_spec lwB lwE c seg bytes s_sl pos_u cnt off
-          hno_fin hwf_rx hinv_early hcap_early hwin_le_rm hnext_le_edge hedge_lt hle_pos (by omega) hcntv (by omega) hs_sl_get
+          hno_fin hwf_rx hinv_early hwin_le_rm hnext_le_edge hedge_lt hle_pos (by omega) hcntv (by omega) hs_sl_get
         dsimp only [cnt] at hdo
         exact ⟨decide (cnt = off), c3, hdo, hpost⟩
 
@@ -532,7 +528,6 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
     (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (hwf_rx : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early c.recv.next.val c.recv.edge.val)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
@@ -747,7 +742,7 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
       · simp only [hwpos, ↓reduceIte]
         obtain ⟨whole, c2, htk, hpost2⟩ := take_text_nofin_bytes_spec lwB lwE c1 seg bytes pos_u hno_fin
           (by rw [hc1_buf]; exact hwf_rx) (by rw [hc1_early, hc1_next, hc1_edge]; exact hinv_early)
-          (by rw [hc1_early]; exact hcap_early) (by rw [hc1_edge, hc1_next, hc1_buf]; exact hwin_le_rm)
+          (by rw [hc1_edge, hc1_next, hc1_buf]; exact hwin_le_rm)
           (by rw [hc1_next, hc1_edge]; exact hnext_le_edge) (by rw [hc1_edge]; exact hedge_lt)
           (by rw [hc1_next]; exact hskip_bound) (by rw [hc1_early, hc1_next]; exact hnot_at_next) hseg
         simp only [htk, bind_ok, uncurry_apply_pair]

@@ -28,11 +28,12 @@ open TcpLayerSackInv (RunsInv SliceRunsOk runsInv_to_sliceRunsOk sliceRunsOk_to_
 /-! ## `assemble.remove`, `assemble.reached`, `assemble.Runs.reached` -/
 
 private theorem remove_head_spec (rows : Slice assemble.Run) (len count : Usize)
-    (hcnt : count.val ≤ len.val) (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
+    (hcnt : count.val ≤ len.val) (hlen : len.val ≤ rows.length) :
     ∃ left rows', assemble.remove rows len 0#usize count = ok (left, rows') ∧
       left.val = len.val - count.val ∧ rows'.length = rows.length ∧
       ∀ j, j < left.val → ∀ (hl' : j < rows'.val.length) (hl : j + count.val < rows.val.length),
         rows'.val[j]'hl' = rows.val[j + count.val]'hl := by
+  have hcap : rows.length ≤ Usize.max := Slice.length_ineq rows
   unfold assemble.remove
   by_cases h0 : count = 0#usize
   · simp only [h0, ↓reduceIte]
@@ -107,13 +108,14 @@ private theorem remove_head_spec (rows : Slice assemble.Run) (len count : Usize)
     exact hhigh j (Nat.zero_le _) (by omega) hl' hl
 
 private theorem reached_loop_spec (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)
-    (hok : SliceRunsOk rows.val len.val lo hi) (hcap : rows.length < Usize.max) :
+    (hok : SliceRunsOk rows.val len.val lo hi) :
     ∀ (fuel : Nat) (cur : U64) (gone : Usize),
       gone.val ≤ len.val → len.val - gone.val ≤ fuel → cur.val ≤ hi →
       ∃ cur' gone', assemble.reached_loop rows len cur gone = ok (cur', gone') ∧
         cur.val ≤ cur'.val ∧ cur'.val ≤ hi ∧ gone'.val ≤ len.val ∧
         (∀ j, gone'.val ≤ j → j < len.val → ∀ (hl : j < rows.val.length),
           cur'.val < (rows.val[j]'hl).start.val) := by
+  have hcap : rows.length ≤ Usize.max := Slice.length_ineq rows
   intro fuel
   induction fuel with
   | zero =>
@@ -190,7 +192,6 @@ theorem assemble_runs_reached_spec {E : Type}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (next : U64) (lo hi : Nat)
     (hinv : RunsInv lw r lo hi)
-    (hcap : (lw.view r.rows).length < Usize.max)
     (hnext_le : next.val ≤ hi) :
     ∃ end_ r', assemble.Runs.reached eR eM r next = ok (end_, r') ∧
       (lw.view r'.rows).length = (lw.view r.rows).length ∧
@@ -204,10 +205,10 @@ theorem assemble_runs_reached_spec {E : Type}
   have hok : SliceRunsOk s.val r.len.val lo hi := runsInv_to_sliceRunsOk hinv
   have h0v : (0#usize).val = 0 := rfl
   obtain ⟨cur, gone, hlp, hge_next, hle_hi, hgone_le, hall⟩ :=
-    reached_loop_spec s r.len lo hi hok hcap r.len.val next 0#usize
+    reached_loop_spec s r.len lo hi hok r.len.val next 0#usize
       (Nat.zero_le _) (by omega) hnext_le
   obtain ⟨left, rows1, hrem, hleftv, hlen1, hshift⟩ :=
-    remove_head_spec s r.len gone hgone_le hok.le_len hcap
+    remove_head_spec s r.len gone hgone_le hok.le_len
   simp only [hlp, hrem, bind_ok, uncurry_apply_pair]
   have hv : lw.view (back rows1) = rows1 := hback rows1 hlen1
   have hs_len : rows1.val.length = s.val.length := hlen1

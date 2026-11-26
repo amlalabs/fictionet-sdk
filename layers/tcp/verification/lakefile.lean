@@ -541,6 +541,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
 @[default_target] lean_lib TcpLayerTopDataGeneralGo
 
+-- Phase 2 Data: the same-ACK slice of GoStep from the host take call.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoHost
+
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextCases
@@ -590,6 +593,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- Phase 2 Data: TcpLayerTopDataGeneralGoAckSnd.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAckSnd
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSndRow.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSndRow
 
 -- Phase 2 Data: TcpLayerTopDataGeneralGoAckBuf.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAckBuf

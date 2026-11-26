@@ -808,9 +808,26 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
   dsimp only [raw] at hi4 hi6
   simp only [hw', bind_ok, lift, hi2, hi3, hi4, hi5, hi6]
 
+/-- ECE does not start or end loss recovery and does not change its duplicate
+ACK count. Its congestion update only reduces the current window or threshold. -/
+def EceAckFrame (old new : congestion.Congestion) : Prop :=
+  new.mss = old.mss ∧ new.recover = old.recover ∧ new.recovery = old.recovery ∧
+  new.duplicate_acks = old.duplicate_acks ∧ new.cwnd.val ≤ old.cwnd.val ∧
+  new.ssthresh.val ≤ old.ssthresh.val
+
+private theorem min64_le_left {a b n : U64} (h : seq.min64 a b = ok n) :
+    n.val ≤ a.val := by
+  obtain ⟨x, hx, hv⟩ := seq_min64_spec a b
+  have he := h.symm.trans hx
+  simp only [ok.injEq] at he
+  rw [he, hv]
+  exact Nat.min_le_left _ _
+
 /-- Total spec for `arrive.Conn.handle_ece`, exposing the exact struct-update shape
-and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. -/
-theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congestion c.cc.cubic) :
+and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. The
+retransmission timer is kept or armed at now + RTO (saturating). An already
+finite timer can only be extended. -/
+theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.congestion c.cc.cubic) :
     ∃ (cm : U8) (tm : conn.Timers) (cg : congestion.Congestion)
       (ecn' : conn.EcnState) (cb : congestion.Cubic),
       let c' : conn.Conn B E :=
@@ -823,10 +840,14 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       (ColdMaskSound c → ColdMaskSound c') ∧
       tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
       tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+      (tm.retransmit = c.timers.retransmit ∨
+       tm.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.timers) ∧
-      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed := by
+      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed ∧
+      (c.timers.retransmit ≠ seq.FAR →
+        c.timers.retransmit.val ≤ tm.retransmit.val) ∧ EceAckFrame c.congestion cg := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwf.1
   have heta_c :
       ({ c with
@@ -835,7 +856,8 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
   unfold arrive.Conn.handle_ece
   by_cases hguard : ((c.send.una < c.ecn.reduced_until) || (c.send.max <= c.ecn.reduced_until)) = true
   · refine ⟨c.cold_mask, c.timers, c.congestion, c.ecn, c.cc.cubic, ?_,
-      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl⟩
+      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
+      fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩⟩
     simp only [hguard, ↓reduceIte, heta_c]
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.send.una c.send.max = ok fl ∧
@@ -846,29 +868,37 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
     · simp only [hle, ↓reduceIte]
       set ecn1 : conn.EcnState := { c.ecn with cwr_owed := true, reduced_until := c.send.max, timer_hold := true }
       set c_ecn : conn.Conn B E := { c with ecn := ecn1 }
-      obtain ⟨rto, hrto⟩ := conn_rto_ms_spec iR iM eR eM c_ecn
+      have hrto := TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM c_ecn
       simp only [hrto, bind_ok, lift]
-      set at_ := core.num.U64.saturating_add c.now rto
+      set at_ := core.num.U64.saturating_add c.now (connRtoU64 c_ecn)
       have hself1 : ∃ tm : conn.Timers,
           (if (c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)
            then conn.Conn.set_retransmit iR iM eR eM c_ecn at_ else ok c_ecn) =
           ok { c_ecn with timers := tm } ∧
           tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
           tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+          (tm.retransmit = c.timers.retransmit ∨ tm.retransmit = at_) ∧
           (tm.wake.val = min tm.retransmit.val
-            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) := by
+            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) ∧
+          (c.timers.retransmit ≠ seq.FAR →
+            c.timers.retransmit.val ≤ tm.retransmit.val) := by
         by_cases hrt : ((c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)) = true
         · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with retransmit := at_ }
           refine ⟨{ c.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
-            Or.inl hwv⟩
-          simp only [hrt, ↓reduceIte]
-          unfold conn.Conn.set_retransmit
-          dsimp only [c_ecn]
-          simp only [hw, bind_ok]
-        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+            Or.inr rfl, Or.inl hwv, ?_⟩
+          · simp only [hrt, ↓reduceIte]
+            unfold conn.Conn.set_retransmit
+            dsimp only [c_ecn]
+            simp only [hw, bind_ok]
+          · intro hfinite
+            have hlt := (Bool.or_eq_true _ _).mp hrt |>.resolve_left
+              (fun h => hfinite (of_decide_eq_true h))
+            exact Nat.le_of_lt (of_decide_eq_true hlt)
+        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
+            fun _ => Nat.le_refl _⟩
           simp only [hrt, Bool.false_eq_true, ↓reduceIte]
           rfl
-      obtain ⟨tm, hs1, hta, httw, htp, hti, htwk⟩ := hself1
+      obtain ⟨tm, hs1, hta, httw, htp, hti, htrt, htwk, hdeadline⟩ := hself1
       rw [hs1, bind_ok]
       let s1 : conn.Conn B E := { c_ecn with timers := tm }
       have halg_ex : ∃ (i1 : U64),
@@ -893,7 +923,16 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       let s2 : conn.Conn B E := { c with timers := tm, congestion := cg1, ecn := ecn1 }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
       refine ⟨cm, tm, cg1, ecn1, c.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
-        hta, httw, htp, hti, htwk, rfl, rfl⟩
+        hta, httw, htp, hti, htrt, htwk, rfl, rfl, hdeadline, ?_⟩
+      swap
+      · refine ⟨rfl, rfl, rfl, rfl, le_rfl, ?_⟩
+        cases halg : c.cc.algorithm
+        · rw [halg] at halg_w
+          obtain ⟨th, i2, _, hi2, hi3⟩ := halg_w
+          exact (min64_le_left hi3).trans (min64_le_left hi2)
+        · rw [halg] at halg_w
+          obtain ⟨c1, cb1, _, hi2⟩ := halg_w
+          exact min64_le_left hi2
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (i1, c.cc))).trans ?_
       · cases halg : c.cc.algorithm
         · rw [halg] at halg_w
@@ -923,23 +962,31 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
                  seq.min64 c.congestion.ssthresh c1.ssthresh = ok i1 ∧
                  i2 = c1.mss ∧ i3 = c1.duplicate_acks ∧ r = c1.recovery ∧
                  i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair) ∧
-          i2 = c.congestion.mss ∧ i5 = c.congestion.recover := by
+          i2 = c.congestion.mss ∧ i5 = c.congestion.recover ∧
+          r = c.congestion.recovery ∧ i3 = c.congestion.duplicate_acks ∧
+          i.val ≤ c.congestion.cwnd.val ∧ i1.val ≤ c.congestion.ssthresh.val := by
         cases c.cc.algorithm
-        · obtain ⟨i6, hi6, _⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by decide)
-          obtain ⟨nc, hnc, _⟩ := seq_max64_spec i6 c.congestion.mss
+        · obtain ⟨i6, hi6, hi6v⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by decide)
+          obtain ⟨nc, hnc, hncv⟩ := seq_max64_spec i6 c.congestion.mss
           obtain ⟨th, hth, _⟩ := loss_threshold_total_spec flight c.congestion.mss hmss
           obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.congestion.ssthresh th
           obtain ⟨i8, hi8, _⟩ := seq_min64_spec i7 nc
-          exact ⟨nc, i8, c.congestion.mss, c.congestion.duplicate_acks, c.congestion.recovery,
+          refine ⟨nc, i8, c.congestion.mss, c.congestion.duplicate_acks, c.congestion.recovery,
             c.send.max, c.congestion.recover, c.congestion.repair, c.cc.cubic,
-            ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, _⟩ := cubic_on_ece_total_spec c.congestion c.cc.cubic flight hmss
+            ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            rfl, rfl, rfl, rfl, ?_, (min64_le_left hi8).trans (min64_le_left hi7)⟩
+          rw [hncv, hi6v]
+          change ¬ c.congestion.cwnd.val ≤ c.congestion.mss.val at hle
+          exact max_le (Nat.div_le_self c.congestion.cwnd.val (2#u64).val)
+            (Nat.le_of_lt (Nat.lt_of_not_ge hle))
+        · obtain ⟨c1, cb1, hce, hm_eq, hr_eq, hrec, _, _, hdup⟩ := cubic_on_ece_total_spec c.congestion c.cc.cubic flight hmss
           obtain ⟨i6, hi6, _⟩ := seq_min64_spec c.congestion.cwnd c1.cwnd
           obtain ⟨i7, hi7, _⟩ := seq_min64_spec c.congestion.ssthresh c1.ssthresh
           exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
             c1.recover, c1.repair, cb1,
-            ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩, hm_eq, hr_eq⟩
-      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq⟩ := halg_ex
+            ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            hm_eq, hr_eq, hrec, hdup, min64_le_left hi6, min64_le_left hi7⟩
+      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le⟩ := halg_ex
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
           recovery := r, round_end := i4, recover := i5, repair := r1 }
@@ -950,7 +997,8 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
         ⟨by dsimp only [cg1]; rw [hi2_eq]; exact hwf.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
-        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl⟩
+        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
+        fun _ => Nat.le_refl _, ⟨hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le⟩⟩
       refine (congrArg (fun x => Std.bind x _)
         (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, cb))).trans ?_
       · cases halg : c.cc.algorithm
@@ -963,11 +1011,38 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       simp only [bind_ok, uncurry_apply_pair]
       simpa [s2, cg1, ecn1] using hcm
 
+theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congestion c.cc.cubic) :
+    ∃ (cm : U8) (tm : conn.Timers) (cg : congestion.Congestion)
+      (ecn' : conn.EcnState) (cb : congestion.Cubic),
+      let c' : conn.Conn B E :=
+        { c with
+          cold_mask := cm, timers := tm, congestion := cg,
+          ecn := ecn', cc := { c.cc with cubic := cb } }
+      arrive.Conn.handle_ece iR iM eR eM c = ok c' ∧
+      CongestionWf cg cb ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (ColdMaskSound c → ColdMaskSound c') ∧
+      tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
+      tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+      (tm.retransmit = c.timers.retransmit ∨
+       tm.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
+      (tm.wake.val = min tm.retransmit.val
+        (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
+       tm = c.timers) ∧
+      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed ∧
+      (c.timers.retransmit ≠ seq.FAR →
+        c.timers.retransmit.val ≤ tm.retransmit.val) := by
+  obtain ⟨cm, tm, cg, ecn', cb, hrun, hwf', hdef, hmask, hack, htw, hpersist,
+    hidle, hrt, hwake, he1, he2, hdeadline, _⟩ := handle_ece_total_frame_spec iR iM eR eM c hwf
+  exact ⟨cm, tm, cg, ecn', cb, hrun, hwf', hdef, hmask, hack, htw, hpersist,
+    hidle, hrt, hwake, he1, he2, hdeadline⟩
+
 end AeneasSpecs
 
 #print axioms TcpLayerTopCloseArriveAckSpec.update_window_spec
 #print axioms TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec
 #print axioms TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec
+#print axioms TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec
 #print axioms TcpLayerTopCloseArriveAckSpec.handle_ece_total_spec
 
 end TcpLayerTopCloseArriveAckSpec

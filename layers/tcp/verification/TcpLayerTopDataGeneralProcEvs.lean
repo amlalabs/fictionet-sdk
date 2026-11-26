@@ -141,28 +141,45 @@ theorem owedState_append_burst {nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m 
     simp only [owedFrom]
     exact hgo st rest hrest
 
+private theorem pendingReportsFrom_internal_burst {nm t : Nat} {es : List (CallsEv Msg)}
+    (hes : ∀ e ∈ es, IsInternalConnEv nm t e) (prs : List (Nat × Report)) :
+    pendingReportsFrom prs es =
+      pendingReportsFrom prs (es.filter fun e => match e with | .queueReport .. => true | _ => false) := by
+  induction es generalizing prs with
+  | nil => rfl
+  | cons e rest ih =>
+    have htail : ∀ e' ∈ rest, IsInternalConnEv nm t e' :=
+      fun e' he' => hes e' (List.mem_cons_of_mem _ he')
+    rcases hes e List.mem_cons_self with ⟨en, rfl, _, _⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
+    · exact ih htail prs
+    · exact ih htail (upsertReport prs nm r)
+    · exact ih htail prs
+
+/-- Pending reports depend only on the report events in the receive burst. -/
+theorem pendingReports_append_burst_reports {nm : Nat} {p : Lookup.Pair Address} {x : Rx}
+    {m : RecvMore} {rest : List (CallsEv Msg)} (hrest : ∀ e ∈ rest, IsInternalConnEv nm x.t e)
+    {L : List (CallsEv Msg)} {prs : List (Nat × Report)} (hL : pendingReports L = some prs) :
+    pendingReports (L ++ procEv nm p x m :: rest) =
+      pendingReportsFrom prs (rest.filter fun e => match e with | .queueReport .. => true | _ => false) := by
+  unfold pendingReports at hL ⊢
+  rw [pendingReportsFrom_append, hL]
+  exact pendingReportsFrom_internal_burst hrest prs
+
 /-- Without a queued report the burst leaves the pending reports as they were. -/
 theorem pendingReports_append_burst {nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} (hrest : ∀ e ∈ rest, IsInternalConnEv nm x.t e)
     (hno : ∀ e ∈ rest, ∀ r, e ≠ .queueReport nm x.t r)
     {L : List (CallsEv Msg)} {prs : List (Nat × Report)} (hL : pendingReports L = some prs) :
     pendingReports (L ++ procEv nm p x m :: rest) = some prs := by
-  have h1 : pendingReports (L ++ [procEv nm p x m]) = some prs :=
-    pendingReports_snoc_host hL
-  have hgo : ∀ (L0 : List (CallsEv Msg)) (es : List (CallsEv Msg)),
-      (∀ e ∈ es, IsInternalConnEv nm x.t e) → (∀ e ∈ es, ∀ r, e ≠ .queueReport nm x.t r) →
-      pendingReports L0 = some prs → pendingReports (L0 ++ es) = some prs := by
-    intro L0 es hes hnos h0
-    induction es generalizing L0 with
-    | nil => simpa using h0
-    | cons e es ih =>
-      rw [show L0 ++ e :: es = (L0 ++ [e]) ++ es by simp]
-      exact ih (L0 ++ [e]) (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
-        (fun e' he' => hnos e' (List.mem_cons_of_mem _ he'))
-        (pendingReports_snoc_nonReport_internal h0 (hes e List.mem_cons_self)
-          (hnos e List.mem_cons_self))
-  rw [show L ++ procEv nm p x m :: rest = (L ++ [procEv nm p x m]) ++ rest by simp]
-  exact hgo _ rest hrest hno h1
+  have hf : (rest.filter fun e => match e with | .queueReport .. => true | _ => false) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro e he
+    rcases hrest e he with ⟨en, rfl, _, _⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
+    · intro h; cases h
+    · exact False.elim (hno _ he r rfl)
+    · intro h; cases h
+  rw [pendingReports_append_burst_reports hrest hL, hf]
+  rfl
 
 /-- Every event of the burst is at `x.t`. -/
 theorem time_burst {nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
@@ -185,6 +202,7 @@ theorem iface_rest {receiveBytes : Usize} {key : Std.Array U8 32#usize} {nm t : 
 #print axioms quietOf_burst
 #print axioms awaitsAt_append_quiet
 #print axioms owedState_append_burst
+#print axioms pendingReports_append_burst_reports
 #print axioms pendingReports_append_burst
 
 end TcpLayerTopDataGeneralProcEvs

@@ -38,7 +38,7 @@ private theorem ok_pair_inj {α β : Type} {a a' : α} {b b' : β}
   Prod.mk.inj (TcpLayerArrive.ok_inj h)
 
 /-- **The closed LAST-ACK row** (RFC 9293 §3.10.7.4). -/
-theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -54,7 +54,8 @@ theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
-    (hgo : step ≠ .Go) :
+    (hfinish : step ≠ .Go ∨ ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
+      at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val)) :
     step = .Drop ∧
     (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
     c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
@@ -84,13 +85,15 @@ theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   -- `after_ack` did not answer `Go`: our FIN is acknowledged.
   have hfa : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
-    cases hf : c.send.fin with
-    | Sent at' =>
-      by_cases hlt : at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val)
-      · exact ⟨at', rfl, hlt⟩
-      · have hfalse := h58.1 (by simp only [hf]; exact decide_eq_false hlt)
-        exact absurd hfalse.1 hgo
-    | _ => exact absurd (h58.1 (by simp only [hf])).1 hgo
+    rcases hfinish with hgo | hfin
+    · cases hf : c.send.fin with
+      | Sent at' =>
+        by_cases hlt : at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val)
+        · exact ⟨at', rfl, hlt⟩
+        · have hfalse := h58.1 (by simp only [hf]; exact decide_eq_false hlt)
+          exact absurd hfalse.1 hgo
+      | _ => exact absurd (h58.1 (by simp only [hf])).1 hgo
+    · exact hfin
   obtain ⟨at', hsent, hat'⟩ := hfa
   obtain ⟨hdrop, hcl, -, howes, hackow, htimers, -, hkaat, hutat, hkaow, hreopen, hrep⟩ :=
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.2.1 hla
@@ -137,6 +140,56 @@ theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           · rw [h2, hcl]
         · intro hl; rw [hcl] at hl; cases hl
         · intro hf; rw [hcl] at hf; exact hf.elim }
+
+theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
+    {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
+    (hwf : SlotWf laws config cs0 l0 i c)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (hla : c.state = .LastAck)
+    (hreset : c.reset = conn.Reset.None)
+    (hnow : c.now.val ≤ now1.val)
+    (hrun : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (step, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hgo : step ≠ .Go) :
+    step = .Drop ∧
+    (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
+    c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+    LastAckCloseRel laws config i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
+  exact lastAck_close_row_core laws config hwf env hla hreset hnow hrun hlift hin (Or.inl hgo)
+
+/-- An in-range ACK beyond our transmitted FIN closes LAST-ACK. -/
+theorem lastAck_close_row_fin_acked {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
+    {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
+    (hwf : SlotWf laws config cs0 l0 i c)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (hla : c.state = .LastAck)
+    (hreset : c.reset = conn.Reset.None)
+    (hnow : c.now.val ≤ now1.val)
+    (hrun : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (step, c2))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hfin : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
+      at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val)) :
+    step = .Drop ∧
+    (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
+    c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+    LastAckCloseRel laws config i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
+  exact lastAck_close_row_core laws config hwf env hla hreset hnow hrun hlift hin (Or.inr hfin)
+
+#print axioms lastAck_close_row_fin_acked
 
 #print axioms TcpLayerTopCloseArriveLastAckRow.lastAck_close_row
 
