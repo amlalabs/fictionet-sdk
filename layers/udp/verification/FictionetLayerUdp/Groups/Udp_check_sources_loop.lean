@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.source4_of_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,11 +69,15 @@ def Udp.check_sources
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
+  let a ←
+    memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+      self.addresses
+  let i ← source4_of self.source4 a
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
   let t ←
-    Udp.check_sources_loop memoryMemoryInst self.rows self.source4 self.source6
+    Udp.check_sources_loop memoryMemoryInst self.rows i self.source6
       self.addresses count 0#usize
-  ok { self with rows := t }
+  ok { self with rows := t, source4 := i }
 
 end fictionet_layer_udp
