@@ -2874,7 +2874,9 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
             Up::Upward(Upward::Transport { d, .. }) => {
                 let (source, destination) = d.addresses();
                 if let Some(network) = network_of(source, destination)
-                    && (d.to_host_at(&destination) & matches!(d.link, LinkCast::Unicast))
+                    && (!destination.is_group()
+                        & !d.directed_broadcast
+                        & matches!(d.link, LinkCast::Unicast))
                 {
                     let syns = if d.source_directed_broadcast | d.source_anycast {
                         Syns::Ignored
