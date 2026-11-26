@@ -492,6 +492,11 @@ impl Scenario {
         self
     }
 
+    const fn nodelay(mut self) -> Self {
+        self.subject_tcp.nagle = false;
+        self
+    }
+
     const fn subject_rx(mut self, bytes: usize) -> Self {
         self.subject_tcp.rx_bytes = bytes;
         self
@@ -530,6 +535,50 @@ impl Scenario {
     }
 }
 
+/// Many small writes (Nagle on and off, RFC 9293 3.7.4; the sender's SWS
+/// avoidance, 3.8.6.2.1), long zero windows both ways (persist and
+/// reopen, 3.8.6.1), and a closed side receiving through loss.
+fn more() -> Vec<Scenario> {
+    vec![
+        Scenario::new("small-writes-nagle", Mode::Trickle(16 * K, 10), Mode::Sink),
+        Scenario::new(
+            "small-writes-nodelay",
+            Mode::Trickle(16 * K, 10),
+            Mode::Sink,
+        )
+        .nodelay(),
+        Scenario::new(
+            "small-writes-nagle-loss",
+            Mode::Trickle(32 * K, 100),
+            Mode::Sink,
+        )
+        .lossy(20_000, 0, 0),
+        Scenario::new(
+            "small-writes-nodelay-v6",
+            Mode::Trickle(16 * K, 100),
+            Mode::Sink,
+        )
+        .v6()
+        .nodelay(),
+        Scenario::new("zero-window-long", Mode::Source(64 * K), Mode::Hold(10_000))
+            .peer_rx(4096)
+            .limit(40_000),
+        Scenario::new(
+            "zero-window-long-subject",
+            Mode::Hold(10_000),
+            Mode::Source(64 * K),
+        )
+        .subject_rx(4096)
+        .limit(40_000),
+        Scenario::new(
+            "half-close-subject-first-loss",
+            Mode::Shut,
+            Mode::Source(256 * K),
+        )
+        .lossy(20_000, 0, 20_000),
+    ]
+}
+
 /// Every TCP scenario.
 #[must_use]
 pub fn all() -> Vec<Scenario> {
@@ -537,6 +586,7 @@ pub fn all() -> Vec<Scenario> {
     all.extend(transfers());
     all.extend(closes());
     all.extend(timers());
+    all.extend(more());
     all
 }
 
@@ -573,7 +623,7 @@ fn subject_sent_keepalives(outcome: &Outcome) -> usize {
 
 const fn expected_bytes(mode: Mode) -> u64 {
     match mode {
-        Mode::Source(n) | Mode::Duplex(n) => n,
+        Mode::Source(n) | Mode::Duplex(n) | Mode::Trickle(n, _) => n,
         _ => 0,
     }
 }

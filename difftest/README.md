@@ -97,7 +97,9 @@ DNS clients are not built.
   handshakes both ways and with lost SYN, SYN-ACK and ACK, options both ways
   (timestamps, SACK and window scaling off on Linux, MSS 536), bulk both ways
   with loss, reordering and duplication, gaps, IPv4 and IPv6, small and large
-  buffers, zero windows, half-close both ways, simultaneous close, TIME-WAIT,
+  buffers, zero windows (also held 10 s, both ways), many small writes with
+  Nagle on and off, half-close both ways (also through loss), simultaneous
+  close, TIME-WAIT,
   lost FINs, resets every way, RTO backoff, keep-alives (and a dead peer), the
   user timeout, and 20 short connections in a row on one stack both ways.
 - `probes`: crafted segments, as packetdrill sends them: RST in and out of
