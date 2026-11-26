@@ -680,7 +680,7 @@ def receiveSettings {B E : Type} (row : conn.Conn B E) :=
 /-- On an ESTABLISHED row (`OpenEnv`), the ACK check answering `Go`, `heard`,
 the Timestamps step of an acceptable segment and the ECN steps keep what
 `StageKeep` lists. -/
-theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs) (hest : c.state = .Established)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -694,7 +694,7 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
     (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg }) :
     StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
-      receiveSettings c5 = receiveSettings c := by
+      receiveSettings c5 = receiveSettings c ∧ c5.karn = c2.karn := by
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -743,17 +743,18 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
       hadv2, hfa'.2.2, hreset2, hr1_2, hr2_2, hr2s_2, htso2⟩
   have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window ∧
-      receiveSettings c3 = receiveSettings c := by
+      receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
     refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-      a16⟩, by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_⟩
+      a16⟩, by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
+      by rw [hc3eq]⟩
     rw [hc3eq]
     change receiveSettings c2 = receiveSettings c
     unfold receiveSettings
     rw [h_nagle2, h_alg2, hr1_2, hr2_2, h_ut2, h_ka2, hfa'.2.1, h_tos2, h_hop2, h_opened2]
   -- The Timestamps step.
   have hk4 : StageKeep c c4 ∧ c4.has_rx_ack_window = true ∧ c4.last_rx_ack_window = sg.window ∧
-      receiveSettings c4 = receiveSettings c := by
+      receiveSettings c4 = receiveSettings c ∧ c4.karn = c2.karn := by
     cases hs : c3.agreed.stamps
     · rw [hc4b hs]; exact hk3
     · have hrun := hc4a hs
@@ -779,9 +780,9 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
     obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17⟩,
-      hhas4, hwindow4, hsettings4⟩ := hk4
+      hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
     exact ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12, a13, a14,
-      a15, a16, a17⟩, hhas4, hwindow4, hsettings4⟩
+      a15, a16, a17⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
@@ -789,6 +790,25 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       · exact absurd ⟨hc, he⟩ hce
     rw [hc5b hoff]
     exact hk4
+
+theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) (hest : c.state = .Established)
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
+    (hc4a : c3.agreed.stamps = .On → arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
+    (hc4b : c3.agreed.stamps = .Off → c4 = c3)
+    (hc5a : ce = true → c4.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg }) :
+    StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+      receiveSettings c5 = receiveSettings c := by
+  obtain ⟨hk, hseen, hwindow, hset, _⟩ :=
+    go_stage_rx_with_karn lwB lwE env hest hgo hc3 hc4a hc4b hc5a hc5b
+  exact ⟨hk, hseen, hwindow, hset⟩
 
 /-- An ACK check that answered `Go` on an open row saw SEG.ACK, lifted against
 SND.UNA, in `[SND.UNA - MAX.SND.WND, SND.MAX]`. -/
@@ -1583,6 +1603,82 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
       · simpa only [hAlg, ↓reduceIte] using hlim
 
 #print axioms go_slice_third_duplicate_loss
+
+
+open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec in
+/-- The ACK writer clears Karn on a fresh loss. Every original send in the
+extended history has that loss entry after it. -/
+theorem go_slice_third_duplicate_karn {before after : conn.Conn B E}
+    {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
+    {tr : List (Entry Msg)} (t : Nat)
+    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hguard : DuplicateFirstGuard before seg.window)
+    (hout : AckDuplicateOutcome before after seg ack ece) :
+    after.karn.active = false ∧
+      let y := UInt32.ofNat before.send.una.val
+      let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
+        after.congestion.mss.val⟩
+      let tr' := tr ++ (Entry.lossDetected t y ::
+        TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion t) ++
+        TcpLayerTopDataProcBurst.optCwnd reduced t)
+      ∀ i sx m, tr'[i]? = some (.sent sx m) →
+        ∃ k, i < k ∧ k < tr'.length ∧ tr'[k]? = some (.lossDetected t y) := by
+  refine ⟨(hout.2.2.2.1 hdup hguard).2.1, ?_⟩
+  dsimp only
+  let y := UInt32.ofNat before.send.una.val
+  let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
+    after.congestion.mss.val⟩
+  let rest : List (Entry Msg) := Entry.lossDetected t y ::
+    TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion t) ++
+    TcpLayerTopDataProcBurst.optCwnd reduced t
+  intro i sx m hi
+  change (tr ++ rest)[i]? = some (.sent sx m) at hi
+  have hlt : i < tr.length := by
+    by_contra h
+    rw [List.getElem?_append_right (Nat.le_of_not_gt h)] at hi
+    have hmem := List.mem_of_getElem? hi
+    cases reduced <;>
+      simp [rest, TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd] at hmem
+  change ∃ k, i < k ∧ k < (tr ++ rest).length ∧ (tr ++ rest)[k]? = some (.lossDetected t y)
+  refine ⟨tr.length, hlt, ?_, ?_⟩
+  · simp [rest]
+  · rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+    rfl
+
+#print axioms go_slice_third_duplicate_karn
+
+
+open TcpLayerTopDataProcText in
+/-- The acknowledged row's Karn marker survives the remaining writes on
+the established, pre-FIN receive path. -/
+theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM) {c c2 c3 c4 c5 c6 row : conn.Conn B E}
+    {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool} {bytes : Slice U8}
+    (env : OpenEnv lwB lwE c a p rs) (hest : c.state = .Established)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
+    (hc4a : c3.agreed.stamps = .On → arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
+    (hc4b : c3.agreed.stamps = .Off → c4 = c3)
+    (hc5a : ce = true → c4.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg })
+    (hpost : ArriveTextOpenPost lwB lwE c5 c6 sg bytes)
+    (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
+      row = { c6 with owes := c6.owes || tailOwes c6 u }) :
+    row.karn = c2.karn := by
+  obtain ⟨hk, _, _, _, hstage⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hc3 hc4a hc4b hc5a hc5b
+  have hstate : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1
+  obtain ⟨_, _, heq⟩ := htail (by rw [hstate]; intro h; cases h)
+  rw [heq]
+  change c6.karn = c2.karn
+  rw [hpost.1]
+  exact hstage
+
+#print axioms go_slice_karn_writeback
 
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
