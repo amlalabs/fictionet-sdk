@@ -393,7 +393,7 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
-  CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
+  CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
   OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧

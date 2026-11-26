@@ -321,7 +321,7 @@ theorem wit_sendData : SendDataOk agreed wit := by
   unfold SendDataOk
   wit_prefix_rule
 
-theorem wit_closeReport : CloseReportOk wit := by
+theorem wit_closeReport : CloseReportOk agreed wit := by
   intro i hi
   rw [wit_length] at hi
   constructor

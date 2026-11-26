@@ -188,14 +188,12 @@ def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
       | none => .refused .noSourceAddress
       | some a => sendVia f req a
 
-/-- The IP/transport calls: IP's answers (with `GET_MAXSIZES` reflecting any
-PMTU notices in `pmtus` under `host.services.pathScope`), and the advice as
-given. -/
-def queryModel (pmtus : List PathNotice) (host : HostView) : Query → Reply
+/-- The IP/transport calls: IP's answers, and the advice as given. -/
+def queryModel (host : HostView) : Query → Reply
   | .srcAddr r t => .srcAddr (host.services.getSrcAddr r t)
   | .maxSizes l r t =>
     let (r0, s0) := host.services.getMaxSizes l r t
-    .maxSizes r0 (effectivePmtuBound host.services.pathScope pmtus l r t.toNat s0)
+    .maxSizes r0 s0
   | .advise p l r t => .advise p l r t
 
 /-- The request names an address that is not the host's. -/
@@ -326,16 +324,15 @@ def model (st : State) : Event Message → Result Message × State
   | .arrival s a => (.arrival (arrivalModel st s a), st.afterArrival (arrivalModel st s a))
   | .icmp h tp e => (.icmp (icmpModel st.ports h tp e), st)
   | .send f req =>
-    let r := sendModel (st.effectiveSendFacts f req) req
+    let r := sendModel f req
     (.send r, match r with | .sent _ _ => { st with sent := st.sent + 1 } | .refused _ => st)
-  | .query ip q => (.reply (queryModel st.pmtus ip q), st)
+  | .query ip q => (.reply (queryModel ip q), st)
   | .bind h f d req _ =>
     (.bind (bindModel h st.ports f d req),
       { st with ports := afterBind st.ports (bindModel h st.ports f d req) })
   | .close p =>
     (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
   | .receive p _ => receiveModel st p
-  | .pathMtu n => (.path (.notified n), { st with pmtus := n :: st.pmtus })
   | .probeDue _ => (.probe .declined, st)
   | .sendError reason => (.sendError (.passedUp reason), { st with sent := st.sent - 1 })
 
@@ -443,7 +440,7 @@ theorem model_send_allowed (f : SendFacts) (req : SendRequest)
           exact sendVia_allowed f req a hfit howns (hchosen a hc) (by simp [sendSource, hsrc, hc])
 
 theorem model_query_allowed (st : State) (host : HostView) (q : Query) :
-    Step st (.query host q : Event Message) (.reply (queryModel st.pmtus host q)) st := by
+    Step st (.query host q : Event Message) (.reply (queryModel host q)) st := by
   cases q <;> simp [Step, queryModel, QueryAllowed]
 
 theorem ReceivePort.overlaps_refl (p : ReceivePort) : p.Overlaps p :=
@@ -634,13 +631,7 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
     exact ⟨⟨ctx, hc, h⟩, rfl⟩
   | icmp h tp e => exact ⟨(model_icmp_recommended st.ports h tp e).1, rfl⟩
   | send f req =>
-    have hch : ∀ a, (st.effectiveSendFacts f req).chosenSource = some a →
-        SourceOk (st.effectiveSendFacts f req) a := by
-      unfold State.effectiveSendFacts
-      split
-      · exact hf
-      · split <;> exact hf
-    exact ⟨model_send_allowed (st.effectiveSendFacts f req) req hch, rfl⟩
+    exact ⟨model_send_allowed f req hf, rfl⟩
   | query ip q => exact model_query_allowed st ip q
   | bind h f d req mp =>
     refine ⟨model_bind_allowed h st.ports f d req mp, ?_⟩
@@ -648,7 +639,6 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
     cases bindModel h st.ports f d req <;> rfl
   | close p => rfl
   | receive p cap => exact model_receive_allowed st p cap
-  | pathMtu _ => exact ⟨rfl, rfl⟩
   | probeDue _ => rfl
   | sendError _ => exact ⟨hf, rfl, rfl⟩
 
@@ -759,10 +749,10 @@ theorem bind_binds {h : List Address} {ports : List ReceivePort} {f : Ephemeral.
     · exact absurd (Or.inl hz) (hn .portZero)
   | refused x => exact absurd hr (hn x)
 
-/-- The IP/transport calls answer with IP's answer (reflecting any PMTU notices
-in `pmtus`), and advice goes on as given. -/
-theorem query_answers (pmtus : List PathNotice) (host : HostView) (q : Query) (r : Reply) :
-    QueryAllowed pmtus host q r ↔ r = queryModel pmtus host q := by
+/-- The IP/transport calls answer with IP's answer, and advice goes on as
+given. -/
+theorem query_answers (host : HostView) (q : Query) (r : Reply) :
+    QueryAllowed host q r ↔ r = queryModel host q := by
   cases q <;> cases r <;> simp [QueryAllowed, queryModel]
 
 /-- The host that does nothing: it delivers no datagram, returns none to a
@@ -776,7 +766,6 @@ def idle (st : State) : Event Message → Result Message × State
   | .bind _ _ _ _ _ => (.bind (.refused .inUse), st)
   | .close _ => (.closed, st)
   | .receive _ _ => (.received none, st)
-  | .pathMtu _ => (.path .postponed, st)
   | .probeDue _ => (.probe .declined, st)
   | .sendError r => (.sendError (.passedUp r), st)
 
@@ -979,7 +968,7 @@ theorem idle_fails_query :
       (idle (Message := Unit) { ports := [] } (.query exIp (.srcAddr exPeer 0))).1
       (idle (Message := Unit) { ports := [] } (.query exIp (.srcAddr exPeer 0))).2 := by
   rintro ⟨hr, _⟩
-  have := (query_answers _ _ _ _).1 hr
+  have := (query_answers _ _ _).1 hr
   simp [queryModel, exIp] at this
 
 /-- The do-nothing host does not meet the rules. -/
@@ -1086,18 +1075,6 @@ theorem sendFits_df_enforces_mmsS :
     List.isEmpty_nil] at hle
   omega
 
-/-- R2-M2: `pmtuBound` reflects the latest notice (allowing PMTU increases to
-supersede earlier decreases) and floors at 68 - 20 = 48 (IPv4) / 1280 - 40 = 1240 (IPv6). -/
-theorem pmtuBound_recovers_and_floors :
-    let nLow : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 576 }
-    let nHigh : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 1500 }
-    let nZero : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 0 }
-    let nZero6 : PathNotice := { source := exHost6, destination := exPeer6, tos := 0, mtu := 0 }
-    pmtuBound [nHigh, nLow] exHost exPeer 0 1480 = 1480 ∧
-    pmtuBound [nZero] exHost exPeer 0 1480 = 48 ∧
-    pmtuBound [nZero6] exHost6 exPeer6 0 1460 = 1240 := by
-  decide +kernel
-
 /-! ## Runs and liveness -/
 
 /-- A run of the host: each step allowed, from state `start` to `final`. -/
@@ -1137,7 +1114,6 @@ theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p 
     cases cap with
     | none => exact False.elim hs
     | some _ => obtain ⟨_, rfl⟩ := hs; exact hp
-  · rename PathResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
   · rename ProbeResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
   · obtain ⟨_, _, rfl⟩ := hs; exact hp
 
