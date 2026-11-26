@@ -2202,30 +2202,43 @@ private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
       · rw [← ok_inj idleRun]; exact probeStorage
     exact (after_ack_go_storage iR iM eR eM _ _ h).trans idleStorage
 
+private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
+    ackReceiveStorage d = ackReceiveStorage x := by
+  unfold arrive.Conn.arrive_ack_with at h
+  obtain ⟨ack, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
+  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    split at h
+    · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
+    · obtain ⟨opened, openedRun, h⟩ := bind_ok_inv h
+      have openedStorage : ackReceiveStorage opened = ackReceiveStorage x := by
+        split at openedRun
+        · have storage := ack_of_syn_ack_storage iR iM eR eM _ _ _ _ _ openedRun
+          exact storage
+        · rw [← ok_inj openedRun]
+      exact (accept_ack_go_storage iR iM eR eM _ _ seg sack len ack h).trans openedStorage
+
 /-- The accepted ACK path preserves the backing receive ring and early runs,
 including when the ACK completes the local close and enters TIME-WAIT. -/
 theorem arrive_ack_with_go_receive_storage (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
-    d.recv_buffer = x.recv_buffer ∧ d.early = x.early := by
-  unfold arrive.Conn.arrive_ack_with at h
-  obtain ⟨ack, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  have same : ackReceiveStorage d = ackReceiveStorage x := by
-    split at h
-    · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
-    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      split at h
-      · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
-      · obtain ⟨opened, openedRun, h⟩ := bind_ok_inv h
-        have openedStorage : ackReceiveStorage opened = ackReceiveStorage x := by
-          split at openedRun
-          · have storage := ack_of_syn_ack_storage iR iM eR eM _ _ _ _ _ openedRun
-            exact storage
-          · rw [← ok_inj openedRun]
-        exact (accept_ack_go_storage iR iM eR eM _ _ seg sack len ack h).trans openedStorage
-  exact Prod.mk.inj (Prod.mk.inj same).2
+    d.recv_buffer = x.recv_buffer ∧ d.early = x.early :=
+  Prod.mk.inj (Prod.mk.inj (arrive_ack_with_go_storage iR iM eR eM x d seg sack len h)).2
+
+/-- An accepted ACK also leaves the position of a kept receive FIN unchanged. -/
+theorem arrive_ack_with_go_early_fin (x d : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
+    d.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=
+  (Prod.mk.inj (arrive_ack_with_go_storage iR iM eR eM x d seg sack len h)).1
+
+#print axioms arrive_ack_with_go_early_fin
 
 #print axioms arrive_ack_with_go_receive_storage
 
