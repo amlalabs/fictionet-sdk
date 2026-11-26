@@ -208,6 +208,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htsTw : timeWait a (proj tr) = true → a.tsForNew = tsOfferSetting a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (hValid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x]))
@@ -253,7 +254,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
@@ -262,7 +263,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. ShapeOk
   · intro y hy
     rcases List.mem_append.mp hy with hy | hy
@@ -401,24 +402,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   -- 14. KeepAliveOk
   · unfold KeepAliveOk; rw [forall_snoc]; exact ⟨hKeepAlive, trivial⟩
   -- 15. CongestionRecordsOk
-  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_⟩
-    · rw [forall_snoc]; exact ⟨hCongRec.1, trivial⟩
-    · intro i t hi hest hcn hout j s n hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m s n)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout ⊢
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ := hCongRec.2.1 i t hi hest hcn hout j s n hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw, hss2⟩
-    · intro i rx0 m0 hi hacks hrec hep pc hpc j s n hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m s n)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hacks hrec hep hpc
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ := hCongRec.2.2 i rx0 m0 hi hacks hrec hep pc hpc j s n hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw⟩
+  · exact hCongRec.snoc_nonSend_nonRecord (rx_ne_sent x m) (rx_ne_cong x m)
   -- 16. CaPerRttOk (j < tr.length from hCaPerRtt; j = tr.length from hca_new)
   · intro i j s n rx0 m0 hij hi hj hss hocc
     by_cases hltj : j < tr.length
@@ -1078,7 +1062,13 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
   -- 45. TimestampOfferOk
-  · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ _ htw => htsTw htw) hTsOffer
+  · exact timestampOfferOk_snoc (fun s n isSent => (rx_ne_sent x m s n isSent).elim)
+      (fun _ _ _ htw => htsTw htw) hTsOffer
+  · apply hChallenge.snoc
+    intro received more same
+    cases same
+    exact hchallenge
+  · exact hIsn.snoc_nonSend (rx_ne_sent x m)
 
 #print axioms validTraceUntimed_snoc_received
 #print axioms endpointTraceUntimed_snoc_received
