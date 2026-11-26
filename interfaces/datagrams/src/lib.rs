@@ -233,6 +233,12 @@ impl<P: AsRef<[u8]>> Datagram<P> {
 }
 
 impl<'a> Datagram<&'a [u8]> {
+    /// Whether the packet header uses IPv6.
+    #[must_use]
+    pub const fn has_ipv6_header(self) -> bool {
+        octet(self.packet, 0) >> 4 == 6
+    }
+
     /// The IPv4 source and destination in network byte order.
     #[must_use]
     pub const fn ipv4_endpoints(self) -> (u32, u32) {
@@ -256,7 +262,7 @@ impl<'a> Datagram<&'a [u8]> {
     #[must_use]
     pub const fn addresses(self) -> (Address, Address) {
         let p = self.packet;
-        if octet(p, 0) >> 4 == 6 {
+        if self.has_ipv6_header() {
             (Address::V6(sixteen(p, 8)), Address::V6(sixteen(p, 24)))
         } else {
             (Address::V4(four(p, 12)), Address::V4(four(p, 16)))
