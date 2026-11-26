@@ -1,7 +1,11 @@
 import TcpLayerTopCloseArriveFinStep
+import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopDataGeneralPredictedFall
 import TcpLayerTopDataGeneralRowWith
+import TcpLayerTopDataGeneralGoTextSpec
+import TcpLayerTopDataGeneralRxBridge
+import TcpLayerTopRecoverable
 
 /-! # Phase 3 (close): the take path of a FIN segment to `arrive_fin`
 
@@ -37,6 +41,7 @@ or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -336,6 +341,126 @@ theorem finTail_fin (c2 : conn.Conn B E)
     omega
   simp only [hc, ↓reduceIte, run, bind_ok, hnl]
 
+/-- When a FIN and its text fit at RCV.NXT, the native text step passes the
+FIN to the state-specific close step at the same position as the receive log. -/
+theorem arrive_text_ordered_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) (x : TcpProtoSpec.Rx)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel seg x.seg)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfresh : c.recv.fin = false) (hcms : ColdMaskSound c) (hwf : RingWf lwB c.recv.buffer)
+    (hruns : TcpLayerSackInv.RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hbase : 4294967296 ≤ c.recv.next.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hfit : seg.at.val + seg.text.val ≤ bytes.length) (htext : seg.text > 0#usize)
+    (hrcv : TcpLayerTopDataGeneralGoTextSpec.RcvSyncAt lwE c a p)
+    (htake : x.taken = true) (hfin : x.seg.header.flags.fin = true)
+    (hsyn : x.seg.header.flags.syn = false) (hurg : x.seg.header.flags.urg = false)
+    (hest : TcpProtoSpec.established a (p ++ [.received x]) = true)
+    (hpeer : (TcpProtoSpec.peerSyn p).isSome = true)
+    (hseq : x.seg.header.seq = UInt32.ofNat c.recv.next.val)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hinside : x.seg.data.length + 1 ≤ x.d.rcvWnd) :
+    ∃ (old : TcpProtoSpec.ReceiveState) (finRow final : conn.Conn B E),
+      arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
+      arrive.Conn.arrive_fin iR iM eR eM finRow = ok final ∧
+      finRow.state = c.state ∧ finRow.recv.fin = false ∧ finRow.recv.next.val < seq.LIMIT.val ∧
+      finRow.now = c.now ∧
+      TcpLayerTopCloseArriveFinLog.FinInOrder a p x old x.seg.data.length ∧
+      UInt32.ofNat finRow.recv.next.val = old.next + UInt32.ofNat x.seg.data.length := by
+  have hwinFit : c.recv.next.val + seg.text.val < c.recv.edge.val := by
+    rw [hwnd] at hinside
+    rw [hseg.text]
+    omega
+  have hnext_le : c.recv.next.val ≤ c.recv.edge.val := by omega
+  have hlimit : c.recv.next.val < 2 ^ 62 := by
+    have he : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+    omega
+  have hfin' := hseg.flags ▸ hfin
+  have hsyn' := hseg.flags ▸ hsyn
+  have hurg' := hseg.flags ▸ hurg
+  have hfinMask : (seg.flags &&& arrive.FIN) != 0#u8 := by
+    have hc := TcpLayerTopCloseArriveSpec.arrive_has_spec seg.flags arrive.FIN
+    rw [TcpLayerArrive.has_fin, hfin', Result.ok.injEq] at hc
+    exact hc.symm
+  have htextv : 0 < seg.text.val := by
+    change (0#usize).val < seg.text.val at htext
+    exact htext
+  have hpos : seq.lift_seq c.recv.next seg.seq = ok c.recv.next := by
+    obtain ⟨position, hrun, hval⟩ :=
+      ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq hlimit)
+    have heq : seg.seq.val = c.recv.next.val % 4294967296 := by
+      rw [← hseg.seq_toNat, hseq, UInt32.toNat_ofNat']
+    have hself := (TcpLayerAcceptable.at_next c.recv.next.val seg.seq.val hbase seg.seq.hBounds).mpr heq
+    have hposition : position = c.recv.next := UScalar.eq_of_val_eq (hval.trans hself)
+    exact hposition ▸ hrun
+  obtain ⟨whole, owed, changed, mask, timers, next, buffer, unack, early, cold,
+    textRun, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ordered⟩ :=
+    TcpLayerTopCloseArriveTextSpec.take_text_total_spec iR iM eR eM lwB lwE c seg bytes c.recv.next
+      hcms hwf hruns hnext_le (Nat.le_of_lt hedge) hfit (by simp)
+  obtain ⟨rfl, hnext⟩ := ordered rfl htextv hfinMask hwinFit hroom
+  obtain ⟨win, winRun, winValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+  have hwinPos : win > 0#u64 := by change 0 < win.val; omega
+  let finRow := { c with
+    ack_owed := owed, changed := changed, cold_mask := mask, timers := timers,
+    recv := { c.recv with next := next, buffer := buffer, unacknowledged := unack, early := early },
+    recv_cold := cold }
+  have nextRoom : finRow.recv.next < finRow.recv.edge := by
+    change next.val < c.recv.edge.val
+    omega
+  have nextLimit : finRow.recv.next.val + 1 < seq.LIMIT.val := by
+    change next.val + 1 < seq.LIMIT.val
+    omega
+  obtain ⟨final, finRun, finishRun⟩ := finTail_fin iR iM eR eM finRow nextRoom hfresh nextLimit
+  have arriveRun := arrive_text_fin_after_text iR iM eR eM c finRow seg bytes c.recv.next win
+    hstate hfin' hsyn' hurg' htext hpos winRun hwinPos textRun
+  obtain ⟨old, oldRun, oldNext, oldDone, oldFin, -⟩ := hrcv
+  have hdist : x.seg.data.length + 1 < 2147483648 := by
+    rw [← hseg.text]
+    have := hseg.text_le
+    omega
+  have hordered := TcpLayerTopCloseArriveFinLog.fin_in_order_at_next oldRun (oldFin hfresh)
+    (oldDone.trans hfresh) htake hfin hsyn hest hpeer (hseq.trans oldNext.symm)
+    (hnxt.trans oldNext.symm) hinside hdist
+  refine ⟨old, finRow, final, arriveRun.trans finishRun, finRun, rfl, hfresh, by have := nextLimit; omega,
+    rfl, hordered, ?_⟩
+  change UInt32.ofNat next.val = old.next + UInt32.ofNat x.seg.data.length
+  rw [hnext, oldNext, TcpLayerTopDataProcPos.ofNat32_add_eq, hseg.text]
+
+/-- An ordered FIN in ESTABLISHED owes an ACK and enters CLOSE-WAIT. The
+active incarnation has neither a sent FIN nor an application CLOSE. -/
+theorem established_fin_of_active {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M B E Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row finRow final : conn.Conn B E} {inc : TcpProtoSpec.HostForm.Inc Msg}
+    {x : TcpProtoSpec.Rx} {old : TcpProtoSpec.ReceiveState}
+    (rel : TcpTopRel mem laws config key s l h)
+    (rows : RowsInv mem laws config key s cs l)
+    (reads : TcpProtoSpec.HostForm.HostReads (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws s cs l i row inc)
+    (state : row.state = .Established) (keptState : finRow.state = row.state)
+    (run : arrive.Conn.arrive_fin iR iM eR eM finRow = ok final)
+    (fresh : finRow.recv.fin = false) (limit : finRow.recv.next.val < seq.LIMIT.val)
+    (ordered : TcpLayerTopCloseArriveFinLog.FinInOrder inc.agreed inc.proto x old x.seg.data.length)
+    (next : UInt32.ofNat finRow.recv.next.val = old.next + UInt32.ofNat x.seg.data.length) :
+    TcpLayerTopCloseArriveFinStep.FinTaken finRow final ∧ final.state = .CloseWait ∧
+      final.timers.retransmit = finRow.timers.retransmit ∧ final.timers.ack = finRow.timers.ack ∧
+      final.timers.persist = finRow.timers.persist ∧ final.timers.time_wait = finRow.timers.time_wait ∧
+      final.reopen = finRow.reopen ∧
+      TcpLayerTopCloseArriveFinStep.StateSyncAt inc.agreed (inc.proto ++ [.received x]) final.state ∧
+      TcpLayerTopCloseArriveFinStep.RcvFinAt inc.agreed (inc.proto ++ [.received x]) final ∧
+      TcpProtoSpec.needsAck inc.agreed inc.proto x = true := by
+  have live : HasFourTuple row.state := by simp [state, HasFourTuple]
+  have noFin := (active.2.2.2.fin_sent_iff live).2
+    (Or.inl (rows.est_fin_none i row active.1 state))
+  have noClose := TcpLayerTopRecoverable.established_no_close_requested rows reads active state rel
+  exact TcpLayerTopCloseArriveFinStep.established_fin iR iM eR eM finRow final inc.agreed inc.proto x
+    old x.seg.data.length run (keptState.trans state) fresh limit ordered next noFin noClose
+
 end conn
 
 end TcpLayerTopCloseArriveFinTake
@@ -350,3 +475,5 @@ end TcpLayerTopCloseArriveFinTake
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_bare_fin
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_fin_after_text
 #print axioms TcpLayerTopCloseArriveFinTake.finTail_fin
+#print axioms TcpLayerTopCloseArriveFinTake.arrive_text_ordered_fin
+#print axioms TcpLayerTopCloseArriveFinTake.established_fin_of_active

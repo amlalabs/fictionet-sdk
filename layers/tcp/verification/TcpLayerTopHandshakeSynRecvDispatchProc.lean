@@ -11,14 +11,10 @@ due (`SynRecvFront`), taken by the row (the reset ring has room or the row
 would owe no reset), whose run of `arrive_open_with` on the row after its
 clock step the classifier reads as `Outcome.process` (an acceptable <ACK>
 past SND.UNA, RFC 9293 §3.10.7.4 fifth check: ESTABLISHED, or FIN-WAIT-1 with
-a FIN queued, then the sixth check on), meets `ArriveObl`.
-
-It is the arm the other five arms of `TcpLayerTopHandshakeSynRecvDispatch`
-stand beside: the same front, invariant and arrival premises as
-`synRecv_arm_nonProc`, and the four facts of `Outcome.process`. Its proof is
-`SynRecvGoStep` (rebuild/tcp-pw-synrecv-proc) with
-`TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out`; until that lands
-the dispatcher takes it as a premise.
+a FIN queued, then the sixth check on). When the native reply is `None`, the
+caller supplies the row's reaction record and post-row relation. The native
+take and the common process step supply the host result. Reset-producing
+outcomes still take a host continuation.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -179,6 +175,15 @@ def SynRecvProcArm : Prop :=
       (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
         c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
       (step = .Go → reply = .None)) →
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    match reply with
+    | .None => ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
+        (rest : List (CallsEv Msg)) (inc' : Inc Msg) (urg : Option Nat),
+        ProcOut mem laws config key
+          { s2 with rows := back2 (some c'), reports_owed := c'.reports.pending || s2.reports_owed }
+          cs l ((tcpHostForm config.receive_bytes key).clock l now) at_ row c' init inc
+          (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+            .process ceHon q samp) segIn.ip rest inc' urg
+    | .Reset _ | .ResetAck _ =>
+        ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 end TcpLayerTopHandshakeSynRecvDispatchProc
