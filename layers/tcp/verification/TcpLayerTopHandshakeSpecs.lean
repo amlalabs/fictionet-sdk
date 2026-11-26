@@ -1323,7 +1323,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           cold_mask_sound := hrows.cold_mask_sound
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
-          est_fin_unsent := hrows.est_fin_unsent
+          est_fin_none := hrows.est_fin_none
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
