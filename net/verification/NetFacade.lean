@@ -1118,8 +1118,8 @@ theorem emit_tcp_ip_short_buf_safe
 /-- `emit_udp_ip` safely returns `ok (s, udp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/
 theorem emit_udp_ip_short_buf_safe
-    {M Mt P R : Type _} (mem : fictionet_layer_udp.memory.Memory M Mt P R)
-    (s : Stack) (udp : fictionet_layer_udp.Udp M Mt P R)
+    {M Mt P R A : Type _} (mem : fictionet_layer_udp.memory.Memory M Mt P R A)
+    (s : Stack) (udp : fictionet_layer_udp.Udp M Mt P R A)
     (plan : tx.IpPlan) (out : Slice U8)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_udp_ip mem s udp plan out = ok (s, udp, out) := by
