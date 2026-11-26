@@ -217,7 +217,7 @@ theorem r2_negAdv_rfc {Secret M : Type}
   obtain ⟨htr1, hno1, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
       .negativeAdvice htr hno ht (fun h => by cases h)
-      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj]; exact hvalid0) trivial
+      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj]; exact hvalid0) trivial trivial
   dsimp only [TimerAuxEntry.toEntry] at htr1 hno1
   obtain ⟨hut, hcond⟩ := r2_cond_snoc_negAdv cfg a tr t
   refine ⟨htr1, hno1, hproj, fun y hy => ?_, hut, hcond⟩

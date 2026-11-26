@@ -302,6 +302,19 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
             ecnMayMark (proj (tr.take j)) = true ∧
             reducedThisWindow a (tr.take j) = false))
 
+/-- Expiry records preserve the path limit and the active IP option floor. -/
+theorem smssCap_snoc_timerExpired {M : Type} (lcfg : LocalConfig) (net : Network)
+    (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    smssCap lcfg net a (tr ++ [.timerExpired t]) = smssCap lcfg net a tr := by
+  have hproj : proj (tr ++ [.timerExpired t]) = proj tr := by
+    simp [proj, List.filterMap_append, Entry.event?]
+  have hlast {α : Type} (f : UserCall → Option α) :
+      lastCall (tr ++ [.timerExpired t]) f = lastCall tr f := by
+    simp [lastCall, List.reverse_append, List.filterMap_append]
+  have hroutes : returnRoutes (tr ++ [.timerExpired t]) = returnRoutes tr := by
+    simp [returnRoutes, List.filterMap_append]
+  simp only [smssCap, hproj, routeOptionFloor, userRoute, hlast, hroutes]
+
 /-- Unified single-step preservation of `EndpointTraceUntimed`,
 `NoPendingEndpointObligations`, and `NotInRxOrLossReaction` for all five
 `TimerAuxEntry` kinds. Note: for `.timerExpired`/`.negativeAdvice` (`isReaction = false`),
