@@ -25,6 +25,46 @@ def mutS (T : Type) : core.convert.AsMut (Slice T) (Slice T) := ⟨fun x => ok (
 
 abbrev Sock := Socket (Slice Meta) (Slice U8)
 
+/-- The identity view of the host's address set. -/
+def refAd : core.convert.AsRef memory.Addresses memory.Addresses := ⟨fun x => ok x⟩
+
+/-- A host with no other address. -/
+def noAddrs : memory.Addresses :=
+  ⟨Std.Array.make 4#usize [0#u32, 0#u32, 0#u32, 0#u32],
+    Std.Array.make 4#usize [0#u128, 0#u128, 0#u128, 0#u128]⟩
+
+theorem g4_zero : group4 0#u32 = ok false := by
+  obtain ⟨g, hg, hgv⟩ := group4_spec (0#u32)
+  have hg' : g = false := by
+    cases g
+    · rfl
+    · exact absurd (hgv.1 rfl) (by decide)
+  rw [hg, hg']
+
+theorem g6_zero : group6 0#u128 = ok false := by
+  obtain ⟨g, hg, hgv⟩ := group6_spec (0#u128)
+  have hg' : g = false := by
+    cases g
+    · rfl
+    · exact absurd (hgv.1 rfl) (by decide)
+  rw [hg, hg']
+
+/-- `noAddrs` holds no group address and no IPv4 address. -/
+theorem noAddrs_ok (s4 : U32) : ∃ ad, refAd.as_ref noAddrs = ok ad ∧
+    (∀ x ∈ ad.v4.val, group4 x = ok false ∧ (s4 = 0#u32 → x = 0#u32)) ∧
+    ∀ x ∈ ad.v6.val, group6 x = ok false := by
+  refine ⟨noAddrs, rfl, fun x hx => ?_, fun x hx => ?_⟩
+  · have : x = 0#u32 := by simpa [noAddrs, Std.Array.make] using hx
+    subst this; exact ⟨g4_zero, fun _ => rfl⟩
+  · have : x = 0#u128 := by simpa [noAddrs, Std.Array.make] using hx
+    subst this; exact g6_zero
+
+theorem any_group_none : any_group noAddrs = ok false := by
+  unfold any_group
+  obtain ⟨ad, had, h4, h6⟩ := noAddrs_ok 0#u32
+  simp only [refAd, Result.ok.injEq] at had; subst had
+  exact UdpLayerSim.any_group_loop_false noAddrs (fun x hx => (h4 x hx).1) h6 4 0#usize rfl
+
 /-- One row of sockets, or none. -/
 def oneRow : fictionet_core.layer.Rows (Option Sock) Sock where
   count := fun _ => ok 1#usize
@@ -97,8 +137,8 @@ def emptyTx : Queue (Slice Meta) (Slice U8) := ⟨sl [Meta.EMPTY], sl [], 0#usiz
 /-- A socket bound to port 53 on every local address. -/
 def sock53 : Sock := ⟨53#u16, false, none, none, bigRx, emptyTx⟩
 
-def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, 1500#usize, 1500#usize, none, 0#usize, 0#u32,
+def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, noAddrs, 1500#usize, 1500#usize, none, 0#usize, 0#u32,
     0#u32, core.num.U64.MAX⟩
 
 /-- The receive port the socket stands for. -/
@@ -205,13 +245,13 @@ theorem port53_receives (ctx : Udp.RecvCtx) (d : Udp.Delivered)
   exact ⟨hdst.symm, Or.inl rfl, trivial⟩
 
 #rfc_acceptance take_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, refS Meta, mutS Meta, refS U8, mutS U8, oneRow, refAd,
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
     ex_addr, ex_facts, ex_del, ex_opt, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
-  (mutant Udp.take := fun {X M P R} _ self d => ok (.Refused { datagram := d }, self))
+  (mutant Udp.take := fun {X M P R AD} _ self d => ok (.Refused { datagram := d }, self))
   (refutes := fun claim => by
-    obtain ⟨r, self', hr, ctx, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
+    obtain ⟨r, self', hr, ctx, -, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd
       exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
       ex_facts ex_del ex_opt (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
       ex_queues
@@ -234,8 +274,8 @@ def exTx : Queue (Slice Meta) (Slice U8) :=
 def sock1234 : Sock := ⟨1234#u16, false, none, none, emptyTx, exTx⟩
 
 /-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
-def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, 1500#usize, 1500#usize, none, 0#usize,
+def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, noAddrs, 1500#usize, 1500#usize, none, 0#usize,
     0#u32, 0#u32, core.num.U64.MAX⟩
 
 theorem oneRow_law : (rowsLaw oneRow) := by
@@ -313,13 +353,13 @@ theorem no_zeros (n : Nat) (d : Udp.Datagram) (x : Nat)
   exact zeros_not _ _ h
 
 #rfc_acceptance send_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, refS Meta, mutS Meta, refS U8, mutS U8, oneRow,
-    sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, rfl, send_queues, trivial⟩)
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, refS Meta, mutS Meta, refS U8, mutS U8, oneRow, refAd,
+    sendLayer, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, rfl, send_queues, noAddrs_ok _, trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
-    fun {X M P R} _ self _ out => ok (self, out))
+    fun {X M P R AD} _ self _ out => ok (self, out))
   (refutes := fun claim => by
-    obtain ⟨o, self1, -, hrows1, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow
-      sendLayer 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl send_queues
+    obtain ⟨o, self1, -, hrows1, hm⟩ := claim (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd
+      sendLayer 0#u64 1#usize (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl send_queues (noAddrs_ok _)
     rcases o with _ | h
     · rcases hm with hall | ⟨i, s, met, m, hi, hrow, -, hmet, hmm, huns⟩
       · have h0 := hall 0#usize sock1234 (by decide) (by rw [hrows1]; rfl)
@@ -384,8 +424,8 @@ def sock0 : Sock := ⟨0#u16, false, none, none, netQueue8192, netQueue8192⟩
 def sock53Top : Sock := ⟨53#u16, false, none, none, netQueue8192, netQueue8192⟩
 
 /-- The `Memory` dictionary on `oneRow` and slices. -/
-def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨refS Meta, mutS Meta, refS U8, mutS U8, oneRow⟩
+def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+  ⟨refS Meta, mutS Meta, refS U8, mutS U8, oneRow, refAd⟩
 
 /-- `net`'s real default UDP queue configuration: 1 socket, 8 `Meta` entries,
 8192-octet payload buffers. -/
@@ -396,17 +436,17 @@ def defaultConfig : memory.Config := ⟨1#usize, 8#usize, 8192#usize⟩
 def defaultHost : memory.HostConfig := ⟨167772161#u32, 0#u128, 1480#usize, 1460#usize, 0#u32⟩
 
 /-- One-row arena holding the unbound socket `sock0`. -/
-def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) := ⟨some sock0⟩
+def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses := ⟨some sock0, noAddrs⟩
 
 /-- The initial empty UDP layer built by `Udp.new` on `defaultConfig`,
 `defaultHost`, `defaultArenas`. -/
-def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock0, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, 1480#usize, 1460#usize, none,
+def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+  ⟨some sock0, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, noAddrs, 1480#usize, 1460#usize, none,
     0#usize, 0#u32, 0#u32, core.num.U64.MAX⟩
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
-def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) :=
-  ⟨some sock53Top, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, 1480#usize, 1460#usize, none,
+def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
+  ⟨some sock53Top, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, noAddrs, 1480#usize, 1460#usize, none,
     0#usize, 0#u32, 0#u32, core.num.U64.MAX⟩
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
@@ -552,6 +592,9 @@ theorem udp_new_net_default :
     unfold defaultConfig MIN_RECEIVE_BUFFER
     decide
   simp only [hcfg, Bool.false_eq_true, ↓reduceIte, defaultHost, defaultArenas, init_g4, init_g6, hlay, bind_ok]
+  rw [show memOne.coreconvertAsRefSelf_AddressesAddressesInst.as_ref noAddrs = ok noAddrs from rfl, bind_ok,
+    any_group_none, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
   have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count (some sock0) = ok 1#usize := rfl
   have hcnt_ok : ¬ ((1#usize : Usize) < 1#usize) := by decide
   simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, hc0, bind_ok, hcnt_ok]
@@ -583,12 +626,13 @@ theorem net_default_8192_meets_rfc :
              let (x, s', out') ← Udp.call memOne s now qy.1 qy.2
              ok ((x, out'), s')
            admits := fun _ _ => True } :
-          Machines.Calls.Api (Udp Unit (Slice Meta) (Slice U8) (Option Sock))
+          Machines.Calls.Api (Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses)
             (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
             (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
               fictionet_interface_datagrams.IcmpMessage) × Slice U8))
         (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
-          (Udp.Host.udpLayerFacts defaultHost.source4 defaultHost.source6 defaultHost.size4_max
+          (Udp.Host.udpLayerFacts defaultHost.source4 defaultHost.source6 noAddrs.v4.val noAddrs.v6.val
+            defaultHost.size4_max
             defaultHost.size6_max defaultConfig.payload_bytes defaultHost.ephemeral_seed
             (Udp.Host.udpSlotCount memOne.fictionet_corelayerRowsSelf_RowsSocketInst defaultArenas.rows)
             ephemeral_draw))
@@ -598,7 +642,8 @@ theorem net_default_8192_meets_rfc :
         (fun _ _ => True)
         Rel :=
   UdpLayerTop.udp_meets_rfc memOne (lawfulS Meta) (lawfulS U8) oneRow_lawful
-    defaultConfig defaultHost defaultArenas initLayer udp_new_net_default
+    defaultConfig defaultHost defaultArenas initLayer udp_new_net_default noAddrs rfl
+    (fun h => absurd h (by decide))
 
 #print axioms net_default_8192_meets_rfc
 
@@ -673,8 +718,8 @@ theorem bound53_not_owes :
       fun h => absurd rfl h,
       fun k hk => by simp only [sock53Top, netQueue8192] at hk; exact absurd hk (Nat.not_lt_zero k)⟩
   obtain ⟨o, self1, hprep, hrows1, hm⟩ :=
-    send_rfc (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow bound53Layer 0#u64 1#usize
-      (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl hq
+    send_rfc (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd bound53Layer 0#u64 1#usize
+      (lawfulS Meta) (lawfulS U8) oneRow_law rfl rfl rfl hq (noAddrs_ok _)
   rintro ⟨hd, s', hp⟩
   change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne bound53Layer 0#u64 = _ at hprep
   rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hp
@@ -921,15 +966,17 @@ theorem ex_arrival_eq : Udp.Host.udpArrivalOf exDg = exArrivalTop := by
   simp [exDg, exPacket, exBytes, exArrivalTop, exArrival, sl, Slice.length, Slice.from_val]
 
 #rfc_acceptance UdpLayerTop.udp_meets_rfc
-  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memOne, lawfulS Meta, lawfulS U8,
-    oneRow_lawful, defaultConfig, defaultHost, defaultArenas, initLayer, udp_new_net_default, trivial⟩)
+  (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, memory.Addresses, memOne, lawfulS Meta, lawfulS U8,
+    oneRow_lawful, defaultConfig, defaultHost, defaultArenas, initLayer, udp_new_net_default, noAddrs,
+    rfl, (fun h => absurd h (by decide)), trivial⟩)
   (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple :=
-    fun {X M P R} inst =>
+    fun {X M P R AD} inst =>
       { Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple inst with
         arrive := fun self _ _ => ok (.Done, self) })
   (refutes := fun claim => by
     obtain ⟨Rel, hRel0, hMeets⟩ := claim memOne (lawfulS Meta) (lawfulS U8) oneRow_lawful
-      defaultConfig defaultHost defaultArenas initLayer udp_new_net_default
+      defaultConfig defaultHost defaultArenas initLayer udp_new_net_default noAddrs rfl
+      (fun h => absurd h (by decide))
     -- Step 1: bind port 53 on handle 0.
     let qBind : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8 :=
       (.Bind ⟨none, 53#u16, none⟩, emptySl)
@@ -1095,17 +1142,20 @@ binder. `#guard_msgs` fails this file if the refusal changes. -/
 
 namespace UdpLayerAcceptance
 
-theorem udp_fixed_config {X M P R : Type} (mem : memory.Memory X M P R)
+theorem udp_fixed_config {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hP : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (host : memory.HostConfig) (arenas : memory.Arenas X M P R) (s₀ : Udp X M P R)
-    (start : Udp.new mem ⟨1#usize, 8#usize, 8192#usize⟩ host arenas = ok (some s₀)) :
+    (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) (s₀ : Udp X M P R AD)
+    (start : Udp.new mem ⟨1#usize, 8#usize, 8192#usize⟩ host arenas = ok (some s₀))
+    (ad : memory.Addresses)
+    (had : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses = ok ad)
+    (hv4 : host.source4 = 0#u32 → ∀ x ∈ ad.v4.val, x = 0#u32) :
     type_of% (UdpLayerTop.udp_meets_rfc mem hM hP hRows ⟨1#usize, 8#usize, 8192#usize⟩ host
-      arenas s₀ start) :=
-  UdpLayerTop.udp_meets_rfc mem hM hP hRows _ host arenas s₀ start
+      arenas s₀ start ad had hv4) :=
+  UdpLayerTop.udp_meets_rfc mem hM hP hRows _ host arenas s₀ start ad had hv4
 
 /--
 error: #stack_shape UdpLayerAcceptance.udp_fixed_config refused:
