@@ -692,6 +692,32 @@ impl Stack {
         UdpAddresses { v4, v6 }
     }
 
+    /// The IP size response for a UDP query. Both counts include the UDP header.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn udp_max_sizes(
+        &self,
+        local: fictionet_core::Address,
+        remote: fictionet_core::Address,
+        tos: u8,
+    ) -> (usize, usize) {
+        use fictionet_core::Address;
+
+        let (receive, send) = match remote {
+            Address::V4(bytes) => {
+                let source = match local {
+                    Address::V4(bytes) => u32::from_be_bytes(bytes),
+                    Address::V6(_) => 0,
+                };
+                self.ip
+                    .max_sizes4(self.last_now, (source, u32::from_be_bytes(bytes), tos))
+            }
+            Address::V6(bytes) => self.ip.max_sizes6(u128::from_be_bytes(bytes)),
+        };
+        (receive as usize, send as usize)
+    }
+
     /// Drains pending upward notices from the link layer (RFC 4861/4862
     /// address reports, link parameters, and unreachable next-hop records)
     /// into IP so `link.owed_up_len` never leaves `lower_wake` pinned at `0`.
