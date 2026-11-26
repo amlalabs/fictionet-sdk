@@ -790,17 +790,13 @@ def r3c7CwndSS : CongestionVars := { cwnd := 2920, ssthresh := 14600, smss := 14
 def r3c7CwndJump : CongestionVars := { cwnd := 14600, ssthresh := 14600, smss := 1460 }
 
 def r3c7AfterTo : List (Entry Unit) :=
-  [.sent openSyn (sMore),       -- 0
-   .received peerSynAck (rMore),-- 1
-   .sent synAckAck (sMore),     -- 2
-   .congestion 11 r3c7Cwnd10,   -- 3
-   .sent r3c7D1 (sMore),        -- 4
-   .received r3c7Dup1 (rMore),  -- 5
-   .received r3c7Dup2 (rMore),  -- 6
-   .received r3c7Dup3 (rMore),  -- 7
-   .congestion 22 r3c7CwndFR,   -- 8 (enters fast recovery: inRecovery = true, dupAcks = 3)
-   .timerExpired 1020,          -- 9 (resets inRecovery = false, dupAcks = 0)
-   .congestion 1020 r3c7CwndTO] -- 10 (cwnd = 1*smss, ssthresh = 10*smss)
+  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
+   .congestion 11 r3c7Cwnd10, .sent r3c7D1 sMore,
+   .received (mkRx 19 5001 1002 fAck 5001) rMore,
+   .received (mkRx 20 5001 1002 fAck 5001) rMore,
+   .received (mkRx 21 5001 1002 fAck 5001) rMore,
+   .received (mkRx 22 5001 1002 fAck 5001) rMore,
+   .congestion 22 r3c7CwndFR, .timerExpired 1020, .congestion 1020 r3c7CwndTO]
 
 def r3c7PosPre : List (Entry Unit) := r3c7AfterTo ++ [.received r3c7AckAdv (rMore)]
 
@@ -808,13 +804,13 @@ def r3c7PosPre : List (Entry Unit) := r3c7AfterTo ++ [.received r3c7AckAdv (rMor
 resets to `false` and `dupAcks` resets to `0`, and slow-start growth `cwnd = smss → 2 * smss` on
 the next advancing ACK satisfies `CongestionStepOk`. -/
 theorem r3_c7_pos :
-    inRecovery agreed (r3c7AfterTo.take 9) = true ∧
+    inRecovery agreed (r3c7AfterTo.take 10) = true ∧
     inRecovery agreed r3c7AfterTo = false ∧
     dupAcks agreed r3c7AfterTo = 0 ∧
     CongestionStepOk agreed r3c7PosPre (congestionNow r3c7PosPre) r3c7CwndSS := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
   have hpc : congestionNow r3c7PosPre = some r3c7CwndTO := rfl
-  have hlt : lastTrigger r3c7PosPre = some (11, .received r3c7AckAdv rMore) := rfl
+  have hlt : lastTrigger r3c7PosPre = some (12, .received r3c7AckAdv rMore) := rfl
   unfold CongestionStepOk
   rw [hpc, hlt]
   dsimp only
@@ -825,7 +821,7 @@ on the advancing ACK after `.timerExpired` during fast recovery violates `Conges
 theorem r3_c7_neg_jump :
     ¬ CongestionStepOk agreed r3c7PosPre (congestionNow r3c7PosPre) r3c7CwndJump := by
   have hpc : congestionNow r3c7PosPre = some r3c7CwndTO := rfl
-  have hlt : lastTrigger r3c7PosPre = some (11, .received r3c7AckAdv rMore) := rfl
+  have hlt : lastTrigger r3c7PosPre = some (12, .received r3c7AckAdv rMore) := rfl
   unfold CongestionStepOk
   rw [hpc, hlt]
   dsimp only

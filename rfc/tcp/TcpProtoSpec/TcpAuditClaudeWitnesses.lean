@@ -536,13 +536,16 @@ def m7CwndRec : CongestionVars := { cwnd := 7300, ssthresh := 2920, smss := 1460
 def m7CwndInf : CongestionVars := { cwnd := 8760, ssthresh := 2920, smss := 1460 }
 def m7CwndGrow : CongestionVars := { cwnd := 5840, ssthresh := 65535, smss := 1460 }
 
+private def recoveryAdvance : Rx := mkRx 19 5001 1002 fAck 5001
+private def recoveryDup (t : Nat) : Rx := mkRx t 5001 1002 fAck 5001
+private def recoveryDupEce : Rx := mkRx 23 5001 1002 fAckEce 5001
+
 def m7PosTr : List (Entry Unit) :=
   [.sent ecnSyn (sMore), .received ecnSynAck (rMore), .sent ecnAck (sMore),
-   .congestion 11 m7CwndInit, .sent m7D1 (sMore),
-   .received m7Dup1 (rMore), .received m7Dup2 (rMore), .received m7Dup3 (rMore),
-   .congestion 22 m7CwndRec,
-   .received m7Dup4Ece (rMore),
-   .congestion 23 m7CwndInf]
+   .congestion 11 m7CwndInit, .sent m7D1 (sMore), .received recoveryAdvance rMore,
+   .received (recoveryDup 20) rMore, .received (recoveryDup 21) rMore,
+   .received (recoveryDup 22) rMore, .congestion 22 m7CwndRec,
+   .received recoveryDupEce rMore, .congestion 23 m7CwndInf]
 
 def m7NegTr : List (Entry Unit) :=
   [.sent ecnSyn (sMore), .received ecnSynAck (rMore), .sent ecnAck (sMore),
@@ -557,25 +560,27 @@ theorem claude_m7_pos :
     EcnResponseOk agreed m7PosTr ∧ EcnNoIncreaseOk agreed m7PosTr := by
   refine ⟨?_, ?_⟩
   · intro i x m pc hi _ hece hest _ _ _ j s n hj hs
-    have hlti : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    have hlti : i < 12 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨
-                 i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+                 i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [m7PosTr] at hi; try cases hi)
     · exact absurd hest (by decide +kernel)
     · exact absurd hece (by decide +kernel)
     · exact absurd hece (by decide +kernel)
     · exact absurd hece (by decide +kernel)
-    · have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hs).1
-      obtain rfl : j = 10 := by omega
+    · exact absurd hece (by decide +kernel)
+    · have hltj : j < 12 := (List.getElem?_eq_some_iff.1 hs).1
+      obtain rfl : j = 11 := by omega
       cases hs
   · intro i x m pc hi _ hece hest _ _ hnotRec
-    have hlti : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    have hlti : i < 12 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨
-                 i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+                 i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [m7PosTr] at hi; try cases hi)
     · exact absurd hest (by decide +kernel)
+    · exact absurd hece (by decide +kernel)
     · exact absurd hece (by decide +kernel)
     · exact absurd hece (by decide +kernel)
     · exact absurd hece (by decide +kernel)
@@ -1031,21 +1036,20 @@ theorem claude_m13_neg : ¬ R2Ok ecfgR2Count3 agreed m13NegTr := by
 
 def m14Tr : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
-   .congestion 11 m7CwndInit, .sent c2D1 (sMore),
-   .received m7Dup1 (rMore), .received m7Dup2 (rMore), .received m7Dup3 (rMore),
-   .lossDetected 22 1001,
-   .congestion 22 m7CwndRec,
-   .received m7Dup1 (rMore)]
+   .congestion 11 m7CwndInit, .sent c2D1 (sMore), .received recoveryAdvance rMore,
+   .received (recoveryDup 20) rMore, .received (recoveryDup 21) rMore,
+   .received (recoveryDup 22) rMore, .lossDetected 22 1002,
+   .congestion 22 m7CwndRec, .received (recoveryDup 23) rMore]
 
 /-- **M14 Positive:** Logging `.lossDetected` before `.congestion` on the 3rd
 duplicate ACK still enters fast recovery (`inRecovery = true`), so the 4th
 duplicate ACK's inflation by `SMSS` satisfies `CongestionStepOk`. -/
 theorem claude_m14_pos :
-    inRecovery agreed (m14Tr.take 10) = true ∧
+    inRecovery agreed (m14Tr.take 11) = true ∧
     CongestionStepOk agreed m14Tr (some m7CwndRec) m7CwndInf := by
   refine ⟨by decide +kernel, ?_⟩
   unfold CongestionStepOk
-  rw [show lastTrigger m14Tr = some (10, .received m7Dup1 (rMore)) from rfl]
+  rw [show lastTrigger m14Tr = some (11, .received (recoveryDup 23) rMore) from rfl]
   dsimp only
   decide +kernel
 
@@ -1055,9 +1059,69 @@ theorem claude_m14_neg :
     ¬ CongestionStepOk agreed m14Tr (some m7CwndRec)
       { m7CwndRec with cwnd := m7CwndRec.cwnd + 2 * 1460 } := by
   unfold CongestionStepOk
-  rw [show lastTrigger m14Tr = some (10, .received m7Dup1 (rMore)) from rfl]
+  rw [show lastTrigger m14Tr = some (11, .received (recoveryDup 23) rMore) from rfl]
   dsimp only
   decide +kernel
+
+private def timeoutWindow : CongestionVars := { cwnd := 1460, ssthresh := 2920, smss := 1460 }
+private def recoveredWindow : CongestionVars := { cwnd := 2920, ssthresh := 2920, smss := 1460 }
+private def eceWindow : CongestionVars := { cwnd := 1460, ssthresh := 256, smss := 128 }
+private def dupAtRecoveryEnd : Rx := mkRx 1030 5001 1003 fAckEce 5001
+
+private def eceAtRecoveryEnd : List (Entry Unit) :=
+  [.sent ecnSyn sMore, .received ecnSynAck rMore, .sent ecnAck sMore,
+   .congestion 11 m7CwndInit, .sent m7D1 sMore, .timerExpired 1012,
+   .congestion 1012 timeoutWindow, .wire (.cwndReduced 1012),
+   .sent { m7D1 with t := 1012 } sMore, .received (mkRx 1020 5001 1003 fAck 5001) rMore,
+   .congestion 1020 recoveredWindow, .wire (.pathMtuReduced 1021 168),
+   .sent (mkTx 1022 1003 5001 fAckCwr (data := [3, 4]) (ect := true)) sMore,
+   .received (mkRx 1028 5001 1003 fAck 5001) rMore, .received (mkRx 1029 5001 1003 fAck 5001) rMore]
+
+/-- At equality with the NewReno recovery boundary, a third duplicate ACK
+can reduce the window for ECE without starting fast recovery. -/
+theorem ece_third_duplicate_at_recovery_end :
+    let before := eceAtRecoveryEnd
+    let after := before ++ [.received dupAtRecoveryEnd rMore]
+    newRenoRecoveryEnd agreed before = some (sndState agreed (proj before)).una ∧
+    dupAcks agreed after = 3 ∧ entersFastRecovery agreed before dupAtRecoveryEnd = false ∧
+    eceWindow.ssthresh + 3 * eceWindow.smss < eceWindow.cwnd ∧
+    CongestionStepOk agreed after (some recoveredWindow) eceWindow ∧
+    inRecovery agreed (after ++ [.congestion 1030 eceWindow]) = false := by
+  dsimp only
+  unfold CongestionStepOk
+  rw [show lastTrigger (eceAtRecoveryEnd ++ [.received dupAtRecoveryEnd rMore]) =
+    some (15, .received dupAtRecoveryEnd rMore) from rfl]
+  dsimp only
+  decide +kernel
+
+private def excessiveInflation : CongestionVars := { m7CwndRec with cwnd := m7CwndRec.cwnd + 1 }
+private def previousLargeWindow : CongestionVars := { m7CwndInit with cwnd := 14600 }
+
+/-- With the NewReno guard satisfied, both ways of logging the same
+congestion record enforce the three-segment inflation ceiling. -/
+theorem eligible_third_duplicate_rejects_excess_inflation :
+    let received := m7PosTr.take 9
+    let notified := m14Tr.take 10
+    entersFastRecovery agreed (received.take 8) (recoveryDup 22) = true ∧
+    fastRetransmitLoss agreed (notified.take 9) 22 1002 = true ∧
+    ¬ CongestionStepOk agreed received (some previousLargeWindow) excessiveInflation ∧
+    ¬ CongestionStepOk agreed notified (some previousLargeWindow) excessiveInflation := by
+  dsimp only
+  unfold CongestionStepOk
+  rw [show lastTrigger (m7PosTr.take 9) = some (8, .received (recoveryDup 22) rMore) from rfl,
+    show lastTrigger (m14Tr.take 10) = some (9, .lossDetected 22 1002) from rfl]
+  dsimp only
+  decide +kernel
+
+/-- A loss notification does not make a blocked duplicate start recovery. -/
+theorem notification_preserves_blocked_recovery :
+    inRecovery agreed (eceAtRecoveryEnd ++ [.received dupAtRecoveryEnd rMore,
+      .lossDetected 1030 1003, .congestion 1030 eceWindow]) = false := by
+  decide +kernel
+
+#print axioms ece_third_duplicate_at_recovery_end
+#print axioms eligible_third_duplicate_rejects_excess_inflation
+#print axioms notification_preserves_blocked_recovery
 
 /-! ## m2: `RefusedOk` allows `insufficientResources` for `.openActive` in LISTEN -/
 
