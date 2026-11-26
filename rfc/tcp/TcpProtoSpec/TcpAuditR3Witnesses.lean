@@ -2065,6 +2065,22 @@ theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := b
   rcases (show k = 4 by omega) with rfl
   cases hk
 
+/-- The retransmission trace also has no pending RTT sample when its
+cumulative ACK covers the retransmitted and once-sent data. -/
+theorem pending_rtt_samples_karn_pos : PendingRttSamplesOk agreed f1PosKarnTr := by
+  intro i j s n x m hij hs hr hss hso hocc hkarn
+  have hltj : j < 9 := (List.getElem?_eq_some_iff.1 hr).1
+  have hclosed : reactionEnd f1PosKarnTr j < f1PosKarnTr.length := by
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      first | decide +kernel | (dsimp only [f1PosKarnTr] at hr; cases hr)
+  exact h2_f1_rtt_per_rtt_karn_pos i j s n x m hij hclosed hs hr hss hso hocc hkarn
+
+/-- A quiet round of once-sent data still owes an RTT sample. -/
+theorem pending_rtt_samples_no_retx_neg :
+    ¬ PendingRttSamplesOk agreed f1NegNoRetxTr :=
+  fun h => h2_f1_rtt_per_rtt_no_retx_neg h.rttPerRttOk
+
 /-- **2H F1 Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
 NOT apply, so omitting `.rtt` after a retransmission FAILS `RttPerRttOk`. -/
 theorem h2_f1_rtt_per_rtt_ts_neg : ¬ RttPerRttOk agreedTs f1NegTsTr := by
@@ -3790,8 +3806,8 @@ theorem stale_ack_effective_zero_keeps_initial_count :
 
 #print axioms stale_ack_effective_zero_keeps_initial_count
 
-/-- An ACK of an effective-window probe leaves the retained literal
-offer positive. The literal probe observer does not record that answer. -/
+/-- The probe answer is recorded at the effective zero window while the
+last literal offer is still positive. -/
 theorem stale_window_probe_answer_observers :
     let before := proj staleZero
     let probe := sent (mkTx 1001 1004 5001 fAck (data := [4]))
@@ -3802,7 +3818,7 @@ theorem stale_window_probe_answer_observers :
     isProbe agreed before probe.seg = false ∧
     adoptedZero agreed after = true ∧
     peerAckWindow agreed after = some (1004, 3) ∧
-    probesAnswered agreed after = false ∧
+    probesAnswered agreed after = true ∧
     Encodes net probe.seg probe.bytes ∧ Encodes net answer.seg answer.bytes := by
   have empty : WireRoundTrip.OptionsEncodable [] := by
     refine ⟨?_, by decide +kernel⟩
@@ -3814,6 +3830,17 @@ theorem stale_window_probe_answer_observers :
   · exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
 
 #print axioms stale_window_probe_answer_observers
+
+/-- If a fresh ACK reopens the window, the answered zero-window regime ends. -/
+theorem reopened_effective_window_clears_probe_answer :
+    let before := proj staleZero
+    let probe := sent (mkTx 1001 1004 5001 fAck (data := [4]))
+    let answer := received (mkRx 1002 5003 1005 fAck 5001 (window := 3))
+    let after := before ++ [.sent probe, .received answer]
+    adoptedZero agreed after = false ∧ probesAnswered agreed after = false := by
+  decide +kernel
+
+#print axioms reopened_effective_window_clears_probe_answer
 
 /-- SYN-loss and zero-window timeouts do not end the initial count. -/
 theorem non_data_timeouts_keep_initial_count :
@@ -4022,5 +4049,19 @@ theorem tw_reset_neg :
 #print axioms tw_reset_neg
 
 end NoSendRoom
+
+/-- Changing the path MTU does not re-segment octets that are already in
+flight. Two recorded segments still permit only one send in the round. -/
+theorem outstanding_budget_after_path_mtu_reduction :
+    let first := mkTx 20 1001 5001 fAck (data := [1, 2, 3, 4])
+    let second := mkTx 21 1005 5001 fAck (data := [5, 6, 7, 8])
+    let flight : List (Entry Unit) := [.sent openSyn sMore, .received peerSynAck rMore,
+      .sent synAckAck sMore, .sent first sMore, .sent second sMore]
+    let reduced := flight ++ [.wire (.pathMtuReduced 22 536)]
+    outstandingSegments agreed flight = 2 ∧ outstandingSegments agreed reduced = 2 ∧
+      max (outstandingSegments agreed reduced / 2) 1 = 1 := by
+  decide +kernel
+
+#print axioms outstanding_budget_after_path_mtu_reduction
 
 end TcpProtoSpec.TcpAuditR3Witnesses

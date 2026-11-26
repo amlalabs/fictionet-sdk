@@ -1698,6 +1698,19 @@ def outstandingSegments (a : Agreed) (tr : List (Entry Message)) : Nat :=
       then some x.seg.header.seq else none
     | _ => none).eraseDups).length
 
+/-- If each of the outstanding segments covers at most `largest` octets,
+their total coverage bounds the budget computed from the flight below the
+budget computed from the count. -/
+theorem recovery_budget_le_of_segment_coverage {flight count largest : Nat}
+    (size : 0 < largest) (covered : flight ≤ count * largest) :
+    max (((flight + largest - 1) / largest) / 2) 1 ≤ max (count / 2) 1 := by
+  have beforeNext : flight + largest - 1 < (count + 1) * largest := by
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
+  have segments : (flight + largest - 1) / largest ≤ count :=
+    Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul size).2 beforeNext)
+  exact max_le_max (Nat.div_le_div_right segments) (le_refl 1)
+
 /-- The loss recovery episode running after the log, and the window of data
 immediately succeeding the previous one (if not yet cleanly acknowledged).
 An episode starts when a loss is detected outside one; it ends when an ACK
@@ -2175,6 +2188,46 @@ def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   Karn's algorithm).
 -/
 
+/-- Karn permits an RTT sample when timestamps remove the ambiguity or when
+the ACK covers only singly sent data and no intervening loss obscures timing. -/
+def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Prop :=
+  tsOkNow a (proj (tr.take j)) = false →
+      (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
+        streamSend a (proj (tr.take i')) s'.seg = true →
+        (∃ y', occupies s'.seg y' = true ∧ outstanding (sndState a (proj (tr.take j))) y' = true ∧
+          lt32 y' (sndState a (proj (tr.take (j + 1)))).una = true) →
+        sentOnce a (tr.take j) i' s') ∧
+      (∀ k e, i < k → k < j → tr[k]? = some e →
+        match e with
+        | .lossDetected _ _ | .timerExpired _ => False
+        | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
+        | _ => True)
+
+theorem rttSamplingPossible_append (a : Agreed) (tr tail : List (Entry Message))
+    (i j : Nat) (hj : j < tr.length) :
+    RttSamplingPossible a (tr ++ tail) i j ↔ RttSamplingPossible a tr i j := by
+  have htake : ∀ {k}, k ≤ j + 1 → (tr ++ tail).take k = tr.take k :=
+    fun hk => List.take_append_of_le_length (by omega)
+  have hget : ∀ {k}, k < j → (tr ++ tail)[k]? = tr[k]? :=
+    fun hk => List.getElem?_append_left (by omega)
+  unfold RttSamplingPossible
+  rw [htake (Nat.le_succ _), htake (Nat.le_refl _)]
+  constructor <;> intro h hts <;> obtain ⟨cover, gap⟩ := h hts
+  · refine ⟨?_, ?_⟩
+    · intro k tx n hk htx hstream hack
+      exact cover k tx n hk (by rwa [hget hk]) (by rwa [htake (by omega)]) hack
+    · intro k e hik hkj he
+      have step := gap k e hik hkj (by rwa [hget hkj])
+      cases e <;> try exact step
+      simpa only [htake (show k ≤ j + 1 by omega)] using step
+  · refine ⟨?_, ?_⟩
+    · intro k tx n hk htx hstream hack
+      exact cover k tx n hk (by rwa [hget hk] at htx) (by rwa [htake (by omega)] at hstream) hack
+    · intro k e hik hkj he
+      have step := gap k e hik hkj (by rwa [hget hkj] at he)
+      cases e <;> try exact step
+      simpa only [htake (show k ≤ j + 1 by omega)] using step
+
 /-- RFC 6298 §3: "A TCP implementation MUST take at least one RTT
 measurement per RTT (unless that is not possible per Karn's algorithm)."
 Between the transmission of a segment sent once and the end of the immediate
@@ -2190,17 +2243,7 @@ def RttPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
       lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
-    (tsOkNow a (proj (tr.take j)) = false →
-      (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
-        streamSend a (proj (tr.take i')) s'.seg = true →
-        (∃ y', occupies s'.seg y' = true ∧ outstanding (sndState a (proj (tr.take j))) y' = true ∧
-          lt32 y' (sndState a (proj (tr.take (j + 1)))).una = true) →
-        sentOnce a (tr.take j) i' s') ∧
-      (∀ k e, i < k → k < j → tr[k]? = some e →
-        match e with
-        | .lossDetected _ _ | .timerExpired _ => False
-        | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
-        | _ => True)) →
+    RttSamplingPossible a tr i j →
     ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)
 
 /-! ## RFC 9293 §3.8.3: R1 and R2 -/
@@ -2778,12 +2821,12 @@ def thresholds (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (
   *  Urgent pointer advance (see Section 3.8.5)
 -/
 
-/-- The peer answers zero-window probes (§3.8.6.1, MUST-37): its window is
+/-- The peer answers zero-window probes (§3.8.6.1, MUST-37): its effective window is
 zero, a probe was sent, and an ACK arrived after the last probe. -/
 def probesAnswered (a : Agreed) (p : List Event) : Bool :=
-  (match peerAckWindow a p with | some (_, w) => w == 0 | none => false) &&
+  adoptedZero a p &&
   match ((withPrefix p).filter fun pe => match pe.2 with
-      | .sent x => isProbe a pe.1 x.seg
+      | .sent x => isEffProbe a pe.1 x.seg
       | _ => false).getLast? with
   | none => false
   | some last =>
@@ -6084,6 +6127,20 @@ def ActiveOpenSentOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : 
       CLOSED state, and return.
 -/
 
+/-- Every ACK of once-sent data has its required RTT sample by the end of
+its reaction burst, including the burst at the end of the current log. -/
+def PendingRttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
+    streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
+    RttSamplingPossible a tr i j →
+    ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)
+
+theorem PendingRttSamplesOk.rttPerRttOk {a : Agreed} {tr : List (Entry Message)}
+    (h : PendingRttSamplesOk a tr) : RttPerRttOk a tr :=
+  fun i j s n x m hij _ => h i j s n x m hij
+
 /-- No mandatory next-entry report, congestion/RTT record, or deletion is left
 pending at the end of a finished endpoint log (`CloseReportOk` MUST-12,
 `UrgentReportOk` MUST-32, `IcmpOk` MUST-47, `CloseCallOk` §3.10.4, `R2Ok`
@@ -6134,11 +6191,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
-  (∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
-    streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
-      lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
-    ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)) ∧
+  PendingRttSamplesOk a tr ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     userTimeoutExpiredAt a (tr.take i) t = true →
     i + 2 < tr.length) ∧

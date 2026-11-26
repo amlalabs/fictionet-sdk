@@ -449,7 +449,7 @@ theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m hij hs hx _ _ _
+  · intro i j s n x m hij hs hx _ _ _ _
     peer_at i hs <;> peer_at j hx
     all_goals obtain ⟨rfl, rfl⟩ := hs
     all_goals obtain ⟨rfl, rfl⟩ := hx
