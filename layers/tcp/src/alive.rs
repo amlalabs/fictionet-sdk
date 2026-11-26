@@ -240,10 +240,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.outstanding_since = self.now;
         // R1 is counted per stall (RFC 1122 4.2.3.5): the stall restarts.
         self.retrans.r1_advised = false;
-        if self.retrans.probe_since != FAR {
-            self.retrans.probe_since = FAR;
-            self.retrans.retransmissions = 0;
-        }
+        self.retrans.probe_since = FAR;
+        self.retrans.retransmissions = 0;
         self.refresh_cold_mask();
     }
 
