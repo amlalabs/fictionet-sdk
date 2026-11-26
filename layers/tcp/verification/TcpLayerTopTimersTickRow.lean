@@ -743,7 +743,7 @@ private theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Con
   | Closed | Listen => simp [hs, HasFourTuple] at hft
   | TimeWait => exact absurd hs hntw
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    simp only [Bool.false_eq_true, or_false]; rfl
+    simp only [Bool.false_eq_true, or_false]
 
 private theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (hst : row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2)
