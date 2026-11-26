@@ -884,6 +884,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hr1 : r.retrans.r1_ms = 3000#u64) (hr2s : r.retrans.r2_syn_ms = 180000#u64)
     (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
     (hret : r.timers.retransmit.val ≤ now.val)
+    (finite : r.timers.retransmit ≠ seq.FAR)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
     (hsyn_no_pa : SynNoProbeAnswered r inc)
     (hresent : ResentByTimerSync r inc)
@@ -906,7 +907,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     htt
     (fun _ => rto_cwnd_valid hrm hft hntw htr.2.2.2.2.1
       (TcpLayerTopTimersTickShared.proto_time_le_of_ev_time_le ht))
-    (rto_te_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le hr1 hr2s hr2_gt hret hut
+    (rto_te_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le hr1 hr2s hr2_gt hret finite hut
       hnr2)
     (fun c hc => by
       unfold rtoCong at hc
@@ -1322,9 +1323,13 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     obtain ⟨window, threshold⟩ := sizes openWindow
     exact ⟨window, mss, hrm.settings_sync.2.1.symm ▸ threshold⟩
   obtain ⟨r1, r2Syn, r2⟩ := slot.retrans_limits_wf
+  have timerFinite : r.timers.retransmit ≠ seq.FAR := by
+    intro never
+    rw [never] at due
+    exact (Nat.lt_irrefl _ due.2)
   obtain ⟨validAfter, obligations⟩ := rto_backoff_ok row.congestion hrm four noTimeWait issUna
     outstanding flight (unaTime.trans slot.row_now_le)
-    (probeTime.imp id (fun earlier => earlier.trans slot.row_now_le)) r1 r2Syn r2 due.1
+    (probeTime.imp id (fun earlier => earlier.trans slot.row_now_le)) r1 r2Syn r2 due.1 timerFinite
     timeoutNotExpired noSynProbe resent noR2 values valid loggedByNow
   have kept : ∀ o ∈ backoffKept, o.Kept nm l inc
       (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=
