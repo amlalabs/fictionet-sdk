@@ -147,8 +147,8 @@ theorem stalledSince_snoc {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Ent
         then (stalledSince a tr y).or (some x.t) else stalledSince a tr y
       | .received r _ =>
         let zeroNow :=
-          (match peerAckWindow a (proj tr) with | some (_, 0) => true | _ => false) ||
-          (match peerAckWindow a (proj (tr ++ [e])) with | some (_, 0) => true | _ => false)
+          adoptedZero a (proj tr) ||
+          adoptedZero a (proj (tr ++ [e]))
         if !outstanding (sndState a (proj (tr ++ [e]))) y then none
         else if (sndState a (proj tr)).una != (sndState a (proj (tr ++ [e]))).una ||
             (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t

@@ -2198,8 +2198,8 @@ def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option 
       if streamSend a q x.seg && occupies x.seg y then acc.or (some x.t) else acc
     | .received r _ =>
       let zeroNow :=
-        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
-        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
+        adoptedZero a q ||
+        adoptedZero a qAfter
       if !outstanding stAfter y then none
       else if stBefore.una != stAfter.una || (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then
         some r.t
@@ -2273,8 +2273,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
       outstanding (sndState a (proj (tr.take (i + 1)))) y = true →
       (sndState a (proj (tr.take i))).una = (sndState a (proj (tr.take (i + 1)))).una ∧
       (r.seg.header.flags.ack = true → r.d.action = .process →
-        (match peerAckWindow a (proj (tr.take i)) with | some (_, 0) => true | _ => false) = false ∧
-        (match peerAckWindow a (proj (tr.take (i + 1))) with | some (_, 0) => true | _ => false) = false)) :
+        adoptedZero a (proj (tr.take i)) = false ∧
+        adoptedZero a (proj (tr.take (i + 1))) = false)) :
     stalledSince a tr y = (transmissions a tr y).2 := by
   induction tr using List.reverseRecOn with
   | nil => rfl
@@ -2283,8 +2283,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
         outstanding (sndState a (proj (init.take (i + 1)))) y = true →
         (sndState a (proj (init.take i))).una = (sndState a (proj (init.take (i + 1)))).una ∧
         (r.seg.header.flags.ack = true → r.d.action = .process →
-          (match peerAckWindow a (proj (init.take i)) with | some (_, 0) => true | _ => false) = false ∧
-          (match peerAckWindow a (proj (init.take (i + 1))) with | some (_, 0) => true | _ => false) = false) := by
+          adoptedZero a (proj (init.take i)) = false ∧
+          adoptedZero a (proj (init.take (i + 1))) = false) := by
       intro i r m hi hout
       have hlt : i < init.length := (List.getElem?_eq_some_iff.1 hi).1
       have hti : (init ++ [e]).take i = init.take i := by
@@ -2303,8 +2303,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
           then (stalledSince a init y).or (some x.t) else stalledSince a init y
         | .received r _ =>
           let zeroNow :=
-            (match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-            (match peerAckWindow a (proj (init ++ [e])) with | some (_, 0) => true | _ => false)
+            adoptedZero a (proj init) ||
+            adoptedZero a (proj (init ++ [e]))
           if !outstanding (sndState a (proj (init ++ [e]))) y then none
           else if (sndState a (proj init)).una != (sndState a (proj (init ++ [e]))).una ||
               (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
@@ -2340,8 +2340,8 @@ theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
         obtain ⟨heq, hz⟩ := hno init.length r m hget (by rw [ht2]; exact hout)
         rw [ht1, ht2] at heq hz
         have hcond : (r.seg.header.flags.ack && (r.d.action == .process) &&
-            ((match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-             (match peerAckWindow a (proj (init ++ [.received r m])) with | some (_, 0) => true | _ => false))) = false := by
+            (adoptedZero a (proj init) ||
+             adoptedZero a (proj (init ++ [.received r m])))) = false := by
           cases hack : r.seg.header.flags.ack <;> cases hact : r.d.action <;> try rfl
           obtain ⟨hz1, hz2⟩ := hz hack hact
           simp [hz1, hz2]
@@ -2391,8 +2391,8 @@ theorem transmissions_le_stalledSince (a : Agreed) (tr : List (Entry Message)) (
           then (stalledSince a init y).or (some x.t) else stalledSince a init y
         | .received r _ =>
           let zeroNow :=
-            (match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-            (match peerAckWindow a (proj (init ++ [e])) with | some (_, 0) => true | _ => false)
+            adoptedZero a (proj init) ||
+            adoptedZero a (proj (init ++ [e]))
           if !outstanding (sndState a (proj (init ++ [e]))) y then none
           else if (sndState a (proj init)).una != (sndState a (proj (init ++ [e]))).una ||
               (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
@@ -2454,8 +2454,8 @@ theorem transmissions_le_stalledSince (a : Agreed) (tr : List (Entry Message)) (
       · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         by_cases hcond : ((sndState a (proj init)).una != (sndState a (proj (init ++ [.received r m]))).una ||
             r.seg.header.flags.ack && (r.d.action == .process) &&
-              ((match peerAckWindow a (proj init) with | some (_, 0) => true | _ => false) ||
-               (match peerAckWindow a (proj (init ++ [.received r m])) with | some (_, 0) => true | _ => false))) = true
+              (adoptedZero a (proj init) ||
+               adoptedZero a (proj (init ++ [.received r m])))) = true
         · simp only [hcond, ↓reduceIte]
           constructor
           · intro _
@@ -2506,20 +2506,19 @@ def probeTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : N
       if streamSend a q x.seg && occupies x.seg y then (acc.1 + 1, acc.2.or (some x.t)) else acc
     | .received r _ =>
       let zeroNow :=
-        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
-        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
+        adoptedZero a q ||
+        adoptedZero a qAfter
       if !outstanding (sndState a qAfter) y || (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then
         (0, none)
       else acc
     | _ => if outstanding (sndState a qAfter) y then acc else (0, none)) (0, none)
 
 /-- Effective transmissions of position `y` for R1/R2 thresholds: counts only
-unanswered probes since the last processed ACK when the peer's window is
-zero (MUST-37), and all transmissions since `y` became outstanding otherwise. -/
+unanswered probes since the last processed ACK when the effective send window
+is zero (`adoptedZero`, MUST-37), and all transmissions since `y` became
+outstanding otherwise. -/
 def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
-  match peerAckWindow a (proj tr) with
-  | some (_, 0) => probeTransmissions a tr y
-  | _ => transmissions a tr y
+  if adoptedZero a (proj tr) then probeTransmissions a tr y else transmissions a tr y
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -2540,9 +2539,8 @@ from `stalledSince` (reset when `SND.UNA` advances). -/
 def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : Threshold → Bool
   | .count n => decide (n ≤ (effectiveTransmissions a tr y).1)
   | .elapsed ms =>
-    match peerAckWindow a (proj tr) with
-    | some (_, 0) => (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
-    | _ => (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
+    if adoptedZero a (proj tr) then (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
+    else (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
 
 /- RFC 9293 §3.8.3, verbatim:
 

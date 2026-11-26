@@ -126,8 +126,8 @@ theorem reached_snoc_of_obs_eq (a : Agreed) (tr tr' : List (Entry Message))
     (hst : stalledSince a tr' y = stalledSince a tr y)
     (hpr : probeTransmissions a tr' y = probeTransmissions a tr y) :
     reached a tr' y now th = reached a tr y now th := by
-  have hpaw : peerAckWindow a (proj tr') = peerAckWindow a (proj tr) := by
-    unfold peerAckWindow; rw [hsnd]
+  have hpaw : adoptedZero a (proj tr') = adoptedZero a (proj tr) := by
+    unfold adoptedZero effectiveWindow; rw [hsnd]
   cases th with
   | count n =>
     simp only [reached, effectiveTransmissions, hpaw, htr, hpr]
