@@ -123,6 +123,90 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   · exact h0 rfl
   · exact h1 rfl
 
+/-! ## Protocol observers across the reaction's `cwndReduced` events -/
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly rxs_cwnd txs_cwnd) in
+theorem peerSyn_cwnd (p ws : List Event) (hws : CwndOnly ws) : peerSyn (p ++ ws) = peerSyn p := by
+  unfold peerSyn; rw [rxs_cwnd _ _ hws]
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly rxs_cwnd txs_cwnd) in
+theorem ourSyns_cwnd (p ws : List Event) (hws : CwndOnly ws) : ourSyns (p ++ ws) = ourSyns p := by
+  unfold ourSyns; rw [txs_cwnd _ _ hws]
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly rxs_cwnd txs_cwnd) in
+theorem ourFinSeq_cwnd (p ws : List Event) (hws : CwndOnly ws) :
+    ourFinSeq (p ++ ws) = ourFinSeq p := by
+  unfold ourFinSeq; rw [txs_cwnd _ _ hws]
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly rxs_cwnd txs_cwnd) in
+theorem crossingSyns_cwnd (p ws : List Event) (hws : CwndOnly ws) :
+    crossingSyns (p ++ ws) = crossingSyns p := by
+  unfold crossingSyns; rw [ourSyns_cwnd p ws hws, rxs_cwnd _ _ hws]
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly sndState_cwnd) in
+theorem phase_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnly ws) :
+    phase a (p ++ ws) = phase a p := by
+  have hest : established a (p ++ ws) = established a p := by
+    unfold established; rw [peerSyn_cwnd p ws hws, sndState_cwnd a p ws hws]
+  unfold phase
+  rw [hest, peerSyn_cwnd p ws hws, ourFinSeq_cwnd p ws hws, ourSyns_cwnd p ws hws]
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
+theorem ended_cwnd (p ws : List Event) (hws : CwndOnly ws) : ended (p ++ ws) = ended p := by
+  induction ws using List.reverseRecOn with
+  | nil => rw [List.append_nil]
+  | append_singleton w e ih =>
+    have hw : CwndOnly w := fun e' he' => hws e' (List.mem_append_left _ he')
+    obtain ⟨t, rfl⟩ := hws e (List.mem_append_right _ List.mem_cons_self)
+    rw [← List.append_assoc, ← ih hw]
+    unfold ended
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.any_append]
+    simp
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
+theorem awaitingRstClose_cwnd (p ws : List Event) (hws : CwndOnly ws) :
+    awaitingRstClose (p ++ ws) = awaitingRstClose p := by
+  unfold awaitingRstClose lastRxTx
+  rw [List.filter_append, (List.filter_eq_nil_iff (l := ws)).mpr ?_, List.append_nil]
+  intro e he
+  obtain ⟨t, rfl⟩ := hws e he
+  simp
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
+theorem owedReplies_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnly ws) :
+    owedReplies a (p ++ ws) = owedReplies a p := by
+  induction ws using List.reverseRecOn with
+  | nil => rw [List.append_nil]
+  | append_singleton w e ih =>
+    have hw : CwndOnly w := fun e' he' => hws e' (List.mem_append_left _ he')
+    obtain ⟨t, rfl⟩ := hws e (List.mem_append_right _ List.mem_cons_self)
+    rw [← List.append_assoc, ← ih hw]
+    unfold owedReplies
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rfl
+
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
+theorem pendingAbort_rx_cwnd (a : Agreed) (p : List Event) (x : Rx) (ws : List Event)
+    (hws : CwndOnly ws) : pendingAbort a (p ++ [.received x] ++ ws) = false := by
+  cases ws using List.reverseRecOn with
+  | nil => rw [List.append_nil]; unfold pendingAbort; simp
+  | append_singleton w e =>
+    obtain ⟨t, rfl⟩ := hws e (List.mem_append_right _ List.mem_cons_self)
+    rw [show p ++ [Event.received x] ++ (w ++ [Event.cwndReduced t]) =
+      (p ++ [Event.received x] ++ w) ++ [Event.cwndReduced t] by simp]
+    unfold pendingAbort
+    rw [List.getLast?_concat]
+
+open TcpLayerTopDataGeneralGoAckObs (ReactEntry burstEntry_of_react cwndOnly_proj) in
+open TcpLayerTopDataGeneralGoLog (lastCall_append_burst) in
+/-- `listening` of an endpoint log does not change with reaction entries appended. -/
+theorem listening_react (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e) :
+    listening (tr ++ es) = listening tr := by
+  have hws := cwndOnly_proj hes
+  unfold listening
+  rw [lastCall_append_burst tr es (fun e he => burstEntry_of_react (hes e he)), TcpLayerTopDataRfc.proj_append,
+    ended_cwnd _ _ hws, peerSyn_cwnd _ _ hws, ourSyns_cwnd _ _ hws]
+
 theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -197,6 +281,10 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_ack_peer_sync →
       f ≠ .tw_una_max → f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack →
       f ≠ .syn_probe_unanswered →
+      f ≠ .sent_le_now → f ≠ .fin_sent_iff → f ≠ .no_abort_call → f ≠ .fin_called_iff →
+      f ≠ .settings_sync → f ≠ .path_room → f ≠ .our_syns_ws → f ≠ .rx_ack_window_sync →
+      f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_owed_rst →
+      f ≠ .listening_eq → f ≠ .phase_eq →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
@@ -274,6 +362,13 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
     exact bool_cases (fun h => (hF h).2.2.2.2.2.2)
       (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.2)
+  have a_sfin : c2.send.fin = c.send.fin := by
+    obtain ⟨hF, hT⟩ := a_fa
+    have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
+    have hne2 : c.state ≠ .Closing := by rw [hest]; intro hh; cases hh
+    have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
+    exact bool_cases (fun h => (hF h).2.2.2.2.2.1)
+      (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.1)
   have a_una' : c2.send.una = ack := by rw [a_una]; simp [hadv]
   -- The ACK stage's timers (`accept_ack` through `advance_una_inner`, `take_window`,
   -- `zwp_acked`, `arm_idle`, `after_ack`).
@@ -312,7 +407,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have k_utm : c'.user_timeout_ms = c.user_timeout_ms := t_utm.trans a_utm
   -- The row clauses the receive tail keeps, and the final `owes`.
   obtain ⟨hready, -, t_agr, t_reset, t_r1, t_r2, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
-    t_finq, t_len, t_un, t_nm, -, -, -, -⟩ :=
+    t_finq, t_len, t_un, t_nm, t_has, t_window, t_settings, t_rcv, t_buf, t_early, t_est⟩ :=
     go_slice_tail_owes_general (config := config) (key := key) hRows hslot hmatch0 env hrecv hseg
       hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hce_back hbytes hdata samp hsamp
   have hid : slotRecordId at_ c' = slotRecordId at_ c := by
@@ -389,6 +484,46 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have his : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k_iss
     have := env.iss_le_una
     omega
+  -- The log observers after the arrival and its reaction.
+  have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+  have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
+    rw [hinc', proto_procInc]
+  have hentries : entries inc'.log = entries inc.log ++ [Entry.received x m] ++ es := by
+    rw [hinc', TcpLayerTopDataGeneralGoLog.procInc_entries]; simp
+  have hagreed : inc'.agreed = inc.agreed := by rw [hinc']; rfl
+  have hno_syn : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
+  have haccept : x.d.verdict = .accept := by rw [hx]; exact hverd
+  have hphase : phase inc.agreed inc.proto = .synchronized := by
+    rw [hmatch0.phase_eq]; unfold rowPhase; rw [hest]
+  obtain ⟨-, -, hcrossing, hours, -, -⟩ :=
+    TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
+  obtain ⟨hended, hawaiting, -, howed⟩ :=
+    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+      hact_x haccept hphase hmatch0.not_ended
+  obtain ⟨-, o_ours, o_fin, o_bytes, -⟩ :=
+    TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
+  have k_sfin : c'.send.fin = c.send.fin := by rw [t_send]; exact a_sfin
+  have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+  obtain ⟨g_settings, g_abort, g_closecall, -, -, -, -⟩ :=
+    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0
+      (fun e he => by
+        rcases List.mem_cons.mp he with h | h
+        · exact Or.inl ⟨x, m, h⟩
+        · exact TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (hes e h))
+      hft hft' (by rw [t_st]; intro hh; cases hh) (by rw [t_st]; intro hh; cases hh)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.2.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings
+          exact t_settings.2.2.2.2.2.2.2.2.1)
+      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings
+          exact t_settings.2.2.2.2.2.2.2.2.2)
+      (by rw [t_agr]) k_sfin
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     apply rowMatchesInc_ofFields
     intro f
@@ -485,7 +620,97 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     by_cases h21 : f = .syn_probe_unanswered
     · subst h21
       exact fun _ h => (hsyn_acked h).elim
+    by_cases h22 : f = .sent_le_now
+    · subst h22
+      change ∀ t, c'.now.val ≤ t → bytesSent inc'.proto t = bytesSent inc'.proto c'.now.val
+      intro t ht
+      rw [hproto, o_bytes, o_bytes, k_now]
+      exact hmatch0.sent_le_now t (by rwa [k_now] at ht)
+    by_cases h23 : f = .fin_sent_iff
+    · subst h23
+      change HasFourTuple c'.state →
+        (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+          ourFinSeq inc'.proto = some (UInt32.ofNat at'.val)) ∧
+        ((c'.send.fin = conn.Fin.None ∨ c'.send.fin = conn.Fin.Queued) →
+          ourFinSeq inc'.proto = none)
+      intro _
+      rw [k_sfin, hproto, o_fin]
+      exact hmatch0.fin_sent_iff hft
+    by_cases h24 : f = .no_abort_call
+    · subst h24
+      change (entries inc'.log).any TcpProtoSpec.Entry.abortCall = false
+      rw [hinc']; exact g_abort
+    by_cases h25 : f = .fin_called_iff
+    · subst h25
+      change HasFourTuple c'.state →
+        (c'.send.fin ≠ conn.Fin.None ↔ List.any (entries inc'.log) TcpProtoSpec.Entry.closeCall = true)
+      intro _
+      rw [hinc']; exact g_closecall
+    by_cases h26 : f = .settings_sync
+    · subst h26
+      rw [hinc']; exact g_settings
+    by_cases h27 : f = .path_room
+    · subst h27
+      dsimp only [Fld.holds]
+      rw [hproto]
+      intro e he t n hmtu
+      rcases List.mem_append.mp he with hn | hn
+      · rcases List.mem_append.mp hn with hn | hn
+        · exact hmatch0.path_room e hn t n hmtu
+        · rw [List.mem_singleton] at hn
+          subst e
+          rcases hmtu with hm | hm <;> cases hm
+      · obtain ⟨t', rfl⟩ := hws e hn
+        rcases hmtu with hm | hm <;> cases hm
+    by_cases h28 : f = .our_syns_ws
+    · subst h28
+      dsimp only [Fld.holds]
+      rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
+      exact hmatch0.our_syns_ws
+    by_cases h29 : f = .rx_ack_window_sync
+    · subst h29
+      rw [hinc']
+      exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go hes hact_x (by rw [hx]; exact hack)
+        t_has t_window (by rw [hx]; exact hseg.window)
+    by_cases h30 : f = .not_ended
+    · subst h30
+      change ended inc'.proto = false
+      rw [hproto, ended_cwnd _ _ hws]
+      exact hended
+    by_cases h31 : f = .not_awaiting_rst
+    · subst h31
+      change awaitingRstClose inc'.proto = false
+      rw [hproto, awaitingRstClose_cwnd _ _ hws]
+      exact hawaiting
+    by_cases h32 : f = .not_pending_abort
+    · subst h32
+      change pendingAbort inc'.agreed inc'.proto = false
+      rw [hproto, hagreed]
+      exact pendingAbort_rx_cwnd _ _ _ _ hws
+    by_cases h33 : f = .no_owed_rst
+    · subst h33
+      change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
+      rw [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed]
+      exact hmatch0.no_owed_rst
+    by_cases h34 : f = .listening_eq
+    · subst h34
+      change listening (entries inc'.log) =
+        (match c'.state with | .Listen => true | _ => false)
+      have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
+        tcpEndpointConfig (entries inc.log) x m hact_x hno_syn hmatch0.not_ended).2.2.2.2.2.2.2.2.2.1
+      rw [hentries, listening_react _ _ hes, hl1, hmatch0.listening_eq, hest, t_st]
+    by_cases h35 : f = .phase_eq
+    · subst h35
+      change phase inc'.agreed inc'.proto = rowPhase c'
+      have hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
+        have t_est' : established inc.agreed (inc.proto ++ [.received x]) = true := by
+          rw [hx]; exact t_est
+        unfold phase; simp [t_est']
+      rw [hproto, hagreed, phase_cwnd _ _ _ hws, hph1]
+      unfold rowPhase
+      rw [t_st]
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
+      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
