@@ -1744,13 +1744,10 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               List.getElem_take]
     rw [htake, heq]
 
-theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
-    (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
-      h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
-    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
       h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
       h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
@@ -1761,12 +1758,23 @@ theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       redirOf h' = redirOf h ∧
       (b = false → h'.v6_len = h.v6_len) ∧
       (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
-        h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]) := by
+        h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr])
+
+/-- The existing address update changes no host field outside its IPv6
+address arena and count, including when the arena is full. -/
+theorem host_add6_state_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hlaws : MemLaws mem)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
+      h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
+    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' ∧
+      h' = { h with v6 := h'.v6, v6_len := h'.v6_len } := by
   obtain ⟨s6, hs6, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
   by_cases hge : h.v6_len >= Slice.len s6
-  · refine ⟨false, { h with v6 := back s6 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), fun hc => Bool.noConfusion hc⟩
+  · refine ⟨false, { h with v6 := back s6 }, ?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), fun hc => Bool.noConfusion hc⟩, rfl⟩
     unfold Host.add6
     rw [hmut, bind_ok]
     show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -1779,9 +1787,9 @@ theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hadd_spec : h.v6_len + 1#usize ⦃ i1 => i1.val = h.v6_len.val + 1 ⦄ := by
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, (fun hb => Bool.noConfusion hb), fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩
+      rfl, (fun hb => Bool.noConfusion hb), fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩, rfl⟩
     · unfold Host.add6
       rw [hmut, bind_ok]
       show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -1809,6 +1817,18 @@ theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [List.getElem_append_left (by simp only [List.length_take]; have : s6.val.length = s6.length := rfl; omega),
               List.getElem_take]
     rw [htake, heq]
+
+theorem host_add6_with_false_frame_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hlaws : MemLaws mem)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
+      h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
+    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' := by
+  obtain ⟨b, h', run, frame, _⟩ := host_add6_state_frame_spec mem hlaws h e6 cidr haddr
+  exact ⟨b, h', run, frame⟩
+
+#print axioms host_add6_state_frame_spec
 
 theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)

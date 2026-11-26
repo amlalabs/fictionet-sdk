@@ -1703,7 +1703,8 @@ private theorem configure6_loop_queue_clock
     host'.icmp = host.icmp ∧ host'.now = host.now ∧
       host'.config = host.config ∧ host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
       host'.v6_len.val ≤ 4 ∧ host'.last4 = host.last4 ∧
-      IpLayerHost.redirOf host' = IpLayerHost.redirOf host ∧ host'.routes6_len = host.routes6_len := by
+      IpLayerHost.redirOf host' = IpLayerHost.redirOf host ∧ host'.routes6_len = host.routes6_len ∧
+      host' = { host with v6 := host'.v6, v6_len := host'.v6_len } := by
   generalize hd : limit.val - j.val = n
   induction n using Nat.strong_induction_on generalizing j host host' with
   | h n ih =>
@@ -1717,7 +1718,8 @@ private theorem configure6_loop_queue_clock
       have hframe : host1.icmp = host.icmp ∧ host1.now = host.now ∧
           host1.config = host.config ∧ host1.v4 = host.v4 ∧ host1.v4_len = host.v4_len ∧
           host1.v6_len.val ≤ 4 ∧ host1.last4 = host.last4 ∧
-          IpLayerHost.redirOf host1 = IpLayerHost.redirOf host ∧ host1.routes6_len = host.routes6_len := by
+          IpLayerHost.redirOf host1 = IpLayerHost.redirOf host ∧ host1.routes6_len = host.routes6_len ∧
+          host1 = { host with v6 := host1.v6, v6_len := host1.v6_len } := by
         by_cases ha : assigned = true
         · simp only [ha, ↓reduceIte] at hhost1
           have haddr : ∃ s6,
@@ -1727,12 +1729,13 @@ private theorem configure6_loop_queue_clock
             ⟨host.v6.to_slice, rfl, by
               have hf : (4#usize).val = 4 := by scalar_tac
               simpa only [Slice.length, Std.Array.val_to_slice, host.v6.property, hf] using hbound, by rw [Std.Array.val_to_slice]⟩
-          obtain ⟨b, h1, hadd, hcfg, hv4, hv4len, last4, -, -, -, -, hicmp, -, -, routes6, hnow,
-            -, -, -, -, -, -, -, -, redirect, hfalse, htrue⟩ :=
-              IpLayerHost.host_add6_with_false_frame_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 hlaws host _ cidr haddr
+          obtain ⟨b, h1, hadd, fields, shape⟩ :=
+            IpLayerHost.host_add6_state_frame_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 hlaws host _ cidr haddr
+          obtain ⟨hcfg, hv4, hv4len, last4, -, -, -, -, hicmp, -, -, routes6, hnow,
+            -, -, -, -, -, -, -, -, redirect, hfalse, htrue⟩ := fields
           rw [hadd, Std.bind_ok] at hhost1
           obtain rfl := Result.ok_injective hhost1
-          refine ⟨hicmp, hnow, hcfg, hv4, hv4len, ?_, last4, redirect, routes6⟩
+          refine ⟨hicmp, hnow, hcfg, hv4, hv4len, ?_, last4, redirect, routes6, shape⟩
           cases hb : b with
           | false => rw [hfalse hb]; exact hbound
           | true =>
@@ -1743,10 +1746,12 @@ private theorem configure6_loop_queue_clock
             simpa only [Slice.length, Std.Array.val_to_slice, h1.v6.property, hf] using hlen
         · simp only [ha, ↓reduceIte] at hhost1
           obtain rfl := Result.ok_injective hhost1
-          exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl⟩
       obtain ⟨j2, hj2, tail⟩ := (do_eq_ok_iff _ _ _).mp run
       obtain ⟨j3, hj3, hjval⟩ := ok_of_spec
-        (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+        (Usize.add_spec (x := j) (y := 1#usize) (by
+          clear hframe
+          scalar_tac))
       rw [hj2] at hj3
       obtain rfl := Result.ok_injective hj3
       have hless : limit.val - j2.val < n := by
@@ -1754,14 +1759,17 @@ private theorem configure6_loop_queue_clock
         have hone : (1#usize).val = 1 := by scalar_tac
         rw [hjval, hone]
         omega
-      obtain ⟨icmp, clock, config, v4, v4Len, capacity, last4, redirect, routes6⟩ := hframe
-      obtain ⟨hi, hn, hc, h4, h4len, hb, hlast4, hredirect, hroutes6⟩ :=
+      obtain ⟨icmp, clock, config, v4, v4Len, capacity, last4, redirect, routes6, shape⟩ := hframe
+      obtain ⟨hi, hn, hc, h4, h4len, hb, hlast4, hredirect, hroutes6, tailShape⟩ :=
         ih _ hless host1 host' j2 capacity tail rfl
-      exact ⟨hi.trans icmp, hn.trans clock, hc.trans config, h4.trans v4,
-        h4len.trans v4Len, hb, hlast4.trans last4, hredirect.trans redirect, hroutes6.trans routes6⟩
+      refine ⟨hi.trans icmp, hn.trans clock, hc.trans config, h4.trans v4,
+        h4len.trans v4Len, hb, hlast4.trans last4, hredirect.trans redirect, hroutes6.trans routes6, ?_⟩
+      calc
+        host' = { host1 with v6 := host'.v6, v6_len := host'.v6_len } := tailShape
+        _ = { host with v6 := host'.v6, v6_len := host'.v6_len } := by rw [shape]
     · simp only [hj, ↓reduceIte] at run
       obtain rfl := Result.ok_injective run
-      exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl⟩
 
 #print axioms configure6_loop_queue_clock
 
@@ -1797,12 +1805,24 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
            ready s.last_now = ok s'.ip.host
        else s'.ip.host = ready ∧ s'.ip.host.icmp = s.ip.host.icmp)
 
-/-- The same native configuration walk preserves the reassembly slots,
-their bytes and deadlines, and the stack clock watermark. -/
-theorem configure6_state_frame (s s' : Stack)
+/-- Exact host fields changed by IPv6 synchronization. The queue result
+and actual gateway remain specified by `Configure6QueueFrame`. -/
+abbrev Configure6HostFrame (s s' : Stack) : Prop :=
+  s'.ip.host = { s.ip.host with
+    v6 := s'.ip.host.v6
+    v6_len := s'.ip.host.v6_len
+    config := s'.ip.host.config
+    last6 := (0#u128, 0#u128, none)
+    last6_until := core.num.U64.MAX
+    icmp := s'.ip.host.icmp }
+
+/-- The same native configuration walk preserves every host field outside
+the actual address, gateway, IPv6 cache and owed queue updates. -/
+theorem configure6_host_frame (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.configure6 s = ok s') :
-    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
+    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
+      Configure6HostFrame s s' := by
   unfold Stack.configure6 at run
   obtain ⟨host, hloop, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1818,7 +1838,7 @@ theorem configure6_state_frame (s s' : Stack)
       obtain ⟨chosen, hchosen, hret⟩ := (do_eq_ok_iff _ _ _).mp hgateway
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hret)
       exact ⟨hl.symm, he ▸ hchosen⟩
-  obtain ⟨icmp, clock, config, _, _, capacity, last4, redirect, routes6⟩ :=
+  obtain ⟨icmp, clock, config, _, _, capacity, last4, redirect, routes6, hostShape⟩ :=
     configure6_loop_queue_clock hlaws s.addrs6 s.addrs6_len s.link
       { s.ip.host with v6_len := 0#usize } host 0#usize (by scalar_tac) hloop
   obtain ⟨updated, queueRun, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1846,7 +1866,13 @@ theorem configure6_state_frame (s s' : Stack)
   iterate 19
     obtain ⟨value, hvalue, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain rfl := Result.ok_injective run
-  refine ⟨?_, rfl, rfl⟩
+  have completeFrame : updated = { s.ip.host with
+      v6 := updated.v6, v6_len := updated.v6_len, config := updated.config,
+      last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX, icmp := updated.icmp } := by
+    rw [frame]
+    dsimp only [ready]
+    rw [hostShape]
+  refine ⟨?_, rfl, rfl, completeFrame⟩
   refine ⟨?_, hgw.1, host, gateway, hloop, hgw.2, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, icmp, capacity, routes6, ?_⟩
   · rw [frame]; exact clock
@@ -1868,11 +1894,19 @@ theorem configure6_state_frame (s s' : Stack)
       obtain rfl := Result.ok_injective queueRun
       exact ⟨rfl, icmp⟩
 
+theorem configure6_state_frame (s s' : Stack)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (run : Stack.configure6 s = ok s') :
+    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
+  obtain ⟨queue, reasm, clock, _⟩ := configure6_host_frame s s' hlaws run
+  exact ⟨queue, reasm, clock⟩
+
 theorem configure6_queue_clock (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.configure6 s = ok s') : Configure6QueueFrame s s' :=
   (configure6_state_frame s s' hlaws run).1
 
+#print axioms configure6_host_frame
 #print axioms configure6_state_frame
 #print axioms configure6_queue_clock
 
@@ -1953,6 +1987,17 @@ theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
 
 #print axioms sync6_state_frame
 #print axioms sync6_queue_clock
+
+/-- A changed native synchronization has the exact configuration host
+frame; unchanged synchronization keeps the entire original stack. -/
+theorem sync6_host_frame (s s' : Stack) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (run : Stack.sync6 s = ok (changed, s')) :
+    (changed = false → s' = s) ∧ (changed = true → Configure6HostFrame s s') := by
+  obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed hlaws run
+  exact ⟨unchanged, fun yes => (configure6_host_frame s s' hlaws (configured yes)).2.2.2⟩
+
+#print axioms sync6_host_frame
 
 /-- The actual sync either keeps the original queue or produces the
 configuration step's exact filtered FIFO. -/
