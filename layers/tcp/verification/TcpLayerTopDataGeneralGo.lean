@@ -241,10 +241,11 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
     (hrecv : Received net' (tcpOcts bytes.val) (.accept s))
     (hrep : TcpSegmentRfc.Rep decoded.options s.options) :
     SegRel sg s ∧ sg.at.val + sg.text.val ≤ bytes.length ∧
-      ∀ i, i < sg.text.val →
-        s.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val := by
+      (∀ i, i < sg.text.val →
+        s.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val) ∧
+      s.header.urgent.toNat = sg.urgent.val := by
   obtain ⟨-, h65, -, h4do, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded hdec
-  obtain ⟨sg0, hsg0, hsq, hak, hfl, hw0, -, hat, htx, hstmp⟩ :=
+  obtain ⟨sg0, hsg0, hsq, hak, hfl, hw0, hurg, hat, htx, hstmp⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes h4do
   rw [hsg] at hsg0
   obtain rfl := Result.ok_injective hsg0
@@ -255,7 +256,7 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
   have hdata : s.data = (tcpOcts bytes.val).drop (4 * decoded.fields.data_offset.val) := by
     rw [hrecv.2.2.2.2.2.2.1, ← hdo]; rfl
   have hblen : bytes.length = bytes.val.length := rfl
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · rw [hhdr, hh0, hfl]
   · rw [hhdr, hh0, hsq]
   · rw [hhdr, hh0, hak]
@@ -273,6 +274,8 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
     rw [hblen] at hi
     rw [List.getElem?_eq_getElem (by omega)]
     rfl
+  · rw [hhdr, hh0, hurg]
+    exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
 
 #print axioms segRel_of_take
 
@@ -1797,7 +1800,7 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         (entries inc'.log) inc'.start.isReopened ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
-  obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   have hports : ∀ q, ConnectionPortsOk
@@ -4099,7 +4102,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         (entries inc'.log) inc'.start.isReopened →
     c'.reports.pending = true ∧ s'.reports_owed = true) :
     ProcRowOk mem laws config key s' l' at_ c' inc' := by
-  obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
+  obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
