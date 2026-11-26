@@ -4,6 +4,7 @@ import TcpLayerTopInv
 import TcpLayerTopHandshakeSynSentOwed
 import TcpLayerTopHandshakeReclaim
 import TcpProtoSpec.SendStream
+import RfcFormTcpUniq
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: the row still matches its log after a drop
 
@@ -101,6 +102,64 @@ theorem fin_unsent_of_synSent {Bf Rn Secret : Type}
   cases recorded
 
 #print axioms fin_unsent_of_synSent
+
+/-- A live SYN-SENT row has no queued FIN either. A CLOSE before the peer's SYN
+would have ended the incarnation. -/
+theorem fin_none_of_synSent {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (state : row.state = .SynSent) (matched : RowMatchesInc lwB lwE l nm row inc)
+    (calls : UserCallsStateOk inc.agreed (entries inc.log) inc.start.isReopened)
+    (closes : CloseCallOk inc.agreed (entries inc.log) inc.start.isReopened) :
+    row.send.fin = .None := by
+  by_contra hasFin
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨entry, member, close⟩ := List.any_eq_true.mp ((matched.fin_called_iff four).mp hasFin)
+  have found : ∃ i time : Nat, (entries inc.log)[i]? = some (Entry.user time .close) := by
+    obtain ⟨i, indexed⟩ := List.mem_iff_getElem?.mp member
+    cases entry <;> simp [Entry.closeCall] at close
+    case user time call =>
+      cases call <;> simp [Entry.closeCall] at close
+      exact ⟨i, time, indexed⟩
+  obtain ⟨i, time, indexed⟩ := found
+  let trace := entries inc.log
+  have before : (trace.take i, Entry.user time .close) ∈ prefixes trace := by
+    have taken : trace.take (i + 1) = trace.take i ++ [.user time .close] := by
+      rw [List.take_add_one, indexed, Option.toList_some]
+    have inPrefix : (trace.take i, Entry.user time .close) ∈ prefixes (trace.take (i + 1)) := by
+      rw [taken, TcpLayerTopHandshakeUserTrace.prefixes_snoc]
+      simp
+    have extended := TcpProtoSpec.SendStream.prefixes_append _ (trace.drop (i + 1)) inPrefix
+    simpa only [List.take_append_drop] using extended
+  have prefixPeer : peerSyn (proj (trace.take i)) = none := by
+    have fullPeer := peerSyn_none_of_synSent state matched
+    have traceSplit : inc.proto = proj (trace.take i) ++ proj (trace.drop i) := by
+      rw [← TcpProtoSpec.SendStream.proj_append, List.take_append_drop]
+      rfl
+    rw [traceSplit] at fullPeer
+    unfold peerSyn rxs at fullPeer ⊢
+    rw [List.filterMap_append, List.find?_append] at fullPeer
+    cases foundPeer : (List.filterMap Event.rx? (proj (trace.take i))).find? _ with
+    | none => rfl
+    | some p => simp [foundPeer] at fullPeer
+  have phase := TcpLayerTopHandshakeSynSentOwed.phase_ne_synced_of_peerSyn_none
+    (a := inc.agreed) prefixPeer
+  have live := (calls _ before).1
+  have later := (matched.no_pending_obl.2.2.2.2.1 i time indexed live phase).1
+  obtain ⟨j, t, _, closed⟩ := (closes.2 i time indexed live phase).1 later
+  have recorded : Event.closed t .userClose ∈ inc.proto :=
+    List.mem_filterMap.mpr ⟨.wire (.closed t .userClose), List.mem_of_getElem? closed, rfl⟩
+  obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp recorded
+  have endedTrace : ended inc.proto = true := by
+    unfold ended
+    exact List.any_eq_true.mpr ⟨(inc.proto.take k, .closed t .userClose),
+      TcpProtoSpec.HostCalls.Uniq.mem_withPrefix_of_getElem? inc.proto at_, rfl⟩
+  rw [matched.not_ended] at endedTrace
+  cases endedTrace
+
+#print axioms fin_none_of_synSent
 
 open TcpLayerTopHandshakeUserTrace (getElem?_snoc_lt take_snoc_le) in
 /-- A stall of `y` that runs to the end of the log runs on over a dropped segment. -/
