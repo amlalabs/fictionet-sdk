@@ -1302,6 +1302,91 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
 
 #print axioms go_slice_trace_urgent
 
+/-- The host reads the receive and the same optional urgent report whose
+endpoint evidence justifies the reaction burst. -/
+theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
+    {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hcs : cs nm = init ++ [inc])
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (hnet : network inc.pair = some net)
+    (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
+    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hurg_ok : ∀ n, optUrg = some n →
+      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      (peerFinSeq inc.agreed inc.proto).isNone = true ∧
+      ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
+        (receivedStream (entries inc.log)).length < uOff ∧
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+             decide (v < uOff)) = true ∧
+        n = uOff - (receivedStream (entries inc.log)).length)
+    (hurg_new : established inc.agreed (inc.proto ++ [.received x]) = true →
+      (peerFinSeq inc.agreed inc.proto).isNone = true →
+      ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
+        (receivedStream (entries inc.log)).length < uOff →
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
+             decide (v < uOff)) = true →
+        ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
+    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
+    (htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
+    (hlocal : m.localAddress = net.localAddress)
+    (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
+    let rest : List (CallsEv Msg) := match optUrg with
+      | none => []
+      | some n => [.queueReport nm x.t (.urgent n)]
+    let es : List (Entry Msg) := TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+    HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+      (toHostLog (l ++ procEv nm inc.pair x m :: rest))
+      (Function.update cs nm
+        (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)])) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  dsimp only
+  let rest : List (CallsEv Msg) := match optUrg with
+    | none => []
+    | some n => [.queueReport nm x.t (.urgent n)]
+  let es : List (Entry Msg) := TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+  have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
+  rw [hnet] at hnet'
+  obtain rfl := Option.some.inj hnet'
+  have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
+    TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
+  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hurg_ok hurg_new hak
+    hports htime hlocal hret
+  have hes : ∀ e ∈ es, TcpLayerTopDataGeneralGoReads.ReactEntry e ∧ e.time = x.t := by
+    cases optUrg with
+    | none => simp [es]
+    | some n =>
+      intro e he
+      simp only [es, TcpLayerTopDataProcBurst.optEntry, List.mem_singleton] at he
+      subst e
+      exact ⟨Or.inr (Or.inl ⟨x.t, .urgent n, rfl⟩), rfl⟩
+  have hrest : toHostLog rest =
+      es.map fun e => HostEv.conn nm (TcpLayerTopDataGeneralGoReads.reactTag e) := by
+    cases optUrg <;>
+      simp [rest, es, toHostLog,
+        TcpLayerTopDataGeneralGoReads.reactTag]
+  have h := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (rest := rest) (es := es) hR
+    hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
+    hes hrest hfits hdispatch
+    (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact htr'.1)
+  refine ⟨?_, htr'.2⟩
+  cases optUrg <;> simpa only [rest, es] using h
+
 /-- `ProcOut.reads` for the slice with SEG.ACK = SND.UNA and no URG: the
 host still reads its events after `procEv nm inc.pair x m` with no
 reaction, the record's last log becoming `procInc inc [.received x m]`.
@@ -1335,22 +1420,13 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
       (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
-  have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
-  rw [hnet] at hnet'
-  obtain rfl := Option.some.inj hnet'
-  have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
-    TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hurg hak
-    hports htime hlocal hret
-  have hrest : toHostLog ([] : List (CallsEv Msg)) =
-      ([] : List (Entry Msg)).map fun e => HostEv.conn nm (TcpLayerTopDataGeneralGoReads.reactTag e) := by
-    simp [toHostLog]
-  have h := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (rest := []) (es := []) hR
-    hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
-    (fun e he => by cases he) hrest hfits hdispatch
-    (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact htr'.1)
-  exact ⟨h, htr'.2⟩
+  have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR hcs env hm hest hiu
+    hnet hrecv hact hsyn (fun n hn => by cases hn) (by
+      intro _ _ uOff hu
+      simp [rxUrgentOffset, rxUrgent, hurg] at hu) hak hports htimeH hlocal hret hfits hdispatch
+  simpa [TcpLayerTopDataProcBurst.optEntry] using h
+
+#print axioms go_slice_reads_urgent
 
 end SliceTrace
 
