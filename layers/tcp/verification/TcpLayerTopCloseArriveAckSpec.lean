@@ -655,6 +655,104 @@ theorem sample_karn_total_spec (c : conn.Conn B E)
     exact ⟨rtt', by simp only [hlt, ↓reduceIte, hrtt', bind_ok], hbound',
       fun h => by omega, fun _ => hrtt'_eq⟩
 
+theorem sample_from_ack_observation_spec (c : conn.Conn B E)
+    (stamps : Option (U32 × U32)) (ack : U64)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded) :
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (kact : Bool),
+      arrive.Conn.sample_from_ack iR iM eR eM c stamps ack =
+        ok { c with rtt := rtt', karn := { c.karn with active := kact } } ∧
+      (RttProofs.tcp rtt').Bounded ∧
+      (c.agreed.stamps = conn.Stamps.On →
+        kact = false ∧
+        (stamps = none → rtt' = c.rtt) ∧
+        (∀ v echo, stamps = some (v, echo) →
+          arrive.Conn.sample iR iM eR eM { c with karn := { c.karn with active := false } } echo =
+            ok { c with rtt := rtt', karn := { c.karn with active := false } })) ∧
+      (c.agreed.stamps = conn.Stamps.Off →
+        (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val →
+          kact = false ∧
+          arrive.Conn.sample_karn iR iM eR eM c =
+            ok { c with rtt := rtt', karn := { c.karn with active := false } }) ∧
+        (¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) →
+          kact = c.karn.active ∧ rtt' = c.rtt)) ∧
+      (∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
+        let observation : Option fictionet_core.rtt.TcpSample :=
+          match c.agreed.stamps with
+          | .On => match stamps with
+            | none => none
+            | some (_, echo) =>
+              let delta := core.num.U32.wrapping_sub tv echo
+              if delta.val < 2147483648 then
+                some { sent_at := 0#u64,
+                       acknowledged_at := core.convert.num.FromU64U32.from delta,
+                       retransmitted := false, timestamp_disambiguated := true }
+              else none
+          | .Off => if c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
+              c.karn.sent_at.val ≤ c.now.val then
+            some { sent_at := c.karn.sent_at, acknowledged_at := c.now,
+                   retransmitted := false, timestamp_disambiguated := false }
+          else none
+        match observation with
+        | none => rtt' = c.rtt
+        | some observed =>
+          RttProofs.tcp rtt' = RttSpec.FiniteTcp.observe ⟨RttProofs.config c.rtt_config, hvalid⟩
+            (RttProofs.tcp c.rtt) (RttProofs.sample observed)) := by
+  unfold arrive.Conn.sample_from_ack
+  cases hst : c.agreed.stamps with
+  | On =>
+    have heta :
+        ({ c with
+           agreed := { c.agreed with stamps := conn.Stamps.On },
+           karn := { c.karn with active := false } } : conn.Conn B E) =
+        { c with karn := { c.karn with active := false } } := by
+      rw [← hst]
+    cases hss : stamps with
+    | none =>
+      refine ⟨c.rtt, false, ?_, hbound, fun _ => ⟨rfl, fun _ => rfl, fun _ _ h => by cases h⟩,
+        (fun h => by cases h), fun _ _ => by simp only [hst]⟩
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, heta]
+    | some p =>
+      rcases p with ⟨v, echo⟩
+      obtain ⟨rtt', hs, hbound', exactSample⟩ :=
+        sample_total_spec iR iM eR eM { c with karn := { c.karn with active := false } } echo hvalid hbound
+      refine ⟨rtt', false, ?_, hbound', fun _ => ⟨rfl, (fun h => by cases h), fun v0 e0 h => by
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); exact hs⟩,
+        (fun h => by cases h), ?_⟩
+      · simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, heta, hs]
+      · intro tv htv
+        have tx : conn.Conn.tx_tsval iR iM eR eM
+            { c with karn := { c.karn with active := false } } = ok tv := htv
+        obtain ⟨rejected, observed⟩ := exactSample tv tx
+        by_cases accepted : (core.num.U32.wrapping_sub tv echo).val < 2147483648
+        · simpa only [hst, accepted, ↓reduceIte] using observed accepted
+        · simpa only [hst, accepted, ↓reduceIte] using rejected (by omega)
+  | Off =>
+    have heta : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by rw [← hst]
+    by_cases hka : c.karn.active && decide (ack >= c.karn.seq)
+    · have hkap : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hka; exact hka
+      obtain ⟨rtt', hk, hbound', rejected, observed⟩ := sample_karn_total_spec iR iM eR eM c hvalid hbound
+      refine ⟨rtt', false, ?_, hbound', (fun h => by cases h), fun _ =>
+        ⟨fun _ => ⟨rfl, hk⟩, fun h => absurd hkap h⟩, ?_⟩
+      · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hka, heta, hk]
+      · intro tv htv
+        by_cases chronology : c.karn.sent_at.val ≤ c.now.val
+        · simpa only [hst, hkap.1, hkap.2, chronology, true_and, ↓reduceIte] using
+            observed chronology
+        · simpa only [hst, hkap.1, hkap.2, chronology, true_and, ↓reduceIte] using
+            rejected (by omega)
+    · have hkan : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) := by
+        rintro ⟨h1, h2⟩; apply hka
+        simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h1, h2⟩
+      refine ⟨c.rtt, c.karn.active, ?_, hbound, (fun h => by cases h), fun _ =>
+        ⟨fun h => absurd h hkan, fun _ => ⟨rfl, rfl⟩⟩, ?_⟩
+      · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hka, heta]
+      · intro tv htv
+        have absent : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
+            c.karn.sent_at.val ≤ c.now.val) := fun selected => hkan ⟨selected.1, selected.2.1⟩
+        simp only [hst, absent, ↓reduceIte]
+
 theorem sample_from_ack_total_spec (c : conn.Conn B E)
     (stamps : Option (U32 × U32)) (ack : U64)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
@@ -676,43 +774,11 @@ theorem sample_from_ack_total_spec (c : conn.Conn B E)
             ok { c with rtt := rtt', karn := { c.karn with active := false } }) ∧
         (¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) →
           kact = c.karn.active ∧ rtt' = c.rtt)) := by
-  unfold arrive.Conn.sample_from_ack
-  cases hst : c.agreed.stamps with
-  | On =>
-    have heta :
-        ({ c with
-           agreed := { c.agreed with stamps := conn.Stamps.On },
-           karn := { c.karn with active := false } } : conn.Conn B E) =
-        { c with karn := { c.karn with active := false } } := by
-      rw [← hst]
-    cases hss : stamps with
-    | none =>
-      refine ⟨c.rtt, false, ?_, hbound, fun _ => ⟨rfl, fun _ => rfl, fun _ _ h => by cases h⟩,
-        fun h => by cases h⟩
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, heta]
-    | some p =>
-      rcases p with ⟨v, echo⟩
-      obtain ⟨rtt', hs, hbound', _⟩ :=
-        sample_total_spec iR iM eR eM { c with karn := { c.karn with active := false } } echo hvalid hbound
-      refine ⟨rtt', false, ?_, hbound', fun _ => ⟨rfl, (fun h => by cases h), fun v0 e0 h => by
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h); exact hs⟩,
-        fun h => by cases h⟩
-      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, heta, hs]
-  | Off =>
-    have heta : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by rw [← hst]
-    by_cases hka : c.karn.active && decide (ack >= c.karn.seq)
-    · have hkap : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hka; exact hka
-      obtain ⟨rtt', hk, hbound', _, _⟩ := sample_karn_total_spec iR iM eR eM c hvalid hbound
-      refine ⟨rtt', false, ?_, hbound', (fun h => by cases h), fun _ =>
-        ⟨fun _ => ⟨rfl, hk⟩, fun h => absurd hkap h⟩⟩
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hka, heta, hk]
-    · have hkan : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) := by
-        rintro ⟨h1, h2⟩; apply hka
-        simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h1, h2⟩
-      refine ⟨c.rtt, c.karn.active, ?_, hbound, (fun h => by cases h), fun _ =>
-        ⟨fun h => absurd h hkan, fun _ => ⟨rfl, rfl⟩⟩⟩
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hka, heta]
+  obtain ⟨rtt', active, run, bounded, stampsOn, stampsOff, _⟩ :=
+    sample_from_ack_observation_spec iR iM eR eM c stamps ack hvalid hbound
+  exact ⟨rtt', active, run, bounded, stampsOn, stampsOff⟩
+
+#print axioms sample_from_ack_observation_spec
 
 /-! ## 4. Total `loss_threshold`, `cubic_w_max_update`, `cubic_on_ece`, and `handle_ece` -/
 
