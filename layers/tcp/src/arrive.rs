@@ -285,6 +285,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
+        self.send_cold.crossing_ts_offer = self.offer_timestamps
+            && self.send.iss < self.send.max
+            && matches!(self.agreed.stamps, Stamps::Off);
         self.state = State::SynReceived;
         self.refresh_cold_mask();
         self.send.next = self.send.iss;
@@ -896,6 +899,32 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         true
     }
 
+    /// A peer's crossing SYN,ACK can complete the timestamp exchange even
+    /// when the duplicate SYN itself is outside the receive window.
+    #[cold]
+    #[inline(never)]
+    const fn crossing_syn_ack_timestamp(&mut self, seg: &Seg) {
+        if !matches!(self.state, State::SynReceived)
+            || !self.send_cold.crossing_ts_offer
+            || seg.seq != wire(self.recv.irs)
+        {
+            return;
+        }
+        let ack = lift_seq(self.send.iss, seg.ack);
+        if ack <= self.send.iss || ack > self.send.max {
+            return;
+        }
+        if let Some((value, _)) = seg.stamps {
+            self.send_cold.crossing_ts_offer = false;
+            self.agreed.stamps = Stamps::On;
+            self.ts_recent = value;
+            self.recv_cold.ts_recent_at = self.now;
+            self.karn.active = false;
+            self.agreed.send_mss = sub0(self.agreed.send_mss, TIMESTAMPS_LEN);
+            self.congestion.mss = sub0(self.congestion.mss, TIMESTAMPS_LEN);
+        }
+    }
+
     /// General RFC 9293 section 3.10.7.4 arrival path with optional incoming
     /// SACK blocks (ingested inside `arrive_ack_with` only after RFC 5961,
     /// RFC 7323 PAWS, acceptability, and ACK range checks succeed) and IP CE
@@ -940,6 +969,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ack_owed = true;
             self.owes = true;
             if !paws {
+                if (seg.flags & (SYN | ACK)) == (SYN | ACK) {
+                    self.crossing_syn_ack_timestamp(seg);
+                }
                 self.time_wait_again(seg.flags, seg.seq, seg.text);
             }
             return Reply::None;

@@ -300,6 +300,19 @@ def arrive.Conn.arrive_syn_sent
               ok (arrive.Reply.None, self6)
             else ok (arrive.Reply.None, self5)
           else
+            let (a1, b5) ←
+              if self3.offer_timestamps
+              then
+                if self3.send.iss < self3.send.max
+                then
+                  do
+                  let (s, b6) ←
+                    match self3.agreed.stamps with
+                    | conn.Stamps.Off => ok (conn.Stamps.Off, true)
+                    | conn.Stamps.On => ok (conn.Stamps.On, false)
+                  ok ({ self3.agreed with stamps := s }, b6)
+                else ok (self3.agreed, false)
+              else ok (self3.agreed, false)
             let self4 ←
               conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -308,12 +321,15 @@ def arrive.Conn.arrive_syn_sent
                   self3
                     with
                     state := conn.State.SynReceived,
+                    agreed := a1,
                     send :=
                       {
                         self3.send
                           with
                           window := i3, wl1 := self3.recv.irs, max_window := i3
-                      }
+                      },
+                    send_cold :=
+                      { self3.send_cold with crossing_ts_offer := b5 }
                 }
             let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
             let i5 ← seq.CYCLE + i4
@@ -374,6 +390,19 @@ def arrive.Conn.arrive_syn_sent
             coreconvertAsMutESliceRunInst
             { self2 with agreed := a, ecn := { self2.ecn with enabled := e } }
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
+        let (a1, b5) ←
+          if self3.offer_timestamps
+          then
+            if self3.send.iss < self3.send.max
+            then
+              do
+              let (s, b6) ←
+                match self3.agreed.stamps with
+                | conn.Stamps.Off => ok (conn.Stamps.Off, true)
+                | conn.Stamps.On => ok (conn.Stamps.On, false)
+              ok ({ self3.agreed with stamps := s }, b6)
+            else ok (self3.agreed, false)
+          else ok (self3.agreed, false)
         let self4 ←
           conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -382,12 +411,14 @@ def arrive.Conn.arrive_syn_sent
               self3
                 with
                 state := conn.State.SynReceived,
+                agreed := a1,
                 send :=
                   {
                     self3.send
                       with
                       window := i3, wl1 := self3.recv.irs, max_window := i3
-                  }
+                  },
+                send_cold := { self3.send_cold with crossing_ts_offer := b5 }
             }
         let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
         let i5 ← seq.CYCLE + i4
