@@ -337,6 +337,24 @@ private theorem ep_round_ack_rxw (x d : conn.Conn B E) (ack : U64) (a : Bool) (b
   refine bind_ok_step first ?_
   exact ep_round_check_rxw iR iM eR eM x d _ a b h
 
+private theorem finish_fast_recovery_rxw (x d : conn.Conn B E) (ack : U64)
+    (a : Bool) (b : U16) (h : arrive.Conn.finish_fast_recovery iR iM eR eM x ack = ok d) :
+    arrive.Conn.finish_fast_recovery iR iM eR eM (rxw a b x) ack = ok (rxw a b d) := by
+  unfold arrive.Conn.finish_fast_recovery at h ⊢
+  dsimp only [rxw]
+  split at h
+  · rename_i flight
+    simp only [flight, ↓reduceIte]
+    obtain ⟨_, bound, h⟩ := bind_ok_inv h
+    refine bind_ok_step bound ?_
+    simp only [lift, bind_ok] at h ⊢
+    obtain ⟨_, endRun, h⟩ := bind_ok_inv h
+    refine bind_ok_step endRun ?_
+    rw [← ok_inj h]
+  · rename_i flight
+    simp only [flight, ↓reduceIte]
+    rw [← ok_inj h]
+
 theorem recovery_ack_rxw (x d : conn.Conn B E) (acked ack : U64) (a : Bool) (b : U16)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     arrive.Conn.recovery_ack iR iM eR eM (rxw a b x) acked ack = ok (rxw a b d) := by
@@ -353,12 +371,8 @@ theorem recovery_ack_rxw (x d : conn.Conn B E) (acked ack : U64) (a : Bool) (b :
   split at h
   · rename_i hg
     simp only [hg, ↓reduceIte]
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    refine bind_ok_step hi1 ?_
-    obtain ⟨e, he, h⟩ := bind_ok_inv h
-    refine bind_ok_step he ?_
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    refine bind_ok_step hi2 ?_
+    obtain ⟨finished, run, h⟩ := bind_ok_inv h
+    refine bind_ok_step (finish_fast_recovery_rxw iR iM eR eM s1 finished ack a b run) ?_
     exact refresh_cold_mask_rxw iR iM eR eM _ _ a b h
   · rename_i hg
     simp only [hg, ↓reduceIte]
@@ -443,9 +457,18 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
             obtain rfl := ok_inj hx2
             rfl
     · dsimp only [rxw]
-      obtain ⟨⟨s, cg, i1, i2, i3, i4, i5⟩, hs, h⟩ := bind_ok_inv h
-      refine bind_ok_step hs ?_
-      exact refresh_cold_mask_rxw iR iM eR eM _ _ a b h
+      obtain ⟨finished, run, h⟩ := bind_ok_inv h
+      refine bind_ok_step (v := rxw a b finished) ?_ ?_
+      · split at run
+        · rename_i active
+          simp only [active, ↓reduceIte]
+          exact finish_fast_recovery_rxw iR iM eR eM _ _ ack a b run
+        · rename_i active
+          simp only [active, ↓reduceIte]
+          obtain ⟨_, prev, run⟩ := bind_ok_inv run
+          refine bind_ok_step prev ?_
+          rw [← ok_inj run]
+      · exact refresh_cold_mask_rxw iR iM eR eM _ _ a b h
 
 /-- `left_handshake_edge` (SND.UNA leaving ISS or ISS + 1) never reads the
 window field. -/
