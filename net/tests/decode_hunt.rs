@@ -80,12 +80,18 @@ fn fold(parts: &[&[u8]]) -> u16 {
 /// A SYN from port 40000 to port 80, its checksum over `pseudo` and the
 /// segment.
 fn syn(pseudo_addresses: &[u8]) -> Vec<u8> {
+    segment(pseudo_addresses, 0x02)
+}
+
+/// A segment with control bits `flags` from port 40000 to port 80, its
+/// checksum over `pseudo` and the segment.
+fn segment(pseudo_addresses: &[u8], flags: u8) -> Vec<u8> {
     let mut s = vec![0u8; 20];
     s[0..2].copy_from_slice(&40000u16.to_be_bytes());
     s[2..4].copy_from_slice(&80u16.to_be_bytes());
     s[4..8].copy_from_slice(&1000u32.to_be_bytes());
     s[12] = 5 << 4;
-    s[13] = 0x02;
+    s[13] = flags;
     s[14..16].copy_from_slice(&65535u16.to_be_bytes());
     let mut tail = vec![0u8, 6];
     tail.extend_from_slice(&(s.len() as u16).to_be_bytes());
@@ -95,16 +101,20 @@ fn syn(pseudo_addresses: &[u8]) -> Vec<u8> {
 }
 
 fn syn4(source: [u8; 4]) -> Vec<u8> {
+    segment4(source, ME4, 0x02)
+}
+
+fn segment4(source: [u8; 4], destination: [u8; 4], flags: u8) -> Vec<u8> {
     let mut addresses = source.to_vec();
-    addresses.extend_from_slice(&ME4);
-    let segment = syn(&addresses);
+    addresses.extend_from_slice(&destination);
+    let segment = segment(&addresses, flags);
     let mut p = vec![0u8; 20];
     p[0] = 0x45;
     p[2..4].copy_from_slice(&((20 + segment.len()) as u16).to_be_bytes());
     p[8] = 64;
     p[9] = 6;
     p[12..16].copy_from_slice(&source);
-    p[16..20].copy_from_slice(&ME4);
+    p[16..20].copy_from_slice(&destination);
     let sum = fold(&[&p]);
     p[10..12].copy_from_slice(&sum.to_be_bytes());
     p.extend_from_slice(&segment);
@@ -192,4 +202,26 @@ fn a_syn_from_an_unspecified_source_is_ignored() {
     let (state, sent) = listener_takes(syn6([0; 16]));
     assert_eq!(state, tcp::State::Listen, "from ::");
     assert!(sent.is_empty(), "from ::: {sent:?}");
+}
+
+/// A segment for no connection sent to a broadcast or multicast address
+/// gets no reset: the reset would carry that address as its source, which
+/// "MUST NOT be used as a source address" (RFC 1122 section 3.2.1.3 (c) to
+/// (f); RFC 9293 section 3.9.2.3: the guidance "is applicable to all
+/// incoming segments, not just SYNs"). And the host does not spin on it.
+#[test]
+fn a_segment_to_a_group_address_gets_no_reset() {
+    for destination in [[255, 255, 255, 255], [10, 0, 0, 255], [224, 0, 0, 1]] {
+        for flags in [0x10, 0x11, 0x18] {
+            let (state, sent) = listener_takes(segment4([10, 0, 0, 9], destination, flags));
+            assert_eq!(state, tcp::State::Listen);
+            assert!(
+                sent.is_empty(),
+                "to {destination:?}, flags {flags:#x}: {sent:?}"
+            );
+        }
+    }
+    // The control: the same segment to this host is answered with a reset.
+    let (_, sent) = listener_takes(segment4([10, 0, 0, 9], ME4, 0x10));
+    assert_eq!(sent.len(), 1, "a reset");
 }
