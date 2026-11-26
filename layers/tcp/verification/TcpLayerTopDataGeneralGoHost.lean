@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGo
 import TcpLayerTopDataGeneralRowWith
+import TcpLayerTopDataGeneralGoTextBounds
 
 /-! # The same-ACK slice from the host's take call (`TcpLayerTopDataGeneralGoHost`)
 
@@ -473,6 +474,174 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 #print axioms go_slice_tail_owes
 
 open TcpLayerTopDataGeneralGo in
+/-- `RowsInv.slot_wf` of the processed row of the same-ACK slice. The
+receive side comes from `text_open_bounds` on the `ArriveTextOpenPost` that
+`goStep_slice_recv` returns for the text stage (`c5` to `c6`), whose receive
+side the `Go` tail keeps (it only raises `owes`), with the ACK, Timestamps
+and ECN steps keeping the old row's receive side (`StageKeep`). The send
+sequence numbers, the send buffer, the FIN, the RTT state and its
+configuration are the old row's (`go_slice_keep`: SEG.ACK = SND.UNA), the
+agreement, state and generation too. `hrest` names what this does not
+reach: the SACK table and board, the ACK delay, the challenge count, the
+send window and its maximum, the checksum and MTU state and the congestion
+state of `c'`. -/
+theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (hrest : config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+      TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
+      c'.ack_delay_ms.val ≤ 200 ∧
+      c'.challenge.count.val ≤ c'.challenge.limit.val ∧
+      c'.send.window.val ≤ 1073741824 ∧
+      c'.send.max_window.val ≤ 1073725440 ∧
+      TxChecksumAndMtuOk c' ∧
+      CongestionWf c'.congestion c'.cc.cubic)
+    (l' : List (CallsEv Msg)) (inc' : Inc Msg) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
+      RingWf (bufLaw laws) c'.recv.buffer ∧
+      RingWf (bufLaw laws) c'.send.buffer ∧
+      config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv.buffer.storage).length ∧
+      config.send_bytes.val ≤ ((bufLaw laws).view c'.send.buffer.storage).length ∧
+      config.runs.val ≤ ((runsLaw laws).view c'.recv.early.rows).length ∧
+      config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+      TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
+      TcpLayerSackInv.RunsInv (runsLaw laws) c'.recv.early c'.recv.next.val
+        (min c'.recv.edge.val
+          (c'.recv.next.val +
+            (((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val))) ∧
+      c'.ack_delay_ms.val ≤ 200 ∧
+      c'.challenge.count.val ≤ c'.challenge.limit.val ∧
+      (c'.state = .Closed →
+        c'.owes = (match c'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+        c'.timers.wake = seq.FAR ∧
+        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
+      (c'.state = .Listen →
+        c'.timers.wake = seq.FAR ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
+        c'.generation.val > 0) ∧
+      (HasFourTuple c'.state →
+        seq.CYCLE.val ≤ c'.send.iss.val ∧
+        c'.send.iss.val ≤ c'.send.una.val ∧
+        c'.send.una.val ≤ c'.send.next.val ∧
+        c'.send.next.val ≤ c'.send.max.val ∧
+        c'.send.max.val < seq.LIMIT.val ∧
+        c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
+        c'.send.window.val ≤ 1073741824 ∧
+        c'.send.max_window.val ≤ 1073725440 ∧
+        c'.agreed.send_shift.val ≤ 14 ∧
+        c'.agreed.receive_shift.val ≤ 14 ∧
+        seq.CYCLE.val ≤ c'.recv.irs.val ∧
+        c'.recv.irs.val ≤ c'.recv.next.val ∧
+        c'.recv.next.val ≤ c'.recv.edge.val ∧
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
+        c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
+        c'.recv.edge.val < seq.LIMIT.val - 1 ∧
+        (RttProofs.config c'.rtt_config).Valid ∧
+        (RttProofs.tcp c'.rtt).Bounded ∧
+        TxChecksumAndMtuOk c' ∧
+        CongestionWf c'.congestion c'.cc.cubic ∧
+        (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+          (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send.buffer.len.val) ∧
+          (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0)) ∧
+        c'.recv.edge.val - c'.recv.next.val ≤
+          ((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
+          c'.generation.val > 0) := by
+  intro hm'
+  obtain ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg⟩ := hrest
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hwf := hRows.slot_wf at_ c hslot
+  have w_rtx := hwf.2.1
+  have w_rb := hwf.2.2.1
+  have w_sb := hwf.2.2.2.1
+  have w_er := hwf.2.2.2.2.1
+  obtain ⟨w_ci, w_iu, w_un, w_nm, w_ml, w_mu, -, -, w_ss, w_rs, w_cirs, w_in, hle, w_e30, w_esh,
+    hedge, w_rv, w_rbd, -, -, -, -, o_os, -, -, -, w_fin, hroom, -, w_ex⟩ :=
+    hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨_, -, -, w_gpos⟩ := w_ex
+  have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
+  have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
+  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨k_rttc, -, k_una, k_next, -, k_st, -, -, -, -, k_iss, k_max, k_buf, k_fin, k_rtt, -⟩ :=
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
+      hfin hverd hak hbytes o_kam o_utm o_iff o_os
+  obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
+    hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
+  obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -⟩ := hk
+  obtain ⟨-, -, -, -, hpost⟩ := hx
+  have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
+      ((bufLaw laws).view c5.recv.buffer.storage).length - c5.recv.buffer.len.val := by
+    rw [h5recv]; exact hroom
+  obtain ⟨b_wf, b_slen, b_elen, b_runs, b_nge, b_nle, b_edge, b_irs, -, b_agr, b_st, b_room,
+    -, -, -⟩ := TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws)
+      hpost hroom5
+  simp only [h5recv] at b_slen b_elen b_nge b_edge b_irs
+  have h6st : c6.state = .Established := b_st.trans h5st
+  obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  have e_recv : c'.recv = c6.recv := by rw [hc']
+  have e_agr : c'.agreed = c.agreed := by rw [hc']; exact b_agr.trans h5agr
+  have e_gen : c'.generation = c.generation := by
+    rw [hc']; show c6.generation = c.generation
+    rw [← h5gen]; obtain ⟨heq, -⟩ := hpost; rw [heq]
+  have hev : c6.recv.edge.val = c.recv.edge.val := by rw [b_edge]
+  refine ⟨by rw [e_recv]; exact b_wf, by rw [k_buf]; exact w_rtx,
+    by rw [e_recv, b_slen]; exact w_rb, by rw [k_buf]; exact w_sb,
+    by rw [e_recv, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv]; exact b_runs, r_ad, r_ch,
+    (fun hh => by rw [k_st] at hh; cases hh), (fun hh => by rw [k_st] at hh; cases hh),
+    fun _ => ?_⟩
+  refine ⟨by rw [k_iss]; exact w_ci, by rw [k_iss, k_una]; exact w_iu,
+    by rw [k_una, k_next]; exact w_un, by rw [k_next, k_max]; exact w_nm,
+    by rw [k_max]; exact w_ml, by rw [k_max, k_una]; exact w_mu, r_wn, r_mw,
+    by rw [e_agr]; exact w_ss, by rw [e_agr]; exact w_rs,
+    by rw [e_recv, b_irs]; exact w_cirs, by rw [e_recv, b_irs]; omega,
+    by rw [e_recv]; exact b_nle, by rw [e_recv]; omega,
+    by rw [e_recv, e_agr]; exact Nat.le_trans (by omega) w_esh,
+    by rw [e_recv, hev]; exact hedge, by rw [k_rttc]; exact w_rv, by rw [k_rtt]; exact w_rbd,
+    r_tx, r_cg, fun at' hf => ?_, by rw [e_recv]; exact b_room, hm', by rw [e_gen]; exact w_gpos⟩
+  rw [k_fin] at hf
+  have hw := w_fin at' hf
+  unfold textStart at hw ⊢
+  rw [k_una, k_iss, k_buf]
+  exact hw
+
+#print axioms go_slice_slot_wf
+
+open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerSackInv (boardOf) in
 open TcpLayerTopDataRunsMem (boardSeqs) in
@@ -504,7 +673,9 @@ demands no reply, so `DueInv`'s clause for the old row carries over), and
 ESTABLISHED with the old agreement, reset owed, retransmission limits,
 timestamp offset, ends, reports, generation and receive buffer storage, and
 the arrival is the record's own event, so `RowsInv`'s clauses for the old row
-hold). The
+hold), and `slot_wf` but the clauses `h_slot_rest` names (`go_slice_slot_wf`:
+the SACK table and board, the ACK delay, the challenge count, the send window
+and its maximum, the checksum and MTU state and the congestion state). The
 premises are stated for the host's clock after the call (`c.now`) and its
 reports bit. -/
 theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
@@ -598,56 +769,14 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (h_cold_mask_sound : ColdMaskSound c')
-    (h_slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
-      RingWf (bufLaw laws) c'.recv.buffer ∧
-      RingWf (bufLaw laws) c'.send.buffer ∧
-      config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv.buffer.storage).length ∧
-      config.send_bytes.val ≤ ((bufLaw laws).view c'.send.buffer.storage).length ∧
-      config.runs.val ≤ ((runsLaw laws).view c'.recv.early.rows).length ∧
-      config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
+    (h_slot_rest : config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
-      TcpLayerSackInv.RunsInv (runsLaw laws) c'.recv.early c'.recv.next.val
-        (min c'.recv.edge.val
-          (c'.recv.next.val +
-            (((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val))) ∧
       c'.ack_delay_ms.val ≤ 200 ∧
       c'.challenge.count.val ≤ c'.challenge.limit.val ∧
-      (c'.state = .Closed →
-        c'.owes = (match c'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
-        c'.timers.wake = seq.FAR ∧
-        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      (c'.state = .Listen →
-        c'.timers.wake = seq.FAR ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
-        c'.generation.val > 0) ∧
-      (HasFourTuple c'.state →
-        seq.CYCLE.val ≤ c'.send.iss.val ∧
-        c'.send.iss.val ≤ c'.send.una.val ∧
-        c'.send.una.val ≤ c'.send.next.val ∧
-        c'.send.next.val ≤ c'.send.max.val ∧
-        c'.send.max.val < seq.LIMIT.val ∧
-        c'.send.max.val - c'.send.una.val ≤ 1073741826 ∧
-        c'.send.window.val ≤ 1073741824 ∧
-        c'.send.max_window.val ≤ 1073725440 ∧
-        c'.agreed.send_shift.val ≤ 14 ∧
-        c'.agreed.receive_shift.val ≤ 14 ∧
-        seq.CYCLE.val ≤ c'.recv.irs.val ∧
-        c'.recv.irs.val ≤ c'.recv.next.val ∧
-        c'.recv.next.val ≤ c'.recv.edge.val ∧
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
-        c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-        c'.recv.edge.val < seq.LIMIT.val - 1 ∧
-        (RttProofs.config c'.rtt_config).Valid ∧
-        (RttProofs.tcp c'.rtt).Bounded ∧
-        TxChecksumAndMtuOk c' ∧
-        CongestionWf c'.congestion c'.cc.cubic ∧
-        (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
-          (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send.buffer.len.val) ∧
-          (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0)) ∧
-        c'.recv.edge.val - c'.recv.next.val ≤
-          ((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
-        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
-          c'.generation.val > 0))
+      c'.send.window.val ≤ 1073741824 ∧
+      c'.send.max_window.val ≤ 1073725440 ∧
+      TxChecksumAndMtuOk c' ∧
+      CongestionWf c'.congestion c'.cc.cubic)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened →
       c'.reports.pending = true ∧
@@ -789,6 +918,11 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       have hg' := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
       simp only at hg'
       rw [hg']
+  -- `slot_wf`: the receive side from the text stage's certificate, the send side,
+  -- RTT state, agreement and generation the old row's (`go_slice_slot_wf`)
+  have h_slot_wf := go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
+    hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back hbytes hdata
+    samp hsamp h_slot_rest l' inc'
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
