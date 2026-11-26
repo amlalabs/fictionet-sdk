@@ -136,8 +136,8 @@ theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
 theorem userTimeoutNow_snoc_ne {M : Type} (tr : List (Entry M)) (e : Entry M)
     (hne : ∀ t ms, e ≠ .user t (.setUserTimeout ms)) :
     userTimeoutNow (tr ++ [e]) = userTimeoutNow tr := by
-  unfold userTimeoutNow lastCall
-  rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+  unfold userTimeoutNow
+  rw [Settings.read_append]
   cases e with
   | user t c =>
     cases c with
@@ -193,8 +193,8 @@ theorem proj_snoc_nonTxRx_sndState {M : Type} (a : Agreed) (tr : List (Entry M))
       exact sndState_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
     | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
     | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
-    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _
-    | setChallengeLimit _ | setChallengeInterval _ =>
+    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _ | setEcnOffer _
+    | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
       have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
       rw [← he, hpe, List.append_nil]
   | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
@@ -224,8 +224,8 @@ theorem proj_snoc_nonTxRx_probesAnswered {M : Type} (a : Agreed) (tr : List (Ent
       exact probesAnswered_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
     | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
     | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
-    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _
-    | setChallengeLimit _ | setChallengeInterval _ =>
+    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _ | setEcnOffer _
+    | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
       have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
       rw [← he, hpe, List.append_nil]
   | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
