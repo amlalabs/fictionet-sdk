@@ -159,7 +159,7 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
       · rw [← ok_inj hx2]; exact a
     · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
       have h3 : Keeps x3 x := by
-        cases hca : ep.cc.algorithm <;> simp only [hca] at hx3
+        cases hca : ep.settings.algorithm <;> simp only [hca] at hx3
         · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
           rw [← ok_inj hx3]; exact a
         · exact (advance_una_cubic_keeps iR iM eR eM _ _ _ _ _ hx3).trans a
