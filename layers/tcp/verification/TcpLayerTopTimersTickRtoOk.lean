@@ -19,6 +19,7 @@ import TcpLayerTopTimersTickCloseR2
 import TcpLayerTopTimersTickReturnOut
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersProgress
+import TcpLayerTopDataGeneralDefs
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -2542,6 +2543,84 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read wake ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
+/-- The due branch of the public offer first writes back the observed row,
+then advances the clock and hands the actual tick writeback to the planner. -/
+theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (wake : row.timers.wake.val ≤ (TcpLayerTopTimersChosen.effNow s now).val ∧
+      row.timers.wake.val < seq.FAR.val)
+    (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (range : TickRtoBackoff row (TcpLayerTopTimersChosen.effNow s now) → ∀ init inc,
+      cs (slotRecordId i row) = init ++ [inc] → TimerResentRange row inc) :
+    let eff := TcpLayerTopTimersChosen.effNow s now
+    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    ∃ ticked planned planBack,
+      Tcp.offer mem s i now = TcpLayerTopTimersProgress.offerTail mem ticked i now planned planBack ∧
+      SlotSome mem ticked i planned ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
+      TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
+      TickRowRecords laws config key ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
+      (tcpHostForm config.receive_bytes key).At t clockEvents ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l clockEvents t t := by
+  dsimp only
+  let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+  obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
+  obtain ⟨count, counted, inside, selected⟩ := present
+  have sameRead (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+    rw [writeReads j]
+    split
+    · rename_i same; simpa only [same] using selected.symm
+    · rfl
+  have observed : TcpLayerTopDataGeneralDefs.TcpObsEq mem written s := ⟨rfl, sameCount, sameRead⟩
+  obtain ⟨writtenRel, writtenRows, writtenNotBefore, writtenDue⟩ :=
+    TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records observed rel reads rows notBefore dueBefore
+  let clocked := TcpLayerTopTimersChosen.stepped written now
+  obtain ⟨_, rowsSame, clockSame, _, clockedRel, clockedReads, clockedRows, clockedNotBefore,
+    clockedDue, atClock, timely⟩ := TcpLayerTopTimersReset.step_clock_rel_with_reads now
+      writtenRel reads writtenRows writtenNotBefore writtenDue
+  have clockedEq : clocked = { written with clock := TcpLayerTopTimersChosen.effNow s now } := by
+    unfold clocked TcpLayerTopTimersChosen.stepped TcpLayerTopTimersChosen.effNow
+    change (if now > s.clock then { written with clock := now } else written) =
+      { written with clock := if now > s.clock then now else s.clock }
+    split <;> rfl
+  have clockedSlot : SlotSome mem clocked i row := by
+    unfold SlotSome
+    rw [show clocked.rows = written.rows from rowsSame, sameCount, sameRead i]
+    exact ⟨count, counted, inside, selected⟩
+  obtain ⟨ticked, planned, planBack, tail, slot, writer, frame, records⟩ :=
+    offer_after_tick_records (now := now) clockedRel clockedReads clockedRows clockedNotBefore
+      clockedDue clockedSlot (by rw [clockSame]; exact wake) ready
+      (fun branch => range (by rwa [clockSame] at branch))
+  obtain ⟨selectedRow, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
+  rw [sameRead i, selected] at rowRead
+  cases TcpLayerScoreboard.ok_inj rowRead
+  have callAtClock : Tcp.offer_after_tick mem clocked i now clocked.clock =
+      Tcp.offer_after_tick mem written i now (TcpLayerTopTimersChosen.effNow s now) := by
+    rw [clockedEq]
+    exact TcpLayerTopTimersProgress.offer_after_tick_clock_update mem now _ rowWrite
+  have call := (TcpLayerTopTimersProgress.offer_of_due mem now mutable wake).trans
+    (callAtClock.symm.trans tail)
+  change TcpLayerTopTimersTickRelOut.TickFrame mem clocked ticked i at frame
+  rw [clockedEq] at frame
+  have originalFrame : TcpLayerTopTimersTickRelOut.TickFrame mem
+      { s with clock := TcpLayerTopTimersChosen.effNow s now } ticked i :=
+    { clock := frame.clock, key_eq := frame.key_eq, turn := frame.turn, owed := frame.owed,
+      owed_start := frame.owed_start, owed_len := frame.owed_len, deferred_mask := frame.deferred_mask,
+      deferred_at := frame.deferred_at, prepared := frame.prepared, built := frame.built,
+      count := frame.count.trans sameCount, other := fun j different => (frame.other j different).trans (sameRead j) }
+  rw [clockSame] at records
+  exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩
+
 private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i count : Usize} {r : conn.Conn Bf Rn}
@@ -2848,6 +2927,7 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
 #print axioms tick_records_at_clocked
 #print axioms tick_loop_records
 #print axioms offer_after_tick_records
+#print axioms offer_due_records
 
 #print axioms tick_loop_backoff_step
 

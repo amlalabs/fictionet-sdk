@@ -65,14 +65,19 @@ local macro "xfer " f:term : tactic =>
     | exact $f
     | (have hx := $f; simp only [hS, hA, hO] at hx; exact hx))
 
-/-- `TcpTopRel` reads the row table only through `count` and `row`: it moves
-across `TcpObsEq`. -/
-theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
+/-- Row observation preserves the host relation and the supplied incarnation
+records. A writeback of the same row need only preserve the table's reads. -/
+theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h) :
-    TcpTopRel mem laws config key a l h := by
+    {cs : Nat → List (Inc Msg)}
+    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key b cs l)
+    (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l) :
+    TcpTopRel mem laws config key a l h ∧ RowsInv mem laws config key a cs l ∧
+      NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
   obtain ⟨heq, hcnt, hrow⟩ := hobs
   generalize hRw : b.rows = R at heq hcnt hrow
   subst heq
@@ -94,9 +99,8 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
     funext nm inc
     unfold ActiveRowOwns
     rw [hS]
-  rcases hrel with ⟨hkept, hclk, hq, cs, hR, hRows, hNB, hDue⟩
-  refine ⟨hkept, ?_, ?_, cs, hR, ?_, ?_, ?_⟩
-  · exact
+  obtain ⟨hkept, hclk, hq, _⟩ := hrel
+  have nextClock : ClockInv mem laws config.receive_bytes key a l :=
       { key_eq := hclk.key_eq
         non_decreasing := hclk.non_decreasing
         clock_eq := hclk.clock_eq
@@ -110,7 +114,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
               rw [← hcnt]; exact hn) hpos
         deferred_clock := hclk.deferred_clock
         row_now_le := by xfer hclk.row_now_le }
-  · exact
+  have nextQueue : HostQueueInv mem laws a l :=
       { owed_match := by xfer hq.owed_match
         deferred_rows_sync := by xfer hq.deferred_rows_sync
         deferred_row_logged := by xfer hq.deferred_row_logged
@@ -120,7 +124,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         reports_owed_sound := by xfer hq.reports_owed_sound
         advice_owed_sound := by xfer hq.advice_owed_sound
         pending_reports_match := by xfer hq.pending_reports_match }
-  · exact
+  have nextRows : RowsInv mem laws config key a cs l :=
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hRows.count_ok
           exact ⟨n, by rw [hcnt]; exact hn, hle⟩
@@ -143,7 +147,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         unique_tcb := by xfer hRows.unique_tcb
         unique_listen := by xfer hRows.unique_listen
         reopen_saved_sync := by xfer hRows.reopen_saved_sync }
-  · exact
+  have nextNotBefore : NotBeforeInv mem laws a cs l :=
       { rto_floor := by xfer hNB.rto_floor
         persist_floor := by xfer hNB.persist_floor
         persist_at_una := by xfer hNB.persist_at_una
@@ -154,7 +158,7 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         idle_deadlines_exact := by xfer hNB.idle_deadlines_exact
         rtt_min_floor := by xfer hNB.rtt_min_floor
         timers_wake_eq := by xfer hNB.timers_wake_eq }
-  · exact
+  have nextDue : DueInv mem laws a cs l :=
       { owed_conn_replies := by xfer hDue.owed_conn_replies
         active_open_syn_due := by xfer hDue.active_open_syn_due
         ack_deadline_armed := by xfer hDue.ack_deadline_armed
@@ -165,7 +169,20 @@ theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
         unsent_progress := by xfer hDue.unsent_progress
         pending_reset_tracked := by xfer hDue.pending_reset_tracked
         pending_report_pullable := by xfer hDue.pending_report_pullable }
+  exact ⟨⟨hkept, nextClock, nextQueue, cs, hR, nextRows, nextNotBefore, nextDue⟩,
+    nextRows, nextNotBefore, nextDue⟩
+
+/-- The host relation depends on row observations rather than the backing table. -/
+theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h) :
+    TcpTopRel mem laws config key a l h := by
+  obtain ⟨_, hR, hRows, hNB, hDue⟩ := hrel.witness
+  exact (tcpTopRel_of_obsEq_with_records hobs hrel hR hRows hNB hDue).1
 
 #print axioms tcpTopRel_of_obsEq
+#print axioms tcpTopRel_of_obsEq_with_records
 
 end TcpLayerTopDataGeneralDefs
