@@ -18,6 +18,44 @@ namespace TcpLayerTopHandshakeListenBackpressure
 
 open TcpLayerArrive (ok_inj)
 
+/-- The new native reset guard justifies backpressure only for the listener
+selected by the RFC dispatch and with the offer read from that record. -/
+theorem listener_syn_reset_controlOnly {M Bf Rn Rw Ow Message Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
+    (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
+    (slot : Usize) (row : conn.Conn Bf Rn) (d : fictionet_proto_tcp.segment.Decoded)
+    (sg : arrive.Seg) (incoming : HostForm.Arriving) (nm : Nat)
+    (listener : Lookup.Awaits HostForm.Address)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row))
+    (state : row.state = .Listen)
+    (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
+    (options : TcpSegmentRfc.Rep d.options incoming.seg.options)
+    (flags : incoming.seg.header.flags = Flags.ofNat sg.flags.val)
+    (guard : Tcp.listen_syn_would_owe_reset mem host slot sg d.options.mss = ok true)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (hold : Holds cs (toHostLog log) nm (.listen listener))
+    (dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener))
+    (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
+    (localAddress : incoming.s.ip.localAddress = incoming.destination)
+    (accepted : incoming.Accepted) (initial : incoming.seg.isInitialSyn = true) :
+    (HostCalls.form Message cfgOf secret tolPpm cfg).controlOnly log
+      (.host (.segment incoming.source incoming.destination incoming.s)) := by
+  have evaluation := TcpLayerTier1.listen_syn_would_owe_reset_decoded mem host slot row d incoming.seg
+    sg _ selected state offer stamps options flags
+  rw [guard] at evaluation
+  have outcome := congrArg Result.match evaluation
+  simp only [Result.match.ok] at outcome
+  have enabled := Bool.and_eq_true_iff.mp (MatchResult.ok.inj outcome).symm
+  have noRst : incoming.seg.header.flags.rst = false := by
+    simpa using (Bool.and_eq_true_iff.mp enabled.1).2
+  apply controlOnly_of_listenSynNeedsReset reads
+  refine ⟨incoming.seg, nm, listener, localAddress, accepted, initial, noRst, dispatch, hold, ?_⟩
+  cases mss : incoming.seg.mssValues.head? with
+  | none => simp [mss, Option.any] at enabled
+  | some m =>
+    exact ⟨m, rfl, by simpa [mss, Option.any] using enabled.2⟩
+
 private theorem listener_would_reset {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
     (slot : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg)
