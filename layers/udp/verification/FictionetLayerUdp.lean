@@ -78,6 +78,7 @@ public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_held_source
+public import FictionetLayerUdp.Groups.Udp_awaits_source
 public import FictionetLayerUdp.Groups.Udp_query
 public import FictionetLayerUdp.Groups.Udp_choose_source
 public import FictionetLayerUdp.Groups.Udp_send_loop

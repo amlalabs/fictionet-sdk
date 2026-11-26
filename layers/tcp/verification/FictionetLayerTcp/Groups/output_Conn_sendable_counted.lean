@@ -149,8 +149,14 @@ def output.Conn.plan_new_tx
               let i1 ←
                 lift (core.num.U64.saturating_add self.send.una pipe_win)
               let pipe_room ← seq.sub0 i1 self.send.next
-              let text1 ← seq.min64 raw pipe_room
-              ok (self.send, text1)
+              let i2 ←
+                lift (core.num.U64.saturating_add self.send.una pipe_cwnd)
+              let cwnd_room ← seq.sub0 i2 self.send.next
+              let i3 ←
+                if cwnd_room < self.congestion.mss
+                then ok 0#u64
+                else seq.min64 raw pipe_room
+              ok (self.send, i3)
             else ok (self.send, raw)
           ok (s1, r2, i)
         else ok (self.send, self.congestion.repair, 0#u64)
