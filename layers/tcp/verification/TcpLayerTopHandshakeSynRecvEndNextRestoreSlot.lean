@@ -119,7 +119,7 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
     SlotWf laws config (some (resumedNext prev inc)) l' nm (restoredRow row tws mask w) := by
   unfold SavedTw at hsv
   dsimp only at hsv
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, s15, _, s17, s18, s19, s20, s21, _, _, _, _, s26, s27, s28, s29, s30, s31, s32, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s50, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s69, s70, s71, _⟩ := hsv
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, s15, _, s17, s18, s19, s20, s21, _, _, _, _, s26, s27, s28, s29, s30, s31, s32, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s50, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s69, s70, s71, _⟩ := hsv
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   unfold SlotWf at hwf ⊢
@@ -444,7 +444,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hsv' := hsv
   unfold SavedTw at hsv'
   dsimp only at hsv'
-  obtain ⟨s1, _, s3, _, _, _, howedR, _, _, s10, _, _, _, s14, s15, _, _, s18, _, _, _, _, s23, s24, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, hphase, hsynAcked, hnoack, hsent, hmss, hsh1, hsh2,
+  obtain ⟨s1, _, s3, _, _, _, howedR, _, _, s10, _, _, _, s14, s15, _, _, s18, _, _, _, _, s23, s24, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, hphase, hsynAcked, hnoack, hsent, hmss, hsh1, hsh2,
     hka, hut, hsyns, _⟩ := hsv'
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   -- The saved TIME-WAIT facts after the row's clock step (`reopenBody_now_mono`).

@@ -15,6 +15,10 @@ neither while any reply is owed (`nonRst_send_absurd`); and with none owed,
 before the peer's SYN, a segment without SYN needs a synchronized state.
 
 `agreedOk_of_valid`: a nonempty valid log allows its agreed values.
+
+`agreed_shifts_and_tsOk_of_settled`: when `handshakeSeen = true` and
+`crossingSyns = true → crossingOptionsSettled = true`, `rcvShiftNow = a.rcvShift`,
+`sndShiftNow = a.sndShift`, and `tsOkNow = a.tsOk`.
 -/
 
 open TcpProtoSpec
@@ -471,6 +475,58 @@ theorem agreedOk_of_valid {Secret : Type}
   | append_singleton pre last _ =>
     exact (hvu.2.2.2.2.2.2.2.2.2.2 (pre, last)
       (by rw [withPrefix_snoc]; exact List.mem_append_right _ (List.mem_singleton_self _))).1
+
+/-- When `handshakeSeen = true` and any crossed handshake has settled its options,
+`rcvShiftNow`, `sndShiftNow`, and `tsOkNow` equal the agreed `a.rcvShift`, `a.sndShift`, `a.tsOk`. -/
+theorem agreed_shifts_and_tsOk_of_settled {v : IpVersion} {r : Nat} {p : List Event} {a : Agreed}
+    (hAg : AgreedOk v r p a) (hhs : handshakeSeen p = true)
+    (hSet : crossingSyns p = true → crossingOptionsSettled p = true) :
+    rcvShiftNow a p = a.rcvShift ∧ sndShiftNow a p = a.sndShift ∧ tsOkNow a p = a.tsOk := by
+  have ⟨hws, hts⟩ := hAg.2 hhs
+  cases hcs : crossingSyns p
+  · simp only [hcs, Bool.false_eq_true, ↓reduceIte] at hws hts
+    refine ⟨?_, ?_, ?_⟩
+    · unfold rcvShiftNow
+      rcases hws with ⟨⟨hr0, _⟩, _⟩ | ⟨_, ⟨ps, hps, sc, hsc, _⟩, hours⟩
+      · rw [hr0]; split <;> rfl
+      · have hws_seen : windowScaleSeen p = true := by
+          unfold windowScaleSeen
+          rw [Bool.and_eq_true]
+          exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps, by cases h : ps.wsValues <;> simp_all⟩⟩
+        simp [hhs, hws_seen]
+    · unfold sndShiftNow
+      rcases hws with ⟨⟨_, hs0⟩, _⟩ | ⟨_, ⟨ps, hps, sc, hsc, _⟩, hours⟩
+      · rw [hs0]; split <;> rfl
+      · have hws_seen : windowScaleSeen p = true := by
+          unfold windowScaleSeen
+          rw [Bool.and_eq_true]
+          exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps, by cases h : ps.wsValues <;> simp_all⟩⟩
+        simp [hhs, hws_seen]
+    · unfold tsOkNow
+      rcases hts with ⟨hf, _⟩ | ⟨ht, hth, hou⟩
+      · simp [hf]
+      · simp [hhs, ht, hth, hou]
+  · have hcos := hSet hcs
+    simp only [hcs, ↓reduceIte] at hws hts
+    refine ⟨?_, ?_, ?_⟩
+    · unfold rcvShiftNow
+      cases hws_seen : windowScaleSeen p
+      · simp only [hws_seen, Bool.false_eq_true, ↓reduceIte, hcos] at hws
+        simp [hhs, hws_seen, hws.1]
+      · simp [hhs, hws_seen]
+    · unfold sndShiftNow
+      cases hws_seen : windowScaleSeen p
+      · simp only [hws_seen, Bool.false_eq_true, ↓reduceIte, hcos] at hws
+        simp [hhs, hws_seen, hws.2]
+      · simp [hhs, hws_seen]
+    · unfold tsOkNow
+      cases htb : ((peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
+          (ourSyns p).any (fun o => !o.tsValues.isEmpty))
+      · simp only [htb, Bool.false_eq_true, ↓reduceIte, hcos] at hts
+        simp [hts]
+      · simp only [htb, ↓reduceIte] at hts
+        obtain ⟨ht1, ht2⟩ := Bool.and_eq_true _ _ |>.mp htb
+        simp [hhs, hts, ht1, ht2]
 
 #print axioms ourSyns_ne_nil_of_synchronized
 #print axioms agreedOk_of_valid

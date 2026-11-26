@@ -678,6 +678,8 @@ structure RowMatchesInc {Bf Rn : Type}
     | some off =>
         row.send_cold.urgent.val = row.send.iss.val + 1 + off ∧
         (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off)
+  /-- TIME-WAIT retains its dormant send window and probe bookkeeping while
+  incoming ACKs still record their advertised window. -/
   alive_sync        : HasFourTuple row.state →
     row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧
     (row.idle = conn.Idle.On →
@@ -685,8 +687,9 @@ structure RowMatchesInc {Bf Rn : Type}
       (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.keep_alive_from.val) ∧
       (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 →
         t0 ≤ row.keep_alive_from.val)) ∧
-    ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true)
+    (row.state ≠ .TimeWait →
+      ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
+        probesAnswered inc.agreed inc.proto = true))
   ack_allowance_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧
@@ -1042,6 +1045,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     r1.state = .Listen → r2.state = .Listen →
     r1.ends.local_port = r2.ends.local_port →
     bounds_overlap r1.bound r2.bound = ok false
+  /-- A saved incarnation returns to TIME-WAIT. Its send window and probe
+  bookkeeping do not track the latest advertised window. -/
   reopen_saved_sync : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.reopen.from_tw = true →
     row.state = .SynReceived ∧
@@ -1201,8 +1206,6 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
        | some off =>
            sv.send_cold.urgent.val = sv.send_iss.val + 1 + off ∧
            (sv.send_cold.urgent_active = true ↔ ackedStreamOffset prev.agreed pProto < off)) ∧
-      ((sv.send_window = 0#u64 ∧ sv.probe_answered = conn.Answered.Yes) ↔
-        probesAnswered prev.agreed pProto = true) ∧
       (RttProofs.tcp sv.rtt).Bounded ∧
       1000 ≤ sv.rtt.rto.val ∧ sv.rtt.rto.val ≤ 60000 ∧
       (rtoAfter tcpEndpointConfig.rto prev.agreed pTr).rto ≤ (sv.rtt.rto.val : Rat) ∧
