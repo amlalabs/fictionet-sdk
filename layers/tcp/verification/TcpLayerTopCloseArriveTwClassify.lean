@@ -188,7 +188,8 @@ private theorem tsState_lastRecord_le_lastSegment (a : Agreed) (p : List Event)
           · obtain rfl := Option.some.inj htc
             exact ⟨by dsimp only; omega,
               .received r, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-    | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ =>
+    | closed _ _ | closeRequested _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
+    | pathProbeRequested _ _ _ =>
       dsimp only [tsStep] at htc
       obtain ⟨hrec, ev0, hev0, hte0⟩ := ih hTpre tc htc
       exact ⟨hrec, ev0, List.mem_append_left _ hev0, hte0⟩
@@ -494,28 +495,24 @@ private theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     (hsck : c2.sacked.len = c1.sacked.len)
     (hftw : c2.reopen.from_tw = c1.reopen.from_tw)
     (hr1 : c2.retrans.r1_advised = c1.retrans.r1_advised)
-    (hru : c2.recv_cold.urgent_signaled = c1.recv_cold.urgent_signaled) :
+    (hru : c2.recv_cold.urgent_signaled = c1.recv_cold.urgent_signaled)
+    (hag_s : c2.agreed.stamps = c1.agreed.stamps)
+    (hple : c2.send_cold.prev_loss_end = c1.send_cold.prev_loss_end)
+    (hrec : c2.congestion.recovery = c1.congestion.recovery)
+    (hst : c2.state = c1.state) (hwin : c2.send.window = c1.send.window) :
     ColdMaskSound c2 := by
   apply coldMaskSound_of_mono hs1 hcm
   · intro h
     unfold coldTx at h ⊢
-    rw [htos, hhop, he_en, hag_e, he_cw, hsu, her, hcc] at h
-    simp only [Bool.or_eq_true] at h ⊢
-    rcases h with (((((((((h1 | h2) | h3) | h4) | h5) | h6) | h7) | h8) | h9) | h10)
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h1))))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h2))))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h3)))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h4))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr (he_th h5))))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr (he_ec h6)))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inr h7)))
-    · exact Or.inl (Or.inl (Or.inr h8))
-    · exact Or.inl (Or.inr h9)
-    · exact Or.inr h10
+    rw [htos, hhop, he_en, hag_e, hag_s, he_cw, hsu, hple, hrec, hst, hwin, her, hcc] at h
+    revert h he_th he_ec
+    cases c2.ecn.timer_hold <;> cases c2.ecn.ece_owed <;> cases c1.ecn.timer_hold <;>
+      cases c1.ecn.ece_owed <;> simp
   · intro h
     unfold coldRx at h ⊢
-    rw [hsu, hsck, hftw, hr1, hag_e, hcc, hru] at h
-    exact h
+    rw [hsu, hple, hrec, hsck, hftw, hr1, hag_e, hcc, hru] at h
+    revert h he_th
+    cases c2.ecn.timer_hold <;> cases c1.ecn.timer_hold <;> simp
 
 /-! ## Section 1: `TwLiveStep` and `Tcp.take_general` execution for non-reopen `TIME-WAIT` -/
 
@@ -596,6 +593,7 @@ private theorem tick_timeWait_live_step {B E : Type}
     (htw : c.state = conn.State.TimeWait)
     (hnot_tw : isTimeWaitDue c now1 = false)
     (hnot_idle : ¬ (c.timers.idle.val < seq.FAR.val ∧ c.timers.idle.val ≤ now1.val))
+    (hidle_ut : c.timers.idle = c.user_timeout_at)
     (huna_max : c.send.una = c.send.max)
     (hka_far : c.keep_alive_at = seq.FAR)
     (hwake0 : c.timers.wake.val =
@@ -616,11 +614,13 @@ private theorem tick_timeWait_live_step {B E : Type}
   simp only [htw_f, seq_reached_eq_tw, bind_ok]
   by_cases hwake : c.timers.wake.val < seq.FAR.val ∧ c.timers.wake.val ≤ now1.val
   · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
+    have hnot_ut : ¬ (c.user_timeout_at.val < seq.FAR.val ∧ c.user_timeout_at.val ≤ now1.val) := by
+      rwa [← hidle_ut]
     have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
         ok (false, { c with owes := true, now := now1 }) := by
       unfold alive.Conn.idle_due
-      rw [seq_reached_eq_tw]
-      simp only [hnot_idle, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+      cases hpa : c.probe_answered <;>
+        simp [htw, seq.sub0, seq_reached_eq_tw, hnot_idle, hnot_ut, hka_far]
     rw [hidle_due, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq_tw, bind_ok]
     have hnot_gt : ¬ (c.send.max > c.send.una) := by
@@ -714,7 +714,7 @@ private theorem tick_timeWait_live_step {B E : Type}
         timer_hold_imp := hs2_th
         timer_hold_mono := hs2_thm
         cold_def_eq := hs2_def
-        cold_sound := fun h => coldMaskSound_of_fields_eq (hs2_snd h) rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl
+        cold_sound := fun h => coldMaskSound_of_fields_eq (hs2_snd h) rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl htp2.state.symm rfl
         times_le := fun ha hb hc hle => by
           dsimp only; rw [hs2_kaf, hs2_os, hs2_lh]; omega
         probes_le := by dsimp only; rw [hs2_pr] },
@@ -816,7 +816,7 @@ private theorem heard_timeWait_live_step {B E : Type}
         timer_hold_imp := id
         timer_hold_mono := id
         cold_def_eq := rfl
-        cold_sound := fun h => coldMaskSound_of_fields_eq h rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl
+        cold_sound := fun h => coldMaskSound_of_fields_eq h rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         times_le := fun _ hb _ _ => by rw [hnow] at hb; exact ⟨le_refl _, hb, le_refl _⟩
         probes_le := Nat.zero_le _ },
       fun _ => ⟨hidl_far, hka_v, hut_v, rfl, rfl⟩⟩
@@ -829,12 +829,14 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val))
+    (hidle_ut : row.timers.idle = row.user_timeout_at)
     (huna_max : row.send.una = row.send.max)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hwake0 : row.timers.wake.val =
       min row.timers.retransmit.val (min row.timers.ack.val
         (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
-    (hrep_sound : row.reports.pending = true → s.reports_owed = true) :
+    (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
     ∃ row1 rows1,
       Tcp.tick_row_for_take mem s at_ now1 = ok (false, { s with rows := rows1 }) ∧
       TwLiveStep row row1 now1 ∧
@@ -888,7 +890,7 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       exact tick_timeWait_live_step
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now1 htw hnot_tw hnot_idle huna_max hka_far hwake0
+        row now1 htw hnot_tw hnot_idle hidle_ut huna_max hka_far hwake0
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl,
         { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -907,6 +909,10 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
     hcnt1, by simpa using hrow_upd1 at_, fun j hj => by simpa [hj] using hrow_upd1 j⟩
   unfold Tcp.tick_row_for_take
   rw [hrm, bind_ok]
+  simp only [htw, bind_ok, uncurry_apply_pair]
+  have hrow_tw : ({ row with now := now1 } : conn.Conn Bf Rn) =
+      { row with state := conn.State.TimeWait, now := now1 } := by
+    rw [← htw]
   have hi_res : (if now1 > row.now then ok now1 else ok row.now) = ok now1 := by
     by_cases hgt : now1 > row.now
     · simp [hgt]
@@ -914,18 +920,34 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; exact congrArg ok (UScalar.eq_of_val_eq (by omega))
   simp only [uncurry_apply_pair, hi_res, bind_ok]
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [hst1.pres.reports]
+  have hadv_eq : row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by rw [hst1.pres.retrans]
+  rw [hrow_tw] at hrun1
+  have heta : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+    rw [← hst1.pres.state]
   rw [seq_reached_eq_tw, bind_ok] at hrun1 ⊢
   by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte] at hrun1 ⊢
-    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok]
-    cases hpend : row1.reports.pending with
-    | false => simp [hpend]
-    | true => have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend); simp [hpend, hs_owed]
+    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok, htw]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    · simp [heta, hpend, hadv]
+    · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [heta, hpend, hadv, hs_adv]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      simp [heta, hpend, hadv, hs_owed]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [heta, hpend, hadv, hs_owed, hs_adv]
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at hrun1 ⊢
-    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok]
-    cases hpend : row1.reports.pending with
-    | false => simp [hpend]
-    | true => have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend); simp [hpend, hs_owed]
+    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok, htw]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    · simp [heta, hpend, hadv]
+    · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [heta, hpend, hadv, hs_adv]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      simp [heta, hpend, hadv, hs_owed]
+    · have hs_owed : s.reports_owed = true := hrep_sound (hrep_eq ▸ hpend)
+      have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
+      simp [heta, hpend, hadv, hs_owed, hs_adv]
 
 private theorem tx_tos_rst_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -3078,7 +3100,9 @@ private theorem tw_mk_stay {Bf Rn : Type}
       he_ec_mono hcore.ecn_cwr (congrArg conn.SendCold.urgent_active hcore.send_cold)
       (congrArg (fun r => r.early.len) hcore.recv) (congrArg conn.Cc.algorithm hcore.cc)
       (congrArg assemble.Runs.len hcore.sacked) hcore.reopen_from_tw
-      (congrArg (fun r => r.r1_advised) hcore.retrans) hcore.recv_cold_urg,
+      (congrArg (fun r => r.r1_advised) hcore.retrans) hcore.recv_cold_urg
+      (congrArg conn.Agreed.stamps hcore.agreed) (congrArg conn.SendCold.prev_loss_end hcore.send_cold)
+      (congrArg (fun g => g.recovery) hcore.congestion) hcore.state hcore.send_window,
     owes_mono := fun h => how_m (hc1_step.owes_mono h),
     owed_ready := how_r,
     ack_owed_mono := fun h => hack_m (hc1_step.ack_owed_mono h),
