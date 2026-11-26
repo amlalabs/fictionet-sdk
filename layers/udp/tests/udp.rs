@@ -431,16 +431,20 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     );
     assert!(
         u.prepare(0).is_none(),
-        "RFC 1122 3.3.4.3: no source address"
+        "RFC 1122 3.3.4.3: no source address yet"
     );
-    assert!(matches!(
-        u.pull(0),
-        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
-        )))
-    ));
-    assert_eq!(u.rows[0].tx.len, 0);
+    assert!(matches!(u.pull(0), Pulled::Nothing), "it waits");
+    assert_eq!(u.rows[0].tx.len, 1);
+    assert!(u.prepare(0).is_none(), "still no source address");
     u.source4 = ME;
+    let h = u.prepare(1).expect("it goes once the address is assigned");
+    let mut first = vec![0u8; h.len];
+    u.emit(1, &mut first);
+    assert_eq!(
+        first,
+        udp(me, you, 53, 4000, b"no source yet", Checksum::Computed)
+    );
+    assert_eq!(u.rows[0].tx.len, 0);
     assert!(u.rows[0].tx.push(you, you, 4000, out(53), b"not ours"));
     assert!(
         u.rows[0]

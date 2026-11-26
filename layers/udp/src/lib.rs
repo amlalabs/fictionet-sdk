@@ -1719,19 +1719,39 @@ impl<M: Memory> Udp<M> {
             & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
+    /// Whether the datagram queued with `m` waits for an interface address
+    /// rather than never going: its source is left to the interface
+    /// (unspecified), the interface has no address of its family yet (as
+    /// while its address is tentative, RFC 4862 section 5.4), and it fits.
+    const fn awaits_source(&self, m: &Meta) -> bool {
+        let unaddressed = match (m.local, m.remote) {
+            (Address::V4(a), Address::V4(_)) => (u32::from_be_bytes(a) == 0) & (self.source4 == 0),
+            (Address::V6(a), Address::V6(_)) => (u128::from_be_bytes(a) == 0) & (self.source6 == 0),
+            _ => false,
+        };
+        unaddressed & fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+    }
+
     /// The datagram first on the socket at `at`, which UDP may not send as
     /// it stands: when its source is one of the host's addresses and it
-    /// fits, it goes at the next `prepare`; otherwise it is dropped and
-    /// refused. Either way the socket's sources are checked again
-    /// (`Socket::check_source`), the first datagram's among them, so the
-    /// next send from a checked one never looks it up.
+    /// fits, it goes at the next `prepare`; when it only waits for an
+    /// interface address (`awaits_source`), the socket is deferred at `now`
+    /// and the datagram goes once the address is assigned; otherwise it is
+    /// dropped and refused. Either way the socket's sources are checked
+    /// again (`Socket::check_source`), the first datagram's among them, so
+    /// the next send from a checked one never looks it up.
     #[cold]
     #[inline(never)]
-    fn unsendable<'a>(&mut self, at: usize) -> Pulled<ToUser<'a>> {
-        let held = match self.first(at) {
-            Some(m) => self.held_source(&m),
-            None => false,
+    fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
+        let (held, waits) = match self.first(at) {
+            Some(m) => (self.held_source(&m), self.awaits_source(&m)),
+            None => (false, false),
         };
+        if waits {
+            self.chosen = at;
+            self.deferred_chosen(now);
+            return Pulled::Nothing;
+        }
         if !held {
             self.refuse(at);
         }
@@ -2178,8 +2198,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
     /// 4.1.4) or `DoesNotFit` for a datagram [`Udp::set_sizes`] dropped, or
     /// refuses a queued datagram UDP may not send (`sendable`) unless its
-    /// source, looked up, is one of the host's (`unsendable`); otherwise
-    /// nothing.
+    /// source, looked up, is one of the host's or it waits for an interface
+    /// address (`unsendable`); otherwise nothing.
     #[allow(
         clippy::inline_always,
         reason = "asked before every prepare: fast check on an option"
@@ -2210,7 +2230,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
                     if self.sendable(&m) {
                         Pulled::Nothing
                     } else {
-                        self.unsendable(at)
+                        self.unsendable(at, now)
                     }
                 }
                 None => Pulled::Nothing,
