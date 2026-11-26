@@ -1614,3 +1614,42 @@ fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
     assert_eq!(port.port, 1234);
     assert_eq!(&got.quoted[..8], &udp);
 }
+
+
+/// A datagram that stopped fitting after it was queued is dropped when IP's
+/// `MMS_S` changes (`set_sizes`), which leaves its report owed as a SEND
+/// error so a caller that pulls only when one is owed (as `fictionet-net`
+/// does) reports it, and the datagrams queued behind it go.
+#[test]
+fn a_queued_datagram_that_stops_fitting_is_dropped_when_the_sizes_change() {
+    let (you, me) = (Address::v4(YOU), Address::v4(ME));
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 28 + 100;
+    assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[1; 100]));
+    assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[2; 10]));
+    // RFC 1191 6.2 / RFC 8201 5.2: a Path MTU decrease; the first queued
+    // datagram no longer fits.
+    u.set_sizes(28 + 50, u.size6_max);
+    let mut reports = 0;
+    let mut header = None;
+    for _ in 0..4 {
+        if let Some(h) = u.prepare(0) {
+            header = Some(h);
+            break;
+        }
+        if u.send_error.is_some() {
+            assert!(matches!(
+                u.pull(0),
+                Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+                    UdpSendRefusal::DoesNotFit
+                )))
+            ));
+            reports += 1;
+        }
+    }
+    assert_eq!(reports, 1, "the dropped datagram is reported once");
+    let h = header.expect("the datagram behind it goes");
+    assert_eq!(h.len, 18);
+    assert_eq!(u.rows[0].tx.len, 1);
+}
