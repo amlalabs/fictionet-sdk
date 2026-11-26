@@ -827,6 +827,59 @@ fn liveness_and_cap_over_loss_patterns() {
     }
 }
 
+#[test]
+fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
+    use fictionet_layer_tcp::{ACK, wire};
+    use fictionet_proto_tcp::segment::{self, Outgoing, SackBlock, Summary};
+
+    let case = Case {
+        loss: Loss::Exact(Vec::new()),
+        ..generated(81)
+    };
+    assert!(case.sack);
+    let mut sim = Sim::new(&case);
+    let mut now = 1;
+    while !sim.opened || sim.a.rows[0].send.max - sim.a.rows[0].send.una < 4 * sim.mss {
+        sim.step(now).expect("establish and send the flight");
+        now += 1;
+        assert!(now < 1_000);
+    }
+    let row = &sim.a.rows[0];
+    let una = row.send.una;
+    let mss = row.congestion.mss;
+    assert_eq!(row.agreed.sack, Sack::On);
+    assert_eq!(row.congestion.recovery, Recovery::None);
+    assert!(row.congestion.duplicate_acks < 3);
+    let mut options = Summary::absent();
+    options.sack[0] = SackBlock {
+        left: wire(una + mss),
+        right: wire(una + 4 * mss),
+    };
+    options.sack_len = 1;
+    let ack = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: wire(row.recv.next),
+        acknowledgment: wire(una),
+        flags: ACK,
+        window: row.last_rx_ack_window.saturating_sub(1),
+        urgent: 0,
+        options,
+    };
+    let n = segment::header_len(&BA, &ack, 0, 0).expect("SACK header");
+    assert!(segment::write(&BA, &ack, &[], n, &mut sim.out[..n]));
+    sim.a.take(&BA, &sim.out[..n], Syns::Taken, now);
+    let row = &sim.a.rows[0];
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    assert!(row.congestion.duplicate_acks < 3);
+    let (n, _) = sim
+        .a
+        .pull(&mut sim.out, now)
+        .expect("retransmit the lost segment");
+    assert!(text_of(&sim.out[..n]) > 0);
+    assert_eq!(seq_of(&sim.out[..n]), wire(una));
+}
+
 /// The budget exactly spent on the holes, new data waiting: every other
 /// segment of a flight lost.
 #[test]
