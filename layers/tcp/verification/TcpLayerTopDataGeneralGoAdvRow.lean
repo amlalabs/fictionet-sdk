@@ -35,16 +35,21 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   `timers_wake_eq`, `rto_floor`, the idle clauses, and the clock fields of
   `slot_wf`, from the ACK stage's row `c2`;
 * `gen_mono`, `in_names`, `pair_eq`, `from_tw_clear` and the clauses that an
-  ESTABLISHED row with its SYN acknowledged meets by its state.
+  ESTABLISHED row with its SYN acknowledged meets by its state;
+* the ACK stage's timers on `c2`
+  (`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_timers`, the
+  walk through `advance_una_inner`, `take_window`, `zwp_acked`, `arm_idle` and
+  `after_ack`): SND.UNA's time, the probe time and the outstanding time are
+  the old row's or now, the idle deadlines are kept with idle off, the
+  TIME-WAIT reopen flag is cleared, and the retransmission timer is off or at
+  least now plus the RTO after this ACK's sample.
 
 What is not proved here is named, each as its own premise:
 
-* the ACK stage's timer results on `c2` (`w_rto`, `w_una_since`,
-  `w_probe_since`, `w_outstanding`, `w_idle_off`, `w_from_tw`): what
-  `accept_ack` (`advance_una_inner`, `take_window`, `zwp_acked`, `arm_idle`,
-  `after_ack`) leaves in the retransmission deadline, SND.UNA's time, the
-  probe time, the outstanding time, the idle deadlines with idle off and
-  the TIME-WAIT reopen flag;
+* `w_rto_hold`: the one retransmission timer the ACK stage keeps as it was,
+  the RFC 3168 section 6.1.2 hold on a full ACK without ECN-Echo. Its floor
+  against the RTO after this ACK's sample does not follow from the old
+  row's floor: the sample can raise the RTO past the stored deadline;
 * `karn_sync` when this ACK cleared an active Karn marker (`w_karn_cleared`;
   `record_received_rtt_sample` gives it for `es = [.rtt ..]`);
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`;
@@ -173,16 +178,12 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
     (hrest : toHostLog rest =
       es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
-    -- the ACK stage's timers on `c2` (`accept_ack`'s timer walk)
-    (w_rto : c2.timers.retransmit ≠ seq.FAR →
+    -- the RFC 3168 hold timer a full ACK without ECN-Echo keeps (`AdvanceUnaTimers`), against
+    -- the RTO after this ACK's sample
+    (w_rto_hold : ack = c.send.max → c.ecn.timer_hold = true →
+      c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧
         min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
-    (w_una_since : c2.retrans.una_since.val ≤ c.now.val)
-    (w_probe_since : c2.retrans.probe_since = seq.FAR ∨ c2.retrans.probe_since.val ≤ c.now.val)
-    (w_outstanding : c2.outstanding_since.val ≤ c.now.val)
-    (w_idle_off : c.idle = .Off → c2.timers.idle = c.timers.idle ∧
-      c2.keep_alive_at = c.keep_alive_at ∧ c2.user_timeout_at = c.user_timeout_at)
-    (w_from_tw : c2.reopen.from_tw = false)
     -- `karn_sync` when this ACK cleared an active Karn marker
     (w_karn_cleared : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
@@ -221,8 +222,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, -,
-    -, o_lh, -, -, o_fin, hroom, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
+    o_os, o_lh, -, -, o_fin, hroom, o_ps, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
   have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
@@ -272,6 +273,28 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     exact bool_cases (fun h => (hF h).2.2.2.2.2.2)
       (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.2)
   have a_una' : c2.send.una = ack := by rw [a_una]; simp [hadv]
+  -- The ACK stage's timers (`accept_ack` through `advance_una_inner`, `take_window`,
+  -- `zwp_acked`, `arm_idle`, `after_ack`).
+  obtain ⟨⟨a_us, a_ps, a_os, a_rt⟩, w_idle_off, w_from_tw⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_timers _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight c2 hest hsa hadv hrange.2 hlift hgo
+  have w_una_since : c2.retrans.una_since.val ≤ c.now.val := by
+    rcases a_us with h | h
+    · rw [h]; exact o_us
+    · rw [h]
+  have w_probe_since : c2.retrans.probe_since = seq.FAR ∨
+      c2.retrans.probe_since.val ≤ c.now.val := by
+    rcases a_ps with h | h <;> rw [h]
+    · exact o_ps
+    · exact Or.inl rfl
+  have w_outstanding : c2.outstanding_since.val ≤ c.now.val := by
+    rcases a_os with h | h
+    · rw [h]; exact o_os
+    · rw [h]
   -- The receive tail.
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
     t_idle, t_kam, t_utm, -, t_off, t_on⟩ :=
@@ -300,6 +323,24 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
     hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun
     hest hrfin hfin hverd hbytes hsa (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
+  have w_rto : c2.timers.retransmit ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ c.now.val ∧
+        min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val := by
+    intro finite
+    rcases a_rt with far | deadline | ⟨full, -, hold, kept⟩
+    · exact absurd far finite
+    · refine ⟨c.now.val, Nat.le_refl _, ?_⟩
+      have lo : 1000 ≤ c2.rtt.rto.val := by rw [← t_rtt]; exact rtoRange.1
+      rw [core.num.U64.saturating_add_val_eq,
+        TcpLayerTopDataGeneralGo.connRtoU64_val_far] at deadline
+      have hfar : seq.FAR.val = 18446744073709551615 := by
+        simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+      have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+        simp [U64.max, U64.numBits]
+      rw [hmax] at deadline
+      rw [hfar] at deadline ⊢
+      omega
+    · exact w_rto_hold full hold kept finite
   obtain ⟨persist, persistWake, timeWait, farFlag, -, -, configEq⟩ :=
     go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun
