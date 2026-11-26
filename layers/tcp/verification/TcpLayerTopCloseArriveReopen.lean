@@ -310,6 +310,106 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       simp only [hreported, hs_ro, ↓reduceIte, bind_ok, s1]
     | simp only [hreported, Bool.false_eq_true, ↓reduceIte, bind_ok, s1]
 
+private theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (hsame : SameRows mem rows' s.rows)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (hign : syn_ignored seg.flags syns net = ok false)
+    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (htw : row.state = conn.State.TimeWait)
+    (hnow : row.now.val ≤ now1.val)
+    (hnot_tw : isTimeWaitDue row now1 = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
+    (huna_max : row.send.una = row.send.max)
+    (hka_far : row.keep_alive_at = seq.FAR)
+    (hidle_eq : row.timers.idle = row.user_timeout_at)
+    (heldRto : row.incarnation.timers.retransmit.val < seq.FAR.val ∧
+      row.incarnation.timers.retransmit.val ≤ now1.val → row.incarnation.ecn.timer_hold = true)
+    (zero : min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss row.ends.network) -
+      (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0)
+    (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
+    (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
+    (hcan : canReopenTw row seg = true) :
+    ∃ row1 rows1,
+      Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
+        ok (.Untaken, { s with clock := now1, rows := rows1 }) ∧
+      TwPreserved row row1 now1 ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows1 =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 i = ok (some row1) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
+    unfold Tcp.step_clock
+    have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
+    simp [s1, hnot]
+  have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
+    find_for_congr_ok mem (s2 := s) hsame net _ _ hfind
+  have hrow1_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows i = ok (some row) := by
+    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows' i = ok (some row)
+    rw [hsame.2 i]; exact hrow
+  have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
+    rw [hidle_eq]; exact hnot_ut
+  obtain ⟨row1, rows1, htick, htp1, _, _, _, _, _, _, _, hcnt1, hget1_i, hget1_ne⟩ :=
+    tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
+      hnot_idl hidle_eq huna_max hka_far heldRto hrep_sound hadv_sound
+  let stepped : Tcp M Bf Rn Rw Ow := { s1 with rows := rows1 }
+  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row stepped.rows i =
+      ok (some row1) := hget1_i
+  have tw : row1.incarnation.state = .TimeWait := htp1.state
+  have legacy : Tcp.row_would_owe_reset mem stepped i seg = ok false := by
+    have closing : IsClosingState row1.state := by
+      change IsClosingState row1.incarnation.state
+      rw [tw]
+      trivial
+    exact row_would_owe_reset_phase3_spec mem stepped i row1 seg selected (.inl closing)
+  have admitted := htp1.can_reopen htw seg hcan
+  have scope := (Bool.and_eq_true_iff.mp admitted).1
+  simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
+    Bool.not_eq_true'] at scope
+  obtain ⟨⟨⟨flagSyn, _⟩, flagRst⟩, _⟩ := scope.2
+  have localRoom : 12 < TcpLayerTier1.ownMss row1.ends.network := by
+    cases row1.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+  have noRoom : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      synHdrSize (row1.settings.offer_timestamps && seg.stamps.isSome))) = true := by
+    have zeroLive : min (TcpLayerTier1.peerSendMss row1.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss row1.ends.network) -
+      (if row1.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0 := by
+      simpa only [htp1.settings, htp1.ends] using zero
+    cases mss : decoded.options.mss with
+    | none =>
+      have defaultRoom : 12 < TcpLayerTier1.peerSendMss row1.ends.network none := by
+        cases row1.ends.network <;>
+          simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+      rw [mss] at zeroLive
+      split at zeroLive <;> omega
+    | some value =>
+      rw [mss] at zeroLive
+      change min value.val (TcpLayerTier1.ownMss row1.ends.network) - _ = 0 at zeroLive
+      unfold synHdrSize
+      cases stamps : (row1.settings.offer_timestamps && seg.stamps.isSome) <;>
+        simp [stamps] at zeroLive ⊢ <;> omega
+  have fresh : (TcpLayerTier1.timeWaitSynScope row1 seg &&
+      TcpLayerTier1.timeWaitSynFresh row1 seg) = true := admitted
+  have guarded : Tcp.listen_syn_would_owe_reset mem stepped i seg decoded.options.mss = ok true := by
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ selected, flagSyn, flagRst,
+      noRoom, tw, fresh]
+    rfl
+  have raw := TcpLayerTier1.take_general_reset_queue_full mem s1 s1 stepped net bytes syns ce
+    now1 now1 i decoded seg ((owedLaw laws).view s.owed) hsc1 hdec hseg hign hfind1 htick
+    (by exact (owedLaw laws).as_ref s.owed) full false legacy (fun _ => guarded)
+  exact ⟨row1, rows1, raw, htp1, hcnt1.trans hsame.1, hget1_i,
+    fun j other => (hget1_ne j other).trans (hsame.2 j)⟩
+
 /-! ## Section 2: RFC `RecvOk` and `AgreedOk` witnesses for `x_reop` and `y_syn` -/
 
 private theorem optionChoice_head_map {α : Type} (l : List α) :
