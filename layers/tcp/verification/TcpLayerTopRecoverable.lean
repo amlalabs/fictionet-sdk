@@ -6451,7 +6451,7 @@ theorem incFinishedCalls_append_right {Secret : Type} {cfgOf : Secret → LocalC
   exact ⟨net, h1, h2, ackDeadlinesOkCalls_append_right h3, h4, h5,
     finishedAckOkCalls_append_right h6, h7, h8, h9, h10, h11, h12⟩
 
-private theorem hostChallengeThrottleOk_without_host_limit
+theorem hostChallengeThrottleOk_without_host_limit
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {l : List (CallsEv Msg)}
     (limit : (cfgOf secret).hostChallengeLimit = none) :
