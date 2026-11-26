@@ -1272,14 +1272,13 @@ const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address)
 /// memory whose sockets may hold it (`Memory::BOOTSTRAP`): in one whose
 /// may not, UDP queues no such datagram.
 const fn unspecified_source<M: Memory>(m: &Meta) -> bool {
-    matches!(M::BOOTSTRAP, Bootstrap::Acquiring)
-        && matches!(
-            m.entry,
-            Entry::Outbound {
-                source: SourceCheck::Unspecified,
-                ..
-            }
-        )
+    matches!(
+        m.entry,
+        Entry::Outbound {
+            source: SourceCheck::Unspecified,
+            ..
+        }
+    ) && matches!(M::BOOTSTRAP, Bootstrap::Acquiring)
 }
 
 /// Whether a datagram of `len` data octets fits: the UDP Length field and

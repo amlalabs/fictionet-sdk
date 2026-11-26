@@ -29,13 +29,7 @@ def unspecified_source
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (m : Meta) :
   Result Bool
   := do
-  let b ← memoryMemoryInst.BOOTSTRAP
-  let b1 ←
-    match b with
-    | Bootstrap.Off => ok false
-    | Bootstrap.Acquiring => ok true
-  if b1
-  then
+  let b ←
     match m.entry with
     | Entry.Outbound _ sc _ _ _ =>
       match sc with
@@ -43,6 +37,12 @@ def unspecified_source
       | SourceCheck.Held => ok false
       | SourceCheck.Unspecified => ok true
     | Entry.Datagram _ _ _ => ok false
+  if b
+  then
+    let b1 ← memoryMemoryInst.BOOTSTRAP
+    match b1 with
+    | Bootstrap.Off => ok false
+    | Bootstrap.Acquiring => ok true
   else ok false
 
 end fictionet_layer_udp
