@@ -37,6 +37,7 @@ namespace TcpLayerDispatch
 open TcpLayerArrive (bind_ok_inv ok_inj has_rst has_syn has_fin has_ack segment_length_spec ofNat32
   ofNat32_eq)
 open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerUser (connSynTimestampOffer)
 
 /-! ## Notations into `rfc/tcp` (no package definitions in statements) -/
 
@@ -468,16 +469,17 @@ private theorem arm_idle_cold (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR 
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   rw [← ok_inj h]
 
-/-- `start_sending` sets the path MSS to `FAR` (`SendCold::EMPTY`). -/
-private theorem start_sending_path (x d : conn.Conn B E)
-    (h : user.Conn.start_sending iR iM eR eM x = ok d) : d.send_cold.path_mss = seq.FAR := by
+/-- `start_sending` resets the path MSS and the prior active SYN offer. -/
+private theorem start_sending_path_and_offer (x d : conn.Conn B E)
+    (h : user.Conn.start_sending iR iM eR eM x = ok d) :
+    d.send_cold.path_mss = seq.FAR ∧ d.send_cold.active_ts_offer = .Current := by
   unfold user.Conn.start_sending at h
   iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM s2 d h
   unfold alive.Conn.start_idle at hs2
   rw [arm_idle_cold iR iM eR eM _ _ hs2]
-  simp only [conn.SendCold.EMPTY]
+  simp [conn.SendCold.EMPTY]
 
 /-- `seat_iss` leaves the Timestamps setting. -/
 private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
@@ -523,7 +525,7 @@ theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v :
     (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v)
     (hpath : 12 < c.send_cold.path_mss.val) (hzero : v.val = 0) :
     ∃ m : U16, mss = some m ∧
-      (m.val = 0 ∨ (m.val ≤ 12 ∧ c.offer_timestamps = true ∧ b = true)) := by
+      (m.val = 0 ∨ (m.val ≤ 12 ∧ connSynTimestampOffer c = true ∧ b = true)) := by
   have hv := TcpLayerTier1.send_mss_for_val iR iM eR eM c mss b v h
   have hown : 12 < TcpLayerTier1.ownMss c.ends.network := by
     cases c.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
@@ -538,7 +540,7 @@ theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v :
     refine ⟨m, rfl, ?_⟩
     have hm : TcpLayerTier1.peerSendMss c.ends.network (some m) = m.val := rfl
     rw [hm] at hv
-    by_cases hc : (c.offer_timestamps && b) = true
+    by_cases hc : (connSynTimestampOffer c && b) = true
     · simp only [hc, ↓reduceIte] at hv
       right
       simp only [Bool.and_eq_true] at hc
@@ -577,13 +579,17 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
     simp only [seq.FAR, core.num.U64.MAX, UScalar.val]; decide
   have hmss := (TcpLayerTier1.agree_parts iR iM eR eM _ _ _ _ _ _ s2 hs2).1
   have hoff := start_sending_offer iR iM eR eM _ _ hs1
+  obtain ⟨hpath, hsnap⟩ := start_sending_path_and_offer iR iM eR eM _ _ hs1
   obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM _ mss _ _ hmss
-    (by show 12 < s1.send_cold.path_mss.val; rw [start_sending_path iR iM eR eM _ _ hs1, hfar]; omega)
+    (by show 12 < s1.send_cold.path_mss.val; rw [hpath, hfar]; omega)
     (by have hz : (0#u64 : U64).val = 0 := rfl; rw [← ha_mss, ← hz, ← hzero])
   refine ⟨m, hm, ?_⟩
   rcases hmv with h0 | ⟨h12, ho, hst⟩
   · exact Or.inl h0
-  · exact Or.inr ⟨h12, by rw [← ho]; exact hoff.symm, hst⟩
+  · have hrow : connSynTimestampOffer s1 = true := ho
+    unfold connSynTimestampOffer at hrow
+    rw [hsnap, hoff] at hrow
+    exact Or.inr ⟨h12, hrow, hst⟩
 
 /-- The MSS option the decoder takes from a segment is one of its MSS options,
 and it takes a Timestamps option only from a segment that carries one
@@ -615,7 +621,7 @@ theorem noSendRoom_of_send_mss_zero (c : conn.Conn B E) (d : fictionet_proto_tcp
     (hrep : TcpSegmentRfc.Rep d.options s.options) (hsg : arrive.seg_of d len = ok sg)
     (h : arrive.Conn.send_mss_for iR iM eR eM c d.options.mss sg.stamps.isSome = ok v)
     (hpath : 12 < c.send_cold.path_mss.val) (hzero : v.val = 0)
-    (hours : c.offer_timestamps = true → ourTs = true) :
+    (hours : connSynTimestampOffer c = true → ourTs = true) :
     TcpProtoSpec.noSendRoom (TcpProtoSpec.tsUsedWith ourTs s) s = true := by
   obtain ⟨hmss, hts⟩ := decoded_mss_ts d s len sg hrep hsg
   obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM c _ _ v h hpath hzero
