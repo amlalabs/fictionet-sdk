@@ -493,6 +493,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recv_buffer.clear();
         self.early.clear();
         self.sacked.clear();
+        self.incarnation.last_heard = self.now;
+        self.incarnation.keep_alive_from = self.now;
+        if self.incarnation.challenge.count > self.settings.challenge_limit {
+            self.incarnation.challenge.count = self.settings.challenge_limit;
+        }
         self.settle_idle();
         self.arm_idle();
         self.refresh_cold_mask();

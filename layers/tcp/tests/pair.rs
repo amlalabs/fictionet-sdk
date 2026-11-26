@@ -1677,28 +1677,38 @@ fn assert_lifecycle_settings(
 ) {
     use fictionet_layer_tcp::{Algorithm, Ecn, Nagle, ReportSwitch, Settings};
 
+    let Settings {
+        nagle,
+        r2_ms,
+        user_timeout_ms,
+        keep_alive_ms,
+        reports,
+        tos,
+        hop_limit,
+        offer_timestamps,
+        offer_ecn,
+        ack_delay_ms,
+        algorithm,
+        challenge_limit: actual_limit,
+        challenge_interval_ms: actual_interval,
+    } = row.settings;
     #[cfg(feature = "cubic")]
-    let algorithm = Algorithm::Cubic;
+    let expected_algorithm = Algorithm::Cubic;
     #[cfg(not(feature = "cubic"))]
-    let algorithm = Algorithm::Reno;
-    assert_eq!(
-        row.settings,
-        Settings {
-            nagle: Nagle::Off,
-            r2_ms: 45_000,
-            user_timeout_ms: 40_000,
-            keep_alive_ms: 30_000,
-            reports: ReportSwitch::Off,
-            tos: 0x28,
-            hop_limit: Some(37),
-            offer_timestamps: true,
-            offer_ecn: Ecn::On,
-            ack_delay_ms: 37,
-            algorithm,
-            challenge_limit,
-            challenge_interval_ms,
-        }
-    );
+    let expected_algorithm = Algorithm::Reno;
+    assert_eq!(nagle, Nagle::Off);
+    assert_eq!(r2_ms, 45_000);
+    assert_eq!(user_timeout_ms, 40_000);
+    assert_eq!(keep_alive_ms, 30_000);
+    assert_eq!(reports, ReportSwitch::Off);
+    assert_eq!(tos, 0x28);
+    assert_eq!(hop_limit, Some(37));
+    assert!(offer_timestamps);
+    assert_eq!(offer_ecn, Ecn::On);
+    assert_eq!(ack_delay_ms, 37);
+    assert_eq!(algorithm, expected_algorithm);
+    assert_eq!(actual_limit, challenge_limit);
+    assert_eq!(actual_interval, challenge_interval_ms);
     assert_eq!(row.recv_buffer.capacity(), 2048);
     assert_eq!(row.send_buffer.capacity(), 3072);
 }
