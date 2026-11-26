@@ -593,6 +593,26 @@ theorem ep_round_ack_result (x d : conn.Conn B E) (ack : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   exact ep_round_check_result iR iM eR eM x d _ h
 
+private theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
+    (h : arrive.Conn.finish_fast_recovery iR iM eR eM x ack = ok d) :
+    ∃ endEst,
+      d = { x with
+        incarnation.congestion.round_end := x.incarnation.send.max,
+        incarnation.send_cold.prev_loss_start := ack,
+        incarnation.send_cold.prev_loss_end := endEst,
+        incarnation.send_cold.sack_resent := 0#u64,
+        incarnation.send_cold.ep_seg_budget := 0#u64,
+        incarnation.send_cold.ep_seg_sent := 0#u64 } ∧
+      (x.incarnation.send.max.val ≤ ack.val → endEst = 0#u64) := by
+  unfold arrive.Conn.finish_fast_recovery at h
+  split at h
+  · rename_i flight
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨endEst, _, h⟩ := bind_ok_inv h
+    exact ⟨endEst, (ok_inj h).symm, fun drained => False.elim (Nat.not_le_of_lt flight drained)⟩
+  · exact ⟨0#u64, (ok_inj h).symm, fun _ => rfl⟩
+
 /-- Recovery first accounts for feedback to its round, repairs outstanding
 data, and records the previous loss window upon exit. -/
 theorem recovery_ack_steps (x d : conn.Conn B E) (acked ack : U64)
@@ -626,11 +646,10 @@ theorem recovery_ack_steps (x d : conn.Conn B E) (acked ack : U64)
   · intro hlt
     have hgt : ack > x.incarnation.congestion.recover := hlt
     simp only [hgt, ↓reduceIte] at h
-    obtain ⟨i, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
+    obtain ⟨finished, hfinish, h⟩ := bind_ok_inv h
+    obtain ⟨endEst, rfl, _⟩ := finish_fast_recovery_result iR iM eR eM d1 finished ack hfinish
     obtain ⟨m, hm⟩ := refresh_cold_mask_only_mask iR iM eR eM _ d h
-    exact ⟨m, i1, hm⟩
+    exact ⟨m, endEst, hm⟩
 
 theorem recovery_ack_frame (x d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
@@ -697,17 +716,19 @@ theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
       · obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM eR eM _ _ hx2
         exact ⟨p1.trans h3.1, p2.trans h3.2.1, p3.trans h3.2.2⟩
       · rw [← ok_inj hx2]; exact h3
-  obtain ⟨⟨s, _, _, _, _, _, _⟩, hs_eq, h⟩ := bind_ok_inv h
-  have hs : s = x2.incarnation.send := by
-    split at hs_eq
-    · obtain ⟨_, _, hs_eq⟩ := bind_ok_inv hs_eq
-      simp only [lift, bind_ok] at hs_eq
-      obtain ⟨_, _, hs_eq⟩ := bind_ok_inv hs_eq
-      exact (Prod.mk.inj (ok_inj hs_eq)).1.symm
-    · obtain ⟨_, _, hs_eq⟩ := bind_ok_inv hs_eq
-      exact (Prod.mk.inj (ok_inj hs_eq)).1.symm
+  obtain ⟨finished, finishRun, h⟩ := bind_ok_inv h
+  have finishFrame : finished.incarnation.recv = x2.incarnation.recv ∧
+      finished.incarnation.state = x2.incarnation.state ∧
+      finished.incarnation.send = x2.incarnation.send := by
+    split at finishRun
+    · obtain ⟨_, rfl, _⟩ := finish_fast_recovery_result iR iM eR eM _ _ ack finishRun
+      exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨_, _, finishRun⟩ := bind_ok_inv finishRun
+      rw [← ok_inj finishRun]
+      exact ⟨rfl, rfl, rfl⟩
   obtain ⟨c1, c2, c3⟩ := refresh_cold_mask_frame iR iM eR eM _ _ h
-  exact ⟨c1.trans h2.1, c2.trans h2.2.1, by rw [c3, hs]; exact h2.2.2⟩
+  exact ⟨c1.trans (finishFrame.1.trans h2.1),
+    c2.trans (finishFrame.2.1.trans h2.2.1), c3.trans (finishFrame.2.2.trans h2.2.2)⟩
 
 theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -1250,8 +1271,14 @@ private theorem advance_una_cold_ack_storage (x d : conn.Conn B E) (una ack acke
       split at hx2
       · exact (recovery_acked_ack_storage iR iM eR eM _ _ hx2).trans h3
       · rw [← ok_inj hx2]; exact h3
-  obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  exact (refresh_cold_mask_ack_storage iR iM eR eM _ _ h).trans h2
+  obtain ⟨finished, finishRun, h⟩ := bind_ok_inv h
+  have finishStorage : ackReceiveStorage finished = ackReceiveStorage x2 := by
+    split at finishRun
+    · obtain ⟨_, rfl, _⟩ := finish_fast_recovery_result iR iM eR eM _ _ ack finishRun
+      rfl
+    · obtain ⟨_, _, finishRun⟩ := bind_ok_inv finishRun
+      rw [← ok_inj finishRun]
+  exact (refresh_cold_mask_ack_storage iR iM eR eM _ _ h).trans (finishStorage.trans h2)
 
 private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
