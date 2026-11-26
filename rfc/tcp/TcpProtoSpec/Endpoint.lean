@@ -7046,17 +7046,29 @@ def ChallengeThrottleOk (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
             decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
         | _ => false).length)
 
-/-- A non-receive entry leaves the challenge ACK count at each
-previous arrival unchanged. -/
-theorem ChallengeThrottleOk.snoc_nonReceive
+/-- A receive has a valid challenge decision at its place in the log. -/
+def ChallengeArrivalOk (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry Message)) (x : Rx) : Prop :=
+  (x.d.hostThrottled = true → x.d.throttled = true ∧ lcfg.hostChallengeLimit.isSome = true) ∧
+  (x.d.throttled = true → x.d.hostThrottled = true ∨ challengeLimitNow cfg tr ≤
+    ((List.range tr.length).filter fun j =>
+      match (tr[j]? : Option (Entry Message)) with
+      | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y &&
+          decide (x.t < y.t + challengeIntervalNow cfg tr)
+      | _ => false).length)
+
+/-- Appending an entry leaves previous challenge decisions valid. For a
+receive, the appended entry needs its own decision at the old prefix. -/
+theorem ChallengeThrottleOk.snoc
     {lcfg : LocalConfig} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
-    (h : ChallengeThrottleOk lcfg cfg a tr) (notReceived : ∀ x m, e ≠ .received x m) :
+    (h : ChallengeThrottleOk lcfg cfg a tr)
+    (last : ∀ x m, e = .received x m → ChallengeArrivalOk lcfg cfg a tr x) :
     ChallengeThrottleOk lcfg cfg a (tr ++ [e]) := by
   intro i x m received
-  obtain ⟨hi, old⟩ := old_entry_of_snoc received (notReceived x m)
-  obtain ⟨host, localAck⟩ := h i x m old
-  refine ⟨host, fun throttled => ?_⟩
-  rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
+  have bound := (List.getElem?_eq_some_iff.mp received).1
+  simp only [List.length_append, List.length_singleton] at bound
+  have before : i ≤ tr.length := by omega
+  have prefixEq : (tr ++ [e]).take i = tr.take i := List.take_append_of_le_length before
   have sameCount :
       (List.range i).filter (fun j =>
         match ((tr ++ [e])[j]? : Option (Entry Message)) with
@@ -7072,11 +7084,24 @@ theorem ChallengeThrottleOk.snoc_nonReceive
         | _ => false) := by
     apply List.filter_congr
     intro j member
-    have hj := List.mem_range.mp member
-    rw [List.getElem?_append_left (Nat.lt_trans hj hi),
-      List.take_append_of_le_length (Nat.le_of_lt (Nat.lt_trans hj hi))]
-  rw [sameCount]
-  exact localAck throttled
+    have hj := Nat.lt_of_lt_of_le (List.mem_range.mp member) before
+    rw [List.getElem?_append_left hj, List.take_append_of_le_length (Nat.le_of_lt hj)]
+  rw [prefixEq, sameCount]
+  rcases Nat.lt_or_eq_of_le before with earlier | atEnd
+  · rw [List.getElem?_append_left earlier] at received
+    exact h i x m received
+  · subst i
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at received
+    rw [List.take_length]
+    exact last x m (Option.some.inj received)
+
+/-- A non-receive entry leaves the challenge ACK count at each
+previous arrival unchanged. -/
+theorem ChallengeThrottleOk.snoc_nonReceive
+    {lcfg : LocalConfig} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
+    (h : ChallengeThrottleOk lcfg cfg a tr) (notReceived : ∀ x m, e ≠ .received x m) :
+    ChallengeThrottleOk lcfg cfg a (tr ++ [e]) :=
+  h.snoc (fun x m isReceived => (notReceived x m isReceived).elim)
 
 /-! ## The MUST rules together -/
 
