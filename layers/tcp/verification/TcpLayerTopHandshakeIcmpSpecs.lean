@@ -103,8 +103,40 @@ theorem errored_bytes_spec (e : fictionet_interface_datagrams.Errored (Slice U8)
       omega
     · rw [hbv, ite_eq_right hc] at hlen; simp at hlen
 
+theorem errored_quoted_readback (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    ∃ q, fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e = ok q ∧
+      tcpOcts q.val = (tcpErroredOf e).quoted := by
+  obtain ⟨q, hq, hqv⟩ := errored_quoted_spec e
+  refine ⟨q, hq, ?_⟩
+  unfold tcpErroredOf
+  dsimp only
+  rw [hqv, Slice.length]
+  split <;> rfl
+
+/-- A quote that lacks the TCP sequence number is discarded before row lookup. -/
+theorem report_discards_incomplete_tcp_quote {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (hshort : (tcpErroredOf e).quoted.length < 8) :
+    Tcp.report mem s e = ok s ∧ icmpQuotedPair (tcpErroredOf e) = none := by
+  constructor
+  · obtain ⟨bs, hbs, -, -, -⟩ := errored_bytes_spec e
+    obtain ⟨quoted, hquoted, hq⟩ := errored_quoted_readback e
+    have hlen : Slice.len quoted < 8#usize := by
+      change (Slice.len quoted).val < 8
+      rw [Slice.len_val]
+      simpa [← hq, tcpOcts, Slice.length] using hshort
+    unfold Tcp.report
+    by_cases hproto : e.protocol != 6#u8
+    · simp only [hproto, ↓reduceIte]
+    · by_cases hbytes : Slice.len bs < 2#usize <;>
+        simp only [hproto, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hbytes, hquoted, hlen]
+  · unfold icmpQuotedPair
+    rw [ite_eq_right (fun h => Nat.not_le_of_lt hshort h.2.1)]
+
 theorem errored_original_header_spec_full (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ orig, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig ∧
+      tcpOcts orig.val = (tcpErroredOf e).originalHeader ∧
       (20 ≤ orig.val.length →
         e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length ∧
         orig.val = e.packet.val.slice (e.start.val + 8) e.upper.val ∧
@@ -117,20 +149,33 @@ theorem errored_original_header_spec_full (e : fictionet_interface_datagrams.Err
     dsimp only [i1]
     rw [usize_sat_add_val, cast_u32_usize_val]; rfl
   have hup_val := cast_u32_usize_val e.upper
-  refine ⟨orig, horig, fun h20 => ?_⟩
   rw [hup_val] at hv
+  have hup_le_max : e.upper.val ≤ Usize.max := u32_val_le_usize_max e.upper
+  have hread : tcpOcts orig.val = (tcpErroredOf e).originalHeader := by
+    unfold tcpErroredOf
+    dsimp only
+    rw [hv, hi1_val, Slice.length]
+    by_cases hfit : e.start.val + 8 ≤ Usize.max
+    · rw [Nat.min_eq_right hfit]
+      split <;> rfl
+    · rw [Nat.min_eq_left (by omega)]
+      rw [ite_eq_right (by omega :
+        ¬ (e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length))]
+      split
+      · rename_i hbound
+        have heq : e.upper.val = Usize.max := by omega
+        simp [heq, List.slice, tcpOcts]
+      · rfl
+  refine ⟨orig, horig, hread, fun h20 => ?_⟩
   by_cases hc : i1.val ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length
   · rw [ite_eq_left hc] at hv
     have hlen : (e.packet.val.slice i1.val e.upper.val).length = e.upper.val - i1.val := by
       simp only [List.slice, List.length_take, List.length_drop]; omega
     rw [hv, hlen] at h20
-    have hup_le_max : e.upper.val ≤ Usize.max := u32_val_le_usize_max e.upper
     have hno_sat : e.start.val + 8 ≤ Usize.max := by omega
     have hi1_eq : i1.val = e.start.val + 8 := by rw [hi1_val]; omega
     rw [hi1_eq] at hv hc
-    refine ⟨hc.1, hc.2, hv, ?_⟩
-    unfold tcpErroredOf; dsimp only
-    simp [hc.1, hc.2, hv, Slice.length]
+    exact ⟨hc.1, hc.2, hv, hread⟩
   · rw [ite_eq_right hc] at hv; rw [hv] at h20; simp at h20
 
 theorem errored_ipv6_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
@@ -307,8 +352,21 @@ private theorem u128_from_be_toNat_eq (a : Std.Array U8 16#usize) :
     exact hlen ▸ (BitVec.fromBEBytes (a.val.map UScalar.bv)).isLt
   rw [h1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
+theorem byteAt_tcpOcts {l : List U8} {i : Nat} (hi : i < l.length) :
+    byteAt (tcpOcts l) i = (l[i]'hi).val := by
+  unfold byteAt tcpOcts
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
+    Option.map_some, Option.getD_some, UInt8.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (by scalar_tac)
+
 theorem quoted_ends_spec (orig : Slice U8) :
     ∃ o, quoted_ends orig = ok o ∧
+      (o = none → orig.val.length <
+        if byteAt (tcpOcts orig.val) 0 / 16 = 6 then 40 else 20) ∧
+      (∀ src dst, o = some (src, dst) →
+        ∃ net, network_of src dst = ok (some net) ∧
+          decide (byteAt (tcpOcts orig.val) 0 / 16 = 6) =
+            (match net with | .V4 _ _ => false | .V6 _ _ => true)) ∧
       ∀ src dst net, o = some (src, dst) → network_of src dst = ok (some net) →
         20 ≤ orig.val.length ∧
         (∀ s d, net = .V4 s d →
@@ -321,18 +379,35 @@ theorem quoted_ends_spec (orig : Slice U8) :
   unfold quoted_ends core.slice.Slice.is_empty
   by_cases hemp : orig.length = 0
   · simp only [hemp, decide_true, ↓reduceIte, bind_ok]
-    exact ⟨none, rfl, fun _ _ _ h => by cases h⟩
+    refine ⟨none, rfl, (fun _ => ?_), (fun _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩
+    split <;> decide
   · have hpos : 0 < orig.val.length := by rw [← Slice.length]; omega
     simp only [hemp, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
-    obtain ⟨b0, hb0, -⟩ := ok_of_spec (Slice.index_usize_spec orig 0#usize (by simpa [Slice.length] using hpos))
+    obtain ⟨b0, hb0, hb0_val⟩ := ok_of_spec (Slice.index_usize_spec orig 0#usize (by simpa [Slice.length] using hpos))
     rw [hb0, bind_ok]
-    obtain ⟨i1, hi1, -, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec b0 4#i32 (by decide) (by decide))
+    obtain ⟨i1, hi1, hi1_val, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec b0 4#i32 (by decide) (by decide))
     rw [hi1, bind_ok]
+    have hversion : i1.val = byteAt (tcpOcts orig.val) 0 / 16 := by
+      have hshift : i1.val = b0.val >>> 4 := by simpa using hi1_val
+      rw [hshift, Nat.shiftRight_eq_div_pow, byteAt_tcpOcts hpos, hb0_val]
+      rfl
+    have hv6eq : i1 = 6#u8 ↔ byteAt (tcpOcts orig.val) 0 / 16 = 6 := by
+      constructor
+      · intro h
+        rw [← hversion, h]
+        rfl
+      · intro h
+        apply UScalar.eq_of_val_eq
+        rw [hversion, h]
+        rfl
     by_cases hv6 : i1 = 6#u8
     · simp only [hv6, ↓reduceIte]
       by_cases h40 : Slice.len orig < 40#usize
       · simp only [h40, ↓reduceIte]
-        exact ⟨none, rfl, fun _ _ _ h => by cases h⟩
+        refine ⟨none, rfl, (fun _ => ?_), (fun _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩
+        rw [ite_eq_left (hv6eq.mp hv6)]
+        have hlt : (Slice.len orig).val < (40#usize).val := h40
+        simpa [Slice.len_val, Slice.length] using hlt
       · simp only [h40, ↓reduceIte]
         have h40_v : 40 ≤ orig.val.length := by
           have : ¬ (Slice.len orig).val < (40#usize).val := h40
@@ -341,7 +416,12 @@ theorem quoted_ends_spec (orig : Slice U8) :
           (Array.repeat 16#usize 0#u8) (Array.repeat 16#usize 0#u8) 0#usize (by simp)
           (fun _ h => by simp at h) (fun _ h => by simp at h)
         rw [hloop, bind_ok]
-        refine ⟨some (.V6 s1, .V6 d1), rfl, fun src dst net ho hnet => ?_⟩
+        refine ⟨some (.V6 s1, .V6 d1), rfl, (fun h => by cases h), ?_, (fun src dst net ho hnet => ?_)⟩
+        · rintro _ _ h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+          exact ⟨.V6 (core.num.U128.from_be_bytes s1) (core.num.U128.from_be_bytes d1),
+            by simp [network_of, lift, bind_ok],
+            decide_eq_true (hv6eq.mp hv6)⟩
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj ho)
         simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
         subst hnet
@@ -377,7 +457,10 @@ theorem quoted_ends_spec (orig : Slice U8) :
     · simp only [hv6, ↓reduceIte]
       by_cases h20 : Slice.len orig < 20#usize
       · simp only [h20, ↓reduceIte]
-        exact ⟨none, rfl, fun _ _ _ h => by cases h⟩
+        refine ⟨none, rfl, (fun _ => ?_), (fun _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩
+        rw [ite_eq_right (fun h => hv6 (hv6eq.mpr h))]
+        have hlt : (Slice.len orig).val < (20#usize).val := h20
+        simpa [Slice.len_val, Slice.length] using hlt
       · simp only [h20, ↓reduceIte]
         have h20_v : 20 ≤ orig.val.length := by
           have : ¬ (Slice.len orig).val < (20#usize).val := h20
@@ -394,7 +477,12 @@ theorem quoted_ends_spec (orig : Slice U8) :
             hb16, bind_ok, hb17, bind_ok, hb18, bind_ok, hb19, bind_ok]
         let s4 := Array.make 4#usize [b12, b13, b14, b15]
         let d4 := Array.make 4#usize [b16, b17, b18, b19]
-        refine ⟨some (.V4 s4, .V4 d4), rfl, fun src dst net ho hnet => ?_⟩
+        refine ⟨some (.V4 s4, .V4 d4), rfl, (fun h => by cases h), ?_, (fun src dst net ho hnet => ?_)⟩
+        · rintro _ _ h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+          exact ⟨.V4 (core.num.U32.from_be_bytes s4) (core.num.U32.from_be_bytes d4),
+            by simp [network_of, lift, bind_ok],
+            decide_eq_false (fun h => hv6 (hv6eq.mpr h))⟩
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj ho)
         simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
         subst hnet

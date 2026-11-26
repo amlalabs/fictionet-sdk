@@ -43,18 +43,12 @@ open TcpLayerScoreboard (ok_inj)
 
 /-! ## Bridge: `Tcp.report` quoted 4-tuple & sequence number -> `icmpQuotedPair` / `quotedSeq` -/
 
-private theorem byteAt_tcpOcts {l : List U8} {i : Nat} (hi : i < l.length) :
-    byteAt (tcpOcts l) i = (l[i]'hi).val := by
-  unfold byteAt tcpOcts
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
-    Option.map_some, Option.getD_some, UInt8.toNat_ofNat]
-  exact Nat.mod_eq_of_lt (by scalar_tac)
-
 theorem icmp_quoted_pair_and_seq
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (quoted orig : Slice U8) (_src _dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (v6 : Bool)
     (i7 i13 : U16) (quoted_seq : U32)
+    (hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length)
     (h8 : 8 ≤ quoted.val.length)
     (hq_eq : quoted.val = if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length then
         e.packet.val.slice e.upper.val e.«end».val else [])
@@ -72,6 +66,7 @@ theorem icmp_quoted_pair_and_seq
       AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 24).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 d.bv))
     (hv6_eq : v6 = (tcpErroredOf e).ipv6)
     (hv6_net : v6 = (match net with | .V4 _ _ => false | .V6 _ _ => true))
+    (hv6_orig : v6 = decide (byteAt (tcpOcts orig.val) 0 / 16 = 6))
     (hi7 : i7.val = (quoted.val[0]'(by omega)).val * 256 + (quoted.val[1]'(by omega)).val)
     (hi13 : i13.val = (quoted.val[2]'(by omega)).val * 256 + (quoted.val[3]'(by omega)).val)
     (hqseq : quoted_seq.val =
@@ -107,7 +102,7 @@ theorem icmp_quoted_pair_and_seq
     omega
   constructor
   · unfold icmpQuotedPair
-    rw [ite_eq_left (by omega : 4 ≤ (tcpErroredOf e).quoted.length)]
+    rw [ite_eq_left ⟨hcontrol, by omega, by rw [← hv6_eq, horig_tcp, hv6_orig]⟩]
     rw [hbe16_0, hbe16_2, ← hv6_eq, hv6_net, horig_len, horig_tcp]
     cases net with
     | V4 s d =>
