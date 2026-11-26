@@ -434,7 +434,8 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
       intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
-        rw [htakeL i (by omega), evOk_congr (hrecAt i) e]
+        rw [htakeL i (by omega), evOk_congr (hrecAt i)
+          (fun n => tsForNewAt_eq_of_current_key (hcurr i n)) e]
         exact hev i e he
       · obtain ⟨x, hx, rfl⟩ := hgetNew i e he hi
         obtain ⟨e', he', rfl⟩ := List.mem_map.1 hx

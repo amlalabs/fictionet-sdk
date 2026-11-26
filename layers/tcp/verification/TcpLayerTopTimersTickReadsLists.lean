@@ -29,6 +29,21 @@ namespace TcpLayerTopTimersTickReads
 
 variable {Message : Type}
 
+theorem tsForNewAt_eq_of_current_key {cs cs' : Nat → List (Inc Message)}
+    {L : List (HostEv Message)} {n : Nat}
+    (h : (current (cs' n) (subLog n L).length).map key =
+      (current (cs n) (subLog n L).length).map key) :
+    tsForNewAt cs' L n = tsForNewAt cs L n := by
+  have read (cs₀ : Nat → List (Inc Message)) :
+      tsForNewAt cs₀ L n =
+        (((current (cs₀ n) (subLog n L).length).map key).map
+          (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+    unfold tsForNewAt
+    generalize current (cs₀ n) (subLog n L).length = cur
+    cases cur <;> rfl
+  rw [read cs', read cs, h]
+
+
 /-! ## Extending the last connection log by several events -/
 
 /-- A connection log with the events `es` of its own appended. -/
