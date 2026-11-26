@@ -1789,3 +1789,91 @@ fn a_cname_chain_of_sixteen_resolves_and_one_of_seventeen_does_not() {
         Err(GetQueryResultError::Failed)
     );
 }
+
+/// RFC 5452 sections 9.1 and 9.2: each outstanding query has a UDP binding
+/// of its own, released when the query ends. A late reply to a cancelled
+/// query, to its old port or to the port of the query that replaced it,
+/// completes neither: only the reply that matches the replacement's ID,
+/// question, server and port does.
+#[test]
+fn a_late_reply_does_not_complete_a_replacement_query() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0011);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(2),
+    ));
+    let first = start(&mut host, h, "example.com", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, old_port, _, p) = parse_v4_udp(&sent[0]);
+    let old_id = txid_of(p);
+    host.dns_mut(h).cancel_query(first);
+    let second = start(&mut host, h, "example.com", DnsQueryType::A);
+    let _ = host.poll_at_ms(10);
+    let sent = host.take_sent();
+    let (_, _, new_port, _, p) = parse_v4_udp(&sent[0]);
+    let new_id = txid_of(p);
+    assert_ne!(new_port, old_port, "each query has a binding of its own");
+    let reply = |id: u16| {
+        build_dns_reply(
+            id,
+            0x8180,
+            &wire_name("example.com"),
+            1,
+            &[(&[0xc0, 0x0c], 1, 60, &[93, 184, 216, 34])],
+        )
+    };
+    // The late reply to the released port: no socket holds it any more.
+    host.deliver_v4(20, SERVER1_V4, CLIENT_V4, 53, old_port, &reply(old_id));
+    assert_eq!(
+        host.dns_mut(h).get_query_result(second),
+        Err(GetQueryResultError::Pending)
+    );
+    // The late reply's ID on the replacement's port.
+    if old_id != new_id {
+        host.deliver_v4(30, SERVER1_V4, CLIENT_V4, 53, new_port, &reply(old_id));
+        assert_eq!(
+            host.dns_mut(h).get_query_result(second),
+            Err(GetQueryResultError::Pending)
+        );
+    }
+    host.deliver_v4(40, SERVER1_V4, CLIENT_V4, 53, new_port, &reply(new_id));
+    assert_eq!(
+        host.dns_mut(h).get_query_result(second).unwrap().as_slice(),
+        &[IpAddress::v4(93, 184, 216, 34)]
+    );
+}
+
+/// A finished query frees its binding: a later query is sent and
+/// answered on a binding of its own, any number of times over.
+#[test]
+fn bindings_are_reused_after_completion_and_cancellation() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0012);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let mut t = 0;
+    for round in 0..40 {
+        let q = start(&mut host, h, "example.com", DnsQueryType::A);
+        let _ = host.poll_at_ms(t);
+        let sent = host.take_sent();
+        assert_eq!(sent.len(), 1, "round {round}");
+        let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+        if round % 2 == 0 {
+            host.dns_mut(h).cancel_query(q);
+            let _ = host.poll_at_ms(t + 1);
+        } else {
+            let reply = build_dns_reply(
+                txid_of(p),
+                0x8180,
+                &wire_name("example.com"),
+                1,
+                &[(&[0xc0, 0x0c], 1, 60, &[93, 184, 216, 34])],
+            );
+            host.deliver_v4(t + 1, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+            assert!(host.dns_mut(h).get_query_result(q).is_ok(), "round {round}");
+        }
+        t += 10;
+    }
+}
