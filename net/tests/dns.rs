@@ -14,7 +14,7 @@ use std::task::{Wake, Waker};
 use fictionet_net::iface::{Config, Interface, PollResult, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns::{
-    DnsQuery, GetQueryResultError, Socket as DnsSocket, StartQueryError,
+    DnsQuery, GetQueryResultError, QueryFailureReason, Socket as DnsSocket, StartQueryError,
 };
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
@@ -618,8 +618,12 @@ fn nxdomain_nodata_and_tc_fail_cleanly() {
     host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, p1, &nx);
     assert_eq!(w1.count(), 1);
     assert_eq!(
+        host.dns_mut(sock_h).query_failure_reason(q1),
+        Some(QueryFailureReason::NoSuchName)
+    );
+    assert_eq!(
         host.dns_mut(sock_h).get_query_result(q1),
-        Err(GetQueryResultError::NoSuchName)
+        Err(GetQueryResultError::Failed)
     );
 
     // Case 2: NODATA (NOERROR with empty answer section).
@@ -640,8 +644,12 @@ fn nxdomain_nodata_and_tc_fail_cleanly() {
     );
     host.deliver_v4(30, SERVER1_V4, CLIENT_V4, 53, p2, &nodata);
     assert_eq!(
+        host.dns_mut(sock_h).query_failure_reason(q2),
+        Some(QueryFailureReason::NoData)
+    );
+    assert_eq!(
         host.dns_mut(sock_h).get_query_result(q2),
-        Err(GetQueryResultError::NoData)
+        Err(GetQueryResultError::Failed)
     );
 
     // Case 3: Truncated reply (TC=1) is never treated as a valid complete answer.
@@ -1677,10 +1685,18 @@ fn a_timeout_and_a_name_error_are_told_apart() {
         }
     }
     let _ = run_v4(&mut host, 250, 11_000);
+    assert_eq!(
+        host.dns_mut(h).query_failure_reason(silent),
+        Some(QueryFailureReason::NoAnswer)
+    );
+    assert_eq!(
+        host.dns_mut(h).query_failure_reason(gone),
+        Some(QueryFailureReason::NoSuchName)
+    );
     let a = host.dns_mut(h).get_query_result(silent);
     let b = host.dns_mut(h).get_query_result(gone);
     assert_eq!(a, Err(GetQueryResultError::Failed));
-    assert_eq!(b, Err(GetQueryResultError::NoSuchName));
+    assert_eq!(b, Err(GetQueryResultError::Failed));
 }
 
 /// RFC 1034 3.6.2: "CNAME loops signalled as an error". A three-name
