@@ -169,6 +169,10 @@ theorem peerAckWindow_noProc {p : List Event} (h : NoProc p) :
     peerAckWindow a p = peerAckWindow a' p := by
   unfold peerAckWindow; rw [sndState_agreed_noProc a a' p h]
 
+theorem adoptedZero_noProc {p : List Event} (h : NoProc p) :
+    adoptedZero a p = adoptedZero a' p := by
+  unfold adoptedZero effectiveWindow; rw [sndState_agreed_noProc a a' p h]
+
 theorem isProbe_noProc {p : List Event} (h : NoProc p) (s : Segment) :
     isProbe a p s = isProbe a' p s := by
   unfold isProbe; rw [peerAckWindow_noProc a a' h]

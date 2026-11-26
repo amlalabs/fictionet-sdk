@@ -361,26 +361,16 @@ theorem stalledSince_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M))
       let stBefore := sndState a q
       let stAfter := sndState a qAfter
       let zeroNow :=
-        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
-        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
+        adoptedZero a q ||
+        adoptedZero a qAfter
       if !outstanding stAfter y then none
       else if stBefore.una != stAfter.una || (x.seg.header.flags.ack && x.d.action == .process && zeroNow) then
         some x.t
       else stalledSince a tr y := by
   conv_lhs => unfold stalledSince
   rw [prefixes_snoc_of, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  change (let q := proj tr
-    let qAfter := proj (tr ++ [.received x m])
-    let stBefore := sndState a q
-    let stAfter := sndState a qAfter
-    let zeroNow :=
-      (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
-      (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
-    if !outstanding stAfter y then none
-    else if stBefore.una != stAfter.una || (x.seg.header.flags.ack && x.d.action == .process && zeroNow) then
-      some x.t
-    else stalledSince a tr y) = _
   simp only [proj_snoc_received]
+  rfl
 
 theorem stalledSince_snoc_reaction {M : Type} (a : Agreed) (tr : List (Entry M))
     (e : Entry M) (y : UInt32)
