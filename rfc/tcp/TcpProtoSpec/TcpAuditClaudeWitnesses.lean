@@ -903,11 +903,17 @@ theorem claude_m11_neg :
     have hst : sndState agreed (proj (m11NegExcessive.take 1)) =
         { iss := some 1000, nxt := 1001, una := 1000, synAcked := false, wnd := none, maxWnd := 0 } := by
       decide +kernel
-    rw [hst] at hout
-    have hocc : inRange32 1000 1 y = true := by
-      simpa [outstanding] using hout
-    obtain ⟨k, hk, rfl⟩ := inRange32_some hocc
-    obtain rfl : k = 0 := by omega
+    have equal : y = 1000 := by
+      rcases hout with wire | waiting
+      · rw [hst] at wire
+        have hocc : inRange32 1000 1 y = true := by simpa [outstanding] using wire
+        obtain ⟨k, hk, rfl⟩ := inRange32_some hocc
+        obtain rfl : k = 0 := by omega
+        rfl
+      · have position : earliestRtoPosition agreed (m11NegExcessive.take 1) = some 1000 := by
+          decide +kernel
+        exact Option.some.inj (waiting.symm.trans position)
+    subst y
     exact absurd hreach (by decide +kernel)
 
 /-! ## M12 & m3: `IcmpRecommendedOk` PMTUD check (not PAWS) and `reportsOn` guard -/
@@ -1196,7 +1202,7 @@ theorem claude_m4_minor_pos :
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;> try cases hi
     have hltj : j < 4 := (List.getElem?_eq_some_iff.1 hte).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl | rfl | rfl | rfl <;> try cases hte
-    have hy0 : earliestOutstanding agreed (proj (m4PosShortUtTr.take 3)) = some 1000 := by decide +kernel
+    have hy0 : earliestRtoPosition agreed (m4PosShortUtTr.take 3) = some 1000 := by decide +kernel
     rw [hy0] at hy; cases hy
     have hr20 : (thresholds ecfg agreed (m4PosShortUtTr.take 3) 1000).2 = some (.elapsed 180000) := by
       decide +kernel

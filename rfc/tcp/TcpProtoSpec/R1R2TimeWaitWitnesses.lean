@@ -218,7 +218,7 @@ the response reaches R2, no user timeout is set, and data is outstanding. -/
 private theorem no_timeout_close (tr : List (Entry Unit)) (i t : Nat)
     (hi : tr[i]? = some (.wire (.closed t .timeout)))
     (hexp : ∀ j te y r2, inResponse tr j i = true → tr[j]? = some (.timerExpired te) →
-      earliestOutstanding agreed (proj (tr.take (j + 1))) = some y →
+      earliestRtoPosition agreed (tr.take (j + 1)) = some y →
       (thresholds ecfgR agreed (tr.take (j + 1)) y).2 = some r2 →
       reached agreed (tr.take (j + 1)) y te r2 = false)
     (hut : userTimeoutNow (tr.take i) = none)
