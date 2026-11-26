@@ -1,4 +1,5 @@
 import TcpLayerTopAssembly
+import TcpLayerTopHandshakeSpecs
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -151,31 +152,55 @@ def SettleStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ c, Tcp.settle_listen mem sb at_ = ok (c, s3)) ∧
   (¬ (row2.state = .SynReceived ∧ row'.state = .Listen) → s3 = sb)
 
+private def wasSynReceived : conn.State → Bool
+  | .SynReceived => true
+  | _ => false
 
-/-- `Tcp.take_general` on a segment `find_for` sends to slot `at_`, when
-`tick_row_for_take` left the slot open (`false`) as `s2` holding `row2`:
-`Untaken` when the reset ring is full and the row would owe a reset, else
-the row takes the segment (`arrive_row_with`), the host settles a return to
-LISTEN (`SettleStep`), notes the row's report, and a reply the row gives is
-owed with `owe_with_ts`. -/
-theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem wasSynReceived_true (state : conn.State) :
+    wasSynReceived state = true ↔ state = .SynReceived := by
+  cases state <;> simp [wasSynReceived]
+
+-- Isolate the extracted match so the arrival proof can use a state frame.
+set_option linter.auxLemma false in
+private theorem syn_received_match_spec {B E : Type} (row : conn.Conn B E) :
+    Tcp.tick_row_for_take.match_3 (fun _ => Result (conn.State × Bool)) row.state
+      (fun _ => ok (.Closed, false))
+      (fun _ => ok (.Listen, false))
+      (fun _ => ok (.SynSent, false))
+      (fun _ => ok (.SynReceived, true))
+      (fun _ => ok (.Established, false))
+      (fun _ => ok (.FinWait1, false))
+      (fun _ => ok (.FinWait2, false))
+      (fun _ => ok (.CloseWait, false))
+      (fun _ => ok (.Closing, false))
+      (fun _ => ok (.LastAck, false))
+      (fun _ => ok (.TimeWait, false)) =
+    (ok (row.state, wasSynReceived row.state) : Result (conn.State × Bool)) := by
+  cases row.state <;> rfl
+
+/-- After the arrival tick, the real take uses either the retained slot or
+the slot found by redispatch. The reset gate, row writeback, and any listener
+settlement use that same selected slot. -/
+theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (initial at_ : Usize) (clocked s2 : Tcp M Bf Rn Rw Ow)
+    (closed : Bool) (row2 : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
     (present : Bool) (ecr : U32)
-    (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
+    (hclk : Tcp.step_clock mem s now = ok (now1, clocked))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags sy net = ok false)
     (hmarks : StampMarks sg present ecr)
-    (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some at_))
-    (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
+    (hfind : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some initial))
+    (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (closed, s2))
+    (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_) else initial = at_)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
-    (hst2 : row2.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
@@ -215,7 +240,15 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
     rw [hfind, bind_ok]
     dsimp only
     rw [htick, bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    cases closed <;>
+      first
+      | (have same : initial = at_ := hselect
+         subst initial
+         simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte])
+      | (simp only [uncurry_apply_pair, ↓reduceIte]
+         rw [hselect, bind_ok]
+         dsimp only)
+  all_goals
     rw [(owedLaw laws).as_ref, bind_ok]
     refine ⟨fun ⟨hfull, hwr⟩ => ?_, fun hnot r1 row' tos hop s3 harr hm hs3 => ?_⟩
     · simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok, hwr]
@@ -233,8 +266,9 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
       all_goals
         rw [hmut, bind_ok]
         simp only [uncurry_apply_pair]
-        simp only [hst2, bind_ok, uncurry_apply_pair]
-        rw [with_state_self row2 _ hst2, harr, bind_ok]
+        rw [syn_received_match_spec row2]
+        simp only [bind_ok, uncurry_apply_pair]
+        rw [with_state_self row2 _ rfl, harr, bind_ok]
         simp only [uncurry_apply_pair]
         by_cases hc : row'.state = .Closed ∨ row'.state = .Listen
         all_goals first
@@ -252,11 +286,28 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
                | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
                    Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
         all_goals
-          first
-          | (obtain ⟨c3, hc3⟩ := hs3.1 ⟨hst2, hs⟩
-             rw [hc3, bind_ok]
-             simp only [uncurry_apply_pair])
-          | rw [hs3.2 (fun hh => absurd (hh.2.symm.trans hs) (fun h => conn.State.noConfusion h))]
+          by_cases relisten : row2.state = .SynReceived ∧ row'.state = .Listen <;>
+            first
+            | (have same := relisten.2
+               rw [hs] at same
+               contradiction)
+            | (obtain ⟨c3, settled⟩ := hs3.1 relisten
+               simp only [relisten.1, wasSynReceived, Bool.true_and, ↓reduceIte]
+               rw [settled, bind_ok]
+               simp only [uncurry_apply_pair])
+            | (have noSettle := hs3.2 relisten
+               subst s3
+               by_cases listener : row'.state = .Listen <;>
+                 first
+                 | (have same := hs.symm.trans listener
+                    contradiction)
+                 | (have noFlag : wasSynReceived row2.state = false := by
+                      apply Bool.eq_false_iff.mpr
+                      intro flag
+                      exact relisten ⟨(wasSynReceived_true _).1 flag, listener⟩
+                    simp only [noFlag, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok])
+                 | exact False.elim (listener hs)
+                 | try simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok])
         all_goals
           cases r1 with
           | None =>
@@ -277,9 +328,83 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
               simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
               erw [howe, bind_ok]
 
-end TcpLayerTopHandshakeSynRecvTake
+/-- `Tcp.take_general` on a segment `find_for` sends to slot `at_`, when
+`tick_row_for_take` left the slot open (`false`) as `s2` holding `row2`:
+`Untaken` when the reset ring is full and the row would owe a reset, else
+the row takes the segment (`arrive_row_with`), the host settles a return to
+LISTEN (`SettleStep`), notes the row's report, and a reply the row gives is
+owed with `owe_with_ts`. -/
+theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (at_ : Usize) (s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wr : Bool)
+    (present : Bool) (ecr : U32)
+    (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hmarks : StampMarks sg present ecr)
+    (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (_hst2 : row2.state = .SynReceived)
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+    ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
+      Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
+    (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
+        (s3 : Tcp M Bf Rn Rw Ow),
+        arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
+          decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') →
+        ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+        SettleStep mem { s2 with rows := back (some row') } at_ row2 row' s3 →
+        (r1 = .None →
+          Tcp.take_general mem s net bytes sy ce now =
+            ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
+        (∀ s4, r1 ≠ .None →
+          Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
+            ends r1 tos hop present 0#u32 ecr = ok s4 →
+          Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
+  take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg
+    at_ at_ { s with clock := now1 } s2 false row2 back ends wr present ecr hclk hdec hseg
+    hign hmarks hfind htick rfl hmut hends hrw
 
-namespace TcpLayerTopHandshakeSynRecvTake
+#print axioms take_general_after_tick_row_spec
+
+/-- The arrival continues at the same slot when its tick does not close it.
+When the tick closes it, the subsequent native lookup either selects an
+occupied slot in the updated host or finds no match. -/
+theorem find_after_tick_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (ticked : Tcp M Bf Rn Rw Ow)
+    (slot : Usize) (current : conn.Conn Bf Rn) (closed : Bool)
+    (net : fictionet_proto_tcp.segment.Network) (sourcePort destinationPort : U16)
+    (present : SlotSome mem ticked slot current) :
+    (∃ selected row, SlotSome mem ticked selected row ∧
+      (if closed then
+        Tcp.find_for mem ticked net sourcePort destinationPort = ok (some selected)
+       else slot = selected)) ∨
+    (closed = true ∧ Tcp.find_for mem ticked net sourcePort destinationPort = ok none) := by
+  cases closed
+  · exact Or.inl ⟨slot, current, present, rfl⟩
+  · obtain ⟨count, counted, _, _⟩ := present
+    obtain ⟨result, lookup, found, _⟩ :=
+      TcpLayerTopHandshakeSpecs.find_for_spec laws.rows ticked count counted
+        net sourcePort destinationPort
+    cases result with
+    | none => exact Or.inr ⟨rfl, lookup⟩
+    | some selected =>
+      obtain ⟨row, selectedSlot, _⟩ := found selected rfl
+      exact Or.inl ⟨selected, row, selectedSlot, lookup⟩
 
 /-- When the tick closes the selected row, a second lookup with no match takes
 the closed-port path in the actual arrival. Both outcomes retain the tick's
@@ -336,5 +461,6 @@ theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
       simp only [space, ↓reduceIte, endsEq, replyEq, owe, bind_ok]
 
 #print axioms take_general_after_tick_no_match_spec
+#print axioms find_after_tick_spec
 
 end TcpLayerTopHandshakeSynRecvTake
