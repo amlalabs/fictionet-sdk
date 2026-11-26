@@ -538,10 +538,10 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
           exact offer_reset_full_spec mem laws after i now full
     · exact offer_deferred_due_quiet mem laws s i now row read clock ⟨due, finite⟩ deferred noOutput
 
-/-- Complete the native cold scan from a verified offer at each visited slot.
-`Ready` carries the state facts between offers. `Admits` records which row
-selections are available to the caller. -/
-theorem choose_rows_cold_of_offer
+/-- Both scans visit the same slots until an offer succeeds or the table
+is exhausted. The ordinary scan keeps a reset selection, while the cold
+scan returns only row selections and leaves the owed reset to its caller. -/
+theorem choose_len_loop_and_rows_cold_of_offer
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
     (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (Ready : Tcp M Bf Rn Rw Ow → Prop) (Admits : Option (Usize × Usize) → Prop)
@@ -549,12 +549,18 @@ theorem choose_rows_cold_of_offer
     (offer : ∀ current i, Ready current → i < count →
       ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next ∧
         ∀ len row, offered = some len → next.prepared = .Row row → Admits (some (row, len))) :
-    ∃ choice after, Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready after ∧ Admits choice := by
+    ∃ length choice after,
+      Tcp.choose_len_loop0 mem s now count (if s.turn < count then s.turn else 0#usize) 0#usize =
+        ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+      Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready after ∧ Admits choice := by
   have loop (fuel : Nat) :
       ∀ (current : Tcp M Bf Rn Rw Ow) (i seen : Usize),
         Ready current → count.val - seen.val ≤ fuel →
         (seen < count → i < count) →
-        ∃ choice after, Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
+        ∃ length choice after,
+          Tcp.choose_len_loop0 mem current now count i seen =
+            ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+          Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
           Ready after ∧ Admits choice := by
     induction fuel with
     | zero =>
@@ -562,19 +568,21 @@ theorem choose_rows_cold_of_offer
       have done : ¬ (seen < count) := fun inside => by
         change seen.val < count.val at inside
         omega
-      exact ⟨none, current, by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], sound, noSelection⟩
+      exact ⟨none, none, current,
+        by rw [Tcp.choose_len_loop0]; simp only [done, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
+        by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], sound, noSelection⟩
     | succ fuel ih =>
       intro current i seen sound bound index
       by_cases inside : seen < count
       · obtain ⟨offered, middle, read, middleReady, allowed⟩ := offer current i sound (index inside)
-        rw [Tcp.choose_rows_cold_loop]
+        rw [Tcp.choose_len_loop0, Tcp.choose_rows_cold_loop]
         simp only [inside, ↓reduceIte, read, bind_ok, uncurry_apply_pair]
         cases offered with
         | some len =>
           cases prepared : middle.prepared with
-          | Nothing => exact ⟨none, middle, rfl, middleReady, noSelection⟩
-          | Reset => exact ⟨none, middle, rfl, middleReady, noSelection⟩
-          | Row row => exact ⟨some (row, len), middle, rfl, middleReady, allowed len row rfl prepared⟩
+          | Nothing => exact ⟨some len, none, middle, rfl, rfl, middleReady, noSelection⟩
+          | Reset => exact ⟨some len, none, middle, rfl, rfl, middleReady, noSelection⟩
+          | Row row => exact ⟨some len, some (row, len), middle, rfl, rfl, middleReady, allowed len row rfl prepared⟩
         | none =>
           have hSeen : seen.val + (1#usize).val ≤ Usize.max := by scalar_tac
           have iInside := index inside
@@ -600,13 +608,18 @@ theorem choose_rows_cold_of_offer
             · rename_i different
               have vals : nextIndex.val ≠ count.val := fun eq => different (UScalar.eq_of_val_eq eq)
               omega
-          obtain ⟨choice, after, walked, kept, admissible⟩ :=
+          obtain ⟨length, choice, after, warm, cold, kept, admissible⟩ :=
             ih middle next nextSeen middleReady less nextInside
-          refine ⟨choice, after, ?_, kept, admissible⟩
-          simp only [stepSeen, stepIndex, bind_ok]
-          unfold next at walked
-          split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using walked
-      · exact ⟨none, current, by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte],
+          refine ⟨length, choice, after, ?_, ?_, kept, admissible⟩
+          · simp only [stepSeen, stepIndex, bind_ok]
+            unfold next at warm
+            split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using warm
+          · simp only [stepSeen, stepIndex, bind_ok]
+            unfold next at cold
+            split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using cold
+      · exact ⟨none, none, current,
+          by rw [Tcp.choose_len_loop0]; simp only [inside, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
+          by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte],
           sound, noSelection⟩
   let first := if s.turn < count then s.turn else 0#usize
   have firstInside : (0#usize : Usize) < count → first < count := by
@@ -615,14 +628,61 @@ theorem choose_rows_cold_of_offer
     split
     · assumption
     · exact nonempty
-  obtain ⟨choice, after, run, kept, admitted⟩ := loop count.val s first 0#usize ready (by omega) firstInside
-  refine ⟨choice, after, ?_, kept, admitted⟩
+  obtain ⟨length, choice, after, warm, run, kept, admitted⟩ :=
+    loop count.val s first 0#usize ready (by omega) firstInside
+  refine ⟨length, choice, after, warm, ?_, kept, admitted⟩
   unfold Tcp.choose_rows_cold
   rw [counted, bind_ok]
   unfold first at run
   split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
 
+#print axioms choose_len_loop_and_rows_cold_of_offer
+
+/-- Complete the native cold scan from a verified offer at each visited slot. -/
+theorem choose_rows_cold_of_offer
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop) (Admits : Option (Usize × Usize) → Prop)
+    (ready : Ready s) (noSelection : Admits none)
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next ∧
+        ∀ len row, offered = some len → next.prepared = .Row row → Admits (some (row, len))) :
+    ∃ choice after, Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready after ∧ Admits choice := by
+  obtain ⟨_, choice, after, _, run, kept, admitted⟩ :=
+    choose_len_loop_and_rows_cold_of_offer mem s now count counted Ready Admits ready noSelection offer
+  exact ⟨choice, after, run, kept, admitted⟩
+
 #print axioms choose_rows_cold_of_offer
+
+/-- With no queued output and no deferrals, successful offers at every
+visited slot complete the ordinary length selection. -/
+theorem choose_len_of_row_offers_when_empty
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop) (ready : Ready s)
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next) :
+    ∃ length after, Tcp.choose_len mem s now =
+      ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+      Ready after := by
+  obtain ⟨length, _, after, warm, _, kept, _⟩ :=
+    choose_len_loop_and_rows_cold_of_offer mem s now count counted Ready (fun _ => True)
+      ready trivial (by
+        intro current i sound bound
+        obtain ⟨length, next, actual, nextReady⟩ := offer current i sound bound
+        exact ⟨length, next, actual, nextReady, fun _ _ _ _ => trivial⟩)
+  refine ⟨length, after, ?_, kept⟩
+  have start : (if s.turn < count then ok s.turn else ok 0#usize) =
+      ok (if s.turn < count then s.turn else 0#usize) := by
+    split <;> rfl
+  unfold Tcp.choose_len
+  simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
+    Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
+  rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0]
+  exact warm
+
+#print axioms choose_len_of_row_offers_when_empty
 
 /-- The cold fallback scan completes without changing observed rows when
 every slot is quiet and all its pending resets are blocked by the full queue. -/
