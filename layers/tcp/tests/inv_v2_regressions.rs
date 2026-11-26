@@ -11,8 +11,8 @@ use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
-    ACK, Arenas, Bound, CYCLE, Config, Conn, Ends, FAR, FIN, MSL_MS, Memory, NO_RESET, Owed,
-    RESETS, Reset, Run, SYN, State, Syns, Tcp, layout, wire,
+    ACK, Arenas, Bound, CYCLE, Config, Conn, Ends, FAR, FIN, KeepAlive, MSL_MS, Memory, NO_RESET,
+    Owed, RESETS, Reset, Run, SYN, State, Syns, Tcp, layout, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
@@ -1720,6 +1720,60 @@ fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
     assert!(
         a.rows[0].user_timeout_at >= t2 + rto,
         "keep-alive user-timeout close must wait at least RTO after last probe"
+    );
+}
+
+#[test]
+fn disabling_keep_alive_clears_probe_state() {
+    let mut local = make_host(1, RESETS, 44);
+    let mut peer = make_host(1, RESETS, 45);
+    let local_port = 19007;
+    let peer_port = 80;
+    establish_pair(&mut local, &mut peer, 0, local_port, peer_port, 100);
+    local.rows[0].set_keep_alive(10);
+    local.tick(120);
+    let mut buffer = [0; 256];
+    let (len, network) = local.pull(&mut buffer, 120).expect("send keep-alive probe");
+    let _ = peer.take(&network, &buffer[..len], Syns::Taken, 120);
+    assert_eq!(local.rows[0].probes_unanswered, 1);
+
+    local.rows[0].set_keep_alive(FAR);
+    let row = &local.rows[0];
+    assert!(!row.idle_on());
+    let disabled = (row.probes_unanswered, row.keep_alive_owed);
+    let idle_fields = (
+        row.last_heard,
+        row.keep_alive_from,
+        row.keep_alive_at,
+        row.user_timeout_at,
+    );
+    let network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ack = build_seg(
+        &network,
+        peer_port,
+        local_port,
+        wire(row.recv.next),
+        wire(row.send.una),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = local.take(&network, &ack, Syns::Taken, 130);
+    let row = &local.rows[0];
+    assert_eq!(row.send.window, 0);
+    assert_eq!(disabled, (0, KeepAlive::No));
+    assert_eq!((row.probes_unanswered, row.keep_alive_owed), disabled);
+    assert_eq!(
+        (
+            row.last_heard,
+            row.keep_alive_from,
+            row.keep_alive_at,
+            row.user_timeout_at,
+        ),
+        idle_fields
     );
 }
 
