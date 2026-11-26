@@ -1,6 +1,6 @@
 //! User calls and per-connection settings against rfc/tcp: settings made in
-//! SYN-RECEIVED across return to LISTEN (U1), R2 > R1 delivery report (U3),
-//! and unified RECEIVE refusal across call paths (U4).
+//! SYN-RECEIVED across return to LISTEN (U1), R2 as a hard time limit
+//! ahead of R1 (U3), and unified RECEIVE refusal across call paths (U4).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
@@ -187,11 +187,12 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     );
 }
 
-/// U3: RFC 9293 3.8.3 (c)/(e): R2 is kept strictly greater than R1, and the R1
-/// excessive-retransmission report fires before R2 closes the connection even
-/// when the application asks for R2 <= R1.
+/// U3: RFC 1122 4.2.3.5: R2 is a time limit separate from R1 (three
+/// retransmissions). An R2 reached before the third retransmission closes
+/// the connection at the first retransmission timeout at or after R2, with
+/// no excessive-retransmission (R1) report.
 #[test]
-fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
+fn r2_set_below_r1_closes_with_no_excessive_retransmission_report() {
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     let _ = listen(&mut b, 0);
@@ -238,23 +239,31 @@ fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
     );
     let mut out = vec![0u8; 1600];
     let mut reports = Vec::new();
+    let mut sends = 0;
     let mut t = 0;
-    while t <= 600_000 && a.rows[0].state != State::Closed {
+    let mut closed_at = None;
+    while t <= 600_000 && closed_at.is_none() {
         a.tick(t);
-        while a.pull(&mut out, t).is_some() {}
+        while a.pull(&mut out, t).is_some() {
+            sends += 1;
+        }
         while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
             reports.push(r.report);
+        }
+        if a.rows[0].state == State::Closed {
+            closed_at = Some(t);
         }
         t += 10;
     }
     while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
         reports.push(r.report);
     }
-    assert_eq!(a.rows[0].state, State::Closed);
-    assert!(
-        reports.contains(&TcpReport::ExcessiveRetransmission),
-        "closed by R2 at t={t} with reports {reports:?} and no excessive-retransmission report"
-    );
+    let closed_at = closed_at.expect("R2 closes the connection");
+    // RTO 1 s: the text, one retransmission at 1 s, then the doubled timer
+    // at 3 s is the first expiry at or after R2 = 2 s, and closes.
+    assert_eq!(closed_at, 3_000, "R2 closes at the first expiry past 2 s");
+    assert_eq!(sends, 2, "fewer than R1's three retransmissions went");
+    assert_eq!(reports, [TcpReport::Aborted], "R2 closes with no R1 advice");
 }
 
 /// Control: return to LISTEN without a setting keeps Nagle on.
