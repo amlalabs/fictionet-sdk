@@ -497,4 +497,22 @@ mod scripted {
         let (mut a, iss, _, now) = into_sack_recovery();
         assert_eq!(pull(&mut a, iss, now), None);
     }
+
+    /// As above, after one more duplicate ACK that SACKs nothing new: pipe
+    /// is still 4000, under ssthresh by less than one SMSS, so still no new
+    /// data may go (RFC 6675 section 5, steps B and C). Segment 10 went.
+    #[test]
+    fn sack_recovery_duplicate_ack_keeps_room_under_one_smss() {
+        let (mut a, iss, base, now) = into_sack_recovery();
+        assert_eq!(pull(&mut a, iss, now), None);
+        let at = |k: u64| base + k * SMSS;
+        dup(
+            &mut a,
+            iss,
+            base,
+            &[(at(3), at(8)), (at(1), at(2))],
+            now + 1,
+        );
+        assert_eq!(pull(&mut a, iss, now + 1), None);
+    }
 }

@@ -1770,9 +1770,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.congestion.repair, Repair::Sack)
         {
             self.sack_recovery();
-            if was_fast & (self.congestion.cwnd < prev_cwnd) {
-                self.congestion.cwnd = prev_cwnd;
-            }
         }
     }
 
