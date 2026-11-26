@@ -213,6 +213,15 @@ lean_lib TcpLayerTopCloseArriveClosingHost
 -- Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it.
 @[default_target] lean_lib TcpLayerTopCloseArriveFinAckRfc
 
+-- Phase 3 (close): the peer's FIN in the receive log (RCV.NXT over the FIN, peerFinSeq, needsAck).
+@[default_target] lean_lib TcpLayerTopCloseArriveFinLog
+
+-- Phase 3 (close): arrive_fin per state against the log (TIME-WAIT, CLOSE-WAIT, CLOSING, stay).
+@[default_target] lean_lib TcpLayerTopCloseArriveFinStep
+
+-- Phase 3 (close): the take path of a FIN segment to arrive_fin (decode, take_general, arrive_open, arrive_text).
+@[default_target] lean_lib TcpLayerTopCloseArriveFinTake
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
