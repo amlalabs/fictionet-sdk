@@ -10,12 +10,12 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
-public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.bootstrap_send
+public import FictionetLayerUdp.Groups.unspecified_source
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,21 +70,17 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         let t := row_mut_back o
         ok ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
       else
-        let port ←
+        let (e, port) ←
           match m.entry with
-          | Entry.Outbound source_port _ _ _ _ => ok source_port
-          | Entry.Datagram _ _ _ => ok s.port
-        let b ← memoryMemoryInst.BOOTSTRAP
-        let b1 ←
-          match b with
-          | Bootstrap.Off => ok false
-          | Bootstrap.Acquiring => ok true
+          | Entry.Outbound source_port _ _ _ _ => ok (m.entry, source_port)
+          | Entry.Datagram _ _ _ => ok (m.entry, s.port)
+        let b ← unspecified_source memoryMemoryInst { m with entry := e }
         let «local» ←
-          if b1
+          if b
           then
             do
-            let b2 ← bootstrap_send s.bootstrap m.local m.remote
-            if b2
+            let b1 ← bootstrap_send s.bootstrap m.local m.remote
+            if b1
             then ok m.local
             else resolved m.local self.source4 self.source6
           else resolved m.local self.source4 self.source6
