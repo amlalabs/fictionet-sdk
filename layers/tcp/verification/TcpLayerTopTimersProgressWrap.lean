@@ -878,6 +878,55 @@ theorem prepare_some_of_choose_len
 
 #print axioms prepare_some_of_choose_len
 
+/-- A fresh output selected by the first native offer supplies the actual prepare header and preserves its event suffix. -/
+theorem prepare_first_fresh_offer
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i count : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (first : i = if s.turn < count then s.turn else 0#usize)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (plan : output.Plan) (planned : TcpLayerTopTimersWake.planOf mem row = ok (.Segment plan))
+    (fresh : plan.seq < row.send.max →
+      ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
+    (built : output.Built) (len : Usize)
+    (encoded : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } plan = ok (some built))
+    (length : output.Built.length built = ok len) :
+    let r := tcpHostForm config.receive_bytes key
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
+    let after : Tcp M Bf Rn Rw Ow := { s with
+      rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
+    ∃ hd, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, after) ∧ hd.len = len ∧
+      TcpTopRel mem laws config key after (l ++ es) h ∧ SlotSome mem after i nextRow ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro r es nextRow after
+  obtain ⟨offered, kept, nextSlot, atEvents, timed⟩ :=
+    TcpLayerTopTimersProgress.offer_fresh_records mem now relation slot mutable notDue owes noReset
+      seated plan planned fresh built len encoded length
+  obtain ⟨size, observed, inside, _⟩ := slot
+  have sameCount := TcpLayerScoreboard.ok_inj (observed.symm.trans counted)
+  subst size
+  have nonempty : (0#usize : Usize) < count := Nat.lt_of_le_of_lt (Nat.zero_le i.val) inside
+  have selected := choose_len_of_first_row_offer mem counted nonempty first empty clear offered
+  have readBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows i = ok (some nextRow) := by
+    obtain ⟨_, _, _, read⟩ := nextSlot
+    exact read
+  obtain ⟨hd, run, size⟩ := prepare_selected_row mem selected rfl readBack
+  exact ⟨hd, run, size, kept, nextSlot, atEvents, timed⟩
+
+#print axioms prepare_first_fresh_offer
+
 /-- Successful row offers complete public prepare with an empty reset
 queue after any deferred-row clear. When no offer is selected, prepare clears the
 prepared slot and returns no header. -/
