@@ -929,7 +929,7 @@ theorem advancing_ack_karn_sample_history {B E : Type}
       karn_sample_history matched four picked.1 env.iss_le_una flight
         picked.2.1 inRange postUna clock
     exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩, cleared,
-      acks, i, sent, more, index, entry, stream, covered, elapsed, Or.inl once⟩
+      acks, Or.inl ⟨i, sent, more, index, entry, stream, covered, elapsed, once⟩⟩
   · simp [ackRttSample, stamps, picked] at selected
 
 #print axioms advancing_ack_karn_sample_history

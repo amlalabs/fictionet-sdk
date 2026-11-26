@@ -157,12 +157,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         !(tr.drop (j + 1)).any Entry.isRtt = true ∧
         let p := proj (tr.take j)
         acksNew a p x = true ∧
-        ∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧ streamSend a (proj (tr.take i)) s.seg = true ∧
+        ((∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧ streamSend a (proj (tr.take i)) s.seg = true ∧
           (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
             lt32 y (sndState a (p ++ [.received x])).una = true) ∧
-          r = x.t - s.t ∧
-          (sentOnce a (tr.take j) i s ∨
-            (tsOkNow a p = true ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
+          r = x.t - s.t ∧ sentOnce a (tr.take j) i s) ∨
+         (tsOkNow a p = true ∧ ∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧
+           r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
     (hcong_new : ∀ t c, e = .congestion t c →
       CongestionStepOk a tr (congestionNow tr) c ∧
       c.smss ≤ sendMssNow net.version a (proj tr))
@@ -323,13 +323,13 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
             i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
     · by_cases heqk : k = tr.length
       · subst heqk; simp at hk
-        obtain ⟨j, x, m, hjk, htrig, hno, hacks, i, s, n, hij, hi, hss, hocc, hdt, hok⟩ :=
-          hrtt_new t r hk
+        obtain ⟨j, x, m, hjk, htrig, hno, hacks, evidence⟩ := hrtt_new t r hk
         refine ⟨j, x, m, hjk, ?_, ?_, ?_, ?_⟩
         · rw [take_snoc_of_le (Nat.le_refl _), List.take_length]; exact htrig
         · rw [take_snoc_of_le (Nat.le_refl _), List.take_length]; exact hno
         · rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hacks
-        · rcases hok with hso | ⟨hts, hech⟩
+        · rcases evidence with ⟨i, s, n, hij, hi, hss, hocc, hdt, hso⟩ |
+              ⟨hts, i, s, n, hij, hi, hdt, hech⟩
           · left
             refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
               by rw [take_snoc_of_le (by omega)]; exact hss,
