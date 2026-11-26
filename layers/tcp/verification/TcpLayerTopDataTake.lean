@@ -2545,9 +2545,16 @@ theorem arrive_open_general_with_nofin_spec {B E : Type}
               if paws then
                 ok (arrive.Reply.None, { c with owes := true, ack_owed := true, agreed := { c.agreed with stamps := s } })
               else do
-                let self1 ← arrive.Conn.time_wait_again bR bM eR eM
+                let challenge : conn.Conn B E :=
                   { c with owes := true, ack_owed := true, agreed := { c.agreed with stamps := s } }
-                  seg.flags seg.seq seg.text
+                let mask ← lift (arrive.SYN ||| arrive.ACK)
+                let flags ← lift (seg.flags &&& mask)
+                let synAck ← lift (arrive.SYN ||| arrive.ACK)
+                let crossed ←
+                  if flags = synAck then
+                    arrive.Conn.crossing_syn_ack_timestamp bR bM eR eM challenge seg
+                  else ok challenge
+                let self1 ← arrive.Conn.time_wait_again bR bM eR eM crossed seg.flags seg.seq seg.text
                 ok (arrive.Reply.None, self1)
             else do
               let (self1, syn_handled) ←
@@ -2682,6 +2689,10 @@ theorem arrive_open_general_with_nofin_spec {B E : Type}
           by_cases hp : paws = true
           · simp only [hp, ↓reduceIte]; exact ⟨_, rfl, hpost_ack, rfl⟩
           · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+            have inactive := TcpLayerArrive.crossing_timestamp_inactive bR bM eR eM
+              { c with owes := true, ack_owed := true, agreed := { c.agreed with stamps := s } }
+              seg (Or.inl (open_ne_synr hwf.open_state))
+            simp only [lift, bind_ok, inactive, ite_self]
             have hne_tw_a : ({ c with owes := true, ack_owed := true, agreed := { c.agreed with stamps := s } } : conn.Conn B E).state ≠ .TimeWait :=
               open_ne_tw hwf.open_state
             rw [arrive_time_wait_again_ne_spec bR bM eR eM _ _ _ _ hne_tw_a, bind_ok]
