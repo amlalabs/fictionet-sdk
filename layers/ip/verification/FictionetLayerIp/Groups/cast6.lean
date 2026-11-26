@@ -27,7 +27,7 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpShar
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_8af57bb39185251c
 public import FictionetLayerIp.Groups.v6_solicited_node
-public import FictionetLayerIp.Groups.v4_is_fragment
+public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

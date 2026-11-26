@@ -136,6 +136,7 @@ public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
+public import FictionetLayerIp.Groups.Ip_set_acquiring4
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 public import FictionetLayerIp.Groups.v6_cut
 public import FictionetLayerIp.Groups.v6_Report6

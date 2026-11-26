@@ -27,6 +27,7 @@ inductive Specific where
 | Destination : Specific
 | Own4 : Array Std.U8 4#usize → Specific
 | Unknown : Specific
+| Acquiring : Specific
 
 /-- [fictionet_interface_datagrams::Datagram]
     Source: 'interfaces/datagrams/src/lib.rs'
@@ -115,7 +116,9 @@ def Specific.Insts.CoreCmpPartialEqSpecific.eq
         core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 __self_0
           __arg1_0
       | Specific.Unknown => ok true
+      | Specific.Acquiring => ok true
     | Specific.Unknown => ok true
+    | Specific.Acquiring => ok true
   else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::Specific> for fictionet_interface_datagrams::Specific}]

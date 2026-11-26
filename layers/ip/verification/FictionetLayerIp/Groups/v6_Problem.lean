@@ -7,7 +7,7 @@ public import FictionetProtoIp.Groups.ipv6_Fixed
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
 public import FictionetLayerIp.Groups.v6_packet_payload_len_loop
 @[expose] public section

@@ -10,7 +10,9 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.initialization4
+public import FictionetLayerIp.Groups.ALL_ROUTERS6
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -91,7 +93,8 @@ def Host.route6_for
         else
           if source = 0#u128
           then
-            if send.initializing
+            let b1 ← initialization6 { send with options := () } destination
+            if b1
             then
               let o ← Host.next_hop6 memoryMemoryInst self destination
               ok (core.result.Result.Ok o)
@@ -178,22 +181,25 @@ def Host.header_for
   | fictionet_core.addresses.Address.V4 d =>
     match send.source with
     | fictionet_core.addresses.Address.V4 s =>
-      let (self1, ttl) ←
+      let (self1, o, ttl) ←
         match send.hop_limit with
-        | none => ok (self, self.config.hop_limit)
-        | some h => ok (self, h)
+        | none => ok (self, none, self.config.hop_limit)
+        | some h => ok (self, send.hop_limit, h)
       if ttl = 0#u8
       then
         ok (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments)
       else
         let source ← lift (core.num.U32.from_be_bytes s)
+        let destination ← lift (core.num.U32.from_be_bytes d)
         let i ← source >>> 24#i32
         if i = 0#u32
         then
-          if send.initializing
+          let b ←
+            initialization4 { send with hop_limit := o, options := () } source
+              destination
+          if b
           then
-            let destination ← lift (core.num.U32.from_be_bytes d)
             let i1 ← destination >>> 24#i32
             if (i1 = 0#u32) || (i1 = 127#u32)
             then
@@ -210,9 +216,9 @@ def Host.header_for
                   ok (self1, hop1)
                 else
                   do
-                  let (i2, o) := self1.last4
-                  let o1 ←
-                    match o with
+                  let (i2, o1) := self1.last4
+                  let o2 ←
+                    match o1 with
                     | none =>
                       Host.next_hop4_for memoryMemoryInst self1 source
                         destination send.tos
@@ -225,7 +231,7 @@ def Host.header_for
                       else
                         Host.next_hop4_for memoryMemoryInst self1 source
                           destination send.tos
-                  ok (self1, o1)
+                  ok (self1, o2)
               let (most, _) := self2.payload_max
               match hop with
               | none =>
@@ -252,7 +258,6 @@ def Host.header_for
           let b ← Host.holds4 memoryMemoryInst self1 source
           if b
           then
-            let destination ← lift (core.num.U32.from_be_bytes d)
             let i1 ← destination >>> 24#i32
             if (i1 = 0#u32) || (i1 = 127#u32)
             then
@@ -269,9 +274,9 @@ def Host.header_for
                   ok (self1, hop1)
                 else
                   do
-                  let (i2, o) := self1.last4
-                  let o1 ←
-                    match o with
+                  let (i2, o1) := self1.last4
+                  let o2 ←
+                    match o1 with
                     | none =>
                       Host.next_hop4_for memoryMemoryInst self1 source
                         destination send.tos
@@ -284,7 +289,7 @@ def Host.header_for
                       else
                         Host.next_hop4_for memoryMemoryInst self1 source
                           destination send.tos
-                  ok (self1, o1)
+                  ok (self1, o2)
               let (most, _) := self2.payload_max
               match hop with
               | none =>
