@@ -139,8 +139,10 @@ theorem unspecified_source_eq (n : fictionet_proto_tcp.segment.Network) :
     simp only [beq_iff_eq, decide_eq_true_eq]
     have shiftedVal : shifted.val = src.val / 2 ^ 24 := by
       rw [val, Nat.shiftRight_eq_div_pow]
+      rfl
     constructor
     · intro zero
+      change src.val / 2 ^ 24 = 0
       rw [← shiftedVal, zero]
       rfl
     · intro zero
@@ -171,27 +173,25 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
   cases n with
   | V4 s d =>
     rw [addresses_of_v4, bind_ok]
-    dsimp only
-    rw [unspecified_source_eq, bind_ok]
-    show (do
+    change (do
+        let unspecified ← syn_source_unspecified (.V4 s d)
         let b1 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes s))
         let b2 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes d))
-        ok (TcpProtoSpec.unspecifiedSource (sourceAddress (.V4 s d)) || b1 || b2)) = _
-    rw [group_v4, group_v4]
+        ok (unspecified || b1 || b2)) = _
+    rw [unspecified_source_eq, bind_ok, group_v4, group_v4]
     simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
   | V6 s d =>
     rw [addresses_of_v6, bind_ok]
-    dsimp only
-    rw [unspecified_source_eq, bind_ok]
-    show (do
+    change (do
+        let unspecified ← syn_source_unspecified (.V6 s d)
         let b1 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes s))
         let b2 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes d))
-        ok (TcpProtoSpec.unspecifiedSource (sourceAddress (.V6 s d)) || b1 || b2)) = _
-    rw [group_v6, group_v6]
+        ok (unspecified || b1 || b2)) = _
+    rw [unspecified_source_eq, bind_ok, group_v6, group_v6]
     simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
 
 /-! ## SYNs the address rules ignore -/
