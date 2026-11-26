@@ -3,6 +3,7 @@ import TcpProtoSpec.Lookup
 import TcpProtoSpec.Endpoint
 import LayerRfc
 import AddressOctets
+import RfcFormTcpHost
 import TcpLayerQueue
 
 /-! # The host's arrival rules, against rfc/tcp and the call form
@@ -339,6 +340,31 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
   all_goals
     by_cases advance : s.clock.val < now.val <;> simp [Tcp.step_clock, UScalar.lt_equiv, advance]
 
+/-- The clock-only native arrival is the host form's silent discard for
+a decoded segment carrying the actual group destination facts. -/
+theorem arrive_discard_group_rfc {Message : Type}
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8) (t : Nat)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (source destination : fictionet_core.addresses.Address)
+    (n : fictionet_proto_tcp.segment.Network)
+    (a : TcpProtoSpec.HostForm.Arriving)
+    (cs : Nat → List (TcpProtoSpec.HostForm.Inc Message))
+    (pre : List (TcpProtoSpec.HostForm.HostEv Message))
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
+      ok (source, destination))
+    (network : network_of source destination = ok (some n))
+    (broadcast : a.s.facts.broadcastDestination =
+      (d.directed_broadcast ||
+        (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup))
+    (group : a.s.facts.broadcastDestination = true)
+    (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+      ok (.Done, if now > s.clock then { s with clock := now } else s) ∧
+    TcpProtoSpec.HostForm.EvOk cs pre (.ignored t a) :=
+  ⟨arrive_discard_group mem s now protocol d source destination n addresses network
+      (broadcast.symm.trans group),
+    TcpProtoSpec.HostForm.evOk_ignored_group cs pre t a localAddress accepted group⟩
+
 /-- For a unicast destination, arrival hands the original datagram to the
 ordinary TCP receive path with the same SYN and congestion decisions. -/
 theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
@@ -498,6 +524,7 @@ end room
 
 #print axioms transport_destination_admitted
 #print axioms arrive_discard_group
+#print axioms arrive_discard_group_rfc
 #print axioms arrive_take_unicast
 #print axioms syn_ignored_rfc
 #print axioms untaken_while_owed
