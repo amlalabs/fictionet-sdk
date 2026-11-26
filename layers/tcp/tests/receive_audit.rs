@@ -223,6 +223,46 @@ fn ce_on_an_out_of_window_segment_is_ignored() {
     );
 }
 
+#[test]
+fn ce_on_data_without_ack_is_ignored() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 65), made(4096, 4096, 8, 66), true);
+    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
+    a.rows[0].send(&[9; 100]).unwrap();
+    let mut sent = [0; 1600];
+    let (len, _) = a.pull(&mut sent, 5).unwrap();
+    let decoded = segment::decode(&up(), &sent[..len]).unwrap();
+    let header = 4 * usize::from(decoded.fields.data_offset);
+    let payload = &sent[header..len];
+    let outgoing = segment::Outgoing {
+        source_port: decoded.fields.source_port,
+        destination_port: decoded.fields.destination_port,
+        sequence: decoded.fields.sequence,
+        acknowledgment: 0,
+        flags: decoded.fields.flags & !fictionet_layer_tcp::ACK,
+        window: decoded.fields.window,
+        urgent: 0,
+        options: decoded.options,
+    };
+    let header = segment::header_len(&up(), &outgoing, 0, payload.len()).unwrap();
+    let mut without_ack = vec![0; header + payload.len()];
+    without_ack[header..].copy_from_slice(payload);
+    assert!(segment::write(
+        &up(),
+        &outgoing,
+        &[],
+        header,
+        &mut without_ack
+    ));
+
+    b.take_with_ce(&up(), &without_ack, Syns::Taken, true, 6);
+    assert_eq!(b.rows[0].receive_queue(), 0);
+    assert!(!b.rows[0].ecn.ece_owed);
+
+    b.take_with_ce(&up(), &sent[..len], Syns::Taken, true, 6);
+    assert_eq!(b.rows[0].receive_queue(), payload.len());
+    assert!(b.rows[0].ecn.ece_owed);
+}
+
 /// R3: CE on a segment past the window is ignored.
 #[test]
 fn ce_on_a_segment_past_the_window_is_ignored() {

@@ -1029,10 +1029,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if !has(seg.flags, ACK) {
-            if ce & matches!(self.agreed.ecn, Ecn::On) {
-                self.ecn.ece_owed = true;
-                self.refresh_cold_mask();
-            }
             return Reply::None;
         }
         let reply = self.arrive_ack_with(seg, sack, sack_len);
