@@ -142,6 +142,9 @@ theorem rmi_reports {Bf Rn : Type}
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
+  ack_timer_unacked := h.ack_timer_unacked
+  syn_probe_unanswered := h.syn_probe_unanswered
+  tw_una_max := h.tw_una_max
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
@@ -385,7 +388,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   · refine
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hactIff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hactIff i r inc).mp ha)
-        persist_at_una := fun i r inc ha => hnb.persist_at_una i r inc ((hactIff i r inc).mp ha)
+        persist_at_una := fun i r inc ha =>
+          (hnb.persist_at_una i r inc ((hactIff i r inc).mp ha)).clock_mono hnow
         time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hactIff i r inc).mp ha)
         time_wait_only := fun i r hsl => hnb.time_wait_only i r ((hslotIff i r).mp hsl)
         user_timeout_valid := fun i r hsl => hnb.user_timeout_valid i r ((hslotIff i r).mp hsl)
@@ -743,8 +747,8 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact hnb.persist_floor j r' inc ha0
         persist_at_una := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hnb.persist_at_una i r inc ha0
-          · exact hnb.persist_at_una j r' inc ha0
+          · subst j; subst r'; exact (hnb.persist_at_una i r inc ha0).clock_mono hnow
+          · exact (hnb.persist_at_una j r' inc ha0).clock_mono hnow
         time_wait_exact := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hnb.time_wait_exact i r inc ha0

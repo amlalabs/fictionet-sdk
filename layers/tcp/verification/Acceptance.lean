@@ -183,7 +183,7 @@ def defSendCold : conn.SendCold :=
   { urgent := 0#u64, urgent_active := false, rxt := 0#u64, room := 0#u64,
     prev_loss_start := 0#u64, prev_loss_end := 0#u64, loss_flight := 0#u64,
     sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64,
-    ep_round_end := 0#u64, path_mss := 536#u64, ts_bytes_at := 0#u64,
+    ep_round_end := 0#u64, timer_resent_end := 0#u64, path_mss := 536#u64, ts_bytes_at := 0#u64,
     ts_bytes := 0#u32, ts_offset := 0#u32 }
 def defCong : congestion.Congestion :=
   { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
@@ -1251,7 +1251,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
 
 #rfc_acceptance TcpLayerCongestion.congestion_step_rfc
   (witness := ⟨Unit, testAgreed, testCong, trivial⟩)
-  (mutant congestion.timeout := fun c _ _ => ok { c with cwnd := 100000#u64 })
+  (mutant congestion.timeout := fun c _ _ _ => ok { c with cwnd := 100000#u64 })
   (refutes := fun claim => by
     let txSyn : TcpProtoSpec.Tx :=
       { t := 0, bytes := [], seg := synSeg, ect := false, dontFragment := false,
@@ -1260,7 +1260,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     let sm : TcpProtoSpec.SendMore :=
       { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 0, rcvUser := 0,
         localAddress := .v4 0#32 }
-    have h := (claim testAgreed testCong).2.2.1 0#u64 0#u64 { testCong with cwnd := 100000#u64 }
+    have h := (claim testAgreed testCong).2.2.1 0#u64 0#u64 { testCong with cwnd := 100000#u64 } false
       ([TcpProtoSpec.Entry.sent (Message := Unit) txSyn sm, TcpProtoSpec.Entry.timerExpired 1])
       1 rfl (by decide) (by decide) (by decide) rfl
     have hcwnd := h.2.1
@@ -1590,7 +1590,7 @@ theorem cubic_on_ece_wit :
   simp [show ¬ (102200#u64 < 2920#u64) from by decide]
 
 theorem cubic_timeout_wit :
-    congestion.cubic_timeout { testCubicCong with recovery := .Timeout } testCubic 146000#u64 1#u64 =
+    congestion.cubic_timeout { testCubicCong with recovery := .Timeout } testCubic 146000#u64 1#u64 true =
       ok ({ testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout },
           cubicTimeoutAfter) := by
   unfold congestion.cubic_timeout seq.sub0
@@ -1760,8 +1760,8 @@ theorem cubic_duplicate_ack_wit :
 #rfc_acceptance TcpLayerCubic.cubic_timeout_rfc
   (witness := ⟨{ testCubicCong with recovery := .Timeout },
     { testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout },
-    testCubic, cubicTimeoutAfter, 146000#u64, 1#u64, cubic_timeout_wit, trivial⟩)
-  (mutant congestion.cubic_timeout := fun c cb _ _ =>
+    testCubic, cubicTimeoutAfter, 146000#u64, 1#u64, true, cubic_timeout_wit, trivial⟩)
+  (mutant congestion.cubic_timeout := fun c cb _ _ _ =>
     ok ({ c with cwnd := c.mss, duplicate_acks := 0#u64, recovery := .Timeout },
         { cb with w_max := 0#u64, epoch_active := false }))
   (refutes := fun claim => by
@@ -1769,7 +1769,7 @@ theorem cubic_duplicate_ack_wit :
       claim testCubicCong
         { testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout }
         testCubic { testCubic with w_max := 0#u64, epoch_active := false }
-        146000#u64 1#u64 rfl
+        146000#u64 1#u64 false rfl
     have hk0 : s_rfc.k = 0 := hto.2.1
     rw [hk0] at hk
     dsimp only [testCubic] at hk
@@ -1967,7 +1967,7 @@ theorem duplicate_ack_held_wit :
   simp [lift]
 
 theorem timeout_newreno_wit :
-    congestion.timeout { testCong with recovery := .Timeout } 0#u64 1#u64 =
+    congestion.timeout { testCong with recovery := .Timeout } 0#u64 1#u64 true =
       ok { testCong with cwnd := 1460#u64, recovery := .Timeout } := by
   unfold congestion.timeout seq.sub0
   rw [sat_sub_u64_eq 1#u64 1#u64 0#u64 (by decide)]
@@ -2104,12 +2104,12 @@ theorem cubic_new_ack_full_wit :
 
 #rfc_acceptance TcpLayerNewReno.timeout_newreno_rfc
   (witness := ⟨{ testCong with recovery := .Timeout },
-    { testCong with cwnd := 1460#u64, recovery := .Timeout }, 0#u64, 1#u64,
+    { testCong with cwnd := 1460#u64, recovery := .Timeout }, 0#u64, 1#u64, true,
     timeout_newreno_wit, trivial⟩)
-  (mutant congestion.timeout := fun c _ _ =>
+  (mutant congestion.timeout := fun c _ _ _ =>
     ok { c with cwnd := c.mss, duplicate_acks := 0#u64, recovery := .Timeout })
   (refutes := fun claim => by
-    have h := claim testCong { testCong with cwnd := 1460#u64, recovery := .Timeout } 0#u64 100#u64 rfl
+    have h := claim testCong { testCong with cwnd := 1460#u64, recovery := .Timeout } 0#u64 100#u64 false rfl
     revert h
     unfold TcpProtoSpec.NewReno.TimeoutOk
     decide)
@@ -2164,14 +2164,14 @@ theorem cubic_new_ack_full_wit :
 #rfc_acceptance TcpLayerNewReno.cubic_timeout_newreno_rfc
   (witness := ⟨{ testCubicCong with recovery := .Timeout },
     { testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout },
-    testCubic, cubicTimeoutAfter, 146000#u64, 1#u64, cubic_timeout_wit, trivial⟩)
-  (mutant congestion.cubic_timeout := fun c cb _ _ =>
+    testCubic, cubicTimeoutAfter, 146000#u64, 1#u64, true, cubic_timeout_wit, trivial⟩)
+  (mutant congestion.cubic_timeout := fun c cb _ _ _ =>
     ok ({ c with cwnd := c.mss, duplicate_acks := 0#u64, recovery := .Timeout },
         { cb with w_max := 0#u64, epoch_active := false }))
   (refutes := fun claim => by
     have h := claim testCubicCong
       { testCubicCong with cwnd := 1460#u64, duplicate_acks := 0#u64, recovery := .Timeout }
-      testCubic { testCubic with w_max := 0#u64, epoch_active := false } 146000#u64 100#u64 rfl
+      testCubic { testCubic with w_max := 0#u64, epoch_active := false } 146000#u64 100#u64 false rfl
     revert h
     unfold TcpProtoSpec.NewReno.TimeoutOk
     decide)

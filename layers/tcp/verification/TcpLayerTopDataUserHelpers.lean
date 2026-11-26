@@ -1,6 +1,7 @@
 import TcpLayerTopDataUser
 import TcpLayerTopDataRelOnTime
 import TcpLayerTopDataArriveText
+import TcpProtoSpec.SendStream
 
 /-! # Shared helpers for Phase 2 `call_send` and `call_receive`
 
@@ -30,1525 +31,55 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
 
-/-! ## `UInt32` modular arithmetic & `sentBefore_false_of_ge_max` -/
+/-! ## The outstanding span and `sentBefore_false_of_ge_max`
 
-private theorem u32_sub_toNat (a b : UInt32) :
-    (a - b).toNat = (a.toNat + 4294967296 - b.toNat) % 4294967296 := by
-  have ha : a.toBitVec.toNat < 4294967296 := a.toBitVec.isLt
-  have hb : b.toBitVec.toNat < 4294967296 := b.toBitVec.isLt
-  change (a.toBitVec - b.toBitVec).toNat = (a.toBitVec.toNat + 4294967296 - b.toBitVec.toNat) % 4294967296
-  rw [BitVec.toNat_sub]
-  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
-  rw [h32]; omega
-
-private theorem u32_add_toNat (a b : UInt32) :
-    (a + b).toNat = (a.toNat + b.toNat) % 4294967296 := by
-  change (a.toBitVec + b.toBitVec).toNat = (a.toBitVec.toNat + b.toBitVec.toNat) % 4294967296
-  rw [BitVec.toNat_add]
-
-private theorem u32_ofNat_toNat (n : Nat) :
-    (UInt32.ofNat n).toNat = n % 4294967296 := by
-  change (BitVec.ofNat 32 n).toNat = n % 4294967296
-  rw [BitVec.toNat_ofNat]
-
-private theorem u32_eq_of_toNat_eq {a b : UInt32} (h : a.toNat = b.toNat) : a = b :=
-  UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq h)
-
-private theorem u32_add_assoc (a b c : UInt32) : a + b + c = a + (b + c) := by
-  apply u32_eq_of_toNat_eq
-  rw [u32_add_toNat, u32_add_toNat, u32_add_toNat, u32_add_toNat]
-  omega
-
-private theorem u32_add_sub_assoc (a b c : UInt32) : a + b - c = (a - c) + b := by
-  apply u32_eq_of_toNat_eq
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-  have hc : c.toNat < 4294967296 := c.toBitVec.isLt
-  rw [u32_sub_toNat, u32_add_toNat, u32_add_toNat, u32_sub_toNat]
-  omega
-
-private theorem u32_add_sub_add_left (a b c : UInt32) : (a + b) - (a + c) = b - c := by
-  apply u32_eq_of_toNat_eq
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-  have hc : c.toNat < 4294967296 := c.toBitVec.isLt
-  rw [u32_sub_toNat, u32_add_toNat, u32_add_toNat, u32_sub_toNat]
-  omega
-
-private theorem u32_add_sub_add_right (a b c : UInt32) : (a + c) - (b + c) = a - b := by
-  apply u32_eq_of_toNat_eq
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-  have hc : c.toNat < 4294967296 := c.toBitVec.isLt
-  rw [u32_sub_toNat, u32_add_toNat, u32_add_toNat, u32_sub_toNat]
-  omega
-
-private theorem u32_add_zero (a : UInt32) : a + 0 = a := by
-  apply u32_eq_of_toNat_eq
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  rw [u32_add_toNat]; show (a.toNat + 0) % 4294967296 = a.toNat; omega
-
-private theorem u32_ofNat_sub_ofNat {a b : Nat} (hle : a ≤ b) (hlt : b - a < 4294967296) :
-    (UInt32.ofNat b - UInt32.ofNat a).toNat = b - a := by
-  rw [u32_sub_toNat, u32_ofNat_toNat, u32_ofNat_toNat]
-  have hq1 : a = 4294967296 * (a / 4294967296) + a % 4294967296 := (Nat.div_add_mod a 4294967296).symm
-  have hq2 : b = 4294967296 * (b / 4294967296) + b % 4294967296 := (Nat.div_add_mod b 4294967296).symm
-  have hm1 : a % 4294967296 < 4294967296 := Nat.mod_lt _ (by decide)
-  have hm2 : b % 4294967296 < 4294967296 := Nat.mod_lt _ (by decide)
-  have h2 : (b % 4294967296 + 4294967296 - a % 4294967296) % 4294967296 = (b - a) % 4294967296 := by omega
-  rw [h2, Nat.mod_eq_of_lt hlt]
-
-private theorem u32_add_sub_cancel_left (a b : UInt32) :
-    (a + b - a).toNat = b.toNat := by
-  have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-  rw [u32_sub_toNat, u32_add_toNat]
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  omega
-
-private theorem u32_sub_add_split (a b c : UInt32) :
-    (c - a).toNat = ((c - b).toNat + (b - a).toNat) % 4294967296 := by
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-  have hc : c.toNat < 4294967296 := c.toBitVec.isLt
-  rw [u32_sub_toNat, u32_sub_toNat, u32_sub_toNat]
-  omega
-
-private theorem lt32_iff (a b : UInt32) :
-    lt32 a b = true ↔ 0 < (b - a).toNat ∧ (b - a).toNat < 2147483648 := by
-  have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-  have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-  have hsub := u32_sub_toNat b a
-  have hva : SerialArithmetic.Valid 32 a.toNat := ⟨by omega, by unfold SerialArithmetic.modulus; omega⟩
-  have hvb : SerialArithmetic.Valid 32 b.toNat := ⟨by omega, by unfold SerialArithmetic.modulus; omega⟩
-  have hhf : SerialArithmetic.half 32 = 2147483648 := by
-    unfold SerialArithmetic.half SerialArithmetic.modulus; decide
-  simp only [lt32, SerialArithmetic.classify, SerialArithmetic.tcpBits, hva, hvb, and_self,
-    ↓reduceIte, hhf, decide_eq_true_eq]
-  split_ifs <;> simp_all <;> omega
-
-private theorem le32_iff (a b : UInt32) :
-    le32 a b = true ↔ (b - a).toNat < 2147483648 := by
-  unfold le32
-  simp only [Bool.or_eq_true, beq_iff_eq, lt32_iff]
-  constructor
-  · rintro (rfl | ⟨_, h⟩)
-    · simp
-    · exact h
-  · intro h
-    by_cases h0 : (b - a).toNat = 0
-    · left
-      have ha : a.toNat < 4294967296 := a.toBitVec.isLt
-      have hb : b.toNat < 4294967296 := b.toBitVec.isLt
-      rw [u32_sub_toNat] at h0
-      exact u32_eq_of_toNat_eq (by omega)
-    · right; exact ⟨by omega, h⟩
-
-private theorem lt32_irrefl (a : UInt32) : lt32 a a = false := by
-  cases h : lt32 a a with
-  | false => rfl
-  | true => have := (lt32_iff a a).mp h; simp at this
-
-private theorem withPrefix_snoc_uh (p : List Event) (e : Event) :
-    withPrefix (p ++ [e]) = withPrefix p ++ [(p, e)] := by
-  have haux : ∀ acc xs, withPrefixAux acc (xs ++ [e]) = withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
-    intro acc xs
-    induction xs generalizing acc with
-    | nil => simp [withPrefixAux]
-    | cons a t ih =>
-      simp only [List.cons_append, withPrefixAux]
-      rw [ih (acc ++ [a]), List.append_assoc]
-      simp
-  unfold withPrefix
-  simpa using haux [] p
-
-private theorem decode_data_length_le {net : Network} {seg : Segment} {bs : Bytes}
-    (henc : Encodes net seg bs) : seg.data.length ≤ 65535 := by
-  have hdec := henc.1
-  unfold TcpProtoSpec.decode at hdec
-  split at hdec
-  · cases hdec
-  · split at hdec
-    · cases hdec
-    · rename_i hle
-      have hmax : maxSegmentLen net ≤ 65535 := by cases net <;> simp [maxSegmentLen]
-      have hbs : bs.length ≤ 65535 := by omega
-      dsimp only at hdec
-      split at hdec
-      · cases hdec
-      · split at hdec
-        · cases hdec
-        · split at hdec
-          · cases hdec
-          · cases hopt : parseOptions (optionArea bs) with
-            | error _ => rw [hopt] at hdec; cases hdec
-            | ok os =>
-              rw [hopt] at hdec
-              injection hdec with hseg
-              rw [← hseg]
-              show (payload bs).length ≤ 65535
-              unfold payload
-              rw [List.length_drop]
-              omega
-
-private theorem sndShiftNow_le_14 {v : IpVersion} {r : Nat} {a : Agreed}
-    {pre : List Event} {ev : Event}
-    (hag : AgreedOk v r (pre ++ [ev]) a) :
-    sndShiftNow a pre ≤ 14 := by
-  unfold sndShiftNow
-  by_cases hcond : (handshakeSeen pre && windowScaleSeen pre) = true
-  · simp only [hcond, ↓reduceIte]
-    simp only [Bool.and_eq_true] at hcond
-    have hhs_mono : handshakeSeen (pre ++ [ev]) = true := by
-      unfold handshakeSeen at hcond ⊢
-      have h1 := Bool.and_eq_true _ _ |>.mp hcond.1
-      have hps : (peerSyn (pre ++ [ev])).isSome = true := by
-        unfold peerSyn rxs at h1 ⊢
-        rw [List.filterMap_append, List.find?_append]
-        cases h0 : (List.filterMap Event.rx? pre).find? (fun x => x.seg.isSyn && x.d.action == .process) with
-        | none => rw [h0] at h1; simp at h1
-        | some _ => simp
-      have hos : (ourSyns (pre ++ [ev])).isEmpty = false := by
-        unfold ourSyns txs at h1 ⊢
-        rw [List.filterMap_append, List.map_append, List.filter_append]
-        cases h0 : ((List.filterMap Event.tx? pre).map (·.seg)).filter (·.isSyn) with
-        | nil => rw [h0] at h1; simp at h1
-        | cons _ _ => simp
-      simp [hps, hos]
-    have hws_mono : windowScaleSeen (pre ++ [ev]) = true := by
-      unfold windowScaleSeen at hcond ⊢
-      have h1 := Bool.and_eq_true _ _ |>.mp hcond.2
-      have ho : (ourSyns (pre ++ [ev])).any (fun s => !s.wsValues.isEmpty) = true := by
-        obtain ⟨s, hs, hne⟩ := List.any_eq_true.mp h1.1
-        refine List.any_eq_true.mpr ⟨s, ?_, hne⟩
-        unfold ourSyns txs at hs ⊢
-        rw [List.filterMap_append, List.map_append, List.filter_append]
-        exact List.mem_append_left _ hs
-      have hp : (peerSyns (pre ++ [ev])).any (fun s => !s.wsValues.isEmpty) = true := by
-        obtain ⟨s, hs, hne⟩ := List.any_eq_true.mp h1.2
-        refine List.any_eq_true.mpr ⟨s, ?_, hne⟩
-        unfold peerSyns rxs at hs ⊢
-        simp only [List.mem_filterMap, id_eq, List.mem_cons, List.not_mem_nil, or_false] at hs ⊢
-        obtain ⟨x, hx, rfl⟩ := hs
-        rcases hx with hx1 | hx2
-        · refine ⟨some s, Or.inl ?_, rfl⟩
-          rw [List.filterMap_append, List.find?_append]
-          cases h0 : (List.filterMap Event.rx? pre).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
-          | none => simp [h0] at hx1
-          | some r0 =>
-            simp only [h0, Option.map_some] at hx1 ⊢
-            exact hx1
-        · refine ⟨some s, Or.inr ?_, rfl⟩
-          rw [withPrefix_snoc_uh, List.findSome?_append, ← hx2]
-          rfl
-      simp [ho, hp]
-    have hag2 := (hag.2 hhs_mono).1
-    by_cases hcr : crossingSyns (pre ++ [ev]) = true
-    · simp only [hcr, ↓reduceIte, hws_mono] at hag2
-      obtain ⟨_, _, _, sc, _, hsh⟩ := hag2
-      rw [hsh]; unfold effectiveShift maxShift; exact Nat.min_le_right _ _
-    · simp only [hcr, Bool.false_eq_true, ↓reduceIte] at hag2
-      rcases hag2 with ⟨⟨_, h0⟩, _⟩ | ⟨_, ⟨_, _, sc, _, hsh⟩, _⟩
-      · omega
-      · rw [hsh]; unfold effectiveShift maxShift; exact Nat.min_le_right _ _
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; omega
-
-private theorem peerWindow_le_of_shift_le (seg : Segment) (shift : Nat) (hsh : shift ≤ 14) :
-    peerWindow seg shift ≤ 1073725440 := by
-  unfold peerWindow
-  have hw : seg.header.window.toNat ≤ 65535 := by
-    have := seg.header.window.toBitVec.isLt; simp at this; omega
-  have hp : 2 ^ shift ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-  have h1 : seg.header.window.toNat * 2 ^ shift ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hw hp
-  have h14 : 65535 * 2 ^ 14 = 1073725440 := by decide
-  split <;> omega
+The outstanding-span induction is `TcpProtoSpec.SendStream`'s
+(`sndFlight_le_window_max_of_eventOk`, `sentOctets_held_of_eventOk`); the
+theorems here use it. -/
 
 theorem sndState_snoc (a : Agreed) (p : List Event) (e : Event) :
-    sndState a (p ++ [e]) = sndStep a (sndState a p) (p, e) := by
-  unfold sndState
-  rw [withPrefix_snoc_uh, List.foldl_append]
-  rfl
+    sndState a (p ++ [e]) = sndStep a (sndState a p) (p, e) :=
+  TcpProtoSpec.ZeroWindow.sndState_append a p e
 
-private theorem sentOctets_snoc (a : Agreed) (p : List Event) (e : Event) :
-    sentOctets a (p ++ [e]) =
-      match e with
-      | .sent t =>
-        if t.seg.header.flags.rst || keepAliveForm (sndState a p) t.seg then sentOctets a p else
-        let inside := match peerAckWindow a p with
-          | none => false
-          | some (ak, w) => (List.range t.seg.data.length).all
-              (fun i => inRange32 ak w (t.seg.firstDataSeq + UInt32.ofNat i))
-        (List.range t.seg.data.length).foldl (fun hs i =>
-          let y := t.seg.firstDataSeq + UInt32.ofNat i
-          let ed := t.seg.firstDataSeq + UInt32.ofNat t.seg.data.length
-          if hs.any (fun h => h.seq == y) then
-            hs.map (fun h => if h.seq == y then
-              { h with count := h.count + 1, keepUntil := if lt32 h.keepUntil ed then ed else h.keepUntil }
-              else h)
-          else hs ++ [{ seq := y, value := t.seg.data.getD i 0,
-                        count := 1, originalInWindow := inside, keepUntil := ed }]) (sentOctets a p)
-      | .received _ =>
-        let before := sndState a p
-        let after := sndState a (p ++ [e])
-        if lt32 before.una after.una then
-          (sentOctets a p).filter (fun h => !le32 h.keepUntil after.una)
-        else sentOctets a p
-      | _ => sentOctets a p := by
-  unfold sentOctets
-  rw [withPrefix_snoc_uh, List.foldl_append]
-  rfl
+/-- The outstanding sequence space fits the largest scaled peer window,
+with one sequence position for an initial SYN or a probe and one for FIN. -/
+theorem sndFlight_le_window_max_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    (selected : (sndState a p).iss.isSome = true) :
+    ((sndState a p).nxt - (sndState a p).una).toNat ≤
+      1073725441 + (if (ourFinSeq p).isSome then 1 else 0) :=
+  TcpProtoSpec.SendStream.sndFlight_le_window_max_of_eventOk events selected
 
-private theorem ourFinSeq_snoc (p : List Event) (e : Event) :
-    ourFinSeq (p ++ [e]) =
-      match ourFinSeq p with
-      | some f => some f
-      | none =>
-        match e with
-        | .sent t => if t.seg.header.flags.fin && !t.seg.header.flags.rst then some (finSeqOf t.seg) else none
-        | _ => none := by
-  unfold ourFinSeq txs
-  rw [List.filterMap_append, List.find?_append]
-  cases hf : (List.filterMap Event.tx? p).find? (fun t => t.seg.header.flags.fin && !t.seg.header.flags.rst) with
-  | some t => simp
-  | none =>
-    cases e with
-    | sent t =>
-      simp only [Option.map_none, List.filterMap_cons, Event.tx?, List.filterMap_nil,
-        Option.none_or, List.find?_cons]
-      cases h : (t.seg.header.flags.fin && !t.seg.header.flags.rst) <;> simp
-    | _ => simp [Event.tx?]
+theorem sndFlight_lt_half_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    (selected : (sndState a p).iss.isSome = true) :
+    ((sndState a p).nxt - (sndState a p).una).toNat < 2147483648 :=
+  TcpProtoSpec.SendStream.sndFlight_lt_half_of_eventOk events selected
 
-/-- Inductive invariant on `(sndState a p, sentOctets a p)` over any trace `p`
-whose events all satisfy `EventOk`. -/
-private def SndOctetsInv (a : Agreed) (p : List Event) : Prop :=
-  let st := sndState a p
-  (st.iss = none →
-    sentOctets a p = [] ∧ st.synAcked = false ∧ st.wnd = none ∧ ourFinSeq p = none ∧
-    ourSyns p = [] ∧
-    (ended p = false → pendingAbort a p = false →
-      ((peerSyn p).isSome = false ∧ ∀ q ∈ owedReplies a p, ∃ o, q = .rst o) ∨
-      (awaitingRstClose p = true ∧ ∃ o, owedReplies a p = [.rst o]) ∨
-      ∃ rsts tail, (∀ q ∈ rsts, ∃ o, q = .rst o) ∧ owedReplies a p = rsts ++ .synAck :: tail)) ∧
-  (∀ iss, st.iss = some iss →
-    (st.synAcked = false → st.una = iss ∧ 1 ≤ (st.nxt - st.una).toNat) ∧
-    (st.wnd = none → st.una = iss)) ∧
-  (st.synAcked = true → (peerSyn p).isSome = true) ∧
-  (∀ f, ourFinSeq p = some f → st.iss.isSome = true ∧ st.nxt = f + 1 ∧ (peerSyn p).isSome = true) ∧
-  (∀ w1 w2 w, st.wnd = some (w1, w2, w) → w ≤ 1073725440) ∧
-  (st.iss.isSome = true →
-    (st.nxt - st.una).toNat ≤ 1073790977 + (if (ourFinSeq p).isSome then 1 else 0) ∧
-    ∀ h ∈ sentOctets a p,
-      1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
-      1 ≤ (h.keepUntil - st.una).toNat ∧ (h.keepUntil - st.una).toNat ≤ (st.nxt - st.una).toNat)
-
-private theorem owedReplies_snoc (a : Agreed) (p : List Event) (e : Event) :
-    owedReplies a (p ++ [e]) = owedStep a (owedReplies a p) (p, e) := by
-  unfold owedReplies
-  rw [withPrefix_snoc_uh, List.foldl_append]; rfl
-
-private theorem ended_snoc (p : List Event) (e : Event) :
-    ended (p ++ [e]) = (ended p || match e with
-      | .closed _ _ => true
-      | .received r => r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen
-      | .sent _ => awaitingRstClose p
-      | _ => false) := by
-  unfold ended
-  rw [withPrefix_snoc_uh, List.any_append]
-  cases e <;> simp
-
-private theorem pendingAbort_snoc_nonSent (a : Agreed) (p : List Event) (e : Event)
-    (hns : ∀ t, e ≠ .sent t) :
-    pendingAbort a (p ++ [e]) = false := by
-  unfold pendingAbort
-  rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
-  simp only [List.getLast?_singleton]
-  cases e with
-  | sent t => exact False.elim (hns t rfl)
-  | _ => rfl
-
-private theorem isSyn_of_process_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
-    {pre : List Event} {r : Rx}
-    (hev_ok : EventOk net cfg a (pre, .received r))
-    (hps0 : ¬ (peerSyn pre).isSome = true)
-    (hact : r.d.action = .process) :
-    r.seg.isSyn = true := by
-  have hro := hev_ok.2.2.2.2.2.2
-  have hdis : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = false := by
-    have h1 := hro.2.2.2.2.2.2.2.1
-    by_cases hd : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
-    · simp only [hd, ↓reduceIte] at h1; rw [hact] at h1; cases h1
-    · exact Bool.eq_false_iff.mpr hd
-  have hao := hro.2.2.2.2.2.2.2.1
-  simp only [hdis, Bool.false_eq_true, ↓reduceIte] at hao
-  unfold ActionOk at hao
-  have hph_not_sync : phase a pre = .start ∨ phase a pre = .synSent := by
-    unfold phase established
-    have hpsf : (peerSyn pre).isSome = false := Bool.eq_false_iff.mpr hps0
-    simp only [hpsf, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-    split <;> [exact Or.inl rfl; exact Or.inr rfl]
-  rcases hph_not_sync with hph0 | hph0
-  · rw [hph0] at hao
-    simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hao
-    by_cases ha : r.seg.header.flags.ack = true
-    · simp only [ha, ↓reduceIte] at hao
-      cases hrf : r.seg.header.flags.rst <;> (simp only [hrf, Bool.false_eq_true, ↓reduceIte] at hao; rw [hact] at hao; cases hao)
-    · simp only [ha, ↓reduceIte] at hao
-      by_cases hrf : r.seg.header.flags.rst = true
-      · simp only [hrf, ↓reduceIte] at hao; rw [hact] at hao; cases hao
-      · simp only [hrf, ↓reduceIte] at hao
-        by_cases hsy : r.seg.header.flags.syn = true
-        · exact hsy
-        · simp only [hsy, ↓reduceIte] at hao; rw [hact] at hao; cases hao
-  · rw [hph0] at hao
-    simp only [show (Phase.synSent != Phase.start) = true from rfl, Bool.true_and] at hao
-    split at hao
-    · rw [hact] at hao; cases hao
-    · split at hao
-      · rw [hact] at hao; split at hao <;> cases hao
-      · split at hao
-        · rw [hact] at hao; split at hao <;> cases hao
-        · split at hao
-          · rename_i hsy; exact hsy
-          · rw [hact] at hao; cases hao
-
-private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
-    {p : List Event} (hevs : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) :
-    SndOctetsInv a p := by
-  induction p using List.reverseRecOn with
-  | nil =>
-    refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => Or.inl ⟨rfl, fun _ h => by cases h⟩⟩,
-      (fun _ h => by cases h), (fun h => by cases h),
-      (fun _ h => by simp [ourFinSeq, txs] at h), (fun _ _ _ h => by cases h), (fun h => by cases h)⟩
-  | append_singleton pre ev ih =>
-    have hpre_evs : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe hpe =>
-      hevs pe (by rw [withPrefix_snoc_uh]; exact List.mem_append_left _ hpe)
-    have hev_ok : EventOk net cfg a (pre, ev) :=
-      hevs (pre, ev) (by rw [withPrefix_snoc_uh]; exact List.mem_append_right _ List.mem_cons_self)
-    obtain ⟨hnone, hiss_eq, hsyn_ps, hfin_nxt, hwnd_le, hsome⟩ := ih hpre_evs
-    set st := sndState a pre
-    set st' := sndState a (pre ++ [ev])
-    have hst'_eq : st' = sndStep a st (pre, ev) := sndState_snoc a pre ev
-    have hfin'_eq := ourFinSeq_snoc pre ev
-    have hnoop : ∀ (e0 : Event),
-        (∀ t, e0 ≠ .sent t) → (∀ r, e0 ≠ .received r) →
-        sndState a (pre ++ [e0]) = st →
-        ourFinSeq (pre ++ [e0]) = ourFinSeq pre →
-        EventOk net cfg a (pre, e0) →
-        SndOctetsInv a (pre ++ [e0]) := by
-      intro e0 hns hnr hst_id hfin_id hev0
-      have hso_id : sentOctets a (pre ++ [e0]) = sentOctets a pre := by
-        rw [sentOctets_snoc]
-        cases e0 with
-        | sent t => exact False.elim (hns t rfl)
-        | received r => exact False.elim (hnr r rfl)
-        | _ => rfl
-      have hps_id : peerSyn (pre ++ [e0]) = peerSyn pre := by
-        unfold peerSyn rxs; rw [List.filterMap_append]
-        cases e0 with
-        | sent t => exact False.elim (hns t rfl)
-        | received r => exact False.elim (hnr r rfl)
-        | _ => simp [Event.rx?]
-      have hos_id : ourSyns (pre ++ [e0]) = ourSyns pre := by
-        unfold ourSyns txs; rw [List.filterMap_append]
-        cases e0 with
-        | sent t => exact False.elim (hns t rfl)
-        | received r => exact False.elim (hnr r rfl)
-        | _ => simp [Event.tx?]
-      unfold SndOctetsInv; dsimp only
-      rw [hst_id, hso_id, hps_id, hfin_id, hos_id]
-      refine ⟨fun hni => ?_, hiss_eq, hsyn_ps, hfin_nxt, hwnd_le, hsome⟩
-      obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hnone hni
-      refine ⟨a1, a2, a3, a4, a5, fun hend' hpa' => ?_⟩
-      have how_or : (∃ t c, e0 = .closed t c) ∨ owedReplies a (pre ++ [e0]) = owedReplies a pre := by
-        cases e0 with
-        | sent t => exact False.elim (hns t rfl)
-        | received r => exact False.elim (hnr r rfl)
-        | closed t c => exact Or.inl ⟨t, c, rfl⟩
-        | _ => right; rw [owedReplies_snoc]; rfl
-      rcases how_or with ⟨t, c, rfl⟩ | how_id
-      · rw [ended_snoc] at hend'; simp at hend'
-      · have hpa_pre : pendingAbort a pre = false := by
-          by_contra hc
-          have ⟨_, hcl⟩ := hev0.2.2.2.1 (Bool.eq_true_of_not_eq_false hc)
-          dsimp only at hcl
-          rw [hcl, ended_snoc] at hend'; simp at hend'
-        have ha6 := a6 hev0.2.1 hpa_pre
-        have hrc_f : awaitingRstClose pre = false := by
-          by_contra hc
-          have ⟨t, htx⟩ := hev0.2.2.1 (Bool.eq_true_of_not_eq_false hc)
-          exact hns t htx
-        rw [how_id]
-        rcases ha6 with h1 | ⟨h2, _⟩ | h3
-        · exact Or.inl h1
-        · rw [hrc_f] at h2; cases h2
-        · exact Or.inr (Or.inr h3)
-    cases ev with
-    | cwndReduced _ | closeRequested _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closed _ _ =>
-      exact hnoop _ (fun _ h => by cases h) (fun _ h => by cases h) hst'_eq
-        (by rw [hfin'_eq]; cases ourFinSeq pre <;> rfl) hev_ok
-    | received r =>
-      have hfin_id : ourFinSeq (pre ++ [.received r]) = ourFinSeq pre := by
-        rw [hfin'_eq]; cases ourFinSeq pre <;> rfl
-      have hps_mono : (peerSyn pre).isSome = true → (peerSyn (pre ++ [.received r])).isSome = true := by
-        intro h
-        unfold peerSyn rxs at h ⊢
-        rw [List.filterMap_append, List.find?_append]
-        cases h0 : (List.filterMap Event.rx? pre).find? (fun x => x.seg.isSyn && x.d.action == .process) with
-        | none => rw [h0] at h; cases h
-        | some _ => simp
-      have hso_eq := sentOctets_snoc a pre (.received r)
-      have hsh_le : sndShiftNow a pre ≤ 14 := sndShiftNow_le_14 hev_ok.1
-      have hpw_le : peerWindow r.seg (sndShiftNow a pre) ≤ 1073725440 :=
-        peerWindow_le_of_shift_le r.seg (sndShiftNow a pre) hsh_le
-      have hpw0_le : peerWindow r.seg 0 ≤ 1073725440 :=
-        peerWindow_le_of_shift_le r.seg 0 (by omega)
-      -- Analyze `sndStep` on `.received r`
-      by_cases hcond1 : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true
-      · simp only [sndStep, hcond1, ↓reduceIte] at hst'_eq
-        have hiss_some : st.iss.isSome = true := by
-          simp only [Bool.and_eq_true] at hcond1; exact hcond1.2
-        obtain ⟨iss, hiss⟩ := Option.isSome_iff_exists.mp hiss_some
-        obtain ⟨hnxt_le, hheld⟩ := hsome hiss_some
-        have hst'_iss : st'.iss = some iss := by rw [hst'_eq, hiss]
-        have hst'_nxt : st'.nxt = st.nxt := by rw [hst'_eq]
-        have hst'_iss_some : st'.iss.isSome = true := by rw [hst'_iss]; rfl
-        have hps_on_ack : (r.d.action == .process && r.seg.header.flags.ack) = true →
-            (peerSyn (pre ++ [.received r])).isSome = true := by
-          intro hpa
-          by_cases hps0 : (peerSyn pre).isSome = true
-          · exact hps_mono hps0
-          · have hact : r.d.action = .process := by
-              simp only [Bool.and_eq_true, beq_iff_eq] at hpa; exact hpa.1
-            have hr_syn : r.seg.isSyn = true := isSyn_of_process_of_peerSyn_none hev_ok hps0 hact
-            unfold peerSyn rxs
-            rw [List.filterMap_append, List.find?_append]
-            cases h0 : (List.filterMap Event.rx? pre).find? (fun x => x.seg.isSyn && x.d.action == .process) with
-            | some _ => simp
-            | none => simp [Event.rx?, hr_syn, hact]
-        let ak := r.seg.header.ack
-        let adv := lt32 st.una ak && le32 ak st.nxt
-        have hst'_una : st'.una = if adv then ak else st.una := by rw [hst'_eq]
-        unfold SndOctetsInv
-        rw [show sndState a (pre ++ [.received r]) = st' from rfl, hfin_id]
-        refine ⟨(fun h => by rw [hst'_iss] at h; cases h), ?_, ?_, ?_, ?_, ?_⟩
-        · intro iss' hiss'
-          obtain rfl := Option.some.inj (hiss'.symm.trans hst'_iss)
-          refine ⟨fun hnsa => ?_, fun hnw => ?_⟩
-          · have hnsa0 : st.synAcked = false := by
-              rw [hst'_eq] at hnsa; simp only [Bool.or_eq_false_iff] at hnsa; exact hnsa.1
-            have huna0 : st.una = iss' := ((hiss_eq iss' hiss).1 hnsa0).1
-            have hpos0 : 1 ≤ (st.nxt - st.una).toNat := ((hiss_eq iss' hiss).1 hnsa0).2
-            have hnadv : adv = false := by
-              rw [hst'_eq] at hnsa; simp only [Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hnsa
-              rcases hnsa.2 with h1 | h2
-              · exfalso; simp [hiss, huna0] at h1
-              · exact Bool.and_eq_false_iff.mpr h2
-            rw [hst'_una, hst'_nxt, hnadv]; exact ⟨huna0, hpos0⟩
-          · have hnw0 : st.wnd = none := by
-              rw [hst'_eq] at hnw; dsimp only at hnw; split_ifs at hnw
-              exact hnw
-            have hnadv : adv = false := by
-              by_contra hadv
-              have hadv_t : adv = true := Bool.eq_true_of_not_eq_false hadv
-              have h1 : (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true := by
-                simp only [adv, ak, Bool.and_eq_true, lt32_iff, le32_iff] at hadv_t ⊢
-                exact ⟨hadv_t.1.2, hadv_t.2⟩
-              rw [hst'_eq] at hnw; dsimp only at hnw
-              simp only [h1, hnw0, Bool.or_true, Bool.and_true, ↓reduceIte] at hnw
-              cases hnw
-            rw [hst'_una, hnadv]; exact (hiss_eq iss' hiss).2 hnw0
-        · intro _
-          exact hps_on_ack (Bool.and_eq_true _ _ |>.mp hcond1).1
-        · intro f hf
-          exact ⟨hst'_iss_some, hst'_nxt.trans (hfin_nxt f hf).2.1, hps_mono (hfin_nxt f hf).2.2⟩
-        · intro w1 w2 w hw
-          rw [hst'_eq] at hw; dsimp only at hw; split_ifs at hw
-          · simp only [Option.some.injEq, Prod.mk.injEq] at hw; rw [← hw.2.2]; exact hpw_le
-          · exact hwnd_le w1 w2 w hw
-        · intro _
-          by_cases hadv : adv = true
-          · have huna_eq : st'.una = ak := by rw [hst'_una, hadv]; rfl
-            have hlt_ak : lt32 st.una ak = true := (Bool.and_eq_true _ _ |>.mp hadv).1
-            have hle_ak : le32 ak st.nxt = true := (Bool.and_eq_true _ _ |>.mp hadv).2
-            have hak_lt := (lt32_iff st.una ak).mp hlt_ak
-            have hnxt_split := u32_sub_add_split st.una ak st.nxt
-            have hnxt_ak_lt := (le32_iff ak st.nxt).mp hle_ak
-            have hnxt_b : (st.nxt - st.una).toNat ≤ 1073790978 := by
-              cases h0 : (ourFinSeq pre).isSome <;> simp [h0] at hnxt_le <;> omega
-            have hnxt'_le : (st'.nxt - st'.una).toNat < (st.nxt - st.una).toNat := by
-              rw [hst'_nxt, huna_eq]; omega
-            refine ⟨by omega, fun h hh => ?_⟩
-            dsimp only at hso_eq
-            rw [hso_eq, show sndState a pre = st from rfl, show sndState a (pre ++ [.received r]) = st' from rfl,
-              huna_eq, hlt_ak] at hh
-            simp only [↓reduceIte, List.mem_filter, Bool.not_eq_true'] at hh
-            obtain ⟨h1, h2, h3, h4⟩ := hheld h hh.1
-            have hnot_le : ¬ (ak - h.keepUntil).toNat < 2147483648 := by
-              intro hc; have := (le32_iff h.keepUntil ak).mpr hc; rw [hh.2] at this; cases this
-            have hlt_ka : (ak - h.keepUntil).toNat < 4294967296 := (ak - h.keepUntil).toBitVec.isLt
-            have hlt_ku : (h.keepUntil - ak).toNat < 4294967296 := (h.keepUntil - ak).toBitVec.isLt
-            have hsplit_h := u32_sub_add_split st.una h.keepUntil ak
-            have hka_gt : (ak - st.una).toNat < (h.keepUntil - st.una).toNat := by
-              have hku_lt : (h.keepUntil - st.una).toNat < 2147483648 := by omega
-              have hdiff := u32_sub_add_split st.una ak h.keepUntil
-              by_contra hle_ku
-              have hsub_eq : (ak - h.keepUntil).toNat = (ak - st.una).toNat - (h.keepUntil - st.una).toNat := by omega
-              omega
-            have hdiff2 := u32_sub_add_split st.una ak h.keepUntil
-            have hku_ak : (h.keepUntil - ak).toNat = (h.keepUntil - st.una).toNat - (ak - st.una).toNat := by omega
-            rw [hst'_nxt, huna_eq]
-            exact ⟨h1, h2, by omega, by omega⟩
-          · have hadv_f : adv = false := Bool.eq_false_iff.mpr hadv
-            have huna_eq : st'.una = st.una := by rw [hst'_una, hadv_f]; rfl
-            have hlt_f : lt32 st.una st'.una = false := by rw [huna_eq]; exact lt32_irrefl st.una
-            dsimp only at hso_eq
-            rw [hso_eq, show sndState a pre = st from rfl, show sndState a (pre ++ [.received r]) = st' from rfl, hlt_f]
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            rw [hst'_nxt, huna_eq]
-            exact ⟨hnxt_le, hheld⟩
-      · simp only [sndStep, hcond1, Bool.false_eq_true, ↓reduceIte] at hst'_eq
-        have hso_id : sentOctets a (pre ++ [.received r]) = sentOctets a pre := by
-          dsimp only at hso_eq; rw [hso_eq]
-          have huna_eq : st'.una = st.una := by
-            rw [hst'_eq]; split <;> rfl
-          have hlt_f : lt32 st.una st'.una = false := by rw [huna_eq]; exact lt32_irrefl st.una
-          simp only [show sndState a pre = st from rfl, show sndState a (pre ++ [.received r]) = st' from rfl,
-            hlt_f, Bool.false_eq_true, ↓reduceIte]
-        have hst'_iss : st'.iss = st.iss := by rw [hst'_eq]; split <;> rfl
-        have hst'_una : st'.una = st.una := by rw [hst'_eq]; split <;> rfl
-        have hst'_nxt : st'.nxt = st.nxt := by rw [hst'_eq]; split <;> rfl
-        have hst'_sa : st'.synAcked = st.synAcked := by rw [hst'_eq]; split <;> rfl
-        have hos_id : ourSyns (pre ++ [.received r]) = ourSyns pre := by
-          unfold ourSyns txs; rw [List.filterMap_append]; simp [Event.tx?]
-        unfold SndOctetsInv
-        dsimp only
-        rw [show sndState a (pre ++ [.received r]) = st' from rfl, hso_id, hfin_id, hst'_iss, hst'_una, hst'_nxt, hst'_sa]
-        refine ⟨?_, ?_, fun h => hps_mono (hsyn_ps h),
-          fun f hf => ⟨(hfin_nxt f hf).1, (hfin_nxt f hf).2.1, hps_mono (hfin_nxt f hf).2.2⟩, ?_, hsome⟩
-        · intro hni
-          obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hnone hni
-          refine ⟨h1, h2, ?_, h4, by rw [hos_id]; exact h5, fun hend' hpa' => ?_⟩
-          · rw [hst'_eq]; simp [hni, h3]
-          · have hpa_pre : pendingAbort a pre = false := by
-              by_contra hc; have ⟨_, hcl⟩ := hev_ok.2.2.2.1 (Bool.eq_true_of_not_eq_false hc); cases hcl
-            have hrc_pre : awaitingRstClose pre = false := by
-              by_contra hc; have ⟨_, htx⟩ := hev_ok.2.2.1 (Bool.eq_true_of_not_eq_false hc); cases htx
-            have hend_step : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = false := by
-              rw [ended_snoc] at hend'; cases h : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen)
-              · rfl
-              · simp [h] at hend'
-            have how' : owedReplies a (pre ++ [.received r]) =
-                match demandedReply a pre r with
-                | some rep => if r.d.action == .rstClose then [rep] else owedReplies a pre ++ [rep]
-                | none => owedReplies a pre := by
-              rw [owedReplies_snoc]; unfold TcpProtoSpec.owedStep; simp [hend_step]; rfl
-            rcases h6 hev_ok.2.1 hpa_pre with ⟨hps0, hall_rst⟩ | ⟨hrc0, _⟩ | ⟨rsts, tail, hall_rst, how0⟩
-            · by_cases hact : r.d.action = .process
-              · have hsyn_r := isSyn_of_process_of_peerSyn_none hev_ok (by rw [hps0]; simp) hact
-                have hph0 : phase a pre = .start := by
-                  unfold phase established
-                  have hps_f : (peerSyn pre).isSome = false := hps0
-                  simp [hps_f, h5]
-                have hdem : demandedReply a pre r = some .synAck := by
-                  unfold demandedReply; rw [hact, hph0]
-                have hnr : (r.d.action == .rstClose) = false := by rw [hact]; rfl
-                right; right; refine ⟨owedReplies a pre, [], hall_rst, ?_⟩
-                rw [how', hdem, hnr]; rfl
-              · have hps_same : (peerSyn (pre ++ [.received r])).isSome = false := by
-                  unfold peerSyn rxs at hps0 ⊢
-                  rw [List.filterMap_append, List.find?_append]
-                  cases h0 : (List.filterMap Event.rx? pre).find? (fun x => x.seg.isSyn && x.d.action == .process) with
-                  | some _ => rw [h0] at hps0; cases hps0
-                  | none =>
-                    have hne : (r.d.action == .process) = false := beq_false_of_ne hact
-                    simp [Event.rx?, hne]
-                have hact_or : r.d.action = .dropSilent ∨ r.d.action = .replyRst := by
-                  have hph0 : phase a pre = .start := by unfold phase established; simp [hps0, h5]
-                  have hro := hev_ok.2.2.2.2.2.2
-                  have h1 := hro.2.2.2.2.2.2.2.1
-                  by_cases hd : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
-                  · simp only [hd, ↓reduceIte] at h1; exact Or.inl h1
-                  · simp only [hd, Bool.false_eq_true, ↓reduceIte] at h1
-                    unfold ActionOk at h1
-                    rw [hph0] at h1
-                    simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h1
-                    split_ifs at h1
-                    · exact Or.inl h1
-                    · exact Or.inr h1
-                    · exact Or.inl h1
-                    · exact False.elim (hact h1)
-                    · exact Or.inl h1
-                left; refine ⟨hps_same, fun q hq => ?_⟩
-                rcases hact_or with hds | hrr
-                · have hdem : demandedReply a pre r = none := by unfold demandedReply; rw [hds]
-                  rw [how', hdem] at hq
-                  exact hall_rst q hq
-                · have hdem : demandedReply a pre r = some (.rst r.seg) := by unfold demandedReply; rw [hrr]
-                  have hnr : (r.d.action == .rstClose) = false := by rw [hrr]; rfl
-                  rw [how', hdem, hnr] at hq
-                  simp only [Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton] at hq
-                  rcases hq with hq0 | rfl
-                  · exact hall_rst q hq0
-                  · exact ⟨r.seg, rfl⟩
-            · rw [hrc_pre] at hrc0; cases hrc0
-            · rw [how', how0]
-              cases hdem : demandedReply a pre r with
-              | none => right; right; exact ⟨rsts, tail, hall_rst, rfl⟩
-              | some rep =>
-                by_cases hrc : (r.d.action == .rstClose) = true
-                · right; left
-                  have hrc_eq : r.d.action = .rstClose := beq_iff_eq.mp hrc
-                  have hrep_eq : rep = .rst r.seg := by
-                    unfold demandedReply at hdem; rw [hrc_eq] at hdem; exact (Option.some.inj hdem).symm
-                  refine ⟨?_, r.seg, by simp [hrc, hrep_eq]⟩
-                  unfold awaitingRstClose lastRxTx
-                  rw [List.filter_append]
-                  simp [hrc_eq]
-                · right; right; exact ⟨rsts, tail ++ [rep], hall_rst, by simp [hrc, List.append_assoc]⟩
-        · intro iss hiss
-          refine ⟨(hiss_eq iss hiss).1, fun hnw => (hiss_eq iss hiss).2 ?_⟩
-          rw [hst'_eq] at hnw; split at hnw
-          · cases hnw
-          · exact hnw
-        · intro w1 w2 w hw
-          rw [hst'_eq] at hw; split at hw
-          · simp only [Option.some.injEq, Prod.mk.injEq] at hw; rw [← hw.2.2]; exact hpw0_le
-          · exact hwnd_le w1 w2 w hw
-    | sent t =>
-      have hps_id : peerSyn (pre ++ [.sent t]) = peerSyn pre := by
-        unfold peerSyn rxs; rw [List.filterMap_append]; simp [Event.rx?]
-      have hso_eq := sentOctets_snoc a pre (.sent t)
-      have hsok := hev_ok.2.2.2.2.2.2
-      have hsr := hsok.2.1
-      have hdlen : t.seg.data.length ≤ 65535 := decode_data_length_le hsok.1
-      by_cases hskip : (t.seg.header.flags.rst || keepAliveForm st t.seg) = true
-      · have hst_id : st' = st := by rw [hst'_eq]; simp [sndStep, hskip]
-        have hso_id : sentOctets a (pre ++ [.sent t]) = sentOctets a pre := by
-          rw [hso_eq]; simp [show sndState a pre = st from rfl, hskip]
-        have hfin_id : ourFinSeq (pre ++ [.sent t]) = ourFinSeq pre := by
-          rw [hfin'_eq]
-          cases hof : ourFinSeq pre with
-          | some f => rfl
-          | none =>
-            rcases Bool.or_eq_true _ _ |>.mp hskip with hrst | hka
-            · simp [hrst]
-            · unfold keepAliveForm at hka
-              have hnf : t.seg.header.flags.fin = false := by
-                simp only [Bool.and_eq_true, Bool.not_eq_true'] at hka
-                exact hka.1.1.1.1.2
-              simp [hnf]
-        unfold SndOctetsInv; dsimp only
-        rw [show sndState a (pre ++ [.sent t]) = st from hst_id, hso_id, hps_id, hfin_id]
-        refine ⟨fun hni => ?_, hiss_eq, hsyn_ps, hfin_nxt, hwnd_le, hsome⟩
-        obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hnone hni
-        have hrst_t : t.seg.header.flags.rst = true := by
-          rcases Bool.or_eq_true _ _ |>.mp hskip with hr | hka
-          · exact hr
-          · unfold keepAliveForm at hka; rw [a2] at hka; simp at hka
-        have hsyn_f : t.seg.header.flags.syn = false := by
-          have hor := hsr.2.2.1
-          cases how0 : owedReplies a pre with
-          | nil => rw [how0] at hor; exact (hor hrst_t).2.2.2
-          | cons rep rest =>
-            rw [how0] at hor
-            rcases hor with hrep | hab
-            · cases rep with
-              | ack _ => unfold TcpProtoSpec.ReplyOk at hrep; exact hrep.2.1
-              | ackData => unfold TcpProtoSpec.ReplyOk at hrep; exact hrep.2.1
-              | synAck => unfold TcpProtoSpec.ReplyOk at hrep; rw [hrst_t] at hrep; cases hrep.2.2.1
-              | rst o => exact hrep.2.2.2.2.1
-            · rcases hab with ⟨_, hany⟩ | hab2
-              · obtain ⟨q, _, hq⟩ := List.any_eq_true.mp hany
-                cases q with
-                | rst orig => simp only [decide_eq_true_eq] at hq; exact hq.2.2.2.2.1
-                | ack _ | ackData | synAck => simp at hq
-              · exact hab2.2.2.2.2
-        have hos_id : ourSyns (pre ++ [.sent t]) = [] := by
-          unfold ourSyns txs; rw [List.filterMap_append, List.map_append, List.filter_append]
-          have : ourSyns pre = [] := a5
-          unfold ourSyns txs at this
-          rw [this]; simp [Event.tx?, Segment.isSyn, hsyn_f]
-        refine ⟨a1, a2, a3, a4, hos_id, fun hend' hpa' => ?_⟩
-        have hpa_pre : pendingAbort a pre = false := by
-          by_contra hc; have ⟨_, hcl⟩ := hev_ok.2.2.2.1 (Bool.eq_true_of_not_eq_false hc); cases hcl
-        have hany_rst : (owedReplies a pre).any (fun q =>
-            match q with | .rst orig => decide (RstFormOk orig t.seg) | _ => false) = true := by
-          unfold pendingAbort at hpa'
-          rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton,
-              List.dropLast_append_of_ne_nil (List.cons_ne_nil _ _)] at hpa'
-          simp only [List.dropLast_singleton, List.append_nil, hrst_t, Bool.true_and,
-            Bool.not_eq_false'] at hpa'
-          exact hpa'
-        have hrem_mem : ∀ (xs : List Reply),
-            xs.any (fun q => match q with | .rst orig => decide (RstFormOk orig t.seg) | _ => false) = true →
-            ∃ o', removeAnsweredRst t.seg xs = some o' ∧ ∀ q ∈ o', q ∈ xs := by
-          intro xs
-          induction xs with
-          | nil => intro h; simp at h
-          | cons hd tl ih_r =>
-            intro h
-            cases hd with
-            | rst orig =>
-              unfold removeAnsweredRst
-              by_cases hok : RstFormOk orig t.seg
-              · exact ⟨tl, by simp [hok], fun q hq => List.mem_cons_of_mem _ hq⟩
-              · simp only [hok, ↓reduceIte]
-                have htl : tl.any (fun q => match q with | .rst orig => decide (RstFormOk orig t.seg) | _ => false) = true := by
-                  simp only [List.any_cons, decide_eq_false hok, Bool.false_or] at h; exact h
-                obtain ⟨o', ho', hsub⟩ := ih_r htl
-                exact ⟨.rst orig :: o', by rw [ho']; rfl, fun q hq => by
-                  rcases List.mem_cons.mp hq with rfl | hq'; exact List.mem_cons_self; exact List.mem_cons_of_mem _ (hsub q hq')⟩
-            | ack _ | ackData | synAck =>
-              unfold removeAnsweredRst
-              have htl : tl.any (fun q => match q with | .rst orig => decide (RstFormOk orig t.seg) | _ => false) = true := by
-                simp only [List.any_cons, Bool.false_or] at h; exact h
-              obtain ⟨o', ho', hsub⟩ := ih_r htl
-              exact ⟨_ :: o', by rw [ho']; rfl, fun q hq => by
-                rcases List.mem_cons.mp hq with rfl | hq'; exact List.mem_cons_self; exact List.mem_cons_of_mem _ (hsub q hq')⟩
-        obtain ⟨o', ho', hsub⟩ := hrem_mem (owedReplies a pre) hany_rst
-        have how'_eq : owedReplies a (pre ++ [.sent t]) = o' := by
-          rw [owedReplies_snoc]; unfold TcpProtoSpec.owedStep
-          cases h0 : owedReplies a pre with
-          | nil => rw [h0] at hany_rst; simp at hany_rst
-          | cons r rest =>
-            rw [h0] at ho'
-            cases hr_ack : r.isAck <;> simp [hr_ack, hrst_t, ho']
-        rcases a6 hev_ok.2.1 hpa_pre with ⟨hps0, hall_rst⟩ | ⟨hrc0, o, how0⟩ | ⟨rsts, tail, hall_rst, how0⟩
-        · left; exact ⟨hps0, fun q hq => hall_rst q (hsub q (how'_eq ▸ hq))⟩
-        · rw [ended_snoc, hrc0] at hend'; simp at hend'
-        · right; right
-          have hrem_split : ∀ (rs : List Reply),
-              (∀ q ∈ rs, ∃ o, q = .rst o) →
-              ∀ o0, removeAnsweredRst t.seg (rs ++ .synAck :: tail) = some o0 →
-              ∃ rs' tail', (∀ q ∈ rs', ∃ o, q = .rst o) ∧ o0 = rs' ++ .synAck :: tail' := by
-            intro rs
-            induction rs with
-            | nil =>
-              intro _ o0 h0
-              simp only [List.nil_append, removeAnsweredRst] at h0
-              cases h1 : removeAnsweredRst t.seg tail with
-              | none => rw [h1] at h0; cases h0
-              | some tl' =>
-                rw [h1] at h0; cases h0
-                exact ⟨[], tl', (fun _ h => by cases h), rfl⟩
-            | cons hd tl ih_rs =>
-              intro hall o0 h0
-              obtain ⟨orig, rfl⟩ := hall hd List.mem_cons_self
-              have hall_tl : ∀ q ∈ tl, ∃ o, q = .rst o := fun q hq => hall q (List.mem_cons_of_mem _ hq)
-              simp only [List.cons_append, removeAnsweredRst] at h0
-              by_cases hok : RstFormOk orig t.seg
-              · simp only [hok, ↓reduceIte, Option.some.injEq] at h0
-                exact ⟨tl, tail, hall_tl, h0.symm⟩
-              · simp only [hok, ↓reduceIte] at h0
-                cases h1 : removeAnsweredRst t.seg (tl ++ .synAck :: tail) with
-                | none => rw [h1] at h0; cases h0
-                | some o1 =>
-                  rw [h1] at h0; cases h0
-                  obtain ⟨rs', tail', hall', heq'⟩ := ih_rs hall_tl o1 h1
-                  refine ⟨.rst orig :: rs', tail', ?_, by simp [heq']⟩
-                  intro q hq; rcases List.mem_cons.mp hq with rfl | hq'
-                  · exact ⟨orig, rfl⟩
-                  · exact hall' q hq'
-          rw [how0] at ho'
-          obtain ⟨rs', tail', hall', heq'⟩ := hrem_split rsts hall_rst o' ho'
-          exact ⟨rs', tail', hall', how'_eq.trans heq'⟩
-      · have hskip_f : (t.seg.header.flags.rst || keepAliveForm st t.seg) = false :=
-          Bool.eq_false_iff.mpr hskip
-        have hrst_f : t.seg.header.flags.rst = false := (Bool.or_eq_false_iff.mp hskip_f).1
-        have hka_f : keepAliveForm st t.seg = false := (Bool.or_eq_false_iff.mp hskip_f).2
-        have hseq_ok := hsr.1
-        unfold SendSequenceOk at hseq_ok
-        simp only [show sndState a pre = st from rfl, hka_f, Bool.false_eq_true, ↓reduceIte] at hseq_ok
-        obtain ⟨hsyn_nofin, hdata_ok, hfin_ok⟩ := hseq_ok hrst_f
-        have hdw := hsr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-        unfold DataWindowOk at hdw
-        simp only [show sndState a pre = st from rfl, hka_f, Bool.false_eq_true, ↓reduceIte] at hdw
-        have hdw' := hdw hrst_f
-        have hseg_len_eq : t.seg.segLen =
-            t.seg.data.length + (if t.seg.header.flags.syn then 1 else 0) +
-              (if t.seg.header.flags.fin then 1 else 0) := by
-          unfold Segment.segLen; omega
-        have hseg_len_le : t.seg.segLen ≤ 65537 := by
-          rw [hseg_len_eq]; cases t.seg.header.flags.syn <;> cases t.seg.header.flags.fin <;> simp <;> omega
-        set e_seg : UInt32 := t.seg.header.seq + UInt32.ofNat t.seg.segLen
-        set e_data : UInt32 := t.seg.firstDataSeq + UInt32.ofNat t.seg.data.length
-        have he_seg_data : e_seg = e_data + UInt32.ofNat (if t.seg.header.flags.fin then 1 else 0) := by
-          dsimp only [e_seg, e_data]
-          unfold Segment.firstDataSeq
-          rw [hseg_len_eq]
-          have h1nat : (1 : UInt32).toNat = 1 := rfl
-          cases t.seg.header.flags.syn <;> cases t.seg.header.flags.fin <;>
-            (apply u32_eq_of_toNat_eq; simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
-              u32_add_toNat, u32_ofNat_toNat, h1nat]; omega)
-        -- Helper: folding `sentOctets` preserves the per-octet bound whenever `e_data` is in range
-        have hfold_ok : ∀ (una' nxt' : UInt32) (inside : Bool) (hs0 : List SentOctet),
-            (nxt' - una').toNat ≤ 1073790978 →
-            (∀ h ∈ hs0, 1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
-              1 ≤ (h.keepUntil - una').toNat ∧ (h.keepUntil - una').toNat ≤ (nxt' - una').toNat) →
-            (0 < t.seg.data.length →
-              (∀ i < t.seg.data.length,
-                let y := t.seg.firstDataSeq + UInt32.ofNat i
-                hs0.any (fun h => h.seq == y) = true ∨
-                (1 ≤ (e_data - una').toNat ∧ (e_data - una').toNat ≤ (nxt' - una').toNat))) →
-            (0 < t.seg.data.length → le32 e_data nxt' = true) →
-            ∀ h ∈ (List.range t.seg.data.length).foldl (fun hs i =>
-              let y := t.seg.firstDataSeq + UInt32.ofNat i
-              if hs.any (fun h => h.seq == y) then
-                hs.map (fun h => if h.seq == y then
-                  { h with count := h.count + 1, keepUntil := if lt32 h.keepUntil e_data then e_data else h.keepUntil }
-                  else h)
-              else hs ++ [{ seq := y, value := t.seg.data.getD i 0,
-                            count := 1, originalInWindow := inside, keepUntil := e_data }]) hs0,
-              1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
-              1 ≤ (h.keepUntil - una').toNat ∧ (h.keepUntil - una').toNat ≤ (nxt' - una').toNat := by
-          intro una' nxt' inside hs0 hnxt'_b hhs0 hmem_or hed_le
-          have hstep : ∀ (xs : List Nat), (∀ i ∈ xs, i < t.seg.data.length) →
-              ∀ (hs : List SentOctet), (∀ h ∈ hs, 1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
-                1 ≤ (h.keepUntil - una').toNat ∧ (h.keepUntil - una').toNat ≤ (nxt' - una').toNat) →
-              (∀ i < t.seg.data.length,
-                let y := t.seg.firstDataSeq + UInt32.ofNat i
-                hs.any (fun h => h.seq == y) = true ∨
-                (1 ≤ (e_data - una').toNat ∧ (e_data - una').toNat ≤ (nxt' - una').toNat)) →
-              ∀ h ∈ xs.foldl (fun hs i =>
-                let y := t.seg.firstDataSeq + UInt32.ofNat i
-                if hs.any (fun h => h.seq == y) then
-                  hs.map (fun h => if h.seq == y then
-                    { h with count := h.count + 1, keepUntil := if lt32 h.keepUntil e_data then e_data else h.keepUntil }
-                    else h)
-                else hs ++ [{ seq := y, value := t.seg.data.getD i 0,
-                              count := 1, originalInWindow := inside, keepUntil := e_data }]) hs,
-                1 ≤ (h.keepUntil - h.seq).toNat ∧ (h.keepUntil - h.seq).toNat ≤ 65535 ∧
-                1 ≤ (h.keepUntil - una').toNat ∧ (h.keepUntil - una').toNat ≤ (nxt' - una').toNat := by
-            intro xs
-            induction xs with
-            | nil => intro _ hs hinv _ h hh; exact hinv h hh
-            | cons i rest ihx =>
-              intro hxs hs hinv hor
-              have hi : i < t.seg.data.length := hxs i List.mem_cons_self
-              have hpos : 0 < t.seg.data.length := by omega
-              simp only [List.foldl_cons]
-              apply ihx (fun j hj => hxs j (List.mem_cons_of_mem _ hj))
-              · intro h hh
-                by_cases hany : hs.any (fun h => h.seq == t.seg.firstDataSeq + UInt32.ofNat i) = true
-                · simp only [hany, ↓reduceIte, List.mem_map] at hh
-                  obtain ⟨h0, hh0, rfl⟩ := hh
-                  obtain ⟨a1, a2, a3, a4⟩ := hinv h0 hh0
-                  by_cases heq : (h0.seq == t.seg.firstDataSeq + UInt32.ofNat i) = true
-                  · simp only [heq, ↓reduceIte]
-                    have hseq_eq : h0.seq = t.seg.firstDataSeq + UInt32.ofNat i := beq_iff_eq.mp heq
-                    by_cases hlt : lt32 h0.keepUntil e_data = true
-                    · simp only [hlt, ↓reduceIte]
-                      have hed_seq : (e_data - h0.seq).toNat = t.seg.data.length - i := by
-                        rw [hseq_eq]
-                        have hsub : e_data - (t.seg.firstDataSeq + UInt32.ofNat i) =
-                            UInt32.ofNat (t.seg.data.length - i) := by
-                          dsimp only [e_data]
-                          have hadd : t.seg.data.length = i + (t.seg.data.length - i) := by omega
-                          have h1 : UInt32.ofNat t.seg.data.length =
-                              UInt32.ofNat i + UInt32.ofNat (t.seg.data.length - i) := by
-                            apply u32_eq_of_toNat_eq
-                            rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat, u32_ofNat_toNat]
-                            omega
-                          rw [h1, ← u32_add_assoc]
-                          exact u32_eq_of_toNat_eq (u32_add_sub_cancel_left _ _)
-                        rw [hsub, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-                      have hlt_k := (lt32_iff h0.keepUntil e_data).mp hlt
-                      have hle_ed := (le32_iff e_data nxt').mp (hed_le hpos)
-                      have hsp1 := u32_sub_add_split una' h0.keepUntil e_data
-                      have hsp2 := u32_sub_add_split una' e_data nxt'
-                      have hsp3 := u32_sub_add_split h0.keepUntil e_data nxt'
-                      have hsp4 := u32_sub_add_split una' h0.keepUntil nxt'
-                      have hlt_kn : (nxt' - h0.keepUntil).toNat < 4294967296 := (nxt' - h0.keepUntil).toBitVec.isLt
-                      have hlt_eu : (e_data - una').toNat < 4294967296 := (e_data - una').toBitVec.isLt
-                      have hkn_eq : (nxt' - h0.keepUntil).toNat = (nxt' - una').toNat - (h0.keepUntil - una').toNat := by omega
-                      have heu_le : (e_data - h0.keepUntil).toNat ≤ (nxt' - h0.keepUntil).toNat := by omega
-                      have heu_eq : (e_data - una').toNat = (e_data - h0.keepUntil).toNat + (h0.keepUntil - una').toNat := by omega
-                      exact ⟨by omega, by omega, by omega, by omega⟩
-                    · simp only [hlt, ↓reduceIte]
-                      exact ⟨a1, a2, a3, a4⟩
-                  · simp only [heq, Bool.false_eq_true, ↓reduceIte]
-                    exact ⟨a1, a2, a3, a4⟩
-                · simp only [hany, Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton] at hh
-                  rcases hh with hh0 | rfl
-                  · exact hinv h hh0
-                  · have hed_b := (hor i hi).resolve_left hany
-                    have hed_seq : (e_data - (t.seg.firstDataSeq + UInt32.ofNat i)).toNat = t.seg.data.length - i := by
-                      have hsub : e_data - (t.seg.firstDataSeq + UInt32.ofNat i) =
-                          UInt32.ofNat (t.seg.data.length - i) := by
-                        dsimp only [e_data]
-                        have h1 : UInt32.ofNat t.seg.data.length =
-                            UInt32.ofNat i + UInt32.ofNat (t.seg.data.length - i) := by
-                          apply u32_eq_of_toNat_eq
-                          rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat, u32_ofNat_toNat]
-                          omega
-                        rw [h1, ← u32_add_assoc]
-                        exact u32_eq_of_toNat_eq (u32_add_sub_cancel_left _ _)
-                      rw [hsub, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-                    dsimp only; rw [hed_seq]
-                    exact ⟨by omega, by omega, hed_b.1, hed_b.2⟩
-              · intro j hj
-                rcases hor j hj with hpre_any | hed_b
-                · left
-                  obtain ⟨h0, hh0, hseq0⟩ := List.any_eq_true.mp hpre_any
-                  by_cases hany : hs.any (fun h => h.seq == t.seg.firstDataSeq + UInt32.ofNat i) = true
-                  · simp only [hany, ↓reduceIte, List.any_eq_true, List.mem_map]
-                    refine ⟨_, ⟨h0, hh0, rfl⟩, ?_⟩
-                    split <;> exact hseq0
-                  · simp only [hany, Bool.false_eq_true, ↓reduceIte, List.any_eq_true, List.mem_append]
-                    exact ⟨h0, Or.inl hh0, hseq0⟩
-                · exact Or.inr hed_b
-          exact hstep (List.range t.seg.data.length) (fun i hi => List.mem_range.mp hi) hs0 hhs0
-            (fun i hi => by
-              have hpos : 0 < t.seg.data.length := by omega
-              exact hmem_or hpos i hi)
-        cases hiss : st.iss with
-        | none =>
-          obtain ⟨hso0, hsa0, hwnd0, hfin0, hos0, how_st⟩ := hnone hiss
-          -- Since `st.iss = none` and `rst = false`, `t.seg.header.flags.syn` MUST be true!
-          have hsyn_t : t.seg.header.flags.syn = true := by
-            by_cases hsy : t.seg.header.flags.syn = true
-            · exact hsy
-            · exfalso
-              have hsy_f : t.seg.header.flags.syn = false := Bool.eq_false_iff.mpr hsy
-              have hsync := (hsr.2.2.2.2.2.2.1 hsy_f hrst_f).1
-              have hps_t : (peerSyn pre).isSome = true := by
-                unfold synced phase established at hsync
-                rw [show sndState a pre = st from rfl, hsa0, hfin0, hos0] at hsync
-                cases hps1 : (peerSyn pre).isSome <;> simp [hps1] at hsync ⊢
-              have hpa_pre : pendingAbort a pre = false := by
-                by_contra hc; have ⟨_, hcl⟩ := hev_ok.2.2.2.1 (Bool.eq_true_of_not_eq_false hc); cases hcl
-              rcases how_st hev_ok.2.1 hpa_pre with ⟨hps_f, _⟩ | ⟨_, o, how0⟩ | ⟨rsts, tail, hall_rst, how0⟩
-              · rw [hps_t] at hps_f; cases hps_f
-              · have hor := hsr.2.2.1; rw [how0] at hor
-                rcases hor with hrep | ⟨h1, _⟩ | ⟨h1, _⟩
-                · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hrst_f] at hrep; cases hrep.2.2.2.1
-                · rw [hrst_f] at h1; cases h1
-                · rw [hrst_f] at h1; cases h1
-              · have hor := hsr.2.2.1; rw [how0] at hor
-                cases rsts with
-                | nil =>
-                  simp only [List.nil_append] at hor
-                  rcases hor with hrep | ⟨h1, _⟩ | ⟨h1, _⟩
-                  · unfold TcpProtoSpec.ReplyOk at hrep; rw [hsy_f] at hrep; cases hrep.1
-                  · rw [hrst_f] at h1; cases h1
-                  · rw [hrst_f] at h1; cases h1
-                | cons hd tl =>
-                  obtain ⟨orig, rfl⟩ := hall_rst hd List.mem_cons_self
-                  simp only [List.cons_append] at hor
-                  rcases hor with hrep | ⟨h1, _⟩ | ⟨h1, _⟩
-                  · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hrst_f] at hrep; cases hrep.2.2.2.1
-                  · rw [hrst_f] at h1; cases h1
-                  · rw [hrst_f] at h1; cases h1
-          have hnofin : t.seg.header.flags.fin = false := hsyn_nofin hsyn_t
-          have hfin'_none : ourFinSeq (pre ++ [.sent t]) = none := by
-            rw [hfin'_eq, hfin0]; simp [hnofin]
-          have hst'_val : st' = { st with iss := some t.seg.header.seq, nxt := e_seg, una := t.seg.header.seq } := by
-            rw [hst'_eq]; simp [sndStep, hskip_f, hiss, Segment.isSyn, hsyn_t, e_seg]
-          have hnxt_sub : (e_seg - t.seg.header.seq).toNat = t.seg.segLen := by
-            dsimp only [e_seg]
-            rw [u32_add_sub_cancel_left, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-          have he_data_eq : e_data = e_seg := by
-            rw [he_seg_data, hnofin]; simp only [Bool.false_eq_true, ↓reduceIte, show UInt32.ofNat 0 = 0 from rfl]
-            exact (u32_add_zero e_data).symm
-          unfold SndOctetsInv; dsimp only
-          rw [show sndState a (pre ++ [.sent t]) = st' from rfl, hst'_val, hps_id, hfin'_none]
-          refine ⟨(fun h => by cases h),
-            (fun iss' h => ⟨(fun _ => ⟨(by obtain rfl := Option.some.inj h; rfl), (by rw [hnxt_sub, hseg_len_eq, hsyn_t]; simp; omega)⟩),
-              (fun _ => by obtain rfl := Option.some.inj h; rfl)⟩),
-            (fun h => by rw [hsa0] at h; cases h),
-            (fun _ h => by cases h),
-            (fun _ _ _ h => by rw [hwnd0] at h; cases h),
-            (fun _ => ⟨(by rw [hnxt_sub]; omega), ?_⟩)⟩
-          dsimp only at hso_eq
-          rw [hso_eq, show sndState a pre = st from rfl, hskip_f]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          apply hfold_ok t.seg.header.seq e_seg _ (sentOctets a pre) (by rw [hnxt_sub]; omega)
-            (fun h hh => by rw [hso0] at hh; cases hh)
-          · intro hpos _ _
-            right
-            rw [he_data_eq, hnxt_sub]
-            exact ⟨by rw [hseg_len_eq]; omega, le_rfl⟩
-          · intro _
-            rw [he_data_eq]
-            exact (le32_iff _ _).mpr (by simp)
-        | some iss =>
-          have hiss_some : st.iss.isSome = true := by rw [hiss]; rfl
-          obtain ⟨hnxt_le, hheld⟩ := hsome hiss_some
-          have hst'_val : st' = { st with nxt := if lt32 st.nxt e_seg then e_seg else st.nxt } := by
-            rw [hst'_eq]; simp [sndStep, hskip_f, hiss, e_seg]
-          have hst'_iss : st'.iss = some iss := by rw [hst'_val, hiss]
-          have hst'_una : st'.una = st.una := by rw [hst'_val]
-          have hst'_wnd : st'.wnd = st.wnd := by rw [hst'_val]
-          have hst'_sa : st'.synAcked = st.synAcked := by rw [hst'_val]
-          have hst'_nxt : st'.nxt = if lt32 st.nxt e_seg then e_seg else st.nxt := by rw [hst'_val]
-          -- Helper: bound on `(st'.nxt - st.una).toNat` and `ourFinSeq` preservation
-          have hmain_nxt :
-              (∀ f, ourFinSeq (pre ++ [.sent t]) = some f → st'.nxt = f + 1) ∧
-              (st'.nxt - st.una).toNat ≤ 1073790977 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) ∧
-              (st.nxt - st.una).toNat ≤ (st'.nxt - st.una).toNat ∧
-              (0 < t.seg.data.length →
-                le32 e_data st'.nxt = true ∧
-                (∀ i < t.seg.data.length,
-                  let y := t.seg.firstDataSeq + UInt32.ofNat i
-                  (sentOctets a pre).any (fun h => h.seq == y) = true ∨
-                  (1 ≤ (e_data - st.una).toNat ∧ (e_data - st.una).toNat ≤ (st'.nxt - st.una).toNat))) := by
-            -- First bound `(e_data - st.una)` when `0 < t.seg.data.length`
-            have he_data_bound : 0 < t.seg.data.length →
-                (e_data - st.una).toNat ≤ max (st.nxt - st.una).toNat 1073790977 ∨
-                (∃ h ∈ sentOctets a pre, h.seq = t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1)) := by
-              intro hpos
-              have hlast_ok := hdw' (t.seg.data.length - 1) (by omega)
-              set y_last := t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1)
-              have hed_last : e_data = y_last + 1 := by
-                dsimp only [e_data, y_last]
-                have h1 : UInt32.ofNat t.seg.data.length = UInt32.ofNat (t.seg.data.length - 1) + 1 := by
-                  apply u32_eq_of_toNat_eq
-                  rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; show _ = (_ + 1) % _; omega
-                rw [h1, u32_add_assoc]
-              cases hpw : peerAckWindow a pre with
-              | none =>
-                rw [hpw] at hlast_ok
-                have hsyn_t : t.seg.header.flags.syn = true := hlast_ok
-                have hwnd_none : st.wnd = none := by
-                  unfold peerAckWindow at hpw
-                  rw [show sndState a pre = st from rfl] at hpw
-                  cases hw0 : st.wnd with
-                  | none => rfl
-                  | some _ => rw [hw0] at hpw; cases hpw
-                have huna_iss : st.una = iss := (hiss_eq iss hiss).2 hwnd_none
-                have hseq_iss : t.seg.header.seq = iss := hsr.2.2.2.1 hsyn_t iss hiss
-                have hed_val : (e_data - st.una).toNat = 1 + t.seg.data.length := by
-                  dsimp only [e_data]; unfold Segment.firstDataSeq
-                  simp only [hsyn_t, ↓reduceIte, hseq_iss, huna_iss]
-                  have h1 : iss + 1 + UInt32.ofNat t.seg.data.length - iss =
-                      UInt32.ofNat (1 + t.seg.data.length) := by
-                    have h2 : UInt32.ofNat (1 + t.seg.data.length) = 1 + UInt32.ofNat t.seg.data.length := by
-                      apply u32_eq_of_toNat_eq
-                      rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; show _ = (1 + _) % _; omega
-                    rw [h2, u32_add_assoc]; exact u32_eq_of_toNat_eq (u32_add_sub_cancel_left _ _)
-                  rw [h1, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-                left; omega
-              | some pw =>
-                rw [hpw] at hlast_ok
-                unfold peerAckWindow at hpw
-                rw [show sndState a pre = st from rfl] at hpw
-                cases hw0 : st.wnd with
-                | none => rw [hw0] at hpw; cases hpw
-                | some w3 =>
-                  rw [hw0] at hpw
-                  simp only [Option.map_some, Option.some.injEq] at hpw
-                  subst hpw
-                  have hw_le := hwnd_le w3.1 w3.2.1 w3.2.2 hw0
-                  rcases hlast_ok with h1 | ⟨h1, h2⟩ | ⟨hsb, _, _⟩
-                  · left
-                    have : (e_data - st.una).toNat = (y_last - st.una).toNat + 1 := by
-                      rw [hed_last]
-                      have hsp : (y_last + 1 - st.una).toNat = ((y_last - st.una).toNat + 1) % 4294967296 := by
-                        rw [u32_add_sub_assoc, u32_add_toNat]; rfl
-                      rw [hsp, Nat.mod_eq_of_lt (by omega)]
-                    omega
-                  · left
-                    have : (e_data - st.una).toNat = 1 := by
-                      rw [hed_last, u32_add_sub_assoc, u32_add_toNat, h2]; rfl
-                    omega
-                  · right
-                    unfold sentBefore at hsb
-                    obtain ⟨h, hh, heq⟩ := List.any_eq_true.mp hsb
-                    exact ⟨h, hh, beq_iff_eq.mp heq⟩
-            -- Notice `y_last = h.seq` also implies `(e_data - st.una)` is either `≤ st.nxt - st.una` or wrapped near `2^32`!
-            have he_seg_ok : (st'.nxt - st.una).toNat ≤ 1073790977 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) ∧
-                (st.nxt - st.una).toNat ≤ (st'.nxt - st.una).toNat ∧
-                (∀ f, ourFinSeq (pre ++ [.sent t]) = some f → st'.nxt = f + 1) := by
-              -- Split on whether `ourFinSeq pre` was already `some f`
-              cases hof : ourFinSeq pre with
-              | some f =>
-                have hfin'_same : ourFinSeq (pre ++ [.sent t]) = some f := by rw [hfin'_eq, hof]
-                have hnxt_f : st.nxt = f + 1 := (hfin_nxt f hof).2.1
-                have hps_f : (peerSyn pre).isSome = true := (hfin_nxt f hof).2.2
-                -- `st.nxt` CANNOT advance when `ourFinSeq pre = some f`!
-                have hnot_lt : lt32 st.nxt e_seg = false := by
-                  by_cases hft : t.seg.header.flags.fin = true
-                  · have hfeq : finSeqOf t.seg = f := by
-                      have := hfin_ok hft; rw [hof] at this; exact this
-                    have he_eq : e_seg = f + 1 := by
-                      dsimp only [e_seg]; rw [← hfeq]; unfold finSeqOf
-                      have hpos_len : 1 ≤ t.seg.segLen := by rw [hseg_len_eq, hft]; simp
-                      apply u32_eq_of_toNat_eq
-                      rw [u32_add_toNat, u32_add_toNat, u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]
-                      show (_ + _ % 4294967296) % 4294967296 = ((_ + _ % 4294967296) % 4294967296 + 1) % 4294967296
-                      omega
-                    rw [hnxt_f, he_eq]; exact lt32_irrefl _
-                  · have hft_f : t.seg.header.flags.fin = false := Bool.eq_false_iff.mpr hft
-                    by_cases hpos : 0 < t.seg.data.length
-                    · have hlast := (hdata_ok (t.seg.data.length - 1) (by omega)).2 f hof
-                      have he_eq : e_seg = (t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1)) + 1 := by
-                        rw [he_seg_data, hft_f]
-                        simp only [Bool.false_eq_true, ↓reduceIte, e_data, show UInt32.ofNat 0 = 0 from rfl, u32_add_zero]
-                        have h1 : UInt32.ofNat t.seg.data.length = UInt32.ofNat (t.seg.data.length - 1) + 1 := by
-                          apply u32_eq_of_toNat_eq
-                          rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; show _ = (_ + 1) % _; omega
-                        rw [h1, u32_add_assoc]
-                      rw [hnxt_f, he_eq]
-                      have hlt_f := (lt32_iff _ _).mp hlast
-                      have hdiff : (t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1) + 1 - (f + 1)).toNat =
-                          (t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1) - f).toNat := by
-                        rw [u32_add_sub_add_right]
-                      rw [Bool.eq_false_iff]; intro hc
-                      have hlt_c := (lt32_iff _ _).mp hc
-                      rw [hdiff] at hlt_c
-                      have hsum := u32_sub_add_split f (t.seg.firstDataSeq + UInt32.ofNat (t.seg.data.length - 1)) f
-                      have h0 : (f - f).toNat = 0 := by simp
-                      rw [h0] at hsum; omega
-                    · have hd0 : t.seg.data.length = 0 := by omega
-                      by_cases hsy : t.seg.header.flags.syn = true
-                      · by_cases hack : t.seg.header.flags.ack = true
-                        · have hnsa : st.synAcked = false := (hsr.2.2.2.2.2.1 hsy hack).2.1
-                          have huna_iss : st.una = iss := ((hiss_eq iss hiss).1 hnsa).1
-                          have hnxt_pos : 1 ≤ (st.nxt - iss).toNat := by
-                            rw [← huna_iss]; exact ((hiss_eq iss hiss).1 hnsa).2
-                          have hseq_iss : t.seg.header.seq = iss := hsr.2.2.2.1 hsy iss hiss
-                          have he_eq : e_seg = iss + 1 := by
-                            dsimp only [e_seg]; rw [hseq_iss, hseg_len_eq, hd0, hsy, hft_f]; simp
-                          rw [he_eq, Bool.eq_false_iff]; intro hc
-                          have hlt_c := (lt32_iff _ _).mp hc
-                          have hsp := u32_sub_add_split iss st.nxt (iss + 1)
-                          have h1 : (iss + 1 - iss).toNat = 1 := by
-                            rw [u32_add_sub_cancel_left]; rfl
-                          have hnxt_b : (st.nxt - iss).toNat ≤ 1073790978 := by
-                            rw [← huna_iss]; cases hof0 : (ourFinSeq pre).isSome <;> simp [hof0] at hnxt_le <;> omega
-                          rw [h1] at hsp; omega
-                        · exfalso
-                          have hph := hsr.2.2.2.2.1 hsy (Bool.eq_false_iff.mpr hack)
-                          unfold phase at hph
-                          rcases hph with hph | hph <;>
-                            (cases h1 : established a pre <;> cases hof1 : (ourFinSeq pre).isSome <;> simp [h1, hps_f, hof1] at hph)
-                      · have hsy_f : t.seg.header.flags.syn = false := Bool.eq_false_iff.mpr hsy
-                        have hle_seq := (hsr.2.2.2.2.2.2.1 hsy_f hrst_f).2.2.1
-                        have he_eq : e_seg = t.seg.header.seq := by
-                          dsimp only [e_seg]; rw [hseg_len_eq, hd0, hsy_f, hft_f]; simp
-                        rw [he_eq, Bool.eq_false_iff]; intro hc
-                        have h1 := (lt32_iff st.nxt t.seg.header.seq).mp hc
-                        have h2 := (le32_iff t.seg.header.seq st.nxt).mp hle_seq
-                        have hsp := u32_sub_add_split st.nxt t.seg.header.seq st.nxt
-                        have h0 : (st.nxt - st.nxt).toNat = 0 := by simp
-                        rw [h0] at hsp; omega
-                have hnxt_eq : st'.nxt = st.nxt := by rw [hst'_nxt, hnot_lt]; rfl
-                rw [hnxt_eq, hfin'_same]
-                exact ⟨by simpa [hof] using hnxt_le, le_rfl, fun f' hf' => by obtain rfl := Option.some.inj hf'; exact hnxt_f⟩
-              | none =>
-                have hnxt_le0 : (st.nxt - st.una).toNat ≤ 1073790977 := by simpa [hof] using hnxt_le
-                by_cases hlt : lt32 st.nxt e_seg = true
-                · have hnxt_eq : st'.nxt = e_seg := by rw [hst'_nxt, hlt]; rfl
-                  have hlt_v := (lt32_iff st.nxt e_seg).mp hlt
-                  -- Bound `(e_seg - st.una).toNat`
-                  have he_seg_b : (e_seg - st.una).toNat ≤ 1073790977 + (if (ourFinSeq (pre ++ [.sent t])).isSome then 1 else 0) := by
-                    by_cases hpos : 0 < t.seg.data.length
-                    · rcases he_data_bound hpos with hle_ed | ⟨h0, hh0, hseq0⟩
-                      · have hfin_add : (e_seg - st.una).toNat ≤ (e_data - st.una).toNat + (if t.seg.header.flags.fin then 1 else 0) := by
-                          rw [he_seg_data]
-                          have hsp : (e_data + UInt32.ofNat (if t.seg.header.flags.fin then 1 else 0) - st.una).toNat =
-                              ((e_data - st.una).toNat + (if t.seg.header.flags.fin then 1 else 0)) % 4294967296 := by
-                            rw [u32_add_sub_assoc, u32_add_toNat, u32_ofNat_toNat]
-                            cases t.seg.header.flags.fin <;> simp
-                          rw [hsp, Nat.mod_eq_of_lt (by cases t.seg.header.flags.fin <;> simp <;> omega)]
-                        cases hft : t.seg.header.flags.fin
-                        · simp only [hft, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hfin_add
-                          omega
-                        · have hof' : (ourFinSeq (pre ++ [.sent t])).isSome = true := by
-                            rw [hfin'_eq, hof]; simp [hft, hrst_f]
-                          simp only [hof', ↓reduceIte]
-                          simp only [hft, ↓reduceIte] at hfin_add
-                          omega
-                      · -- `y_last = h0.seq` for `h0 ∈ sentOctets a pre`
-                        obtain ⟨b1, b2, b3, b4⟩ := hheld h0 hh0
-                        have hed_last : e_data = h0.seq + 1 := by
-                          rw [hseq0]; dsimp only [e_data]
-                          have h1 : UInt32.ofNat t.seg.data.length = UInt32.ofNat (t.seg.data.length - 1) + 1 := by
-                            apply u32_eq_of_toNat_eq
-                            rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; show _ = (_ + 1) % _; omega
-                          rw [h1, u32_add_assoc]
-                        -- `(h0.keepUntil - h0.seq) ≥ 1`, so `e_data = h0.seq + 1` satisfies `le32 e_data h0.keepUntil`!
-                        have hle_ed_nxt : le32 e_data st.nxt = true := by
-                          rw [le32_iff, hed_last]
-                          have hsp1 := u32_sub_add_split (h0.seq + 1) h0.keepUntil st.nxt
-                          have hsp2 := u32_sub_add_split st.una h0.keepUntil st.nxt
-                          have hsp3 := u32_sub_add_split h0.seq (h0.seq + 1) h0.keepUntil
-                          have h1 : (h0.seq + 1 - h0.seq).toNat = 1 := by rw [u32_add_sub_cancel_left]; rfl
-                          have hlt1 : (st.nxt - h0.keepUntil).toNat < 4294967296 := (st.nxt - h0.keepUntil).toBitVec.isLt
-                          have hlt2 : (h0.keepUntil - (h0.seq + 1)).toNat < 4294967296 := (h0.keepUntil - (h0.seq + 1)).toBitVec.isLt
-                          rw [h1] at hsp3
-                          have hku_nxt : (st.nxt - h0.keepUntil).toNat = (st.nxt - st.una).toNat - (h0.keepUntil - st.una).toNat := by omega
-                          have h1_ku : (h0.keepUntil - (h0.seq + 1)).toNat = (h0.keepUntil - h0.seq).toNat - 1 := by omega
-                          omega
-                        cases hft : t.seg.header.flags.fin with
-                        | false =>
-                          exfalso
-                          have he_eq : e_seg = e_data := by
-                            rw [he_seg_data, hft]; simp only [Bool.false_eq_true, ↓reduceIte, show UInt32.ofNat 0 = 0 from rfl]; exact u32_add_zero _
-                          rw [he_eq] at hlt_v
-                          have h2 := (le32_iff e_data st.nxt).mp hle_ed_nxt
-                          have hsp := u32_sub_add_split st.nxt e_data st.nxt
-                          have h0' : (st.nxt - st.nxt).toNat = 0 := by simp
-                          rw [h0'] at hsp; omega
-                        | true =>
-                          have hof' : (ourFinSeq (pre ++ [.sent t])).isSome = true := by
-                            rw [hfin'_eq, hof]; simp [hft, hrst_f]
-                          simp only [hof', ↓reduceIte]
-                          have he_eq : e_seg = e_data + 1 := by rw [he_seg_data, hft]; simp
-                          have h2 := (le32_iff e_data st.nxt).mp hle_ed_nxt
-                          have hsp := u32_sub_add_split st.nxt e_data (e_data + 1)
-                          have h1 : (e_data + 1 - e_data).toNat = 1 := by rw [u32_add_sub_cancel_left]; rfl
-                          rw [he_eq] at hlt_v ⊢
-                          have hsp2 := u32_sub_add_split st.una st.nxt (e_data + 1)
-                          have hstep1 : (e_data + 1 - st.nxt).toNat = 1 := by
-                            have hsp3 := u32_sub_add_split e_data st.nxt (e_data + 1)
-                            rw [h1] at hsp3; omega
-                          omega
-                    · -- `t.seg.data.length = 0`
-                      have hd0 : t.seg.data.length = 0 := by omega
-                      by_cases hsy : t.seg.header.flags.syn = true
-                      · have hnf : t.seg.header.flags.fin = false := hsyn_nofin hsy
-                        have hseq_iss : t.seg.header.seq = iss := hsr.2.2.2.1 hsy iss hiss
-                        have hnsa : st.synAcked = false := by
-                          by_cases hack : t.seg.header.flags.ack = true
-                          · exact (hsr.2.2.2.2.2.1 hsy hack).2.1
-                          · have hph := hsr.2.2.2.2.1 hsy (Bool.eq_false_iff.mpr hack)
-                            by_contra hsa
-                            have hps := hsyn_ps (Bool.eq_true_of_not_eq_false hsa)
-                            unfold phase at hph
-                            rcases hph with hph | hph <;>
-                              (cases h1 : established a pre <;> cases hof1 : (ourFinSeq pre).isSome <;> simp [h1, hps, hof1] at hph)
-                        have huna_iss : st.una = iss := ((hiss_eq iss hiss).1 hnsa).1
-                        have he_val : (e_seg - st.una).toNat = 1 := by
-                          dsimp only [e_seg]; rw [hseq_iss, huna_iss, hseg_len_eq, hd0, hsy, hnf]
-                          simp [u32_add_sub_cancel_left]
-                        omega
-                      · have hsy_f : t.seg.header.flags.syn = false := Bool.eq_false_iff.mpr hsy
-                        have hle_seq := (hsr.2.2.2.2.2.2.1 hsy_f hrst_f).2.2.1
-                        cases hft : t.seg.header.flags.fin with
-                        | false =>
-                          exfalso
-                          have he_eq : e_seg = t.seg.header.seq := by
-                            dsimp only [e_seg]; rw [hseg_len_eq, hd0, hsy_f, hft]; simp
-                          rw [he_eq] at hlt_v
-                          have h2 := (le32_iff t.seg.header.seq st.nxt).mp hle_seq
-                          have hsp := u32_sub_add_split st.nxt t.seg.header.seq st.nxt
-                          have h0' : (st.nxt - st.nxt).toNat = 0 := by simp
-                          rw [h0'] at hsp; omega
-                        | true =>
-                          have hof' : (ourFinSeq (pre ++ [.sent t])).isSome = true := by
-                            rw [hfin'_eq, hof]; simp [hft, hrst_f]
-                          simp only [hof', ↓reduceIte]
-                          have he_eq : e_seg = t.seg.header.seq + 1 := by
-                            dsimp only [e_seg]; rw [hseg_len_eq, hd0, hsy_f, hft]; simp
-                          have h2 := (le32_iff t.seg.header.seq st.nxt).mp hle_seq
-                          rw [he_eq] at hlt_v ⊢
-                          have hsp2 := u32_sub_add_split st.una st.nxt (t.seg.header.seq + 1)
-                          have hsp3 := u32_sub_add_split t.seg.header.seq st.nxt (t.seg.header.seq + 1)
-                          have h1 : (t.seg.header.seq + 1 - t.seg.header.seq).toNat = 1 := by
-                            rw [u32_add_sub_cancel_left]; rfl
-                          rw [h1] at hsp3
-                          omega
-                  have hgrow : (st.nxt - st.una).toNat ≤ (e_seg - st.una).toNat := by
-                    have hsp := u32_sub_add_split st.una st.nxt e_seg
-                    omega
-                  refine ⟨by rw [hnxt_eq]; exact he_seg_b, by rw [hnxt_eq]; exact hgrow, ?_⟩
-                  intro f hf
-                  rw [hfin'_eq, hof] at hf
-                  cases hft : t.seg.header.flags.fin with
-                  | false => simp [hft] at hf
-                  | true =>
-                    simp only [hft, hrst_f, Bool.not_false, Bool.and_self, ↓reduceIte, Option.some.injEq] at hf
-                    rw [hnxt_eq, ← hf]
-                    dsimp only [e_seg]; unfold finSeqOf
-                    have hpos_len : 1 ≤ t.seg.segLen := by rw [hseg_len_eq, hft]; simp
-                    apply u32_eq_of_toNat_eq
-                    rw [u32_add_toNat, u32_add_toNat, u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]
-                    show (_ + _ % 4294967296) % 4294967296 = ((_ + _ % 4294967296) % 4294967296 + 1) % 4294967296
-                    omega
-                · have hnxt_eq : st'.nxt = st.nxt := by rw [hst'_nxt, Bool.eq_false_iff.mpr hlt]; rfl
-                  refine ⟨by rw [hnxt_eq]; omega, by rw [hnxt_eq], ?_⟩
-                  intro f hf
-                  rw [hfin'_eq, hof] at hf
-                  cases hft : t.seg.header.flags.fin with
-                  | false => simp [hft] at hf
-                  | true =>
-                    exfalso
-                    have hle_f := hfin_ok hft
-                    rw [hof] at hle_f
-                    have he_eq : e_seg = finSeqOf t.seg + 1 := by
-                      dsimp only [e_seg]; unfold finSeqOf
-                      have hpos_len : 1 ≤ t.seg.segLen := by rw [hseg_len_eq, hft]; simp
-                      apply u32_eq_of_toNat_eq
-                      rw [u32_add_toNat, u32_add_toNat, u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]
-                      show (_ + _ % 4294967296) % 4294967296 = ((_ + _ % 4294967296) % 4294967296 + 1) % 4294967296
-                      omega
-                    have h1 := (le32_iff st.nxt (finSeqOf t.seg)).mp hle_f
-                    have hlt_e : lt32 st.nxt e_seg = true := by
-                      rw [lt32_iff, he_eq, u32_add_sub_assoc, u32_add_toNat]
-                      have hlt_b : (finSeqOf t.seg - st.nxt).toNat < 2147483647 := by
-                        have hsy_f : t.seg.header.flags.syn = false := by
-                          cases h : t.seg.header.flags.syn
-                          · rfl
-                          · have := hsyn_nofin h; rw [hft] at this; cases this
-                        have hle_s := (le32_iff t.seg.header.seq st.nxt).mp (hsr.2.2.2.2.2.2.1 hsy_f hrst_f).2.2.1
-                        have hfseq : finSeqOf t.seg = t.seg.header.seq + UInt32.ofNat t.seg.data.length := by
-                          unfold finSeqOf; rw [hseg_len_eq, hsy_f, hft]; simp
-                        rw [hfseq]
-                        have hsp := u32_sub_add_split t.seg.header.seq st.nxt (t.seg.header.seq + UInt32.ofNat t.seg.data.length)
-                        rw [u32_add_sub_cancel_left, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)] at hsp
-                        have hlt_sub : (t.seg.header.seq + UInt32.ofNat t.seg.data.length - st.nxt).toNat < 4294967296 :=
-                          (t.seg.header.seq + UInt32.ofNat t.seg.data.length - st.nxt).toBitVec.isLt
-                        rw [hfseq] at h1
-                        omega
-                      have h1nat : (1 : UInt32).toNat = 1 := rfl
-                      rw [h1nat, Nat.mod_eq_of_lt (by omega)]; omega
-                    exact hlt hlt_e
-            refine ⟨he_seg_ok.2.2, he_seg_ok.1, he_seg_ok.2.1, fun hpos => ?_⟩
-            have hle_ed_eseg : le32 e_data e_seg = true := by
-              rw [le32_iff, he_seg_data, u32_add_sub_cancel_left, u32_ofNat_toNat]
-              cases t.seg.header.flags.fin <;> decide
-            have hle_ed_nxt' : le32 e_data st'.nxt = true := by
-              by_cases hlt : lt32 st.nxt e_seg = true
-              · have : st'.nxt = e_seg := by rw [hst'_nxt, hlt]; rfl
-                rw [this]; exact hle_ed_eseg
-              · have hnxt_eq : st'.nxt = st.nxt := by rw [hst'_nxt, Bool.eq_false_iff.mpr hlt]; rfl
-                rw [hnxt_eq]
-                rcases he_data_bound hpos with hle_ed | ⟨h0, hh0, hseq0⟩
-                · have hnxt_b : (st.nxt - st.una).toNat ≤ 1073790978 := by
-                    cases h0 : (ourFinSeq pre).isSome <;> simp [h0] at hnxt_le <;> omega
-                  have hed_b : (e_data - st.una).toNat ≤ 1073790978 := by omega
-                  rw [le32_iff]
-                  have hsp1 := u32_sub_add_split st.una e_data st.nxt
-                  have hsp2 := u32_sub_add_split st.una st.nxt e_data
-                  have hlt_a : (st.nxt - e_data).toNat < 4294967296 := (st.nxt - e_data).toBitVec.isLt
-                  have hlt_b : (e_data - st.nxt).toNat < 4294967296 := (e_data - st.nxt).toBitVec.isLt
-                  by_cases hle_u : (e_data - st.una).toNat ≤ (st.nxt - st.una).toNat
-                  · omega
-                  · exfalso
-                    have hlt_ed : lt32 st.nxt e_data = true := (lt32_iff _ _).mpr ⟨by omega, by omega⟩
-                    have hlt_eseg : lt32 st.nxt e_seg = true := by
-                      rw [lt32_iff, he_seg_data]
-                      have hsp3 := u32_sub_add_split st.nxt e_data (e_data + UInt32.ofNat (if t.seg.header.flags.fin then 1 else 0))
-                      rw [u32_add_sub_cancel_left, u32_ofNat_toNat] at hsp3
-                      have h1 := (lt32_iff _ _).mp hlt_ed
-                      cases hft : t.seg.header.flags.fin <;> simp [hft] at hsp3 ⊢ <;> omega
-                    exact hlt hlt_eseg
-                · obtain ⟨b1, b2, b3, b4⟩ := hheld h0 hh0
-                  have hed_last : e_data = h0.seq + 1 := by
-                    rw [hseq0]; dsimp only [e_data]
-                    have h1 : UInt32.ofNat t.seg.data.length = UInt32.ofNat (t.seg.data.length - 1) + 1 := by
-                      apply u32_eq_of_toNat_eq
-                      rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; show _ = (_ + 1) % _; omega
-                    rw [h1, u32_add_assoc]
-                  rw [le32_iff, hed_last]
-                  have hsp1 := u32_sub_add_split (h0.seq + 1) h0.keepUntil st.nxt
-                  have hsp2 := u32_sub_add_split st.una h0.keepUntil st.nxt
-                  have hsp3 := u32_sub_add_split h0.seq (h0.seq + 1) h0.keepUntil
-                  have h1 : (h0.seq + 1 - h0.seq).toNat = 1 := by rw [u32_add_sub_cancel_left]; rfl
-                  have hlt1 : (st.nxt - h0.keepUntil).toNat < 4294967296 := (st.nxt - h0.keepUntil).toBitVec.isLt
-                  have hlt2 : (h0.keepUntil - (h0.seq + 1)).toNat < 4294967296 := (h0.keepUntil - (h0.seq + 1)).toBitVec.isLt
-                  have hnxt_b : (st.nxt - st.una).toNat ≤ 1073790978 := by
-                    cases h0' : (ourFinSeq pre).isSome <;> simp [h0'] at hnxt_le <;> omega
-                  rw [h1] at hsp3
-                  have hku_nxt : (st.nxt - h0.keepUntil).toNat = (st.nxt - st.una).toNat - (h0.keepUntil - st.una).toNat := by omega
-                  have h1_ku : (h0.keepUntil - (h0.seq + 1)).toNat = (h0.keepUntil - h0.seq).toNat - 1 := by omega
-                  omega
-            refine ⟨hle_ed_nxt', fun i hi => ?_⟩
-            by_cases hany : (sentOctets a pre).any (fun h => h.seq == t.seg.firstDataSeq + UInt32.ofNat i) = true
-            · exact Or.inl hany
-            · right
-              have hdw_i := hdw' i hi
-              set yi := t.seg.firstDataSeq + UInt32.ofNat i
-              have hed_yi : (e_data - yi).toNat = t.seg.data.length - i := by
-                dsimp only [e_data, yi]
-                have hsub : t.seg.firstDataSeq + UInt32.ofNat t.seg.data.length - (t.seg.firstDataSeq + UInt32.ofNat i) =
-                    UInt32.ofNat (t.seg.data.length - i) := by
-                  have h1 : UInt32.ofNat t.seg.data.length = UInt32.ofNat i + UInt32.ofNat (t.seg.data.length - i) := by
-                    apply u32_eq_of_toNat_eq
-                    rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; omega
-                  rw [h1, ← u32_add_assoc]
-                  exact u32_eq_of_toNat_eq (u32_add_sub_cancel_left _ _)
-                rw [hsub, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-              have hed_range : 1 ≤ (e_data - st.una).toNat ∧ (e_data - st.una).toNat ≤ 1073790977 := by
-                cases hpw : peerAckWindow a pre with
-                | none =>
-                  rw [hpw] at hdw_i
-                  have hsyn_t : t.seg.header.flags.syn = true := hdw_i
-                  have hwnd_none : st.wnd = none := by
-                    unfold peerAckWindow at hpw; rw [show sndState a pre = st from rfl] at hpw
-                    cases hw0 : st.wnd with
-                    | none => rfl
-                    | some _ => rw [hw0] at hpw; cases hpw
-                  have huna_iss : st.una = iss := (hiss_eq iss hiss).2 hwnd_none
-                  have hseq_iss : t.seg.header.seq = iss := hsr.2.2.2.1 hsyn_t iss hiss
-                  have hed_val : (e_data - st.una).toNat = 1 + t.seg.data.length := by
-                    dsimp only [e_data]; unfold Segment.firstDataSeq
-                    simp only [hsyn_t, ↓reduceIte, hseq_iss, huna_iss]
-                    have h1 : iss + 1 + UInt32.ofNat t.seg.data.length - iss = UInt32.ofNat (1 + t.seg.data.length) := by
-                      have h2 : UInt32.ofNat (1 + t.seg.data.length) = 1 + UInt32.ofNat t.seg.data.length := by
-                        apply u32_eq_of_toNat_eq
-                        rw [u32_add_toNat, u32_ofNat_toNat, u32_ofNat_toNat]; show _ = (1 + _) % _; omega
-                      rw [h2, u32_add_assoc]; exact u32_eq_of_toNat_eq (u32_add_sub_cancel_left _ _)
-                    rw [h1, u32_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-                  omega
-                | some pw =>
-                  rw [hpw] at hdw_i
-                  unfold peerAckWindow at hpw; rw [show sndState a pre = st from rfl] at hpw
-                  cases hw0 : st.wnd with
-                  | none => rw [hw0] at hpw; cases hpw
-                  | some w3 =>
-                    rw [hw0] at hpw; simp only [Option.map_some, Option.some.injEq] at hpw; subst hpw
-                    have hw_le := hwnd_le w3.1 w3.2.1 w3.2.2 hw0
-                    have hsp := u32_sub_add_split st.una yi e_data
-                    rcases hdw_i with h1 | ⟨_, h2⟩ | ⟨hsb, _, _⟩
-                    · omega
-                    · rw [h2] at hsp; omega
-                    · exact absurd hsb hany
-              have hle_ed := (le32_iff _ _).mp hle_ed_nxt'
-              have hnxt'_b : (st'.nxt - st.una).toNat ≤ 1073790978 := by
-                have := he_seg_ok.1
-                cases hof' : (ourFinSeq (pre ++ [.sent t])).isSome <;> simp [hof'] at this <;> omega
-              have hsp := u32_sub_add_split st.una e_data st'.nxt
-              exact ⟨hed_range.1, by omega⟩
-          unfold SndOctetsInv; dsimp only
-          rw [show sndState a (pre ++ [.sent t]) = st' from rfl, hps_id, hst'_iss, hst'_una, hst'_wnd, hst'_sa]
-          refine ⟨(fun h => by cases h),
-            (fun iss' h => by
-              obtain rfl := Option.some.inj h
-              exact ⟨fun hnsa => ⟨((hiss_eq iss hiss).1 hnsa).1,
-                Nat.le_trans ((hiss_eq iss hiss).1 hnsa).2 hmain_nxt.2.2.1⟩,
-                (hiss_eq iss hiss).2⟩),
-            hsyn_ps,
-            (fun f hf => ⟨rfl, hmain_nxt.1 f hf, ?_⟩),
-            hwnd_le,
-            (fun _ => ⟨hmain_nxt.2.1, ?_⟩)⟩
-          · rw [hfin'_eq] at hf
-            cases hof0 : ourFinSeq pre with
-            | some f0 => exact (hfin_nxt f0 hof0).2.2
-            | none =>
-              rw [hof0] at hf
-              cases hft : t.seg.header.flags.fin with
-              | false => simp [hft] at hf
-              | true =>
-                have hsy_f : t.seg.header.flags.syn = false := by
-                  cases hsy : t.seg.header.flags.syn
-                  · rfl
-                  · have := hsyn_nofin hsy; rw [hft] at this; cases this
-                have hsync := (hsr.2.2.2.2.2.2.1 hsy_f hrst_f).1
-                unfold synced phase established at hsync
-                cases hps0 : (peerSyn pre).isSome with
-                | true => rfl
-                | false =>
-                  rw [hps0] at hsync
-                  simp only [Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at hsync
-                  cases h0 : (ourSyns pre).isEmpty <;> simp [h0] at hsync
-          dsimp only at hso_eq
-          rw [hso_eq, show sndState a pre = st from rfl, hskip_f]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          apply hfold_ok st.una st'.nxt _ (sentOctets a pre) (by have := hmain_nxt.2.1; split at this <;> omega)
-            (fun h hh => by obtain ⟨a1, a2, a3, a4⟩ := hheld h hh; exact ⟨a1, a2, a3, le_trans a4 hmain_nxt.2.2.1⟩)
-            (fun hpos => (hmain_nxt.2.2.2 hpos).2)
-            (fun hpos => (hmain_nxt.2.2.2 hpos).1)
+theorem outstanding_sndStep_sent (a : Agreed) (st : SndState) (p : List Event)
+    (x : Tx) (y : UInt32)
+    (flight : (st.nxt - st.una).toNat < 2147483648)
+    (old : outstanding st y = true) :
+    outstanding (sndStep a st (p, .sent x)) y = true := by
+  simp only [sndStep, Prod.snd]
+  split
+  · exact old
+  · cases selected : st.iss with
+    | none => simp [outstanding, selected] at old
+    | some iss =>
+      simp only [selected]
+      split
+      · rename_i forward
+        have hop := (TcpProtoSpec.SendStream.lt32_iff _ _).mp forward
+        have split := TcpProtoSpec.SendStream.u32_sub_add_split st.una st.nxt (x.seg.header.seq + UInt32.ofNat x.seg.segLen)
+        have grows : (st.nxt - st.una).toNat ≤
+            (x.seg.header.seq + UInt32.ofNat x.seg.segLen - st.una).toNat := by
+          rw [Nat.mod_eq_of_lt (by omega)] at split
+          omega
+        simp only [outstanding, selected, Option.isSome_some, Bool.true_and] at old ⊢
+        rw [TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq] at old ⊢
+        exact lt_of_lt_of_le old grows
+      · simpa only [outstanding, selected] using old
 
 /-- For any `ValidTraceUntimed` trace `p` whose `sndState` matches `(una, max)`
 with `max - una ≤ 1073741826`, every byte `y ∈ [max, una + 2^31)` satisfies
@@ -1563,16 +94,16 @@ theorem sentBefore_false_of_ge_max {Secret : Type}
        una ≤ max ∧ max - una ≤ 1073741826))
     (hge : max ≤ y) (hlt : y < una + 2147483648) :
     sentBefore a p (UInt32.ofNat y) = false := by
-  have hinv := sndOctetsInv_of_eventOk hv.2.2.2.2.2.2.2.2.2.2
+  have events := hv.2.2.2.2.2.2.2.2.2.2
   rcases hiss_or with hnone | ⟨huna, hnxt, hle_um, hdiff⟩
   · unfold sentBefore
-    rw [(hinv.1 hnone).1]; rfl
+    rw [TcpProtoSpec.SendStream.sentOctets_nil_of_iss_none events hnone]; rfl
   · cases hiss : (sndState a p).iss with
     | none =>
-      unfold sentBefore; rw [(hinv.1 hiss).1]; rfl
+      unfold sentBefore; rw [TcpProtoSpec.SendStream.sentOctets_nil_of_iss_none events hiss]; rfl
     | some iss =>
       have hiss_some : (sndState a p).iss.isSome = true := by rw [hiss]; rfl
-      obtain ⟨_, hheld⟩ := hinv.2.2.2.2.2 hiss_some
+      have hheld := TcpProtoSpec.SendStream.sentOctets_held_of_eventOk events hiss_some
       unfold sentBefore
       rw [Bool.eq_false_iff]
       intro hany
@@ -1581,11 +112,11 @@ theorem sentBefore_false_of_ge_max {Secret : Type}
       obtain ⟨b1, b2, b3, b4⟩ := hheld h hh
       have hy_sub : (h.seq - (sndState a p).una).toNat = y - una := by
         rw [hseq_eq, huna]
-        exact u32_ofNat_sub_ofNat (by omega) (by omega)
+        exact TcpProtoSpec.SendStream.u32_ofNat_sub_ofNat (by omega) (by omega)
       have hnxt_sub : ((sndState a p).nxt - (sndState a p).una).toNat = max - una := by
         rw [hnxt, huna]
-        exact u32_ofNat_sub_ofNat hle_um (by omega)
-      have hsp := u32_sub_add_split (sndState a p).una h.seq h.keepUntil
+        exact TcpProtoSpec.SendStream.u32_ofNat_sub_ofNat hle_um (by omega)
+      have hsp := TcpProtoSpec.SendStream.u32_sub_add_split (sndState a p).una h.seq h.keepUntil
       omega
 
 /-! ## `IsDataUserEntry` snoc preservation of streams, settings, and state -/
@@ -1913,8 +444,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
            row'.send.una.val < row'.send_cold.prev_loss_end.val ∧
            row'.send_cold.prev_loss_end.val - row'.send_cold.prev_loss_start.val < 2147483648 ∧
            row'.send_cold.prev_loss_start.val - row'.send.una.val < 2147483648) ∧
-      (row'.congestion.recovery ≠ .Fast →
-        ∀ i s n, i < tr'.length → tr'[i]? = some (.sent s n) →
+      (∀ i s n, i < tr'.length → tr'[i]? = some (.sent s n) →
           streamSend last'.agreed (proj (tr'.take i)) s.seg = true →
           ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →
             occupies s.seg (UInt32.ofNat y) = true →
@@ -1922,7 +452,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
               fun k => match tr'[k]?, congestionNow (tr'.take k) with
                 | some (.congestion _ c), some pc =>
                   if cubicOn (tr'.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                     inRecovery last'.agreed (tr'.take k) = false
+                     caGrowth last'.agreed (tr'.take k) = true
                   then c.cwnd - pc.cwnd else 0
                 | _, _ => 0).sum
             (row'.congestion.round_end.val ≤ y → caSum = 0) ∧
@@ -2028,7 +558,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       by rw [hrto_rec]; exact c9,
       c10, c11,
       by rw [hex.2.2.2.2.2.2.2.1]; exact c12,
-      fun hnf i s n hlti hi hss y hy1 hy2 hocc => ?_⟩
+      fun i s n hlti hi hss y hy1 hy2 hocc => ?_⟩
     · rw [hex.2.2.2.2.2.2.2.1] at hep
       obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
       refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i s n hlti hi hss hle_i hocc => ?_⟩
@@ -2083,14 +613,14 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
             fun k => match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
               | some (.congestion _ c), some pc =>
                 if cubicOn ((tr ++ [e]).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery last.agreed ((tr ++ [e]).take k) = false
+                   caGrowth last.agreed ((tr ++ [e]).take k) = true
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0).sum =
           (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
             fun k => match tr[k]?, congestionNow (tr.take k) with
               | some (.congestion _ c), some pc =>
                 if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery last.agreed (tr.take k) = false
+                   caGrowth last.agreed (tr.take k) = true
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0).sum := by
         rw [List.length_append, List.length_singleton, Nat.add_sub_cancel, List.range_succ,
@@ -2098,7 +628,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         have hlast0 : (match (tr ++ [e])[tr.length]?, congestionNow ((tr ++ [e]).take tr.length) with
             | some (.congestion _ c), some pc =>
               if cubicOn ((tr ++ [e]).take tr.length) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                 inRecovery last.agreed ((tr ++ [e]).take tr.length) = false
+                 caGrowth last.agreed ((tr ++ [e]).take tr.length) = true
               then c.cwnd - pc.cwnd else 0
             | _, _ => 0) = 0 := by
           simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
@@ -2133,7 +663,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
            rw [List.mem_filter, List.mem_range] at hk; rw [List.getElem?_append_left hk.1])
       dsimp only
       rw [hca_eq, hmax_eq]
-      exact c13 hnf i s n hlti' hi hss y hy1 hy2 hocc
+      exact c13 i s n hlti' hi hss y hy1 hy2 hocc
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hm.ecn_sync hft0
@@ -2219,9 +749,9 @@ theorem peerFinSeq_none_of_peerSyn_none {net : Network} {cfg : LocalConfig} (a :
       | append_singleton pre ev ih =>
         intro hevs' hps'
         have hpre_evs : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe hpe =>
-          hevs' pe (by rw [withPrefix_snoc_uh]; exact List.mem_append_left _ hpe)
+          hevs' pe (by rw [TcpProtoSpec.Progress.withPrefix_append]; exact List.mem_append_left _ hpe)
         have hev_ok : EventOk net cfg a (pre, ev) :=
-          hevs' (pre, ev) (by rw [withPrefix_snoc_uh]; exact List.mem_append_right _ (List.mem_singleton_self _))
+          hevs' (pre, ev) (by rw [TcpProtoSpec.Progress.withPrefix_append]; exact List.mem_append_right _ (List.mem_singleton_self _))
         have hps_pre : peerSyn pre = none := by
           unfold peerSyn rxs at hps' ⊢
           rw [List.filterMap_append, List.find?_append] at hps'
@@ -2230,7 +760,7 @@ theorem peerFinSeq_none_of_peerSyn_none {net : Network} {cfg : LocalConfig} (a :
           | some _ => rw [h0] at hps'; simp at hps'
         have hpre_none := ih hpre_evs hps_pre
         unfold receiveState
-        rw [withPrefix_snoc_uh, List.foldl_append]
+        rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
         change receiveStep a (receiveState a pre) (pre, ev) = none
         rw [hpre_none]
         cases ev with
@@ -2248,7 +778,7 @@ theorem peerFinSeq_none_of_peerSyn_none {net : Network} {cfg : LocalConfig} (a :
             | false => rw [Bool.and_comm]; exact h1
           have hnot_proc : r.d.action ≠ .process := by
             intro hact
-            have hsyn := isSyn_of_process_of_peerSyn_none hev_ok (by rw [hps_pre]; simp) hact
+            have hsyn := TcpProtoSpec.SendStream.isSyn_of_process_of_peerSyn_none hev_ok (by rw [hps_pre]; simp) hact
             simp [hact, hsyn] at hnot
           have hntaken : r.taken = false := by
             unfold Rx.taken
@@ -2752,7 +1282,9 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) := by
     refine ⟨fun i row' inc hact => hnb.rto_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hnb.persist_floor i row' inc ((hact_iff i row' inc).mp hact),
-      fun i row' inc hact => hnb.persist_at_una i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' inc hact =>
+        (hnb.persist_at_una i row' inc ((hact_iff i row' inc).mp hact)).clock_mono
+          (by rw [hclk, hnow1]; exact Nat.le_max_right _ _),
       fun i row' inc hact => hnb.time_wait_exact i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' hs' hne => ?_,
       fun i row' hs' hcl => ?_,
@@ -3486,11 +2018,13 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · obtain ⟨t_arm, hta, hle⟩ := hnb.persist_floor nm.row row last hact0 (hr_timers ▸ hne_far)
         exact ⟨t_arm, Nat.le_trans hta hnow_mono, by rw [hr_timers]; exact hle⟩
       · exact hnb.persist_floor i r0 inc' hact0 hne_far
-    · intro i r0 inc' hact hne_far
+    · intro i r0 inc' hact
+      have clock : s.clock.val ≤ s'.clock.val := by rw [hclk, hnow1]; exact Nat.le_max_right _ _
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · rw [hr_next, hr_una]
-        exact hnb.persist_at_una nm.row row last hact0 (hr_timers ▸ hne_far)
-      · exact hnb.persist_at_una i r0 inc' hact0 hne_far
+      · unfold PersistWake
+        rw [hr_next, hr_una, hr_agreed, hr_timers]
+        exact (hnb.persist_at_una nm.row row last hact0).clock_mono clock
+      · exact (hnb.persist_at_una i r0 inc' hact0).clock_mono clock
     · intro i r0 inc' hact htw
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hr_timers, hr_reopen, hproto_last']; exact hnb.time_wait_exact nm.row row last hact0 (hr_state ▸ htw)
@@ -3651,6 +2185,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
   exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩
 
 #print axioms sentBefore_false_of_ge_max
+#print axioms sndFlight_le_window_max_of_eventOk
+#print axioms sndFlight_lt_half_of_eventOk
+#print axioms outstanding_sndStep_sent
 #print axioms dataUser_preserves_meta
 #print axioms tcpTopRel_snoc_hostRefused
 #print axioms live_dataUser_step_invs

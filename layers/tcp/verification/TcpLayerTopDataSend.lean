@@ -1124,6 +1124,16 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               ack_allowance_sync := fun _ hne => by
                 rw [hproto_eq, hr_recv, hr_ack, hr_agreed]
                 exact hmatch0.ack_allowance_sync hft (hr_state ▸ hne)
+              ack_timer_unacked := fun _ hne hack => by
+                rw [hr_recv]
+                exact hmatch0.ack_timer_unacked hft (hr_state ▸ hne) (by rwa [hr_timers] at hack)
+              syn_probe_unanswered := fun _ hsyn => by
+                rw [show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq]]
+                rw [hr_una, hr_iss] at hsyn
+                exact hmatch0.syn_probe_unanswered hft hsyn
+              tw_una_max := fun htw => by
+                rw [hr_una, hr_max]
+                exact hmatch0.tw_una_max (by rw [← hr_state]; exact htw)
               retrans_sync := fun _ hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_una, hr_max] at hlt; exact hlt
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)

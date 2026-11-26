@@ -5,6 +5,10 @@ import TcpLayerTopTimersBurstHost
 
 Exports:
 * `choose_len_none_owed_zero`: `Tcp.choose_len mem s now = ok (none, s') → s.owed_len = 0#usize`.
+* `prepare_owed_reset_spec`: on the queued-reset branch (`0 < s.owed_len.val`, `DEFERRED_OWED`
+  not blocking), what `Layer.prepare` answers and the host it leaves.
+* `prepare_owed_reset_step`: the `prepare_step` field of `Phase4Timers` on that branch, with
+  its `emit`, `unsent` and `deferred` continuations.
 * `owes_prepare_of_owed_pos_no_def_owed`: unconditional `OwesPrepare (tcpTakes mem) s now`
   whenever `0 < s.owed_len.val` and either `(s.deferred_mask &&& DEFERRED_OWED) = 0#u8` or
   `s.deferred_at ≠ effNow s now` (prominently used by Phase 3 `#240`).
@@ -91,16 +95,29 @@ theorem choose_len_none_owed_zero
     have : ¬ (0 < s.owed_len.val) := h1
     exact UScalar.eq_of_val_eq (by change s.owed_len.val = 0; omega)
 
-/-- Whenever `0 < s.owed_len.val` in a `TcpTopRel` state and `DEFERRED_OWED` is not actively
-blocking at `effNow s now`, `Layer.prepare` directly returns `some hd` (`OwesPrepare`) with
-zero dependency on row planning or `choose_rows_cold`. -/
-theorem owes_prepare_of_owed_pos_no_def_owed
+/-- The queued-reset branch of `Layer.prepare`: when `0 < s.owed_len.val` in a `TcpTopRel`
+state and `DEFERRED_OWED` is not blocking at `effNow s now`, `Tcp.choose_len` steps the clock,
+clears the deferrals if `deferred_at` is past (`maybe_clear_deferred`), and chooses the head of
+the owed queue (`Prepared.Reset`); `prepare` answers its header (`send_of_owed`). The host
+`s2` it leaves is the clock-stepped host, or that host after `clear_deferred`. -/
+theorem prepare_owed_reset_spec
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key s l h)
     (hpos : 0 < s.owed_len.val)
     (hno_block : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now) :
-    Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
+    ∃ (s2 : Tcp M Bf Rn Rw Ow) (o : Owed) (r : fictionet_interface_datagrams.IpSend U32 Unit),
+      (s2 = TcpLayerTopTimersChosen.stepped s now ∨
+        Tcp.clear_deferred mem (TcpLayerTopTimersChosen.stepped s now) = ok s2) ∧
+      s2.owed = s.owed ∧ s2.owed_start = s.owed_start ∧ s2.owed_len = s.owed_len ∧
+      s2.clock = effNow s now ∧
+      (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
+      o = ((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt ∧
+      send_of_owed o (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok r ∧
+      (tcpTakes mem).LayerInst.prepare s now =
+        ok (some { len := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN,
+                   requested := r, least := 0#usize },
+          { s2 with prepared := Prepared.Reset }) := by
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   have hpos' : s.owed_len > 0#usize := hpos
@@ -114,7 +131,9 @@ theorem owes_prepare_of_owed_pos_no_def_owed
   have hmc : ∃ s2,
       (if s1.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem s1 (effNow s now) else ok s1) = ok s2 ∧
       s2.owed = s.owed ∧ s2.owed_start = s.owed_start ∧ s2.owed_len = s.owed_len ∧
-      (s2.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by
+      (s2.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∧
+      (s2 = s1 ∨ Tcp.clear_deferred mem s1 = ok s2) ∧ s2.clock = s1.clock ∧
+      (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) := by
     by_cases hdm : (s1.deferred_mask != 0#u8) = true
     · simp only [hdm, ↓reduceIte]
       unfold Tcp.maybe_clear_deferred
@@ -124,7 +143,7 @@ theorem owes_prepare_of_owed_pos_no_def_owed
         have hzero_and : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by
           apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; change (0 &&& DEFERRED_OWED.val) = 0; simp
         refine ⟨{ s1 with rows := t', deferred_mask := 0#u8, deferred_at := seq.FAR }, ht',
-          hs1_owed, hs1_start, hs1_len, hzero_and⟩
+          hs1_owed, hs1_start, hs1_len, hzero_and, Or.inr ht', rfl, fun h0 => absurd rfl h0⟩
       · have hda_f : (s1.deferred_at != effNow s now) = false := Bool.eq_false_iff.mpr hda
         have hda_eq : s.deferred_at = effNow s now := by
           rw [← hs1_da]
@@ -134,7 +153,8 @@ theorem owes_prepare_of_owed_pos_no_def_owed
           · rw [hs1_def]; exact h0
           · exact absurd hda_eq hne
         exact ⟨s1, by simp only [hda_f, Bool.false_eq_true, ↓reduceIte],
-          hs1_owed, hs1_start, hs1_len, hzero_and⟩
+          hs1_owed, hs1_start, hs1_len, hzero_and, Or.inl rfl, rfl,
+          fun _ => by rw [hs1_da]; exact hda_eq⟩
     · have hdm_f : (s1.deferred_mask != 0#u8) = false := Bool.eq_false_iff.mpr hdm
       have hdm0 : s1.deferred_mask = 0#u8 := by
         by_contra hne; exact hdm (bne_iff_ne.mpr hne)
@@ -142,11 +162,11 @@ theorem owes_prepare_of_owed_pos_no_def_owed
         rw [hdm0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
         change (0 &&& DEFERRED_OWED.val) = 0; simp
       exact ⟨s1, by simp only [hdm_f, Bool.false_eq_true, ↓reduceIte],
-        hs1_owed, hs1_start, hs1_len, hzero_and⟩
-  obtain ⟨s2, hs2, hs2_owed, hs2_start, hs2_len, hs2_def⟩ := hmc
+        hs1_owed, hs1_start, hs1_len, hzero_and, Or.inl rfl, rfl, fun h0 => absurd hdm0 h0⟩
+  obtain ⟨s2, hs2, hs2_owed, hs2_start, hs2_len, hs2_def, hs2_or, hs2_clk, hs2_da⟩ := hmc
   have hlt_start : s.owed_start.val < ((owedLaw laws).view s.owed).length :=
     hRel.clock_inv.owed_start_lt
-  obtain ⟨o, ho, _⟩ := ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s.owed) s.owed_start hlt_start)
+  obtain ⟨o, ho, ho_eq⟩ := ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s.owed) s.owed_start hlt_start)
   let hlen : Usize := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
   have hcl : Tcp.choose_len mem s now =
       ok (some hlen, { s2 with prepared := Prepared.Reset }) := by
@@ -174,12 +194,147 @@ theorem owes_prepare_of_owed_pos_no_def_owed
         omega
       rw [hadd, bind_ok]
   obtain ⟨r, hr⟩ := TcpLayerHost.send_of_owed_ok o hlen
-  refine ⟨{ len := hlen, requested := r, least := 0#usize },
-    { s2 with prepared := Prepared.Reset }, ?_⟩
+  refine ⟨s2, o, r, hs2_or, hs2_owed, hs2_start, hs2_len,
+    hs2_clk.trans (TcpLayerTopTimersChosen.stepped_clock s now), hs2_da, ho_eq, hr, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   rw [hcl, bind_ok]
   simp only [uncurry_apply_pair, hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, hr]
+  rfl
+
+/-- Whenever `0 < s.owed_len.val` in a `TcpTopRel` state and `DEFERRED_OWED` is not actively
+blocking at `effNow s now`, `Layer.prepare` directly returns `some hd` (`OwesPrepare`) with
+zero dependency on row planning or `choose_rows_cold`. -/
+theorem owes_prepare_of_owed_pos_no_def_owed
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hpos : 0 < s.owed_len.val)
+    (hno_block : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now) :
+    Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
+  obtain ⟨_, _, _, -, -, -, -, -, -, -, -, hprep⟩ := prepare_owed_reset_spec mem now hRel hpos hno_block
+  exact ⟨_, _, hprep⟩
+
+/-- Two reads of the owed queue's head agree when the queue and its start agree. -/
+private theorem owed_head_congr {a b : Slice Owed} {i j : Usize} (hab : a = b) (hij : i = j)
+    (p : i.val < a.val.length) (q : j.val < b.val.length) :
+    a.val[i.val]'p = b.val[j.val]'q := by
+  subst hab; subst hij; rfl
+
+/-- The `prepare_step` field of `TcpLayerTopAssembly.Phase4Timers` on the queued-reset branch
+(`prepare_owed_reset_spec`): `prepare` answers the owed head's header, keeps `TcpTopRel` with the
+clock step's events, and its `emit`, `unsent` and `deferred` keep it too
+(`TcpLayerTopTimersReset.emit_reset_rel`, `unsent_reset_rel`, `deferred_reset_rel`). -/
+theorem prepare_owed_reset_step
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hpos : 0 < s.owed_len.val)
+    (hno_block : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧ o.isSome = true ∧
+      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
+        OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+            Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+          Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
+          Rel s'' (l ++ es ++ es') h ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
+      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+          (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
+            ¬ r.Due (l ++ es) (r.clock l now)) ∧
+          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
+  intro m r Rel
+  obtain ⟨s2, o, rq, hs2_or, hs2_owed, hs2_start, hs2_len, hs2_clk, hs2_da, ho_eq, hrq, hprep⟩ :=
+    prepare_owed_reset_spec mem now hRel hpos hno_block
+  obtain ⟨hRel1, hAt1, hOn1⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws) (config := config) (key := key)
+      now hRel
+  set es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else [] with hes
+  have hRel2 : TcpTopRel mem laws config key s2 (l ++ es) h := by
+    rcases hs2_or with rfl | hcl
+    · exact hRel1
+    · obtain ⟨s', hcl', hR'⟩ := TcpLayerTopTimersDeferred.clear_deferred_keeps (mem := mem) hRel1
+      rw [hcl] at hcl'
+      obtain rfl := ok_inj hcl'
+      exact hR'
+  let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := Prepared.Reset }
+  have hRel3 : TcpTopRel mem laws config key s3 (l ++ es) h := by
+    obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel2.witness
+    exact { kept := hRel2.kept
+            clock_inv := { hRel2.clock_inv with }
+            host_queue := { hRel2.host_queue with }
+            witness := ⟨cs, hR, { hRows with }, { hnb with }, { hdue with }⟩ }
+  have hpos3 : 0 < s3.owed_len.val := by
+    change 0 < s2.owed_len.val; rw [hs2_len]; exact hpos
+  have hhead : ((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt = o := by
+    rw [ho_eq]
+    exact owed_head_congr (congrArg (owedLaw laws).view hs2_owed) hs2_start _ _
+  have h20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
+    unfold fictionet_proto_tcp.segment.FIXED_LEN; rfl
+  have hlen_val : (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val =
+      if o.ts_present then 32 else 20 := by
+    cases o.ts_present <;> simp [h20]
+  have hrq3 : send_of_owed (((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt)
+      (if (((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt).ts_present
+       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok rq := by
+    rw [hhead]; exact hrq
+  have hdef_at3 : s3.deferred_mask ≠ 0#u8 → s3.deferred_at = effNow s3 now := by
+    intro hne
+    have hda : s2.deferred_at = effNow s now := hs2_da hne
+    have heff : effNow s3 now = effNow s now := by
+      have hclk3 : s3.clock = effNow s now := hs2_clk
+      have hv := TcpLayerTopTimersChosen.effNow_val s now
+      have hng : ¬ (now > s3.clock) := by
+        intro hgt
+        have hgt' : s3.clock.val < now.val := hgt
+        rw [hclk3] at hgt'
+        omega
+      have hself : effNow s3 now = s3.clock := by
+        unfold effNow
+        simp only [hng, ↓reduceIte]
+      rw [hself, hclk3]
+    rw [heff]; exact hda
+  refine ⟨_, s3, es, hprep, rfl, hRel3, hAt1, ?_, fun hnone => nomatch hnone⟩
+  intro hd hhd
+  obtain rfl := Option.some.inj hhd
+  refine ⟨?_, trivial, hOn1, ?_, ?_, ?_⟩
+  · change (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val ≤
+      TcpProtoSpec.maxIpPayload
+    rw [hlen_val]
+    unfold TcpProtoSpec.maxIpPayload
+    split <;> omega
+  · intro out hout
+    have hout3 : out.length =
+        if (((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt).ts_present
+        then 32 else 20 := by
+      rw [hhead, ← hlen_val]; exact hout
+    obtain ⟨s'', out', es', hem, hlen', hR'', hAt', hOn'⟩ :=
+      TcpLayerTopTimersReset.emit_reset_rel (mem := mem) (laws := laws) (config := config) (key := key)
+        now rq out hRel3 rfl hpos3 hrq3 hout3
+    refine ⟨s'', out', es', hem, ?_, hR'', hAt', hOn'⟩
+    rw [hhead, ← hlen_val] at hlen'
+    exact hlen'
+  · intro f
+    obtain ⟨s'', es', hun, hR'', hAt', hOn'⟩ :=
+      TcpLayerTopTimersReset.unsent_reset_rel (mem := mem) (laws := laws) (config := config) (key := key)
+        now rq f hRel3 rfl hpos3 hrq3
+    exact ⟨s'', es', hun, hR'', hAt', hOn'⟩
+  · exact TcpLayerTopTimersReset.deferred_reset_rel (mem := mem) (laws := laws) (config := config)
+      (key := key) now hRel3 rfl hpos3 hdef_at3
 
 /-- Whenever `0 < s.owed_len.val` in a `TcpTopRel` state and `Layer.prepare` is total at
 `(s, now)`, `OwesPrepare (tcpTakes mem) s now` holds unconditionally (including when
@@ -266,7 +421,9 @@ theorem progress_step_of_prepare_step
   · exact Or.inr (Or.inr (Or.inr hrk))
 
 #print axioms choose_len_none_owed_zero
+#print axioms prepare_owed_reset_spec
 #print axioms owes_prepare_of_owed_pos_no_def_owed
+#print axioms prepare_owed_reset_step
 #print axioms owes_prepare_of_owed_pos_of_prepare_total
 #print axioms progress_step_of_prepare_step
 

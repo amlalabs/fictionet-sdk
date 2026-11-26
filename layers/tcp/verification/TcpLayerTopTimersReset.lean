@@ -419,6 +419,7 @@ private theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
+    (hclk_le : s.clock.val ≤ s'.clock.val)
     (hsame : toHostLog l' = toHostLog l)
     (hnb : NotBeforeInv mem laws s cs l) :
     NotBeforeInv mem laws s' cs l' := by
@@ -430,7 +431,8 @@ private theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
   exact
     { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_back i row inc ha)
       persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_back i row inc ha)
-      persist_at_una := fun i row inc ha => hnb.persist_at_una i row inc (hact_back i row inc ha)
+      persist_at_una := fun i row inc ha =>
+        (hnb.persist_at_una i row inc (hact_back i row inc ha)).clock_mono hclk_le
       time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_back i row inc ha)
       time_wait_only := fun i row hs => hnb.time_wait_only i row ((hslot_iff i row).1 hs)
       user_timeout_valid := fun i row hs => hnb.user_timeout_valid i row ((hslot_iff i row).1 hs)
@@ -494,21 +496,34 @@ section StepClock
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hRel : TcpTopRel mem laws config key s l h) :
+theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)}
+    (now : U64) (hRel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
+    (stepped s now).rows = s.rows ∧
+    (stepped s now).clock = effNow s now ∧
+    (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now ∧
     TcpTopRel mem laws config key (stepped s now) (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
+    RowsInv mem laws config key (stepped s now) cs (l ++ es) ∧
+    NotBeforeInv mem laws (stepped s now) cs (l ++ es) ∧
+    DueInv mem laws (stepped s now) cs (l ++ es) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
     OnTime (tcpHostForm config.receive_bytes key) l es
       ((tcpHostForm config.receive_bytes key).clock l now)
       ((tcpHostForm config.receive_bytes key).clock l now) := by
   dsimp only
+  refine ⟨step_clock_eq mem s now, (by unfold stepped; split <;> rfl),
+    stepped_clock s now, effNow_eq_clock now hRel.clock_inv, ?_⟩
   by_cases hgt : now > s.clock
   · have hgtv : s.clock.val < now.val := hgt
     have hstep : stepped s now = { s with clock := now } := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte]
     rw [hstep]
-    obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
     have hci := hRel.clock_inv
     have hq := hRel.host_queue
     have hsame : toHostLog (l ++ [.clockTick now.val]) = toHostLog l := by
@@ -558,7 +573,8 @@ theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       rfl hsame
       (recoverable_back_of_own ⟨rfl, rfl⟩ rfl (by rw [← hci.clock_eq]; exact Nat.le_of_lt hgtv))
       hRows
-    have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := { s with clock := now }) rfl hsame hnb
+    have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := { s with clock := now })
+      rfl (Nat.le_of_lt hgtv) hsame hnb
     have hdue' := dueInv_same_host_same_rows (s := s) (s' := { s with clock := now }) rfl
       (Nat.le_of_lt hgtv) rfl hsame hdue
     have hclk_eq : (tcpHostForm config.receive_bytes key).clock l now = now.val := by
@@ -575,11 +591,25 @@ theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       rw [hclk_eq]
       exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
         (Nat.le_of_lt hgtv) (le_refl now.val)
-    exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime⟩
+    exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte, List.append_nil]
     rw [hstep]
-    exact ⟨hRel, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
+    exact ⟨hRel, hR, hRows, hnb, hdue, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
+
+theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hRel : TcpTopRel mem laws config key s l h) :
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    TcpTopRel mem laws config key (stepped s now) (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
+  obtain ⟨_, _, _, _, hRel', _, _, _, _, hAt, hOnTime⟩ :=
+    step_clock_rel_with_reads now hRel hR hRows hnb hdue
+  exact ⟨hRel', hAt, hOnTime⟩
 
 end StepClock
 
@@ -792,7 +822,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
           have h := rowsInv_same_host_same_rows (s := s1) (s' := s'') (l := l ++ es) (es := [])
             rfl (by simp) (by intro hr; simpa using hr) hRows1
           simpa using h,
-        notBeforeInv_same_host_same_rows (s := s1) (s' := s'') rfl rfl hnb1,
+        notBeforeInv_same_host_same_rows (s := s1) (s' := s'') rfl (le_refl _) rfl hnb1,
         by
           have h := dueInv_same_host_same_rows (s := s1) (s' := s'') (l := l ++ es) (es := [])
             rfl (le_refl _) rfl (by simp) hdue1
@@ -1079,9 +1109,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       persist_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.persist_floor j r0 inc ha0 hne
-      persist_at_una := fun j r' inc ha hne => by
+      persist_at_una := fun j r' inc ha => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.persist_at_una j r0 inc ha0 hne
+        have wake := (hnb.persist_at_una j r0 inc ha0).clock_mono (after := s1.clock)
+          (by rw [hs1_clk]; exact hclk_le)
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact wake
       time_wait_exact := fun j r' inc ha htw => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.time_wait_exact j r0 inc ha0 htw
@@ -1825,7 +1857,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha => hnb.rto_floor j r' inc (hact_back j r' inc ha)
       persist_floor := fun j r' inc ha => hnb.persist_floor j r' inc (hact_back j r' inc ha)
-      persist_at_una := fun j r' inc ha => hnb.persist_at_una j r' inc (hact_back j r' inc ha)
+      persist_at_una := fun j r' inc ha =>
+        (hnb.persist_at_una j r' inc (hact_back j r' inc ha)).clock_mono
+          (by change s.clock.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]; exact hclk_le)
       time_wait_exact := fun j r' inc ha => hnb.time_wait_exact j r' inc (hact_back j r' inc ha)
       time_wait_only := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
@@ -2411,7 +2445,8 @@ private theorem pop_owed_rel_core
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs := by rw [hsame]; exact hR
   have hRows' := rowsInv_same_host_same_rows (s := s) (s' := s'') hslot_eq hsame hrec_back hRows
-  have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := s'') hslot_eq hsame hnb
+  have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := s'') hslot_eq
+    (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le) hsame hnb
   have hdue' := dueInv_same_host_same_rows (s := s) (s' := s'') hslot_eq
     (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le) hs1_ro hsame hdue
   have hAt : (tcpHostForm config.receive_bytes key).At
@@ -2711,6 +2746,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (fun _ => rfl) (fun _ _ => ⟨(by intro h; dsimp [ev] at h; cases h), (by intro h; cases h)⟩))
     exact ⟨s'', [ev], hunsent, hRel'', hAt, hOn⟩
 
+#print axioms step_clock_rel_with_reads
 #print axioms step_clock_rel
 #print axioms deferred_reset_rel
 #print axioms deferred_row_rel

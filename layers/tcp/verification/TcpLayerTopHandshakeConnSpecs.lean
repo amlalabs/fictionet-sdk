@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeRowSpecs
+import TcpLayerTopTimersTickCalmMask
 
 /-! # Phase 1 (`Handshake`) connection-level `*_spec` lemmas and refusal `CallObl` helpers
 
@@ -48,194 +49,15 @@ theorem timers_settle_spec (t : conn.Timers) :
 
 /-! ## `conn.Conn.refresh_cold_mask` -/
 
-private theorem bit_or_deferred_and_deferred (b_tx b_rx : Bool) (orig : U8) :
-    let i := UScalar.cast_fromBool .U8 b_tx
-    let i1 := UScalar.cast_fromBool .U8 b_rx
-    ∀ i2 : U8, i2.val = (i1.val <<< 1) % UScalar.size .U8 →
-      (((i ||| i2) ||| (orig &&& conn.COLD_DEFERRED)) &&& conn.COLD_DEFERRED) =
-        (orig &&& conn.COLD_DEFERRED) := by
-  intro i i1 i2 hi2
-  have hdef : conn.COLD_DEFERRED = 4#u8 := by simp [conn.COLD_DEFERRED]
-  rw [hdef]
-  have hi_val : i.val = 0 ∨ i.val = 1 := by
-    cases b_tx <;> simp [i, UScalar.cast_fromBool]
-  have hi2_val : i2.val = 0 ∨ i2.val = 2 := by
-    cases b_rx
-    · left; simp [i1, UScalar.cast_fromBool] at hi2; exact hi2
-    · right
-      have hsz : UScalar.size .U8 = 256 := by scalar_tac
-      simp [i1, UScalar.cast_fromBool, hsz] at hi2
-      exact hi2
-  have h3_zero : (i.val ||| i2.val) &&& 4 = 0 := by
-    rcases hi_val with h1 | h1 <;> rcases hi2_val with h2 | h2 <;> (rw [h1, h2]; decide)
-  apply UScalar.eq_of_val_eq
-  simp only [UScalar.val_and, UScalar.val_or]
-  have h4 : (4#u8 : U8).val = 4 := rfl
-  rw [h4]
-  apply Nat.eq_of_testBit_eq
-  intro k
-  simp only [Nat.testBit_and, Nat.testBit_or]
-  have h3b : ((i.val ||| i2.val).testBit k && (4 : Nat).testBit k) = false := by
-    rw [← Nat.testBit_and, h3_zero]; simp
-  cases htk : (4 : Nat).testBit k
-  · simp
-  · simp [htk] at h3b ⊢; simp [h3b]
-
-private theorem refresh_cold_mask_full {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM c = ok { c with cold_mask := mask } ∧
-      (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
-      ColdMaskSound { c with cold_mask := mask } := by
-  have hbits : ∀ (b_tx b_rx : Bool) (orig : U8) (i2 : U8),
-      let i := UScalar.cast_fromBool .U8 b_tx
-      let i1 := UScalar.cast_fromBool .U8 b_rx
-      i2.val = (i1.val <<< 1) % UScalar.size .U8 →
-      let m := (i ||| i2) ||| (orig &&& conn.COLD_DEFERRED)
-      (b_tx = true → (m.val &&& conn.COLD_TX.val) ≠ 0) ∧
-      (b_rx = true → (m.val &&& conn.COLD_RX.val) ≠ 0) := by
-    intro b_tx b_rx orig i2 i i1 hi2 m
-    have htx : conn.COLD_TX.val = 1 := by simp [conn.COLD_TX]
-    have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
-    have hsz : UScalar.size .U8 = 256 := by scalar_tac
-    refine ⟨fun ht => ?_, fun hr => ?_⟩
-    · have hi1 : i.val = 1 := by simp [i, ht, UScalar.cast_fromBool]
-      intro hz
-      have htb := congrArg (fun x => Nat.testBit x 0) hz
-      simp only [m, htx, UScalar.val_and, UScalar.val_or, Nat.testBit_and, Nat.testBit_or,
-        hi1, Nat.zero_testBit] at htb
-      simp at htb
-    · have hi1 : i1.val = 1 := by simp [i1, hr, UScalar.cast_fromBool]
-      have hi2v : i2.val = 2 := by rw [hi2, hi1, hsz]; decide
-      have h21 : Nat.testBit 2 1 = true := by decide
-      intro hz
-      have htb := congrArg (fun x => Nat.testBit x 1) hz
-      simp only [m, hrx, UScalar.val_and, UScalar.val_or, Nat.testBit_and, Nat.testBit_or,
-        hi2v, h21, Nat.zero_testBit] at htb
-      simp at htb
-  have h1 : ∀ (r : congestion.Recovery) (in_fast : Bool) (o : Option U8) (b : Bool)
-      (e : conn.Ecn) (b1 : Bool) (e1 : conn.Ecn) (b2 : Bool)
-      (st : conn.State) (b3 : Bool) (s1 : conn.Stamps) (b4 : Bool)
-      (a : congestion.Algorithm) (b5 b6 b7 : Bool),
-      r = c.congestion.recovery → in_fast = (match r with | .Fast => true | _ => false) →
-      o = c.hop_limit → b = o.isSome →
-      e = c.ecn.enabled → b1 = (match e with | .On => true | .Off => false) →
-      e1 = c.agreed.ecn → b2 = (match e1 with | .On => true | .Off => false) →
-      st = c.state → b3 = (match st with | .Closed | .Listen | .SynSent => true | _ => false) →
-      s1 = c.agreed.stamps → b4 = (match s1 with | .On => true | .Off => false) →
-      a = c.cc.algorithm → b5 = (match a with | .Reno => true | .Cubic => false) →
-      b6 = b2 → b7 = b5 →
-      ∃ mask : U8,
-        (do
-          let i ← lift (UScalar.cast_fromBool .U8 ((((((((((((((c.tos != 0#u8) || b) ||
-            b1) || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) ||
-            c.ecn.cwr_owed) || c.send_cold.urgent_active) ||
-            (c.send_cold.prev_loss_end != 0#u64)) || in_fast) || ((¬ b3) &&
-            (c.send.window = 0#u64))) || (c.recv.early.len > 0#usize)) || b4)
-            || (¬ b5)))
-          let i1 ← lift (UScalar.cast_fromBool .U8 (((((((((c.send_cold.urgent_active ||
-            (c.send_cold.prev_loss_end != 0#u64)) || in_fast) || (c.sacked.len
-            > 0#usize)) || c.reopen.from_tw) || c.retrans.r1_advised) ||
-            c.ecn.timer_hold) || b6) || (¬ b7)) ||
-            c.recv_cold.urgent_signaled))
-          let i2 ← i1 <<< 1#i32
-          let i3 ← lift (i ||| i2)
-          let i4 ← lift (c.cold_mask &&& conn.COLD_DEFERRED)
-          let i5 ← lift (i3 ||| i4)
-          ok { c with state := st, cold_mask := i5,
-                      agreed := { c.agreed with stamps := s1, ecn := e1 },
-                      congestion := { c.congestion with recovery := r },
-                      hop_limit := o, ecn := { c.ecn with enabled := e },
-                      cc := { c.cc with algorithm := a } }) =
-          ok { c with cold_mask := mask, hop_limit := o } ∧
-        (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
-        ColdMaskSound { c with cold_mask := mask, hop_limit := o } := by
-    rintro r in_fast o b e b1 e1 b2 st b3 s1 b4 a b5 b6 b7
-      rfl hif rfl hb rfl hb1 rfl hb2 rfl hb3 rfl hb4 rfl hb5 hb6 hb7
-    simp only [lift, bind_ok]
-    obtain ⟨y, hy, hyv, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
-    rw [hy, bind_ok]
-    refine ⟨_, rfl, bit_or_deferred_and_deferred _ _ c.cold_mask y (by simpa using hyv), ?_⟩
-    obtain ⟨htx, hrx⟩ := hbits
-      ((((((((((((((c.tos != 0#u8) || b) || b1) || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) ||
-        c.ecn.cwr_owed) || c.send_cold.urgent_active) || (c.send_cold.prev_loss_end != 0#u64)) ||
-        in_fast) || ((¬ b3) && (c.send.window = 0#u64))) || (c.recv.early.len > 0#usize)) || b4) ||
-        (¬ b5))
-      _ c.cold_mask y (by simpa using hyv)
-    have hnot_b3 : decide (¬ b3 = true) = (match c.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
-      rw [hb3]; cases c.state <;> rfl
-    have hnot_b5 : decide (¬ b5 = true) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-      rw [hb5]; cases c.cc.algorithm <;> rfl
-    have hnot_b7 : (!b7) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-      rw [hb7, hb5]; cases c.cc.algorithm <;> rfl
-    have hlt_early : decide (c.recv.early.len > 0#usize) = decide (0 < c.recv.early.len.val) :=
-      decide_eq_decide.mpr (by scalar_tac)
-    have hlt_sack : decide (c.sacked.len > 0#usize) = decide (0 < c.sacked.len.val) :=
-      decide_eq_decide.mpr (by scalar_tac)
-    have hzw_eq : decide (c.send.window = 0#u64) = (c.send.window == 0#u64) := by
-      cases h : (c.send.window == 0#u64) <;> simp_all [beq_iff_eq]
-    refine ⟨fun h => htx ?_, fun h => hrx ?_⟩
-    · cases hst : c.agreed.stamps with
-      | On =>
-        have hb4t : b4 = true := by rw [hb4, hst]
-        simp [hb4t]
-      | Off =>
-        have hb4f : b4 = false := by rw [hb4, hst]
-        simp only [coldTx, hif, hb, hb1, hb2, hb4f, hst, hlt_early, hnot_b3, hnot_b5, hzw_eq,
-          Bool.or_false, Bool.or_assoc] at h ⊢
-        cases hrec : c.congestion.recovery <;> cases hst_c : c.state <;>
-          simp only [hrec, hst_c] at h ⊢ <;> exact h
-    · simp only [coldRx, hif, hb6, hb2, hlt_sack, hnot_b7, Bool.or_assoc] at h ⊢
-      cases hrec : c.congestion.recovery <;> simp only [hrec] at h ⊢ <;> exact h
-  have bind_ok_val : ∀ {α β : Type} {x : Result α} {v : α} {k : α → Result β},
-      x = ok v → Std.bind x k = k v := fun h => by rw [h, bind_ok]
-  unfold conn.Conn.refresh_cold_mask
-  rw [bind_ok_val (v := (c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false))
-    (by cases h : c.congestion.recovery <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (c.hop_limit, c.hop_limit.isSome)) (by cases h : c.hop_limit <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (c.ecn.enabled, match c.ecn.enabled with | .On => true | .Off => false))
-    (by cases h : c.ecn.enabled <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (c.agreed.ecn, match c.agreed.ecn with | .On => true | .Off => false))
-    (by cases h : c.agreed.ecn <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false))
-    (by cases h : c.state <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (c.agreed.stamps, match c.agreed.stamps with | .On => true | .Off => false))
-    (by cases h : c.agreed.stamps <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false))
-    (by cases h : c.cc.algorithm <;> simp [h])]
-  simp only [uncurry_apply_pair]
-  rw [bind_ok_val (v := (match c.agreed.ecn with | .On => true | .Off => false))
-    (by cases h : c.agreed.ecn <;> simp [h])]
-  rw [bind_ok_val (v := (match c.cc.algorithm with | .Reno => true | .Cubic => false))
-    (by cases h : c.cc.algorithm <;> simp [h])]
-  exact h1
-    c.congestion.recovery (match c.congestion.recovery with | .Fast => true | _ => false)
-    c.hop_limit c.hop_limit.isSome
-    c.ecn.enabled (match c.ecn.enabled with | .On => true | .Off => false)
-    c.agreed.ecn (match c.agreed.ecn with | .On => true | .Off => false)
-    c.state (match c.state with | .Closed | .Listen | .SynSent => true | _ => false)
-    c.agreed.stamps (match c.agreed.stamps with | .On => true | .Off => false)
-    c.cc.algorithm (match c.cc.algorithm with | .Reno => true | .Cubic => false)
-    (match c.agreed.ecn with | .On => true | .Off => false)
-    (match c.cc.algorithm with | .Reno => true | .Cubic => false)
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-
 theorem refresh_cold_mask_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM c = ok { c with cold_mask := mask } ∧
-      (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) :=
-  let ⟨m, hm, hcd, _⟩ := refresh_cold_mask_full bR bM eR eM c
-  ⟨m, hm, hcd⟩
+      (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
+  obtain ⟨mask, run, deferred⟩ :=
+    TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c
+  exact ⟨mask, run, UScalar.eq_of_val_eq deferred⟩
 
 /-- `conn.Conn.refresh_cold_mask` establishes `ColdMaskSound` on the updated row. -/
 theorem refresh_cold_mask_sound {B E : Type}
@@ -244,10 +66,7 @@ theorem refresh_cold_mask_sound {B E : Type}
     (c : conn.Conn B E) (mask : U8)
     (hm : conn.Conn.refresh_cold_mask bR bM eR eM c = ok { c with cold_mask := mask }) :
     ColdMaskSound { c with cold_mask := mask } := by
-  obtain ⟨m', hm', -, hsound⟩ := refresh_cold_mask_full bR bM eR eM c
-  rw [hm] at hm'
-  obtain rfl : mask = m' := congrArg conn.Conn.cold_mask (ok_inj hm')
-  exact hsound
+  exact (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM c _ hm).2
 
 /-- Total specification of `user.Conn.reset_settings`: resets all per-connection
 settings to their `Conn::closed` defaults and refreshes `cold_mask` preserving

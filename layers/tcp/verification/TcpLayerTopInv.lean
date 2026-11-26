@@ -353,6 +353,40 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 
+/-- The lifted sequence positions for the previous loss window. -/
+def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  match (lossEpisode inc.agreed (entries inc.log)).2 with
+   | none => row.send_cold.prev_loss_end = 0#u64
+   | some w =>
+       row.send_cold.prev_loss_end ≠ 0#u64 ∧
+       UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
+       UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
+       row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
+       row.send.una.val < row.send_cold.prev_loss_end.val ∧
+       row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
+       row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648
+
+/-- The congestion avoidance budget over outstanding segments. -/
+def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+    let tr := entries inc.log
+    ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj (tr.take i)) s.seg = true →
+      ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
+        occupies s.seg (UInt32.ofNat y) = true →
+        let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
+          fun k => match tr[k]?, congestionNow (tr.take k) with
+            | some (.congestion _ c), some pc =>
+              if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
+                 caGrowth inc.agreed (tr.take k) = true
+              then c.cwnd - pc.cwnd else 0
+            | _, _ => 0).sum
+        (row.congestion.round_end.val ≤ y → caSum = 0) ∧
+        (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1))
+
+/-- The row invariant and the frame read the same congestion history. -/
+def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  rowPreviousLoss row inc ∧ rowAvoidanceHistory row inc
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -594,31 +628,7 @@ structure RowMatchesInc {Bf Rn : Type}
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
-    (match (lossEpisode inc.agreed (entries inc.log)).2 with
-     | none => row.send_cold.prev_loss_end = 0#u64
-     | some w =>
-         row.send_cold.prev_loss_end ≠ 0#u64 ∧
-         UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
-         UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
-         row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
-         row.send.una.val < row.send_cold.prev_loss_end.val ∧
-         row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
-         row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648) ∧
-    (row.congestion.recovery ≠ .Fast →
-      let tr := entries inc.log
-      ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj (tr.take i)) s.seg = true →
-        ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
-          occupies s.seg (UInt32.ofNat y) = true →
-          let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
-            fun k => match tr[k]?, congestionNow (tr.take k) with
-              | some (.congestion _ c), some pc =>
-                if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery inc.agreed (tr.take k) = false
-                then c.cwnd - pc.cwnd else 0
-              | _, _ => 0).sum
-          (row.congestion.round_end.val ≤ y → caSum = 0) ∧
-          (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1)))
+    rowCongestionHistory row inc
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
@@ -687,6 +697,20 @@ structure RowMatchesInc {Bf Rn : Type}
        let offered := row.recv.edge.val - row.recv.next.val
        let newWnd := (min (room >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val
        offered < newWnd))
+  /-- A running delayed-ACK timer means received text is not yet acknowledged: the
+  timer is armed only after `recv.unacknowledged` was raised (`text_taken_delayed`),
+  and every write of `unacknowledged := 0` also stops it. -/
+  ack_timer_unacked : HasFourTuple row.state → row.state ≠ .SynSent →
+    row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val
+  /-- While our SYN is unacknowledged no zero-window probe was answered:
+  `probe_answered := Yes` only in `zwp_acked` after a text segment was sent
+  (`retrans.probe_seen`), and no text is sent while `send.una = send.iss`. -/
+  syn_probe_unanswered : HasFourTuple row.state → row.send.una = row.send.iss →
+    row.probe_answered = conn.Answered.No
+  /-- In TIME-WAIT everything we sent is acknowledged: every entry to TIME-WAIT has our
+  FIN acknowledged or is `restore_time_wait` (`una := max`), and TIME-WAIT sends only
+  ACKs, so `send.max` does not grow. -/
+  tw_una_max : row.state = .TimeWait → row.send.una = row.send.max
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -816,7 +840,7 @@ def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   row.ecn.cwr_owed ||
   row.send_cold.urgent_active ||
   (row.send_cold.prev_loss_end != 0#u64) ||
-  (match row.congestion.recovery with | .Fast => true | _ => false) ||
+  (match row.congestion.recovery with | .Fast | .Timeout => true | .None => false) ||
   ((match row.state with | .Closed | .Listen | .SynSent => false | _ => true) &&
     (row.send.window == 0#u64)) ||
   (0 < row.recv.early.len.val) ||
@@ -843,6 +867,17 @@ whenever any cold TX/RX flag is active, the corresponding hot-line bit is set
 def ColdMaskSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   (coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) ∧
   (coldRx row = true → (row.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)
+
+/-- Marking `COLD_RX` (the R1 write of `retransmit_timeout`) leaves the
+`COLD_DEFERRED` bit as it was. -/
+theorem or_cold_rx_deferred (m : U8) :
+    ((m ||| conn.COLD_RX).val &&& conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) := by
+  have hor : (m ||| conn.COLD_RX).val = m.val ||| conn.COLD_RX.val := rfl
+  have hrx : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
+  have hdef : conn.COLD_DEFERRED.val = 4 := by simp [conn.COLD_DEFERRED]
+  rw [hor, hrx, hdef, Nat.and_or_distrib_right]
+  have h24 : (2 &&& 4 : Nat) = 0 := by decide
+  rw [h24, Nat.or_zero]
 
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
@@ -1220,7 +1255,10 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
           s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
         (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
-          s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
+      (∀ e ∈ pProto, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+          TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -1278,6 +1316,18 @@ def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Pro
       (row.send.una.val < row.send.max.val ∨
        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))))
 
+/-- The persist field can also hold a retry at the next host millisecond
+when the negotiated timestamp byte budget holds back output. -/
+def PersistWake {Bf Rn : Type} (clock : U64) (row : conn.Conn Bf Rn) : Prop :=
+  row.timers.persist ≠ seq.FAR →
+    row.send.next = row.send.una ∨
+      (row.agreed.stamps = .On ∧ row.timers.persist.val ≤ clock.val + 1)
+
+theorem PersistWake.clock_mono {Bf Rn : Type} {before after : U64} {row : conn.Conn Bf Rn}
+    (wake : PersistWake before row) (clock : before.val ≤ after.val) : PersistWake after row :=
+  fun finite => (wake finite).imp_right fun ⟨stamps, bound⟩ =>
+    ⟨stamps, bound.trans (Nat.add_le_add_right clock 1)⟩
+
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
 exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
 and exact `timers.wake = min` across all 5 deadlines). -/
@@ -1293,7 +1343,7 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
   persist_at_una : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
-    row.timers.persist ≠ seq.FAR → row.send.next = row.send.una
+    PersistWake s.clock row
   time_wait_exact : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =

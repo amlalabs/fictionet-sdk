@@ -46,12 +46,15 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                     then
                       if self.ep_round_end = other.ep_round_end
                       then
-                        if self.path_mss = other.path_mss
+                        if self.timer_resent_end = other.timer_resent_end
                         then
-                          if self.ts_bytes_at = other.ts_bytes_at
+                          if self.path_mss = other.path_mss
                           then
-                            if self.ts_bytes = other.ts_bytes
-                            then ok (self.ts_offset = other.ts_offset)
+                            if self.ts_bytes_at = other.ts_bytes_at
+                            then
+                              if self.ts_bytes = other.ts_bytes
+                              then ok (self.ts_offset = other.ts_offset)
+                              else ok false
                             else ok false
                           else ok false
                         else ok false

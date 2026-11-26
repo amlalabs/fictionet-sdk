@@ -126,14 +126,15 @@ theorem reached_snoc_of_obs_eq (a : Agreed) (tr tr' : List (Entry Message))
     (hst : stalledSince a tr' y = stalledSince a tr y)
     (hpr : probeTransmissions a tr' y = probeTransmissions a tr y) :
     reached a tr' y now th = reached a tr y now th := by
-  have hpaw : peerAckWindow a (proj tr') = peerAckWindow a (proj tr) := by
-    unfold peerAckWindow; rw [hsnd]
+  have hregime : zeroWindowRegime a (proj tr') = zeroWindowRegime a (proj tr) := by
+    unfold zeroWindowRegime peerAckWindow
+    rw [hsnd]
   cases th with
   | count n =>
-    simp only [reached, effectiveTransmissions, hpaw, htr, hpr]
+    simp only [reached, effectiveTransmissions, hregime, htr, hpr]
     rfl
   | elapsed ms =>
-    simp only [reached, hpaw, hst, hpr]
+    simp only [reached, hregime, hst, hpr]
 
 theorem userTimeoutExpiredAt_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
     userTimeoutExpiredAt a (tr ++ [.timerExpired t]) t = userTimeoutExpiredAt a tr t := by

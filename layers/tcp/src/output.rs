@@ -15,7 +15,7 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
+    Answered, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
     TimeWaitSaved,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
@@ -265,7 +265,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// An owed acknowledgment alone (RFC 9293 §3.10.7.4): always carries
     /// `SEG.SEQ = SND.NXT` (`self.send.max`), including when the peer's window
     /// is zero or after an RTO pulled `self.send.next` below `self.send.max`.
-    const fn plan_ack(&self) -> Option<Plan> {
+    pub(crate) const fn plan_ack(&self) -> Option<Plan> {
         if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
             return Some(Plan {
                 flags: ACK,
@@ -1017,6 +1017,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ecn.cwr_owed = false;
             self.refresh_cold_mask();
         }
+        if matches!(self.congestion.recovery, congestion::Recovery::Timeout)
+            & (plan.seq < prev_max)
+            & (end > plan.seq)
+            & ((self.send.window > 0) | ((plan.flags & SYN) != 0))
+        {
+            let tracked_end = self.send_cold.timer_resent_end;
+            // A gap below SND.UNA is already acknowledged. A gap above it
+            // cannot serve as evidence that the first outstanding octet went.
+            if plan.seq <= max64(self.send.una, tracked_end) {
+                self.send_cold.timer_resent_end = max64(tracked_end, min64(end, prev_max));
+            }
+        }
         if matches!(self.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
             self.send_cold.ep_seg_sent = self.send_cold.ep_seg_sent.saturating_add(1);
             if end > self.send_cold.ep_round_end {
@@ -1328,6 +1340,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.retrans.negative_advice_owed = true;
             if !self.retrans.r1_advised {
                 self.retrans.r1_advised = true;
+                // `r1_advised` is a cold receive flag: mark it here, since
+                // the R2 branches below return before `refresh_cold_mask`.
+                self.cold_mask |= COLD_RX;
                 let enabled = self.reports.enabled;
                 if matches!(enabled, crate::conn::ReportSwitch::On) {
                     self.reports.r1 = true;
@@ -1385,10 +1400,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.ecn.reduced_until = self.send.max;
             }
             let flight = congestion::flight(self.send.una, self.send.max);
+            let una_resent = self.send.una < self.send_cold.timer_resent_end;
             let algo = self.cc.algorithm;
             match algo {
                 Algorithm::Reno => {
-                    self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
+                    self.congestion =
+                        congestion::timeout(self.congestion, flight, self.send.max, una_resent);
                 }
                 #[cfg(feature = "cubic")]
                 Algorithm::Cubic => {
@@ -1397,6 +1414,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                         self.cc.cubic,
                         flight,
                         self.send.max,
+                        una_resent,
                     );
                     self.congestion = c;
                     self.cc.cubic = cb;

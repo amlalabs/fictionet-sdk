@@ -1,6 +1,6 @@
 import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersReset
-import TcpLayerTopTimersTickRow
+import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
 
 /-!
@@ -550,77 +550,8 @@ private theorem refresh_cold_mask_coldTx {B E : Type}
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     c' = { c with cold_mask := c'.cold_mask } ∧ ColdTxSound c' := by
-  have heq : c' = { c with cold_mask := c'.cold_mask } := by
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM c
-    rw [hm] at h; obtain rfl := ok_inj h; rfl
-  refine ⟨heq, ?_⟩
-  unfold conn.Conn.refresh_cold_mask at h
-  obtain ⟨⟨r_rec, in_fast⟩, hrec, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨o_hop, b_hop⟩, hhop, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e_en, b_een⟩, heen, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e_on, b_eon⟩, heon, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨st_s, b_inact⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s_ts, b_ts⟩, hts, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨alg, b_reno⟩, halg, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i2, _, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  intro hct
-  have hrec_e : r_rec = c.congestion.recovery ∧
-      in_fast = (match c.congestion.recovery with | .Fast => true | _ => false) := by
-    cases h1 : c.congestion.recovery <;> rw [h1] at hrec <;>
-      exact ⟨(Prod.mk.inj (ok_inj hrec)).1.symm, (Prod.mk.inj (ok_inj hrec)).2.symm⟩
-  have hhop_e : o_hop = c.hop_limit ∧ b_hop = c.hop_limit.isSome := by
-    cases h1 : c.hop_limit <;> rw [h1] at hhop <;>
-      exact ⟨(Prod.mk.inj (ok_inj hhop)).1.symm, (Prod.mk.inj (ok_inj hhop)).2.symm⟩
-  have heen_e : e_en = c.ecn.enabled ∧ b_een = (match c.ecn.enabled with | .On => true | .Off => false) := by
-    cases h1 : c.ecn.enabled <;> rw [h1] at heen <;>
-      exact ⟨(Prod.mk.inj (ok_inj heen)).1.symm, (Prod.mk.inj (ok_inj heen)).2.symm⟩
-  have heon_e : e_on = c.agreed.ecn ∧ b_eon = (match c.agreed.ecn with | .On => true | .Off => false) := by
-    cases h1 : c.agreed.ecn <;> rw [h1] at heon <;>
-      exact ⟨(Prod.mk.inj (ok_inj heon)).1.symm, (Prod.mk.inj (ok_inj heon)).2.symm⟩
-  have hst_e : st_s = c.state ∧
-      decide (¬ b_inact = true) = (match c.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
-    cases h1 : c.state <;> rw [h1] at hst <;>
-      exact ⟨(Prod.mk.inj (ok_inj hst)).1.symm, by rw [← (Prod.mk.inj (ok_inj hst)).2]; rfl⟩
-  have hts_e : s_ts = c.agreed.stamps ∧ b_ts = (match c.agreed.stamps with | .On => true | .Off => false) := by
-    cases h1 : c.agreed.stamps <;> rw [h1] at hts <;>
-      exact ⟨(Prod.mk.inj (ok_inj hts)).1.symm, (Prod.mk.inj (ok_inj hts)).2.symm⟩
-  have halg_e : alg = c.cc.algorithm ∧
-      decide (¬ b_reno = true) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-    cases h1 : c.cc.algorithm <;> rw [h1] at halg <;>
-      exact ⟨(Prod.mk.inj (ok_inj halg)).1.symm, by rw [← (Prod.mk.inj (ok_inj halg)).2]; rfl⟩
-  have htx_true : ((((((((((((((c.tos != 0#u8) || b_hop) || b_een) || b_eon) || c.ecn.timer_hold) ||
-      c.ecn.ece_owed) || c.ecn.cwr_owed) || c.send_cold.urgent_active) ||
-      (c.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
-      (decide (¬ b_inact = true) && decide (c.send.window = 0#u64))) ||
-      decide (c.recv.early.len > 0#usize)) || b_ts) || decide (¬ b_reno = true)) = true := by
-    unfold coldTx at hct
-    simp only [hrec_e.1, hhop_e.1, heen_e.1, heon_e.1, hst_e.1, hts_e.1, halg_e.1] at hct
-    rw [hrec_e.2, hhop_e.2, heen_e.2, heon_e.2, hst_e.2, hts_e.2, halg_e.2]
-    have hgt_eq : decide (c.recv.early.len > 0#usize) = decide (0 < c.recv.early.len.val) := by
-      simp [UScalar.lt_equiv]
-    have hwin_eq : decide (c.send.window = 0#u64) = (c.send.window == 0#u64) := by
-      by_cases h : c.send.window = 0#u64 <;> simp [h]
-    rw [hgt_eq, hwin_eq]
-    simp only [Bool.or_eq_true] at hct ⊢
-    tauto
-  dsimp only
-  rw [htx_true]
-  intro hzero
-  have h1 : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).val = 0 := by
-    simpa [UScalar.val_and] using hzero
-  have hb0 := congrArg (fun x : Nat => x.testBit 0) h1
-  have : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).bv[0] = true := by
-    simp only [UScalar.bv_and, UScalar.bv_or, BitVec.getElem_and, BitVec.getElem_or]
-    have hct0 : conn.COLD_TX.bv[0] = true := by unfold conn.COLD_TX; exact (by decide : (1#u8).bv[0] = true)
-    have ht0 : (UScalar.cast_fromBool UScalarTy.U8 true).bv[0] = true := by decide
-    simp [hct0, ht0]
-  have htb : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).val.testBit 0 = true := this
-  rw [htb] at hb0
-  simp at hb0
+  obtain ⟨hrow, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c c' h
+  exact ⟨hrow, sound.1⟩
 
 private theorem rtt_expire_bounded (cfg : RttSpec.Tcp.Config.Checked)
     (before : RttSpec.FiniteTcp.State) (syn : Bool) (hb : before.Bounded) :
@@ -833,7 +764,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨hiss_sv, hmax_sv, hbnd_sv, hrto_sv⟩ := hwf.reopen_tw htw_and.1 htw_and.2.1 htw_and.2.2
       obtain ⟨tws, mask, wake_t, r_tw, _, hrtw, _, _, hr_eq⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
-          { row with state := s, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+          { row with state := s, cold_mask := _, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
       have hcm_tw := restore_time_wait_coldTx iR iM eR eM _ r_tw hrtw
       rw [hrtw, bind_ok] at h
       obtain ⟨b4, _, h⟩ := bind_ok_inv h
@@ -879,7 +810,7 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       split at h
       · obtain ⟨rs, r_la, hrs_none, hla, hr_eq, _, hwake_la, hftw_la, _⟩ :=
           TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM
-            { row with state := s, opened := o, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
+            { row with state := s, cold_mask := _, opened := o, retrans := { row.retrans with r1_advised := _, negative_advice_owed := _ }, reports := _ }
         rw [hla] at h; obtain rfl := ok_inj h; subst hr_eq
         refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
           fun _ => rfl, (fun hc => by cases hc), fun _ => hwake_la,
@@ -1459,13 +1390,46 @@ private theorem plan_row_ready {B E : Type}
         cases allow with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at hplan
-          obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
-          split at hplan
-          · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨reached, _, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨timers, settled, hplan⟩ := bind_ok_inv hplan
+          obtain ⟨ack, hAck, hplan⟩ := bind_ok_inv hplan
+          cases ack with
+          | none =>
             obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
             exact absurd hfl1_bit0 hres
-          · obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-            exact absurd hfl1_bit0 hres
+          | some ack =>
+            obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+            obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
+            cases o with
+            | none =>
+              obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+              exact absurd hfl1_bit0 hres
+            | some b1 =>
+              simp only [lift, bind_ok] at hplan
+              obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+              have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now row1 row2 false hwf1 hcr
+              obtain ⟨_, _, checked, denied, _⟩ :=
+                TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row1 now
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans checked))
+              have state2 : row2.state = row1.state := by
+                rw [(denied rfl).2.2.2.2]
+              have hft2 : HasFourTuple row2.state := state2 ▸ hft1
+              have cleaned : BurstRowWf lwE clk { row2 with timers := timers } := by
+                rcases denied_persist_timers row2.timers timers reached settled with rfl | ⟨_, rfl⟩
+                · exact hwf2
+                · refine { hwf2 with closed_wake := ?_, listen_wake := ?_ }
+                  · intro closed
+                    change row2.state = .Closed at closed
+                    rw [closed] at hft2
+                    exact False.elim hft2
+                  · intro listen
+                    change row2.state = .Listen at listen
+                    rw [listen] at hft2
+                    exact False.elim hft2
+              obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
+              have ackFacts := plan_ack_facts iR iM eR eM { row2 with timers := timers } ack
+                lower upper lowerNext upperNext hAck
+              exact hbuild_ready { row2 with timers := timers } ack i_now cleaned ackFacts.1 hft2 ho
         | true =>
           simp only [↓reduceIte] at hplan
           obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
@@ -2267,20 +2231,22 @@ end HostBurst
 
 /-! ## 4. Clauses 5 & 6 of `Phase4Timers.progress_step` (`prepare_emit_burst_lt`, `prepare_unsent_burst_lt`) -/
 
-theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_some_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (out out' : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (hlen : out.length = hd.len.val)
-    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
-    burst mem s'' < burst mem s := by
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) :
+    burst mem s' ≤ burst mem s ∧
+      (s'.prepared = .Reset ∨ ∃ at_ row, s'.prepared = .Row at_ ∧
+        SlotSome mem s' at_ row ∧
+        PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len) := by
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨n, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s') at hprep
-  change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   obtain ⟨hb1, hcnt1, hsome1⟩ := choose_len_burst_le mem laws.rows (runsLaw laws) s s1 now n o
@@ -2296,7 +2262,7 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
       obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact lt_of_lt_of_le (write_chosen_reset_burst_lt mem s1 s'' now out out' hp hemit) hb1
+      exact ⟨hb1, Or.inl hp⟩
     | Row at_ =>
       simp only [hp] at hprep
       rcases hsome1 len rfl with hres | ⟨ridx, c, hpr, hr_lt, hrow_c, hready⟩
@@ -2314,16 +2280,49 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         have hd_len : hd.len = len := (congrArg fictionet_core.layer.Header.len (Option.some.inj hhd)).symm
         have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow) = s1 := by
           rw [← hp, hb_eq]
-        rw [hs'_eq] at hemit
-        have hlt2 := write_chosen_row_burst_lt mem laws.rows s1 s'' now out out' at_ n c
-          hp hcnt1 hr_lt hrow_c
-          (fun bw out2 hwr => write_ok_of_built _ _ _ _ c s1.built.plan s1.built out out2 bw
-            hready.cold_tx_sound hready.tx_ok hready.built_ok (by rw [hlen, hd_len, hready.len_eq]) hwr)
-          (fun c1 hsent => sent_burst_lt _ _ _ _ (effNow s1 now) c c1 s1.built
-            (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
-            hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok hready.plan_facts hsent)
-          hemit
-        exact lt_of_lt_of_le hlt2 hb1
+        rw [hs'_eq]
+        rw [hd_len]
+        exact ⟨hb1, Or.inr ⟨at_, c, hp, ⟨n, hcnt1, hr_lt, hrow_c⟩, hready⟩⟩
+
+theorem prepare_row_payload_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {i : Usize}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row i) :
+    hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
+  obtain ⟨_, reset | ⟨_, row, _, _, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · cases reset.symm.trans selected
+  · obtain ⟨_, size, limit, _, _⟩ := build_header_and_len _ _ _ _ row s'.built.plan s'.built
+      ready.cold_tx_sound ready.tx_ok ready.built_ok
+    rw [ready.len_eq]
+    exact size.trans limit
+
+theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (out out' : Slice U8)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (hlen : out.length = hd.len.val)
+    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    burst mem s'' < burst mem s := by
+  change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
+  obtain ⟨hb, hp | ⟨at_, row, hp, ⟨n, hcnt, hbound, hrow⟩, hready⟩⟩ :=
+    prepare_some_spec now hd hRel hprep
+  · exact lt_of_lt_of_le (write_chosen_reset_burst_lt mem s' s'' now out out' hp hemit) hb
+  · exact lt_of_lt_of_le (write_chosen_row_burst_lt mem laws.rows s' s'' now out out' at_ n row
+      hp hcnt hbound hrow
+      (fun bw out2 hwr => write_ok_of_built _ _ _ _ row s'.built.plan s'.built out out2 bw
+        hready.cold_tx_sound hready.tx_ok hready.built_ok (by rw [hlen, hready.len_eq]) hwr)
+      (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) row row' s'.built
+        (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
+        hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
+        hready.plan_facts hsent)
+      hemit) hb
 
 theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2334,51 +2333,73 @@ theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     burst mem s'' < burst mem s := by
-  obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
-  obtain ⟨n, hcnt, _⟩ := hRows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s') at hprep
   change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  obtain ⟨hb1, hcnt1, hsome1⟩ := choose_len_burst_le mem laws.rows (runsLaw laws) s s1 now n o
-    hcnt hRel.clock_inv.deferred_clock (fun i row hi hr => burstRowWf_of_rel hRel ⟨n, hcnt, hi, hr⟩) hcl
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing => simp only [hp] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact lt_of_lt_of_le (unsent_chosen_reset_burst_lt mem s1 s'' now hp hunsent) hb1
-    | Row at_ =>
-      simp only [hp] at hprep
-      rcases hsome1 len rfl with hres | ⟨ridx, c, hpr, hr_lt, hrow_c, hready⟩
-      · rw [hp] at hres; cases hres
-      · rw [hp] at hpr; obtain rfl := Prepared.Row.inj hpr
-        rw [hrow_c, bind_ok] at hprep
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨b_out, _, _⟩, hbo, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-        have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow) = s1 := by
-          rw [← hp, hb_eq]
-        rw [hs'_eq] at hunsent
-        have hlt2 := unsent_chosen_row_burst_lt mem laws.rows s1 s'' now at_ n c
-          hp hcnt1 hr_lt hrow_c
-          (fun c1 hsent => sent_burst_lt _ _ _ _ (effNow s1 now) c c1 s1.built
-            (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
-            hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok hready.plan_facts hsent)
-          hunsent
-        exact lt_of_lt_of_le hlt2 hb1
+  obtain ⟨hb, hp | ⟨at_, row, hp, ⟨n, hcnt, hbound, hrow⟩, hready⟩⟩ :=
+    prepare_some_spec now hd hRel hprep
+  · exact lt_of_lt_of_le (unsent_chosen_reset_burst_lt mem s' s'' now hp hunsent) hb
+  · exact lt_of_lt_of_le (unsent_chosen_row_burst_lt mem laws.rows s' s'' now at_ n row
+      hp hcnt hbound hrow
+      (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) row row' s'.built
+        (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
+        hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
+        hready.plan_facts hsent)
+      hunsent) hb
 
+theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {out out' : Slice U8} {i : Usize}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row i)
+    (len : out.length = hd.len.val)
+    (occupied : 0 < s'.built.plan.text.val ∨
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (emit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    ∃ old row endSeq, SlotSome mem s' i old ∧ SlotSome mem s'' i row ∧
+      SentCursor old s'.built.plan row endSeq ∧ row.rtt = old.rtt ∧
+      (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨_, hp | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · rw [selected] at hp
+    contradiction
+  · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
+    obtain ⟨row, endSeq, present', cursor, rtt, timer⟩ :=
+      write_chosen_row_retransmit_armed mem laws.rows present hp ready.rto_ge occupied
+        (fun bw result write => write_ok_of_built _ _ _ _ old s'.built.plan s'.built out result bw
+          ready.cold_tx_sound ready.tx_ok ready.built_ok (by rw [len, ready.len_eq]) write)
+        emit
+    exact ⟨old, row, endSeq, present, present', cursor, rtt, timer⟩
+
+theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {i : Usize} {why : fictionet_interface_datagrams.SendRefusal}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row i)
+    (occupied : 0 < s'.built.plan.text.val ∨
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (unsent : (tcpTakes mem).LayerInst.unsent s' now why = ok s'') :
+    ∃ old row, SlotSome mem s' i old ∧ SlotSome mem s'' i row ∧ row.rtt = old.rtt ∧
+      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨_, hp | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · cases hp.symm.trans selected
+  · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
+    obtain ⟨row, present', rtt, frontier, timer⟩ :=
+      unsent_chosen_row_retransmit_armed mem laws.rows present hp ready.rto_ge occupied unsent
+    exact ⟨old, row, present, present', rtt, frontier, timer⟩
+
+#print axioms prepare_some_spec
+#print axioms prepare_row_payload_bound
+#print axioms prepare_emit_retransmit_armed
+#print axioms prepare_unsent_retransmit_armed
 #print axioms write_ok_of_built
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt

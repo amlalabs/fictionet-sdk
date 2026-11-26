@@ -630,6 +630,147 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
 @[default_target] lean_lib TcpLayerTopTimersTickFrameLog
 
+-- Phase 4: a SYN-RECEIVED row starts its record's next log (Frame D).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameRe
+-- Phase 4: list facts for appending several events of one record (extendMany, listener and state reads).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsLists
+
+-- Phase 4: HostReads step appending several events of one record at once (a timer tick's entries).
+@[default_target] lean_lib TcpLayerTopTimersTickReads
+
+-- Phase 4: HostReads step for the quiet entries of a timer tick (toHostLog tags; IncReopens kept).
+@[default_target] lean_lib TcpLayerTopTimersTickReadsEntries
+
+-- Phase 4: the host around a row tick (write-back, flags, the quiet arrival tick).
+@[default_target] lean_lib TcpLayerTopTimersTickHost
+-- Phase 4: refresh_cold_mask returns a row whose cold mask is sound (ColdMaskSound).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmMask
+
+-- Phase 4: tick that logs nothing, first steps (owes := true, idle_due not closing).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmIdle
+
+-- Phase 4: tick that logs nothing, end (ECN timer-hold release, ACK/persist/wake tail).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmTail
+
+-- Phase 4: a row tick that logs nothing keeps the slot facts (slotInv_tick_calm).
+@[default_target] lean_lib TcpLayerTopTimersTickCalm
+
+-- Phase 4: a row tick that logs nothing keeps TcpTopRel (tick_row_calm_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmRel
+
+-- Phase 4: protocol-log functions read by RowMatchesInc are unchanged by an RTO backoff (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiQuiet
+
+-- Phase 4: endpoint-log functions read by RowMatchesInc after the entries of an RTO backoff.
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiLog
+
+-- Phase 4: congestion.timeout and cubic_timeout keep round_end and repair.
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiCc
+
+-- Phase 4: the expiry an ECN timer-hold release logs meets the RFC timer rules.
+@[default_target] lean_lib TcpLayerTopTimersTickEcnRfc
+
+-- Phase 4: the slot facts after an ECN timer-hold release (with or without a logged expiry).
+@[default_target] lean_lib TcpLayerTopTimersTickEcnSlot
+
+-- Phase 4: the run of an ECN timer-hold release (TickEcnRelease) and its bridge statements.
+@[default_target] lean_lib TcpLayerTopTimersTickEcnShape
+
+-- Phase 4: an ECN timer-hold release keeps TcpTopRel (tick_row_ecn_release_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickEcnRel
+
+-- Phase 4: what a closing tick logs (close entries as call events, queued reports).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseLog
+
+-- Phase 4: the slot facts of a row closed by a tick.
+@[default_target] lean_lib TcpLayerTopTimersTickCloseSlot
+
+-- Phase 4: the record's last log after a closing tick (host reading, Inc.Ok, ClosedIncOk).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseInc
+
+-- Phase 4: a tick that closes a live row keeps TcpTopRel (tick_close_rel, the shared close step).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseRel
+
+-- Phase 4: row facts shared by the closing ticks (tick premises, cold mask, cleared buffers).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseRow
+
+-- Phase 4: the TIME-WAIT close of a row tick keeps TcpTopRel (tick_row_tw_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseTw
+
+-- Phase 4: the user-timeout close of a row tick keeps TcpTopRel (tick_row_idle_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseIdle
+
+-- Phase 4: Conn::tick when nothing is due only moves the row clock (output_tick_early_spec).
+@[default_target] lean_lib TcpLayerTopTimersTickEarly
+
+-- Phase 4: what a row tick promises (TickFrame, TickRowOut) and the tick with nothing due.
+@[default_target] lean_lib TcpLayerTopTimersTickRelOut
+
+-- Phase 4: a due row tick that logs nothing gives TickRowOut (tick_row_out_calm).
+@[default_target] lean_lib TcpLayerTopTimersTickRelCalm
+
+-- Phase 4: negative advice alone before the R2 close keeps the trace and the close condition.
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2Rfc
+
+-- Phase 4: row facts of the R2 abort tick (idle kept, R1 cold mask, reached monotone, closed tail).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2Row
+
+-- Phase 4: the R2 abort of a row tick keeps TcpTopRel (tick_row_r2_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2
+
+-- Phase 4: the run of an RTO backoff (tick_rto_shape).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoShape
+
+-- Phase 4: the RFC conditions of an RTO backoff (rto_te_cond, rto_r1_cond, timeout_step_ok).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoCond
+
+-- Phase 4: the connection log with an RTO backoff is correct (rto_backoff_ok).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoOk
+
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstRows
+
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstSlots
+
+
+
+
+
+
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnEnded
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnEvents
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenClose
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenLog
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenRel
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenSlot
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnListenStep
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnReads
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnRfc
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnRows
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnRun
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwClose
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwLog
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwRel
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwSlot
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnTwStep
+
+@[default_target] lean_lib TcpLayerTopTimersTickReturnOut
+
 -- Phase 2 Data: TcpLayerTopDataGeneralEnvTrace.
 @[default_target] lean_lib TcpLayerTopDataGeneralEnvTrace
 -- Phase 2 Data: TcpLayerTopDataGeneralGoAckBounds.

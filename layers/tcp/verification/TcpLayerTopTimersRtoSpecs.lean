@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickRow
 import TcpLayerCongestion
 import TcpLayerCubic
+import TcpProtoSpec.SendStream
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -21,6 +22,15 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRto
+
+/-- The R1 write of `retransmit_timeout`'s cold mask (`COLD_RX` marked when
+`r1_advised` is first set) keeps the `COLD_DEFERRED` bit. -/
+theorem r1_cold_mask_deferred (adv : Bool) (m : U8) :
+    ((if adv then m else m ||| conn.COLD_RX).val &&& conn.COLD_DEFERRED.val) =
+      (m.val &&& conn.COLD_DEFERRED.val) := by
+  cases adv
+  · simp only [Bool.false_eq_true, ↓reduceIte]; exact or_cold_rx_deferred m
+  · simp only [↓reduceIte]
 
 /-! ## 1. `conn.Conn.unsent`, `listen_again`, and `restore_time_wait` -/
 
@@ -327,10 +337,11 @@ theorem congestion_loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65
   exact ⟨m, hm, by omega⟩
 
 theorem congestion_cubic_ssthresh_spec (flight mss : U64)
-    (hfl : flight.val ≤ 1073741826) (hmss : mss.val ≤ 65535) :
+    (hmss : mss.val ≤ 65535) :
     ∃ th : U64, congestion.cubic_ssthresh flight mss = ok th ∧
       th.val = max (flight.val * 7 / 10) (2 * mss.val) := by
   unfold congestion.cubic_ssthresh
+  have hflight : flight.val < 2 ^ 64 := flight.bv.isLt
   simp only [lift, bind_ok]
   have hcast1 : (UScalar.cast .U128 flight).val = flight.val := by
     rw [UScalar.cast_val_eq]
@@ -361,74 +372,76 @@ theorem congestion_cubic_ssthresh_spec (flight mss : U64)
   exact ⟨m, hm, by omega⟩
 
 theorem congestion_timeout_spec (c : congestion.Congestion) (flight next : U64)
-    (hmss : c.mss.val ≤ 65535) :
+    (resent : Bool) (hmss : c.mss.val ≤ 65535) :
     ∃ c' : congestion.Congestion,
-      congestion.timeout c flight next = ok c' ∧
+      congestion.timeout c flight next resent = ok c' ∧
       c'.cwnd = c.mss ∧
       c'.mss = c.mss ∧
       c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 ∧
       c'.ssthresh.val =
-        (match c.recovery with
-         | .Timeout => c.ssthresh.val
-         | _ => max (flight.val / 2) (2 * c.mss.val)) := by
+        (if resent then c.ssthresh.val else max (flight.val / 2) (2 * c.mss.val)) ∧
+      (c'.round_end = c.round_end ∧ c'.repair = c.repair) := by
   unfold congestion.timeout
   obtain ⟨rec, hrec, hrecv⟩ := seq_sub0_spec next 1#u64
   have h1 : (1#u64).val = 1 := rfl
   rw [h1] at hrecv
-  cases hr : c.recovery with
-  | Timeout =>
+  cases resent with
+  | true =>
     refine ⟨{ c with
         cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      ?_, rfl, rfl, rfl, rfl, hrecv, rfl⟩
-    simp only [bind_ok, ↓reduceIte, hrec]
-  | None | Fast =>
+      ?_, rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
+    simp only [bind_ok, ↓reduceIte, hrec, uncurry_apply_pair]
+  | false =>
     obtain ⟨th, hth, hthv⟩ := congestion_loss_threshold_spec flight c.mss hmss
     refine ⟨{ c with
         ssthresh := th, cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      ?_, rfl, rfl, rfl, rfl, hrecv, hthv⟩
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec]
+      ?_, rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec, uncurry_apply_pair]
 
 theorem congestion_cubic_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
-    (flight next : U64) (hfl : flight.val ≤ 1073741826) (hmss : c.mss.val ≤ 65535) :
+    (flight next : U64) (resent : Bool)
+    (hmss : c.mss.val ≤ 65535) :
     ∃ c' cb',
-      congestion.cubic_timeout c cb flight next = ok (c', cb') ∧
+      congestion.cubic_timeout c cb flight next resent = ok (c', cb') ∧
       c'.cwnd = c.mss ∧
       c'.mss = c.mss ∧
       c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 ∧
       c'.ssthresh.val =
-        (match c.recovery with
-         | .Timeout => c.ssthresh.val
-         | _ => max (flight.val * 7 / 10) (2 * c.mss.val)) := by
+        (if resent then c.ssthresh.val else max (flight.val * 7 / 10) (2 * c.mss.val)) ∧
+      (c'.round_end = c.round_end ∧ c'.repair = c.repair) := by
   unfold congestion.cubic_timeout
   obtain ⟨rec, hrec, hrecv⟩ := seq_sub0_spec next 1#u64
   have h1 : (1#u64).val = 1 := rfl
   rw [h1] at hrecv
-  cases hr : c.recovery with
-  | Timeout =>
+  let cbPrior := match c.recovery with
+    | .Timeout => cb
+    | _ => { cb with cwnd_prior := c.cwnd }
+  cases resent with
+  | true =>
     refine ⟨{ c with
         cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      { cb with
+      { cbPrior with
         w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
         cwnd_cnt := 0#u64, est_rem := 0#u64 },
-      ?_, rfl, rfl, rfl, rfl, hrecv, rfl⟩
-    simp only [bind_ok, ↓reduceIte, hrec, uncurry_apply_pair]
-  | None | Fast =>
-    obtain ⟨th, hth, hthv⟩ := congestion_cubic_ssthresh_spec flight c.mss hfl hmss
+      ?_, rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
+    cases hr : c.recovery <;> simp [cbPrior, hr, hrec, uncurry_apply_pair]
+  | false =>
+    obtain ⟨th, hth, hthv⟩ := congestion_cubic_ssthresh_spec flight c.mss hmss
     refine ⟨{ c with
         ssthresh := th, cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      { cb with
-        cwnd_prior := c.cwnd, w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
+      { cbPrior with
+        w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
         cwnd_cnt := 0#u64, est_rem := 0#u64 },
-      ?_, rfl, rfl, rfl, rfl, hrecv, hthv⟩
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec, uncurry_apply_pair]
+      ?_, rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
+    cases hr : c.recovery <;> simp [cbPrior, hr, hth, hrec, uncurry_apply_pair]
 
 /-! ## 3. `fictionet_core.rtt.Tcp.expire` and `rtoAfter` step -/
 
@@ -464,6 +477,127 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
   simp only [hproj, heo, ↓reduceIte, Bool.and_assoc, Bool.and_not_self, Bool.and_false,
     Bool.false_eq_true]
   rfl
+
+private theorem lastTrigger_received_get {M : Type} (tr : List (Entry M))
+    (j : Nat) (x : Rx) (m : RecvMore)
+    (h : lastTrigger tr = some (j, .received x m)) :
+    tr[j]? = some (.received x m) := by
+  unfold lastTrigger at h
+  dsimp only at h
+  split at h
+  · obtain ⟨e, he, hp⟩ := Option.map_eq_some_iff.mp h
+    have hi := congrArg Prod.fst hp
+    have hv := congrArg Prod.snd hp
+    dsimp only at hi hv
+    rw [hi] at he
+    rw [hv] at he
+    exact he
+  · cases h
+
+/-- A valid RTT measurement requires an ACK advance, which cannot precede
+the acknowledgment of the local SYN. -/
+theorem no_rtt_before_syn_ack {M : Type} (a : Agreed) (tr : List (Entry M))
+    (valid : RttSamplesOk a tr)
+    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    ∀ t r, Entry.rtt t r ∉ tr := by
+  intro t r hmem
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hmem
+  obtain ⟨j, x, m, hjk, htrigger, _, hacks, _⟩ := valid k t r hk
+  have hget : tr[j]? = some (.received x m) := by
+    have h := lastTrigger_received_get (tr.take k) j x m htrigger
+    simpa [List.getElem?_take, hjk] using h
+  have hb := TcpProtoSpec.SendStream.sndState_syn_unacked_take a tr hsyn j
+  have ha := TcpProtoSpec.SendStream.sndState_syn_unacked_take a tr hsyn (j + 1)
+  have he : proj (tr.take (j + 1)) = proj (tr.take j) ++ [.received x] := by
+    rw [List.take_add_one, hget, TcpLayerTopDataRfc.proj_append]
+    rfl
+  have hu : (sndState a (proj (tr.take j))).una =
+      (sndState a (proj (tr.take j) ++ [.received x])).una := by
+    cases hiss : (sndState a (proj (tr.take j))).iss with
+    | none =>
+      rw [TcpProtoSpec.ZeroWindow.sndState_append]
+      simp [sndStep, hiss]
+    | some iss =>
+      have hi' : (sndState a (proj (tr.take (j + 1)))).iss = some iss := by
+        rw [he]
+        exact TcpProtoSpec.SendStream.iss_stays _ _ hiss
+      rw [← he,
+        TcpProtoSpec.SendStream.sndState_una_of_syn_unacked a _ iss hiss hb,
+        TcpProtoSpec.SendStream.sndState_una_of_syn_unacked a _ iss hi' ha]
+  unfold acksNew at hacks
+  rw [← hu] at hacks
+  have hfalse (u : UInt32) : lt32 u u = false := by
+    rw [TcpLayerArrive.lt32_nat]
+    have hu : u.toNat < 4294967296 := u.toBitVec.isLt
+    rw [show u.toNat + 4294967296 - u.toNat = 4294967296 by omega]
+    decide
+  rw [hfalse] at hacks
+  cases hacks
+
+/-- Before the SYN is acknowledged, an unchanged initial RTO or a recorded
+short SYN timeout accounts for every prefix without an RTT measurement. -/
+theorem rtoAfter_short_syn_or_initial {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (hinit : p.initial < 3000)
+    (hrtt : ∀ t r, Entry.rtt t r ∉ tr)
+    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    (rtoAfter p a tr).shortSyn = true ∨ (rtoAfter p a tr).rto = p.initial := by
+  revert hrtt hsyn
+  induction tr using List.reverseRecOn with
+  | nil =>
+    intro _ _
+    exact Or.inr rfl
+  | append_singleton pre e ih =>
+    intro hrtt hsyn
+    have hrtt_pre : ∀ t r, Entry.rtt t r ∉ pre := by
+      intro t r hmem
+      exact hrtt t r (List.mem_append_left _ hmem)
+    have hsyn_pre : (sndState a (proj pre)).synAcked = false := by
+      have h := TcpProtoSpec.SendStream.sndState_syn_unacked_take a (pre ++ [e]) hsyn pre.length
+      simpa using h
+    have hp := ih hrtt_pre hsyn_pre
+    have hest : established a (proj (pre ++ [e])) = false := by
+      simp [established, hsyn]
+    have hstep : rtoAfter p a (pre ++ [e]) = rtoStep p a (rtoAfter p a pre) (pre, e) := by
+      unfold rtoAfter
+      rw [prefixes_snoc_rto, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [hstep]
+    unfold rtoStep
+    simp only [hest, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    cases e with
+    | rtt t r => exact False.elim (hrtt t r (by simp))
+    | timerExpired t =>
+      by_cases ho : (earliestOutstanding a (proj pre)).isSome = true
+      · have hiss : (sndState a (proj pre)).iss.isSome = true := by
+          cases hi : (sndState a (proj pre)).iss.isSome with
+          | false => simp [earliestOutstanding, hi] at ho
+          | true => rfl
+        have haw : awaitingSynAck a (proj pre) = true := by
+          simp [awaitingSynAck, hiss, hsyn_pre]
+        simp only [ho, ↓reduceIte]
+        rcases hp with hshort | hsame
+        · exact Or.inl (by simp [hshort])
+        · exact Or.inl (by simp [haw, hsame, hinit])
+      · simpa [ho] using hp
+    | _ => exact hp
+
+theorem rtoAfter_short_syn_condition {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (hinit : p.initial < 3000) (valid : RttSamplesOk a tr) :
+    (rtoAfter p a tr).shortSyn = true ∨ awaitingSynAck a (proj tr) = false ∨
+      (rtoAfter p a tr).rto < 3000 := by
+  cases haw : awaitingSynAck a (proj tr) with
+  | false => exact Or.inr (Or.inl rfl)
+  | true =>
+    have hsyn : (sndState a (proj tr)).synAcked = false := by
+      unfold awaitingSynAck at haw
+      simpa using (Bool.and_eq_true _ _).mp haw |>.2
+    rcases rtoAfter_short_syn_or_initial p a tr hinit
+      (no_rtt_before_syn_ack a tr valid hsyn) hsyn with hshort | hsame
+    · exact Or.inl hshort
+    · exact Or.inr (Or.inr (by rw [hsame]; exact hinit))
+
+#print axioms no_rtt_before_syn_ack
+#print axioms rtoAfter_short_syn_or_initial
+#print axioms rtoAfter_short_syn_condition
 
 /-- `fictionet_core.rtt.Tcp.expire` under the stack's RTT configuration
 (`TcpTopInv.rtt_min_floor`): the RTO doubles and is capped at 60 s. -/

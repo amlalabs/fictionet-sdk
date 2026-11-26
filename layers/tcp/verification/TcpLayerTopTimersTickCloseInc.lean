@@ -1,0 +1,165 @@
+import TcpLayerTopTimersTickCloseLog
+
+/-! # Phase 4 (`TcpLayerTopTimersTickCloseInc`): the record's last log after a closing tick
+
+A tick that closes a row appends to the last connection log `inc` of the row's
+record `nm` the entries `E` (`extendMany inc (E.map Ev.entry)`), which end the
+connection: their only protocol event is `.closed t cause`. Given that the grown
+entry list meets the RFC (`EndpointTraceUntimed`, `NoPendingEndpointObligations`,
+`RetransmittedOnExpiry`, `ActiveOpenSentOk`, from `TcpLayerTopTimersCloseRfc`),
+`close_record` proves what Frame B asks of the new last log: the host reads the
+grown log with the record's last log extended (`csAppend`), the new last log meets
+`ClosedIncOk` (its ACK-deadline part from the reading before the tick, through
+`Uniq.ackDeadlinesOkCalls_of_recoverable` and
+`Uniq.unacked_needsAck_deadline_of_recoverable`), and it keeps the reading's
+per-log facts.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopTimersTickLogParts
+open TcpLayerTopTimersTickReads (extendMany csAppend tickTag extendMany_log proto_extendMany
+  hostReads_append_tick_reopens)
+open TcpLayerTopTimersTickCloseLog
+open TcpLayerTopHandshakeReclaim (ended_snoc_closed owedReplies_snoc_closed
+  pendingAbort_snoc_closed ourSyns_snoc_closed rxs_snoc_closed withPrefix_snoc)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopTimersTickCloseInc
+
+theorem entries_map_entry {M : Type} : ∀ E : List (Entry M), entries (E.map Ev.entry) = E
+  | [] => rfl
+  | e :: rest => by simp only [List.map_cons, entries]; rw [entries_map_entry rest]
+
+theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
+    peerSyns (p ++ [.closed t c]) = peerSyns p := by
+  unfold peerSyns
+  rw [rxs_snoc_closed, withPrefix_snoc]
+  have hfs : ∀ (f : List Event × Event → Option Segment), f (p, Event.closed t c) = none →
+      (withPrefix p ++ [(p, Event.closed t c)]).findSome? f = (withPrefix p).findSome? f :=
+    fun f hf => by
+      rw [List.findSome?_append]
+      cases (withPrefix p).findSome? f <;> simp [hf]
+  dsimp only
+  rw [hfs _ rfl]
+
+theorem crossingSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
+    crossingSyns (p ++ [.closed t c]) = crossingSyns p := by
+  unfold crossingSyns
+  rw [ourSyns_snoc_closed, rxs_snoc_closed]
+
+section
+
+variable {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- **The record's last log after a closing tick.** -/
+theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
+    {pre : List (Inc Msg)} {inc : Inc Msg} {E : List (Entry Msg)} {cause : CloseCause}
+    {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (hnm : nm ∈ names (toHostLog l))
+    (hcs : cs nm = pre ++ [inc])
+    (hp : p = inc.pair)
+    (hcl : Uniq.AllReopenClean (cs nm))
+    (hls : Uniq.AllListenStartClean (cs nm))
+    (hws : Uniq.SynsWsConsistent inc.proto)
+    (hne_end : ended inc.proto = false)
+    (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
+    (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
+    (hE : ∀ e ∈ E, CloseEntry t e)
+    (hproj : proj E = [.closed t cause])
+    (hcause : cause ≠ .toListenTimeout)
+    (hnet : network inc.pair = some net)
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+      tcpEndpointConfig inc.agreed (entries inc.log ++ E) inc.start.isReopened)
+    (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ E)
+      inc.start.isReopened)
+    (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ E))
+    (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ E)) :
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) ∧
+    ClosedIncOk config key (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
+    (∀ y m, (extendMany inc (E.map Ev.entry)).carried = [.entry (.received y m)] →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
+    (TcpProtoSpec.nextStart (extendMany inc (E.map Ev.entry)).toConn = .listen →
+      TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix
+        (extendMany inc (E.map Ev.entry)).agreed (extendMany inc (E.map Ev.entry)).log)) = []) ∧
+    (TcpProtoSpec.crossingSyns (extendMany inc (E.map Ev.entry)).proto = false →
+      (∀ s1 ∈ TcpProtoSpec.ourSyns (extendMany inc (E.map Ev.entry)).proto,
+        ∀ s2 ∈ TcpProtoSpec.ourSyns (extendMany inc (E.map Ev.entry)).proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+      (∀ s1 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
+        ∀ s2 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty)) := by
+  have hent : entries (extendMany inc (E.map Ev.entry)).log = entries inc.log ++ E := by
+    rw [extendMany_log, TcpLayerTopRecoverable.entries_append, entries_map_entry]
+  have hproto : (extendMany inc (E.map Ev.entry)).proto = inc.proto ++ [.closed t cause] := by
+    rw [proto_extendMany, entries_map_entry, hproj]
+  have hEt : ∀ e ∈ E, e.time = t := fun e he => closeEntry_time (hE e he)
+  have hEq : ∀ e ∈ E, TcpLayerTopTimersTickReads.QuietEntry e :=
+    fun e he => closeEntry_quiet (hE e he)
+  have hEl : ∀ t0, Entry.wire (.closed t0 .toListenTimeout) ∉ E := by
+    intro t0 hm
+    have hin : Event.closed t0 .toListenTimeout ∈ proj E := List.mem_filterMap.2 ⟨_, hm, rfl⟩
+    rw [hproj, List.mem_singleton] at hin
+    injection hin with _ hc
+    exact hcause hc.symm
+  have hfresh : nextStart (extendMany inc (E.map Ev.entry)).toConn = .fresh := by
+    unfold nextStart
+    rw [show (extendMany inc (E.map Ev.entry)).toConn.proto = inc.proto ++ [.closed t cause]
+      from hproto, List.getLast?_concat]
+    cases cause <;> first | rfl | exact absurd rfl hcause
+  have hinc_mem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ List.mem_cons_self
+  have hlast : (cs nm).getLast? = some inc := by rw [hcs]; exact List.getLast?_concat
+  obtain ⟨net0, hnet0, hown0, _⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
+  have hnn : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
+  subst hnn
+  have hok : (extendMany inc (E.map Ev.entry)).Ok (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig := by
+    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
+    rcases List.mem_append.1 he with h1 | h1
+    · exact hown0 e h1
+    · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
+      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+  have hR' := hostReads_append_tick_reopens hR hnm hcs hp E ht hEt hEq hEl (fun _ => hfresh) hok
+  have hL : toHostLog (l ++ E.map (closeEv nm p)) =
+      toHostLog l ++ (E.map (tickTag p)).map (HostEv.conn nm) := by
+    rw [toHostLog_append, toHostLog_closeEvs]
+  have hended : ended (extendMany inc (E.map Ev.entry)).proto = true := by
+    rw [hproto]; exact ended_snoc_closed _ _ _
+  have hframe := closeEvs_frame (nm := nm) (p := p) hE
+  refine ⟨hL ▸ hR', ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
+      by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
+      by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
+      fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,
+      by rw [hent]; exact hret, by rw [hent]; exact hact⟩, ?_⟩,
+    fun y m h => hcl inc hinc_mem y m h,
+    fun h => (by rw [hfresh] at h; cases h), ?_⟩
+  · intro hrec
+    have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key).Own e :=
+      fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
+    have hrec0 := recoverable_back_list (E.map (closeEv nm p)) l hown_es hframe.2.2.2.2.1
+      (le_of_eq hlat) hrec
+    rw [hlat] at hrec0
+    have hack := Uniq.ackDeadlinesOkCalls_of_recoverable hR ht hrec0 hnm hcl hls hinc_mem hws
+    have hmiss := Uniq.unacked_needsAck_deadline_of_recoverable hR ht hrec0 hnm hcl hls hlast
+      hne_end hws
+    obtain ⟨h1, h2⟩ :=
+      TcpLayerTopRecoverable.ackDeadlinesOkCalls_and_finishedAck_snoc_closed (cause := cause)
+        hack hmiss
+    rw [hproto]
+    exact ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right h1,
+      TcpLayerTopRecoverable.finishedAckOkCalls_append_right h2⟩
+  · intro hc
+    rw [hproto, crossingSyns_snoc_closed] at hc
+    rw [hproto, ourSyns_snoc_closed, peerSyns_snoc_closed]
+    exact hws hc
+
+end
+
+end TcpLayerTopTimersTickCloseInc

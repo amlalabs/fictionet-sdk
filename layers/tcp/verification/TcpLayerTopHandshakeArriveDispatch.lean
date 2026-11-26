@@ -248,7 +248,9 @@ private theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.M
             hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
           reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc (hact_mp i r inc ha) },
         { rto_floor := fun i r inc ha => hnb.rto_floor i r inc (hact_mp i r inc ha)
-          persist_at_una := fun i r inc ha => hnb.persist_at_una i r inc (hact_mp i r inc ha)
+          persist_at_una := fun i r inc ha => by
+            rw [hclk]
+            exact hnb.persist_at_una i r inc (hact_mp i r inc ha)
           persist_floor := fun i r inc ha => hnb.persist_floor i r inc (hact_mp i r inc ha)
           time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc (hact_mp i r inc ha)
           time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
@@ -1066,7 +1068,9 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
-          persist_at_una := fun i row inc ha => hnb.persist_at_una i row inc (hact_mp i row inc ha)
+          persist_at_una := fun i row inc ha =>
+            (hnb.persist_at_una i row inc (hact_mp i row inc ha)).clock_mono
+              (by rw [hs'_clk]; exact hclk_le)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
           time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_mp i row inc ha)
           time_wait_only := fun i row hslot => hnb.time_wait_only i row ((hslot_iff i row).mp hslot)
@@ -1362,7 +1366,8 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
-          persist_at_una := fun i row inc ha => hnb.persist_at_una i row inc (hact_mp i row inc ha)
+          persist_at_una := fun i row inc ha =>
+            (hnb.persist_at_una i row inc (hact_mp i row inc ha)).clock_mono hclk_le
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
           time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_mp i row inc ha)
           time_wait_only := hnb.time_wait_only
@@ -2156,8 +2161,12 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
             exact ⟨t_arm, by dsimp only [row2]; rw [h_cb] at hle; omega, ht2⟩
           · exact hnb.rto_floor j r inc hab
         persist_at_una := fun j r inc ha => (hact_to_b j r inc ha).elim
-          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact hnb.persist_at_una at_ row inc hab)
-          (fun ⟨_, hab⟩ => hnb.persist_at_una j r inc hab)
+          (fun ⟨hja, hr2e, hab⟩ => by
+            subst j; subst r
+            exact (hnb.persist_at_una at_ row inc hab).clock_mono
+              (by simpa only [h_ca, h_cb] using Nat.le_refl eff.val))
+          (fun ⟨_, hab⟩ => (hnb.persist_at_una j r inc hab).clock_mono
+            (by simpa only [h_ca, h_cb] using Nat.le_refl eff.val))
         persist_floor := fun j r inc ha => by
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
           · subst j; subst r; intro hne

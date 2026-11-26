@@ -247,7 +247,10 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
     (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
+  (∀ e ∈ pProto, ∀ t n,
+    (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+      TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
 
 /-- Every clause of the invariant about slot `i` holding `row`. -/
 structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -381,7 +384,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
   persist_at_una : ∀ inc, ActiveAt laws cs l i row inc →
-    row.timers.persist ≠ seq.FAR → row.send.next = row.send.una
+    PersistWake clk row
   time_wait_exact : ∀ inc, ActiveAt laws cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =

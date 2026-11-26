@@ -191,6 +191,18 @@ theorem repairs_eqA (x : Rx) : repairs a tr x = repairs a' tr x := by
   unfold repairs
   simp only [lossEpisode_eqA a a' h, sndState_snoc_eqA a a' h, acksNew_eqA a a' h]
 
+theorem caGrowth_eqA : caGrowth a tr = caGrowth a' tr := by
+  unfold caGrowth
+  cases lastTrigger tr with
+  | none => rfl
+  | some p =>
+    obtain ⟨j, e⟩ := p
+    cases e with
+    | received x m =>
+      have hj := np_take h j
+      simp only [acksNew_eqA a a' hj, inRecovery_eqA a a' hj, lossEpisode_eqA a a' hj]
+    | _ => rfl
+
 /-- No SACK block of a processed segment: the log has none. -/
 theorem sackedBlocksSinceRto_nil : sackedBlocksSinceRto tr = [] := by
   unfold sackedBlocksSinceRto
@@ -244,7 +256,18 @@ theorem firstTransmissionIdx_eqA (y : UInt32) :
   simp only [streamSend_eqA a a' hq, sndState_agreed_noProc a a' _ hqe]
 
 theorem resentByTimer_eqA : resentByTimer a tr = resentByTimer a' tr := by
-  simp only [resentByTimer, earliestOutstanding_eqA a a' h, firstTransmissionIdx_eqA a a' h]
+  simp only [resentByTimer, earliestOutstanding_eqA a a' h]
+  split
+  · rfl
+  · apply congrArg Prod.snd
+    unfold timerResentPosition
+    apply foldl_congr_mem
+    intro acc pe hpe
+    have hq := np_prefixes h hpe
+    rcases pe with ⟨pre, e⟩
+    cases e <;> simp only [peerAckWindow, earliestOutstanding_eqA a a' hq,
+      retransmits, streamSend_eqA a a' hq, acksNew_eqA a a' hq,
+      sndState_agreed_noProc a a' _ hq, sndState_snoc_eqA a a' hq]
 
 end Entries
 
@@ -306,6 +329,9 @@ theorem inRecovery_take (k : Nat) : inRecovery a (tr.take k) = inRecovery a' (tr
 
 theorem lossEpisode_take (k : Nat) : lossEpisode a (tr.take k) = lossEpisode a' (tr.take k) :=
   lossEpisode_eqA a a' (np_take h k)
+
+theorem caGrowth_take (k : Nat) : caGrowth a (tr.take k) = caGrowth a' (tr.take k) :=
+  caGrowth_eqA a a' (np_take h k)
 
 theorem repairs_take (k : Nat) (x : Rx) : repairs a (tr.take k) x = repairs a' (tr.take k) x :=
   repairs_eqA a a' (np_take h k) x

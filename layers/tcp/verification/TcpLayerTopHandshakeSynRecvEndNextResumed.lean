@@ -243,7 +243,10 @@ def SavedTw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
           s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
         (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
-          s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
+      (∀ e ∈ pProto, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+          TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
 
 theorem savedTw_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -358,7 +361,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     s40, s41, s42, s43, s44, s45, s46, s47, s48, s49, s50, s51, s52, s53, s54, s55, s56, s57, s58,
     s59, s60, s61, s62, s63, s64, s65, s66, s67, s68, s69, s70, s71, s72, s73, s74, s75, s76, s77,
     s78, s79, s80, s81, s82, s83, s84, _, _, hphase, hsynAcked, _, hsent, hmss, _, _, _, _,
-    hsyns2⟩ := hsv
+    hsyns2, _⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
   have hsyns := fun h => (hsyns2 h).1
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
@@ -431,6 +434,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, s68⟩
       ack_allowance_sync := fun _ _ => by
         rw [hP]; exact ⟨Nat.zero_le _, fun _ => rfl, fun h => by cases h⟩
+      ack_timer_unacked := fun _ _ h => by
+        exfalso; apply h; show conn.Timers.NONE.ack = seq.FAR; unfold conn.Timers.NONE; rfl
+      syn_probe_unanswered := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)
+      tw_una_max := fun _ => rfl
       retrans_sync := fun _ h => absurd h (Nat.lt_irrefl _)
       rto_sync := fun _ => by rw [hE]; exact ⟨s72, s73⟩
       retrans_timer_ge_lastSend := fun _ h => by
@@ -470,6 +477,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     refine ⟨rs, hrs, hnext, hfd, (fun h => by cases h), hpf, hw1, hw2, ?_⟩
     rw [hq]; intro z hz; cases hz
   · -- cong_sync
+    unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory
     rw [hP, hE]
     refine ⟨s49, s51, s52, s53, s54, s55, s56, s57, s58, ?_, ?_, ?_, ?_⟩
     · exact hiff38
@@ -483,8 +491,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rcases s59 with ⟨h0, h1⟩ | ⟨w0, h1, h2⟩
       · rw [h1]; exact h0
       · rw [h1]; exact h2
-    · intro _
-      dsimp only
+    · dsimp only
       intro i s n _ _ _ y hy1 hy2
       exact absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)
   · -- ecn_sync

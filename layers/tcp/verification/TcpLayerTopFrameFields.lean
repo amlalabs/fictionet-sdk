@@ -72,6 +72,9 @@ inductive Fld where
   | urgent_sync
   | alive_sync
   | ack_allowance_sync
+  | ack_timer_unacked
+  | syn_probe_unanswered
+  | tw_una_max
   | retrans_sync
   | rto_sync
   | retrans_timer_ge_lastSend
@@ -327,31 +330,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
-    (match (lossEpisode inc.agreed (entries inc.log)).2 with
-     | none => row.send_cold.prev_loss_end = 0#u64
-     | some w =>
-         row.send_cold.prev_loss_end ≠ 0#u64 ∧
-         UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
-         UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
-         row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
-         row.send.una.val < row.send_cold.prev_loss_end.val ∧
-         row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
-         row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648) ∧
-    (row.congestion.recovery ≠ .Fast →
-      let tr := entries inc.log
-      ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj (tr.take i)) s.seg = true →
-        ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
-          occupies s.seg (UInt32.ofNat y) = true →
-          let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
-            fun k => match tr[k]?, congestionNow (tr.take k) with
-              | some (.congestion _ c), some pc =>
-                if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery inc.agreed (tr.take k) = false
-                then c.cwnd - pc.cwnd else 0
-              | _, _ => 0).sum
-          (row.congestion.round_end.val ≤ y → caSum = 0) ∧
-          (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1)))
+    rowCongestionHistory row inc
   | .ecn_sync => HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
@@ -420,6 +399,11 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
        let offered := row.recv.edge.val - row.recv.next.val
        let newWnd := (min (room >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val
        offered < newWnd))
+  | .ack_timer_unacked => HasFourTuple row.state → row.state ≠ .SynSent →
+    row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val
+  | .syn_probe_unanswered => HasFourTuple row.state → row.send.una = row.send.iss →
+    row.probe_answered = conn.Answered.No
+  | .tw_una_max => row.state = .TimeWait → row.send.una = row.send.max
   | .retrans_sync => HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -530,7 +514,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.ecn_sync, h.owed_sync,
       h.receive_mss_ok, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
-      h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync, h.retrans_sync,
+      h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync,
+      h.ack_timer_unacked, h.syn_probe_unanswered, h.tw_una_max, h.retrans_sync,
       h.rto_sync, h.retrans_timer_ge_lastSend, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.rx_urgent_floor
@@ -548,7 +533,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.settings_sync, h Fld.cong_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync,
-      h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.karn_sync,
+      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, h Fld.tw_una_max, h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.rx_urgent_floor
       ⟩

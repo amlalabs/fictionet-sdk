@@ -1,0 +1,184 @@
+import TcpLayerTopTimersTickReturnRows
+import TcpLayerTopHandshakeSynRecvEndNextListenSlot
+import TcpLayerTopTimersTickSlot
+
+/-! # Phase 4 (`TcpLayerTopTimersTickReturnListenSlot`): the slot facts of the row back in LISTEN
+
+An R2 return to LISTEN (`TcpLayerTopTimersTickReturnRun.tick_return_listen_run`) leaves in the
+slot `listenRow X rs`, the row `listen_again` makes from the row `X` the R1 marks left
+(`TcpLayerTopHandshakeSynRecvEndNextListen.listenRow`: LISTEN, buffers emptied, every timer
+stopped, settings kept). `slotInv_listenRow` proves its slot facts (`SlotInv`) from the
+SYN-RECEIVED row's, given that `X` agrees with that row on what the facts read (buffers,
+send state, SACK runs, R1 and R2 limits, settings), a clock no later than the host's, the
+host's report and advice flags covering `X`'s, the LISTEN row's cold mask sound, and the row
+matching the record's last log `d` (`RowMatchesInc`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopTimersTickSlot
+open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
+open TcpLayerTopHandshakeSynRecvEndNextListenSlot (ringWf_clear runsInv_empty)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopTimersTickReturnListenSlot
+
+section
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- The timers of a row back in LISTEN: all stopped. -/
+theorem listenRow_timers (X : conn.Conn Bf Rn) (rs : conn.ReopenState) :
+    (listenRow X rs).timers.retransmit = seq.FAR ∧ (listenRow X rs).timers.persist = seq.FAR ∧
+    (listenRow X rs).timers.time_wait = seq.FAR ∧ (listenRow X rs).timers.ack = seq.FAR ∧
+    (listenRow X rs).timers.idle = seq.FAR ∧ (listenRow X rs).timers.wake = seq.FAR := by
+  simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **The slot facts of the row back in LISTEN.** -/
+theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
+    {rs : conn.ReopenState} {d : Inc Msg}
+    (h0 : SlotInv laws config key cs l clk ro ao i row)
+    (hst : row.state = .SynReceived)
+    (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
+    (hgen : X.generation = row.generation)
+    (hreset : X.reset = row.reset)
+    (hclose : X.reports.close = row.reports.close)
+    (hrecv : X.recv = row.recv) (hsend : X.send = row.send) (hsacked : X.sacked = row.sacked)
+    (hretrans : X.retrans.r1_ms = row.retrans.r1_ms ∧
+      X.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧ X.retrans.r2_ms = row.retrans.r2_ms)
+    (hackd : X.ack_delay_ms = row.ack_delay_ms) (hchal : X.challenge = row.challenge)
+    (hka : X.keep_alive_ms = row.keep_alive_ms) (hut : X.user_timeout_ms = row.user_timeout_ms)
+    (hidle : X.idle = row.idle) (hrtt : X.rtt_config = row.rtt_config)
+    (hnow : X.now.val ≤ clk'.val)
+    (hro : ro' = false → X.reports.pending = false)
+    (hao : ao' = false → X.retrans.negative_advice_owed = false)
+    (hcold : ColdMaskSound (listenRow X rs))
+    (hlast : (cs' (slotRecordId i row)).getLast? = some d)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d) :
+    SlotInv laws config key cs' l' clk' ro' ao' i (listenRow X rs) := by
+  have hid : slotRecordId i (listenRow X rs) = slotRecordId i row := by
+    unfold slotRecordId
+    rw [show (listenRow X rs).generation = row.generation from hgen]
+  have hft : HasFourTuple row.state := by rw [hst]; trivial
+  have hlive : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
+  have hnft : ¬ HasFourTuple (listenRow X rs).state := id
+  have hstL : (listenRow X rs).state = .Listen := rfl
+  obtain ⟨htr, htp, httw, _, hti, htw⟩ := listenRow_timers X rs
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, a10, a11, a12, a13, _, _, hF⟩ := h0.slot_wf
+  have hwfF := hF hft
+  have hedge : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
+    hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, hgen0⟩ := hwfF
+  have hact : ∀ inc, ActiveAt laws cs' l' i (listenRow X rs) inc → inc = d := by
+    intro inc ha
+    have h2 := ha.2.1
+    rw [hid, hlast] at h2
+    exact (Option.some.inj h2).symm
+  have hproto : d.proto = [] := (hm.listen_sync hstL).2.2.1
+  have hreset' : (listenRow X rs).reset = conn.Reset.None := by
+    show X.reset = conn.Reset.None
+    rw [hreset]; exact h0.live_no_reset hlive
+  refine
+    { row_now_le := hnow
+      reports_owed_sound := hro
+      advice_owed_sound := hao
+      cold_mask_sound := hcold
+      live_no_reset := fun _ => hreset'
+      live_no_close_report := fun _ => by
+        show X.reports.close = conn.CloseReport.None
+        rw [hclose]; exact h0.live_no_close_report hlive
+      rx_shift_eq := by
+        show tcpShiftFor ((bufLaw laws).view X.recv.buffer.storage).length = _
+        rw [hrecv]; exact h0.rx_shift_eq
+      retrans_limits_wf := by
+        show X.retrans.r1_ms = _ ∧ X.retrans.r2_syn_ms = _ ∧
+          (X.retrans.r2_ms = seq.FAR ∨ 3000 < X.retrans.r2_ms.val)
+        rw [hretrans.1, hretrans.2.1, hretrans.2.2]; exact h0.retrans_limits_wf
+      syn_una_iss_sync := fun h => absurd h hnft
+      ts_offset_sync := fun h => absurd h hnft
+      receive_shift_sync := fun h => absurd h hnft
+      pre_sync_clean := ⟨(fun h => by cases h), fun _ => ⟨rfl, rfl, rfl, by
+          show X.recv.edge.val - X.recv.next.val ≤ 1073741824
+          rw [hrecv]; exact hedge⟩, (fun h => by cases h)⟩
+      send_max_le_buf := fun h => absurd h hnft
+      slot_wf := ?_
+      reopen_saved_sync := fun _ _ h => by
+        rw [show (listenRow X rs).reopen.from_tw = rs.from_tw from rfl, hrs.1] at h
+        cases h
+      rto_floor := fun _ _ h => absurd htr h
+      persist_floor := fun _ _ h => absurd htp h
+      persist_at_una := fun _ _ h => absurd htp h
+      time_wait_exact := fun _ _ h => by cases h
+      time_wait_only := fun _ => ⟨httw, hrs.2⟩
+      user_timeout_valid := fun h => absurd rfl h
+      idle_positive_and_eligible := fun h => absurd hti h
+      idle_deadlines_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl,
+        fun _ => ⟨rfl, rfl, rfl⟩,
+        fun _ => ⟨by simp [keepAliveDeadline, listenRow], by simp [userTimeoutDeadline, listenRow]⟩⟩
+      rtt_min_floor := by
+        show 1000 ≤ X.rtt_config.minimum.val ∧ X.rtt_config = _
+        rw [hrtt]; exact h0.rtt_min_floor
+      timers_wake_eq := by simp [listenRow, conn.Timers.NONE]
+      owed_conn_replies := fun inc ha h => by
+        obtain rfl := hact inc ha
+        rw [hproto] at h
+        exact absurd rfl h
+      active_open_syn_due := fun _ _ h => by cases h
+      ack_deadline_armed := fun inc idx rx ha hidx => by
+        obtain rfl := hact inc ha
+        rw [hproto] at hidx
+        simp at hidx
+      unacked_rto_armed := fun inc t0 ha h => by
+        obtain rfl := hact inc ha
+        rw [hproto] at h
+        simp [earliestOutstanding, sndState, withPrefix, withPrefixAux, SndState.init] at h
+      zwp_armed := fun inc b ha h => by
+        obtain rfl := hact inc ha
+        rw [hproto] at h
+        simp [peerAckWindow, sndState, withPrefix, withPrefixAux, SndState.init] at h
+      fin_queued_progress := fun _ _ h => by cases h
+      fin_queued_ready := fun _ _ h => by cases h
+      unsent_progress := fun _ _ h => absurd h hnft
+      pending_reset_tracked := fun h => absurd hreset' h
+      pending_report_pullable := fun inc ha h => by
+        obtain rfl := hact inc ha
+        exact absurd hm.no_pending_obl h }
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, runsInv_empty _ _ _ _, ?_, ?_, ?_, ?_, ?_,
+    (fun h => by cases h), fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
+      by rw [show (listenRow X rs).generation = row.generation from hgen]; exact hgen0⟩,
+    fun h => absurd h hnft⟩
+  · show RingWf (bufLaw laws) { X.recv.buffer with start := 0#usize, len := 0#usize }
+    rw [hrecv]; exact ringWf_clear _ _ a1
+  · show RingWf (bufLaw laws) { X.send.buffer with start := 0#usize, len := 0#usize }
+    rw [hsend]; exact ringWf_clear _ _ a2
+  · show config.receive_bytes.val ≤ ((bufLaw laws).view X.recv.buffer.storage).length
+    rw [hrecv]; exact a3
+  · show config.send_bytes.val ≤ ((bufLaw laws).view X.send.buffer.storage).length
+    rw [hsend]; exact a4
+  · show config.runs.val ≤ ((runsLaw laws).view X.recv.early.rows).length
+    rw [hrecv]; exact a5
+  · show config.runs.val ≤ ((runsLaw laws).view X.sacked.rows).length
+    rw [hsacked]; exact a6
+  · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked X.send.una.val X.send.max.val
+    rw [hsacked, hsend]; exact a7
+  · show X.ack_delay_ms.val ≤ 200
+    rw [hackd]; exact a9
+  · show X.challenge.count.val ≤ X.challenge.limit.val
+    rw [hchal]; exact a10
+  · show X.keep_alive_ms = seq.FAR ∨ (1 ≤ X.keep_alive_ms.val ∧ X.keep_alive_ms.val ≤ seq.FAR.val / 4)
+    rw [hka]; exact a11
+  · show X.user_timeout_ms = seq.FAR ∨
+      (1 ≤ X.user_timeout_ms.val ∧ X.user_timeout_ms.val ≤ seq.FAR.val / 4)
+    rw [hut]; exact a12
+  · show X.idle = conn.Idle.Off ↔ (X.keep_alive_ms = seq.FAR ∧ X.user_timeout_ms = seq.FAR)
+    rw [hidle, hka, hut]; exact a13
+
+end
+
+end TcpLayerTopTimersTickReturnListenSlot

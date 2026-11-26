@@ -116,12 +116,23 @@ private theorem dwalkEnd_total
   · have ho : ((s.owed_len > 0#usize) && (m = seq.FAR)) = false := by simp [hm]
     exact ⟨m, by simp [ho, hm], fun _ => rfl⟩
 
+/-- The exact wake contributed by a deferred row. -/
+def defWake {Bf Rn : Type} (far1 floor : U64) (row : conn.Conn Bf Rn) : Nat :=
+  if row.timers.wake.val < seq.FAR.val then max floor.val row.timers.wake.val else far1.val
+
+/-- Every deferred occupied slot bounds the accumulated wake from above. -/
+def DefLeIn (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64)
+    (count at_ : Usize) (m : U64) : Prop :=
+  ∀ j row, at_.val ≤ j.val → j.val < count.val →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+    isDefRow hasDef row → m.val ≤ defWake far1 floor row
+
 /-- Complete walk specification for `Tcp.earliest_deferred_loop`:
 * Either some non-deferred row in `at_..count` is hot and the loop answers `ok 0`,
 * Or no non-deferred row is hot and the loop ends at `dwalkEnd mem s far1 m` for some
   `m` with `NonDefLeIn mem s hasDef count at_ wake m` (and when `m` is clamped by `floor`,
   `m.val ≥ min wake.val floor.val` whenever all non-deferred rows have `wake ≥ floor`). -/
-theorem earliest_deferred_loop_spec
+theorem earliest_deferred_loop_with_bounds
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64) :
     ∀ (fuel : Nat) (count at_ : Usize) (wake : U64),
@@ -132,6 +143,7 @@ theorem earliest_deferred_loop_spec
       (HotNonDefIn mem s hasDef count at_ ∧ dwalk mem s far1 hasDef floor count wake at_ = ok 0#u64) ∨
       (¬ HotNonDefIn mem s hasDef count at_ ∧ ∃ m,
         NonDefLeIn mem s hasDef count at_ wake m ∧
+        DefLeIn mem s far1 hasDef floor count at_ m ∧
         (floor.val ≤ wake.val → floor.val ≤ far1.val →
           (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
@@ -144,7 +156,7 @@ theorem earliest_deferred_loop_spec
     intro count at_ wake hfuel _
     have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
     refine Or.inr ⟨?_, wake, ⟨le_refl _, fun _ _ h1 h2 _ _ => by omega⟩,
-      fun hw _ _ => hw, dwalk_end mem s far1 hasDef floor count at_ wake hge⟩
+      (by intro j row h1 h2; omega), fun hw _ _ => hw, dwalk_end mem s far1 hasDef floor count at_ wake hge⟩
     rintro ⟨j, _, _, h1, h2, -⟩; omega
   | succ fuel ih =>
     intro count at_ wake hfuel hplan
@@ -169,6 +181,7 @@ theorem earliest_deferred_loop_spec
             dwalk mem s far1 hasDef floor count w' at1 →
           w'.val ≤ wake.val →
           (∀ row, o0 = some row → ¬ isDefRow hasDef row → w'.val ≤ row.timers.wake.val) →
+          (∀ row, o0 = some row → isDefRow hasDef row → w'.val ≤ defWake far1 floor row) →
           (floor.val ≤ wake.val → floor.val ≤ far1.val →
             (∀ row, o0 = some row → ¬ isDefRow hasDef row → floor.val ≤ row.timers.wake.val) →
             floor.val ≤ w'.val) →
@@ -176,36 +189,42 @@ theorem earliest_deferred_loop_spec
           (HotNonDefIn mem s hasDef count at_ ∧ dwalk mem s far1 hasDef floor count wake at_ = ok 0#u64) ∨
           (¬ HotNonDefIn mem s hasDef count at_ ∧ ∃ m,
             NonDefLeIn mem s hasDef count at_ wake m ∧
+            DefLeIn mem s far1 hasDef floor count at_ m ∧
             (floor.val ≤ wake.val → floor.val ≤ far1.val →
               (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
                 mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
                 ¬ isDefRow hasDef row → floor.val ≤ row.timers.wake.val) →
               floor.val ≤ m.val) ∧
             dwalk mem s far1 hasDef floor count wake at_ = dwalkEnd mem s far1 m) := by
-        intro w' heq hle hrowle hfl hcold
+        intro w' heq hle hrowle hdefle hfl hcold
         have hback : HotNonDefIn mem s hasDef count at_ → HotNonDefIn mem s hasDef count at1 := by
           rintro ⟨j, row, p, h1, h2, hr, hnd, hp, hh⟩
           rcases hsplit j h1 h2 with rfl | hj
           · rw [hrow0] at hr
             exact absurd hh (hcold row p (ok_inj hr) hnd hp)
           · exact ⟨j, row, p, hj.1, hj.2, hr, hnd, hp, hh⟩
-        rcases ih count at1 w' (by omega) hplan' with ⟨hh, hw⟩ | ⟨hno, m, ⟨hm1, hm2⟩, hmfl, hw⟩
+        rcases ih count at1 w' (by omega) hplan' with ⟨hh, hw⟩ | ⟨hno, m, ⟨hm1, hm2⟩, hmdef, hmfl, hw⟩
         · obtain ⟨j, row, p, h1, h2, hr, hnd, hp, hh'⟩ := hh
           exact Or.inl ⟨⟨j, row, p, by omega, h2, hr, hnd, hp, hh'⟩, heq.trans hw⟩
-        · refine Or.inr ⟨fun h => hno (hback h), m, ⟨by omega, ?_⟩, ?_, heq.trans hw⟩
+        · refine Or.inr ⟨fun h => hno (hback h), m, ⟨by omega, ?_⟩, ?_, ?_, heq.trans hw⟩
           · intro j row h1 h2 hr hnd
             rcases hsplit j h1 h2 with rfl | hj
             · rw [hrow0] at hr
               have := hrowle row (ok_inj hr) hnd
               omega
             · exact hm2 j row hj.1 hj.2 hr hnd
+          · intro j row h1 h2 hr hd
+            rcases hsplit j h1 h2 with rfl | hj
+            · rw [hrow0] at hr
+              exact hm1.trans (hdefle row (ok_inj hr) hd)
+            · exact hmdef j row hj.1 hj.2 hr hd
           · intro hfw hff hall
             apply hmfl (hfl hfw hff (fun row ho hnd => by
               subst ho; exact hall at_ row (le_refl _) hlt hrow0 hnd)) hff
             exact fun j row h1 h2 hr hnd => hall j row (by omega) h2 hr hnd
       cases o0 with
       | none =>
-        refine hcont wake ?_ (le_refl _) (fun _ h => by cases h) (fun hw _ _ => hw) (fun _ _ h => by cases h)
+        refine hcont wake ?_ (le_refl _) (fun _ h => by cases h) (fun _ h => by cases h) (fun hw _ _ => hw) (fun _ _ h => by cases h)
         unfold dwalk; rw [Tcp.earliest_deferred_loop]; simp [hlt', hrow0, hat1]
       | some row =>
         have hnondef_branch : ¬ isDefRow hasDef row →
@@ -225,6 +244,7 @@ theorem earliest_deferred_loop_spec
             (HotNonDefIn mem s hasDef count at_ ∧ dwalk mem s far1 hasDef floor count wake at_ = ok 0#u64) ∨
             (¬ HotNonDefIn mem s hasDef count at_ ∧ ∃ m,
               NonDefLeIn mem s hasDef count at_ wake m ∧
+              DefLeIn mem s far1 hasDef floor count at_ m ∧
               (floor.val ≤ wake.val → floor.val ≤ far1.val →
                 (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
                   mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
@@ -241,6 +261,7 @@ theorem earliest_deferred_loop_spec
             simp only [howes, Bool.false_eq_true, ↓reduceIte] at hstep
             refine hcont (lessWake row wake) hstep hlw.1
               (fun r h _ => by cases h; exact hlw.2.1)
+              (fun r h hd => by cases h; exact False.elim (hnd hd))
               (fun hw _ hall => hfl_lw hw (hall row rfl hnd))
               (fun r p h _ _ hh => by cases h; have := hh.1; rw [howes] at this; cases this)
           | true =>
@@ -255,6 +276,7 @@ theorem earliest_deferred_loop_spec
                 simp only [bind_ok, Bool.false_or, decide_eq_true_eq, not_true_eq_false, ↓reduceIte] at hstep
                 refine hcont (lessWake row wake) hstep hlw.1
                   (fun r h _ => by cases h; exact hlw.2.1)
+                  (fun r h hd => by cases h; exact False.elim (hnd hd))
                   (fun hw _ hall => hfl_lw hw (hall row rfl hnd))
                   (fun r p' h _ hp' hh => by
                     cases h; rw [hp] at hp'; obtain rfl := ok_inj hp'
@@ -321,6 +343,7 @@ theorem earliest_deferred_loop_spec
             have hstep : ∃ w' : U64,
                 dwalk mem s far1 true floor count wake at_ = dwalk mem s far1 true floor count w' at1 ∧
                 w'.val ≤ wake.val ∧
+                w'.val ≤ defWake far1 floor row ∧
                 (floor.val ≤ wake.val → floor.val ≤ far1.val → floor.val ≤ w'.val) := by
               by_cases hwf : row.timers.wake.val < seq.FAR.val
               · have hwf' : row.timers.wake < seq.FAR := hwf
@@ -330,7 +353,7 @@ theorem earliest_deferred_loop_spec
                   dsimp [w0]; split
                   · exact le_refl _
                   · rename_i h; have : ¬ row.timers.wake.val < floor.val := h; omega
-                refine ⟨w', ?_, ?_, ?_⟩
+                refine ⟨w', ?_, ?_, ?_, ?_⟩
                 · unfold dwalk; rw [Tcp.earliest_deferred_loop]
                   simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf']
                   have hw0_eq : (if row.timers.wake < floor then ok floor else ok row.timers.wake) = ok w0 := by
@@ -341,6 +364,8 @@ theorem earliest_deferred_loop_spec
                 · dsimp [w']; split
                   · rename_i h; have : w0.val < wake.val := h; omega
                   · exact le_refl _
+                · dsimp [defWake]; rw [ite_eq_left hwf]
+                  dsimp [w', w0]; split <;> split <;> scalar_tac
                 · intro hfw _; dsimp [w']; split
                   · exact hw0_ge
                   · exact hfw
@@ -356,12 +381,15 @@ theorem earliest_deferred_loop_spec
                   intro hfw hff; dsimp [wfar]; split
                   · exact hff
                   · exact hfw
-                refine ⟨wfar, ?_, hwfar_le, hwfar_fl⟩
-                unfold dwalk; rw [Tcp.earliest_deferred_loop]
-                simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hwfar_eq, hat1]
-            obtain ⟨w', heq, hle, hfl⟩ := hstep
+                refine ⟨wfar, ?_, hwfar_le, ?_, hwfar_fl⟩
+                · unfold dwalk; rw [Tcp.earliest_deferred_loop]
+                  simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, hwf', hwfar_eq, hat1]
+                · simp only [defWake, hwf, ↓reduceIte]
+                  dsimp [wfar]; split <;> scalar_tac
+            obtain ⟨w', heq, hle, hdefle, hfl⟩ := hstep
             exact hcont w' heq hle
               (fun r h hnd => by cases h; exact absurd hisdef hnd)
+              (fun r h _ => by cases h; exact hdefle)
               (fun hw hf _ => hfl hw hf)
               (fun r p h hnd _ => by cases h; exact absurd hisdef hnd)
           · -- Non-deferred row with `hasDef = true`
@@ -403,12 +431,35 @@ theorem earliest_deferred_loop_spec
                 cases p <;> simp
     · have hge : ¬ (at_ < count) := hlt
       refine Or.inr ⟨?_, wake, ⟨le_refl _, fun _ _ h1 h2 _ _ => by omega⟩,
-        fun hw _ _ => hw, dwalk_end mem s far1 hasDef floor count at_ wake hge⟩
+        (by intro j row h1 h2; omega), fun hw _ _ => hw, dwalk_end mem s far1 hasDef floor count at_ wake hge⟩
       rintro ⟨j, _, _, h1, h2, -⟩; omega
+
+theorem earliest_deferred_loop_spec
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64) :
+    ∀ (fuel : Nat) (count at_ : Usize) (wake : U64),
+      count.val - at_.val ≤ fuel →
+      (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+        ∃ p, planOf mem row = ok p) →
+      (HotNonDefIn mem s hasDef count at_ ∧ dwalk mem s far1 hasDef floor count wake at_ = ok 0#u64) ∨
+      (¬ HotNonDefIn mem s hasDef count at_ ∧ ∃ m,
+        NonDefLeIn mem s hasDef count at_ wake m ∧
+        (floor.val ≤ wake.val → floor.val ≤ far1.val →
+          (∀ (j : Usize) (row : conn.Conn Bf Rn), at_.val ≤ j.val → j.val < count.val →
+            mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+            ¬ isDefRow hasDef row → floor.val ≤ row.timers.wake.val) →
+          floor.val ≤ m.val) ∧
+        dwalk mem s far1 hasDef floor count wake at_ = dwalkEnd mem s far1 m) := by
+  intro fuel count at_ wake hfuel hplan
+  rcases earliest_deferred_loop_with_bounds mem hRows s far1 hasDef floor fuel count at_ wake hfuel hplan with
+    hot | ⟨cold, m, nondef, _, lower, run⟩
+  · exact Or.inl hot
+  · exact Or.inr ⟨cold, m, nondef, lower, run⟩
 
 /-- Complete specification of `Tcp.earliest_deferred` (including the `clock != deferred_at → 0`
 guard landed in `d2a2906a7c`). -/
-theorem earliest_deferred_spec
+theorem earliest_deferred_with_bounds
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -426,11 +477,14 @@ theorem earliest_deferred_spec
               (∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
                 mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
                 ¬ isDefRow hasDef row → s.deferred_at.val < row.timers.wake.val) →
-              s.deferred_at.val < w.val))) := by
+              s.deferred_at.val < w.val))) ∧
+      (∀ j row, j.val < count.val →
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+        isDefRow hasDef row → w.val < seq.FAR.val) := by
   intro hasDef
   unfold Tcp.earliest_deferred
   by_cases hclk_ne : (s.clock != s.deferred_at) = true
-  · exact ⟨0#u64, by simp [hclk_ne], Or.inl rfl⟩
+  · exact ⟨0#u64, by simp [hclk_ne], Or.inl rfl, by intro _ _ _ _ _; rw [far_val]; decide⟩
   · have hclk_eq : s.clock = s.deferred_at := by
       have hnb : ¬ (s.clock ≠ s.deferred_at) := fun h => hclk_ne (bne_iff_ne.mpr h)
       exact Classical.not_not.mp hnb
@@ -451,14 +505,25 @@ theorem earliest_deferred_spec
       · have hlt' : ¬ (s.deferred_at < far1) := hlt
         exact ⟨far1, by simp [hlt'], by omega⟩
     obtain ⟨floor, hfloor, hfloorv⟩ := hfl
-    have hspec := earliest_deferred_loop_spec mem hRows s far1 hasDef floor count.val count 0#usize seq.FAR
+    have hspec := earliest_deferred_loop_with_bounds mem hRows s far1 hasDef floor count.val count 0#usize seq.FAR
       (by simp) (fun j row _ hj => hplan j row hj)
     simp only [lift, bind_ok, hfar1, hfloor, hcnt]
     change ∃ w : U64, dwalk mem s far1 hasDef floor count seq.FAR 0#usize = ok w ∧ _
-    rcases hspec with ⟨_, h0⟩ | ⟨hno, m, hnd, hfl_ge, hend⟩
-    · exact ⟨0#u64, h0, Or.inl rfl⟩
+    rcases hspec with ⟨_, h0⟩ | ⟨hno, m, hnd, hdef, hfl_ge, hend⟩
+    · exact ⟨0#u64, h0, Or.inl rfl, by intro _ _ _ _ _; rw [far_val]; decide⟩
     · obtain ⟨w, hw, hwm⟩ := dwalkEnd_total mem hRows s count hcnt far1 m
-      refine ⟨w, hend.trans hw, Or.inr ⟨hclk_eq, hno, m, hnd, hwm, ?_⟩⟩
+      have finite : ∀ j row, j.val < count.val →
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+          isDefRow hasDef row → w.val < seq.FAR.val := by
+        intro j row hj hr hd
+        have hm := hdef j row (Nat.zero_le _) hj hr hd
+        have hb : defWake far1 floor row < seq.FAR.val := by
+          unfold defWake
+          split <;> rw [hfar1v', far_val] at * <;> omega
+        have hmne : m ≠ seq.FAR := fun he => by rw [he] at hm; omega
+        rw [hwm hmne]
+        exact lt_of_le_of_lt hm hb
+      refine ⟨w, hend.trans hw, Or.inr ⟨hclk_eq, hno, m, hnd, hwm, ?_⟩, finite⟩
       intro hlt_at hall
       have hfv : floor.val = s.deferred_at.val + 1 := by omega
       have hm_ge : floor.val ≤ m.val :=
@@ -483,6 +548,74 @@ theorem earliest_deferred_spec
           · simp only [hmfar, hclk, and_false, ↓reduceIte] at hw
             obtain rfl := ok_inj hw; omega
       · rw [hwm hmfar]; omega
+theorem earliest_deferred_spec
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hplan : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+      ∃ p, planOf mem row = ok p) :
+    let hasDef : Bool := ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8)
+    ∃ w : U64, Tcp.earliest_deferred mem s = ok w ∧
+      (w = 0#u64 ∨
+        (s.clock = s.deferred_at ∧
+          ¬ HotNonDefIn mem s hasDef count 0#usize ∧
+          ∃ m, NonDefLeIn mem s hasDef count 0#usize seq.FAR m ∧
+            (m ≠ seq.FAR → w = m) ∧
+            (s.deferred_at.val < seq.FAR.val - 1 →
+              (∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
+                mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+                ¬ isDefRow hasDef row → s.deferred_at.val < row.timers.wake.val) →
+              s.deferred_at.val < w.val))) := by
+  intro hasDef
+  obtain ⟨w, run, facts, _⟩ := earliest_deferred_with_bounds mem hRows s count hcnt hplan
+  exact ⟨w, run, facts⟩
+
+/-- A host whose actual wake is FAR has no deferred row. -/
+theorem wake_far_no_deferred
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) (queue : HostQueueInv mem laws s l)
+    (wake : (tcpTakes mem).LayerInst.wake s = ok seq.FAR) :
+    ∀ i row, SlotSome mem s i row → (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  intro i row slot
+  by_cases closed : row.state = .Closed
+  · exact ((rows.slot_wf i row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.1 closed).2.2
+  · by_contra deferred
+    have mask := queue.deferred_rows_sync ⟨i, row, slot, closed, deferred⟩
+    have hasDef : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true := bne_iff_ne.mpr mask
+    have maskNe : s.deferred_mask ≠ 0#u8 := by
+      intro heq
+      have hzero : (0#u8 &&& DEFERRED_ROWS) = 0#u8 := by
+        apply UScalar.eq_of_val_eq
+        rw [UScalar.val_and]
+        simp
+      exact mask (by rw [heq]; exact hzero)
+    obtain ⟨count, counted, _⟩ := rows.count_ok
+    have plan : ∀ j row, j.val < count.val →
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some row) →
+        ∃ p, planOf mem row = ok p :=
+      fun j row hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
+    obtain ⟨w, run, _, finite⟩ := earliest_deferred_with_bounds mem laws.rows s count counted plan
+    change Tcp.earliest mem s = ok seq.FAR at wake
+    have hmask : (s.deferred_mask != 0#u8) = true := bne_iff_ne.mpr maskNe
+    unfold Tcp.earliest at wake
+    simp only [hmask, ↓reduceIte, lift, bind_ok] at wake
+    split at wake
+    · have eq := ok_inj wake
+      have := congrArg UScalar.val eq
+      rw [far_val] at this
+      contradiction
+    · rw [run] at wake
+      obtain rfl := ok_inj wake
+      obtain ⟨n, hn, hi, hr⟩ := slot
+      rw [counted] at hn
+      obtain rfl := ok_inj hn
+      exact (Nat.lt_irrefl _) (finite i row hi hr ⟨hasDef, deferred⟩)
+
+#print axioms earliest_deferred_loop_with_bounds
+#print axioms earliest_deferred_with_bounds
+#print axioms wake_far_no_deferred
 
 end DeferredWalk
 

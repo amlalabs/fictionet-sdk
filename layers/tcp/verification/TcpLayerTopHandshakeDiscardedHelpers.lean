@@ -692,8 +692,11 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           · exact hnb.rto_floor j r inc ⟨hsb, hne, hlast, hrm⟩
         persist_at_una := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hnb.persist_at_una at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-          · exact hnb.persist_at_una j r inc ⟨hsb, hne, hlast, hrm⟩
+          · subst j; subst r
+            rw [h_clk]
+            exact hnb.persist_at_una at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · rw [h_clk]
+            exact hnb.persist_at_una j r inc ⟨hsb, hne, hlast, hrm⟩
         persist_floor := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hnb.persist_floor at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩

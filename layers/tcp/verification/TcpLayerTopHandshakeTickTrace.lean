@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeIcmpTrace
+import TcpProtoSpec.SendStream
 
 /-! # Pure `TcpProtoSpec` endpoint-trace preservation for `SYN-SENT` / `SYN-RECEIVED` tick transitions
 
@@ -125,39 +126,11 @@ private theorem peerSyn_isSome_append (p q : List Event)
   | none => simp [hp] at h
   | some _ => simp
 
-private theorem sndStep_synAcked_mono (a : Agreed) (st : SndState) (pe : List Event × Event)
-    (h : st.synAcked = true) : (sndStep a st pe).synAcked = true := by
-  unfold sndStep
-  cases pe.2 with
-  | sent t =>
-    dsimp only
-    split
-    · exact h
-    · cases st.iss with
-      | none => by_cases hsyn : t.seg.isSyn <;> simp [hsyn, h]
-      | some _ => exact h
-  | received r =>
-    dsimp only
-    split
-    · simp [h]
-    · split <;> exact h
-  | _ => exact h
-
-private theorem sndState_synAcked_append (a : Agreed) (p q : List Event)
-    (h : (sndState a p).synAcked = true) : (sndState a (p ++ q)).synAcked = true := by
-  induction q using List.reverseRecOn with
-  | nil => simpa using h
-  | append_singleton init e ih =>
-    rw [← List.append_assoc]
-    unfold sndState
-    rw [withPrefix_snoc, List.foldl_append]
-    exact sndStep_synAcked_mono a (sndState a (p ++ init)) (p ++ init, e) ih
-
 theorem established_mono (a : Agreed) (p q : List Event)
     (h : established a p = true) : established a (p ++ q) = true := by
   unfold established at h ⊢
   simp only [Bool.and_eq_true] at h ⊢
-  exact ⟨peerSyn_isSome_append p q h.1, sndState_synAcked_append a p q h.2⟩
+  exact ⟨peerSyn_isSome_append p q h.1, TcpProtoSpec.SendStream.sndState_synAcked_append a p q h.2⟩
 
 private theorem no_congestion_of_not_established {M : Type} {net : Network} {a : Agreed}
     {tr : List (Entry M)}

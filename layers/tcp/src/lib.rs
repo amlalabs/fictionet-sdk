@@ -1509,7 +1509,10 @@ impl<M: Memory> Tcp<M> {
             }
             Prepared::Row(row) => {
                 if let Some(conn) = self.rows.row_mut(row) {
+                    let timer_resent_end = conn.send_cold.timer_resent_end;
                     conn.sent(&self.built, now);
+                    // A refused SEND advances TCP state without resending its bytes.
+                    conn.send_cold.timer_resent_end = timer_resent_end;
                 }
                 let next = row + 1;
                 self.turn = if next < self.rows.count() { next } else { 0 };
@@ -2611,6 +2614,9 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             return 0;
         }
     };
+    let mut chosen_seq = plan.seq;
+    let mut chosen_text = plan.text;
+    let mut chosen_flags = plan.flags;
     let mut flags = 0u8;
     if (plan.seq < row.send.max) && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0)) {
         let allow = row.check_retrans_r1_r2(now);
@@ -2621,18 +2627,29 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             flags |= 4;
         }
         if !allow {
-            row.owes = false;
             if reached(row.timers.persist, now) {
                 row.timers.persist = FAR;
                 row.timers.settle();
             }
-            return flags;
+            // A denied retransmission does not cancel an owed acknowledgment.
+            let Some(ack) = row.plan_ack() else {
+                row.owes = false;
+                return flags;
+            };
+            chosen_seq = ack.seq;
+            chosen_text = ack.text;
+            chosen_flags = ack.flags;
         }
     }
     if now > row.now {
         row.now = now;
     }
-    let Some(b) = row.build(&plan) else {
+    let chosen = Plan {
+        seq: chosen_seq,
+        text: chosen_text,
+        flags: chosen_flags,
+    };
+    let Some(b) = row.build(&chosen) else {
         return flags;
     };
     built.plan.seq = b.plan.seq;
