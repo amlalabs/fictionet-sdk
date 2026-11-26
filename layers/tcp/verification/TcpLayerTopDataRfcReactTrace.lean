@@ -141,7 +141,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     (hr2_tail : ∀ i t, i + 1 = tr.length → tr[i]? = some (.timerExpired t) →
       ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
-      reached a (tr.take i) y t r2 = true → probesAnswered a (proj (tr.take i)) = false → False)
+      r2ReachedAtTimeout a (tr.take i) y t r2 = true →
+      probesAnswered a (proj (tr.take i)) = false → False)
     (hcloseCall_tail : ∀ i t, tr[i]? = some (.user t .close) →
       connectionLive a (tr.take i) reopened = true →
       (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
