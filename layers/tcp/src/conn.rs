@@ -564,6 +564,10 @@ pub struct SendCold {
     pub ep_seg_budget: u64,
     /// Occupying segments transmitted in the current fast-recovery RTT round.
     pub ep_seg_sent: u64,
+    /// Octets released by Limited Transmit before fast recovery.
+    pub limited_sent: u64,
+    /// New segments still allowed by the first two duplicate ACKs.
+    pub limited_credit: u8,
     /// Segments of new text sent while SND.UNA = ISS + 1, before any ACK of
     /// new data: the initial window's segment count (RFC 5681 section 3.1).
     pub iw_sent: u64,
@@ -609,6 +613,8 @@ impl SendCold {
         sack_resent: 0,
         ep_seg_budget: 0,
         ep_seg_sent: 0,
+        limited_sent: 0,
+        limited_credit: 0,
         iw_sent: 0,
         ep_round_end: 0,
         timer_resent_end: 0,
@@ -1054,6 +1060,9 @@ pub const COLD_DEFERRED: u8 = 0x04;
 /// (`syn_acked`, `left_handshake_edge`); `refresh_cold_mask` keeps it.
 pub const COLD_IW: u8 = 0x08;
 
+/// Limited Transmit has credit or octets to exclude from the loss flight.
+pub const COLD_LIMITED: u8 = 0x10;
+
 /// Congestion control algorithm selection (RFC 5681 Reno default, or RFC
 /// 9438 CUBIC) and per-connection CUBIC state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1354,6 +1363,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    pub(crate) const fn clear_limited_transmit(&mut self) {
+        if (self.cold_mask & COLD_LIMITED) != 0 {
+            self.send_cold.limited_credit = 0;
+            self.send_cold.limited_sent = 0;
+            self.cold_mask &= !COLD_LIMITED;
+        }
+    }
+
     /// Recomputes the hot-line `cold_mask` summary bits from all cold fields.
     #[allow(
         clippy::redundant_pattern_matching,
@@ -1391,8 +1408,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | matches!(self.agreed.ecn, Ecn::On)
             | !matches!(self.cc.algorithm, Algorithm::Reno)
             | self.recv_cold.urgent_signaled;
-        self.cold_mask =
-            (tx as u8) | ((rx as u8) << 1) | (self.cold_mask & (COLD_DEFERRED | COLD_IW));
+        self.cold_mask = (tx as u8)
+            | ((rx as u8) << 1)
+            | (self.cold_mask & (COLD_DEFERRED | COLD_IW | COLD_LIMITED));
     }
 
     /// Enables or disables offering and negotiating RFC 7323 Timestamps in

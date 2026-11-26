@@ -15,8 +15,8 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_IW, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, PartialAck, Sack,
-    Scaling, Stamps, State, TimeWaitSaved,
+    Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle,
+    PartialAck, Sack, Scaling, Stamps, State, TimeWaitSaved,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -392,7 +392,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             clippy::collapsible_if,
             reason = "nested if keeps single cold_mask test on fast path with tail-call outline"
         )]
-        if (self.cold_mask & (COLD_TX | COLD_IW)) != 0 {
+        if (self.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
             return self.plan_new_cold(unsent);
         }
         let text = if unsent > 0 {
@@ -503,10 +503,38 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn plan_new_cold(&self, unsent: u64) -> Planned {
+        if let Some(plan) = self.plan_limited_transmit(unsent) {
+            return Planned::Segment(plan);
+        }
         if (self.cold_mask & COLD_IW) != 0 {
             return self.plan_new_initial(unsent);
         }
         self.plan_new_tx(unsent, false)
+    }
+
+    /// One fresh segment beyond cwnd for an eligible duplicate ACK.
+    const fn plan_limited_transmit(&self, unsent: u64) -> Option<Plan> {
+        let send = &self.send;
+        let flight = sub0(send.max, send.una);
+        let cwnd = self.congestion.cwnd;
+        if (self.send_cold.limited_credit == 0)
+            | self.ecn.timer_hold
+            | (send.next != send.max)
+            | (flight < cwnd)
+        {
+            return None;
+        }
+        let mss = self.congestion.mss;
+        let text = min64(min64(unsent, self.data_mss_cold()), self.ts_byte_room());
+        let limit = min64(send.window, cwnd.saturating_add(2 * mss));
+        if (text == 0) | (text > sub0(limit, flight)) {
+            return None;
+        }
+        Some(Plan {
+            flags: ACK | PSH,
+            seq: send.next,
+            text,
+        })
     }
 
     /// [`plan_new`](Self::plan_new) while `COLD_IW` is set: as the hot
@@ -1117,6 +1145,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+        if (self.send_cold.limited_credit > 0)
+            & (plan.text > 0)
+            & (plan.seq == prev_max)
+            & (sub0(prev_max, self.send.una) >= self.congestion.cwnd)
+        {
+            self.send_cold.limited_credit -= 1;
+            self.send_cold.limited_sent = self.send_cold.limited_sent.saturating_add(plan.text);
+        }
         if (self.cold_mask & COLD_IW) != 0 {
             if (plan.text > 0) & (end > prev_max) {
                 self.send_cold.iw_sent = self.send_cold.iw_sent.saturating_add(1);
@@ -1274,7 +1310,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if plan.text > 0 {
                 self.send_cold.largest_flight_segment =
                     max64(self.send_cold.largest_flight_segment, plan.text);
-                if (self.cold_mask & (COLD_TX | COLD_IW)) != 0 {
+                if (self.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
                     self.sent_cold(plan, prev_max, end, now);
                 }
                 if sub0(now, self.last_send) > rto {
@@ -1484,6 +1520,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
     )]
     fn retransmit_timeout(&mut self, now: u64) {
+        self.clear_limited_transmit();
         let syn = self.send.una == self.send.iss;
         let zwp = !syn & (self.send.window == 0);
         let since = if zwp {

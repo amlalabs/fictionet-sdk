@@ -8,8 +8,8 @@ use fictionet_proto_tcp::segment::{Decoded, Permitted, SackBlock};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
-    COLD_IW, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6,
-    Opened, PartialAck, Sack, Scaling, Stamps, State, TimeWaitSaved,
+    COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin,
+    MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State, TimeWaitSaved,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -684,20 +684,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Records incoming SACK blocks in `sacked` (RFC 2018 / RFC 6675).
     #[cold]
     #[inline(never)]
-    fn ingest_sack_blocks(&mut self, sack: &[SackBlock; 4], sack_len: u8) {
+    fn ingest_sack_blocks(
+        &mut self,
+        sack: &[SackBlock; 4],
+        sack_len: u8,
+        inspect_new: bool,
+    ) -> bool {
         let count = sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
         let mut i = 0;
+        let mut learned = false;
         while i < limit {
             let block = sack[i];
             let left = lift_seq(self.send.una, block.left);
             let right = lift_seq(self.send.una, block.right);
             if (left > self.send.una) & (left < right) & (right <= self.send.max) {
-                let _ = self.sacked.add(left, right);
+                let is_new = if inspect_new && !learned {
+                    let hole = self.sacked.first_hole(left, right);
+                    hole.0 < hole.1
+                } else {
+                    false
+                };
+                learned |= self.sacked.add(left, right) & is_new;
             }
             i += 1;
         }
         self.refresh_cold_mask();
+        learned
     }
 
     /// In fast recovery with SACK, the scoreboard's answer to an ACK (RFC
@@ -1228,9 +1241,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.last_rx_ack_window = seg.window;
             return Step::Go;
         }
-        if (sack_len > 0) & matches!(self.agreed.sack, Sack::On) {
-            self.ingest_sack_blocks(sack, sack_len);
-        }
+        let new_sack = if (sack_len > 0) & matches!(self.agreed.sack, Sack::On) {
+            let inspect_new = (ack == self.send.una) & (self.congestion.duplicate_acks < 2);
+            self.ingest_sack_blocks(sack, sack_len, inspect_new)
+        } else {
+            false
+        };
         let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
         if ece_block {
             self.handle_ece();
@@ -1239,7 +1255,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (una < ack) & (ack <= self.send.max) {
             self.advance_una_inner(ack, seg.stamps, ece_block);
         } else if (ack == una) & (seg.text == 0) & !has(seg.flags, FIN) & (self.send.max > una) {
-            self.duplicate(seg.window, ece_block);
+            self.duplicate(seg.window, ece_block, new_sack);
         }
         self.has_rx_ack_window = true;
         self.last_rx_ack_window = seg.window;
@@ -1394,12 +1410,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         stamps: Option<(u32, u32)>,
         ece_block: bool,
     ) {
+        self.clear_limited_transmit();
         if self.send_cold.urgent_active & (ack >= self.send_cold.urgent) {
             self.send_cold.urgent_active = false;
         }
-        if self.sacked.len > 0 {
-            self.sacked.prune_below(ack);
-        }
+        self.sacked.prune_below(ack);
         if self.reopen.from_tw {
             self.reopen.from_tw = false;
             self.reopen.saved = TimeWaitSaved::NONE;
@@ -1548,7 +1563,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if una <= self.send.iss + 1 {
             self.left_handshake_edge(una, ack);
         }
-        if ((self.cold_mask & COLD_RX) != 0) | ece_block {
+        if ((self.cold_mask & (COLD_RX | COLD_LIMITED)) != 0) | ece_block {
             self.advance_una_cold(una, ack, acked, stamps, ece_block);
         } else {
             self.sample_from_ack(stamps, ack);
@@ -1716,7 +1731,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cold]
     #[inline(never)]
-    fn duplicate(&mut self, window: u16, ece_block: bool) {
+    fn duplicate(&mut self, window: u16, ece_block: bool, new_sack: bool) {
         if !self.has_rx_ack_window | (self.last_rx_ack_window != window) {
             return;
         }
@@ -1727,9 +1742,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_ssthresh = self.congestion.ssthresh;
         let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
         let algo = self.cc.algorithm;
+        let loss_flight = if !was_fast & (self.congestion.duplicate_acks == 2) {
+            sub0(flight, self.send_cold.limited_sent)
+        } else {
+            flight
+        };
         let resend = match algo {
             Algorithm::Reno => {
-                let (c, r) = congestion::duplicate_ack(self.congestion, flight, una, next);
+                let (c, r) = congestion::duplicate_ack(self.congestion, loss_flight, una, next);
                 self.congestion = c;
                 r
             }
@@ -1738,7 +1758,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 let (c, cb, r) = congestion::cubic_duplicate_ack(
                     self.congestion,
                     self.cc.cubic,
-                    flight,
+                    loss_flight,
                     una,
                     next,
                 );
@@ -1750,6 +1770,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if ece_block {
             self.congestion.cwnd = min64(self.congestion.cwnd, prev_cwnd);
             self.congestion.ssthresh = min64(self.congestion.ssthresh, prev_ssthresh);
+        }
+        if self.congestion.duplicate_acks >= 3 {
+            self.clear_limited_transmit();
+        } else if !was_fast
+            & !ece_block
+            & (self.congestion.duplicate_acks > 0)
+            & ((matches!(self.agreed.sack, Sack::Off)) | new_sack)
+            & (self.send_cold.limited_credit < 2)
+            & (self.unsent() > 0)
+        {
+            self.send_cold.limited_credit += 1;
+            self.cold_mask |= COLD_LIMITED;
         }
         if matches!(resend, Resend::First) {
             self.send_cold.loss_flight = flight;
