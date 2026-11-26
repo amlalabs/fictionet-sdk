@@ -33,6 +33,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_stack
 /-- [fictionet_stack::Stack]
     Source: 'stack/src/lib.rs'
@@ -61,5 +64,6 @@ structure Stack where
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)
   negative_advice_count : Std.U64
+  link_failed : Bool
 
 end fictionet_stack
