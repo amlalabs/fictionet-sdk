@@ -4,6 +4,7 @@ import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersSendEndpoint
 import TcpLayerTopDataRing
+import TcpLayerTopDataKept
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,
@@ -27,6 +28,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
 open TcpLayerTopTimersWake (far_val)
+open TcpLayerTopDataKept (owedState_snoc_host pendingReports_snoc_host nonDecreasing_append_at latest_le_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
 
@@ -525,6 +527,87 @@ theorem write_of_built_total {B E : Type}
       (choose.trans (congrArg ok verdict)) ring size span
 
 #print axioms write_of_built_total
+
+/-- A transmitted row packet extends the call log and the layer wire log together. -/
+theorem kept_snoc_row_sent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (now : U64) (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
+    (time : tx.t = (tcpHostForm receiveBytes key).clock l now)
+    (host : (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+      (toHostLog l ++ [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩]))
+    (wire : tcpReading.down (.unit rq out.val)
+      (.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more))) :
+    let ev : CallsEv Msg := .host (.conn nm ⟨some pair, none, .entry (.sent tx more)⟩)
+    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) (h ++ [.down (.unit rq out.val)]) ∧
+    (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+  intro ev
+  have evTime : ev.time = some tx.t := rfl
+  have atTime : (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+    intro e he te ht
+    have eq := List.mem_singleton.mp he
+    subst e
+    change ev.time = some te at ht
+    exact (Option.some.inj (ht.symm.trans evTime)).trans time
+  obtain ⟨ost, owed⟩ := kept.allowed.2.1
+  obtain ⟨prs, reports⟩ := kept.allowed.2.2.1
+  have allowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
+    refine ⟨?_, ⟨ost, ?_⟩, ⟨prs, ?_⟩, ?_⟩
+    · change (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+        (toHostLog (l ++ [ev]))
+      rw [toHostLog_append]
+      exact host
+    · exact owedState_snoc_host owed rfl
+    · exact pendingReports_snoc_host reports
+    · exact nonDecreasing_append_at kept.allowed.2.2.2 (latest_le_clock l now) atTime
+  exact ⟨TcpLayerTopDataKept.kept_step kept allowed rfl rfl List.Forall₂.nil
+    (List.Forall₂.cons wire List.Forall₂.nil), atTime⟩
+
+/-- An IP refusal retains the logical sent entry and records the refusal at the boundary. -/
+theorem kept_snoc_row_unsent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (now : U64) (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (why : Nr)
+    (time : tx.t = (tcpHostForm receiveBytes key).clock l now)
+    (host : (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+      (toHostLog l ++ [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩]))
+    (wire : tcpReading.down (.request rq)
+      (.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more))) :
+    let ev : CallsEv Msg := .unsentSeg nm pair tx more (tcpIpRefusalOf why)
+    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) (h ++ [.down (.request rq), .unsent why]) ∧
+    (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+  intro ev
+  have evTime : ev.time = some tx.t := rfl
+  have atTime : (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+    intro e he te ht
+    have eq := List.mem_singleton.mp he
+    subst e
+    change ev.time = some te at ht
+    exact (Option.some.inj (ht.symm.trans evTime)).trans time
+  obtain ⟨ost, owed⟩ := kept.allowed.2.1
+  obtain ⟨prs, reports⟩ := kept.allowed.2.2.1
+  have allowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
+    refine ⟨?_, ⟨ost, ?_⟩, ⟨prs, ?_⟩, ?_⟩
+    · change (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+        (toHostLog (l ++ [ev]))
+      rw [toHostLog_append]
+      exact host
+    · unfold owedState at owed ⊢
+      rw [owedFrom_append, owed]
+      rfl
+    · unfold pendingReports at reports ⊢
+      rw [pendingReportsFrom_append, reports]
+      rfl
+    · exact nonDecreasing_append_at kept.allowed.2.2.2 (latest_le_clock l now) atTime
+  exact ⟨TcpLayerTopDataKept.kept_step kept allowed rfl rfl List.Forall₂.nil
+    (List.Forall₂.cons wire List.Forall₂.nil), atTime⟩
+
+#print axioms kept_snoc_row_sent
+#print axioms kept_snoc_row_unsent
 
 /-- `output.Conn.write` ALWAYS returns `true` when `b` came from `output.Conn.build`
 and `out.length = b.header + b.plan.text`. -/
