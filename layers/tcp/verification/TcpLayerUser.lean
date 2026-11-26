@@ -387,6 +387,39 @@ theorem set_keep_alive_off_readback {row final : conn.Conn B E}
 
 #print axioms set_keep_alive_off_readback
 
+/-- A user timeout change keeps the keep-alive interval and can only clear its counter. -/
+theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay : U64}
+    (h : alive.Conn.set_user_timeout bR bM eR eM row delay = ok final) :
+    final.keep_alive_ms = row.keep_alive_ms ∧
+      final.probes_unanswered.val ≤ row.probes_unanswered.val := by
+  unfold alive.Conn.set_user_timeout at h
+  obtain ⟨prepared, keep, h⟩ := bind_ok_inv h
+  have before : prepared.keep_alive_ms = row.keep_alive_ms ∧
+      prepared.probes_unanswered.val ≤ row.probes_unanswered.val := by
+    unfold alive.Conn.start_keeping alive.Conn.idle_on at keep
+    cases idle : row.idle with
+    | Off =>
+      simp only [idle, bind_ok, Bool.false_eq_true, ↓reduceIte] at keep
+      split at keep <;> (rw [← Result.ok_injective keep]; exact ⟨rfl, Nat.zero_le _⟩)
+    | On =>
+      simp only [idle, bind_ok, ↓reduceIte] at keep
+      rw [← Result.ok_injective keep]
+      exact ⟨rfl, le_rfl⟩
+  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
+  obtain ⟨hms, hcount, _⟩ := arm_idle_keep_alive_fields h
+  rw [hms, hcount]
+  unfold alive.Conn.settle_idle at settledRun
+  simp only [lift, bind_ok] at settledRun
+  split at settledRun <;> (rw [← Result.ok_injective settledRun]; exact before)
+
+#print axioms set_user_timeout_keep_alive_readback
+
 
 end KeepAlive
 
