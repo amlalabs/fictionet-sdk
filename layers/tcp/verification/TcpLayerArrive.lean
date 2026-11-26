@@ -567,14 +567,36 @@ private theorem refresh_cold_mask_only_mask (c d : conn.Conn B E)
     ∃ mask : U8, d = { c with cold_mask := mask } := by
   exact TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c d h
 
-/-- `Conn::recovery_ack` resets `ep_seg_sent` on a new RTT round, runs
-`congestion.recovery_ack` and `Conn::recovery_acked`, and on recovery exit
-(`ack > self.congestion.recover`) records the RFC 5681 §4.3 loss window and
-clears the recovery counters. -/
+/-- Reading feedback for the recovery round only changes its send count. -/
+theorem ep_round_check_result (x d : conn.Conn B E) (covered : Bool)
+    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
+    ∃ count, d = { x with send_cold := { x.send_cold with ep_seg_sent := count } } := by
+  unfold arrive.Conn.ep_round_check at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  cases hrepair : x.congestion.repair <;> rw [hrepair, bind_ok] at h <;>
+    simp only [lift, bind_ok, uncurry_apply_pair] at h <;>
+    (try dsimp only at h) <;> split at h <;> rw [← ok_inj h]
+  · exact ⟨0#u64, by rw [← hrepair]⟩
+  · exact ⟨x.send_cold.ep_seg_sent, by rw [← hrepair]⟩
+  · exact ⟨0#u64, by rw [← hrepair]⟩
+  · exact ⟨x.send_cold.ep_seg_sent, by rw [← hrepair]⟩
+
+theorem ep_round_ack_result (x d : conn.Conn B E) (ack : U64)
+    (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
+    ∃ count, d = { x with send_cold := { x.send_cold with ep_seg_sent := count } } := by
+  unfold arrive.Conn.ep_round_ack at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  exact ep_round_check_result iR iM eR eM x d _ h
+
+/-- Recovery first accounts for feedback to its round, repairs outstanding
+data, and records the previous loss window upon exit. -/
 theorem recovery_ack_steps (x d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
-    let epSent : U64 := if ack ≥ x.send_cold.ep_round_end then 0#u64 else x.send_cold.ep_seg_sent
-    ∃ c d1, congestion.recovery_ack x.congestion acked ack = ok c ∧
+    ∃ epSent c d1,
+      arrive.Conn.ep_round_ack iR iM eR eM x ack =
+        ok { x with send_cold := { x.send_cold with ep_seg_sent := epSent } } ∧
+      congestion.recovery_ack x.congestion acked ack = ok c ∧
       arrive.Conn.recovery_acked iR iM eR eM
         { x with congestion := c, send_cold := { x.send_cold with ep_seg_sent := epSent } } = ok d1 ∧
       (¬ x.congestion.recover.val < ack.val → d = d1) ∧
@@ -586,19 +608,13 @@ theorem recovery_ack_steps (x d : conn.Conn B E) (acked ack : U64)
             send_cold :=
               { d1.send_cold with
                 prev_loss_start := ack, prev_loss_end := endEst,
-                sack_resent := 0#u64, ep_seg_budget := 0#u64,
-                ep_seg_sent := 0#u64, ep_round_end := 0#u64 } }) := by
-  dsimp only
+                sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 } }) := by
   unfold arrive.Conn.recovery_ack at h
   obtain ⟨ep, hep, h⟩ := bind_ok_inv h
-  have hep_eq : ep = (if ack ≥ x.send_cold.ep_round_end then 0#u64 else x.send_cold.ep_seg_sent) := by
-    split at hep <;> rename_i hge
-    · simp only [hge, ↓reduceIte]; exact (ok_inj hep).symm
-    · simp only [hge, ↓reduceIte]; exact (ok_inj hep).symm
-  subst hep_eq
+  obtain ⟨epSent, rfl⟩ := ep_round_ack_result iR iM eR eM x ep ack hep
   obtain ⟨c, hc, h⟩ := bind_ok_inv h
   obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
-  refine ⟨c, d1, hc, hd1, ?_, ?_⟩
+  refine ⟨epSent, c, d1, hep, hc, hd1, ?_, ?_⟩
   · intro hle
     have hgt : ¬ (ack > x.congestion.recover) := by intro hg; exact hle hg
     simp only [hgt, ↓reduceIte] at h
@@ -615,26 +631,45 @@ theorem recovery_ack_steps (x d : conn.Conn B E) (acked ack : U64)
 theorem recovery_ack_frame (x d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
-  obtain ⟨_, d1, _, hd1, hnp, hp⟩ := recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨_, _, d1, _, _, hd1, hnp, hp⟩ := recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM eR eM _ d1 hd1
   by_cases hlt : x.congestion.recover.val < ack.val
   · obtain ⟨_, _, hd⟩ := hp hlt
     rw [hd]; exact ⟨p1, p2, p3⟩
   · rw [hnp hlt]; exact ⟨p1, p2, p3⟩
 
+private theorem clear_limited_receive_frame (x d : conn.Conn B E)
+    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send ∧
+      d.recv_cold.early_fin = x.recv_cold.early_fin := by
+  unfold conn.Conn.clear_limited_transmit at h
+  simp only [lift, bind_ok] at h
+  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, rfl, rfl, rfl⟩
+
 theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece_block = ok d) :
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
   unfold arrive.Conn.advance_una_cold at h
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  have clearFrame := clear_limited_receive_frame iR iM eR eM x cleared clearRun
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨a1, a2, a3⟩ := sample_from_ack_frame iR iM eR eM _ _ _ _ hx1
-  obtain ⟨⟨r1, fast⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨sampleRecv, sampleState, sampleSend⟩ := sample_from_ack_frame iR iM eR eM _ _ _ _ hx1
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   dsimp only at h
-  obtain ⟨ep, _, h⟩ := bind_ok_inv h
+  obtain ⟨ep, epRun, h⟩ := bind_ok_inv h
+  have epFrame : ep.recv = x1.recv ∧ ep.state = x1.state ∧ ep.send = x1.send := by
+    split at epRun
+    · obtain ⟨_, rfl⟩ := ep_round_ack_result iR iM eR eM _ ep ack epRun
+      exact ⟨rfl, rfl, rfl⟩
+    · rw [← ok_inj epRun]
+      exact ⟨rfl, rfl, rfl⟩
+  have a1 := epFrame.1.trans (sampleRecv.trans clearFrame.1)
+  have a2 := epFrame.2.1.trans (sampleState.trans clearFrame.2.1)
+  have a3 := epFrame.2.2.trans (sampleSend.trans clearFrame.2.2.1)
   obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
   have h2 : x2.recv = x.recv ∧ x2.state = x.state ∧ x2.send = x.send := by
     split at hx2
@@ -649,7 +684,7 @@ theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
       · rw [← ok_inj hx2]; exact ⟨a1, a2, a3⟩
     · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
       have h3 : x3.recv = x.recv ∧ x3.state = x.state ∧ x3.send = x.send := by
-        cases hca : x1.cc.algorithm <;> simp only [hca] at hx3
+        cases hca : ep.cc.algorithm <;> simp only [hca] at hx3
         · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
           rw [← ok_inj hx3]; exact ⟨a1, a2, a3⟩
         · obtain ⟨b1, b2, b3⟩ := advance_una_cubic_frame iR iM eR eM _ _ _ _ _ hx3
@@ -658,7 +693,7 @@ theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
       · obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM eR eM _ _ hx2
         exact ⟨p1.trans h3.1, p2.trans h3.2.1, p3.trans h3.2.2⟩
       · rw [← ok_inj hx2]; exact h3
-  obtain ⟨⟨s, _, _, _, _, _, _, _⟩, hs_eq, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s, _, _, _, _, _, _⟩, hs_eq, h⟩ := bind_ok_inv h
   have hs : s = x2.send := by
     split at hs_eq
     · obtain ⟨_, _, hs_eq⟩ := bind_ok_inv hs_eq
@@ -841,44 +876,126 @@ theorem init_recovery_budget_frame (x d : conn.Conn B E) (flight una next : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
-theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block : Bool)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block = ok d) :
-    d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una := by
-  unfold arrive.Conn.duplicate at h
+theorem init_recovery_budget_ef (x d : conn.Conn B E) (flight una next : U64)
+    (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
+    d.recv_cold.early_fin = x.recv_cold.early_fin := by
+  unfold arrive.Conn.init_recovery_budget at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+
+private theorem cap_successive_loss_receive_frame (x d : conn.Conn B E) (una cwnd thresh : U64)
+    (h : arrive.Conn.cap_successive_loss iR iM eR eM x una cwnd thresh = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send ∧
+      d.recv_cold.early_fin = x.recv_cold.early_fin := by
+  unfold arrive.Conn.cap_successive_loss at h
   split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  · rw [← ok_inj h]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  · iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    rw [← ok_inj h]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
+    (ece_block new_sack : Bool)
+    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una ∧
+      d.recv_cold.early_fin = x.recv_cold.early_fin := by
+  let frame := fun y : conn.Conn B E =>
+    y.recv = x.recv ∧ y.state = x.state ∧ y.send.una = x.send.una ∧
+      y.recv_cold.early_fin = x.recv_cold.early_fin
+  unfold arrive.Conn.duplicate at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨first, firstRun, h⟩ := bind_ok_inv h
+  have firstFrame : frame first := by
+    split at firstRun
+    · obtain ⟨_, rfl⟩ := ep_round_check_result iR iM eR eM _ first false firstRun
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj firstRun]
+      exact ⟨rfl, rfl, rfl, rfl⟩
+  split at h
+  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    split at h
+    · obtain ⟨_, _, _, hd⟩ := sack_recovery_changes iR iM eR eM _ d h
+      rw [hd]
+      exact firstFrame
+    · rw [← ok_inj h]
+      exact firstFrame
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
+    try simp only [uncurry_apply_pair] at h
+    obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
+    have creditFrame : frame credited := by
+      split at creditRun
+      · obtain ⟨hr, hs, hu, hf⟩ :=
+          clear_limited_receive_frame iR iM eR eM _ credited creditRun
+        exact ⟨hr.trans firstFrame.1, hs.trans firstFrame.2.1,
+          by rw [hu]; exact firstFrame.2.2.1, hf.trans firstFrame.2.2.2⟩
+      · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
+        obtain ⟨_, _, creditRun⟩ := bind_ok_inv creditRun
+        obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
+        rw [← ok_inj creditRun]
+        exact firstFrame
     obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-    have h1 : x1.recv = x.recv ∧ x1.state = x.state ∧ x1.send.una = x.send.una := by
-      split at hx1
-      · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-        have h2 : x2.recv = x.recv ∧ x2.state = x.state ∧ x2.send.una = x.send.una := by
-          split at hx2
-          · rw [← ok_inj hx2]; exact ⟨rfl, rfl, rfl⟩
-          · obtain ⟨r1, r2, r3⟩ := init_recovery_budget_frame iR iM eR eM _ x2 _ _ _ hx2
-            exact ⟨r1, r2, r3⟩
-        obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
-        obtain ⟨⟨s, _⟩, hs, hx1⟩ := bind_ok_inv hx1
-        have hs_eq : s = x2.send := by
-          split at hs
-          · exact (Prod.mk.inj (ok_inj hs)).1.symm
-          · exact (Prod.mk.inj (ok_inj hs)).1.symm
-        subst hs_eq
-        obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hx1
-        exact ⟨r1.trans h2.1, r2.trans h2.2.1, by rw [r3]; exact h2.2.2⟩
-      · rw [← ok_inj hx1]; exact ⟨rfl, rfl, rfl⟩
+    obtain ⟨third, thirdRun, h⟩ := bind_ok_inv h
+    have thirdFrame : frame third := by
+      split at thirdRun
+      · obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have preparedFrame : frame prepared := by
+          split at preparedRun
+          · rw [← ok_inj preparedRun]
+            exact creditFrame
+          · obtain ⟨hr, hs, hu⟩ := init_recovery_budget_frame iR iM eR eM _ prepared _ _ _ preparedRun
+            have hf := init_recovery_budget_ef iR iM eR eM _ prepared _ _ _ preparedRun
+            exact ⟨hr.trans creditFrame.1, hs.trans creditFrame.2.1,
+              hu.trans creditFrame.2.2.1, hf.trans creditFrame.2.2.2⟩
+        obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have cappedFrame : frame capped := by
+          split at cappedRun
+          · rw [← ok_inj cappedRun]
+            exact preparedFrame
+          · obtain ⟨hr, hs, hu, hf⟩ :=
+              cap_successive_loss_receive_frame iR iM eR eM _ capped _ _ _ cappedRun
+            exact ⟨hr.trans preparedFrame.1, hs.trans preparedFrame.2.1,
+              by rw [hu]; exact preparedFrame.2.2.1, hf.trans preparedFrame.2.2.2⟩
+        obtain ⟨⟨_, _⟩, _, thirdRun⟩ := bind_ok_inv thirdRun
+        obtain ⟨⟨send, _⟩, sendRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have sameSend : send = capped.send := by
+          split at sendRun <;> exact (Prod.mk.inj (ok_inj sendRun)).1.symm
+        subst send
+        obtain ⟨mask, final⟩ := refresh_cold_mask_only_mask iR iM eR eM _ third thirdRun
+        rw [final]
+        exact cappedFrame
+      · rw [← ok_inj thirdRun]
+        exact creditFrame
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨r1, r2, r3⟩ := sack_recovery_frame iR iM eR eM _ d h
-      exact ⟨r1.trans h1.1, r2.trans h1.2.1, by rw [r3]; exact h1.2.2⟩
-    · rw [← ok_inj h]; exact h1
+    · obtain ⟨_, _, _, hd⟩ := sack_recovery_changes iR iM eR eM _ d h
+      rw [hd]
+      exact thirdFrame
+    · rw [← ok_inj h]
+      exact thirdFrame
+
+theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
+    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send.una = x.send.una := by
+  obtain ⟨hr, hs, hu, _⟩ := duplicate_receive_frame iR iM eR eM x d window ece_block new_sack h
+  exact ⟨hr, hs, hu⟩
 
 theorem note_urgent_frame (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
     (h : arrive.Conn.note_urgent iR iM eR eM x sg base = ok d) :
@@ -1078,7 +1195,7 @@ theorem recovery_acked_ef (x d : conn.Conn B E)
 theorem recovery_ack_ef (x d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     d.recv_cold.early_fin = x.recv_cold.early_fin := by
-  obtain ⟨_, d1, _, hd1, hnp, hp⟩ := recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨_, _, d1, _, _, hd1, hnp, hp⟩ := recovery_ack_steps iR iM eR eM x d acked ack h
   have p1 := recovery_acked_ef iR iM eR eM _ d1 hd1
   by_cases hlt : x.congestion.recover.val < ack.val
   · obtain ⟨_, _, hd⟩ := hp hlt
@@ -1090,14 +1207,22 @@ theorem advance_una_cold_ef (x d : conn.Conn B E) (una ack acked : U64)
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece_block = ok d) :
     d.recv_cold.early_fin = x.recv_cold.early_fin := by
   unfold arrive.Conn.advance_una_cold at h
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  have clearFin := (clear_limited_receive_frame iR iM eR eM x cleared clearRun).2.2.2
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have a1 := sample_from_ack_ef iR iM eR eM _ _ _ _ hx1
-  obtain ⟨⟨r1, fast⟩, _, h⟩ := bind_ok_inv h
+  have sampleFin := sample_from_ack_ef iR iM eR eM _ _ _ _ hx1
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   dsimp only at h
-  obtain ⟨ep, _, h⟩ := bind_ok_inv h
+  obtain ⟨ep, epRun, h⟩ := bind_ok_inv h
+  have epFin : ep.recv_cold.early_fin = x1.recv_cold.early_fin := by
+    split at epRun
+    · obtain ⟨_, rfl⟩ := ep_round_ack_result iR iM eR eM _ ep ack epRun
+      rfl
+    · rw [← ok_inj epRun]
+  have a1 := epFin.trans (sampleFin.trans clearFin)
   obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
   have h2 : x2.recv_cold.early_fin = x.recv_cold.early_fin := by
     split at hx2
@@ -1111,14 +1236,14 @@ theorem advance_una_cold_ef (x d : conn.Conn B E) (una ack acked : U64)
       · rw [← ok_inj hx2]; exact a1
     · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
       have h3 : x3.recv_cold.early_fin = x.recv_cold.early_fin := by
-        cases hca : x1.cc.algorithm <;> simp only [hca] at hx3
+        cases hca : ep.cc.algorithm <;> simp only [hca] at hx3
         · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
           rw [← ok_inj hx3]; exact a1
         · exact (advance_una_cubic_ef iR iM eR eM _ _ _ _ _ hx3).trans a1
       split at hx2
       · exact (recovery_acked_ef iR iM eR eM _ _ hx2).trans h3
       · rw [← ok_inj hx2]; exact h3
-  obtain ⟨⟨s, _, _, _, _, _, _, _⟩, hs_eq, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
   exact (refresh_cold_mask_ef iR iM eR eM _ _ h).trans h2
 
 theorem advance_una_inner_ef (x d : conn.Conn B E) (ack : U64)
@@ -1235,51 +1360,10 @@ theorem zwp_acked_ef (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   exact (refresh_cold_mask_ef iR iM eR eM _ d h :)
 
-theorem init_recovery_budget_ef (x d : conn.Conn B E) (flight una next : U64)
-    (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
-    d.recv_cold.early_fin = x.recv_cold.early_fin := by
-  unfold arrive.Conn.init_recovery_budget at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-
-theorem duplicate_ef (x d : conn.Conn B E) (window : U16) (ece_block : Bool)
-    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block = ok d) :
-    d.recv_cold.early_fin = x.recv_cold.early_fin := by
-  unfold arrive.Conn.duplicate at h
-  split at h
-  · rw [← ok_inj h]
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-    have h1 : x1.recv_cold.early_fin = x.recv_cold.early_fin := by
-      split at hx1
-      · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-        have h2 : x2.recv_cold.early_fin = x.recv_cold.early_fin := by
-          split at hx2
-          · rw [← ok_inj hx2]
-          · exact (init_recovery_budget_ef iR iM eR eM _ x2 _ _ _ hx2 :)
-        obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
-        obtain ⟨⟨s, _⟩, hs, hx1⟩ := bind_ok_inv hx1
-        exact (refresh_cold_mask_ef iR iM eR eM _ _ hx1).trans h2
-      · rw [← ok_inj hx1]
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain ⟨_, _, _, e⟩ := sack_recovery_changes iR iM eR eM _ d h
-      rw [e]
-      exact h1
-    · rw [← ok_inj h]; exact h1
+theorem duplicate_ef (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
+    (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
+    d.recv_cold.early_fin = x.recv_cold.early_fin :=
+  (duplicate_receive_frame iR iM eR eM x d window ece_block new_sack h).2.2.2
 
 theorem update_window_scaled_ef (x d : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
@@ -1483,19 +1567,19 @@ theorem after_ack_go (x d : conn.Conn B E) (st : arrive.Step)
 
 /-- The first step after a passed ACK check: SND.UNA moves, or a
 duplicate is counted, or nothing. -/
-theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece : Bool)
+theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece new_sack : Bool)
     (y : conn.Conn B E)
     (h : (if c1 = true then
         arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
       else do
         let b5 ← arrive.has sg.flags arrive.FIN
-        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece else ok x0) = ok y) :
+        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece new_sack else ok x0) = ok y) :
     y.recv = x0.recv ∧ y.state = x0.state := by
   split at h
   · obtain ⟨a, b, -⟩ := advance_una_inner_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
   · obtain ⟨b5, -, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨a, b, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ h; exact ⟨a, b⟩
+    · obtain ⟨a, b, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
     · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
 /-- The tail every passed ACK check shares: the send window is updated,
@@ -1671,7 +1755,7 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
     · rw [← ok_inj hy0]; exact f1
   refine ack_tail_go iR iM eR eM x sg p _ _ st x1 _ ?_ _ h
   intro y hy
-  obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) y hy
+  obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false y hy
   exact ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
 
 theorem after_ack_ef (x d : conn.Conn B E) (st : arrive.Step)
@@ -1698,19 +1782,19 @@ theorem after_ack_ef (x d : conn.Conn B E) (st : arrive.Step)
   · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
     rfl
 
-theorem una_step_ef (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece : Bool)
+theorem una_step_ef (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 : Bool) (c2 : Bool → Bool) (bece new_sack : Bool)
     (y : conn.Conn B E)
     (h : (if c1 = true then
         arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
       else do
         let b5 ← arrive.has sg.flags arrive.FIN
-        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece else ok x0) = ok y) :
+        if c2 b5 = true then arrive.Conn.duplicate iR iM eR eM x0 sg.window bece new_sack else ok x0) = ok y) :
     y.recv_cold.early_fin = x0.recv_cold.early_fin := by
   split at h
   · exact advance_una_inner_ef iR iM eR eM _ _ _ _ _ h
   · obtain ⟨b5, -, h⟩ := bind_ok_inv h
     split at h
-    · exact duplicate_ef iR iM eR eM _ _ _ _ h
+    · exact duplicate_ef iR iM eR eM _ _ _ _ _ h
     · rw [← ok_inj h]
 
 theorem ack_tail_ef (x0 : conn.Conn B E) (sg : arrive.Seg) (p u w : U64) (st : arrive.Step)
@@ -1868,8 +1952,8 @@ theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step
     · rw [← ok_inj hy0]; exact f1e
   refine ack_tail_ef iR iM eR eM x sg p _ _ st x1 _ ?_ _ h
   intro y hy
-  obtain ⟨-, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) y hy
-  exact ⟨(una_step_ef iR iM eR eM y0 sg p _ _ (b4 && b5) y hy).trans hy0e, by rw [b]; exact hy0f.2⟩
+  obtain ⟨-, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false y hy
+  exact ⟨(una_step_ef iR iM eR eM y0 sg p _ _ (b4 && b5) false y hy).trans hy0e, by rw [b]; exact hy0f.2⟩
 
 end ackcheck
 
