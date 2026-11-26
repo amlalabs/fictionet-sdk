@@ -837,3 +837,10 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
+
+-- Tcp::take's fused receive copy and checksum (lib.rs) against the general path.
+@[default_target] lean_lib TcpLayerTopDataTakeFastRing
+@[default_target] lean_lib TcpLayerTopDataTakeFastDecode
+@[default_target] lean_lib TcpLayerTopDataTakeFastRow
+@[default_target] lean_lib TcpLayerTopDataTakeFastHost
+@[default_target] lean_lib TcpLayerTopDataTakeFast
