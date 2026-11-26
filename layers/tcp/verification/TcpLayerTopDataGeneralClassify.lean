@@ -16,7 +16,9 @@ one of three ways, each with the receiver's decision `openRx`:
   row is `arrive_reset`'s;
 * `.ackStage`: an acceptable <ACK> past the first checks (RFC 9293 section
   3.10.7.4's fifth check passes); `arrive_ack_with` ran, and the decision
-  `.process` meets `ActionOk` whatever the processing decides.
+  `.process` meets `ActionOk` whatever the processing decides. Advancing partial
+  ACKs retain the actual finite or saturated retransmission deadline when the
+  ACK stage stays outside CLOSED and TIME-WAIT.
 
 The facts of the row and of the log it stands for are `OpenEnv`.
 -/
@@ -165,6 +167,13 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val ∧
         (step ≠ .Go → reply = stepReply step ∧ c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
         (step = .Go → reply = .None))
+      (hretransmit : ∀ ack step c2,
+        arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, c2) →
+        seq.lift_seq c.send.una sg.ack = ok ack →
+        c.send.una.val < ack.val → ack.val < c.send.max.val →
+        c2.state ≠ .Closed → c2.state ≠ .TimeWait →
+        c2.timers.retransmit ≠ seq.FAR ∨
+          seq.FAR.val ≤ c2.now.val + max 1000 c2.rtt.rto.val)
 
 /-! ## The decision of a dropped segment meets `RecvOk` -/
 
