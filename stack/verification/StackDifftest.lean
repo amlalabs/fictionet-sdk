@@ -1765,13 +1765,13 @@ private theorem configure6_loop_queue_clock
 
 #print axioms configure6_loop_queue_clock
 
-/-- A successful native IPv6 reconfiguration retains the complete pending
-ICMP FIFO, clock, and IPv4 route cache and redirect. It installs the
-actual IPv6 address walk and gateway and invalidates the IPv6 route cache. -/
+/-- Native IPv6 reconfiguration installs the actual address walk and gateway
+and runs the owed queue revalidation when the queue is nonempty. The clock,
+IPv4 route cache and redirect survive both branches. -/
 theorem configure6_queue_clock (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.configure6 s = ok s') :
-    s'.ip.host.icmp = s.ip.host.icmp ∧ s'.ip.host.now = s.ip.host.now ∧ s'.link = s.link ∧
+    s'.ip.host.now = s.ip.host.now ∧ s'.link = s.link ∧
     ∃ (host : fictionet_layer_ip.Host IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
@@ -1785,7 +1785,17 @@ theorem configure6_queue_clock (s s' : Stack)
       s'.ip.host.config = { s.ip.host.config with gateway6 := gateway } ∧
       s'.ip.host.last4 = s.ip.host.last4 ∧ s'.ip.host.last6 = (0#u128, 0#u128, none) ∧
       s'.ip.host.last6_until = core.num.U64.MAX ∧ s'.generation = s.link.nd.generation ∧
-      IpLayerHost.redirOf s'.ip.host = IpLayerHost.redirOf s.ip.host := by
+      IpLayerHost.redirOf s'.ip.host = IpLayerHost.redirOf s.ip.host ∧
+      (let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+         { host with
+           config := { host.config with gateway6 := gateway }
+           last6 := (0#u128, 0#u128, none)
+           last6_until := core.num.U64.MAX }
+       if s.ip.host.icmp.len != 0#usize then
+         fictionet_layer_ip.Host.revalidate_owed6
+           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+           ready s.last_now = ok s'.ip.host
+       else s'.ip.host = ready ∧ s'.ip.host.icmp = s.ip.host.icmp) := by
   unfold Stack.configure6 at run
   obtain ⟨host, hloop, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1804,38 +1814,72 @@ theorem configure6_queue_clock (s s' : Stack)
   obtain ⟨icmp, clock, config, _, _, _, last4, redirect⟩ :=
     configure6_loop_queue_clock hlaws s.addrs6 s.addrs6_len s.link
       { s.ip.host with v6_len := 0#usize } host 0#usize (by scalar_tac) hloop
+  obtain ⟨updated, queueRun, run⟩ := (do_eq_ok_iff _ _ _).mp run
+  let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
+    { host with
+      config := { host.config with gateway6 := gateway }
+      last6 := (0#u128, 0#u128, none)
+      last6_until := core.num.U64.MAX }
+  change (if host.icmp.len != 0#usize then
+    fictionet_layer_ip.Host.revalidate_owed6 _ ready s.last_now else ok ready) = ok updated at queueRun
+  rw [icmp] at queueRun
+  have frame : updated = { ready with icmp := updated.icmp } := by
+    by_cases pending : (s.ip.host.icmp.len != 0#usize) = true
+    · simp only [pending, ↓reduceIte] at queueRun
+      unfold fictionet_layer_ip.Host.revalidate_owed6 at queueRun
+      simp only [Std.lift, Std.bind_ok] at queueRun
+      obtain ⟨⟨metadata, bytes, count, size, start, len⟩, _, tail⟩ :=
+        (do_eq_ok_iff _ _ _).mp queueRun
+      rw [← Result.ok_injective tail]
+    · simp only [pending, ↓reduceIte] at queueRun
+      obtain rfl := Result.ok_injective queueRun
+      rfl
   obtain ⟨⟨v4, v6⟩, haddresses, run⟩ := (do_eq_ok_iff _ _ _).mp run
   simp only [Std.uncurry_apply_pair] at run
   iterate 19
     obtain ⟨value, hvalue, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain rfl := Result.ok_injective run
-  refine ⟨icmp, clock, hgw.1, host, gateway, hloop, hgw.2, rfl, rfl, ?_,
-    last4, rfl, rfl, ?_, redirect⟩
-  · change { host.config with gateway6 := gateway } = _
+  refine ⟨?_, hgw.1, host, gateway, hloop, hgw.2, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [frame]; exact clock
+  · rw [frame]
+  · rw [frame]
+  · rw [frame]; change { host.config with gateway6 := gateway } = _
     rw [config]
+  · rw [frame]; exact last4
+  · rw [frame]
+  · rw [frame]
   · rw [hgw.1]
+  · rw [frame]; exact redirect
+  · change if s.ip.host.icmp.len != 0#usize then
+        fictionet_layer_ip.Host.revalidate_owed6 _ ready s.last_now = ok updated
+      else updated = ready ∧ updated.icmp = s.ip.host.icmp
+    by_cases pending : (s.ip.host.icmp.len != 0#usize) = true
+    · simpa only [pending, ↓reduceIte] using queueRun
+    · simp only [pending, ↓reduceIte] at queueRun ⊢
+      obtain rfl := Result.ok_injective queueRun
+      exact ⟨rfl, icmp⟩
 
 #print axioms configure6_queue_clock
 
-/-- The native sync result retains the complete pending FIFO and clock.
-When the generation changes, the actual configure frame records the new
-address table and gateway and the cleared IPv6 route cache. -/
+/-- Native sync retains the host clock. Equal generations preserve the
+entire stack; changed generations use the actual IPv6 configuration step. -/
 theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.sync6 s = ok (changed, s')) :
-    s'.ip.host.icmp = s.ip.host.icmp ∧ s'.ip.host.now = s.ip.host.now ∧
+    s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
       (changed = true → Stack.configure6 s = ok s') := by
   unfold Stack.sync6 at run
   by_cases hg : s.link.nd.generation = s.generation
   · simp only [hg, ↓reduceIte] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨rfl, rfl, fun _ => rfl, fun h => Bool.noConfusion h⟩
+    exact ⟨rfl, fun _ => rfl, fun h => Bool.noConfusion h⟩
   · simp only [hg, ↓reduceIte] at run
     obtain ⟨configured, hconfigured, hret⟩ := (do_eq_ok_iff _ _ _).mp run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hret)
-    obtain ⟨hi, hn, -⟩ := configure6_queue_clock s configured hlaws hconfigured
-    exact ⟨hi, hn, fun h => Bool.noConfusion h, fun _ => hconfigured⟩
+    exact ⟨(configure6_queue_clock s configured hlaws hconfigured).1,
+      fun h => Bool.noConfusion h, fun _ => hconfigured⟩
 
 #print axioms sync6_queue_clock
 
@@ -2165,14 +2209,13 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
 theorem sync6_link_frame (s final : Stack) (changed : Bool)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (synced : Stack.sync6 s = ok (changed, final)) : final.link = s.link := by
-  obtain ⟨_, _, unchanged, configured⟩ := sync6_queue_clock s final changed hlaws synced
+  obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s final changed hlaws synced
   cases changed with
   | false => rw [unchanged rfl]
-  | true => exact (configure6_queue_clock s final hlaws (configured rfl)).2.2.1
+  | true => exact (configure6_queue_clock s final hlaws (configured rfl)).2.1
 
-/-- Native IPv6 synchronization after the quiet Link exit keeps both
-scheduler guards suitable for the retained IP queue. Address and gateway
-changes remain possible; an old IP routing decision is not transported. -/
+/-- Native IPv6 synchronization after the quiet Link exit keeps the Link
+quiet. An owed frame after synchronization enables the IP drain. -/
 theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (s quietState final : Stack) (q : _root_.Link.Calls.State) (changed : Bool)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
@@ -2180,16 +2223,21 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (early : max s.last_now.val s.link.now.val < s.link.due.val)
     (empty : s.link.owed_up_len = 0#usize) (owed : 0 < s.ip.host.icmp.len.val)
     (quiet : tx.Stack.prepare_link s = ok (none, quietState))
-    (synced : Stack.sync6 quietState = ok (changed, final)) :
-    final.ip.host.icmp = s.ip.host.icmp ∧ final.ip.host.now = s.ip.host.now ∧
+    (synced : Stack.sync6 quietState = ok (changed, final))
+    (owedAfter : changed = true → 0 < final.ip.host.icmp.len.val) :
+    (changed = false → final.ip.host.icmp = s.ip.host.icmp) ∧ final.ip.host.now = s.ip.host.now ∧
       tx.Stack.has_link_owed final = ok false ∧ tx.Stack.needs_ip_drain final = ok true ∧
       (changed = false → final.last_now = s.last_now) := by
   obtain ⟨sameIp, clock, noLink, _⟩ := quiet_link_ip_reentry_guards
     s quietState q inv early empty owed quiet
-  obtain ⟨icmp, hostClock, unchanged, configured⟩ := sync6_queue_clock quietState final changed hlaws synced
+  obtain ⟨hostClock, unchanged, _⟩ := sync6_queue_clock quietState final changed hlaws synced
   have sameLink := sync6_link_frame quietState final changed hlaws synced
-  have sameIcmp : final.ip.host.icmp = s.ip.host.icmp := by rw [icmp, sameIp]
-  have positive : final.ip.host.icmp.len > 0#usize := by rw [sameIcmp]; exact owed
+  have sameIcmp (same : changed = false) : final.ip.host.icmp = s.ip.host.icmp := by
+    rw [unchanged same, sameIp]
+  have positive : final.ip.host.icmp.len > 0#usize := by
+    cases changed with
+    | false => rw [sameIcmp rfl]; exact owed
+    | true => exact owedAfter rfl
   refine ⟨sameIcmp, ?_, ?_, ?_, ?_⟩
   · rw [hostClock, sameIp]
   · unfold tx.Stack.has_link_owed at noLink ⊢
@@ -2431,6 +2479,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
         max (states count).last_now.val (states count).link.now.val < (states count).link.due.val →
         tx.Stack.prepare_link (states count) = ok (none, quietState) →
         Stack.sync6 quietState = ok (changed, synchronized) →
+        (changed = true → 0 < synchronized.ip.host.icmp.len.val) →
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           synchronized.ip synchronized.last_now = ok (some ipHeader, ip) →
@@ -2440,7 +2489,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
         ∃ events controls quietEvents plan final,
           LinkLayerTop.TopRel c final.link (l ++ (events ++ quietEvents)) (h ++ controls) ∧
           controls.length = count ∧ count + burst (states count).link ≤ burst (states 0).link ∧
-          synchronized.ip.host.icmp = (states 0).ip.host.icmp ∧
+          (changed = false → synchronized.ip.host.icmp = (states 0).ip.host.icmp) ∧
           synchronized.ip.host.now = (states 0).ip.host.now ∧
           tx.Stack.has_link_owed synchronized = ok false ∧ tx.Stack.needs_ip_drain synchronized = ok true ∧
           tx.Stack.prepare_ip synchronized = ok (some (.Emit plan), final) ∧
@@ -2456,7 +2505,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
   obtain ⟨burst, prefixFacts⟩ := native_link_callback_prefix c
   refine ⟨burst, ?_⟩
   intro count states quietState synchronized changed ip ipHeader linkHeader l h initial empty owed laws
-    visits terminalEarly quiet synced ipPrepared resolved sumFits
+    visits terminalEarly quiet synced owedAfter ipPrepared resolved sumFits
   obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, stamped, onTime⟩ :=
     prefixFacts count states initial empty visits
   obtain ⟨quietEvents, quietRelated, quietAt, quietOn⟩ :=
@@ -2465,7 +2514,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
   obtain ⟨q, _, _, inv, _, _⟩ := currentRelated
   have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
   obtain ⟨fifo, hostClock, noLink, ipNeeded, _⟩ := quiet_link_sync6_ip_reentry_guards
-    (states count) quietState synchronized q changed laws inv terminalEarly noUp stillOwed quiet synced
+    (states count) quietState synchronized q changed laws inv terminalEarly noUp stillOwed quiet synced owedAfter
   have sameLink := sync6_link_frame quietState synchronized changed laws synced
   obtain ⟨plan, final, ready, request, linkLen, total, frame, finalIp, finalLink, finalClock⟩ :=
     prepare_ip_ready_from_current_header synchronized ip ipHeader linkHeader ipPrepared resolved sumFits
@@ -2478,7 +2527,8 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
     ?_, ?_, noLink, ipNeeded, ready, request, linkLen, total, frame, finalIp, finalLink, finalClock, ?_, ?_⟩
   · rw [finalLink, sameLink]
     simpa only [List.append_assoc] using quietRelated
-  · rw [fifo, sameIp]
+  · intro same
+    rw [fifo same, sameIp]
   · rw [hostClock, sameIp]
   · intro e member
     rcases List.mem_append.mp member with old | added
@@ -3085,7 +3135,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   obtain ⟨_, quietIp, quietClock⟩ :=
     native_link_quiet_source (states count) quietState linkState linkInv terminalEarly noUp quiet
   have syncState : synchronized = quietState :=
-    (sync6_queue_clock quietState synchronized false inv.memLaws synced).2.2.1 rfl
+    (sync6_queue_clock quietState synchronized false inv.memLaws synced).2.1 rfl
   have synchronizedIp : synchronized.ip = (states 0).ip := by rw [syncState, quietIp, sameIp]
   have synchronizedClock : synchronized.last_now = (states 0).last_now := by
     rw [syncState, quietClock, sameClock]
@@ -3099,7 +3149,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
   obtain ⟨_, _, noLink, needed, _⟩ := quiet_link_sync6_ip_reentry_guards
     (states count) quietState synchronized linkState false inv.memLaws linkInv terminalEarly noUp
-      stillOwed quiet synced
+      stillOwed quiet synced (fun h => Bool.noConfusion h)
   have quietTick : (_root_.Link.Calls.rfc linkConfig).clock (l ++ events) (states count).last_now =
       (_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now := by
     rw [sameClock]
