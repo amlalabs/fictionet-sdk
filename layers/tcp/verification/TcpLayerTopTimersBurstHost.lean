@@ -3,6 +3,7 @@ import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersSendEndpoint
+import TcpLayerTopDataRing
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,
@@ -218,6 +219,138 @@ theorem build_header_and_len {B E : Type}
           cases hs : c.agreed.stamps <;> rw [hs] at h1 <;> omega
         refine ⟨rfl, ?_, hml_hi, fun _ => hhl_v, fun ht => by rw [hnf] at ht; cases ok_inj ht⟩
         rw [hml_val]; exact hhl.2.2.2
+
+/-- A built full-header packet with a bounded send span writes and seals
+the native output, including the payload from either side of a ring wrap. -/
+theorem write_full_header_total {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (built : output.Built) (out : Slice U8)
+    (cold : ColdTxSound row) (tx : TxChecksumAndMtuOk row)
+    (made : output.Conn.build iR iM eR eM row built.plan = ok (some built))
+    (full : output.Conn.needs_full_header iR iM eR eM row built.plan = ok true)
+    (ring : RingWf lw row.send.buffer)
+    (size : out.length = built.header.val + (UScalar.cast .Usize built.plan.text).val)
+    (span : (UScalar.cast .Usize built.plan.text).val > 0 →
+      built.plan.seq.val - row.send.una.val + (UScalar.cast .Usize built.plan.text).val ≤
+        row.send.buffer.len.val) :
+    ∃ final, output.Conn.write iR iM eR eM row built out = ok (true, final) ∧
+      final.length = out.length := by
+  let text := UScalar.cast .Usize built.plan.text
+  obtain ⟨_, bounded, maximum, _, head⟩ :=
+    build_header_and_len iR iM eR eM row built.plan built cold tx made
+  obtain ⟨outgoing, outgoingRun, headerFits⟩ := head full
+  have minHeader : 20 ≤ built.header.val := by
+    change _ ∧ _ ∧ built.header.val = _ ∧ _ at headerFits
+    omega
+  change built.header.val + text.val ≤ row.tx_max_len.val at bounded
+  change out.length = built.header.val + text.val at size
+  have headerInOut : built.header.val ≤ out.length := by omega
+  have fitsSizeT : 65543 ≤ Usize.max := by scalar_tac
+  obtain ⟨len, add, lenValue⟩ := ok_of_spec
+    (UScalar.add_spec (x := built.header) (y := text) (by
+      rw [TcpLayerTopDataRing.usize_max_eq]
+      omega))
+  have addBuilt : built.header + UScalar.cast .Usize built.plan.text = ok len := add
+  have outLen : Slice.len out = len := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val, size, lenValue]
+  obtain ⟨⟨header, putHeader⟩, readHeader, _, headLength, putHeaderValue⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+      { «end» := built.header } out headerInOut)
+  have headLen : Slice.len header = built.header := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val]
+    exact headLength
+  let extras := Array.to_slice (Std.Array.empty U8)
+  have empty : extras.length = 0 := by simp [extras, Std.Array.empty]
+  obtain ⟨⟨started, written⟩, beginRun, beginFacts⟩ :=
+    ok_of_spec (TcpSegmentRfc.begin_spec row.ends.network outgoing extras header text)
+  cases started with
+  | none =>
+    exact (beginFacts.2 (by rw [empty, headLen]; exact headerFits)).elim
+  | some sum =>
+    obtain ⟨_, _, holds⟩ := beginFacts
+    have beginNative : output.Conn.begin_syn iR iM eR eM row built header
+        (UScalar.cast .Usize built.plan.text) =
+        ok (some sum, written) := by
+      unfold output.Conn.begin_syn
+      simp only [outgoingRun, bind_ok, lift]
+      exact beginRun
+    let headed := putHeader written
+    have headedLength : headed.length = out.length := by
+      change (putHeader written).val.length = out.val.length
+      rw [putHeaderValue, TcpLayerTopDataRing.setSlice_length]
+    let finish (buf : Slice U8) (checksum : fictionet_codec.checksum.Internet) :
+        Result (Bool × Slice U8) := do
+      let (head, put) ← core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice U8) buf { «end» := built.header }
+      let sealed ← fictionet_proto_tcp.segment.seal head checksum
+      ok (true, put sealed)
+    have finished (buf : Slice U8) (checksum : fictionet_codec.checksum.Internet)
+        (same : buf.length = out.length)
+        (correct : ∃ octets, CodecMeaning.Holds checksum octets) :
+        ∃ final, finish buf checksum = ok (true, final) ∧ final.length = out.length := by
+      obtain ⟨octets, hsum⟩ := correct
+      obtain ⟨⟨head, put⟩, read, _, headSize, putValue⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+          { «end» := built.header } buf (by rw [same]; exact headerInOut))
+      obtain ⟨value, valueRun, _⟩ := ok_of_spec (CodecMeaning.value_holds checksum octets hsum)
+      obtain ⟨sealed, sealRun, _⟩ := ok_of_spec
+        (TcpSegmentRfc.put16_spec head 16#usize value (by
+          rw [headSize]
+          change (16#usize).val + 2 ≤ built.header.val
+          have sixteen : (16#usize).val = 16 := rfl
+          omega))
+      refine ⟨put sealed, ?_, ?_⟩
+      · unfold finish fictionet_proto_tcp.segment.seal
+        simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, read, bind_ok,
+          uncurry_apply_pair, valueRun, sealRun]
+      · change (put sealed).val.length = out.length
+        rw [putValue, TcpLayerTopDataRing.setSlice_length]
+        exact same
+    unfold output.Conn.write
+    simp only [lift, bind_ok, addBuilt, outLen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+      full, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, readHeader, uncurry_apply_pair, beginNative]
+    by_cases textPositive : UScalar.cast .Usize built.plan.text > 0#usize
+    · have textPositiveValue : 0 < text.val := textPositive
+      obtain ⟨rawOffset, subOffset, rawValue⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec
+        built.plan.seq row.send.una
+      let offset := UScalar.cast .Usize rawOffset
+      have offs : offset.val ≤ rawOffset.val := by
+        change (UScalar.cast .Usize rawOffset).val ≤ rawOffset.val
+        rw [UScalar.cast_val_eq]
+        exact Nat.mod_le _ _
+      obtain ⟨⟨payload, putPayload⟩, readPayload, _, payloadLength, putPayloadValue⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
+          { start := built.header } headed (by rw [headedLength]; exact headerInOut))
+      have payloadSize : payload.length = text.val := by
+        rw [payloadLength, headedLength, size]
+        change built.header.val + text.val - built.header.val = text.val
+        omega
+      have fitsPayload : offset.val + payload.length ≤ row.send.buffer.len.val := by
+        have good := span textPositiveValue
+        change built.plan.seq.val - row.send.una.val + text.val ≤ row.send.buffer.len.val at good
+        rw [payloadSize]
+        omega
+      obtain ⟨checksum, copied, copyRun, _, checksumRun⟩ :=
+        TcpLayerTopDataRing.copy_text_total eR eM lw row sum offset payload ring fitsPayload (by rw [payloadSize]; omega)
+      have completeLength : (putPayload copied).length = out.length := by
+        change (putPayload copied).val.length = out.length
+        rw [putPayloadValue, TcpLayerTopDataRing.setSlice_length]
+        exact headedLength
+      have completeChecksum : ∃ octets, CodecMeaning.Holds checksum octets := by
+        rw [checksumRun]
+        exact ⟨_, CodecMeaning.holds_foldl copied.val _ _ holds⟩
+      dsimp only [headed] at readPayload
+      dsimp only [offset] at copyRun
+      simp only [textPositive, ↓reduceIte, subOffset, bind_ok, lift,
+        Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, readPayload, uncurry_apply_pair, copyRun]
+      exact finished (putPayload copied) checksum completeLength completeChecksum
+    · simp only [textPositive, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      exact finished headed sum headedLength ⟨_, holds⟩
+
+#print axioms write_full_header_total
 
 /-- `output.Conn.write` ALWAYS returns `true` when `b` came from `output.Conn.build`
 and `out.length = b.header + b.plan.text`. -/
