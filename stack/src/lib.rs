@@ -22,6 +22,7 @@ use fictionet_layer_ip::{
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
 };
+use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 
 pub use tx::{
     EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, RawUdpPlan, RawUdpStep, TcpEthStep, TcpIpStep,
@@ -158,6 +159,23 @@ pub const fn config_gen_hash(v4: u32, v6: u128, s4: usize, s6: usize) -> u64 {
         & !AUX_GEN_BIT
 }
 
+/// Mixes every address of `addresses` into one word, so a change of any
+/// address changes the configuration generation stamp.
+const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
+    let v4 = &addresses.v4;
+    let v6 = &addresses.v6;
+    let mut h = 0u64;
+    let mut at = 0;
+    while at < UDP_ADDRESSES {
+        h = rotl64(h, 13)
+            ^ (v4[at] as u64)
+            ^ rotl64(v6[at] as u64, 29)
+            ^ rotl64((v6[at] >> 64) as u64, 47);
+        at += 1;
+    }
+    h
+}
+
 /// Builds the stack's link layer on arrays of the default sizes.
 fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Option<Link<LinkArrays>> {
     Link::new(
@@ -219,6 +237,9 @@ pub struct Stack {
     generation: u64,
     /// The first assigned address of each family.
     sources: (u32, u128),
+    /// Every assigned address of each family UDP may send from, `0` in
+    /// empty places.
+    addresses: UdpAddresses,
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
     addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
@@ -271,6 +292,7 @@ impl Stack {
             generation: 0,
             negative_advice_count: 0,
             sources: (0, 0),
+            addresses: UdpAddresses::NONE,
             sizes: (0, 0),
             addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             addrs6_len: 0,
@@ -359,6 +381,14 @@ impl Stack {
     #[inline]
     pub const fn sources(&self) -> (u32, u128) {
         self.sources
+    }
+
+    /// Every assigned IPv4 and IPv6 address, as many as UDP holds, `0` in
+    /// empty places.
+    #[must_use]
+    #[inline]
+    pub const fn addresses(&self) -> UdpAddresses {
+        self.addresses
     }
 
     /// Maximum IPv4 and IPv6 transport payload sizes (`MMS_S`).
@@ -528,6 +558,7 @@ impl Stack {
         }
         self.generation = link.nd.generation;
         self.sources = self.first_addresses();
+        self.addresses = self.all_addresses();
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
@@ -541,7 +572,8 @@ impl Stack {
         let extra = rotl64(gw4, 11)
             ^ rotl64(gw6 as u64, 23)
             ^ rotl64((gw6 >> 64) as u64, 41)
-            ^ rotl64(self.generation, 7);
+            ^ rotl64(self.generation, 7)
+            ^ addresses_hash(&self.addresses);
         self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
     }
 
@@ -638,6 +670,24 @@ impl Stack {
             0
         };
         (v4, v6)
+    }
+
+    /// Every assigned IPv4 and IPv6 address, as many as UDP holds.
+    const fn all_addresses(&self) -> UdpAddresses {
+        let host = &self.ip.host;
+        let mut v4 = [0; UDP_ADDRESSES];
+        let mut v6 = [0; UDP_ADDRESSES];
+        let mut at = 0;
+        while at < UDP_ADDRESSES {
+            if at < host.v4_len {
+                v4[at] = host.v4[at].address;
+            }
+            if at < host.v6_len {
+                v6[at] = host.v6[at].address;
+            }
+            at += 1;
+        }
+        UdpAddresses { v4, v6 }
     }
 
     /// Drains pending upward notices from the link layer (RFC 4861/4862

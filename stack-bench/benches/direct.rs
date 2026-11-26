@@ -221,6 +221,7 @@ mod direct {
         type Meta = Vec<Meta>;
         type Payload = Vec<u8>;
         type Rows = SingleUdpRow;
+        type Addresses = fictionet_layer_udp::Addresses;
     }
 
     type Stack = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<DirectTcp>, Udp<DirectUdp>>>;
@@ -334,6 +335,7 @@ mod direct {
             &udp_host,
             UdpArenas {
                 rows: SingleUdpRow([urow]),
+                addresses: fictionet_layer_udp::Addresses::NONE,
             },
         )
         .expect("udp arenas");

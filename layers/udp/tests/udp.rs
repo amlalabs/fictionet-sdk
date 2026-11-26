@@ -12,8 +12,8 @@ use fictionet_interface_datagrams_with_ports::{
     SendRequest, ToUdp,
 };
 use fictionet_layer_udp::{
-    Arenas, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry, FromIp, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory, Meta, Queue, Socket, Udp, layout,
+    Addresses, Arenas, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry, FromIp, HostConfig,
+    MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, Udp, layout,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -26,6 +26,7 @@ impl Memory for Heap {
     type Meta = Vec<Meta>;
     type Payload = Vec<u8>;
     type Rows = Vec<Row>;
+    type Addresses = Addresses;
 }
 
 /// Two sockets of four entries and 1452 octets a queue (RFC 8200 section 5 minimum).
@@ -62,8 +63,15 @@ fn out(port: u16) -> Entry {
 
 fn layer() -> Udp<Heap> {
     let rows = vec![row(0), row(0)];
-    let mut u: Udp<Heap> =
-        Udp::new(&CONFIG, &HostConfig::ZERO, Arenas { rows }).expect("the arenas fit the layout");
+    let mut u: Udp<Heap> = Udp::new(
+        &CONFIG,
+        &HostConfig::ZERO,
+        Arenas {
+            rows,
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("the arenas fit the layout");
     assert!(matches!(
         u.rows[0].bind(&BindRequest {
             address: None,
@@ -84,8 +92,17 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert_eq!(need.rows, 2);
     assert_eq!(need.entries_total, 16);
     assert_eq!(need.payload_total, 4 * MIN_RECEIVE_BUFFER);
-    let make =
-        |rows: Vec<Row>| Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, Arenas { rows }).is_some();
+    let make = |rows: Vec<Row>| {
+        Udp::<Heap>::new(
+            &CONFIG,
+            &HostConfig::ZERO,
+            Arenas {
+                rows,
+                addresses: Addresses::NONE,
+            },
+        )
+        .is_some()
+    };
     assert!(make(vec![row(53), row(0)]));
     assert!(!make(vec![row(53)]));
     let mut short = row(0);
@@ -104,7 +121,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
             &small_cfg,
             &HostConfig::ZERO,
             Arenas {
-                rows: vec![row(0), row(0)]
+                rows: vec![row(0), row(0)],
+                addresses: Addresses::NONE,
             }
         )
         .is_none()
@@ -119,7 +137,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
             &CONFIG,
             &bad_host,
             Arenas {
-                rows: vec![row(0), row(0)]
+                rows: vec![row(0), row(0)],
+                addresses: Addresses::NONE,
             }
         )
         .is_none()
@@ -443,6 +462,108 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     u.emit(0, &mut out);
     assert_eq!(out, udp(me, you, 53, 4000, &[7; 28], Checksum::Computed));
     assert!(u.prepare(0).is_none());
+}
+
+/// A datagram goes from any of the host's addresses, not only the
+/// interface's source address (RFC 1122 section 3.3.4.2); a source the host
+/// does not hold is still refused, and the datagram after it goes.
+#[test]
+fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
+    const OTHER: u32 = 0x0a00_0003;
+    const FOREIGN: u32 = 0x0a00_0004;
+    let (you, other) = (Address::v4(YOU), Address::v4(OTHER));
+    let mut u = layer();
+    u.source4 = ME;
+    u.addresses = Addresses {
+        v4: [ME, OTHER, 0, 0],
+        v6: [0; 4],
+    };
+    u.size4_max = 1480;
+    assert!(
+        u.rows[0]
+            .tx
+            .push(Address::v4(FOREIGN), you, 4000, out(53), b"not ours")
+    );
+    assert!(u.rows[0].tx.push(other, you, 4000, out(53), b"second"));
+    assert!(u.prepare(0).is_none());
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::DoesNotFit
+        )))
+    ));
+    let h = u.prepare(0).expect("the second address is the host's");
+    assert_eq!(h.requested.source, other);
+    let mut buf = vec![0u8; h.len];
+    u.emit(0, &mut buf);
+    assert_eq!(
+        buf,
+        udp(other, you, 53, 4000, b"second", Checksum::Computed)
+    );
+
+    // A send through the layer's call and a bind name the second address.
+    let mut scratch = [0u8; 64];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(other),
+                port: 80,
+                remote: None,
+            }),
+            &mut scratch
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            ..
+        })
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: 80,
+                source: Some(other),
+                destination: you,
+                dst_port: 4000,
+                data: b"call",
+                options: &[],
+                ttl: None,
+                tos: None,
+                dont_fragment: false,
+                checksum_off: false,
+            }),
+            &mut scratch
+        ),
+        Some(FromUdp::Sent(SendOutcome::Sent {
+            reported_source: Some(src),
+            ..
+        })) if src == other
+    ));
+
+    // An ICMP error about a datagram sent from the second address reaches
+    // the socket bound to it; one quoting a foreign source does not.
+    let packet = error_packet(3, OTHER.to_be_bytes(), YOU.to_be_bytes(), 80, 4000);
+    assert!(matches!(
+        u.arrive(0, below_error(error(&packet))),
+        Arrival::Up(FromUdp::Icmp { handle: 1, .. })
+    ));
+    let packet = error_packet(3, FOREIGN.to_be_bytes(), YOU.to_be_bytes(), 80, 4000);
+    assert!(matches!(
+        u.arrive(0, below_error(error(&packet))),
+        Arrival::Done
+    ));
+
+    // A group address is never one of the host's.
+    let bad = Addresses {
+        v4: [ME, 0xe000_0001, 0, 0],
+        v6: [0; 4],
+    };
+    let arenas = Arenas {
+        rows: vec![row(0), row(0)],
+        addresses: bad,
+    };
+    assert!(Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, arenas).is_none());
 }
 
 #[test]
@@ -1068,7 +1189,15 @@ fn round3_audit_net0_and_overlaps() {
         size6_max: 1460,
         ephemeral_seed: 42,
     };
-    let mut u = Udp::<Heap>::new(&CONFIG, &host, Arenas { rows }).expect("the arenas fit");
+    let mut u = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows,
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("the arenas fit");
     let mut out = [0u8; 64];
 
     // R3-M3: source 0.0.0.5 ({0, <Host-number>}) must not elicit ICMP Port Unreachable.
@@ -1120,7 +1249,15 @@ fn dhcp_pre_address_broadcast_send_and_limited_broadcast_receive() {
         size6_max: 1460,
         ephemeral_seed: 7,
     };
-    let mut u = Udp::<Heap>::new(&CONFIG, &host, Arenas { rows }).expect("arenas fit");
+    let mut u = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows,
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
     let mut out = [0u8; 64];
     let unspec = Address::V4([0; 4]);
     let bcast = Address::V4([255; 4]);
@@ -1229,7 +1366,15 @@ fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
         size6_max: 0,
         ephemeral_seed: 12345,
     };
-    let mut u = Udp::<Heap>::new(&CONFIG, &host, Arenas { rows }).expect("arenas fit");
+    let mut u = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows,
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
     let mut out = [0u8; 64];
 
     // Two RFC 6056 ephemeral binds produce two distinct ports in 1024..=65535.

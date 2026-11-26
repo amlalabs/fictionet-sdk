@@ -47,6 +47,7 @@
 //!     type Meta = Vec<Meta>;
 //!     type Payload = Vec<u8>;
 //!     type Rows = Vec<Socket<Vec<Meta>, Vec<u8>>>;
+//!     type Addresses = fictionet_layer_udp::Addresses;
 //! }
 //!
 //! fn lower(_: Chain<Link<Arrays>, Ip<Packets>>) {}

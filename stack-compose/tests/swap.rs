@@ -71,6 +71,7 @@ impl UdpMemory for Datagrams {
     type Meta = Vec<Meta>;
     type Payload = Vec<u8>;
     type Rows = Vec<UdpRow<Vec<Meta>, Vec<u8>>>;
+    type Addresses = fictionet_layer_udp::Addresses;
 }
 
 const fn v4(last: u8) -> [u8; 4] {
@@ -168,8 +169,15 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
         size4_max: MTU - fictionet_layer_ip::HEADER4,
         ..UdpHostConfig::ZERO
     };
-    let mut udp: Udp<Datagrams> =
-        Udp::new(&config, &host, UdpArenas { rows: vec![row] }).expect("udp arenas");
+    let mut udp: Udp<Datagrams> = Udp::new(
+        &config,
+        &host,
+        UdpArenas {
+            rows: vec![row],
+            addresses: fictionet_layer_udp::Addresses::NONE,
+        },
+    )
+    .expect("udp arenas");
     assert!(matches!(
         udp.rows[0].bind(&BindRequest {
             address: None,

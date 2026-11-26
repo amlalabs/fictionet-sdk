@@ -18,7 +18,9 @@
 
 mod memory;
 
-pub use memory::{Arenas, Config, HostConfig, Layout, Memory, layout, queues_fit};
+pub use memory::{
+    ADDRESSES, Addresses, Arenas, Config, HostConfig, Layout, Memory, layout, queues_fit,
+};
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
@@ -644,6 +646,9 @@ pub struct Udp<M: Memory> {
     pub source4: u32,
     /// The same for IPv6.
     pub source6: u128,
+    /// Every address of the host, any of which a datagram may go from
+    /// besides `source4` and `source6` (RFC 1122 section 3.3.4.2).
+    pub addresses: M::Addresses,
     /// The largest datagram, header included, IP sends whole to an IPv4
     /// destination: `MMS_S` (RFC 1122 section 3.3.3: a host that does not
     /// fragment sends no larger one).
@@ -680,6 +685,9 @@ impl<M: Memory> Udp<M> {
         if (host.source6 != 0) & group6(host.source6) {
             return None;
         }
+        if any_group(arenas.addresses.as_ref()) {
+            return None;
+        }
         let need = layout(config);
         let count = arenas.rows.count();
         if count < need.rows {
@@ -688,7 +696,8 @@ impl<M: Memory> Udp<M> {
         if !queues_fit(&arenas.rows, &need) {
             return None;
         }
-        let mut rows = arenas.rows;
+        let Arenas { rows, addresses } = arenas;
+        let mut rows = rows;
         let mut at = 0;
         while at < count {
             if let Some(row) = rows.row_mut(at) {
@@ -704,6 +713,7 @@ impl<M: Memory> Udp<M> {
             chosen: usize::MAX,
             source4: host.source4,
             source6: host.source6,
+            addresses,
             size4_max: host.size4_max,
             size6_max: host.size6_max,
             send_error: None,
@@ -758,6 +768,55 @@ const fn group4(a: u32) -> bool {
 /// Whether an IPv6 address is multicast (RFC 4291 section 2.7).
 const fn group6(a: u128) -> bool {
     (a >> 120) == 0xff
+}
+
+/// Whether any of `addresses` is a group address.
+const fn any_group(addresses: &Addresses) -> bool {
+    let mut at = 0;
+    while at < ADDRESSES {
+        if group4(addresses.v4[at]) | group6(addresses.v6[at]) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Whether `a` is one of `addresses`, `0` never.
+#[inline]
+const fn held4(addresses: &[u32; ADDRESSES], a: u32) -> bool {
+    let mut at = 0;
+    while at < ADDRESSES {
+        if (a != 0) & (addresses[at] == a) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// The same for IPv6.
+#[inline]
+const fn held6(addresses: &[u128; ADDRESSES], a: u128) -> bool {
+    let mut at = 0;
+    while at < ADDRESSES {
+        if (a != 0) & (addresses[at] == a) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Whether a datagram from `local` to `remote` goes from one of
+/// `addresses` of the remote's family (RFC 1122 section 3.3.4.2).
+#[inline]
+const fn from_other_address(addresses: &Addresses, local: &Address, remote: &Address) -> bool {
+    match (*local, *remote) {
+        (Address::V4(a), Address::V4(_)) => held4(&addresses.v4, u32::from_be_bytes(a)),
+        (Address::V6(a), Address::V6(_)) => held6(&addresses.v6, u128::from_be_bytes(a)),
+        _ => false,
+    }
 }
 
 /// Whether a datagram's source is invalid (RFC 1122 sections 4.1.3.6 and
@@ -1256,18 +1315,19 @@ impl<M: Memory> Udp<M> {
     }
 
     /// Whether `a` is one of this host's valid local addresses (nonzero and
-    /// not a broadcast or multicast address; RFC 1122 3.2.1.3, 4.1.3.6).
-    const fn own(&self, a: &Address) -> bool {
+    /// not a broadcast or multicast address; RFC 1122 3.2.1.3, 3.3.4.2,
+    /// 4.1.3.6): the interface's source address or another of the host's.
+    fn own(&self, a: &Address) -> bool {
         match *a {
             Address::V4(o) => {
-                (self.source4 != 0)
-                    & !group4(self.source4)
-                    & (u32::from_be_bytes(o) == self.source4)
+                let n = u32::from_be_bytes(o);
+                ((self.source4 != 0) & !group4(self.source4) & (n == self.source4))
+                    | held4(&self.addresses.as_ref().v4, n)
             }
             Address::V6(o) => {
-                (self.source6 != 0)
-                    & !group6(self.source6)
-                    & (u128::from_be_bytes(o) == self.source6)
+                let n = u128::from_be_bytes(o);
+                ((self.source6 != 0) & !group6(self.source6) & (n == self.source6))
+                    | held6(&self.addresses.as_ref().v6, n)
             }
         }
     }
@@ -1404,9 +1464,14 @@ impl<M: Memory> Udp<M> {
 
     /// Whether UDP may send the datagram queued with `m`: its addresses
     /// are the interface's or an RFC 2131 pre-address broadcast (`source_ok`)
-    /// and it fits (`fits_family`).
-    #[inline]
-    const fn sendable(&self, m: &Meta) -> bool {
+    /// or its source is another of the host's addresses
+    /// (`from_other_address`), and it fits (`fits_family`).
+    #[allow(
+        clippy::inline_always,
+        reason = "checked on every datagram prepare chooses"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn sendable(&self, m: &Meta) -> bool {
         let src_port = if self.source4 == 0 {
             match m.entry {
                 Entry::Outbound { source_port, .. } => source_port,
@@ -1422,7 +1487,8 @@ impl<M: Memory> Udp<M> {
             m.port,
             self.source4,
             self.source6,
-        ) {
+        ) && !from_other_address(self.addresses.as_ref(), &m.local, &m.remote)
+        {
             return false;
         }
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
@@ -1628,7 +1694,7 @@ impl<M: Memory> Udp<M> {
 
     /// Resolves and validates the source address for a send request
     /// (RFC 1122 3.2.1.3, 3.3.4.3, 4.1.3.5, 4.1.3.6; RFC 2131 section 4.1).
-    const fn choose_source(
+    fn choose_source(
         &self,
         source: Option<Address>,
         destination: &Address,

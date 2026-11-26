@@ -21,6 +21,37 @@ pub trait Memory: Sized {
     /// The sockets: a table arena of one row per receive port, each with
     /// its receive and send queues.
     type Rows: Rows<Socket<Self::Meta, Self::Payload>>;
+    /// The host's addresses: [`Addresses`], held or borrowed.
+    type Addresses: AsRef<Addresses>;
+}
+
+/// How many addresses of each family the host holds that UDP may send
+/// from: as many as IP holds by default.
+pub const ADDRESSES: usize = 4;
+
+/// Every address of the host, any of which a datagram may go from (RFC
+/// 1122 section 3.3.4.2: "An application MUST be able to explicitly specify
+/// the source address"); `0` marks an empty place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Addresses {
+    /// The IPv4 addresses.
+    pub v4: [u32; ADDRESSES],
+    /// The IPv6 addresses.
+    pub v6: [u128; ADDRESSES],
+}
+
+impl Addresses {
+    /// A host with no addresses.
+    pub const NONE: Self = Self {
+        v4: [0; ADDRESSES],
+        v6: [0; ADDRESSES],
+    };
+}
+
+impl AsRef<Self> for Addresses {
+    fn as_ref(&self) -> &Self {
+        self
+    }
 }
 
 /// The limits the user sets.
@@ -98,6 +129,8 @@ pub const fn layout(config: &Config) -> Layout {
 pub struct Arenas<M: Memory> {
     /// The sockets, each with its queues.
     pub rows: M::Rows,
+    /// The host's addresses.
+    pub addresses: M::Addresses,
 }
 
 /// Whether every row of `rows` that holds a socket has queues at least as

@@ -45,6 +45,7 @@
 //!     type Meta = Vec<Meta>;
 //!     type Payload = Vec<u8>;
 //!     type Rows = Vec<Socket<Vec<Meta>, Vec<u8>>>;
+//!     type Addresses = fictionet_layer_udp::Addresses;
 //! }
 //!
 //! type Transports = Pair<Tcp<Streams>, Udp<Datagrams>>;
@@ -74,6 +75,7 @@
 //!     type Meta = Vec<Meta>;
 //!     type Payload = Vec<u8>;
 //!     type Rows = Vec<Socket<Vec<Meta>, Vec<u8>>>;
+//!     type Addresses = fictionet_layer_udp::Addresses;
 //! }
 //!
 //! type Datagrams = Udp<Heap>;
