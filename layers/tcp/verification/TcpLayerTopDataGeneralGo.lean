@@ -671,6 +671,11 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
   c'.send_cold.ts_offset = c.send_cold.ts_offset
 
+/-- User settings read by the row's settings invariant. -/
+def receiveSettings {B E : Type} (row : conn.Conn B E) :=
+  (row.nagle, row.cc.algorithm, row.retrans.r1_ms, row.retrans.r2_ms,
+    row.user_timeout_ms, row.keep_alive_ms, row.reports.enabled, row.tos, row.hop_limit, row.opened)
+
 /-- On an ESTABLISHED row (`OpenEnv`), the ACK check answering `Go`, `heard`,
 the Timestamps step of an acceptable segment and the ECN steps keep what
 `StageKeep` lists. -/
@@ -687,7 +692,8 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       conn.Conn.refresh_cold_mask iR iM eR eM
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
     (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg }) :
-    StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window := by
+    StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+      receiveSettings c5 = receiveSettings c := by
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -707,8 +713,9 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, -, -,
-    -, -, -, -, -, -, -, -, hreset2, -, -, -, -, -, hgen2, -, -, -, hrc2, -, -, hr1_2, hr2_2,
+  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -,
+    h_nagle2, -, -, -, -, -, h_opened2, -, -, -, hreset2, h_ka2, h_ut2, -, -, -, hgen2,
+    h_tos2, h_hop2, -, hrc2, h_alg2, -, hr1_2, hr2_2,
     hr2s_2, -, hadv2, -, -, -, -, htso2, -, -, hhas2, hwindow2, hfa⟩ := hin hrange
   have hfa' : c2.state = c.state ∧ c2.reports = c.reports ∧ c2.owes = c.owes :=
     bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h =>
@@ -734,12 +741,18 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     rw [hc3eq]
     exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
       hadv2, hfa'.2.2, hreset2, hr1_2, hr2_2, hr2s_2, htso2⟩
-  have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window := by
+  have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window ∧
+      receiveSettings c3 = receiveSettings c := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
-    exact ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-      a16⟩, by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2⟩
+    refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
+      a16⟩, by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_⟩
+    rw [hc3eq]
+    change receiveSettings c2 = receiveSettings c
+    unfold receiveSettings
+    rw [h_nagle2, h_alg2, hr1_2, hr2_2, h_ut2, h_ka2, hfa'.2.1, h_tos2, h_hop2, h_opened2]
   -- The Timestamps step.
-  have hk4 : StageKeep c c4 ∧ c4.has_rx_ack_window = true ∧ c4.last_rx_ack_window = sg.window := by
+  have hk4 : StageKeep c c4 ∧ c4.has_rx_ack_window = true ∧ c4.last_rx_ack_window = sg.window ∧
+      receiveSettings c4 = receiveSettings c := by
     cases hs : c3.agreed.stamps
     · rw [hc4b hs]; exact hk3
     · have hrun := hc4a hs
@@ -765,9 +778,9 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
     obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17⟩,
-      hhas4, hwindow4⟩ := hk4
+      hhas4, hwindow4, hsettings4⟩ := hk4
     exact ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12, a13, a14,
-      a15, a16, a17⟩, hhas4, hwindow4⟩
+      a15, a16, a17⟩, hhas4, hwindow4, hsettings4⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
@@ -867,7 +880,8 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
           arv.segment.header.srcPort c.now.val - v.2) :
     ∃ c5 c6, arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       StageKeep c c5 ∧
-      (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window) ∧
+      (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+        receiveSettings c5 = receiveSettings c) ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len)) samp;
         RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x ∧
@@ -1099,7 +1113,8 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
       StageKeep c c5 ∧
-      (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window) ∧
+      (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
+        receiveSettings c5 = receiveSettings c) ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
