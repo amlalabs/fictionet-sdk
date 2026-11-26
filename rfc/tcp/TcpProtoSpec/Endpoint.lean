@@ -411,6 +411,11 @@ deriving DecidableEq, Repr
 inductive Report where
   | closedNormally
   | aborted
+  /-- "connection refused" (§3.10.7.4, second check, SYN-RECEIVED STATE):
+  "If this connection was initiated with an active OPEN (i.e., came from
+  SYN-SENT state), then the connection was refused; signal the user
+  "connection refused"". -/
+  | refused
   /-- "error: closing" (§3.10.4, SYN-SENT STATE): "Delete the TCB and return
   "error: closing" responses to any queued SENDs". -/
   | closing
@@ -4053,17 +4058,44 @@ def CwndReducedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   was aborted (MUST-12).
 -/
 
+/- RFC 9293 §3.10.7.4, second check, verbatim:
+
+      -  SYN-RECEIVED STATE
+
+         o  If the RST bit is set,
+
+            +  If this connection was initiated with a passive OPEN
+               (i.e., came from the LISTEN state), then return this
+               connection to LISTEN state and return.  The user need not
+               be informed.  If this connection was initiated with an
+               active OPEN (i.e., came from SYN-SENT state), then the
+               connection was refused; signal the user "connection
+               refused".  In either case, the retransmission queue
+               should be flushed.  And in the active OPEN case, enter
+               the CLOSED state and delete the TCB, and return.
+-/
+
+/-- The report owed for a connection reset by the peer's <RST> after the
+protocol log `p`: "connection refused" in SYN-RECEIVED (§3.10.7.4, second
+check; a reset there closes the connection only after an active OPEN, a
+passive one goes back to LISTEN, `RxAction.toListen`), else an abort
+(§3.6, MUST-12). -/
+def resetReport (a : Agreed) (p : List Event) : Report :=
+  if phase a p = .synReceived then .refused else .aborted
+
 /-- RFC 9293 §3.6: "If the local TCP connection is closed by the remote side
 due to a FIN or RST received from the remote side, then the local
 application MUST be informed whether it closed normally or was aborted
-(MUST-12)." A reset by the peer's <RST> is reported as an abort; the
-deletion that ends the FIN handshake (LAST-ACK, TIME-WAIT) as a normal
-close. The report is part of the response (`inResponse`): the RFC gives it
-no place among the rest. -/
-def CloseReportOk (tr : List (Entry Message)) : Prop :=
+(MUST-12)." A reset by the peer's <RST> is reported as an abort, or as
+"connection refused" in SYN-RECEIVED after an active OPEN (§3.10.7.4,
+`resetReport`); the deletion that ends the FIN handshake (LAST-ACK,
+TIME-WAIT) as a normal close. The report is part of the response
+(`inResponse`): the RFC gives it no place among the rest. -/
+def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i, i + 1 < tr.length →
     (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
-      ∃ k t, inResponse tr i k = true ∧ tr[k]? = some (.report t .aborted)) ∧
+      ∃ k t, inResponse tr i k = true ∧
+        tr[k]? = some (.report t (resetReport a (proj (tr.take i))))) ∧
     (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
       ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.report t' .closedNormally))
 
@@ -5719,6 +5751,7 @@ every `.report t r` must be backed by the corresponding qualifying event:
 * `.closedNormally`: in the response to `.wire (.closed _ .finished)` or `.timeWaitDone`;
 * `.aborted`: in the response to a peer `.reset`, `.wire (.closed _ .abort)`,
   `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`;
+* `.refused`: in the response to a peer `.reset` taken in SYN-RECEIVED;
 * `.closing`: in the response to `.user _ .close` in `Phase.start` or `.synSent` with queued data;
 * `.urgent n`: in the immediate reaction burst of a qualifying urgent arrival with `n = uOff - consumed`;
 * `.icmp ipv6 typ code`: in the response to a matching non-Source-Quench in-flight `.icmp` event;
@@ -5736,6 +5769,9 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
       (∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .abort)) ∨
       (∃ j trc, inResponse tr j i = true ∧ tr[j]? = some (.reclaimed trc))
+    | .refused =>
+      ∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset ∧
+        phase a (proj (tr.take j)) = .synReceived
     | .closing =>
       ∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .close) ∧
         (phase a (proj (tr.take j)) = .start ∨ phase a (proj (tr.take j)) = .synSent) ∧
@@ -5778,7 +5814,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
-  CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
+  CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
   OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
