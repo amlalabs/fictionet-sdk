@@ -145,13 +145,47 @@ theorem take_general_after_tick_listener_spec {M Bf Rn Rw Ow : Type}
   exact takes free reply row tos hop _ run resetMarks
     ⟨fun h => (noSettlement h).elim, fun _ => rfl⟩
 
+/-- The second lookup and the actual receive continuing from its selected route. -/
+private def TimeWaitRedispatch {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s after : Tcp M Bf Rn Rw Ow) (now clock : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (requireFull : Bool) : Prop :=
+  (∃ next nextRow, SlotSome mem after next nextRow ∧
+    MatchesPeerListen nextRow net decoded.fields.destination_port ∧
+    Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some next) ∧
+    ∀ ce, ∃ write ends reset present echo,
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows next =
+        ok (some nextRow, write) ∧
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+      Tcp.row_would_owe_reset mem after next seg = ok reset ∧
+      TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo ∧
+      TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded seg
+        next after nextRow write ends reset present echo) ∨
+   (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok none ∧
+    (requireFull = true → after.owed_len = Slice.len ((owedLaw laws).view after.owed)) ∧
+    ∀ ce,
+      Tcp.take_general mem s net bytes sy ce now =
+        Tcp.take_general mem after net bytes sy ce clock ∧
+      (after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
+        Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)) ∧
+      (after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
+        ∃ next ends reply present echo,
+          ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+          arrive.reset_for seg = ok reply ∧
+          TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo ∧
+          Tcp.owe_with_ts mem after ends reply 0#u8 none present 0#u32 echo = ok next ∧
+          Tcp.take_general mem s net bytes sy ce now = ok (.Closed, next)))
+
 /-- The native clock and tick suffix, followed by the next lookup of the
 same received segment. -/
 def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (i : Usize) : Prop :=
+    (now : U64) (b : Bl) (i : Usize) (requireFull : Bool := false) : Prop :=
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -172,32 +206,7 @@ def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
         TcpTopRel mem laws config key after (l ++ events) h ∧
         (tcpHostForm config.receive_bytes key).At clock.val events ∧
         OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val ∧
-        ((∃ next nextRow, SlotSome mem after next nextRow ∧
-          MatchesPeerListen nextRow net decoded.fields.destination_port ∧
-          Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-            ok (some next) ∧
-          ∀ ce, ∃ write ends reset present echo,
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows next =
-              ok (some nextRow, write) ∧
-            ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
-            Tcp.row_would_owe_reset mem after next seg = ok reset ∧
-            TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo ∧
-            TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded seg
-              next after nextRow write ends reset present echo) ∨
-         (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-            ok none ∧
-          ∀ ce,
-            Tcp.take_general mem s net bytes sy ce now =
-              Tcp.take_general mem after net bytes sy ce clock ∧
-            (after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-              Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)) ∧
-            (after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-              ∃ next ends reply present echo,
-                ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
-                arrive.reset_for seg = ok reply ∧
-                TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo ∧
-                Tcp.owe_with_ts mem after ends reply 0#u8 none present 0#u32 echo = ok next ∧
-                Tcp.take_general mem s net bytes sy ce now = ok (.Closed, next))))
+        TimeWaitRedispatch laws s after now clock net bytes sy decoded seg requireFull
 
 /-- The second lookup finds a listener or continues on the ticked host
 with no matching row. The original connection is the only matching
@@ -305,7 +314,7 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
           decoded seg i next nextRow write ends reset present echo step decode segment keepSegment
           stamps findBefore tick lookupAfter writable listening endsRun (fun _ => wouldReset)⟩
   | none =>
-    refine Or.inr ⟨lookupAfter, ?_⟩
+    refine Or.inr ⟨lookupAfter, (by intro impossible; cases impossible), ?_⟩
     have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
     have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
       simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
@@ -338,15 +347,15 @@ def TimeWaitTransportAfterTick {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (i : Usize) : Prop :=
+    (now : U64) (b : Bl) (i : Usize) (requireFull : Bool := false) : Prop :=
   ∃ proto dg src dst net bytes sy start,
     b = .Upward (.Transport proto dg) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
     network_of src dst = ok (some net) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
-    syns_of dg = ok sy ∧
+    syns_of dg = ok sy ∧ start.clock = s.clock ∧
     TimeWaitArrivalAfterTick (mem := mem) (laws := laws) (config := config) (key := key)
-      (s := start) (l := l) (h := h) now b i ∧
+      (s := start) (l := l) (h := h) now b i requireFull ∧
     ∀ result after,
       Tcp.take_general mem start net bytes sy (TcpLayerTopCloseArriveCommon.dgCeBit dg) now =
         ok (result, after) →
@@ -398,7 +407,7 @@ theorem time_wait_transport_after_tick {M Bf Rn Rw Ow : Type}
     unfold Tcp.take_general
     simp only [clockStart, clockClocked]
   refine ⟨proto, dg, src, dst, net, bytes, sy, start, input, addresses, network, datagram, syns,
-    time_wait_arrival_after_tick now b startRel startTarget deadline, ?_⟩
+    rfl, time_wait_arrival_after_tick now b startRel startTarget deadline, ?_⟩
   intro result after run
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns ceRead
@@ -534,11 +543,81 @@ theorem arrive_closed_after_tick_room {M Bf Rn Rw Ow : Type}
     intro recoverable
     simpa only [List.append_assoc] using onTimeTail (onTimeTick recoverable)
 
+/-- A closed-port continuation with queue space is handled here. Only a
+selected listener or an unmatched arrival with a full ring remains. -/
+theorem time_wait_transport_arrive_closed_with_room {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {now : U64} {b : Bl}
+    (rel : TcpTopRel mem laws config key s l h)
+    (evidence : TimeWaitTransportAfterTick (mem := mem) (laws := laws) (config := config)
+      (key := key) (s := s) (l := l) (h := h) now b i) :
+    ArriveObl mem laws config key s l h now b ∨
+    TimeWaitTransportAfterTick (mem := mem) (laws := laws) (config := config)
+      (key := key) (s := s) (l := l) (h := h) now b i true := by
+  obtain ⟨proto, dg, src, dst, net, bytes, sy, start, input, addresses, network, data, syns,
+    clockSame, ticked, finish⟩ := evidence
+  obtain ⟨proto', dg', src', dst', net', bytes', decoded, seg, sy', input', addresses', network',
+    data', decode, segment, syns', keep, first, after, current, tickEvents, step, tick, frame,
+    closedSlot, closed, kept, atTick, onTimeTick, next⟩ := ticked
+  have remaining
+      (branch : TimeWaitRedispatch laws start after now (effNow start now)
+        net' bytes' sy' decoded seg true) :
+      TimeWaitTransportAfterTick (mem := mem) (laws := laws) (config := config)
+        (key := key) (s := s) (l := l) (h := h) now b i true :=
+    ⟨proto, dg, src, dst, net, bytes, sy, start, input, addresses, network, data, syns, clockSame,
+      ⟨proto', dg', src', dst', net', bytes', decoded, seg, sy', input', addresses', network',
+        data', decode, segment, syns', keep, first, after, current, tickEvents, step, tick, frame,
+        closedSlot, closed, kept, atTick, onTimeTick, branch⟩, finish⟩
+  rcases next with listener | ⟨unmatched, _, native⟩
+  · exact Or.inr (remaining (Or.inl listener))
+  by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
+  · exact Or.inr (remaining (Or.inr ⟨unmatched, fun _ => full, native⟩))
+  have sameInput : (proto', dg') = (proto, dg) := by
+    have same := input'.symm.trans input
+    cases same
+    rfl
+  obtain ⟨protoEq, dgEq⟩ := Prod.mk.inj sameInput
+  subst proto' dg'
+  obtain ⟨sourceEq, destinationEq⟩ := Prod.mk.inj (Result.ok_injective (addresses'.symm.trans addresses))
+  subst src' dst'
+  have netEq := Option.some.inj (Result.ok_injective (network'.symm.trans network))
+  have bytesEq := Result.ok_injective (data'.symm.trans data)
+  have synsEq := Result.ok_injective (syns'.symm.trans syns)
+  subst net' bytes' sy'
+  let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
+  obtain ⟨reuse, _, roomRun⟩ := native ce
+  obtain ⟨out, _, _, _, _, _, _, _, _, run⟩ := roomRun full
+  have tickClock : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
+  have clock : after.clock = effNow s now := by rw [tickClock, effNow, clockSame]; rfl
+  have space := kept.clock_inv.owed_len_le
+  have room : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
+    by_contra noRoom
+    apply full
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val]
+    omega
+  obtain ⟨seg', segment', _, _, flags, _⟩ := seg_of_spec decoded bytes
+    (decode_received_ok_hdr_facts decode).2.2.2.1
+  rw [segment] at segment'
+  have segEq := Result.ok_injective segment'
+  subst seg'
+  have keepDecoded : syn_ignored decoded.fields.flags sy net = ok false := by rw [← flags]; exact keep
+  have played : Tcp.take_general mem after net bytes sy ce after.clock = ok (.Closed, out) := by
+    rw [tickClock]
+    exact reuse.symm.trans run
+  rw [← tickClock] at atTick onTimeTick
+  rw [input]
+  exact Or.inl (arrive_closed_after_tick_room rel kept clock atTick onTimeTick addresses network data
+    syns decode keepDecoded unmatched room played (input ▸ finish .Closed out run))
+
 #print axioms take_general_after_tick_listener_spec
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
 #print axioms time_wait_transport_after_tick
 #print axioms arrive_done_with_tick_history
 #print axioms arrive_closed_after_tick_room
+#print axioms time_wait_transport_arrive_closed_with_room
 
 end TcpLayerTopCloseArriveDue
