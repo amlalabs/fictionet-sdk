@@ -729,4 +729,254 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 
 end SliceOut
 
+/-! ## The third duplicate ACK's reaction -/
+
+section ThirdDuplicate
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- The reaction the row's fast retransmit records at `t`: the loss of the
+octet at SND.UNA, the congestion values the ACK check left in `after`, and
+`cwndReduced` when `reduced`. -/
+def lossSuffix (before after : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entry Msg) :=
+  Entry.lossDetected t (UInt32.ofNat before.send.una.val) ::
+    TcpLayerTopDataProcBurst.optEntry
+      (some (⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
+        after.congestion.mss.val⟩ : CongestionVars)) (Entry.congestion t) ++
+    TcpLayerTopDataProcBurst.optCwnd reduced t
+
+theorem lossSuffix_reaction (before after : conn.Conn B E) (t : Nat) (reduced : Bool) :
+    ∀ e ∈ lossSuffix before after t reduced, Reaction e ∧ e.time = t := by
+  intro e he
+  unfold lossSuffix at he
+  rcases List.mem_cons.mp he with rfl | he
+  · exact ⟨Or.inr (Or.inr (Or.inr ⟨_, _, rfl⟩)), rfl⟩
+  rcases List.mem_append.mp he with he | he
+  · rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+    rw [he]
+    exact ⟨Or.inr (Or.inl ⟨_, _, rfl⟩), rfl⟩
+  · cases reduced
+    · rw [TcpLayerTopDataProcBurst.optCwnd_false] at he; cases he
+    · rw [TcpLayerTopDataProcBurst.optCwnd_true, List.mem_singleton] at he
+      rw [he]
+      exact ⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), rfl⟩
+
+/-- On an open row, SEG.ACK = SND.UNA lifts to SND.UNA. -/
+theorem same_ack_lift (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {seg : arrive.Seg} {s : Segment}
+    (env : OpenEnv lwB lwE c a p rs) (hseg : SegRel seg s)
+    (hak : s.header.ack = UInt32.ofNat c.send.una.val) :
+    seq.lift_seq c.send.una seg.ack = ok c.send.una := by
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hge : 4294967296 ≤ c.send.una.val := by
+    have := env.iss_lo; have := env.iss_le_una; omega
+  have hlt : c.send.una.val < 2 ^ 62 := by
+    have := env.una_le_max; have := env.max_lim; omega
+  have hb : seg.ack.val < 4294967296 := by have := seg.ack.hBounds; scalar_tac
+  have hmod : seg.ack.val = c.send.una.val % 4294967296 := by
+    have h1 := hseg.ack
+    rw [hak] at h1
+    have h2 := congrArg UInt32.toNat h1
+    rw [UInt32.toNat_ofNat', UInt32.toNat_ofNat'] at h2
+    omega
+  obtain ⟨v, hv, hvv⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.send.una seg.ack hlt)
+  have heq : v.val = c.send.una.val := by
+    rw [hvv]; exact (TcpLayerAcceptable.at_next _ _ hge hb).mpr hmod
+  rw [hv, UScalar.eq_of_val_eq heq]
+
+open TcpLayerTopCloseArriveAckSpec in
+/-- The SACK and ECE steps before the duplicate decision keep the last
+window the row heard. -/
+theorem prepared_window (lwE : PoolProofs.Lawful eR eM)
+    {c before : conn.Conn B E} {mw : U64} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
+    (hrun : (do
+        let initial := { c with send := { c.send with max_window := mw } }
+        let prepared ← if (sack_len > 0#u8) &&
+            (match c.agreed.sack with | .Off => false | .On => true) then
+          arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len
+          else ok initial
+        if (match c.agreed.ecn with | .Off => false | .On => true) &&
+            ((seg.flags &&& arrive.ECE) != 0#u8) then
+          arrive.Conn.handle_ece iR iM eR eM prepared
+          else ok prepared) = ok before) :
+    before.has_rx_ack_window = c.has_rx_ack_window ∧
+      before.last_rx_ack_window = c.last_rx_ack_window := by
+  obtain ⟨prepared, hp, hf⟩ := TcpLayerArrive.bind_ok_inv hrun
+  have hprep : prepared.has_rx_ack_window = c.has_rx_ack_window ∧
+      prepared.last_rx_ack_window = c.last_rx_ack_window ∧
+      prepared.congestion = c.congestion := by
+    by_cases hA : (decide (sack_len > 0#u8) &&
+        (match c.agreed.sack with | .Off => false | .On => true)) = true
+    · simp only [hA, ↓reduceIte] at hp
+      obtain ⟨sk, cm, h, -⟩ := ingest_sack_blocks_total_spec iR iM eR eM lwE
+        ({ c with send := { c.send with max_window := mw } } : conn.Conn B E)
+        sack sack_len hsacked hlim
+      rw [h] at hp
+      obtain rfl := TcpLayerArrive.ok_inj hp
+      exact ⟨rfl, rfl, rfl⟩
+    · simp only [Bool.eq_false_iff.mpr hA, Bool.false_eq_true, ↓reduceIte] at hp
+      obtain rfl := TcpLayerArrive.ok_inj hp
+      exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨hw1, hw2, hcg⟩ := hprep
+  by_cases hE : ((match c.agreed.ecn with | .Off => false | .On => true) &&
+      ((seg.flags &&& arrive.ECE) != 0#u8)) = true
+  · simp only [hE, ↓reduceIte] at hf
+    obtain ⟨c', he, hshape, -⟩ := TcpLayerTopDataCong.arrive_handle_ece_spec iR iM eR eM prepared
+      (by rw [hcg]; exact hmss)
+    rw [he] at hf
+    obtain rfl := TcpLayerArrive.ok_inj hf
+    rw [hshape]
+    exact ⟨hw1, hw2⟩
+  · simp only [Bool.eq_false_iff.mpr hE, Bool.false_eq_true, ↓reduceIte] at hf
+    obtain rfl := TcpLayerArrive.ok_inj hf
+    exact ⟨hw1, hw2⟩
+
+/-- A received segment without FIN, after a log whose receive state holds no
+peer FIN, leaves no peer FIN. -/
+theorem peerFinSeq_snoc_received_nofin (a : Agreed) (p : List Event) (x : Rx)
+    {rs : ReceiveState} (hrs : receiveState a p = some rs) (hnf : rs.fin = none)
+    (hnd : rs.finDone = false) (hxf : x.seg.header.flags.fin = false) :
+    peerFinSeq a (p ++ [.received x]) = none := by
+  unfold peerFinSeq receiveState
+  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  change (receiveStep a (receiveState a p) (p, .received x)).bind _ = none
+  rw [hrs]
+  cases rs with
+  | mk next queued fin finDone =>
+    simp only at hnf hnd
+    subst hnf hnd
+    cases ht : x.taken <;>
+      simp [receiveStep, receiveArrival, ht, hxf]
+
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
+  TcpLayerTopCloseArriveUnaSpec in
+/-- The reaction of a third duplicate ACK that starts fast retransmit, read
+from the actual ACK check: after the receive and any urgent report, the log
+with `lossSuffix c c2 x.t reduced` appended still meets the endpoint rules
+and owes nothing pending. `c2` is the row `arrive_ack_with` returned; the
+branch is a segment without text or FIN acknowledging SND.UNA with data in
+flight, on a row whose last heard window is the segment's and whose
+congestion state passes `DupFirstGuard` (`DuplicateFirstGuard c`). -/
+theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
+    {rs0 : ReceiveState} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (hrfin : c.recv.fin = false)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
+    (hseg : SegRel seg x.seg)
+    (hact : x.d.action = .process) (hverd : x.d.verdict = .accept)
+    (hack : x.seg.header.flags.ack = true) (hsyn : x.seg.header.flags.syn = false)
+    (hfin : x.seg.header.flags.fin = false)
+    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hempty : seg.text = 0#usize)
+    (hflight : c.send.una.val < c.send.max.val)
+    (hguard : DuplicateFirstGuard c seg.window)
+    (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
+    (reduced : Bool) (optUrg : Option Nat) :
+    ReactionStep rb key net inc.agreed inc.start.isReopened
+      (entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+      (lossSuffix c c2 x.t reduced) := by
+  intro htr hnp
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  -- the duplicate decision the ACK check took, on the row after its SACK and ECE steps
+  have lifted := same_ack_lift lwB lwE env hseg hak
+  obtain ⟨mw, before, -, hprep, hbu, hbm, -, hba, hbs, hframe, hout⟩ :=
+    TcpLayerTopDataGeneralGo.go_slice_duplicate_ack_outcome lwB lwE env hest hgo lifted
+      (Nat.le_refl _)
+  obtain ⟨hw1, hw2⟩ := prepared_window lwE env.sacked hlim env.cong.1 hprep
+  have hguard' : DuplicateFirstGuard before seg.window := by
+    obtain ⟨g1, g2, g3, g4, g5⟩ := hguard
+    obtain ⟨-, hrecover, hrecovery, hcount, -, -⟩ := hframe
+    refine ⟨hw1.trans g1, hw2.trans g2, ?_, ?_, ?_⟩
+    · rw [hrecovery]; exact g3
+    · rw [hcount]; exact g4
+    · rw [hrecover, hbu]; exact g5
+  have hfl : x.seg.header.flags = Flags.ofNat seg.flags.val := hseg.flags
+  have hfin0 : (seg.flags &&& arrive.FIN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin seg.flags)
+      (by rw [← hfl]; exact hfin)
+  have hdup : ((((c.send.una = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true := by
+    simp [hbu, hbm, hempty, hfin0, hflight]
+  -- the log after the receive and the optional report
+  have hestL : established inc.agreed inc.proto = true := by
+    have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+      have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+      rw [hss.2.2.2.1]; exact decide_eq_true hiu
+    unfold established; rw [env.peer_syn, hsynA]; rfl
+  have hproj : proj (entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
+      inc.proto ++ [.received x] := by
+    rw [show entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+        (entries inc.log ++ [Entry.received x m]) ++
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) by simp,
+      TcpProtoSpec.SendStream.proj_append, urgent_proj, List.append_nil,
+      TcpProtoSpec.SendStream.proj_append]
+    rfl
+  obtain ⟨hended, hawait, habort, -⟩ :=
+    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+      hact hverd env.phase hm.not_ended
+  obtain ⟨rsN, hrsN, -, hdoneN, hfinN, -⟩ := hm.rcv_sync hft (by rw [hest]; intro h; cases h)
+  have hpf : peerFinSeq inc.agreed (inc.proto ++ [.received x]) = none :=
+    peerFinSeq_snoc_received_nofin inc.agreed inc.proto x hrsN (hfinN hrfin)
+      (hdoneN.trans hrfin) hfin
+  have hla : lastAck inc.agreed (inc.proto ++ [.received x]) = false := by
+    unfold lastAck; simp [hpf]
+  have htw : timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
+    unfold timeWait; simp [hpf]
+  have hmss : c.congestion.mss.val ≤ sendMssNow net.version inc.agreed (inc.proto ++ [.received x]) := by
+    have hps : (peerSyn (inc.proto ++ [.received x])).isSome = true := by
+      rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn).1]
+      exact env.peer_syn
+    have hle := (hm.cong_sync hft hestL).2.2.1
+    unfold sendMssNow
+    rw [hps]
+    simp only [↓reduceIte]
+    omega
+  have htime' : ∀ y ∈ entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)),
+      y.time ≤ x.t := by
+    intro y hy
+    rcases List.mem_append.mp hy with hy | hy
+    · exact htime y hy
+    rcases List.mem_cons.mp hy with rfl | hy
+    · exact Nat.le_refl _
+    cases optUrg with
+    | none => cases hy
+    | some n =>
+      rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at hy
+      rw [hy]; exact Nat.le_refl _
+  have hempty_x : x.seg.data.isEmpty = true := by
+    have h := hseg.text
+    rw [hempty] at h
+    simp only [List.isEmpty_iff]
+    exact List.eq_nil_of_length_eq_zero h.symm
+  have hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val := by
+    rw [hseg.window, hguard.2.1]
+  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss rb key net lwB lwE
+    (m := m) (optUrg := optUrg) (reduced := reduced) env hm hft hestL hact hack hsyn hfin
+    hempty_x hak hguard.1 hwindow hbu hbm hbs hba hframe hdup hguard' hout htr hnp htime'
+    (by rw [hproj]; exact hended) (by rw [hproj]; exact hawait) (by rw [hproj]; exact habort)
+    (by rw [hproj]; exact hla) (by rw [hproj]; exact htw) (by rw [hproj]; exact hmss)
+  exact h
+
+#print axioms go_slice_third_duplicate_step
+
+end ThirdDuplicate
+
 end TcpLayerTopDataGeneralGoReact
