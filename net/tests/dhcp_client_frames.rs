@@ -518,3 +518,56 @@ fn an_outgoing_option_too_long_is_left_out() {
         dhcp::Value::Absent
     );
 }
+
+#[test]
+fn decline_and_release_carry_no_outgoing_options() {
+    // RFC 2131 section 4.4.1, Table 5: in DHCPDECLINE and DHCPRELEASE,
+    // "All others" options are "MUST NOT"; the caller's outgoing options
+    // (here a host name, option 12) go only in DHCPDISCOVER, DHCPREQUEST
+    // and DHCPINFORM, where they are "MAY".
+    let host_name = b"fictionet-host";
+    let opts = [DhcpOption {
+        kind: 12,
+        data: host_name,
+    }];
+    let has_host_name = |p: &[u8]| {
+        let m = dhcp::decode(p).expect("decodes");
+        let mut out = vec![0u8; 2000];
+        (
+            m.kind,
+            dhcp::option(p, m.overload, 12, &mut out) != dhcp::Value::Absent,
+        )
+    };
+
+    // DHCPDECLINE after the address check finds the address in use.
+    let mut sock = DhcpSocket::new();
+    sock.set_outgoing_options(&opts);
+    sock.set_auto_probe(false);
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], sock, 0xfeed_cafe);
+    rig.bind_with(CLIENT_IP, &standard(600), |a| bcast(&a));
+    assert_eq!(rig.sock().pending_probe(), Some(CLIENT_IP));
+    rig.sock().report_probe(CLIENT_IP, true);
+    let decline = rig.next_sent();
+    let (_, _, _, p) = parse(&decline[0]);
+    assert_eq!(has_host_name(&p), (dhcp::MessageType::Decline, false));
+
+    // DHCPRELEASE of a bound lease; the renewal before it carries the name.
+    let mut sock = DhcpSocket::new();
+    sock.set_outgoing_options(&opts);
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], sock, 0xfeed_cafe);
+    rig.bind_with(CLIENT_IP, &standard(600), |a| bcast(&a));
+    rig.iface.update_ip_addrs(|a| {
+        a.push(Ipv4Cidr::new(CLIENT_IP, 24).into()).unwrap();
+    });
+    let sent = rig.next_sent();
+    rig.deliver(arp_reply(&sent[0], SERVER_MAC, SERVER_IP));
+    let renew = rig.next_sent();
+    let (_, _, _, p) = parse(&renew[0]);
+    assert_eq!(has_host_name(&p), (dhcp::MessageType::Request, true));
+    rig.sock().release();
+    let rel = rig.next_sent();
+    let (_, _, _, p) = parse(&rel[0]);
+    assert_eq!(has_host_name(&p), (dhcp::MessageType::Release, false));
+}
