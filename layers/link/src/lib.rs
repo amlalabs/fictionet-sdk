@@ -253,9 +253,10 @@ pub struct Link<M: Memory> {
     /// The earliest time a timer of Neighbor Discovery runs out;
     /// `u64::MAX` for none.
     pub due: u64,
-    /// Latest time an unheld RFC 826 entry was added or refreshed: no ARP
-    /// request goes until `keep_ms` after it, as one could ask for an
-    /// address RFC 826's table still holds.
+    /// When the cache last had no room for a pair RFC 826's table holds,
+    /// counted from the first while one may be live: no ARP request goes
+    /// until `keep_ms` after it, as one could ask for an address RFC 826's
+    /// table still holds.
     pub unheld_since: When,
     /// The earliest time an ARP request may be ready to go; `u64::MAX`
     /// for none.
@@ -653,9 +654,14 @@ impl<M: Memory> Link<M> {
         false
     }
 
-    /// RFC 826's table may hold a pair the cache does not, refreshed at `now`.
+    /// RFC 826's table may hold a pair the cache does not, from `now`. The
+    /// period no request goes in is counted from the first such pair: a
+    /// later one while it runs does not stretch it, so requests are held
+    /// back at most `keep_ms` on a link that keeps carrying new senders.
     pub const fn unheld(&mut self, now: u64) {
-        self.unheld_since = when_latest(self.unheld_since, When::At(now));
+        if !self.unheld_live(now) {
+            self.unheld_since = When::At(now);
+        }
     }
 
     /// Whether an unheld RFC 826 entry may still be live at `now`.
@@ -724,11 +730,6 @@ impl<M: Memory> Link<M> {
         let sender = be32(p, decoded.sender_protocol.start);
         let target = be32(p, decoded.target_protocol.start);
         let merged = self.learn(sender, sender_link, now, Insert::No);
-        if !merged & self.unheld_live(now) {
-            // The sender may be a pair the cache had no room for: its
-            // timeout restarts in RFC 826's table.
-            self.unheld(now);
-        }
         if !self.ours(target) {
             return;
         }
