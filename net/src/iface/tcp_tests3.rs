@@ -2009,3 +2009,24 @@ fn test_recv_before_established_is_invalid_state() {
         );
     }
 }
+
+#[test]
+fn socket_settings_report_the_effective_row_values() {
+    let mut receive = [0; 64];
+    let mut send = [0; 64];
+    let mut socket = crate::socket::tcp::Socket::new(
+        crate::socket::tcp::SocketBuffer::new(&mut receive[..]),
+        crate::socket::tcp::SocketBuffer::new(&mut send[..]),
+    );
+    socket.conn.set_user_timeout(250);
+    socket.conn.set_keep_alive(500);
+    socket.conn.settings.ack_delay_ms = 12;
+    assert!(socket.conn.set_hop_limit(Some(40)));
+    socket.conn.set_timestamps(true);
+
+    assert_eq!(socket.timeout(), Some(Duration::from_millis(250)));
+    assert_eq!(socket.keep_alive(), Some(Duration::from_millis(500)));
+    assert_eq!(socket.ack_delay(), Some(Duration::from_millis(12)));
+    assert_eq!(socket.hop_limit(), Some(40));
+    assert!(socket.timestamp_enabled());
+}

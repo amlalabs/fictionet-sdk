@@ -235,11 +235,6 @@ const fn run_table(_bytes: usize) -> RunTable {
 pub struct Socket<'a> {
     /// The row.
     pub(crate) conn: Conn<ManagedSlice<'a, u8>, RunTable>,
-    timeout: Option<Duration>,
-    keep_alive: Option<Duration>,
-    ack_delay: Option<Duration>,
-    hop_limit: Option<u8>,
-    tsval_generator: Option<TcpTimestampGenerator>,
     /// Whether `connect` drew this socket's local port and its set has not
     /// yet checked it against the set's connections (RFC 6056 section
     /// 3.3.1).
@@ -336,6 +331,14 @@ const fn millis_or_far(duration: Option<Duration>) -> u64 {
     }
 }
 
+const fn duration_from_millis(ms: u64) -> Option<Duration> {
+    if ms == u64::MAX {
+        None
+    } else {
+        Some(Duration::from_micros(ms.saturating_mul(1000)))
+    }
+}
+
 impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
     /// `tx_buffer`. Its two run tables are made here, each as large as its
@@ -349,11 +352,6 @@ impl<'a> Socket<'a> {
         let sacked = run_table(tx.capacity());
         let mut socket = Self {
             conn: Conn::closed(rx.storage, tx.storage, early, sacked),
-            timeout: None,
-            keep_alive: None,
-            ack_delay: None,
-            hop_limit: None,
-            tsval_generator: None,
             port_drawn: false,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
@@ -372,14 +370,13 @@ impl<'a> Socket<'a> {
     /// `Some(_)` enables offering and negotiating timestamps (with PAWS and
     /// timestamp RTT estimation); passing `None` disables them.
     pub const fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
-        self.tsval_generator = generator;
         self.conn.set_timestamps(generator.is_some());
     }
 
     /// Whether TCP timestamps are enabled on this socket (off by default).
     #[must_use]
     pub const fn timestamp_enabled(&self) -> bool {
-        self.tsval_generator.is_some()
+        self.conn.settings.offer_timestamps
     }
 
     /// Registers a waker for receive operations.
@@ -580,42 +577,42 @@ impl<'a> Socket<'a> {
 
     /// Sets the user timeout (RFC 9293 section 3.9.1.1).
     pub const fn set_timeout(&mut self, duration: Option<Duration>) {
-        self.timeout = duration;
         self.conn.set_user_timeout(millis_or_far(duration));
     }
 
-    /// The user timeout.
+    /// The effective user timeout, in whole milliseconds.
     #[must_use]
     pub const fn timeout(&self) -> Option<Duration> {
-        self.timeout
+        duration_from_millis(self.conn.settings.user_timeout_ms)
     }
 
     /// Sets the keep-alive interval, `None` for off (RFC 9293 section
     /// 3.8.4).
     pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
-        self.keep_alive = interval;
         self.conn.set_keep_alive(millis_or_far(interval));
     }
 
-    /// The keep-alive interval.
+    /// The effective keep-alive interval, in whole milliseconds.
     #[must_use]
     pub const fn keep_alive(&self) -> Option<Duration> {
-        self.keep_alive
+        duration_from_millis(self.conn.settings.keep_alive_ms)
     }
 
     /// Sets the delayed-ACK time.
     pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
-        self.ack_delay = duration;
         self.conn.settings.ack_delay_ms = match duration {
             Some(d) => ack_delay_ms(d),
             None => 0,
         };
     }
 
-    /// The delayed-ACK time.
+    /// The effective delayed-ACK time, or `None` for immediate ACKs.
     #[must_use]
     pub const fn ack_delay(&self) -> Option<Duration> {
-        self.ack_delay
+        match self.conn.settings.ack_delay_ms {
+            0 => None,
+            ms => duration_from_millis(ms),
+        }
     }
 
     /// Turns Nagle's algorithm on or off.
@@ -632,7 +629,7 @@ impl<'a> Socket<'a> {
     /// The hop limit set, `None` for the interface's.
     #[must_use]
     pub const fn hop_limit(&self) -> Option<u8> {
-        self.hop_limit
+        self.conn.settings.hop_limit
     }
 
     /// Sets the per-connection hop limit / TTL (RFC 9293 MUST-49).
@@ -645,7 +642,6 @@ impl<'a> Socket<'a> {
         if let Some(0) = hop_limit {
             panic!("the time-to-live value of a packet must not be zero");
         }
-        self.hop_limit = hop_limit;
         let _ = self.conn.set_hop_limit(hop_limit);
     }
 
@@ -679,33 +675,16 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// Re-applies this socket's persisted options after `Conn::open_passive`
-    /// or `Conn::open_active` resets per-connection defaults.
-    const fn restore_socket_settings(&mut self, nagle: Nagle, tos: u8, algorithm: Algorithm) {
-        if !matches!(nagle, Nagle::On) {
-            self.conn.set_nagle(false);
+    const fn apply_open_settings(&mut self, settings: fictionet_layer_tcp::Settings) {
+        if settings.user_timeout_ms != u64::MAX {
+            self.conn.set_user_timeout(settings.user_timeout_ms);
         }
-        if tos != 0 {
-            self.conn.set_tos(tos);
+        if settings.keep_alive_ms != u64::MAX {
+            self.conn.set_keep_alive(settings.keep_alive_ms);
         }
-        if !matches!(algorithm, Algorithm::Reno) {
-            self.conn.set_congestion_control(algorithm);
-        }
-        if self.timeout.is_some() {
-            self.conn.set_user_timeout(millis_or_far(self.timeout));
-        }
-        if self.keep_alive.is_some() {
-            self.conn.set_keep_alive(millis_or_far(self.keep_alive));
-        }
-        if let Some(d) = self.ack_delay {
-            self.conn.settings.ack_delay_ms = ack_delay_ms(d);
-        }
-        if self.hop_limit.is_some() {
-            let _ = self.conn.set_hop_limit(self.hop_limit);
-        }
-        if self.tsval_generator.is_some() {
-            self.conn.set_timestamps(true);
-        }
+        self.conn.settings = settings;
+        self.conn
+            .set_ecn(matches!(settings.offer_ecn, fictionet_layer_tcp::Ecn::On));
     }
 
     /// Listens on `local_endpoint` (a passive OPEN).
@@ -727,16 +706,12 @@ impl<'a> Socket<'a> {
             Some(IpAddress::Ipv6(a)) => Bound::V6(a.to_bits()),
         };
         self.leave_time_wait();
-        let nagle = self.conn.settings.nagle;
-        let tos = self.conn.settings.tos;
-        let algorithm = self.conn.settings.algorithm;
-        match self.conn.open_passive(endpoint.port, bound) {
-            Ok(()) => {
-                self.restore_socket_settings(nagle, tos, algorithm);
-                Ok(())
-            }
-            Err(_) => Err(ListenError::InvalidState),
-        }
+        let settings = self.conn.settings;
+        self.conn
+            .open_passive(endpoint.port, bound)
+            .map_err(|_| ListenError::InvalidState)?;
+        self.apply_open_settings(settings);
+        Ok(())
     }
 
     /// Connects to `remote_endpoint` from `local_endpoint` (an active
@@ -802,12 +777,10 @@ impl<'a> Socket<'a> {
             return Err(ConnectError::Unaddressable);
         }
         self.leave_time_wait();
-        let nagle = self.conn.settings.nagle;
-        let tos = self.conn.settings.tos;
-        let algorithm = self.conn.settings.algorithm;
+        let settings = self.conn.settings;
         match self.conn.open_active(ends, cx.now_ms()) {
             Ok(()) => {
-                self.restore_socket_settings(nagle, tos, algorithm);
+                self.apply_open_settings(settings);
                 self.port_drawn = local.port == 0;
                 cx.due |= self.port_drawn;
                 Ok(())
