@@ -1826,6 +1826,51 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
     · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
 
+private theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
+    entries (settingsCarried l) = (entries l).filter Entry.setting := by
+  induction l with
+  | nil => rfl
+  | cons e l ih =>
+    cases e with
+    | entry en =>
+      cases he : en.setting <;>
+        simp [settingsCarried, entries, Ev.setting, he] at ih ⊢
+      all_goals rw [ih]
+    | _ => simpa [settingsCarried, entries, Ev.setting, Entry.setting] using ih
+
+/-- The actual carried log preserves old setting times and adds the accepted SYN. -/
+theorem endpoint_reopen_carried {Secret M : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
+    (cfg : EndpointConfig) (a : Agreed) (old : List (Ev M)) (y : Rx) (m : RecvMore)
+    (hcfg : cfg.Valid) (hts : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
+    (hempty : ValidTraceUntimed cfgOf secret net tolPpm a [])
+    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [.received y])
+    (htimes : EntryTimesOk (entries old)) (hwhen : ∀ e ∈ entries old, e.time ≤ y.t)
+    (hprocess : y.d.action = .process) (hestablished : established a [.received y] = false)
+    (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
+    (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (entries (reopenCarried old y m)) true ∧
+      NoPendingEndpointObligations cfg a (entries (reopenCarried old y m)) true := by
+  let l := (entries old).filter Entry.setting
+  have horiginal : (entries old).Pairwise (fun x z => x.time ≤ z.time) := by
+    apply List.pairwise_iff_getElem.mpr
+    intro i j hi hj hij
+    exact htimes i j hij _ _ (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
+  have hsorted : l.Pairwise (fun x z => x.time ≤ z.time) :=
+    horiginal.sublist List.filter_sublist
+  have htimes' : EntryTimesOk l := by
+    intro i j hij x z hi hz
+    obtain ⟨hiBound, hiVal⟩ := List.getElem?_eq_some_iff.mp hi
+    obtain ⟨hzBound, hzVal⟩ := List.getElem?_eq_some_iff.mp hz
+    rw [← hiVal, ← hzVal]
+    exact List.pairwise_iff_getElem.mp hsorted i j hiBound hzBound hij
+  have hmem : ∀ e ∈ l, e ∈ entries old := fun _ he => (List.mem_filter.mp he).1
+  have hsetting : ∀ e ∈ l, e.setting = true := fun _ he => (List.mem_filter.mp he).2
+  rw [reopenCarried, HostCalls.Uniq.entries_append, entries_settingsCarried]
+  exact endpoint_reopen_settings_received cfgOf secret net tolPpm cfg a l y m hcfg hts hempty
+    hvalid hsetting htimes' (fun e he => hwhen e (hmem e he)) hprocess hestablished
+    hlocal hroute hthrottle hhost
+
 /-- Complete endpoint-trace and protocol facts for the 1-entry fresh reopened
 incarnation `[Entry.received y m]` (`reopened = true`). -/
 theorem endpoint_singleton_reopen_new {Secret M : Type}
