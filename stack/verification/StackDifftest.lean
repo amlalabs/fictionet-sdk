@@ -1955,8 +1955,9 @@ theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBou
 #print axioms sync6_owed_queue
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host in
-/-- Native synchronization retains the exact modeled FIFO and re-establishes
-the existing route validity condition for every surviving frame. -/
+/-- Native synchronization yields the exact modeled FIFO and valid
+routing state for its surviving frames. The changed branch resets IPv6
+route entries and keeps the IPv4 Redirect and learned PMTU. -/
 theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
@@ -1968,6 +1969,8 @@ theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
       q.owed.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses)
       else q.owed
     IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp frames ∧
+      IpLayerHost.PathsInv s'.ip.host.config (IpLayerHost.redirOf s'.ip.host)
+        (if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths) ∧
       ∀ f ∈ frames, IpLayerSend.OwedFrameOk s'.ip.host.config e4
         (if changed then addresses else e6) g4 g6 (IpLayerHost.redirOf s'.ip.host) f := by
   refine ⟨sync6_owed_queue s s' changed q.owed inv.memLaws inv.owed inv.icmpCountHalf inv.defaults.2.2 run, ?_⟩
@@ -1975,18 +1978,21 @@ theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
   cases changed with
   | false =>
     rw [unchanged rfl]
-    simpa only [inv.cfgEq, Bool.false_eq_true, ↓reduceIte] using inv.owedOk
+    simpa only [inv.cfgEq, Bool.false_eq_true, ↓reduceIte] using And.intro inv.paths inv.owedOk
   | true =>
     obtain ⟨_, _, _, gateway, _, _, _, _, config, _, _, _, _, redirect, _⟩ :=
       configure6_queue_clock s s' inv.memLaws (configured rfl)
-    intro f member
-    obtain ⟨packet, pending, survives⟩ := List.mem_filterMap.mp member
-    rw [config] at survives
-    simp only [config, inv.cfgEq, redirect, ↓reduceIte]
-    exact IpLayerDropTo.revalidate_frame6_owed_ok c e4 e6
-      (s'.ip.host.v6.val.take s'.ip.host.v6_len.val) g4 g6
-      (IpLayerHost.redirOf s.ip.host) q.paths inv.paths gateway packet f
-      (inv.owedOk packet pending) survives
+    refine ⟨?_, ?_⟩
+    · simpa only [config, inv.cfgEq, redirect, ↓reduceIte] using
+        IpLayerHost.pathsInv_reconfigure6 c gateway (IpLayerHost.redirOf s.ip.host) q.paths inv.paths
+    · intro f member
+      obtain ⟨packet, pending, survives⟩ := List.mem_filterMap.mp member
+      rw [config] at survives
+      simp only [config, inv.cfgEq, redirect, ↓reduceIte]
+      exact IpLayerDropTo.revalidate_frame6_owed_ok c e4 e6
+        (s'.ip.host.v6.val.take s'.ip.host.v6_len.val) g4 g6
+        (IpLayerHost.redirOf s.ip.host) q.paths inv.paths gateway packet f
+        (inv.owedOk packet pending) survives
 
 #print axioms sync6_owed_refines
 
