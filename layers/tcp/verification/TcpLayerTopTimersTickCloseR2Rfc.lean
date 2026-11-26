@@ -46,8 +46,8 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     userTimeoutExpiredAt a (xs ++ [e]) t = userTimeoutExpiredAt a xs t := by
   have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
   have hr2_eq : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
-    unfold r2Now lastCall
-    rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+    unfold r2Now settingsNow
+    rw [Settings.read_append]
     cases e with
     | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
     | _ => rfl
