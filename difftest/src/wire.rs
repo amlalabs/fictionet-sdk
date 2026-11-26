@@ -60,6 +60,10 @@ pub mod flag {
     pub const PSH: u8 = 0x08;
     /// ACK.
     pub const ACK: u8 = 0x10;
+    /// ECN-Echo (RFC 3168 section 6.1).
+    pub const ECE: u8 = 0x40;
+    /// Congestion Window Reduced (RFC 3168 section 6.1).
+    pub const CWR: u8 = 0x80;
 }
 
 impl Tcp {
@@ -410,6 +414,8 @@ fn tcp_summary(out: &mut String, t: &Tcp) {
         (flag::FIN, 'F'),
         (flag::RST, 'R'),
         (flag::PSH, 'P'),
+        (flag::ECE, 'E'),
+        (flag::CWR, 'W'),
     ];
     let mut flags: String = names
         .iter()

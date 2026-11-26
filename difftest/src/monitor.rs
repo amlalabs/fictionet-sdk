@@ -46,7 +46,11 @@ impl Violation {
     pub fn must(&self) -> bool {
         !matches!(
             self.rule,
-            "fin-ack-delay" | "slow" | "initial-window-unknown-smss" | "loss-window-inferred"
+            "fin-ack-delay"
+                | "slow"
+                | "initial-window-unknown-smss"
+                | "loss-window-inferred"
+                | "not-exercised"
         )
     }
 }
