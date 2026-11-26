@@ -719,10 +719,14 @@ private theorem plan_text_le_1460 {B E : Type}
         | none => exact hnew _ hm h
         | some p =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
-          have hp_eq : p = pl := by
-            split at h
-            · cases ok_inj h
-            · exact output.Planned.Segment.inj (ok_inj h)
+          split at h
+          · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none => cases ok_inj h
+            | some a =>
+              obtain rfl := output.Planned.Segment.inj (ok_inj h)
+              rw [plan_ack_text_zero iR iM eR eM _ _ ho1]; exact Nat.zero_le _
+          have hp_eq : p = pl := output.Planned.Segment.inj (ok_inj h)
           subst hp_eq
           unfold output.Conn.plan_resend at ho
           obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
@@ -2239,7 +2243,10 @@ private theorem plan_ne_nothing_of_unsent_pos {B E : Type}
       | none => exact hnew_ne { row with resend := r } hu hopen
       | some _ =>
         obtain ⟨_, _, hopen⟩ := bind_ok_inv hopen
-        split at hopen <;> cases ok_inj hopen
+        split at hopen
+        · obtain ⟨o1, _, hopen⟩ := bind_ok_inv hopen
+          cases o1 <;> cases ok_inj hopen
+        · cases ok_inj hopen
 
 /-! ## 3. `offer_none_quiet` and `choose_len_none_quiet` -/
 
