@@ -4456,7 +4456,7 @@ theorem CongestionRecordsOk.snoc_nonSend
     · simp only [List.mem_singleton] at new
       subst pe
       cases e <;> dsimp only
-      all_goals first | exact True.intro | exact record _ _ rfl
+      exact record _ _ rfl
   · intro i t ti est cong out j x m ij sent stream payload
     obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent x m)
     have hi : i < tr.length := Nat.lt_trans ij hj
@@ -7233,7 +7233,7 @@ theorem IsnClockDrivenOk.snoc_nonSend
   · simp only [List.mem_singleton] at new
     subst pe
     cases e <;> dsimp only
-    all_goals first | exact True.intro | exact (notSent _ _ rfl).elim
+    exact (notSent _ _ rfl).elim
 
 /-- A correct endpoint log: its protocol log is a `TcpProtoSpec.ValidTrace`,
 and the endpoint's values and observations meet the MUST rules above. -/
