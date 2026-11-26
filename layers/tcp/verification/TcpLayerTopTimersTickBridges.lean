@@ -1,5 +1,6 @@
 import TcpLayerTopTimersTickShared
 import TcpLayerTopHandshakeTickTrace
+import TcpLayerTopTimersTickCloseR2Rfc
 import TcpProtoSpec.SendStream
 
 /-!
@@ -44,53 +45,7 @@ private theorem prefixes_snoc_local {α : Type} (xs : List α) (e : α) :
 
 /-! ## 1. `r2_r1_prefix_rfc` -/
 
-private theorem r2_step_inv {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat)
-    (xs : List (Entry M)) (e : Entry M)
-    (hnt : TcpLayerTopTimersUserTimeout.IsNonWireTxRx e)
-    (hnr2 : ∀ t' r, e ≠ .user t' (.setR2 r))
-    (hnut : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms)) :
-    (∀ y, outstanding (sndState a (proj xs)) y = true →
-      thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
-      transmissions a (xs ++ [e]) y = transmissions a xs y ∧
-      ∀ th, reached a (xs ++ [e]) y t th = reached a xs y t th) ∧
-    userTimeoutExpiredAt a (xs ++ [e]) t = userTimeoutExpiredAt a xs t := by
-  have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
-  have hr2_eq : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
-    unfold r2Now lastCall
-    rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
-    cases e with
-    | user t' uc => cases uc with | setR2 r => exact absurd rfl (hnr2 t' r) | _ => rfl
-    | _ => rfl
-  refine ⟨fun y hout => ?_,
-    TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt hnut⟩
-  have hth : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
-    unfold thresholds; rw [hsnd, hr2_eq]
-  have hpaw : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
-    unfold adoptedZero effectiveWindow; rw [hsnd]
-  have hst := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
-  have hpt : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
-    unfold probeTransmissions
-    rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    dsimp only; rw [hsnd, hout]
-    cases e with
-    | sent x m => exact absurd rfl (hnt.1 x m)
-    | received r m => exact absurd rfl (hnt.2.1 r m)
-    | _ => simp
-  have htx : transmissions a (xs ++ [e]) y = transmissions a xs y := by
-    unfold transmissions
-    rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    dsimp only; rw [hsnd, hout]
-    cases e with
-    | sent x m => exact absurd rfl (hnt.1 x m)
-    | received r m => exact absurd rfl (hnt.2.1 r m)
-    | _ => simp
-  have hregime : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
-    simp only [zeroWindowRegime, hsnd, hpaw]
-  refine ⟨hth, htx, fun th => ?_⟩
-  unfold reached
-  cases th with
-  | count n => unfold effectiveTransmissions; rw [hregime, hpt, htx]
-  | elapsed ms => rw [hregime, hpt, hst]
+open TcpLayerTopTimersTickCloseR2Rfc (r2_measures_snoc)
 
 private theorem r2_negAdv_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
@@ -166,10 +121,10 @@ private theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
   have hnt_r1 : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (.report t .excessiveRetransmission : Entry M) :=
     ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
      (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  obtain ⟨hinv_na, hut_na⟩ := r2_step_inv cfg a t tr (.negativeAdvice t) hnt_na
-    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-  obtain ⟨hinv_r1, hut_r1⟩ := r2_step_inv cfg a t (tr ++ [.negativeAdvice t]) (.report t .excessiveRetransmission)
-    hnt_r1 (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+  obtain ⟨hinv_na, hut_na⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) hnt_na
+    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+  obtain ⟨hinv_r1, hut_r1⟩ := r2_measures_snoc cfg a t (tr ++ [.negativeAdvice t]) (.report t .excessiveRetransmission)
+    hnt_r1 (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   have hut_both : userTimeoutExpiredAt a (tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]) t =
       userTimeoutExpiredAt a tr t := by rw [htr1_eq, hut_r1, hut_na]
   have hr2_trans : TimerCloseCond cfg a tr t .r2Timeout →
@@ -181,7 +136,7 @@ private theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
     obtain ⟨hth_r1, htx_r1, hre_r1⟩ := hinv_r1 y (by rwa [hproj_na])
     refine ⟨by rw [hut_both, hut], ⟨y, r2, by rw [hproj_both]; exact hpa,
       by rw [hproj_both]; exact heo,
-      by rw [htr1_eq, hth_r1, hth_na, hth2], by rw [htr1_eq, hre_r1, hre_na, hr2],
+      by rw [htr1_eq, hth_r1, hth_na, hth2], by rw [htr1_eq, (hre_r1 r2).2, (hre_na r2).2, hr2],
       fun haw f hf => hsyn (by rw [hproj_both] at haw; exact haw) f (by rw [htr1_eq, htx_r1, htx_na] at hf; exact hf)⟩, ?_⟩
     intro i x m hi ha hece_f hecn hred c hc hcwnd hno_te
     have hilt : i < tr.length := by
@@ -216,11 +171,11 @@ private theorem reportR1_after_negativeAdvice {M : Type}
   have hnt : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (.negativeAdvice t : Entry M) :=
     ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
      (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  obtain ⟨hinv, _⟩ := r2_step_inv cfg a t tr (.negativeAdvice t) hnt
-    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+  obtain ⟨hinv, _⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) hnt
+    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   obtain ⟨y, hout, hreach, hpa⟩ := hr1
   obtain ⟨hth, _, hr⟩ := hinv y hout
-  exact ⟨y, by rwa [hproj], by rw [hth, hr, hreach], by rwa [hproj]⟩
+  exact ⟨y, by rwa [hproj], by rw [hth, (hr _).1, hreach], by rwa [hproj]⟩
 
 private theorem r2_r1_prefix_trace {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
