@@ -2306,6 +2306,56 @@ theorem crossing_timestamp_result {B E : Type} (iR : core.convert.AsRef B (Slice
 #print axioms crossing_timestamp_inactive
 #print axioms crossing_timestamp_result
 
+/-- The timestamp branch completes, and a write requires the emitted offer,
+the peer's original sequence, and an acknowledgment of sent sequence space. -/
+theorem crossing_timestamp_run {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
+    (issBound : c.send.iss.val < 2 ^ 62) :
+    ∃ out, arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok out ∧
+      (out = c ∨ c.state = .SynReceived ∧ c.send_cold.crossing_ts_offer = true ∧
+        seq.wire c.recv.irs = ok sg.seq ∧
+        ∃ ack value echo, seq.lift_seq c.send.iss sg.ack = ok ack ∧
+          c.send.iss < ack ∧ ack ≤ c.send.max ∧ sg.stamps = some (value, echo)) := by
+  by_cases state : c.state = .SynReceived
+  · cases pending : c.send_cold.crossing_ts_offer
+    · exact ⟨c, crossing_timestamp_inactive iR iM eR eM c sg (Or.inr pending), Or.inl rfl⟩
+    · obtain ⟨irs, wire, _⟩ := wire_val c.recv.irs
+      by_cases peer : sg.seq = irs
+      · subst irs
+        obtain ⟨ack, liftedAck, _⟩ := ok_of_spec (lift_seq_spec c.send.iss sg.ack issBound)
+        by_cases low : ack ≤ c.send.iss
+        · refine ⟨c, ?_, Or.inl rfl⟩
+          simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, liftedAck, low,
+            bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          rw [← state]
+        · by_cases high : c.send.max < ack
+          · refine ⟨c, ?_, Or.inl rfl⟩
+            simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, liftedAck,
+              low, high, bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+            rw [← state]
+          · cases stamps : sg.stamps with
+            | none =>
+              refine ⟨c, ?_, Or.inl rfl⟩
+              simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, liftedAck,
+                low, high, stamps, bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+              rw [← state]
+            | some timestamps =>
+              obtain ⟨value, echo⟩ := timestamps
+              have cover : c.send.iss < ack ∧ ack ≤ c.send.max := ⟨lt_of_not_ge low, le_of_not_gt high⟩
+              obtain ⟨_, _, _, _, wrote⟩ := crossing_timestamp_result iR iM eR eM c sg ack value echo
+                state pending wire liftedAck cover stamps
+              exact ⟨_, wrote, Or.inr ⟨state, rfl, wire, ack, value, echo, liftedAck,
+                cover.1, cover.2, rfl⟩⟩
+      · refine ⟨c, ?_, Or.inl rfl⟩
+        have different : (sg.seq != irs) = true := bne_iff_ne.mpr peer
+        simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, different,
+          bind_ok, uncurry_apply_pair, ↓reduceIte]
+        rw [← state]
+  · exact ⟨c, crossing_timestamp_inactive iR iM eR eM c sg (Or.inl state), Or.inl rfl⟩
+
+#print axioms crossing_timestamp_run
+
 theorem heard_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

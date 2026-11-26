@@ -243,9 +243,12 @@ theorem aogw_checks {B E : Type}
       (pawsRejects c sg = true →
         reply = .None ∧ c' = { c with owes := true, ack_owed := true }) ∧
       (pawsRejects c sg = false → isAcc = false → zeroWindowAllow c sg W ls = false →
-        reply = .None ∧
-        arrive.Conn.time_wait_again iR iM eR eM { c with owes := true, ack_owed := true }
-          sg.flags sg.seq sg.text = ok c') := by
+        let challenge : conn.Conn B E := { c with owes := true, ack_owed := true }
+        reply = .None ∧ ∃ crossed,
+          (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+            arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+          else ok challenge) = ok crossed ∧
+          arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text = ok c') := by
   aogw_prefix
   refine ⟨L, W, isAcc, ls, hL, hW', hacc, hls, fun hp => ?_, fun hp hna hnz => ?_⟩
   · split at h
@@ -262,9 +265,11 @@ theorem aogw_checks {B E : Type}
       split at h
       next hc2 => exact absurd hc2 (Bool.eq_false_iff.mp hp)
       next =>
+        simp only [lift, bind_ok] at h
+        obtain ⟨crossed, hcrossed, h⟩ := bind_ok_inv h
         obtain ⟨d, hd, h⟩ := bind_ok_inv h
         have e := Prod.mk.inj (ok_inj h)
-        exact ⟨e.1.symm, by rw [← e.2]; exact hd⟩
+        exact ⟨e.1.symm, crossed, hcrossed, by rw [← e.2]; exact hd⟩
     next hc => exact absurd hcond hc
 
 /-- The SYN check handled the segment: dropped, `arrive_open_syn`'s row. -/
