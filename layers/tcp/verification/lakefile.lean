@@ -572,12 +572,18 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckCong
 -- Phase 2 Data: the same-ACK slice with its reaction entries after the receive.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckReact
+-- Phase 2 Data: the ECN, owed, keep-alive and stall fields of the processed row on the same-ACK slice.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckFields
 
 -- Phase 2 Data: the advancing-ACK slice of GoStep (the receive tail and the processed row).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTail
+-- The advancing ACK's RTT sample against rto_sync and the retransmission timer.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvRtt
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvRow
 -- Phase 2 Data: the advancing-ACK slice's processed arrival with the receive's own reactions.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvReact
+-- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
 
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive

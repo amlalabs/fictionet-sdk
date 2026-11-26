@@ -428,8 +428,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
                  decide (0 < z.seg.segLen) &&
                  (lossEpisode last'.agreed (tr'.take k)).1.isSome
              | _ => false)).length) ≤ row'.send_cold.ep_seg_sent.val) ∧
-      (rtoRecoveryPoint last'.agreed tr' ≠ none →
-        row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
+      ((rtoRecoveryPoint last'.agreed tr' ≠ none →
+          row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
+        (∀ rp, rtoRecoveryPoint last'.agreed tr' = some rp →
+          rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+          row'.congestion.recover.val + 1 ≤ row'.send.max.val)) ∧
       (row'.has_rx_ack_window = true ↔
         ((rxs last'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
       (∀ r, ((rxs last'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
@@ -456,7 +459,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
                   then c.cwnd - pc.cwnd else 0
                 | _, _ => 0).sum
             (row'.congestion.round_end.val ≤ y → caSum = 0) ∧
-            (y < row'.congestion.round_end.val → caSum ≤ maxSmssInRange tr' i (tr'.length - 1)))) ∧
+            (y < row'.congestion.round_end.val → caSum ≤ maxSmssInRange tr' i (tr'.length - 1))) ∧
+      rowRepairHistory row' last') ∧
     (HasFourTuple row'.state →
       (ectEver last'.proto = true → row'.agreed.ecn = .On) ∧
       (ecnMayMark last'.proto = true → row'.agreed.ecn = .On) ∧
@@ -546,7 +550,25 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
   · intro hft hest
     have hft0 : HasFourTuple row.state := hst ▸ hft
     have hest0 : established last.agreed last.proto = true := hproto' ▸ hest
-    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := hm.cong_sync hft0 hest0
+    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := hm.cong_sync hft0 hest0
+    have hrepair : rowRepairHistory row' last' := by
+      refine rowRepairHistory_append [e] c14 htr' rfl (le_of_eq (by rw [hcong]))
+        (le_of_eq (by rw [hcong])) (Or.inl (by rw [hcong])) (by rw [huna]) (by rw [hmax])
+        (by rw [hst]; exact id) ?_ ?_
+      · intro j x m hj
+        cases j with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+          subst hj
+          rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
+        | succ j => simp at hj
+      · intro j t cv pc hj
+        cases j with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+          subst hj
+          rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
+        | succ j => simp at hj
     rw [htr', hproto', show last'.agreed = last.agreed from rfl, hcong, hag, hends, huna, hmax,
         hloss_fl, hep_bud, hep_sent, hep_rend, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
     refine ⟨by rw [hex.2.2.2.2.1]; exact c1, c2, c3,
@@ -558,7 +580,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       by rw [hrto_rec]; exact c9,
       c10, c11,
       by rw [hex.2.2.2.2.2.2.2.1]; exact c12,
-      fun i s n hlti hi hss y hy1 hy2 hocc => ?_⟩
+      fun i s n hlti hi hss y hy1 hy2 hocc => ?_, hrepair⟩
     · rw [hex.2.2.2.2.2.2.2.1] at hep
       obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
       refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i s n hlti hi hss hle_i hocc => ?_⟩

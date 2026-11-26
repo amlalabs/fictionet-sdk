@@ -1308,12 +1308,31 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest
         have previous := hm.cong_sync hft hest0
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
-        obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13⟩ := previous
+        obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13, hc14⟩ := previous
+        have hrep : rowRepairHistory row' inc' :=
+          rowRepairHistory_append [.received x m] hc14 hent_eq rfl
+            (le_of_eq (by rw [hcong])) (le_of_eq (by rw [hcong])) (Or.inl (by rw [hcong]))
+            (by rw [hsend]) (by rw [hsend])
+            (by rw [hstate]; exact id)
+            (fun j x' m' hj => by
+              match j with
+              | 0 =>
+                simp only [List.getElem?_cons_zero, Option.some.injEq, Entry.received.injEq] at hj
+                obtain ⟨rfl, rfl⟩ := hj
+                rw [Nat.add_zero, List.take_left' rfl]
+                unfold repairs acksNew
+                rw [sndState_snoc_nonProcess _ _ _ hne, TcpProtoSpec.SendStream.lt32_self]
+                split <;> simp
+              | _ + 1 => simp at hj)
+            (fun j t' cv' pc' hj => by
+              match j with
+              | 0 => simp at hj
+              | _ + 1 => simp at hj)
         rw [hent_eq, hproto_eq, hcong_obs.1, hcong_obs.2.1, hcong_obs.2.2.1, hcong_obs.2.2.2.1,
             rtoRecoveryPoint_snoc_nonProcess _ _ _ _ hne, rxs_process_ack_snoc_nonProcess _ _ hne,
             hcong, hagreed, hends, hsend, hscold, hhas_rxw, hlast_rxw]
         refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, ?_, hc9, hc10, hc11, hc12,
-          fun i s n hilt hi hss y hy1 hy2 hocc => ?_⟩
+          fun i s n hilt hi hss y hy1 hy2 hocc => ?_, hrep⟩
         · intro ep hep
           dsimp only [inc']
           obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hc8 ep hep
@@ -1500,6 +1519,12 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hent_eq, hsend, hrr.2.2.2.2] at hls
         rw [htimers] at hne_rt ⊢
         exact hm.retrans_timer_ge_lastSend hft hne_rt (by rw [hsend] at hlt; exact hlt) t0 r0 hls
+      last_send_rto := fun _ he y t0 r0 hout hls => by
+        rw [hent_eq, hrr.2.2.2.2] at hls
+        rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at he
+        rw [hproto_eq, sndState_snoc_nonProcess _ _ _ hne] at hout
+        rw [hent_eq, hrr.2.2.2.1]
+        exact hm.last_send_rto hft he y t0 r0 hout hls
       karn_sync := fun _ => by
         obtain ⟨hk1, hk2⟩ := hm.karn_sync hft
         rw [hkarn, hsend, hagreed, hent_eq]

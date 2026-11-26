@@ -1515,7 +1515,19 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
-        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := previous
+        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := previous
+        have hrep := rowRepairHistory_append (c' := row') (inc' := inc') [.icmp t ie, .report t rep]
+          c14 hinc'_ent rfl (Nat.le_refl _) (Nat.le_refl _) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
+          (fun j x m hj => by
+            match j with
+            | 0 => simp at hj
+            | 1 => simp at hj
+            | _ + 2 => simp at hj)
+          (fun j t' cv' pc' hj => by
+            match j with
+            | 0 => simp at hj
+            | 1 => simp at hj
+            | _ + 2 => simp at hj)
         refine ⟨by rw [hinc'_ent, congestionNow_append2_icmp_report]; exact c1,
           c2, c3,
           by rw [hinc'_ent, dupAcks_append2_icmp_report]; exact c4,
@@ -1564,7 +1576,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,
           by rw [hinc'_ent, lossEpisode_append2_icmp_report]; exact c12,
-          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_⟩
+          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_, hrep⟩
         rw [hinc'_ent] at hi0 hget hss ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
@@ -1625,6 +1637,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hinc'_ent, rtoAfter_append2_icmp_report]; exact hrm.rto_sync hft0
       retrans_timer_ge_lastSend := fun hft0 hne hlt => by
         rw [hinc'_ent, lastSend_append2_icmp_report]; exact hrm.retrans_timer_ge_lastSend hft0 hne hlt
+      last_send_rto := fun hft0 he y t0 r0 hout hls => by
+        rw [hinc'_ent, lastSend_append2_icmp_report] at hls
+        rw [hinc'_ent, rtoAfter_append2_icmp_report]
+        rw [hinc'_proto] at he hout
+        exact hrm.last_send_rto hft0 he y t0 r0 hout hls
       karn_sync := fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
@@ -2543,7 +2560,31 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
-        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := previous
+        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := previous
+        have hcong_tk1 : congestionNow ((entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take
+            ((entries inc.log).length + 1)) = some pc := by
+          have htk : (entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).take
+              ((entries inc.log).length + 1) = entries inc.log ++ [.icmp t ie] := by
+            rw [List.take_append]; simp
+          rw [htk]; unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; exact hpc_now
+        have hrep := rowRepairHistory_append (c' := row') (inc' := inc') [.icmp t ie, .congestion t cv]
+          c14 hinc'_ent rfl (Nat.le_refl _) (Nat.le_refl _) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
+          (fun j x m hj => by
+            match j with
+            | 0 => simp at hj
+            | 1 => simp at hj
+            | _ + 2 => simp at hj)
+          (fun j t' cv' pc' hj hpc' => by
+            match j with
+            | 0 => simp at hj
+            | 1 =>
+              simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+                Entry.congestion.injEq] at hj
+              obtain ⟨-, rfl⟩ := hj
+              rw [hcong_tk1] at hpc'
+              cases hpc'
+              exact Nat.le_refl _
+            | _ + 2 => simp at hj)
         refine ⟨⟨cv, by rw [hinc'_ent, congestionNow_append2_icmp_cong], hpc_cwnd, hpc_ssth, rfl⟩,
           hsm_cm c2, Nat.le_trans hcm c3,
           by rw [hinc'_ent, dupAcks_append2_icmp_cong]; exact c4,
@@ -2613,7 +2654,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,
           by rw [hinc'_ent, lossEpisode_append2_icmp_cong]; exact c12,
-          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_⟩
+          fun i0 s0 n0 hi0 hget hss y hy1 hy2 hocc => ?_, hrep⟩
         rw [hinc'_ent] at hi0 hget hss ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
@@ -2695,6 +2736,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hinc'_ent, rtoAfter_append2_icmp_cong]; exact hrm.rto_sync hft0
       retrans_timer_ge_lastSend := fun hft0 hne hlt => by
         rw [hinc'_ent, lastSend_append2_icmp_cong]; exact hrm.retrans_timer_ge_lastSend hft0 hne hlt
+      last_send_rto := fun hft0 he y t0 r0 hout hls => by
+        rw [hinc'_ent, lastSend_append2_icmp_cong] at hls
+        rw [hinc'_ent, rtoAfter_append2_icmp_cong]
+        rw [hinc'_proto] at he hout
+        exact hrm.last_send_rto hft0 he y t0 r0 hout hls
       karn_sync := fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
