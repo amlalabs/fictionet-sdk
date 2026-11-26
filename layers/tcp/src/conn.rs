@@ -210,6 +210,16 @@ pub enum Answered {
     Yes,
 }
 
+/// Whether a partial ACK (RFC 6582 section 3.2 step 3) arrived in the
+/// current fast-recovery episode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartialAck {
+    /// None yet.
+    NotYet,
+    /// At least one.
+    Seen,
+}
+
 /// Whether a segment sent before is owed again now, ahead of new text
 /// (RFC 5681 section 3.2, RFC 6582 section 3.2, RFC 6675 section 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -548,12 +558,18 @@ pub struct SendCold {
     pub ep_seg_budget: u64,
     /// Occupying segments transmitted in the current fast-recovery RTT round.
     pub ep_seg_sent: u64,
+    /// Segments of new text sent while SND.UNA = ISS + 1, before any ACK of
+    /// new data: the initial window's segment count (RFC 5681 section 3.1).
+    pub iw_sent: u64,
     /// Highest sequence end transmitted in the current fast-recovery RTT round;
     /// once `SND.UNA >= ep_round_end`, `ep_seg_sent` resets for the next RTT.
     pub ep_round_end: u64,
     /// End of contiguous timer retransmissions that can still cover SND.UNA.
     /// The value is zero before any retransmission has been emitted.
     pub timer_resent_end: u64,
+    /// Whether this fast-recovery episode has had a partial ACK: without
+    /// SACK, new text then waits so the budget goes to the repairs.
+    pub ep_partial: PartialAck,
     /// Lowest raw path MSS (IP MTU minus IP+TCP fixed headers, before TCP
     /// options) learned via ICMP Fragmentation Needed / Packet Too Big, or
     /// `FAR` if none has been recorded (RFC 1191 / RFC 7323 §4.2, H5).
@@ -581,8 +597,10 @@ impl SendCold {
         sack_resent: 0,
         ep_seg_budget: 0,
         ep_seg_sent: 0,
+        iw_sent: 0,
         ep_round_end: 0,
         timer_resent_end: 0,
+        ep_partial: PartialAck::NotYet,
         path_mss: FAR,
         ts_bytes_at: 0,
         ts_bytes: 0,
@@ -1009,6 +1027,11 @@ pub const COLD_RX: u8 = 0x02;
 /// Bit in `Conn::cold_mask`: the layer below put off this row's last prepared
 /// segment at `Tcp::deferred_at` (`Layer::deferred`).
 pub const COLD_DEFERRED: u8 = 0x04;
+/// Bit in `Conn::cold_mask`: the initial window (RFC 5681 section 3.1),
+/// SND.UNA = ISS + 1, so the cold planner and `sent_cold` count its
+/// segments. Set and cleared only where SND.UNA leaves ISS or ISS + 1
+/// (`syn_acked`, `left_handshake_edge`); `refresh_cold_mask` keeps it.
+pub const COLD_IW: u8 = 0x08;
 
 /// Congestion control algorithm selection (RFC 5681 Reno default, or RFC
 /// 9438 CUBIC) and per-connection CUBIC state.
@@ -1345,7 +1368,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | matches!(self.agreed.ecn, Ecn::On)
             | !matches!(self.cc.algorithm, Algorithm::Reno)
             | self.recv_cold.urgent_signaled;
-        self.cold_mask = (tx as u8) | ((rx as u8) << 1) | (self.cold_mask & COLD_DEFERRED);
+        self.cold_mask =
+            (tx as u8) | ((rx as u8) << 1) | (self.cold_mask & (COLD_DEFERRED | COLD_IW));
     }
 
     /// Enables or disables offering and negotiating RFC 7323 Timestamps in

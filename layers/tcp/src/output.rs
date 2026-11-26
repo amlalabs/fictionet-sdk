@@ -15,8 +15,8 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
-    TimeWaitSaved,
+    Answered, COLD_IW, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, PartialAck, Sack,
+    Scaling, Stamps, State, TimeWaitSaved,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -104,14 +104,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// unacknowledged (SND.NXT = SND.UNA), when all of D fits U (every
     /// SEND is pushed) or min(D,U) is at least half the largest window
     /// the peer offered (Fs = 1/2). Then as much as the window, cwnd and
-    /// one segment take.
+    /// one segment take. In the initial window, once its segments of new
+    /// text have gone, only text sent before goes again
+    /// ([`sendable_counted`](Self::sendable_counted)).
     #[must_use]
     pub const fn sendable(&self) -> u64 {
-        self.sendable_unsent(self.unsent(), self.data_mss())
+        self.sendable_counted(self.unsent(), self.data_mss())
     }
 
-    /// As [`sendable`](Self::sendable), with `unsent` and effective `mss`
-    /// already computed.
+    /// As [`sendable`](Self::sendable) before the initial window's segment
+    /// count, with `unsent` and effective `mss` already computed.
     #[inline]
     const fn sendable_unsent(&self, unsent: u64, mss: u64) -> u64 {
         let s = &self.send;
@@ -386,7 +388,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             clippy::collapsible_if,
             reason = "nested if keeps single cold_mask test on fast path with tail-call outline"
         )]
-        if (self.cold_mask & COLD_TX) != 0 {
+        if (self.cold_mask & (COLD_TX | COLD_IW)) != 0 {
             return self.plan_new_cold(unsent);
         }
         let text = if unsent > 0 {
@@ -394,6 +396,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             0
         };
+        self.plan_new_text(unsent, text)
+    }
+
+    /// The rest of [`plan_new`](Self::plan_new) once `text` octets of the
+    /// `unsent` may go, with no `COLD_TX` work.
+    #[allow(clippy::inline_always, reason = "the hot body of plan_new")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    const fn plan_new_text(&self, unsent: u64, text: u64) -> Planned {
         let fin = self.fin_goes(text, unsent);
         if (text > 0) | fin {
             let mut flags = ACK;
@@ -438,21 +448,89 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` is set
-    /// (ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
+    /// As [`sendable_unsent`](Self::sendable_unsent), held to what went
+    /// before once the initial window's segments of new text have gone:
+    /// "IW = 4 * SMSS bytes and MUST NOT be more than 4 segments", 3 above
+    /// an SMSS of 1095 octets, 2 above 2190 (RFC 5681 section 3.1), counted
+    /// while SND.UNA = ISS + 1. `COLD_IW` is set then, so only the cold
+    /// planners ask.
+    #[inline]
+    const fn sendable_counted(&self, unsent: u64, mss: u64) -> u64 {
+        let text = self.sendable_unsent(unsent, mss);
+        if (self.send.una == self.send.iss + 1)
+            & (self.send_cold.iw_sent >= congestion::initial_window_segments(self.congestion.mss))
+        {
+            return min64(text, sub0(self.send.max, self.send.next));
+        }
+        text
+    }
+
+    /// In fast recovery, whether new text waits: the round's budget is spent
+    /// (RFC 5681 section 4.3), or, without SACK, a partial ACK of this episode
+    /// (RFC 6582 section 3.2 step 3) showed the repair goes on, and the rest
+    /// of the round's budget is kept for the repairs still owed.
+    const fn ep_holds_new(&self) -> bool {
+        let spent = self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget;
+        let repairing = matches!(self.congestion.repair, Repair::Partial)
+            & matches!(self.send_cold.ep_partial, PartialAck::Seen);
+        spent | repairing
+    }
+
+    /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` or `COLD_IW`
+    /// is set (initial window segment count, ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
     #[cold]
     #[inline(never)]
     const fn plan_new_cold(&self, unsent: u64) -> Planned {
+        if (self.cold_mask & COLD_IW) != 0 {
+            return self.plan_new_initial(unsent);
+        }
+        self.plan_new_tx(unsent, false)
+    }
+
+    /// [`plan_new`](Self::plan_new) while `COLD_IW` is set: as the hot
+    /// planner, or the `COLD_TX` one when that bit is set too, with the
+    /// initial window's segment count.
+    #[allow(clippy::inline_always, reason = "one call, from plan_new_cold")]
+    #[inline(always)]
+    const fn plan_new_initial(&self, unsent: u64) -> Planned {
+        if (self.cold_mask & COLD_TX) != 0 {
+            return self.plan_new_tx(unsent, true);
+        }
+        let text = if unsent > 0 {
+            self.sendable_counted(unsent, self.agreed.send_mss)
+        } else {
+            0
+        };
+        self.plan_new_text(unsent, text)
+    }
+
+    /// The `COLD_TX` planner; `counted` applies the initial window's segment
+    /// count.
+    #[allow(
+        clippy::inline_always,
+        clippy::too_many_lines,
+        reason = "one body for plan_new_cold and plan_new_initial"
+    )]
+    #[inline(always)]
+    const fn plan_new_tx(&self, unsent: u64, counted: bool) -> Planned {
         if self.ecn.timer_hold {
             return self.plan_ecn_hold(unsent);
         }
         let mss = self.data_mss_cold();
         let ts_room = self.ts_byte_room();
         let in_fast = matches!(self.congestion.recovery, congestion::Recovery::Fast);
-        let ep_capped = in_fast & (self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget);
-        if !ep_capped {
+        let ep_capped = in_fast & self.ep_holds_new();
+        // A FIN without text may use one remaining segment in the round.
+        let empty_fin_credit =
+            (unsent == 0) & (self.send_cold.ep_seg_sent < self.send_cold.ep_seg_budget);
+        if !ep_capped | empty_fin_credit {
             let text = if (unsent > 0) & (ts_room > 0) {
-                let raw = min64(self.sendable_unsent(unsent, mss), ts_room);
+                let sendable = if counted {
+                    self.sendable_counted(unsent, mss)
+                } else {
+                    self.sendable_unsent(unsent, mss)
+                };
+                let raw = min64(sendable, ts_room);
                 if in_fast & matches!(self.congestion.repair, Repair::Sack) {
                     let pipe_cwnd = sub0(self.congestion.cwnd, self.send_cold.sack_resent);
                     let pipe_win = min64(self.send.window, pipe_cwnd);
@@ -1004,6 +1082,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+        if (self.cold_mask & COLD_IW) != 0 {
+            if (plan.text > 0) & (end > prev_max) {
+                self.send_cold.iw_sent = self.send_cold.iw_sent.saturating_add(1);
+            }
+            // With `COLD_TX` clear none of the work below applies.
+            if (self.cold_mask & COLD_TX) == 0 {
+                return;
+            }
+        }
         if self.send.window == 0 {
             self.sent_zwp(plan, end, now);
         }
@@ -1150,7 +1237,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             let rto = self.rto_ms();
             if plan.text > 0 {
-                if (self.cold_mask & COLD_TX) != 0 {
+                if (self.cold_mask & (COLD_TX | COLD_IW)) != 0 {
                     self.sent_cold(plan, prev_max, end, now);
                 }
                 if sub0(now, self.last_send) > rto {

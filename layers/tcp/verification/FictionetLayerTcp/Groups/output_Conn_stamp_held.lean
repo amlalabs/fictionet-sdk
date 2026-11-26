@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

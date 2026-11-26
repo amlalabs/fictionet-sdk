@@ -9,8 +9,10 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
@@ -74,66 +76,60 @@ def user.Conn.close
   let o ← user.Conn.close_refusal self
   match o with
   | none =>
-    match self.state with
-    | conn.State.Closed =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.Listen =>
-      let self1 ←
+    let self1 ←
+      match self.state with
+      | conn.State.Closed =>
+        ok
+          {
+            self
+              with
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+      | conn.State.Listen =>
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self
-      ok (core.result.Result.Ok (), { self1 with changed := true })
-    | conn.State.SynSent =>
-      let r ←
-        if self.send.buffer.len > 0#usize
-        then
-          ok
-            {
-              self.reports
-                with
-                close := conn.CloseReport.Closing, pending := true
-            }
-        else ok self.reports
-      let r1 ←
-        ring.Ring.clear coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self.send.buffer
-      let self1 ←
+      | conn.State.SynSent =>
+        do
+        let r ←
+          if self.send.buffer.len > 0#usize
+          then
+            ok
+              {
+                self.reports
+                  with
+                  close := conn.CloseReport.Closing, pending := true
+              }
+          else ok self.reports
+        let r1 ←
+          ring.Ring.clear coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst self.send.buffer
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self with send := { self.send with buffer := r1 }, reports := r }
-      ok (core.result.Result.Ok (), { self1 with changed := true })
-    | conn.State.SynReceived =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.Established =>
-      let b ←
-        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
+      | conn.State.SynReceived =>
+        ok
           {
             self
               with
-              state := conn.State.FinWait1,
-              owes := true,
-              send := { self.send with fin := conn.Fin.Queued }
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
           }
-      if b
-      then
-        let self1 ←
+      | conn.State.Established =>
+        do
+        let b ←
+          alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                state := conn.State.FinWait1,
+                owes := true,
+                send := { self.send with fin := conn.Fin.Queued }
+            }
+        if b
+        then
           alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -144,71 +140,68 @@ def user.Conn.close
                 owes := true,
                 send := { self.send with fin := conn.Fin.Queued }
             }
-        ok (core.result.Result.Ok (), { self1 with changed := true })
-      else
-        ok (core.result.Result.Ok (),
+        else
+          ok
+            {
+              self
+                with
+                state := conn.State.FinWait1,
+                owes := true,
+                send := { self.send with fin := conn.Fin.Queued }
+            }
+      | conn.State.FinWait1 =>
+        ok
           {
             self
               with
-              state := conn.State.FinWait1,
-              owes := true,
-              changed := true,
-              send := { self.send with fin := conn.Fin.Queued }
-          })
-    | conn.State.FinWait1 =>
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+      | conn.State.FinWait2 =>
+        ok
+          {
+            self
+              with
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+      | conn.State.CloseWait =>
+        ok
+          {
+            self
+              with
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+      | conn.State.Closing =>
+        ok
+          {
+            self
+              with
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+      | conn.State.LastAck =>
+        ok
+          {
+            self
+              with
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+      | conn.State.TimeWait =>
+        ok
+          {
+            self
+              with
+              owes := true, send := { self.send with fin := conn.Fin.Queued }
+          }
+    let i ←
+      conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1
+    if i = 0#u64
+    then
+      let i1 ← lift (~~~ conn.COLD_IW)
+      let i2 ← lift (self1.cold_mask &&& i1)
       ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.FinWait2 =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.CloseWait =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.Closing =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.LastAck =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
-    | conn.State.TimeWait =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
+        { self1 with changed := true, cold_mask := i2 })
+    else ok (core.result.Result.Ok (), { self1 with changed := true })
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_close]:
