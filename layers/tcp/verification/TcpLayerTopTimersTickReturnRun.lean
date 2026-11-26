@@ -23,7 +23,7 @@ steps) finds every timer of the new row stopped except the TIME-WAIT one and cha
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
-open TcpLayerTopTimersTickRto (rtoExpiryCount)
+open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount)
 open TcpLayerTopTimersTickRow (idleUtAtFar)
 open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose idle_due_kept idle_due_kept_of
   idleKept_fields)
@@ -55,13 +55,14 @@ def R2Hit (row : conn.Conn B E) (now : U64) : Prop :=
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
 
-/-- `rowR1` is `row` with `retransmit_timeout`'s R1 marks: negative advice owed, R1 advised
-with `COLD_RX` marked, and, the first time with reports on, the excessive-retransmission report
-pending. -/
+/-- `rowR1` has Limited Transmit cleared before counting the timeout. Reaching R1
+owes negative advice, marks `COLD_RX`, and on the first crossing with reports on
+queues the excessive-retransmission report. -/
 def R1Marked (row rowR1 : conn.Conn B E) (now : U64) : Prop :=
   (R1Hit row now →
-    rowR1 = { row with
-      cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
+    rowR1 = { clearLimitedTransmit row with
+      cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
+        else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
       retrans := { row.retrans with
         retransmissions := rtoExpiryCount row
         r1_advised := true
@@ -71,7 +72,8 @@ def R1Marked (row rowR1 : conn.Conn B E) (now : U64) : Prop :=
         | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
         | _, _ => row.reports }) ∧
   (¬ R1Hit row now →
-    rowR1 = { row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } })
+    rowR1 = { clearLimitedTransmit row with
+      retrans := { row.retrans with retransmissions := rtoExpiryCount row } })
 
 /-- The tick takes `retransmit_timeout`'s R2 branch on a SYN-RECEIVED row (conditions on the
 row `Conn::tick` runs on). -/
