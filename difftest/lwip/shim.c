@@ -2,10 +2,11 @@
  * the calls `difftest/src/lwip.rs` makes, shaped like smoltcp's sockets so
  * the harness drives it as it drives the other stacks.
  *
- * lwIP keeps its state in globals, so there is one host per process at a
- * time (the Rust side holds a lock for the host's life). Between hosts the
- * shim aborts every pcb, removes the interface and moves lwIP's clock past
- * every pending timer, so a new host starts as lwIP does after lwip_init.
+ * lwIP keeps its state in globals, many of them file statics lwip_init
+ * does not reset (tcp.c's timer count and ephemeral port, ip4.c's IP id,
+ * ...). So lwIP and this shim are built into a shared library that the Rust
+ * side loads afresh for every host and unloads at its end: each host starts
+ * from lwip_init in a fresh copy of every global, whatever ran before it.
  *
  * Sockets behave as smoltcp's do: a listening socket becomes the first
  * connection it accepts (its listener is then closed), CLOSE sends a FIN and
@@ -33,12 +34,8 @@
 
 /* ---- time and randomness ---- */
 
-/* lwIP's clock in ms. It never goes back: each host starts at a multiple of
- * the longest cyclic timer (DHCP's 60 s) at least that far past the last
- * host's end, so every cyclic timer is due at the start and restarts from
- * it, as after lwip_init. */
+/* lwIP's clock in ms, 0 at the host's start. */
 static u32_t clock_ms;
-static u32_t base_ms;
 static uint64_t rand_state;
 static uint64_t isn_secret;
 
@@ -68,7 +65,7 @@ u32_t lwip_difftest_isn(const ip_addr_t *local_ip, u16_t local_port,
   bytes = (const u8_t *)remote_ip;
   for (i = 0; i < sizeof(ip_addr_t); i++) h = mix(h ^ bytes[i]);
   h = mix(h ^ ((uint64_t)local_port << 16) ^ remote_port);
-  return (u32_t)h + (u32_t)((clock_ms - base_ms) * 250u);
+  return (u32_t)h + (u32_t)(clock_ms * 250u);
 }
 
 /* ---- frames out ---- */
@@ -122,7 +119,6 @@ static void drop_frames(void) {
 static struct netif the_netif;
 static u8_t the_mac[6];
 static u16_t the_mtu;
-static int started;
 
 static err_t netif_setup(struct netif *netif) {
   netif->hwaddr_len = 6;
@@ -303,47 +299,19 @@ static void addr_bytes(const ip_addr_t *a, int *v6, u8_t *out) {
   }
 }
 
-static void teardown(void) {
+/* Ends the host: frees what the shim took from the C heap, which outlives
+ * the library. Everything else is in the library's globals. */
+void lwip_difftest_host_end(void) {
   int i;
   live = 0;
   for (i = 0; i < nsockets; i++) {
     struct socket *s = &sockets[i];
-    if (s->kind == TCP_SOCKET) {
-      struct tcp_pcb *pcb = find(i);
-      if (find_listener(i)) tcp_close((struct tcp_pcb *)s->lpcb);
-      if (pcb) {
-        tcp_arg(pcb, NULL);
-        tcp_err(pcb, NULL);
-        tcp_abandon(pcb, 0);
-      }
-      if (s->rx) pbuf_free(s->rx);
-    }
-    if (s->kind == UDP_SOCKET) {
-      udp_remove(s->upcb);
-      while (s->dg_head) {
-        struct datagram *d = s->dg_head;
-        s->dg_head = d->next;
-        free(d);
-      }
-    }
-    if (s->kind == DHCP_SOCKET) {
-      dhcp_stop(&the_netif);
-      dhcp_cleanup(&the_netif);
+    while (s->kind == UDP_SOCKET && s->dg_head) {
+      struct datagram *d = s->dg_head;
+      s->dg_head = d->next;
+      free(d);
     }
   }
-  /* Connections the harness never named (a listener's extra SYN-RECEIVED). */
-  while (tcp_active_pcbs) {
-    tcp_arg(tcp_active_pcbs, NULL);
-    tcp_err(tcp_active_pcbs, NULL);
-    tcp_abandon(tcp_active_pcbs, 0);
-  }
-  while (tcp_tw_pcbs) tcp_abandon(tcp_tw_pcbs, 0);
-  while (tcp_listen_pcbs.listen_pcbs)
-    tcp_close((struct tcp_pcb *)tcp_listen_pcbs.listen_pcbs);
-  while (tcp_bound_pcbs) tcp_close(tcp_bound_pcbs);
-  netif_remove(&the_netif);
-  memset(sockets, 0, sizeof(sockets));
-  nsockets = 0;
   drop_frames();
 }
 
@@ -353,21 +321,10 @@ void lwip_difftest_host_new(const u8_t *mac, uint64_t seed, u16_t mtu,
                             const u8_t *v4, u8_t prefix4, const u8_t *router4,
                             const u8_t *v6) {
   ip4_addr_t addr, mask, gw;
-  u32_t start;
-  if (!started) {
-    lwip_init();
-    ext_id = tcp_ext_arg_alloc_id();
-    started = 1;
-  } else {
-    teardown();
-  }
+  lwip_init();
+  ext_id = tcp_ext_arg_alloc_id();
   rand_state = seed;
   isn_secret = mix(seed ^ 0x5157u);
-  start = ((clock_ms / 60000u) + 2u) * 60000u;
-  clock_ms = start;
-  base_ms = start;
-  live = 0;
-  sys_check_timeouts();
   live = 1;
   memcpy(the_mac, mac, 6);
   the_mtu = mtu;
@@ -395,7 +352,7 @@ void lwip_difftest_host_new(const u8_t *mac, uint64_t seed, u16_t mtu,
 
 /* Runs lwIP at `now_ms` after the host's start: the frames given since, then
  * the timers due. */
-void lwip_difftest_set_time(u32_t now_ms) { clock_ms = base_ms + now_ms; }
+void lwip_difftest_set_time(u32_t now_ms) { clock_ms = now_ms; }
 
 void lwip_difftest_input(const u8_t *data, size_t len) {
   struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t)len, PBUF_POOL);
@@ -414,7 +371,7 @@ void lwip_difftest_timers(void) {
 int64_t lwip_difftest_next_ms(void) {
   u32_t sleep = sys_timeouts_sleeptime();
   if (sleep == SYS_TIMEOUTS_SLEEPTIME_INFINITE) return -1;
-  return (int64_t)(clock_ms - base_ms) + sleep;
+  return (int64_t)clock_ms + sleep;
 }
 
 /* ---- TCP ---- */

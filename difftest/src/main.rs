@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|configs|net]... [--only NAME] [--seed N] [--seeds N]
+//!          [--part tcp|probes|send|configs|net]... [--only NAME] [--seed N] [--seeds N]
 //!          [--tick-us N] [--one-frame-per-poll] [--out DIR] [--verbose]
 //! ```
 //!
@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use fictionet_difftest::suite::{self, Options};
 use fictionet_difftest::vm::VmConfig;
-use fictionet_difftest::{configs, netcases, probe};
+use fictionet_difftest::{configs, netcases, probe, sendcases};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -77,6 +77,7 @@ fn parse() -> Result<Args, String> {
         args.parts = vec![
             "tcp".into(),
             "probes".into(),
+            "send".into(),
             "configs".into(),
             "net".into(),
         ];
@@ -151,6 +152,9 @@ fn main() -> ExitCode {
     }
     if part("probes") {
         cells.extend(probe::run_all(&options));
+    }
+    if part("send") {
+        cells.extend(sendcases::run_all(&options));
     }
     if part("configs") {
         cells.extend(configs::run_all(&options));

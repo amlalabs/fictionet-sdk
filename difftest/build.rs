@@ -1,13 +1,66 @@
 //! With the `lwip` feature: compiles lwIP 2.1.3's core (IPv4, IPv6, TCP,
-//! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a static
-//! library. `LWIP_SRC` names the lwIP release's top directory (the one with
-//! `src/`). Without the feature it does nothing.
+//! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a shared
+//! library, which `src/lwip.rs` loads afresh for every host. `LWIP_SRC` names
+//! the lwIP release's top directory (the one with `src/`). Without the
+//! feature it does nothing.
+//!
+//! With the `freertos` feature: compiles release 11.1.0 of the `FreeRTOS` kernel
+//! (`FREERTOS_KERNEL_SRC`), release 4.4.2 of `FreeRTOS-Plus-TCP` (`FREERTOS_TCP_SRC`, IPv4,
+//! IPv6, TCP, UDP, ARP, ND) and the port and shim in `freertos/` into a
+//! shared library, which `src/freertos.rs` loads afresh for every host.
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LWIP_SRC");
     println!("cargo:rerun-if-changed=lwip");
+    println!("cargo:rerun-if-env-changed=FREERTOS_KERNEL_SRC");
+    println!("cargo:rerun-if-env-changed=FREERTOS_TCP_SRC");
+    println!("cargo:rerun-if-changed=freertos");
     #[cfg(feature = "lwip")]
     lwip::build();
+    #[cfg(feature = "freertos")]
+    freertos::build();
+}
+
+/// Links `build`'s objects into a shared library (`lib<name>.so`, or
+/// `lib<name>.dylib` on Apple targets) in `OUT_DIR`, not into the binary: its
+/// globals are one host's whole state, and loading it again starts a new
+/// host. The binary finds it through the environment variable `variable`.
+///
+/// # Panics
+///
+/// On a target that is not Unix: `src/library.rs` loads the library with
+/// `dlopen`.
+#[cfg(any(feature = "lwip", feature = "freertos"))]
+fn shared_library(build: &mut cc::Build, name: &str, variable: &str) {
+    let family = std::env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
+    assert!(
+        family.split(',').any(|f| f == "unix"),
+        "the lwip and freertos features need a Unix target: each host loads its stack with dlopen"
+    );
+    // Apple's linker takes -dynamiclib and -undefined error; the ELF linkers
+    // (GNU ld, gold, lld) take -shared and --no-undefined.
+    let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").is_ok_and(|v| v == "apple");
+    let (kind, defined, extension) = if apple {
+        ("-dynamiclib", "-Wl,-undefined,error", "dylib")
+    } else {
+        ("-shared", "-Wl,--no-undefined", "so")
+    };
+    build.pic(true);
+    let objects = build.compile_intermediates();
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let library = out.join(format!("lib{name}.{extension}"));
+    let status = build
+        .get_compiler()
+        .to_command()
+        .arg(kind)
+        .arg(defined)
+        .arg("-o")
+        .arg(&library)
+        .args(&objects)
+        .status()
+        .expect("the C compiler runs");
+    assert!(status.success(), "linking {} failed", library.display());
+    println!("cargo:rustc-env={variable}={}", library.display());
 }
 
 #[cfg(feature = "lwip")]
@@ -69,6 +122,106 @@ mod lwip {
         for file in FILES {
             build.file(src.join(file));
         }
-        build.compile("lwip_difftest");
+        super::shared_library(&mut build, "lwip_difftest", "LWIP_DIFFTEST_LIBRARY");
+    }
+}
+
+#[cfg(feature = "freertos")]
+mod freertos {
+    use std::path::PathBuf;
+
+    /// The kernel files `FreeRTOS-Plus-TCP` needs (no software timers, no
+    /// stream buffers), and the heap.
+    const KERNEL: &[&str] = &[
+        "tasks.c",
+        "queue.c",
+        "list.c",
+        "event_groups.c",
+        "portable/MemMang/heap_4.c",
+    ];
+
+    /// `FreeRTOS-Plus-TCP`'s sources, as its `source/CMakeLists.txt` lists
+    /// them, and the buffer allocation scheme that takes buffers from the
+    /// heap.
+    const TCP: &[&str] = &[
+        "FreeRTOS_ARP.c",
+        "FreeRTOS_BitConfig.c",
+        "FreeRTOS_DHCP.c",
+        "FreeRTOS_DHCPv6.c",
+        "FreeRTOS_DNS.c",
+        "FreeRTOS_DNS_Cache.c",
+        "FreeRTOS_DNS_Callback.c",
+        "FreeRTOS_DNS_Networking.c",
+        "FreeRTOS_DNS_Parser.c",
+        "FreeRTOS_ICMP.c",
+        "FreeRTOS_IP.c",
+        "FreeRTOS_IP_Timers.c",
+        "FreeRTOS_IP_Utils.c",
+        "FreeRTOS_IPv4.c",
+        "FreeRTOS_IPv4_Sockets.c",
+        "FreeRTOS_IPv4_Utils.c",
+        "FreeRTOS_IPv6.c",
+        "FreeRTOS_IPv6_Sockets.c",
+        "FreeRTOS_IPv6_Utils.c",
+        "FreeRTOS_ND.c",
+        "FreeRTOS_RA.c",
+        "FreeRTOS_Routing.c",
+        "FreeRTOS_Sockets.c",
+        "FreeRTOS_Stream_Buffer.c",
+        "FreeRTOS_TCP_IP.c",
+        "FreeRTOS_TCP_IP_IPv4.c",
+        "FreeRTOS_TCP_IP_IPv6.c",
+        "FreeRTOS_TCP_Reception.c",
+        "FreeRTOS_TCP_State_Handling.c",
+        "FreeRTOS_TCP_State_Handling_IPv4.c",
+        "FreeRTOS_TCP_State_Handling_IPv6.c",
+        "FreeRTOS_TCP_Transmission.c",
+        "FreeRTOS_TCP_Transmission_IPv4.c",
+        "FreeRTOS_TCP_Transmission_IPv6.c",
+        "FreeRTOS_TCP_Utils.c",
+        "FreeRTOS_TCP_Utils_IPv4.c",
+        "FreeRTOS_TCP_Utils_IPv6.c",
+        "FreeRTOS_TCP_WIN.c",
+        "FreeRTOS_Tiny_TCP.c",
+        "FreeRTOS_UDP_IP.c",
+        "FreeRTOS_UDP_IPv4.c",
+        "FreeRTOS_UDP_IPv6.c",
+        "portable/BufferManagement/BufferAllocation_2.c",
+    ];
+
+    fn directory(variable: &str, what: &str) -> PathBuf {
+        std::env::var_os(variable)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| panic!("the freertos feature needs {variable}: {what}"))
+    }
+
+    pub fn build() {
+        let kernel = directory(
+            "FREERTOS_KERNEL_SRC",
+            "the FreeRTOS kernel V11.1.0 release's directory",
+        );
+        let tcp = directory(
+            "FREERTOS_TCP_SRC",
+            "the FreeRTOS-Plus-TCP V4.4.2 release's directory",
+        );
+        let source = tcp.join("source");
+        let mut build = cc::Build::new();
+        build
+            .include("freertos")
+            .include(kernel.join("include"))
+            .include(source.join("include"))
+            .include(source.join("portable/Compiler/GCC"))
+            .file("freertos/port.c")
+            .file("freertos/shim.c")
+            .flag("-fvisibility=hidden")
+            .opt_level(2)
+            .warnings(false);
+        for file in KERNEL {
+            build.file(kernel.join(file));
+        }
+        for file in TCP {
+            build.file(source.join(file));
+        }
+        super::shared_library(&mut build, "freertos_difftest", "FREERTOS_DIFFTEST_LIBRARY");
     }
 }

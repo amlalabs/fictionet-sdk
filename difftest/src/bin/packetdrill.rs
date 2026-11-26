@@ -8,11 +8,12 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let Some(engine) = args.next() else {
         eprintln!(
-            "usage: packetdrill ENGINE [--audited-syn-close|--audited-blocking-connect|--audited-local-close] FILE..."
+            "usage: packetdrill ENGINE [--any-option-order] [--audited-syn-close|--audited-blocking-connect|--audited-local-close] FILE..."
         );
         return ExitCode::from(2);
     };
     let mut audited = None;
+    let mut any_order = false;
     let mut result = 0;
     let mut files = 0;
     for path in args {
@@ -22,6 +23,10 @@ fn main() -> ExitCode {
             "--audited-local-close" => Some("local-close"),
             _ => None,
         };
+        if path == "--any-option-order" {
+            any_order = true;
+            continue;
+        }
         if profile.is_some() {
             audited = profile;
             continue;
@@ -35,12 +40,7 @@ fn main() -> ExitCode {
                 continue;
             }
         };
-        let parsed = match audited {
-            Some("syn-close") => packetdrill::audited_syn_close(&source),
-            Some("blocking-connect") => packetdrill::audited_blocking_connect(&source),
-            Some(_) => packetdrill::audited_local_close(&source),
-            None => packetdrill::parse(&source),
-        };
+        let parsed = load(&source, audited, any_order);
         let script = match parsed {
             Ok(script) => script,
             Err(error) => {
@@ -57,24 +57,62 @@ fn main() -> ExitCode {
             eprintln!("unsupported engine {engine}");
             return ExitCode::from(2);
         };
-        let mode = if audited.is_some() {
-            "AUDITED-PORT"
-        } else {
-            "DECLARATIVE"
+        let mode = match (audited, any_order) {
+            (Some(_), _) => "AUDITED-PORT",
+            (None, true) => "ANY-OPTION-ORDER",
+            (None, false) => "DECLARATIVE",
         };
-        match packetdrill::run(&script, subject.as_mut()) {
-            Ok(()) => println!("{mode} PASS {engine} {path}"),
-            Err(error) => {
-                println!("{mode} FAIL {engine} {path}: {error}");
-                result = result.max(1);
-            }
-        }
+        result = result.max(report(
+            mode,
+            &engine,
+            &path,
+            packetdrill::run(&script, subject.as_mut()),
+        ));
     }
     if files == 0 {
         eprintln!("no packetdrill files supplied");
         return ExitCode::from(2);
     }
     ExitCode::from(result)
+}
+
+/// Prints one run and gives its exit status: 0 pass, 1 fail, 2 unsupported.
+fn report(
+    mode: &str,
+    engine: &str,
+    path: &str,
+    outcome: Result<(), packetdrill::Diagnostic>,
+) -> u8 {
+    match outcome {
+        Ok(()) => {
+            println!("{mode} PASS {engine} {path}");
+            0
+        }
+        Err(error) if error.kind == packetdrill::Kind::Unsupported => {
+            println!("{mode} UNSUPPORTED-AT-RUN {engine} {path}: {error}");
+            2
+        }
+        Err(error) => {
+            println!("{mode} FAIL {engine} {path}: {error}");
+            1
+        }
+    }
+}
+
+fn load(
+    source: &str,
+    audited: Option<&str>,
+    any_order: bool,
+) -> Result<packetdrill::Script, packetdrill::Diagnostic> {
+    match audited {
+        Some("syn-close") => packetdrill::audited_syn_close(source),
+        Some("blocking-connect") => packetdrill::audited_blocking_connect(source),
+        Some(_) => packetdrill::audited_local_close(source),
+        None if any_order => {
+            packetdrill::parse(source).map(packetdrill::Script::with_any_option_order)
+        }
+        None => packetdrill::parse(source),
+    }
 }
 
 fn subject(engine: &str) -> Option<Box<dyn Stack>> {
