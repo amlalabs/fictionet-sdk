@@ -544,6 +544,9 @@ structure PreparedRowReady {Bf Rn : Type}
   ka_ms_ok : c.state ≠ .TimeWait → c.keep_alive_ms = seq.FAR ∨ 1 ≤ c.keep_alive_ms.val
   ut_ms_ok : c.state ≠ .TimeWait → c.user_timeout_ms = seq.FAR ∨ 1 ≤ c.user_timeout_ms.val
   idle_ok : IdleDeadlineOk c
+  plan_origin : 0 < built.plan.text.val → ∃ source : conn.Conn Bf Rn,
+    source.send = c.send ∧
+    output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)
 
 private theorem refresh_cold_mask_coldTx {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1321,17 +1324,21 @@ private theorem plan_row_ready {B E : Type}
   have hbuild_ready : ∀ (r_in : conn.Conn B E) (pl : output.Plan) (i_now : U64),
       BurstRowWf lwE clk r_in →
       PlanFacts r_in pl →
+      (0 < pl.text.val → ∃ source : conn.Conn B E, source.send = r_in.send ∧
+        output.Conn.plan iR iM eR eM source = ok (.Segment pl)) →
       HasFourTuple r_in.state →
       output.Conn.build iR iM eR eM { r_in with now := i_now } pl = ok (some b5) →
       PreparedRowReady iR iM eR eM { r_in with now := i_now } b5 len := by
-    intro r_in pl i_now hwf_in hpf hft_in ho
+    intro r_in pl i_now hwf_in hpf origin hft_in ho
     obtain ⟨a1, a2, a2', _, a4, a4', a5, _, _, a8, _, _, a11, a12, _⟩ := hwf_in.ft hft_in
     have hpl_eq : b5.plan = pl :=
       (build_header_and_len iR iM eR eM { r_in with now := i_now } pl b5 a1 a12 ho).1
     have hpf' : PlanFacts { r_in with now := i_now } b5.plan := by
       rw [hpl_eq]; exact ⟨hpf.seq_ge_una_or_ka, hpf.seq_le_max, hpf.progress⟩
-    exact ⟨hlen_eq, by rwa [hpl_eq], hpf', a1, a12, a2, a2', a4, a4', a5, a8,
-      hwf_in.ka_ms_ok hft_in, hwf_in.ut_ms_ok hft_in, a11⟩
+    refine ⟨hlen_eq, by rwa [hpl_eq], hpf', a1, a12, a2, a2', a4, a4', a5, a8,
+      hwf_in.ka_ms_ok hft_in, hwf_in.ut_ms_ok hft_in, a11, ?_⟩
+    rw [hpl_eq]
+    exact origin
   have hzero_absurd : (0#u8 &&& 1#u8) ≠ 0#u8 → False := by decide
   obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
   cases p with
@@ -1430,7 +1437,9 @@ private theorem plan_row_ready {B E : Type}
               obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
               have ackFacts := plan_ack_facts iR iM eR eM { row2 with timers := timers } ack
                 lower upper lowerNext upperNext hAck
-              exact hbuild_ready { row2 with timers := timers } ack i_now cleaned ackFacts.1 hft2 ho
+              have quiet := (plan_ack_quiet iR iM eR eM { row2 with timers := timers } ack hAck).1
+              exact hbuild_ready { row2 with timers := timers } ack i_now cleaned ackFacts.1
+                (fun positive => by rw [quiet] at positive; exact False.elim (Nat.lt_irrefl 0 positive)) hft2 ho
         | true =>
           simp only [↓reduceIte] at hplan
           obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
@@ -1457,7 +1466,8 @@ private theorem plan_row_ready {B E : Type}
               · rw [hr2_core.2.1]; exact hpf1.seq_le_max
               · rw [hr2_core.1, hr2_core.2.1, hr2_core.2.2.1, hr2_core.2.2.2.1, hr2_core.2.2.2.2.1, hr2_core.2.2.2.2.2]
                 exact hpf1.progress
-            exact hbuild_ready row2 pl i_now hwf2 hpf2 (hr2_core.1 ▸ hft1) ho
+            exact hbuild_ready row2 pl i_now hwf2 hpf2
+              (fun _ => ⟨row1, hr2_core.2.1.symm, hp⟩) (hr2_core.1 ▸ hft1) ho
       · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
@@ -1467,7 +1477,7 @@ private theorem plan_row_ready {B E : Type}
         | some b1 =>
           simp only [lift, bind_ok] at hplan
           obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-          exact hbuild_ready row1 pl i_now hwf1 hpf1 hft1 ho
+          exact hbuild_ready row1 pl i_now hwf1 hpf1 (fun _ => ⟨row1, rfl, hp⟩) hft1 ho
     · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
       obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
       cases o with
@@ -1477,7 +1487,7 @@ private theorem plan_row_ready {B E : Type}
       | some b1 =>
         simp only [lift, bind_ok] at hplan
         obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-        exact hbuild_ready row1 pl i_now hwf1 hpf1 hft1 ho
+        exact hbuild_ready row1 pl i_now hwf1 hpf1 (fun _ => ⟨row1, rfl, hp⟩) hft1 ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_burst_le` -/
 
