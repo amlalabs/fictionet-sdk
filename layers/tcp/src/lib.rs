@@ -137,9 +137,14 @@ pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
 /// Whether a segment with control bits `flags` over `network` is a SYN TCP
 /// ignores (RFC 9293 section 3.9.2.3, MUST-57 and MUST-63).
 ///
-/// It is when IP's verdicts `syns` say so, or when either address is a
+/// It is when IP's verdicts `syns` say so, when either address is a
 /// multicast or limited broadcast address (a group source is invalid as a
-/// source).
+/// source), or when the source is unspecified: IPv4 {0, 0} or {0,
+/// <Host-number>}, a source only "as part of an initialization procedure by
+/// which the host learns its own IP address" (RFC 1122 section 3.2.1.3 (a),
+/// (b)), which IP lets through for that procedure and which no connection
+/// is; the IPv6 unspecified address, "the absence of an address" (RFC 4291
+/// section 2.5.2).
 #[must_use]
 #[inline]
 pub const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
@@ -156,8 +161,12 @@ const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
     if matches!(syns, Syns::Ignored) {
         return true;
     }
+    let unspecified = match *network {
+        Network::V4 { source, .. } => source >> 24 == 0,
+        Network::V6 { source, .. } => source == 0,
+    };
     let (source, destination) = addresses_of(network);
-    source.is_group() | destination.is_group()
+    unspecified | source.is_group() | destination.is_group()
 }
 
 /// A local connection name, RFC 9293 section 3.9.1.1's.
