@@ -520,11 +520,8 @@ def ackView {B E : Type} (x : conn.Conn B E) :=
   (x.sacked, x.send, x.ack_delay_ms, x.challenge, x.congestion, x.cc, x.ends, x.tx_base_sum,
     x.tx_max_len)
 
-/-- On the slice `go_slice_keep` reads, the `Go` tail after the ACK check
-(`heard`, `note_timestamp`, the ECN steps, `arrive_text` and the last `owes`)
-writes none of the SACK table, the send side, the ACK delay, the challenge
-count, the congestion state, the ends and the checksum and MTU state: the
-processed row has them as `arrive_ack_with` left them. -/
+/-- The established pre-FIN receive tail keeps the ACK view, RTT state,
+clock, retransmission deadline, Karn marker and timestamp agreement. -/
 theorem go_slice_ack_view_with_retransmit {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -552,9 +549,10 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ackView c' = ackView c2 ∧ c'.rtt = c2.rtt ∧ c'.now = c2.now ∧
-      c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
+      c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established ∧
+      c'.karn = c2.karn ∧ c'.agreed.stamps = c2.agreed.stamps := by
   let view := fun x : conn.Conn B E =>
-    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state)
+    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state, x.karn, x.agreed.stamps)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -682,9 +680,10 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     have rtt : c6.rtt = c5.rtt := by rw [heq]
     have now : c6.now = c5.now := by rw [heq]
     have state : c6.state = c5.state := by rw [heq]
-    change (ackView c6, c6.rtt, c6.now, c6.timers.retransmit, c6.state) =
-      (ackView c5, c5.rtt, c5.now, c5.timers.retransmit, c5.state)
-    rw [base, rtt, now, retransmit, state]
+    have karn : c6.karn = c5.karn := by rw [heq]
+    have stamps : c6.agreed.stamps = c5.agreed.stamps := by rw [heq]
+    dsimp only [view]
+    rw [base, rtt, now, retransmit, state, karn, stamps]
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have v7 : view { c6 with owes := c6.owes || tailOwes c6 u } = view c6 := rfl
   have retained : view { c6 with owes := c6.owes || tailOwes c6 u } = view c2 := by
@@ -692,8 +691,10 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   obtain ⟨base, rest⟩ := Prod.mk.inj retained
   obtain ⟨rtt, rest⟩ := Prod.mk.inj rest
   obtain ⟨now, rest⟩ := Prod.mk.inj rest
-  obtain ⟨retransmit, state⟩ := Prod.mk.inj rest
-  exact ⟨base, rtt, now, retransmit, state.symm.trans h6st⟩
+  obtain ⟨retransmit, rest⟩ := Prod.mk.inj rest
+  obtain ⟨state, rest⟩ := Prod.mk.inj rest
+  obtain ⟨karn, stamps⟩ := Prod.mk.inj rest
+  exact ⟨base, rtt, now, retransmit, state.symm.trans h6st, karn, stamps⟩
 
 
 #print axioms go_slice_ack_view_with_retransmit
@@ -731,7 +732,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     (advancing : c.send.una.val < ack.val) (outstanding : ack.val < c.send.max.val) :
     c'.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val := by
-  obtain ⟨_, rtt, now, retransmit, established⟩ :=
+  obtain ⟨_, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -810,13 +811,16 @@ private theorem advancing_ack_send_readback {B E : Type}
     row.send.buffer.len.val = c.send.buffer.len.val - (min ack.val (finAt c) - textStart c) ∧
     (∀ k, k < row.send.buffer.len.val →
       ringByteAt lwB row.send.buffer k =
-        ringByteAt lwB c.send.buffer ((min ack.val (finAt c) - textStart c) + k)) := by
+        ringByteAt lwB c.send.buffer ((min ack.val (finAt c) - textStart c) + k)) ∧
+    after.agreed = c.agreed ∧
+    (c.send.iss.val < c.send.una.val →
+      TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c after ack) := by
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨actual, step, result, selected, actualLift, outside, inside, _, _, _, _, window, _, _⟩ :=
+  obtain ⟨actual, step, result, selected, actualLift, outside, inside, _, _, _, _, window, _, _, karn⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       iR iM eR eM lwB lwE c seg sack sackLen env.state env.cold env.send_buf env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
@@ -832,7 +836,7 @@ private theorem advancing_ack_send_readback {B E : Type}
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss, una, maxSeq, _, _, _, afterNow, _, _, _, _, _, _, _, _,
+  obtain ⟨-, -, -, -, -, -, -, -, -, iss, una, maxSeq, _, _, _, afterNow, _, afterAgreed, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterFin⟩ :=
     inside inRange
   have fin : after.send.fin = c.send.fin := by
@@ -855,7 +859,54 @@ private theorem advancing_ack_send_readback {B E : Type}
     cases h : c.send.fin <;> simpa only [finAt, textStart, h] using actualBuffer
   rw [send]
   exact ⟨inRange.2, afterNow, iss, by rw [una]; simp only [advancing, ↓reduceIte],
-    maxSeq, fin, buffer⟩
+    maxSeq, fin, buffer.1, buffer.2, afterAgreed, fun syn => karn established syn advancing rfl⟩
+
+open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
+/-- The selected advancing ACK and the receive writeback preserve the
+matched Karn history when the marker stays active or was already inactive. -/
+theorem go_slice_advancing_karn_received {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val)
+    (synAcked : c.send.iss.val < c.send.una.val)
+    {x : Rx} {m : RecvMore} {l' : List (CallsEv Msg)} {es : List (Entry Msg)}
+    (inactive : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = false)
+    (reaction : ∀ e ∈ es, ReactEntry e) :
+    Fld.karn_sync.holds lwB lwE l' nm c' (procInc inc (.received x m :: es)) := by
+  obtain ⟨frame, _, _, _, _, marker, stamps⟩ :=
+    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  obtain ⟨_, _, _, una, maxSeq, _, _, _, agreed, karn⟩ :=
+    advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
+  have four : HasFourTuple c.state := by rw [hest]; trivial
+  exact advancing_ack_karn_received lwB lwE hm four (karn synAcked) marker una
+    (Nat.le_of_lt advancing) maxSeq (by rw [stamps, agreed]) inactive reaction
+
+#print axioms go_slice_advancing_karn_received
 
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs in
 /-- The actual processed receive history determines whether an advancing ACK
@@ -898,10 +949,10 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
       c'.now = c.now ∧ c'.send.una.val < c'.send.max.val ∧
         (c'.timers.retransmit ≠ seq.FAR ∨
           seq.FAR.val ≤ c.now.val + max 1000 c'.rtt.rto.val) := by
-  obtain ⟨frame, _, finalNow, _, established⟩ :=
+  obtain ⟨frame, _, finalNow, _, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
-  obtain ⟨inRange, afterNow, iss, una, maxSeq, _, _, _⟩ :=
+  obtain ⟨inRange, afterNow, iss, una, maxSeq, _, _, _, _⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
   have send : c'.send = c2.send := congrArg (fun fields => fields.2.1) frame
   have four : HasFourTuple c2.state := by rw [established]; trivial
@@ -967,7 +1018,7 @@ theorem advancing_ack_send_fields {B E : Type}
     let inc' := procInc inc (Entry.received x m :: es)
     Fld.holds lwB lwE l' nm' row inc' .written_eq ∧
       Fld.holds lwB lwE l' nm' row inc' .send_buf_bytes := by
-  obtain ⟨inFlight, _, iss, una, maxSeq, fin, length, bytes⟩ :=
+  obtain ⟨inFlight, _, iss, una, maxSeq, fin, length, bytes, _⟩ :=
     advancing_ack_send_readback lwB lwE env established run lifted advancing frame
   have length' : row.send.buffer.len.val =
       if c.send.una.val < ack.val then

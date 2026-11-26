@@ -12,7 +12,7 @@ import TcpLayerTopDataGeneralGoAckSeq
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopDataGeneralGoSyns
 import TcpLayerTopDataArrivePrep
-import TcpLayerTopFrameFields
+import TcpLayerTopFrameEvents
 import TcpLayerTopDataGeneralGoAckObs
 import TcpLayerTopHandshakeSynRecvSpecs
 import TcpLayerTopDataGeneralGoAckSndRow
@@ -1522,7 +1522,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   have unaLimit : c.send.una.val < seq.LIMIT.val :=
     Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨actual, step, row, selected, actualLift, outside, _, _, _, _, _, _, _, duplicate⟩ :=
+  obtain ⟨actual, step, row, selected, actualLift, outside, _, _, _, _, _, _, _, duplicate, _⟩ :=
     arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE c seg sack sack_len
       env.state env.cold env.send_buf env.sacked env.iss_lo
       (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
@@ -1738,6 +1738,70 @@ theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms go_slice_karn_writeback
 
+
+open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
+private theorem karn_reaction_append (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    {es : List (Entry Msg)} (reaction : ∀ e ∈ es, ReactEntry e)
+    (prior : Fld.karn_sync.holds lwB lwE l nm row inc) :
+    Fld.karn_sync.holds lwB lwE l nm row (procInc inc es) := by
+  induction es generalizing inc with
+  | nil =>
+    simpa only [procInc, List.map_nil, List.append_nil] using prior
+  | cons e es ih =>
+    have frame : FieldKept .karn_sync nm l l inc (Inc.appendOwn inc [.entry e]) :=
+      karn_kept_snoc (fun z more sent => by
+        have classified := reaction e List.mem_cons_self
+        rcases classified with ⟨_, _, same⟩ | ⟨_, _, same⟩ | ⟨_, _, same⟩ |
+          ⟨_, same⟩ | ⟨_, _, same⟩ <;> rw [same] at sent <;> cases sent)
+    have next := frame B E iR iM eR eM lwB lwE row prior
+    have result := ih (inc := Inc.appendOwn inc [.entry e])
+      (fun elt inTail => reaction elt (List.mem_cons_of_mem _ inTail)) next
+    simpa only [procInc, Inc.appendOwn, List.map_cons, List.append_assoc,
+      List.singleton_append] using result
+
+open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopDataGeneralGoLog
+  TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
+/-- When an advancing ACK keeps a Karn marker or starts with none, its
+shifted send range keeps the Karn history field across the receive and reaction. -/
+theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c after row : conn.Conn B E} {l l' : List (CallsEv Msg)} {nm : Nat}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {ack : U64}
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (four : HasFourTuple c.state)
+    (native : AckAdvancingKarn c after ack) (marker : row.karn = after.karn)
+    (una : row.send.una.val = ack.val) (advancing : c.send.una.val ≤ ack.val)
+    (maxSeq : row.send.max = c.send.max) (stamps : row.agreed.stamps = c.agreed.stamps)
+    (inactive : row.agreed.stamps = .Off → row.karn.active = false → c.karn.active = false)
+    {es : List (Entry Msg)} (reaction : ∀ e ∈ es, ReactEntry e) :
+    Fld.karn_sync.holds lwB lwE l' nm row (procInc inc (.received x m :: es)) := by
+  have before : Fld.karn_sync.holds lwB lwE l nm row inc := by
+    dsimp only [Fld.holds]
+    intro _
+    obtain ⟨activeBefore, inactiveBefore⟩ := matched.karn_sync four
+    constructor
+    · intro active
+      have ⟨wasActive, beyond⟩ := native.2.2 (by rw [← marker]; exact active)
+      obtain ⟨_, upper, i, sent, more, index, entry, time, stream, once, occupies⟩ :=
+        activeBefore wasActive
+      have seqEq : row.karn.seq = c.karn.seq := by rw [marker, native.1]
+      have timeEq : row.karn.sent_at = c.karn.sent_at := by rw [marker, native.2.1]
+      rw [una, seqEq, timeEq, maxSeq]
+      exact ⟨beyond, upper, i, sent, more, index, entry, time, stream, once, occupies⟩
+    · intro ts stopped i sent more index entry stream once y lower upper occupies
+      exact inactiveBefore (stamps ▸ ts) (inactive ts stopped) i sent more index entry stream once y
+        (by rw [una] at lower; exact advancing.trans lower)
+        (by rw [maxSeq] at upper; exact upper) occupies
+  have kept : FieldKept .karn_sync nm l l' inc (procInc inc [.received x m]) :=
+    rxQuiet_karn (nm := nm) (l := l) (l' := l') (inc := inc) (x := x) (m := m)
+  have received := kept B E iR iM eR eM lwB lwE row before
+  have result := karn_reaction_append lwB lwE reaction received
+  simpa only [procInc, List.map_cons, List.map_nil, List.nil_append, List.append_assoc,
+    List.singleton_append] using result
+
+#print axioms advancing_ack_karn_received
 
 open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
   TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in

@@ -1685,7 +1685,7 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
   exact tail full cold hold
 
 /-- An advancing ACK can keep only a previously active Karn marker beyond its edge. -/
-theorem advance_una_inner_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send.buffer)
@@ -1702,11 +1702,13 @@ theorem advance_una_inner_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         max c.send.una.val (c.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
+      (ack.val < c.send.max.val → row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) ∧
       row.karn.seq = c.karn.seq ∧ row.karn.sent_at = c.karn.sent_at ∧
       (row.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) := by
-  obtain ⟨row, facts, _, _, karn⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
+  obtain ⟨row, facts, armed, _, karn⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  exact ⟨row, facts.1, karn⟩
+  exact ⟨row, facts.1, armed, karn⟩
 
 /-! ## 4. `duplicate_total_spec` -/
 
@@ -2337,7 +2339,7 @@ end ConnUna
 #print axioms TcpLayerTopCloseArriveUnaSpec.runs_prune_below_total
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_retransmit_armed
-#print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_karn
+#print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_retransmit_karn
 #print axioms TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec
 #print axioms TcpLayerTopCloseArriveUnaSpec.duplicate_total_spec
 
