@@ -63,6 +63,23 @@ private theorem cold_mask_clear_deferred_bits (cm : U8) :
       simp only [conn.COLD_DEFERRED, conn.COLD_RX]; decide
     rw [h2]
 
+private theorem cold_mask_clear_deferred_iw_bits (cm : U8) :
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 ∧
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) =
+      (cm.val &&& conn.COLD_TX.val) ∧
+    ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) =
+      (cm.val &&& conn.COLD_RX.val) := by
+  have hn : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val = 243 := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+  have hd : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  have ht : conn.COLD_TX.val = 1 := by unfold conn.COLD_TX; decide
+  have hr : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
+  rw [UScalar.val_and, hn, hd, ht, hr, Nat.and_assoc, Nat.and_assoc, Nat.and_assoc]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [show (243 : Nat) &&& 4 = 0 by decide, Nat.and_zero]
+  · rw [show (243 : Nat) &&& 1 = 1 by decide]
+  · rw [show (243 : Nat) &&& 2 = 2 by decide]
+
 private theorem ringWf_clear {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (h : RingWf lw r) :
@@ -77,7 +94,7 @@ def closedRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
     owes := TcpLayerTopCloseSpec.resetOwes (listenRow row rs).reset,
     ack_owed := false,
     changed := true,
-    cold_mask := (listenRow row rs).cold_mask &&& ~~~conn.COLD_DEFERRED,
+    cold_mask := (listenRow row rs).cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
     timers := conn.Timers.NONE,
     send := { (listenRow row rs).send with fin := conn.Fin.None },
     keep_alive_at := seq.FAR,
@@ -88,17 +105,17 @@ def closedRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
 /-- The closed row keeps the cold-mask summary bits its fields need. -/
 theorem closedRow_cold {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState)
     (h : ColdMaskSound row) : ColdMaskSound (closedRow row rs) := by
-  obtain ⟨_, htx1, hrx1⟩ := cold_mask_clear_deferred_bits (row.cold_mask &&& ~~~conn.COLD_DEFERRED)
+  obtain ⟨_, htx1, hrx1⟩ := cold_mask_clear_deferred_iw_bits (row.cold_mask &&& ~~~conn.COLD_DEFERRED)
   obtain ⟨_, htx0, hrx0⟩ := cold_mask_clear_deferred_bits row.cold_mask
   refine ⟨fun ht => ?_, fun hr => ?_⟩
-  · show (((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& ~~~conn.COLD_DEFERRED).val &&&
+  · show (((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
       conn.COLD_TX.val) ≠ 0
     rw [htx1, htx0]
     apply h.1
     simp only [coldTx, closedRow, listenRow, Bool.or_eq_true, Bool.and_eq_true] at ht ⊢
     simp only [lt_self_iff_false, decide_false, Bool.false_eq_true, false_and, or_false] at ht
     tauto
-  · show (((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& ~~~conn.COLD_DEFERRED).val &&&
+  · show (((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
       conn.COLD_RX.val) ≠ 0
     rw [hrx1, hrx0]
     apply h.2
@@ -196,7 +213,7 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       tx_wf := ringWf_clear _ _ hwf.2.1,
       rx_storage := rfl, tx_storage := rfl, early_rows := rfl, early_len := rfl, sacked_rows := rfl,
       sack := hwf.2.2.2.2.2.2.1,
-      deferred_zero := (cold_mask_clear_deferred_bits _).1,
+      deferred_zero := (cold_mask_clear_deferred_iw_bits _).1,
       cold := closedRow_cold _ rs (by exact hRows.cold_mask_sound at_ row hslot),
       now_le := hn' }
   exact TcpLayerTopHandshakeSynRecvCloseStep.close_step_rel H hrel hR hRows hNB hDue hb

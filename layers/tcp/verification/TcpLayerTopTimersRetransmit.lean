@@ -212,7 +212,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
             ack_owed := false,
             changed := true,
             keep_alive_owed := conn.KeepAlive.No,
-            cold_mask := rowR1.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+            cold_mask := rowR1.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
             timers := conn.Timers.NONE,
             send := { rowR1.send with
               buffer := { rowR1.send.buffer with start := 0#usize, len := 0#usize },
@@ -818,7 +818,7 @@ theorem retransmit_timeout_spec {B E : Type}
               ack_owed := false,
               changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := rowR1.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+              cold_mask := rowR1.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
               timers := conn.Timers.NONE,
               send := { rowR1.send with
                 buffer := { rowR1.send.buffer with start := 0#usize, len := 0#usize },

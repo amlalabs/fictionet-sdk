@@ -12,7 +12,9 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_COLD_TX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,120 +75,254 @@ def output.Conn.sent_cold
   (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let self1 ←
-    if self.send.window = 0#u64
-    then
-      output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self plan «end» now
-    else ok self
-  let (e, b) ←
-    match self1.agreed.ecn with
-    | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-    | conn.Ecn.On => ok (conn.Ecn.On, true)
-  let i ← lift (plan.flags &&& arrive.SYN)
-  let i1 ← lift (core.num.U64.saturating_add plan.seq plan.text)
-  let self2 ←
-    if ((((self1.ecn.cwr_owed && b) && (i = 0#u8)) && (plan.text > 0#u64)) &&
-      (i1 > prev_max)) && (self1.send.window > 0#u64)
-    then
-      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self1
-            with
-            agreed := { self1.agreed with ecn := e },
-            ecn := { self1.ecn with cwr_owed := false }
-        }
-    else ok { self1 with agreed := { self1.agreed with ecn := e } }
-  let (r, b1) ←
-    match self2.congestion.recovery with
-    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
-    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
-  let i2 ← lift (plan.flags &&& arrive.SYN)
-  let sc ←
-    if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-      ((self2.send.window > 0#u64) || (i2 != 0#u8))
-    then
-      do
-      let i3 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
-      let i4 ←
-        if plan.seq <= i3
+  let i ← lift (self.cold_mask &&& conn.COLD_IW)
+  if i != 0#u8
+  then
+    let sc ←
+      if (plan.text > 0#u64) && («end» > prev_max)
+      then
+        do
+        let i1 ←
+          lift (core.num.U64.saturating_add self.send_cold.iw_sent 1#u64)
+        ok { self.send_cold with iw_sent := i1 }
+      else ok self.send_cold
+    let i1 ← lift (self.cold_mask &&& conn.COLD_TX)
+    if i1 = 0#u8
+    then ok { self with send_cold := sc }
+    else
+      let self1 ←
+        if self.send.window = 0#u64
+        then
+          output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { self with send_cold := sc } plan
+            «end» now
+        else ok { self with send_cold := sc }
+      let (e, b) ←
+        match self1.agreed.ecn with
+        | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+        | conn.Ecn.On => ok (conn.Ecn.On, true)
+      let i2 ← lift (plan.flags &&& arrive.SYN)
+      let i3 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+      let self2 ←
+        if ((((self1.ecn.cwr_owed && b) && (i2 = 0#u8)) && (plan.text > 0#u64))
+          && (i3 > prev_max)) && (self1.send.window > 0#u64)
+        then
+          conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                agreed := { self1.agreed with ecn := e },
+                ecn := { self1.ecn with cwr_owed := false }
+            }
+        else ok { self1 with agreed := { self1.agreed with ecn := e } }
+      let (r, b1) ←
+        match self2.congestion.recovery with
+        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
+        | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
+      let i4 ← lift (plan.flags &&& arrive.SYN)
+      let sc1 ←
+        if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
+          ((self2.send.window > 0#u64) || (i4 != 0#u8))
         then
           do
-          let i5 ← seq.min64 «end» prev_max
-          seq.max64 self2.send_cold.timer_resent_end i5
-        else ok self2.send_cold.timer_resent_end
-      ok { self2.send_cold with timer_resent_end := i4 }
-    else ok self2.send_cold
-  let b2 ←
-    match r with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok true
-    | congestion.Recovery.Timeout => ok false
-  let sc1 ←
-    if b2 && («end» > plan.seq)
-    then
-      do
-      let i3 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-      let i4 ←
-        if «end» > sc.ep_round_end
-        then ok «end»
-        else ok sc.ep_round_end
-      ok { sc with ep_seg_sent := i3, ep_round_end := i4 }
-    else ok sc
-  let b3 ←
-    match r with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok true
-    | congestion.Recovery.Timeout => ok false
-  let i3 ←
-    if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
-      sc1.prev_loss_start)) && (self2.send.max > sc1.prev_loss_end)
-    then ok self2.send.max
-    else ok sc1.prev_loss_end
-  let (s, b4) ←
-    match self2.agreed.stamps with
-    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-    | conn.Stamps.On => ok (conn.Stamps.On, true)
-  if b4 && (plan.text > 0#u64)
-  then
-    let delta ← lift (UScalar.cast .U32 plan.text)
-    if now > sc1.ts_bytes_at
-    then
-      ok
-        {
-          self2
-            with
-            agreed := { self2.agreed with stamps := s },
-            congestion := { self2.congestion with recovery := r },
-            send_cold :=
-              {
-                sc1
-                  with
-                  prev_loss_end := i3, ts_bytes_at := now, ts_bytes := delta
-              }
-        }
-    else
-      let i4 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
-      ok
-        {
-          self2
-            with
-            agreed := { self2.agreed with stamps := s },
-            congestion := { self2.congestion with recovery := r },
-            send_cold := { sc1 with prev_loss_end := i3, ts_bytes := i4 }
-        }
+          let i5 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
+          let i6 ←
+            if plan.seq <= i5
+            then
+              do
+              let i7 ← seq.min64 «end» prev_max
+              seq.max64 self2.send_cold.timer_resent_end i7
+            else ok self2.send_cold.timer_resent_end
+          ok { self2.send_cold with timer_resent_end := i6 }
+        else ok self2.send_cold
+      let b2 ←
+        match r with
+        | congestion.Recovery.None => ok false
+        | congestion.Recovery.Fast => ok true
+        | congestion.Recovery.Timeout => ok false
+      let sc2 ←
+        if b2 && («end» > plan.seq)
+        then
+          do
+          let i5 ← lift (core.num.U64.saturating_add sc1.ep_seg_sent 1#u64)
+          let i6 ←
+            if «end» > sc1.ep_round_end
+            then ok «end»
+            else ok sc1.ep_round_end
+          ok { sc1 with ep_seg_sent := i5, ep_round_end := i6 }
+        else ok sc1
+      let b3 ←
+        match r with
+        | congestion.Recovery.None => ok false
+        | congestion.Recovery.Fast => ok true
+        | congestion.Recovery.Timeout => ok false
+      let i5 ←
+        if (((sc2.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
+          sc2.prev_loss_start)) && (self2.send.max > sc2.prev_loss_end)
+        then ok self2.send.max
+        else ok sc2.prev_loss_end
+      let (s, b4) ←
+        match self2.agreed.stamps with
+        | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+        | conn.Stamps.On => ok (conn.Stamps.On, true)
+      if b4 && (plan.text > 0#u64)
+      then
+        let delta ← lift (UScalar.cast .U32 plan.text)
+        if now > sc2.ts_bytes_at
+        then
+          ok
+            {
+              self2
+                with
+                agreed := { self2.agreed with stamps := s },
+                congestion := { self2.congestion with recovery := r },
+                send_cold :=
+                  {
+                    sc2
+                      with
+                      prev_loss_end := i5,
+                      ts_bytes_at := now,
+                      ts_bytes := delta
+                  }
+            }
+        else
+          let i6 ← lift (core.num.U32.saturating_add sc2.ts_bytes delta)
+          ok
+            {
+              self2
+                with
+                agreed := { self2.agreed with stamps := s },
+                congestion := { self2.congestion with recovery := r },
+                send_cold := { sc2 with prev_loss_end := i5, ts_bytes := i6 }
+            }
+      else
+        ok
+          {
+            self2
+              with
+              agreed := { self2.agreed with stamps := s },
+              congestion := { self2.congestion with recovery := r },
+              send_cold := { sc2 with prev_loss_end := i5 }
+          }
   else
-    ok
-      {
-        self2
-          with
-          agreed := { self2.agreed with stamps := s },
-          congestion := { self2.congestion with recovery := r },
-          send_cold := { sc1 with prev_loss_end := i3 }
-      }
+    let self1 ←
+      if self.send.window = 0#u64
+      then
+        output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self plan «end» now
+      else ok self
+    let (e, b) ←
+      match self1.agreed.ecn with
+      | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+      | conn.Ecn.On => ok (conn.Ecn.On, true)
+    let i1 ← lift (plan.flags &&& arrive.SYN)
+    let i2 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+    let self2 ←
+      if ((((self1.ecn.cwr_owed && b) && (i1 = 0#u8)) && (plan.text > 0#u64))
+        && (i2 > prev_max)) && (self1.send.window > 0#u64)
+      then
+        conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              agreed := { self1.agreed with ecn := e },
+              ecn := { self1.ecn with cwr_owed := false }
+          }
+      else ok { self1 with agreed := { self1.agreed with ecn := e } }
+    let (r, b1) ←
+      match self2.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
+    let i3 ← lift (plan.flags &&& arrive.SYN)
+    let sc ←
+      if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
+        ((self2.send.window > 0#u64) || (i3 != 0#u8))
+      then
+        do
+        let i4 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
+        let i5 ←
+          if plan.seq <= i4
+          then
+            do
+            let i6 ← seq.min64 «end» prev_max
+            seq.max64 self2.send_cold.timer_resent_end i6
+          else ok self2.send_cold.timer_resent_end
+        ok { self2.send_cold with timer_resent_end := i5 }
+      else ok self2.send_cold
+    let b2 ←
+      match r with
+      | congestion.Recovery.None => ok false
+      | congestion.Recovery.Fast => ok true
+      | congestion.Recovery.Timeout => ok false
+    let sc1 ←
+      if b2 && («end» > plan.seq)
+      then
+        do
+        let i4 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+        let i5 ←
+          if «end» > sc.ep_round_end
+          then ok «end»
+          else ok sc.ep_round_end
+        ok { sc with ep_seg_sent := i4, ep_round_end := i5 }
+      else ok sc
+    let b3 ←
+      match r with
+      | congestion.Recovery.None => ok false
+      | congestion.Recovery.Fast => ok true
+      | congestion.Recovery.Timeout => ok false
+    let i4 ←
+      if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
+        sc1.prev_loss_start)) && (self2.send.max > sc1.prev_loss_end)
+      then ok self2.send.max
+      else ok sc1.prev_loss_end
+    let (s, b4) ←
+      match self2.agreed.stamps with
+      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+      | conn.Stamps.On => ok (conn.Stamps.On, true)
+    if b4 && (plan.text > 0#u64)
+    then
+      let delta ← lift (UScalar.cast .U32 plan.text)
+      if now > sc1.ts_bytes_at
+      then
+        ok
+          {
+            self2
+              with
+              agreed := { self2.agreed with stamps := s },
+              congestion := { self2.congestion with recovery := r },
+              send_cold :=
+                {
+                  sc1
+                    with
+                    prev_loss_end := i4, ts_bytes_at := now, ts_bytes := delta
+                }
+          }
+      else
+        let i5 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
+        ok
+          {
+            self2
+              with
+              agreed := { self2.agreed with stamps := s },
+              congestion := { self2.congestion with recovery := r },
+              send_cold := { sc1 with prev_loss_end := i4, ts_bytes := i5 }
+          }
+    else
+      ok
+        {
+          self2
+            with
+            agreed := { self2.agreed with stamps := s },
+            congestion := { self2.congestion with recovery := r },
+            send_cold := { sc1 with prev_loss_end := i4 }
+        }
 
 end fictionet_layer_tcp

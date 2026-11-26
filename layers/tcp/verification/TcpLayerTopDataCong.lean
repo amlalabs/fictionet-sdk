@@ -935,7 +935,7 @@ theorem arrive_init_recovery_budget_spec {B E : Type}
         send_cold := { c.send_cold with
           ep_seg_budget := c'.send_cold.ep_seg_budget,
           ep_seg_sent := 0#u64,
-          ep_round_end := una } } := by
+          ep_round_end := una, ep_partial := .NotYet } } := by
   unfold arrive.Conn.init_recovery_budget
   have hbind_cont {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {Q : β → Prop}
       (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b, f a = ok b ∧ Q b) :
@@ -1861,6 +1861,13 @@ theorem arrive_advance_una_cold_spec {B E : Type}
     simp only [bind_ok, uncurry_apply_pair]
     exact hafter_rec .Timeout false hrec.symm
 
+/-- `left_handshake_edge` changes only `COLD_IW` of the cold mask: the bit
+`k` of `(m &&& ~~~COLD_IW) ||| x` is `m`'s when `x` misses it. -/
+private theorem edge_mask_bit (m x : U8) (k : Nat) (hx : x.val &&& k = 0) (hk : 247 &&& k = k) :
+    (((m &&& ~~~conn.COLD_IW) ||| x).val &&& k) = (m.val &&& k) := by
+  have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
+  rw [UScalar.val_or, UScalar.val_and, hn, Nat.and_or_distrib_right, hx, Nat.or_zero, Nat.and_assoc, hk]
+
 theorem arrive_advance_una_inner_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1989,8 +1996,53 @@ theorem arrive_advance_una_inner_spec {B E : Type}
       · simp only [ha, ↓reduceIte]; exact ⟨c.rtt, rfl, hrtt_b⟩
     · simp only [hu, ↓reduceIte]; exact ⟨c.rtt, rfl, hrtt_b⟩
   obtain ⟨rtt0, hrtt0, hrtt0_b⟩ := hrtt_step
+  set c00 : conn.Conn B E :=
+    { c with send := { c.send with una := ack, next := nxt', buffer := r_buf, fin := c.send.fin } }
+  -- SND.UNA leaves ISS or ISS + 1: RTT measurement of data begins, and `COLD_IW`
+  -- says whether SND.UNA = ISS + 1 (`left_handshake_edge`).
+  have hedge_step : ∃ cm0 : U8,
+      (if c.send.una ≤ iss1 then arrive.Conn.left_handshake_edge bR bM eR eM c00 c.send.una ack
+       else ok c00) = ok { c00 with rtt := if c.send.una ≤ iss1 then rtt0 else c.rtt, cold_mask := cm0 } ∧
+      (cm0 &&& conn.COLD_RX) = (c.cold_mask &&& conn.COLD_RX) ∧
+      (cm0.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    by_cases hle : c.send.una ≤ iss1
+    · simp only [hle, ↓reduceIte]
+      unfold arrive.Conn.left_handshake_edge
+      rw [show c00.send.iss = c.send.iss from rfl, show c00.rtt = c.rtt from rfl, hrtt0, bind_ok,
+        hiss1, bind_ok]
+      simp only [lift, bind_ok]
+      have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
+      obtain ⟨i4, hi4, hi4v, -⟩ := ok_of_spec
+        (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = iss1))) 3#i32
+          (UScalar.size .U8) (by decide) (by decide) rfl)
+      rw [hi4, bind_ok]
+      have hsz : UScalar.size .U8 = 256 := by scalar_tac
+      have hto : (3#i32).toNat = 3 := by decide
+      have hi4c : i4.val = 0 ∨ i4.val = 8 := by
+        rw [hi4v, hsz, hto, Nat.shiftLeft_eq]
+        rcases (by have := hcb (decide (ack = iss1)); omega :
+          (UScalar.cast_fromBool .U8 (decide (ack = iss1))).val = 0 ∨
+          (UScalar.cast_fromBool .U8 (decide (ack = iss1))).val = 1) with h0 | h0 <;> rw [h0] <;> decide
+      refine ⟨_, rfl, ?_, ?_⟩
+      · apply UScalar.eq_of_val_eq
+        rw [UScalar.val_and, UScalar.val_and]
+        exact edge_mask_bit _ _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_RX <;> decide)
+          (by unfold conn.COLD_RX; decide)
+      · exact edge_mask_bit _ _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_DEFERRED <;> decide)
+          (by unfold conn.COLD_DEFERRED; decide)
+    · simp only [hle, ↓reduceIte]
+      exact ⟨c.cold_mask, rfl, rfl, rfl⟩
+  obtain ⟨cm0, hedge, hcm0_rx, hcm0_def⟩ := hedge_step
+  set rtt1 : fictionet_core.rtt.Tcp := if c.send.una ≤ iss1 then rtt0 else c.rtt
+  have hrtt1_b : (RttProofs.tcp rtt1).Bounded := by
+    dsimp only [rtt1]; split
+    · exact hrtt0_b
+    · exact hrtt_b
   set c0 : conn.Conn B E :=
-    { c with send := { c.send with una := ack, next := nxt', buffer := r_buf, fin := c.send.fin }, rtt := rtt0 }
+    { c with
+      send := { c.send with una := ack, next := nxt', buffer := r_buf, fin := c.send.fin }
+      rtt := rtt1
+      cold_mask := cm0 }
   have hpost : ∀ (c1 : conn.Conn B E),
       c1 = { c0 with
         resend := c1.resend, congestion := c1.congestion, rtt := c1.rtt, retrans := c1.retrans,
@@ -2233,30 +2285,30 @@ theorem arrive_advance_una_inner_spec {B E : Type}
   cases hf : c.send.fin <;>
     (rw [bind_ok, uncurry_apply_pair, hiss1, bind_ok, hts, bind_ok];
      dsimp only [fin_at] at hte; rw [hf] at hte;
-     rw [hte, bind_ok, hacked, bind_ok, lift, bind_ok, bind_ok, hr_buf, bind_ok, hnxt'_eq, bind_ok, hrtt0, bind_ok, lift, bind_ok];
-     by_cases hcold : (((c.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block) = true
+     rw [hte, bind_ok, hacked, bind_ok, lift, bind_ok, bind_ok, hr_buf, bind_ok, hnxt'_eq, bind_ok];
+     rw [← hf]
+     rw [show ({ c with send := { c.send with una := ack, next := nxt', buffer := r_buf, fin := c.send.fin } } :
+       conn.Conn B E) = c00 from rfl]
+     rw [hedge, bind_ok, lift, bind_ok]
+     by_cases hcold : (((c0.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block) = true
      · simp only [hcold, ↓reduceIte]
        obtain ⟨c1, hc1, hc1eq, hinv1, hcap1, hrtt1, hwf1, hdef1, hsync1⟩ :=
          arrive_advance_una_cold_spec lwE c0 c.send.una ack acked stamps ece_block
-           hinv_sack hcap_sack rfl hack_lo hack_hi (by dsimp only [c0]; omega) hmss hrtt_cfg hrtt0_b
-       dsimp only [c0] at hc1; rw [hf] at hc1
+           hinv_sack hcap_sack rfl hack_lo hack_hi (by dsimp only [c0]; omega) hmss hrtt_cfg hrtt1_b
+       dsimp only [c0] at hc1
        rw [hc1, bind_ok]
-       exact hpost c1 hc1eq hinv1 hcap1 hsync1 hrtt1 hwf1 hdef1
+       exact hpost c1 hc1eq hinv1 hcap1 hsync1 hrtt1 hwf1 (hdef1.trans hcm0_def)
      · simp only [hcold, Bool.false_eq_true, ↓reduceIte]
        have hrx0 : (c.cold_mask &&& conn.COLD_RX) = 0#u8 := by
          simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hcold
-         exact hcold.1
+         rw [← hcm0_rx]; exact hcold.1
        have hsack0 : c.sacked.len = 0#usize := hsack_sync hrx0
-       obtain ⟨rtt', ka, hsamp, hrtt'b⟩ := arrive_sample_from_ack_spec bR bM eR eM c0 stamps ack hrtt_cfg hrtt0_b
-       dsimp only [c0] at hsamp; rw [hf] at hsamp
+       obtain ⟨rtt', ka, hsamp, hrtt'b⟩ := arrive_sample_from_ack_spec bR bM eR eM c0 stamps ack hrtt_cfg hrtt1_b
+       dsimp only [c0] at hsamp
        rw [hsamp, bind_ok]
        set c2 : conn.Conn B E := { c0 with rtt := rtt', karn := { c0.karn with active := ka } }
        have hinv2 : SackBoardInv lwE c2 := sackBoardInv_of_empty lwE c2 hsack0
        have hsync2 : SackColdSync c2 := fun _ => hsack0
-       have hgoal_c2 :
-           ({ c with send := { c.send with una := ack, next := nxt', buffer := r_buf, fin := c.send.fin },
-                     rtt := rtt', karn := { c.karn with active := ka } } : conn.Conn B E) = c2 := rfl
-       rw [← hf, hgoal_c2]
        cases hrc : c2.congestion.recovery with
        | Fast =>
          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -2269,7 +2321,7 @@ theorem arrive_advance_una_inner_spec {B E : Type}
          rw [hc1, bind_ok]
          exact hpost c1 (by rw [hc1eq]) (by unfold SackBoardInv; rw [hc1eq]; exact hinv2)
            (by rw [hc1eq]) (hsync1 hsync2)
-           (by rw [hc1eq]; exact hrtt'b) hwf1 hdef1
+           (by rw [hc1eq]; exact hrtt'b) hwf1 (hdef1.trans hcm0_def)
        | None =>
          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
          have heta : { c2.congestion with recovery := .None } = c2.congestion := by rw [← hrc]
@@ -2277,7 +2329,7 @@ theorem arrive_advance_una_inner_spec {B E : Type}
          obtain ⟨cg, hcg, -, -, -, -, -, -, -, -, hwf1⟩ :=
            congestion_open_ack_spec c2.congestion acked c.send.una c2.send.max
          rw [hcg, bind_ok, bind_ok]
-         exact hpost { c2 with congestion := cg } rfl hinv2 rfl hsync2 hrtt'b (fun h => hwf1 _ h) rfl
+         exact hpost { c2 with congestion := cg } rfl hinv2 rfl hsync2 hrtt'b (fun h => hwf1 _ h) hcm0_def
        | Timeout =>
          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
          have heta : { c2.congestion with recovery := .Timeout } = c2.congestion := by rw [← hrc]
@@ -2285,7 +2337,7 @@ theorem arrive_advance_una_inner_spec {B E : Type}
          obtain ⟨cg, hcg, -, -, -, -, -, -, -, -, hwf1⟩ :=
            congestion_open_ack_spec c2.congestion acked c.send.una c2.send.max
          rw [hcg, bind_ok, bind_ok]
-         exact hpost { c2 with congestion := cg } rfl hinv2 rfl hsync2 hrtt'b (fun h => hwf1 _ h) rfl)
+         exact hpost { c2 with congestion := cg } rfl hinv2 rfl hsync2 hrtt'b (fun h => hwf1 _ h) hcm0_def)
 
 theorem arrive_advance_una_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

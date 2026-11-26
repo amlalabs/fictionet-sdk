@@ -21,27 +21,21 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseSlot
 
-/-- Clearing the deferral bit keeps the `COLD_TX` bit. -/
+/-- Closing a row clears the deferred and initial-window bits and keeps the transmit bit. -/
 theorem cold_tx_of_cleared (c : U8) :
-    ((c &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (c.val &&& conn.COLD_TX.val) := by
-  rw [← UScalar.val_and, ← UScalar.val_and]
-  have hbv : ((c &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv = (c &&& conn.COLD_TX).bv := by
-    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
-    have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
-      unfold conn.COLD_DEFERRED conn.COLD_TX; decide
-    rw [h1]
-  exact congrArg BitVec.toNat hbv
+    ((c &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) =
+      (c.val &&& conn.COLD_TX.val) := by
+  have mask : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val &&& conn.COLD_TX.val =
+      conn.COLD_TX.val := by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide
+  rw [UScalar.val_and, Nat.and_assoc, mask]
 
-/-- Clearing the deferral bit keeps the `COLD_RX` bit. -/
+/-- Closing a row keeps the receive bit. -/
 theorem cold_rx_of_cleared (c : U8) :
-    ((c &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) = (c.val &&& conn.COLD_RX.val) := by
-  rw [← UScalar.val_and, ← UScalar.val_and]
-  have hbv : ((c &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX).bv = (c &&& conn.COLD_RX).bv := by
-    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
-    have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
-      unfold conn.COLD_DEFERRED conn.COLD_RX; decide
-    rw [h1]
-  exact congrArg BitVec.toNat hbv
+    ((c &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) =
+      (c.val &&& conn.COLD_RX.val) := by
+  have mask : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) : U8).val &&& conn.COLD_RX.val =
+      conn.COLD_RX.val := by unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide
+  rw [UScalar.val_and, Nat.and_assoc, mask]
 
 /-- The fields of `Timers.NONE`: every timer at `FAR`. -/
 theorem timers_none :
@@ -51,10 +45,10 @@ theorem timers_none :
   unfold conn.Timers.NONE
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The cold-mask summary after `close_row` clears the deferral bit: each cold
+/-- The cold-mask summary after `close_row` clears the deferred and initial-window bits: each cold
 condition of the closed row is covered by the same bit of the mask before. -/
 theorem coldMaskSound_closed {Bf Rn : Type} {row0 row1 : conn.Conn Bf Rn}
-    (hmask : row1.cold_mask = row0.cold_mask &&& ~~~ conn.COLD_DEFERRED)
+    (hmask : row1.cold_mask = row0.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
     (htx : coldTx row1 = true → (row0.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
     (hrx : coldRx row1 = true → (row0.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) :
     ColdMaskSound row1 :=

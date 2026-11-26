@@ -8,8 +8,8 @@ use fictionet_proto_tcp::segment::{Decoded, Permitted, SackBlock};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
-    COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened,
-    Sack, Scaling, Stamps, State, TimeWaitSaved,
+    COLD_IW, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6,
+    Opened, PartialAck, Sack, Scaling, Stamps, State, TimeWaitSaved,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -303,6 +303,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.sample_from_ack(seg.stamps, self.send.una);
         self.retrans.r1_advised = false;
         self.retrans.probe_since = FAR;
+        // SND.UNA = ISS + 1: the initial window (RFC 5681 section 3.1).
+        self.cold_mask |= COLD_IW;
         self.refresh_cold_mask();
         if self.send.una >= self.send.max {
             self.set_retransmit(FAR);
@@ -693,7 +695,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.reopen = crate::conn::ReopenState::NONE;
         self.ack_owed = false;
         self.send.fin = Fin::None;
-        self.cold_mask &= !crate::conn::COLD_DEFERRED;
+        self.cold_mask &= !(crate::conn::COLD_DEFERRED | COLD_IW);
         self.owes = !matches!(self.reset, crate::conn::Reset::None);
         self.changed = true;
     }
@@ -1398,6 +1400,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.advance_una_inner(ack, stamps, false);
     }
 
+    /// SND.UNA moved from `una`, at ISS or ISS + 1, to `ack`: past the SYN,
+    /// data's RTT measurement begins; past ISS + 1, the initial window ends
+    /// (RFC 5681 section 3.1). `COLD_IW` is set while SND.UNA = ISS + 1.
+    #[cold]
+    #[inline(never)]
+    const fn left_handshake_edge(&mut self, una: u64, ack: u64) {
+        if (una == self.send.iss) && (ack > self.send.iss) {
+            self.rtt = Estimator::begin_data(self.rtt);
+        }
+        let initial = ack == self.send.iss + 1;
+        self.cold_mask = (self.cold_mask & !COLD_IW) | ((initial as u8) << 3);
+    }
+
     /// Inner implementation of `advance_una` with optional ECN ECE growth hold.
     #[allow(
         clippy::inline_always,
@@ -1424,8 +1439,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.send.next < ack {
             self.send.next = ack;
         }
-        if (una == self.send.iss) && (ack > self.send.iss) {
-            self.rtt = Estimator::begin_data(self.rtt);
+        if una <= self.send.iss + 1 {
+            self.left_handshake_edge(una, ack);
         }
         if ((self.cold_mask & COLD_RX) != 0) | ece_block {
             self.advance_una_cold(una, ack, acked, stamps, ece_block);
@@ -1552,6 +1567,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.sack_recovery();
             return;
         }
+        self.send_cold.ep_partial = PartialAck::Seen;
         let una = self.send.una;
         let rxt = self.send_cold.rxt;
         if (una >= rxt) & (self.send_cold.ep_seg_sent < self.send_cold.ep_seg_budget) {
@@ -1586,6 +1602,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
         self.send_cold.ep_seg_sent = 0;
         self.send_cold.ep_round_end = una;
+        self.send_cold.ep_partial = PartialAck::NotYet;
     }
 
     /// A duplicate ACK (RFC 5681 section 3.2 / RFC 9438 section 4.6): the

@@ -40,6 +40,14 @@ private theorem cold_mask_val_and_eq {m1 m2 : U8}
   have hv := congrArg UScalar.val h
   simpa [UScalar.val_and] using hv
 
+private theorem or_iw_and_deferred (x : U8) :
+    ((x ||| conn.COLD_IW) &&& conn.COLD_DEFERRED) = (x &&& conn.COLD_DEFERRED) := by
+  apply UScalar.eq_of_val_eq
+  have h8 : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
+  have h4 : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
+  simp only [UScalar.val_and, UScalar.val_or, h8, h4]
+  rw [Nat.and_or_distrib_right, show (8 : Nat) &&& 4 = 0 by decide, Nat.or_zero]
+
 private theorem sat_add_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min (a.val + b.val) U64.max := by
   unfold core.num.U64.saturating_add UScalar.saturating_add
@@ -250,10 +258,12 @@ theorem syn_acked_with_estimator_spec {B E : Type}
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.rtt) hbnd
   obtain ⟨rtt2, karn2, hs1, hrb2⟩ := sample_from_ack_spec bR bM eR eM { c with rtt := rtt1 } seg.stamps c.send.una hvalid hrb1
   rw [hs1, bind_ok]
+  rw [show ∀ x : U8, lift x = ok x from fun _ => rfl, bind_ok]
   let pre : conn.Conn B E :=
     { c with
       rtt := rtt2
       karn := karn2
+      cold_mask := c.cold_mask ||| conn.COLD_IW
       retrans := { c.retrans with probe_since := seq.FAR, r1_advised := false } }
   obtain ⟨m, hm, hcd_m⟩ := refresh_cold_mask_spec bR bM eR eM pre
   dsimp only [pre] at hm
@@ -289,7 +299,7 @@ theorem syn_acked_with_estimator_spec {B E : Type}
       obtain ⟨w, hw, hwv⟩ := set_retransmit_spec bR bM eR eM c1 seq.FAR
       rw [hw]
       refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, cold_mask_val_and_eq hcd_m, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl,
+        rfl, rfl, cold_mask_val_and_eq (hcd_m.trans (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl,
         fun hlt => by dsimp only [c1, pre] at hge; scalar_tac, hwv⟩
     · simp only [hge, ↓reduceIte]
       obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM
@@ -302,7 +312,7 @@ theorem syn_acked_with_estimator_spec {B E : Type}
         { c1 with retrans := { c1.retrans with una_since := c1.now } } at'
       rw [hw]
       refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, cold_mask_val_and_eq hcd_m, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, cold_mask_val_and_eq (hcd_m.trans (or_iw_and_deferred c.cold_mask)), rfl, rfl, rfl, rfl, rfl, rfl,
         fun h => by dsimp only [c1, pre] at hge; scalar_tac, fun _ => by rw [hatv, hrtov], hwv⟩
   obtain ⟨c2, hc2, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
     h2_rc, h2_rtt, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm, h2_txb, h2_txm,
@@ -477,14 +487,16 @@ theorem close_row_spec {B E : Type}
   unfold arrive.Conn.close_row
   obtain ⟨rs, hrs, hft, htw, hact⟩ := reopenState_none_full_spec
   rw [hrs, bind_ok]
-  refine ⟨c.cold_mask &&& ~~~conn.COLD_DEFERRED, rs, ?_, ?_, hft, htw, hact⟩
+  refine ⟨c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW), rs, ?_, ?_, hft, htw, hact⟩
   · cases h : c.reset <;> simp [h, lift, bind_ok]
-  · have h1 : (c.cold_mask &&& ~~~conn.COLD_DEFERRED).val =
-        (c.cold_mask.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
+  · have h1 : (c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+        (c.cold_mask.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
-    have hzero : (~~~conn.COLD_DEFERRED.bv &&& conn.COLD_DEFERRED.bv) = 0#8 := by
+    have hzero : (~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv) = 0#8 := by
       ext i; simp
+      intro h _
+      exact h
     rw [hzero, BitVec.and_zero]
     rfl
 

@@ -109,10 +109,12 @@ theorem arrive_close_row_spec {B E : Type}
   obtain ⟨rs, hrs, -, -, -⟩ := reopenState_none_spec
   simp only [hrs, lift, bind_ok]
   have hdef : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
-  have hnot : (~~~conn.COLD_DEFERRED).val = 251 := by unfold conn.COLD_DEFERRED; decide
-  have hmask : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
+  have hnot : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val = 243 := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW; decide
+  have hmask : ((c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
+      conn.COLD_DEFERRED.val) = 0 := by
     rw [UScalar.val_and, hnot, hdef, Nat.and_assoc]
-    have h0 : 251 &&& 4 = 0 := by decide
+    have h0 : 243 &&& 4 = 0 := by decide
     rw [h0, Nat.and_zero]
   cases hr : c.reset with
   | None =>
@@ -123,7 +125,7 @@ theorem arrive_close_row_spec {B E : Type}
       ack_owed := false
       changed := true
       keep_alive_owed := .No
-      cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED
+      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)
       timers := conn.Timers.NONE
       keep_alive_at := seq.FAR
       user_timeout_at := seq.FAR
@@ -138,7 +140,7 @@ theorem arrive_close_row_spec {B E : Type}
       ack_owed := false
       changed := true
       keep_alive_owed := .No
-      cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED
+      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)
       timers := conn.Timers.NONE
       keep_alive_at := seq.FAR
       user_timeout_at := seq.FAR

@@ -3,6 +3,7 @@ import TcpLayerUser
 import TcpLayerSynSent
 import TcpLayerCongestion
 import TcpLayerSegmentOut
+import TcpLayerTopCloseSpec
 
 /-! # Host-level TCP API, ingress dispatch, and egress reset pipeline against `rfc/tcp`
 
@@ -294,19 +295,16 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨opt, hopt, hcl⟩ := bind_ok_inv hcl
         cases opt with
         | none =>
+          simp only [TcpLayerTopCloseSpec.close_finish_spec] at hcl
           cases hs : r.state <;> simp [hs] at hcl
           all_goals
             first
             | (have he' := hcl.1; rw [hdone] at he'; cases he')
             | (obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he')
-            | (obtain ⟨b, _, hcl⟩ := bind_ok_inv hcl
-               cases b with
-               | true =>
-                 obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                 have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he'
-               | false =>
-                 have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he')
+            | (obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+               obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+               have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he')
             | (obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl

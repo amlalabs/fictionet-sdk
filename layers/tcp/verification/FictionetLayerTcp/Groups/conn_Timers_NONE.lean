@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 @[expose] public section
@@ -53,8 +54,9 @@ def arrive.Conn.close_row
   Result (conn.Conn B E)
   := do
   let rs ← conn.ReopenState.NONE
-  let i ← lift (~~~ conn.COLD_DEFERRED)
-  let i1 ← lift (self.cold_mask &&& i)
+  let i ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
+  let i1 ← lift (~~~ i)
+  let i2 ← lift (self.cold_mask &&& i1)
   let (r, b) ←
     match self.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
@@ -68,7 +70,7 @@ def arrive.Conn.close_row
         ack_owed := false,
         changed := true,
         keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := i1,
+        cold_mask := i2,
         timers := conn.Timers.NONE,
         send := { self.send with fin := conn.Fin.None },
         reset := r,

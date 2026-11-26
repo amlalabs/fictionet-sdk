@@ -61,7 +61,7 @@ deriving instance Inhabited for fictionet_core.rtt.Interval, fictionet_core.rtt.
   conn.Agreed, conn.Timers, congestion.Recovery,
   congestion.Repair, congestion.Congestion, conn.Nagle, conn.KeepAlive, conn.Answered, conn.Idle, conn.Resend,
   conn.RetransLimits, conn.KarnRtt, conn.ReportSwitch, conn.CloseReport, conn.IcmpReport,
-  conn.Reports, conn.ChallengeLimit, conn.EcnState, conn.SendCold, conn.RecvCold,
+  conn.Reports, conn.ChallengeLimit, conn.EcnState, conn.PartialAck, conn.SendCold, conn.RecvCold,
   congestion.Algorithm, congestion.Cubic, conn.Cc, conn.TimeWaitSaved, conn.ReopenState, conn.Conn
 
 /-- A row in ESTABLISHED, no CLOSE. -/
@@ -182,8 +182,9 @@ def defEcn : conn.EcnState :=
 def defSendCold : conn.SendCold :=
   { urgent := 0#u64, urgent_active := false, rxt := 0#u64, room := 0#u64,
     prev_loss_start := 0#u64, prev_loss_end := 0#u64, loss_flight := 0#u64,
-    sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64,
-    ep_round_end := 0#u64, timer_resent_end := 0#u64, path_mss := 536#u64, ts_bytes_at := 0#u64,
+    sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, iw_sent := 0#u64,
+    ep_round_end := 0#u64, timer_resent_end := 0#u64, ep_partial := .NotYet,
+    path_mss := 536#u64, ts_bytes_at := 0#u64,
     ts_bytes := 0#u32, ts_offset := 0#u32 }
 def defCong : congestion.Congestion :=
   { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
-public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
+public import FictionetLayerTcp.Groups.output_Conn_sendable_counted
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,7 +41,7 @@ def output.Conn.sendable
     output.Conn.data_mss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+  output.Conn.sendable_counted coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self i i1
 
