@@ -40,6 +40,26 @@ def netSwap : TcpProtoSpec.Network → TcpProtoSpec.Network
   | .ipv4 s d => .ipv4 d s
   | .ipv6 s d => .ipv6 d s
 
+/-- The source in the decoded network is the source address read from IP. -/
+theorem netOf_source_of_network {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network}
+    (h : network_of src dst = ok (some net)) : (netOf net).localAddress = tcpToAddr src := by
+  cases src with
+  | V4 a =>
+    cases dst with
+    | V4 b =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      subst net
+      rfl
+    | V6 _ => simp [network_of] at h
+  | V6 a =>
+    cases dst with
+    | V4 _ => simp [network_of] at h
+    | V6 b =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at h
+      subst net
+      rfl
+
 private theorem beBytes_length : ∀ (n v : Nat), (TcpProtoSpec.beBytes n v).length = n
   | 0, _ => rfl
   | n + 1, v => by simp [TcpProtoSpec.beBytes, beBytes_length n]
@@ -264,7 +284,8 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
               (((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
                 (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3
             else ((dg.packet.val.getD 1 0#u8).val % 4) == 3
-          returnRoute := none }
+          returnRoute := none
+          sourceUnspecified := unspecifiedSource (tcpToAddr srcA) }
       ip := { localAddress := tcpToAddr dstA, ipOptions := [] } }
   have hbelow_eq :
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -310,7 +331,8 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
                  (((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
                    (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3
                else ((dg.packet.val.getD 1 0#u8).val % 4) == 3,
-             returnRoute := none } : StackBoundary.Arrival Unit)) hbd hsv)))
+             returnRoute := none
+             sourceUnspecified := unspecifiedSource (tcpToAddr srcA) } : StackBoundary.Arrival Unit)) hbd hsv)))
   refine ⟨srcA, dstA, net, bytes, syns, ce, segIn,
     haddr, hnet_of, hbytes, hsyns, hce, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_⟩
   intro s s' now r ht
@@ -518,6 +540,13 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hsyns_eq : syns' = syns := TcpLayerScoreboard.ok_inj hsyns'.symm
   subst hsyns_eq
   rw [gfl, hign] at hign_rfc
+  have hSource : (netOf net).localAddress = tcpToAddr srcA := by
+    have hPair := hnet_pair 0 0
+    cases hs : tcpToAddr srcA <;> cases hd : tcpToAddr dstA <;>
+      simp [HostForm.network, hs, hd] at hPair
+    all_goals
+      have hAddr := congrArg (fun n : TcpProtoSpec.Network => (netSwap n).localAddress) hPair
+      cases net <;> exact hAddr.symm
   have hdisc_true : TcpProtoSpec.discardsSyn arr.arrival = true := by
     have h1 : TcpProtoSpec.discardsSyn
         ({ segment := seg
@@ -528,10 +557,12 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
            sourceValid :=
              !dg.source_directed_broadcast &&
                !dg.source_anycast &&
-               !(netSwap (netOf net)).remoteGroup } : TcpProtoSpec.Arrival) = true := by
+               !(netSwap (netOf net)).remoteGroup
+           sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = true := by
       cases net <;> exact (TcpLayerScoreboard.ok_inj hign_rfc).symm
     unfold TcpProtoSpec.discardsSyn at h1 ⊢
-    simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
+    simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq,
+      hSource] using h1
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let he : HostEv Msg := .ignored t arr
   obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
