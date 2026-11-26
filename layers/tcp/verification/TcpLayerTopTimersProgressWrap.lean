@@ -223,6 +223,62 @@ private theorem owed_head_congr {a b : Slice Owed} {i j : Usize} (hab : a = b) (
     a.val[i.val]'p = b.val[j.val]'q := by
   subst hab; subst hij; rfl
 
+open TcpLayerTopTimersReset (owedHdrLen) in
+private theorem prepare_reset_continuations
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (prepared : s.prepared = .Reset) (positive : 0 < s.owed_len.val)
+    (deferral : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
+    (head : Owed) (headEq : ((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt = head)
+    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (send : send_of_owed head (owedHdrLen head) = ok request) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    (owedHdrLen head).val ≤ TcpProtoSpec.maxIpPayload ∧
+        (∀ out : Slice U8, out.length = (owedHdrLen head).val →
+          ∃ s'' out' es', m.LayerInst.emit s now out = ok (s'', out') ∧ out'.length = (owedHdrLen head).val ∧
+            Rel s'' (l ++ es') (h ++ [.down (.unit request out'.val)]) ∧
+            r.At (r.clock l now) es' ∧
+            OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s now f = ok s'' ∧
+          Rel s'' (l ++ es') (h ++ [.down (.request request), .unsent f]) ∧
+          r.At (r.clock l now) es' ∧
+          OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        (∃ s'' es', m.LayerInst.deferred s now = ok s'' ∧
+          Rel s'' (l ++ es') h ∧
+          r.At (r.clock l now) es' ∧
+          OnTime r l es' (r.clock l now) (r.clock l now)) := by
+  intro m r Rel
+  have fixedLen : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
+    unfold fictionet_proto_tcp.segment.FIXED_LEN
+    rfl
+  have lenValue : (owedHdrLen head).val = if head.ts_present then 32 else 20 := by
+    cases stamp : head.ts_present <;> simp [owedHdrLen, stamp, fixedLen]
+  have sendHead : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)
+      (owedHdrLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)) =
+      ok request := by
+    rw [headEq]
+    exact send
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [lenValue]
+    unfold TcpProtoSpec.maxIpPayload
+    split <;> omega
+  · intro out size
+    have sizeHead : out.length =
+        if (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt).ts_present
+        then 32 else 20 := by
+      rw [headEq, ← lenValue]
+      exact size
+    obtain ⟨after, bytes, events, run, length, kept, timed, onTime⟩ :=
+      TcpLayerTopTimersReset.emit_reset_rel now request out rel prepared positive sendHead sizeHead
+    rw [headEq, ← lenValue] at length
+    exact ⟨after, bytes, events, run, length, kept, timed, onTime⟩
+  · intro refusal
+    exact TcpLayerTopTimersReset.unsent_reset_rel now request refusal rel prepared positive sendHead
+  · exact TcpLayerTopTimersReset.deferred_reset_rel now rel prepared positive deferral
+
 /-- The `prepare_step` field of `TcpLayerTopAssembly.Phase4Timers` on the queued-reset branch
 (`prepare_owed_reset_spec`): `prepare` answers the owed head's header, keeps `TcpTopRel` with the
 clock step's events, and its `emit`, `unsent` and `deferred` keep it too
@@ -286,15 +342,6 @@ theorem prepare_owed_reset_step
   have hhead : ((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt = o := by
     rw [ho_eq]
     exact owed_head_congr (congrArg (owedLaw laws).view hs2_owed) hs2_start _ _
-  have h20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN; rfl
-  have hlen_val : (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val =
-      if o.ts_present then 32 else 20 := by
-    cases o.ts_present <;> simp [h20]
-  have hrq3 : send_of_owed (((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt)
-      (if (((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt).ts_present
-       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok rq := by
-    rw [hhead]; exact hrq
   have hdef_at3 : s3.deferred_mask ≠ 0#u8 → s3.deferred_at = effNow s3 now := by
     intro hne
     have hda : s2.deferred_at = effNow s now := hs2_da hne
@@ -314,30 +361,9 @@ theorem prepare_owed_reset_step
   refine ⟨_, s3, es, hprep, rfl, hRel3, hAt1, ?_, fun hnone => nomatch hnone⟩
   intro hd hhd
   obtain rfl := Option.some.inj hhd
-  refine ⟨?_, trivial, hOn1, ?_, ?_, ?_⟩
-  · change (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val ≤
-      TcpProtoSpec.maxIpPayload
-    rw [hlen_val]
-    unfold TcpProtoSpec.maxIpPayload
-    split <;> omega
-  · intro out hout
-    have hout3 : out.length =
-        if (((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt).ts_present
-        then 32 else 20 := by
-      rw [hhead, ← hlen_val]; exact hout
-    obtain ⟨s'', out', es', hem, hlen', hR'', hAt', hOn'⟩ :=
-      TcpLayerTopTimersReset.emit_reset_rel (mem := mem) (laws := laws) (config := config) (key := key)
-        now rq out hRel3 rfl hpos3 hrq3 hout3
-    refine ⟨s'', out', es', hem, ?_, hR'', hAt', hOn'⟩
-    rw [hhead, ← hlen_val] at hlen'
-    exact hlen'
-  · intro f
-    obtain ⟨s'', es', hun, hR'', hAt', hOn'⟩ :=
-      TcpLayerTopTimersReset.unsent_reset_rel (mem := mem) (laws := laws) (config := config) (key := key)
-        now rq f hRel3 rfl hpos3 hrq3
-    exact ⟨s'', es', hun, hR'', hAt', hOn'⟩
-  · exact TcpLayerTopTimersReset.deferred_reset_rel (mem := mem) (laws := laws) (config := config)
-      (key := key) now hRel3 rfl hpos3 hdef_at3
+  obtain ⟨limit, emit, unsent, deferred⟩ := prepare_reset_continuations mem now hRel3 rfl
+    hpos3 hdef_at3 o hhead rq hrq
+  exact ⟨limit, trivial, hOn1, emit, unsent, deferred⟩
 
 /-- Whenever `0 < s.owed_len.val` in a `TcpTopRel` state and `Layer.prepare` is total at
 `(s, now)`, `OwesPrepare (tcpTakes mem) s now` holds unconditionally (including when
@@ -403,7 +429,9 @@ theorem offer_pending_reset_rel
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+        ((tcpHostForm config.receive_bytes key).clock l now) ∧
+      ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
+        len = TcpLayerTopTimersReset.owedHdrLen head := by
   obtain ⟨count, counted, bound, read⟩ := slot
   obtain ⟨found, back, actualRead, write⟩ := laws.rows.1 s.rows i
   rw [read] at actualRead
@@ -412,7 +440,7 @@ theorem offer_pending_reset_rel
   have observed := same_row_writeback_obs mem laws read write
   have writtenSlot : SlotSome mem written i row :=
     ⟨count, observed.2.1.trans counted, bound, (observed.2.2 i).trans read⟩
-  obtain ⟨after, es, run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime⟩ :=
+  obtain ⟨after, es, run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime, headRead⟩ :=
     TcpLayerTopTimersReset.offer_reset_rel now i row ends sequence tos hop present value echo
       (TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed rel) writtenSlot reset room
   have offered : Tcp.offer mem s i now = Tcp.offer_reset mem written i now := by
@@ -422,7 +450,8 @@ theorem offer_pending_reset_rel
     have restored : ({ row with owes := true, reset := .Owed ends sequence tos hop present value echo } :
         conn.Conn Bf Rn) = row := by rw [← reset, ← owes]
     rw [restored]
-  exact ⟨_, after, es, offered.trans run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime⟩
+  exact ⟨_, after, es, offered.trans run, prepared, positive, clock, mask, atTime, afterRel, atEvents,
+    onTime, _, headRead, rfl⟩
 
 #print axioms offer_pending_reset_rel
 
@@ -510,43 +539,51 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
           exact offer_reset_full_spec mem laws after i now full
     · exact offer_deferred_due_quiet mem laws s i now row read clock ⟨due, finite⟩ deferred noOutput
 
-/-- Complete the native cold scan from a verified offer at each visited slot.
-`Ready` carries the state facts between offers. `Admits` records which row
-selections are available to the caller. -/
-theorem choose_rows_cold_of_offer
+/-- Both scans visit the same slots until an offer succeeds or the table
+is exhausted. The ordinary scan keeps a reset selection, while the cold
+scan returns only row selections and leaves the owed reset to its caller. -/
+theorem choose_len_loop_and_rows_cold_of_offer
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
     (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
-    (Ready : Tcp M Bf Rn Rw Ow → Prop) (Admits : Option (Usize × Usize) → Prop)
-    (ready : Ready s) (noSelection : Admits none)
-    (offer : ∀ current i, Ready current → i < count →
-      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next ∧
+    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (Admits : Option (Usize × Usize) → Prop)
+    (ready : Ready none s) (noSelection : Admits none)
+    (offer : ∀ current i, Ready none current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready offered next ∧
         ∀ len row, offered = some len → next.prepared = .Row row → Admits (some (row, len))) :
-    ∃ choice after, Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready after ∧ Admits choice := by
+    ∃ length choice after,
+      Tcp.choose_len_loop0 mem s now count (if s.turn < count then s.turn else 0#usize) 0#usize =
+        ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+      Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready length after ∧ Admits choice := by
   have loop (fuel : Nat) :
       ∀ (current : Tcp M Bf Rn Rw Ow) (i seen : Usize),
-        Ready current → count.val - seen.val ≤ fuel →
+        Ready none current → count.val - seen.val ≤ fuel →
         (seen < count → i < count) →
-        ∃ choice after, Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
-          Ready after ∧ Admits choice := by
+        ∃ length choice after,
+          Tcp.choose_len_loop0 mem current now count i seen =
+            ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+          Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
+          Ready length after ∧ Admits choice := by
     induction fuel with
     | zero =>
       intro current i seen sound bound _
       have done : ¬ (seen < count) := fun inside => by
         change seen.val < count.val at inside
         omega
-      exact ⟨none, current, by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], sound, noSelection⟩
+      exact ⟨none, none, current,
+        by rw [Tcp.choose_len_loop0]; simp only [done, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
+        by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], sound, noSelection⟩
     | succ fuel ih =>
       intro current i seen sound bound index
       by_cases inside : seen < count
       · obtain ⟨offered, middle, read, middleReady, allowed⟩ := offer current i sound (index inside)
-        rw [Tcp.choose_rows_cold_loop]
+        rw [Tcp.choose_len_loop0, Tcp.choose_rows_cold_loop]
         simp only [inside, ↓reduceIte, read, bind_ok, uncurry_apply_pair]
         cases offered with
         | some len =>
           cases prepared : middle.prepared with
-          | Nothing => exact ⟨none, middle, rfl, middleReady, noSelection⟩
-          | Reset => exact ⟨none, middle, rfl, middleReady, noSelection⟩
-          | Row row => exact ⟨some (row, len), middle, rfl, middleReady, allowed len row rfl prepared⟩
+          | Nothing => exact ⟨some len, none, middle, rfl, rfl, middleReady, noSelection⟩
+          | Reset => exact ⟨some len, none, middle, rfl, rfl, middleReady, noSelection⟩
+          | Row row => exact ⟨some len, some (row, len), middle, rfl, rfl, middleReady, allowed len row rfl prepared⟩
         | none =>
           have hSeen : seen.val + (1#usize).val ≤ Usize.max := by scalar_tac
           have iInside := index inside
@@ -572,13 +609,18 @@ theorem choose_rows_cold_of_offer
             · rename_i different
               have vals : nextIndex.val ≠ count.val := fun eq => different (UScalar.eq_of_val_eq eq)
               omega
-          obtain ⟨choice, after, walked, kept, admissible⟩ :=
+          obtain ⟨length, choice, after, warm, cold, kept, admissible⟩ :=
             ih middle next nextSeen middleReady less nextInside
-          refine ⟨choice, after, ?_, kept, admissible⟩
-          simp only [stepSeen, stepIndex, bind_ok]
-          unfold next at walked
-          split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using walked
-      · exact ⟨none, current, by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte],
+          refine ⟨length, choice, after, ?_, ?_, kept, admissible⟩
+          · simp only [stepSeen, stepIndex, bind_ok]
+            unfold next at warm
+            split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using warm
+          · simp only [stepSeen, stepIndex, bind_ok]
+            unfold next at cold
+            split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using cold
+      · exact ⟨none, none, current,
+          by rw [Tcp.choose_len_loop0]; simp only [inside, ↓reduceIte, Option.isSome_none, Bool.false_eq_true],
+          by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte],
           sound, noSelection⟩
   let first := if s.turn < count then s.turn else 0#usize
   have firstInside : (0#usize : Usize) < count → first < count := by
@@ -587,14 +629,124 @@ theorem choose_rows_cold_of_offer
     split
     · assumption
     · exact nonempty
-  obtain ⟨choice, after, run, kept, admitted⟩ := loop count.val s first 0#usize ready (by omega) firstInside
-  refine ⟨choice, after, ?_, kept, admitted⟩
+  obtain ⟨length, choice, after, warm, run, kept, admitted⟩ :=
+    loop count.val s first 0#usize ready (by omega) firstInside
+  refine ⟨length, choice, after, warm, ?_, kept, admitted⟩
   unfold Tcp.choose_rows_cold
   rw [counted, bind_ok]
   unfold first at run
   split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
 
+#print axioms choose_len_loop_and_rows_cold_of_offer
+
+/-- Complete the native cold scan from a verified offer at each visited slot. -/
+theorem choose_rows_cold_of_offer
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop) (Admits : Option (Usize × Usize) → Prop)
+    (ready : Ready s) (noSelection : Admits none)
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next ∧
+        ∀ len row, offered = some len → next.prepared = .Row row → Admits (some (row, len))) :
+    ∃ choice after, Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready after ∧ Admits choice := by
+  obtain ⟨_, choice, after, _, run, kept, admitted⟩ :=
+    choose_len_loop_and_rows_cold_of_offer mem s now count counted (fun _ state => Ready state) Admits ready noSelection offer
+  exact ⟨choice, after, run, kept, admitted⟩
+
 #print axioms choose_rows_cold_of_offer
+
+/-- With no queued output and no deferrals, successful offers at every
+visited slot complete the ordinary length selection. -/
+theorem choose_len_of_row_offers_when_empty
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : Ready none s)
+    (offer : ∀ current i, Ready none current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready offered next) :
+    ∃ length after, Tcp.choose_len mem s now =
+      ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+      Ready length after := by
+  obtain ⟨length, _, after, warm, _, kept, _⟩ :=
+    choose_len_loop_and_rows_cold_of_offer mem s now count counted Ready (fun _ => True)
+      ready trivial (by
+        intro current i sound bound
+        obtain ⟨length, next, actual, nextReady⟩ := offer current i sound bound
+        exact ⟨length, next, actual, nextReady, fun _ _ _ _ => trivial⟩)
+  refine ⟨length, after, ?_, kept⟩
+  have start : (if s.turn < count then ok s.turn else ok 0#usize) =
+      ok (if s.turn < count then s.turn else 0#usize) := by
+    split <;> rfl
+  unfold Tcp.choose_len
+  simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
+    Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
+  rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0]
+  exact warm
+
+#print axioms choose_len_of_row_offers_when_empty
+
+/-- An empty owed queue reaches the ordinary row scan after the actual
+clock step and deferred-row clear, if any. -/
+theorem choose_len_of_row_offers_empty_queue
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize)
+    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : Ready none s)
+    (clockedReady : Ready none (TcpLayerTopTimersChosen.stepped s now))
+    (clearedReady : ∀ next, Tcp.clear_deferred mem (TcpLayerTopTimersChosen.stepped s now) = ok next →
+      Ready none next)
+    (offer : ∀ current i, Ready none current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready offered next) :
+    ∃ length after, Tcp.choose_len mem s now =
+      ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
+      Ready length after := by
+  by_cases mask : s.deferred_mask = 0#u8
+  · exact choose_len_of_row_offers_when_empty mem s now count counted empty mask Ready ready offer
+  let clocked := TcpLayerTopTimersChosen.stepped s now
+  have clockedEq : clocked = { s with clock := effNow s now } := by
+    unfold clocked TcpLayerTopTimersChosen.stepped effNow
+    split <;> rfl
+  have clockedMask : (clocked.deferred_mask != 0#u8) = true := by
+    rw [clockedEq]
+    exact bne_iff_ne.mpr mask
+  have clockedEmpty : clocked.owed_len = 0#usize := by rw [clockedEq]; exact empty
+  have clockedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count := by
+    rw [clockedEq]
+    exact counted
+  have startup :
+      ∃ next, Tcp.maybe_clear_deferred mem clocked (effNow s now) = ok next ∧
+        next.owed_len = 0#usize ∧
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count next.rows = ok count ∧ Ready none next := by
+    unfold Tcp.maybe_clear_deferred
+    by_cases same : clocked.deferred_at = effNow s now
+    · refine ⟨clocked, ?_, clockedEmpty, clockedCount, clockedReady⟩
+      simp only [same, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    · obtain ⟨table, cleared, sameCount, _⟩ :=
+        clear_deferred_spec mem laws.rows clocked (fun _ => ⟨count, clockedCount⟩)
+      refine ⟨TcpLayerTopTimersDeferred.cleared clocked table, ?_, clockedEmpty,
+        sameCount.trans clockedCount, clearedReady _ cleared⟩
+      have different : (clocked.deferred_at != effNow s now) = true := bne_iff_ne.mpr same
+      simp only [different, ↓reduceIte, cleared]
+  obtain ⟨start, started, startEmpty, startCount, startReady⟩ := startup
+  obtain ⟨length, _, after, warm, _, kept, _⟩ :=
+    choose_len_loop_and_rows_cold_of_offer mem start now count startCount Ready (fun _ => True)
+      startReady trivial (by
+        intro current i sound bound
+        obtain ⟨length, next, actual, nextReady⟩ := offer current i sound bound
+        exact ⟨length, next, actual, nextReady, fun _ _ _ _ => trivial⟩)
+  refine ⟨length, after, ?_, kept⟩
+  have skipQueue : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true := by
+    simp only [empty, lt_irrefl, decide_false, Bool.false_or, bne_iff_ne.mpr mask]
+  have first : (if start.turn < count then ok start.turn else ok 0#usize) =
+      ok (if start.turn < count then start.turn else 0#usize) := by
+    split <;> rfl
+  dsimp only [clocked] at clockedMask started
+  unfold Tcp.choose_len
+  simp only [skipQueue, ↓reduceIte, step_clock_eq, bind_ok, uncurry_apply_pair, clockedMask, started,
+    startEmpty, lt_irrefl, startCount, first]
+  exact warm
+
+#print axioms choose_len_of_row_offers_empty_queue
 
 /-- The cold fallback scan completes without changing observed rows when
 every slot is quiet and all its pending resets are blocked by the full queue. -/
@@ -694,6 +846,360 @@ theorem prepare_some_of_choose_len
       rw [same]
 
 #print axioms prepare_some_of_choose_len
+
+/-- Successful row offers complete public prepare with an empty reset
+queue after any deferred-row clear. When no offer is selected, prepare clears the
+prepared slot and returns no header. -/
+theorem prepare_of_row_offers_when_empty
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize)
+    (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : Ready none s)
+    (clockedReady : Ready none (TcpLayerTopTimersChosen.stepped s now))
+    (clearedReady : ∀ next, Tcp.clear_deferred mem (TcpLayerTopTimersChosen.stepped s now) = ok next →
+      Ready none next)
+    (offer : ∀ current i, Ready none current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready offered next) :
+    ∃ header after, (tcpTakes mem).LayerInst.prepare s now =
+      ok (header, if header.isSome then after else { after with prepared := .Nothing }) ∧
+      Ready (header.map (fun hd => hd.len)) after := by
+  obtain ⟨length, after, chosen, kept⟩ :=
+    choose_len_of_row_offers_empty_queue mem laws s now count counted empty Ready ready
+      clockedReady clearedReady offer
+  cases length with
+  | none =>
+    refine ⟨none, after, ?_, kept⟩
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [chosen, bind_ok]
+    rfl
+  | some len =>
+    obtain ⟨header, prepared, size⟩ := prepare_some_of_choose_len mem now len rel chosen
+    refine ⟨some header, after, prepared, ?_⟩
+    simpa only [Option.map_some, size] using kept
+
+#print axioms prepare_of_row_offers_when_empty
+
+/-- The native empty-queue scan carries the actual host log up to its first
+selection or to exhaustion. The selected length keeps the evidence for
+completing the corresponding output continuation. -/
+theorem prepare_records_of_empty_queue_offers
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (empty : s.owed_len = 0#usize)
+    (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
+    (offer : let r := tcpHostForm config.receive_bytes key
+      ∀ current prior i, TcpTopRel mem laws config key current (l ++ prior) h → i < count →
+      ∃ length next events, Tcp.offer mem current i now = ok (length, next) ∧
+        TcpTopRel mem laws config key next ((l ++ prior) ++ events) h ∧
+        r.At (r.clock l now) events ∧
+        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
+        ∀ len, length = some len → Selected len next ((l ++ prior) ++ events)) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    ∃ header after events, m.LayerInst.prepare s now = ok (header, after) ∧
+      TcpTopRel mem laws config key after (l ++ events) h ∧
+      r.At (r.clock l now) events ∧
+      OnTime r l events (r.clock l now) (r.clock l now) ∧
+      ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
+  intro m r
+  let time := r.clock l now
+  let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
+    ∃ events, TcpTopRel mem laws config key state (l ++ events) h ∧
+      r.At time events ∧ OnTime r l events time time ∧
+      ∀ len, length = some len → Selected len state (l ++ events)
+  have initial : Ready none s := by
+    refine ⟨[], by simpa only [List.append_nil] using rel, ?_, ?_, fun _ impossible => nomatch impossible⟩
+    · intro _ member
+      cases member
+    · intro recoverable
+      simpa only [List.append_nil] using recoverable
+  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  obtain ⟨clockRel, clockAt, clockOnTime⟩ := TcpLayerTopTimersReset.step_clock_rel now rel
+  have clocked : Ready none (TcpLayerTopTimersChosen.stepped s now) :=
+    ⟨clockEvents, clockRel, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
+  have cleared (next : Tcp M Bf Rn Rw Ow)
+      (run : Tcp.clear_deferred mem (TcpLayerTopTimersChosen.stepped s now) = ok next) :
+      Ready none next := by
+    obtain ⟨cleared, actual, kept⟩ := TcpLayerTopTimersDeferred.clear_deferred_keeps (mem := mem) clockRel
+    have same := ok_inj (actual.symm.trans run)
+    subst next
+    exact ⟨clockEvents, kept, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
+  have advance (current : Tcp M Bf Rn Rw Ow) (i : Usize)
+      (ready : Ready none current) (inside : i < count) :
+      ∃ length next, Tcp.offer mem current i now = ok (length, next) ∧ Ready length next := by
+    obtain ⟨prior, priorRel, priorAt, priorOnTime, _⟩ := ready
+    obtain ⟨length, next, events, run, kept, timed, onTime, selected⟩ := offer current prior i priorRel inside
+    refine ⟨length, next, run, prior ++ events, ?_, ?_, ?_, ?_⟩
+    · simpa only [List.append_assoc] using kept
+    · intro e member
+      exact (List.mem_append.1 member).elim (priorAt e) (timed e)
+    · intro recoverable
+      simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
+    · intro len chosen
+      simpa only [List.append_assoc] using selected len chosen
+  obtain ⟨header, after, run, events, kept, timed, onTime, selected⟩ :=
+    prepare_of_row_offers_when_empty mem now rel count counted empty Ready initial clocked cleared advance
+  cases header with
+  | none =>
+    have keptFinal : TcpTopRel mem laws config key { after with prepared := .Nothing } (l ++ events) h := by
+      obtain ⟨cs, reads, rows, notBefore, due⟩ := kept.witness
+      exact { kept := kept.kept
+              clock_inv := { kept.clock_inv with }
+              host_queue := { kept.host_queue with }
+              witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
+              no_wire_close := kept.no_wire_close }
+    exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
+  | some hd =>
+    exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
+      by cases (Option.some.inj same); exact selected hd.len rfl⟩
+
+#print axioms prepare_records_of_empty_queue_offers
+
+/-- Finish a native length selection which has already chosen a reset.
+Both the public header and its continuations use the same queue head. -/
+theorem prepare_selected_reset
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (len : Usize)
+    (selected : Tcp.choose_len mem s now = ok (some len, after))
+    (afterRel : TcpTopRel mem laws config key after l h)
+    (prepared : after.prepared = .Reset) (positive : 0 < after.owed_len.val)
+    (deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now)
+    (head : Owed) (headAt : Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head)
+    (lenEq : len = TcpLayerTopTimersReset.owedHdrLen head) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ hd, m.LayerInst.prepare s now = ok (some hd, after) ∧
+      hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
+            out'.length = hd.len.val ∧
+            Rel after' (l ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock l now) es' ∧
+            OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
+          Rel after' (l ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock l now) es' ∧
+          OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
+          Rel after' (l ++ es') h ∧
+          r.At (r.clock l now) es' ∧
+          OnTime r l es' (r.clock l now) (r.clock l now)) := by
+  intro m r Rel
+  obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
+  have run : m.LayerInst.prepare s now =
+      ok (some { len := len, requested := request, least := 0#usize }, after) := by
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [selected, bind_ok]
+    simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
+  obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
+    (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterRel.clock_inv.owed_start_lt)
+  rw [headAt] at actualRead
+  have headEq : ((owedLaw laws).view after.owed).val[after.owed_start.val]'afterRel.clock_inv.owed_start_lt =
+      head := indexed.symm.trans (ok_inj actualRead).symm
+  rw [lenEq] at send
+  obtain ⟨limit, emit, unsent, deferred⟩ :=
+    prepare_reset_continuations mem now afterRel prepared positive deferral head headEq request send
+  refine ⟨_, run, ?_, ?_, unsent, deferred⟩
+  · simpa only [lenEq] using limit
+  · simpa only [lenEq] using emit
+
+#print axioms prepare_selected_reset
+
+/-- With an empty owed queue and no deferrals, the first visited reset row
+supplies the public header and all three prepare continuations. -/
+theorem prepare_first_pending_reset_step
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (i count : Usize) (row : conn.Conn Bf Rn)
+    (ends : conn.Ends) (sequence : U32) (tos : U8) (hop : Option U8)
+    (present : Bool) (value echo : U32)
+    (rel : TcpTopRel mem laws config key s l h)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (first : i = if s.turn < count then s.turn else 0#usize)
+    (slot : SlotSome mem s i row)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (future : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ hd after es, m.LayerInst.prepare s now = ok (some hd, after) ∧
+      Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
+      OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
+            out'.length = hd.len.val ∧
+            Rel after' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
+          Rel after' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
+          Rel after' (l ++ es ++ es') h ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
+  intro m r Rel
+  have room : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
+    rw [empty]
+    exact rel.clock_inv.owed_cap_pos
+  obtain ⟨len, after, es, offered, prepared, positive, _, mask, _, afterRel, atEvents, onTime, head, headAt, lenEq⟩ :=
+    offer_pending_reset_rel mem now i row ends sequence tos hop present value echo
+      rel slot future owes reset room
+  obtain ⟨size, sizeRead, bound, _⟩ := slot
+  rw [counted] at sizeRead
+  obtain rfl := ok_inj sizeRead
+  have nonempty : (0#usize : Usize) < count := Nat.lt_of_le_of_lt (Nat.zero_le i.val) bound
+  have start : (if s.turn < count then ok s.turn else ok 0#usize) = ok i := by
+    rw [first]
+    split <;> rfl
+  have selected : Tcp.choose_len mem s now = ok (some len, after) := by
+    unfold Tcp.choose_len
+    simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
+    rw [Tcp.choose_len_loop1]
+    simp only [nonempty, ↓reduceIte, offered, bind_ok, uncurry_apply_pair]
+  have deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now := by
+    rw [mask, clear]
+    exact fun differs => (differs rfl).elim
+  obtain ⟨hd, run, limit, emit, unsent, deferred⟩ :=
+    prepare_selected_reset mem now len selected afterRel prepared positive deferral head headAt lenEq
+  exact ⟨hd, after, es, run, afterRel, atEvents, limit, onTime, emit, unsent, deferred⟩
+
+#print axioms prepare_first_pending_reset_step
+
+/-- With no queued resets or deferrals, visit quiet slots until the first
+pending reset or exhaustion. Both outcomes preserve the actual host log. -/
+theorem prepare_mixed_quiet_reset_rows
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+      (row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧
+      (row.owes = true → row.reset ≠ .None)) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ o after es, m.LayerInst.prepare s now = ok (o, after) ∧
+      Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      OnTime r l es (r.clock l now) (r.clock l now) ∧
+      (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
+            out'.length = hd.len.val ∧
+            Rel after' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
+          Rel after' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
+          Rel after' (l ++ es ++ es') h ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) := by
+  intro m r Rel
+  obtain ⟨_, _, rowInv, _, _⟩ := rel.witness
+  obtain ⟨count, counted, _⟩ := rowInv.count_ok
+  let Ready (length : Option Usize) (current : Tcp M Bf Rn Rw Ow) : Prop :=
+    match length with
+    | none => TcpObsEq mem current s
+    | some len => ∃ es head, current.prepared = .Reset ∧ 0 < current.owed_len.val ∧
+        current.deferred_mask = 0#u8 ∧ Rel current (l ++ es) h ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+        Slice.index_usize ((owedLaw laws).view current.owed) current.owed_start = ok head ∧
+        len = TcpLayerTopTimersReset.owedHdrLen head
+  have visit (current : Tcp M Bf Rn Rw Ow) (i : Usize)
+      (observed : Ready none current) (inside : i < count) :
+      ∃ len next, Tcp.offer mem current i now = ok (len, next) ∧ Ready len next := by
+    change TcpObsEq mem current s at observed
+    obtain ⟨present, back, read, write⟩ := laws.rows.1 current.rows i
+    cases present with
+    | none =>
+      refine ⟨none, current, ?_, observed⟩
+      unfold Tcp.offer
+      rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
+    | some row =>
+      obtain ⟨future, pending⟩ := rows i row ((observed.2.2 i).symm.trans read)
+      have clock := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.clock) observed.1
+      change current.clock = s.clock at clock
+      have time : effNow current now = effNow s now := by
+        unfold effNow
+        rw [clock]
+      have currentFuture : row.timers.wake < seq.FAR → effNow current now < row.timers.wake := by
+        rw [time]
+        exact future
+      cases owes : row.owes with
+      | false =>
+        have run : Tcp.offer mem current i now = ok (none, { current with rows := back (some row) }) := by
+          rw [TcpLayerTopTimersProgress.offer_of_not_due mem now write currentFuture]
+          simp only [TcpLayerTopTimersProgress.offerTail, owes, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨none, _, run, obs_replace_rows_trans mem (same_row_writeback_obs mem laws read write) observed⟩
+      | true =>
+        cases reset : row.reset with
+        | None => exact (pending owes reset).elim
+        | Owed ends sequence tos hop present value echo =>
+          have here : TcpTopRel mem laws config key current l h :=
+            TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed rel
+          have slot : SlotSome mem current i row := ⟨count, observed.2.1.trans counted, inside, read⟩
+          have depth := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) observed.1
+          change current.owed_len = s.owed_len at depth
+          have room : current.owed_len.val < ((owedLaw laws).view current.owed).length := by
+            rw [depth, empty]
+            exact here.clock_inv.owed_cap_pos
+          have mask := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.deferred_mask) observed.1
+          change current.deferred_mask = s.deferred_mask at mask
+          obtain ⟨len, next, es, run, prepared, positive, _, keptMask, _, kept, atNow, onTime, head, headAt, size⟩ :=
+            offer_pending_reset_rel mem now i row ends sequence tos hop present value echo
+              here slot currentFuture owes reset room
+          exact ⟨some len, next, run, es, head, prepared, positive, keptMask.trans (mask.trans clear),
+            kept, atNow, onTime, headAt, size⟩
+  obtain ⟨len, after, chosen, ready⟩ :=
+    choose_len_of_row_offers_when_empty mem s now count counted empty clear Ready (TcpObsEq.refl mem s) visit
+  cases len with
+  | none =>
+    change TcpObsEq mem after s at ready
+    let final : Tcp M Bf Rn Rw Ow := { after with prepared := .Nothing }
+    have run : m.LayerInst.prepare s now = ok (none, final) := by
+      show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      rw [chosen, bind_ok]
+      rfl
+    have throughRows := TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq ready rel
+    have kept : Rel final l h := by
+      obtain ⟨cs, reads, sameRows, notBefore, due⟩ := throughRows.witness
+      exact { kept := throughRows.kept
+              clock_inv := { throughRows.clock_inv with }
+              host_queue := { throughRows.host_queue with }
+              witness := ⟨cs, reads, { sameRows with }, { notBefore with }, { due with }⟩
+              no_wire_close := throughRows.no_wire_close }
+    refine ⟨none, final, [], run, by simpa only [List.append_nil] using kept, ?_, ?_,
+      fun _ impossible => nomatch impossible⟩
+    · intro _ member
+      cases member
+    · intro recoverable
+      simpa only [List.append_nil] using recoverable
+  | some len =>
+    change Tcp.choose_len mem s now = ok (some len, after) at chosen
+    obtain ⟨es, head, prepared, positive, mask, kept, atNow, onTime, headAt, size⟩ := ready
+    obtain ⟨hd, run, limit, emit, unsent, deferred⟩ := prepare_selected_reset mem now len chosen kept
+      prepared positive (fun impossible => (impossible mask).elim) head headAt size
+    exact ⟨some hd, after, es, run, kept, atNow, onTime, fun _ same => by
+      cases (Option.some.inj same)
+      exact ⟨limit, emit, unsent, deferred⟩⟩
+
+#print axioms prepare_mixed_quiet_reset_rows
 
 /-- With the owed head deferred at this clock, any completed native cold
 walk yields a public header: a selected row takes precedence, and a scan
