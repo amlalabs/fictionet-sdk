@@ -551,6 +551,8 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReactCong
 -- Phase 2 Data: cong_sync of the processed row on the same-ACK slice.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckCong
+-- Phase 2 Data: the same-ACK slice with its reaction entries after the receive.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckReact
 
 -- Phase 2 Data: the advancing-ACK slice of GoStep (the receive tail and the processed row).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTail
