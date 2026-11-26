@@ -2641,10 +2641,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             return 0;
         }
     };
-    let mut chosen_seq = plan.seq;
-    let mut chosen_text = plan.text;
-    let mut chosen_flags = plan.flags;
-    if (plan.seq < row.send.max)
+    let chosen = if (plan.seq < row.send.max)
         && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0))
         && !row.check_retrans_r1_r2(now)
     {
@@ -2657,18 +2654,13 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             row.owes = false;
             return 0;
         };
-        chosen_seq = ack.seq;
-        chosen_text = ack.text;
-        chosen_flags = ack.flags;
-    }
+        ack
+    } else {
+        plan
+    };
     if now > row.now {
         row.now = now;
     }
-    let chosen = Plan {
-        seq: chosen_seq,
-        text: chosen_text,
-        flags: chosen_flags,
-    };
     let Some(b) = row.build(&chosen) else {
         return 0;
     };
