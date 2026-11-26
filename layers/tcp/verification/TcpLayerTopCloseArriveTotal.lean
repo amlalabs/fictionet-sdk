@@ -23,7 +23,8 @@ def SyncState (state : conn.State) : Prop :=
 def TextReceiving (state : conn.State) : Prop :=
   state = .Established ∨ state = .FinWait1 ∨ state = .FinWait2
 
-private theorem lift_skip_fits (base : U64) (wire : U32) (pos : U64)
+/-- The backward distance from the native serial lift fits the text index. -/
+theorem lift_skip_fits (base : U64) (wire : U32) (pos : U64)
     (bounded : base.val < seq.LIMIT.val) (lifted : seq.lift_seq base wire = ok pos) :
     base.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
