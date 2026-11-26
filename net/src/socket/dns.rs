@@ -1259,6 +1259,7 @@ impl<'a> Socket<'a> {
     /// # Panics
     ///
     /// Panics if `handle` refers to a free or out-of-bounds query slot.
+    #[must_use]
     pub fn query_failure_reason(&self, handle: QueryHandle) -> Option<QueryFailureReason> {
         match self.queries[handle.0]
             .as_ref()
