@@ -727,6 +727,8 @@ pub struct Neighbour6 {
     pub deadline: u64,
     /// Solicitations sent in INCOMPLETE or PROBE.
     pub sent: u8,
+    /// Resolution failed. The entry's timer now holds the retry delay.
+    pub failed: bool,
     /// Solicitation owed for this neighbour, emitted on demand.
     pub want_ns: Solicit,
     /// The time this neighbour's next solicitation is spaced from (RFC 4861
@@ -748,6 +750,7 @@ pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
     since: 0,
     deadline: u64::MAX,
     sent: 0,
+    failed: false,
     want_ns: Solicit::Nothing,
     ns_spaced_from: When::Never,
 };
@@ -1189,7 +1192,7 @@ impl<M: Memory> Nd<M> {
     pub fn entry(&self, address: u128) -> Option<Entry> {
         let at = self.place(address);
         let cache = self.cache.as_ref();
-        if at == cache.len() {
+        if at == cache.len() || cache[at].failed {
             return None;
         }
         Some(cache[at].entry)
@@ -1203,15 +1206,11 @@ impl<M: Memory> Nd<M> {
     #[must_use]
     #[inline(never)]
     pub fn resolved(&self, address: u128) -> Option<[u8; 6]> {
-        match self.entry(address) {
-            Some(en) => {
-                if matches!(en.reach, Reach::Incomplete) {
-                    None
-                } else {
-                    Some(en.link)
-                }
-            }
-            None => None,
+        let en = self.cache.as_ref().get(self.place(address))?.entry;
+        if matches!(en.reach, Reach::Incomplete) {
+            None
+        } else {
+            Some(en.link)
         }
     }
 
@@ -1226,6 +1225,7 @@ impl<M: Memory> Nd<M> {
         while at < cache.len() {
             let n = cache[at];
             if (n.address != 0)
+                & !n.failed
                 & matches!(
                     n.entry.reach,
                     Reach::Incomplete | Reach::Delay | Reach::Probe
