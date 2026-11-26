@@ -348,6 +348,46 @@ fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn soft_icmp_error_does_not_survive_reconnect() {
+    let mut w = World::new(Medium::Ip);
+    w.now += 1;
+    w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+        .send_slice(&[1; 100])
+        .unwrap();
+    let sent = intercept(&mut w);
+    assert_eq!(sent.len(), 1);
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(1, 0, &sent[0][..28]));
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
+    assert_eq!(client.state(), tcp::State::Established);
+    client.abort();
+    assert_eq!(client.state(), tcp::State::Closed);
+    assert_eq!(intercept(&mut w).len(), 1);
+
+    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
+    client
+        .connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+        .unwrap();
+    assert_eq!(client.state(), tcp::State::SynSent);
+    assert_eq!(client.take_icmp_error(), None);
+
+    let sent = intercept(&mut w);
+    assert_eq!(sent.len(), 1);
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(0, 0, &sent[0][..28]));
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    let client = w.sa.get_mut::<tcp::Socket<'_>>(w.client);
+    let error = client
+        .take_icmp_error()
+        .expect("a soft error on the new SYN");
+    assert_eq!((error.kind, error.code), (3, 0));
+    assert_eq!(client.state(), tcp::State::SynSent);
+}
+
+#[test]
 fn icmp_errors_reach_the_tcp_connection_they_quote() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
