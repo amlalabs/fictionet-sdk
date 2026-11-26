@@ -50,8 +50,10 @@ What is not proved here is named, each as its own premise:
   the RFC 3168 section 6.1.2 hold on a full ACK without ECN-Echo. Its floor
   against the RTO after this ACK's sample does not follow from the old
   row's floor: the sample can raise the RTO past the stored deadline;
-* `karn_sync` when this ACK cleared an active Karn marker (`w_karn_cleared`;
-  `record_received_rtt_sample` gives it for `es = [.rtt ..]`);
+* `w_karn_sample`: when this ACK cleared an active Karn marker with
+  timestamps off (RFC 6298 section 3, `sample_karn`), the reaction entries
+  `es` record an RTT sample; `karn_sync` then follows
+  (`karn_cleared_by_rtt_reaction`);
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`;
 * `owed_conn_replies`, `ack_deadline_armed`, the persist half of
   `zwp_armed`, `pending_report_pullable`.
@@ -184,9 +186,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧
         min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
-    -- `karn_sync` when this ACK cleared an active Karn marker
-    (w_karn_cleared : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+    -- the RTT sample of a Karn marker this ACK cleared, in the reaction entries
+    (w_karn_sample : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      ∃ (j t delay : Nat), es[j]? = some (Entry.rtt t delay))
     -- the other fields of the processed row's match
     (hfields : ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
@@ -368,7 +370,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     hgo hlift hadv frame hes (hRows.send_max_le_buf at_ c hslot hft) o_fin
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     by_cases hcl : c'.agreed.stamps = .Off ∧ c'.karn.active = false ∧ c.karn.active = true
-    · exact w_karn_cleared hcl.1 hcl.2.1 hcl.2.2
+    · obtain ⟨j, t, delay, sample⟩ := w_karn_sample hcl.1 hcl.2.1 hcl.2.2
+      rw [hinc']
+      exact karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws) hcl.2.1 hes sample
     · have h := go_slice_advancing_karn_received (l' := l') (x := x) (m := m) (es := es)
         (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
         hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes hlift hadv hsa
