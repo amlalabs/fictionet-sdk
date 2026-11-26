@@ -2517,6 +2517,83 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
         change TcpLayerTopTimersTickCalm.TickCalm r s.clock
         exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, fun x => (retransmit x).elim⟩⟩
 
+/-- An arrival first steps the host clock, then runs the selected due row's
+native tick. Its returned state and log can be used for arrival redispatch:
+the selected slot's state distinguishes a retained connection, a restored
+listener or TIME-WAIT row, and a closed row. -/
+theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i row)
+    (due : TcpLayerTopTimersTickEarly.TickDue row (TcpLayerTopTimersChosen.effNow s now))
+    (range : TickRtoBackoff row (TcpLayerTopTimersChosen.effNow s now) → ∀ init inc,
+      cs (slotRecordId i row) = init ++ [inc] → TimerResentRange row inc) :
+    let eff := TcpLayerTopTimersChosen.effNow s now
+    let clocked := TcpLayerTopTimersChosen.stepped s now
+    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    ∃ closed after current events cs',
+      Tcp.step_clock mem s now = ok (eff, clocked) ∧
+      Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧
+      TcpLayerTopTimersTickRelOut.TickFrame mem clocked after i ∧
+      SlotSome mem after i current ∧
+      (closed = true ↔ current.state = .Closed) ∧
+      (current.state = row.state ∨ current.state = .Closed ∨
+        (row.state = .SynReceived ∧ (current.state = .Listen ∨ current.state = .TimeWait))) ∧
+      TcpTopRel mem laws config key after (l ++ (clockEvents ++ events)) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ (clockEvents ++ events))) cs' ∧
+      RowsInv mem laws config key after cs' (l ++ (clockEvents ++ events)) ∧
+      NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
+      DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
+      (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key).Own e) ∧
+      (tcpHostForm config.receive_bytes key).At eff.val (clockEvents ++ events) ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l
+        (clockEvents ++ events) eff.val eff.val := by
+  dsimp only
+  let clocked := TcpLayerTopTimersChosen.stepped s now
+  obtain ⟨step, rowsSame, clockSame, time, clockedRel, clockedReads, clockedRows,
+    clockedNotBefore, clockedDue, atClock, timelyClock⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows notBefore dueBefore
+  have clockedSlot : SlotSome mem clocked i row := by
+    unfold SlotSome
+    rw [show clocked.rows = s.rows from rowsSame]
+    exact present
+  have dueAtClock : TcpLayerTopTimersTickEarly.TickDue row clocked.clock := by
+    rw [show clocked.clock = _ from clockSame]
+    exact due
+  have inv := slotInv_of_invs clockedRel.clock_inv clockedRel.host_queue
+    clockedRows clockedNotBefore clockedDue clockedSlot
+  obtain ⟨_, _, closed, after, _, _, tick, _⟩ :=
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists clocked clocked.clock inv
+      clockedSlot dueAtClock
+  obtain ⟨out, events, kept, atTick, own, cs', keptReads, keptRows, keptNotBefore, keptDue,
+    other, timelyTick⟩ := tick_row_due_records clockedRel clockedReads clockedRows
+      clockedNotBefore clockedDue clockedSlot tick dueAtClock
+      (fun branch => range (by rwa [show clocked.clock = _ from clockSame] at branch))
+  obtain ⟨_, _, _, _, frame, _, current, currentSlot, isClosed, state⟩ := out
+  rw [show clocked.clock = _ from clockSame] at tick atTick timelyTick
+  rw [← time] at atClock timelyClock
+  refine ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, state,
+    ?_, ?_, ?_, ?_, ?_, other, own, ?_, ?_⟩
+  · simpa only [List.append_assoc] using kept
+  · simpa only [List.append_assoc] using keptReads
+  · simpa only [List.append_assoc] using keptRows
+  · simpa only [List.append_assoc] using keptNotBefore
+  · simpa only [List.append_assoc] using keptDue
+  · intro e member t timeOf
+    rcases List.mem_append.mp member with before | after
+    · exact atClock e before t timeOf
+    · exact atTick e after t timeOf
+  · intro recoverable
+    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable)
+
+#print axioms arrival_due_tick_records
+
 /-- Classify the actual per-row tick, including the early no-timer path. -/
 theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
