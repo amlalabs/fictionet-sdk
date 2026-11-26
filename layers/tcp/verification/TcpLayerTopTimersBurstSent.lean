@@ -2399,8 +2399,9 @@ private theorem sent_resent_facts {B E : Type}
           else do
             let kept ← output.Conn.resend_waits iR iM eR eM { c with resend := r0 } built.plan
             if kept then ok { c with resend := r0 }
-            else output.Conn.resent iR iM eR eM { c with resend := r0 }
-              built.plan.seq built.plan.text c.send.max
+            else
+              output.Conn.resent iR iM eR eM { c with resend := r0 }
+                built.plan.seq built.plan.text c.send.max
         ok (self2, built.plan)) = ok (self1, plan)) :
     plan = built.plan ∧
     self1 = { c with resend := self1.resend, congestion := self1.congestion, send_cold := self1.send_cold } ∧
