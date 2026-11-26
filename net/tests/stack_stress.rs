@@ -889,3 +889,65 @@ fn a_connect_to_a_neighbour_that_never_answers_times_out() {
         );
     }
 }
+
+#[test]
+fn a_udp_datagram_to_a_silent_neighbour_does_not_hold_up_the_next() {
+    for (dead, live) in [(IpAddress::v4(10, 0, 0, 9), v4(2)), (v6(9), v6(2))] {
+        let o = Opts { ..opts(1) };
+        let mut w = World::new(&o);
+        for _ in 0..3000 {
+            w.poll_both(&o);
+            match w.next() {
+                Some(t) if t > w.now => w.now = t,
+                Some(_) => w.now += 1,
+                None => break,
+            }
+            if w.now > 5000 {
+                break;
+            }
+        }
+        let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+        let mut u = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 2048]),
+            udp::PacketBuffer::new(meta(), vec![0; 2048]),
+        );
+        u.bind(5000).unwrap();
+        let ua = w.sa.add(u);
+        let mut u = udp::Socket::new(
+            udp::PacketBuffer::new(meta(), vec![0; 2048]),
+            udp::PacketBuffer::new(meta(), vec![0; 2048]),
+        );
+        u.bind(6000).unwrap();
+        let ub = w.sb.add(u);
+        let s = w.sa.get_mut::<udp::Socket<'_>>(ua);
+        s.send_slice(&[1; 16], (dead, 6000)).unwrap();
+        s.send_slice(&[2; 16], (live, 6000)).unwrap();
+        let start = w.now;
+        let mut got = false;
+        let mut wakes = Vec::new();
+        while w.now - start < 600_000 {
+            w.poll_both(&o);
+            let mut buf = [0u8; 64];
+            if let Ok((n, _)) = w.sb.get_mut::<udp::Socket<'_>>(ub).recv_slice(&mut buf) {
+                assert_eq!(&buf[..n], &[2; 16]);
+                got = true;
+                break;
+            }
+            match w.next() {
+                Some(t) if t > w.now => {
+                    wakes.push(t - start);
+                    w.now = t.min(start + 600_000);
+                }
+                Some(_) => w.now += 1,
+                None => break,
+            }
+        }
+        assert!(
+            got,
+            "{dead}: the datagram to {live} never went; wakes {:?}, queue {}",
+            &wakes[..wakes.len().min(10)],
+            w.sa.get::<udp::Socket<'_>>(ua).send_queue()
+        );
+        eprintln!("{dead}: next datagram arrived after {} ms", w.now - start);
+    }
+}

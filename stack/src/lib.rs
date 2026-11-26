@@ -250,6 +250,7 @@ pub struct Stack {
     /// Count of RFC 9293 §3.8.3 (b) / RFC 1122 §3.4 `ADVISE_DELIVPROB` negative
     /// delivery-problem notices consumed from TCP.
     negative_advice_count: u64,
+    link_failed: bool,
 }
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
@@ -291,6 +292,7 @@ impl Stack {
             config_gen: 1,
             generation: 0,
             negative_advice_count: 0,
+            link_failed: false,
             sources: (0, 0),
             addresses: UdpAddresses::NONE,
             sizes: (0, 0),
@@ -701,6 +703,8 @@ impl Stack {
         while !done {
             match self.link.pull(now) {
                 Pulled::Up(record) => {
+                    self.link_failed |=
+                        matches!(record, fictionet_interface_packets::ToIp::Unreachable(_));
                     let is_done = deliver_link_up_notice(&mut self.ip, now, record);
                     debug_assert!(is_done);
                 }
@@ -708,6 +712,12 @@ impl Stack {
             }
         }
         self.sync_link_due();
+    }
+
+    /// Whether a link failure may have unblocked deferred Ethernet datagrams.
+    #[must_use]
+    pub const fn link_failed(&self) -> bool {
+        self.link_failed
     }
 
     /// Runs bounded maintenance at the current clamped clock (`self.last_now`):
