@@ -46,7 +46,11 @@ takes or gives is an input or output of an event the RFC allows:
   `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4);
 * a held reassembled packet let go without being handed up (`releaseHeld`):
   a Packet Too Big in it still lowers its path (`HeldReleased`, RFC 8201 4);
-* advice, a link failure and the host's own path changes as in `RfcFormIp`.
+* advice, a link failure and the host's own path changes as in `RfcFormIp`;
+* the link's parameters (`linkMtu`): the IPv6 link MTU follows the `LinkMTU`
+  the link hands up (RFC 4861 6.3.4, at least 1280 octets, RFC 8200 5), and
+  every IPv6 send bound, the first-hop PMTU estimate and the Packet Too Big
+  estimate use it (`State.cfg6`).
 
 The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
 `PmtuRaised`, `PathForgotten`, `Ipv4IdentificationUnique`, reassembly
@@ -95,6 +99,14 @@ structure State where
   (`dropReasm*`), expired (`expireReasm*`), or released by the caller
   (`.releaseHeld now k`). -/
   held : Option Key := none
+  /-- The IPv6 link MTU the link last handed up (`linkMtuAfter`, RFC 4861
+  6.3.4), or `none` while it handed up none: then the configured
+  `HostConfig.mtu6`. -/
+  linkMtu6 : Option Nat := none
+
+/-- The configuration as IPv6 uses it in `q`: the IPv6 link MTU the link last
+handed up (RFC 4861 6.3.4), else the configured one. -/
+def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig := cfg.withLinkMtu6 q.linkMtu6
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, and no held reassembled unit, with room to
@@ -103,7 +115,8 @@ datagrams", RFC 1122 3.3.2) and to owe at least one ICMP message (an Echo
 Reply, RFC 1122 3.2.2.6). -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧
+    q.linkMtu6 = none
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
 ("the user addressed does not exist", RFC 791 3.3; "the designated transport
@@ -115,12 +128,14 @@ inductive HandBack where
   deriving DecidableEq
 
 /-- What IP takes from below: a link-layer arrival/failure, a SEND refusal
-from the link below, or the link's notice that it could not resolve a next
-hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2). -/
+from the link below, the link's notice that it could not resolve a next
+hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2), or the link's
+parameters (`StackBoundary.LinkParameters`, RFC 4861 6.3.2). -/
 inductive Below where
   | input (i : StackBoundary.IpInput (List UInt8))
   | unsent (why : StackBoundary.SendRefusal)
   | unreachable (nextHop : List UInt8)
+  | linkParameters (l : StackBoundary.LinkParameters)
 
 /-- What IP hands up: a received datagram or ICMP error for a transport, a
 SEND refusal (RFC 791 3.3, RFC 1122 3.4), or the sizes `GET_MAXSIZES` answers. -/
@@ -506,9 +521,10 @@ inductive Ev where
       (nextHop : List UInt8) (bytes tos : Nat)
   | out (now : Nat) (f : StackBoundary.Frame)
   | outUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
-  /-- The first ICMPv6 message owed is longer than its path now allows, a
-  Packet Too Big having lowered the path's PMTU since it was decided: it is
-  dropped, not sent (RFC 8201 4, 5.4). -/
+  /-- The first ICMPv6 message owed is longer than its path or link now
+  allows, a Packet Too Big having lowered the path's PMTU, or the link a
+  smaller link MTU (RFC 4861 6.3.4), since it was decided: it is dropped, not
+  sent (RFC 8201 4, 5.4). -/
   | outTooBig (now : Nat) (f : StackBoundary.Frame)
   | frag4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
   | completeReasm4 (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
@@ -545,6 +561,9 @@ inductive Ev where
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
+  /-- The link hands up its parameters `l` (RFC 4861 6.3.4): IPv6 takes its
+  link MTU (`linkMtuAfter`). -/
+  | linkMtu (l : StackBoundary.LinkParameters)
 
 /-- The path an owed ICMP message's octets name: IPv6 or IPv4 by its version. -/
 def frameKey (f : StackBoundary.Frame) : PathKey :=
@@ -695,7 +714,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
        | _ => out = .none) ∧
       ∃ position paths sent6Frag', Accepted6 cfg p 58 position ∧
-        Answer6 cfg ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths ∧
+        Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag p position act owe sent6Frag' paths ∧
         q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag' }
   | .handBack4 _ p link why owe, q' =>
       HandBack4 cfg q.paths p link why owe ∧ q' = { q with owed := q.owed ++ owe }
@@ -724,21 +743,22 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         q' = q
   | .send6 now req frames u, q' =>
       req.ipv6 = true ∧ u ≠ .refused .localNetwork ∧
-        SendResultUp6 cfg q.paths req frames u ∧
+        SendResultUp6 (q.cfg6 cfg) q.paths req frames u ∧
         Ipv6DontFragmentHonored req frames u ∧ Ipv6NdNoFragment req frames ∧
         ∃ paths sent6Frag',
           ((frames = [] ∧ paths = q.paths ∧ sent6Frag' = q.sent6Frag) ∨
-           (∃ f, frames = [f] ∧ Sends6 cfg req f ∧ HandsLink6 cfg q.paths now f paths ∧
+           (∃ f, frames = [f] ∧ Sends6 cfg req f ∧ HandsLink6 (q.cfg6 cfg) q.paths now f paths ∧
              sent6Frag' = q.sent6Frag) ∨
            (req.dontFragment = false ∧ neighborMessage6 req = false ∧
              ∃ (f0 : StackBoundary.Frame) (ident : BitVec 32) (upperLen : Nat)
                (parts : Ipv6Parts) (pkts : List FictionetSpec.Ip.Bytes),
                Sends6 cfg req f0 ∧
                Ipv6Split (protocolConfig6 cfg) upperLen f0.bytes parts ∧
-               Ipv6Fragmentation (min cfg.mtu6 (q.paths.sendLimit cfg (sendKey req))) ident parts pkts ∧
+               Ipv6Fragmentation (min (q.cfg6 cfg).mtu6 (q.paths.sendLimit (q.cfg6 cfg) (sendKey req)))
+                 ident parts pkts ∧
                frames.length = pkts.length ∧
                (∀ p ∈ pkts.zip frames, p.2.bytes = p.1 ∧ p.2.tos = trafficClass6 p.1 ∧
-                 HandsLink6 cfg q.paths now p.2 paths) ∧
+                 HandsLink6 (q.cfg6 cfg) q.paths now p.2 paths) ∧
                sent6Frag' = q.sent6Frag ++
                  [(now, addr6 req.source, addr6 req.destination, ident, f0.bytes)] ∧
                Ipv6IdentificationUnique cfg.mdl sent6Frag')) ∧
@@ -746,7 +766,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }
   | .send6Unsent _ req _ nextHop bytes tos, q' =>
       req.ipv6 = true ∧
-        SendResultUp6 cfg q.paths req [] (.refused .localNetwork) ∧
+        SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork) ∧
         Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
         FirstHop cfg q.paths (sendKey req) nextHop ∧
         (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos) ∧
@@ -755,8 +775,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ∃ rest paths, q.owed = f :: rest ∧
         let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
         let k := if is6 then key6 f.bytes else key4 f.bytes
-        f.bytes.length ≤ (if is6 then cfg.mtu6 else cfg.mtu4) ∧
-        f.bytes.length ≤ q.paths.sendLimit cfg k ∧
+        f.bytes.length ≤ (if is6 then (q.cfg6 cfg).mtu6 else cfg.mtu4) ∧
+        f.bytes.length ≤ q.paths.sendLimit (q.cfg6 cfg) k ∧
         FirstHop cfg q.paths k f.nextHop ∧ CacheAfterSend cfg q.paths k f.nextHop paths ∧
         if is6 then
           q' = { q with owed := rest, paths := paths,
@@ -776,7 +796,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .outTooBig _ f, q' =>
         ∃ rest, q.owed = f :: rest ∧
           decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) = true ∧
-          q.paths.sendLimit cfg (key6 f.bytes) < f.bytes.length ∧
+          min (q.cfg6 cfg).mtu6 (q.paths.sendLimit (q.cfg6 cfg) (key6 f.bytes)) < f.bytes.length ∧
           q' = { q with owed := rest }
   | .frag4 now p link, q' =>
       q.held = none ∧
@@ -895,7 +915,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
          | .toUpperLayer _ _ => RecvIcmp6 cfg full out true
          | _ => out = .none) ∧
         ∃ position paths sent6Frag', Accepted6 cfg full 58 position ∧
-          Answer6 cfg ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true ∧
+          Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true ∧
           q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
@@ -927,7 +947,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                       held := if q.held = some k then none else q.held }
   | .releaseHeld now k, q' =>
       q.held = some k ∧
-      ∃ r n z paths, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased cfg q now k r n z paths ∧
+      ∃ r n z paths, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased (q.cfg6 cfg) q now k r n z paths ∧
         q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := none }
   | .expireReasm6 now k owe, q' =>
@@ -949,9 +969,17 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .linkUnreachable nh, q' =>
       q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)) }
-  | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
+  | .raise now k pmtu, q' => ∃ paths, PmtuRaised (q.cfg6 cfg) q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
   | .maxSizes k mmsR mmsS, q' => MaxSizes4 cfg q.paths k false mmsR mmsS ∧ q' = q
+  /- RFC text (verbatim):
+  RFC 4861 6.3.4:
+     If the MTU option is present, hosts SHOULD copy the option's value
+     into LinkMTU so long as the value is greater than or equal to the
+     minimum link MTU [IPv6] and does not exceed the maximum LinkMTU value
+     specified in the link-type-specific document (e.g., [IPv6-ETHER]).
+  -/
+  | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter q.linkMtu6 l }
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
@@ -1012,6 +1040,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
             [.input (.ipv6 p group)]
         | .linkFailure f => [.input (.failure f)]
         | .linkUnreachable nh => [.unreachable nh]
+        | .linkMtu l => [.linkParameters l]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
         | _ => [])
       (fun
