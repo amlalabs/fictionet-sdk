@@ -19,17 +19,19 @@ SYN-RECEIVED row whose timers are not due at the stepped clock meets
   segment is not taken (`synRecv_arm_untaken`);
 * otherwise the row runs `arrive_open_with`, which is
   `arrive_open_general_with` (`arrive_open_with_synReceived_spec`), the
-  classifier reads the run (`classify_synReceived`) and each outcome goes to
-  its arm (`synRecv_of_outcome`).
+  classifier reads the run (`classify_synReceived`). Ordinary outcomes use
+  `synRecv_of_outcome`, while a native crossing timestamp write has its own
+  continuation.
 
 Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: the classifier's row facts
-the invariant does not carry (`hsent`, `hco`), `hnc` for a crossing SYN,ACK on
-an actively opened row, and `hproc` for the process arm. The selected row and
-decoder give the native receive result. The saved incarnation supplies the
-path MTU bounds when the receive restores TIME-WAIT.
+the invariant does not carry (`hsent`, `hco`), `hnc` for ordinary outcomes,
+`hproc` for the process arm, and `hcrossing` for the record update after the
+crossing write. The selected row and decoder give the native receive
+result. The saved incarnation supplies the path MTU bounds for TIME-WAIT
+restoration.
 
 The segment the host form reads is the one `decode_received_rfc_with_options`
 names for the octets (`takeSeg`): it is accepted, its header is the decoded
@@ -43,6 +45,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopHandshakeSynRecvDispatchProc
+open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 
 set_option autoImplicit false
@@ -107,15 +110,42 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    -- A crossing SYN,ACK (simultaneous open) is outside the classifier; a passively opened
-    -- log sent no initial SYN, so only an actively opened one needs this.
+    -- An ordinary outcome in the active-open case uses this trace fact.
     (hnc : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       passiveOpen inc.proto = false →
+      ∀ {eff : U64} {sg : arrive.Seg} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
+      ¬ CrossingTimestampOutcome { row with now := eff } next sg
+        (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
       ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
         y.seg.isSynAck = true →
         crossingSynAck inc.proto y = false)
-    (hproc : SynRecvProcArm) :
+    (hproc : SynRecvProcArm)
+    (hcrossing : ∀ {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow}
+      {back2 : Option (conn.Conn Bf Rn) → Rw} {sg : arrive.Seg} {ends : conn.Ends}
+      {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
+      {rs : ReceiveState} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
+      SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded
+        (TcpLayerTopDataGeneralGoHost.takeSeg hdec) at_ row eff s0 s2 back2 sg ends →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      cs (slotRecordId at_ row) = init ++ [inc] →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      ∀ wr : Bool,
+      (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) → Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
+      ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
+      SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
+      SegRel sg (TcpLayerTopDataGeneralGoHost.takeSeg hdec) →
+      arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+          ok (reply, next) →
+      CrossingTimestampOutcome { row with now := eff } next sg
+        (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+        ok (.Done, { ({ s2 with rows := back2 (some next) } : Tcp M Bf Rn Rw Ow) with
+          reports_owed := next.reports.pending || s2.reports_owed }) →
+      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
@@ -134,16 +164,6 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val } := hspec.2.1
-  have hnc' : ∀ inc : Inc Msg,
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
-    intro inc hm y hy
-    cases hp : passiveOpen inc.proto with
-    | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ hp
-    | false =>
-      cases hs : y.seg.isSynAck
-      · exact crossingSynAck_false_of_not_syn_ack inc.proto y hs
-      · exact hnc inc hm hp y hy hs
   have hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg := fun sg hsg =>
     (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).1
       (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2).1
@@ -243,14 +263,36 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       intro h1
       change segIn.facts.ce = true
       rw [hce_eq]; exact hce' h1
-    have hO := TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
+    have ordinary : ¬ CrossingTimestampOutcome { row with now := eff } c' sg
+        (arrOf srcA dstA segIn seg).arrival reply →
+        ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
+      intro quiet y hy
+      cases passive : passiveOpen inc.proto with
+      | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
+      | false =>
+        cases flags : y.seg.isSynAck
+        · exact crossingSynAck_false_of_not_syn_ack inc.proto y flags
+        · exact hnc inc hm passive quiet y hy flags
+    rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc (hnc' inc hm) hceA hgen
-    have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
-      rw [hseg_hdr]
-    exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
-      hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-      wr hrw hU env hseg (hnc' inc hm) hopen hO hproc hpath
+      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc ordinary hceA hgen with
+      ⟨classified, quiet⟩ | crossing
+    · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
+        rw [hseg_hdr]
+      exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
+        hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
+        wr hrw hU env hseg (ordinary quiet) hopen classified hproc hpath
+    · have notListen : c'.state ≠ .Listen := by
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := crossing.written
+        intro listened
+        rw [wrote] at listened
+        change row.state = .Listen at listened
+        rw [hsr] at listened
+        cases listened
+      have took := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hU
+        (by simpa only [crossing.reply_none] using hopen) notListen
+      exact hcrossing F hR hRows hNB hDue hcs_nm hm wr hrw hU env hseg hopen crossing
+        (htake_arr _ _ took)
 
 #print axioms synRecv_dispatch
 
