@@ -2874,16 +2874,24 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
             Up::Upward(Upward::Transport { d, .. }) => {
                 let network = if d.has_ipv6_header() {
                     let (source, destination) = d.ipv6_endpoints();
-                    (destination >> 120 != 0xff).then_some(Network::V6 {
-                        source,
-                        destination,
-                    })
+                    if destination >> 120 != 0xff {
+                        Some(Network::V6 {
+                            source,
+                            destination,
+                        })
+                    } else {
+                        None
+                    }
                 } else {
                     let (source, destination) = d.ipv4_endpoints();
-                    ((destination >> 28 != 14) & (destination != u32::MAX)).then_some(Network::V4 {
-                        source,
-                        destination,
-                    })
+                    if (destination >> 28 != 14) & (destination != u32::MAX) {
+                        Some(Network::V4 {
+                            source,
+                            destination,
+                        })
+                    } else {
+                        None
+                    }
                 };
                 if let Some(network) = network
                     && (!d.directed_broadcast & matches!(d.link, LinkCast::Unicast))
