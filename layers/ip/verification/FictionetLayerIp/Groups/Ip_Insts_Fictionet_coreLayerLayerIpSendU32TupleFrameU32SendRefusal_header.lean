@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host_holds6_loop
+public import FictionetLayerIp.Groups.Host_route6_for
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
