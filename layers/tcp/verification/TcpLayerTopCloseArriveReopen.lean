@@ -261,9 +261,20 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     exact row_would_owe_reset_phase3_spec mem _ i row1 seg hget1_i hcl
   have listener : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
       i seg decoded.options.mss = ok false := by
-    unfold Tcp.listen_syn_would_owe_reset
-    cases decoded.options.mss <;>
-      simp [arrive.has, lift, bind_ok, hget1_i, hstate1]
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i]
+    have allowance : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+        synHdrSize (row1.settings.offer_timestamps && seg.stamps.isSome))) = false := by
+      cases mss : decoded.options.mss with
+      | none => rfl
+      | some value =>
+        have roomLive :
+            0 < min value.val (TcpLayerTier1.ownMss row1.ends.network) -
+              (if row1.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) := by
+          simpa only [htp1.ends, htp1.settings, mss, TcpLayerTier1.peerSendMss] using room
+        unfold synHdrSize
+        cases stamps : (row1.settings.offer_timestamps && seg.stamps.isSome) <;>
+          simp [stamps] at roomLive ⊢ <;> omega
+    simp [allowance]
   have postState : c'.incarnation.state = .SynReceived := hrf.state
   have stableSettings : ({ c' with settings := c'.settings } : conn.Conn Bf Rn) = c' := by
     cases c'; rfl
