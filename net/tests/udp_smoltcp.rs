@@ -523,3 +523,53 @@ fn test_poll_at_is_the_next_deadline() {
         Some(Duration::from_millis(1000))
     );
 }
+
+/// An empty datagram held in the receive buffer leaves the rest of the
+/// buffer usable, as in smoltcp's packet buffer: the datagram after it is
+/// queued, not dropped.
+#[test]
+fn test_empty_datagram_does_not_block_the_next() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let mut socket = Socket::new(buffer(4), buffer(0));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    host.deliver(LOCAL_ADDR, LOCAL_PORT, &[]);
+    host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
+    assert_eq!(
+        host.socket(h).recv(),
+        Ok((&[][..], remote_metadata_with_local()))
+    );
+    assert_eq!(
+        host.socket(h).recv(),
+        Ok((&b"abcdef"[..], remote_metadata_with_local()))
+    );
+}
+
+/// The same on the send side: an empty datagram queued does not make the
+/// next `send_slice` report a full buffer.
+#[test]
+fn test_send_after_empty_datagram() {
+    let mut socket = Socket::new(buffer(0), buffer(4));
+    assert_eq!(socket.bind(LOCAL_END), Ok(()));
+    assert_eq!(socket.send_slice(&[], REMOTE_END), Ok(()));
+    assert_eq!(socket.send_slice(PAYLOAD, REMOTE_END), Ok(()));
+}
+
+/// An empty datagram left at the front of the receive buffer, once the
+/// datagram before it is read, does not block the next arrival.
+#[test]
+fn test_empty_datagram_behind_read_data() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let mut socket = Socket::new(buffer(4), buffer(0));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    host.deliver(LOCAL_ADDR, LOCAL_PORT, &[7; 40]);
+    host.deliver(LOCAL_ADDR, LOCAL_PORT, &[]);
+    assert_eq!(host.socket(h).recv().map(|(d, _)| d.len()), Ok(40));
+    host.deliver(LOCAL_ADDR, LOCAL_PORT, PAYLOAD);
+    assert_eq!(host.socket(h).recv().map(|(d, _)| d.len()), Ok(0));
+    assert_eq!(
+        host.socket(h).recv(),
+        Ok((&b"abcdef"[..], remote_metadata_with_local()))
+    );
+}
