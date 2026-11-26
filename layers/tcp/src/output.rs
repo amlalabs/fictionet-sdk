@@ -1517,10 +1517,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         let answered = self.probe_answered;
         let zwp_answered = zwp & matches!(answered, Answered::Yes);
-        if has_since
-            & (self.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS)
-            & !zwp_answered
-        {
+        let r1_reached = self.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS;
+        if has_since & r1_reached & !zwp_answered {
             self.retrans.negative_advice_owed = true;
             if !self.retrans.r1_advised {
                 self.retrans.r1_advised = true;
@@ -1534,7 +1532,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 }
             }
         }
-        if has_since & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
+        if has_since & r1_reached & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
             if matches!(self.state, State::SynReceived)
                 & self.reopen.from_tw
                 & self.reopen.saved.active

@@ -1582,11 +1582,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Suppresses a planned retransmission once the R2 limit is reached
-    /// (RFC 9293 section 3.8.3).
+    /// Suppresses a planned retransmission once both retransmission limits
+    /// have been reached (RFC 9293 section 3.8.3).
     #[cold]
     #[inline(never)]
     pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
+        if self.retrans.retransmissions < crate::conn::R1_RETRANSMISSIONS {
+            return true;
+        }
         let syn = self.send.una == self.send.iss;
         let zwp = !syn & (self.send.window == 0);
         let zwp_answered = zwp & matches!(self.probe_answered, crate::conn::Answered::Yes);

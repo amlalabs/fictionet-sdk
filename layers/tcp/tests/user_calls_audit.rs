@@ -187,12 +187,10 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     );
 }
 
-/// U3: RFC 1122 4.2.3.5: R2 is a time limit separate from R1 (three
-/// retransmissions). An R2 reached before the third retransmission closes
-/// the connection at the first retransmission timeout at or after R2, with
-/// no excessive-retransmission (R1) report.
+/// R2 closes only after its deadline and the three physical
+/// retransmissions required by R1 (RFC 9293 section 3.8.3).
 #[test]
-fn r2_set_below_r1_closes_with_no_excessive_retransmission_report() {
+fn r2_set_below_r1_waits_for_three_retransmissions() {
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     let _ = listen(&mut b, 0);
@@ -259,11 +257,18 @@ fn r2_set_below_r1_closes_with_no_excessive_retransmission_report() {
         reports.push(r.report);
     }
     let closed_at = closed_at.expect("R2 closes the connection");
-    // RTO 1 s: the text, one retransmission at 1 s, then the doubled timer
-    // at 3 s is the first expiry at or after R2 = 2 s, and closes.
-    assert_eq!(closed_at, 3_000, "R2 closes at the first expiry past 2 s");
-    assert_eq!(sends, 2, "fewer than R1's three retransmissions went");
-    assert_eq!(reports, [TcpReport::Aborted], "R2 closes with no R1 advice");
+    assert_eq!(
+        closed_at, 15_000,
+        "close at the next expiry after three retransmissions"
+    );
+    assert_eq!(
+        sends, 4,
+        "original data and three actual retransmissions went"
+    );
+    assert_eq!(
+        reports,
+        [TcpReport::ExcessiveRetransmission, TcpReport::Aborted]
+    );
 }
 
 /// Control: return to LISTEN without a setting keeps Nagle on.
