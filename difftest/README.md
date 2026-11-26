@@ -51,7 +51,9 @@ LWIP_SRC=/path/to/lwip-2.1.3 cargo run --release -p fictionet-difftest \
 lwIP keeps its state in globals, some of which `lwip_init` does not reset,
 so it is built into a shared library that each host loads afresh: one lwIP
 host exists at a time (runs on it take a lock), no run has lwIP on both
-ends, and no run sees the ones before it. What lwIP fixes at build time
+ends, and no run sees the ones before it. The library is loaded with
+`dlopen`, so the feature builds on Unix targets (Linux and the other ELF
+systems, and macOS) and not on Windows. What lwIP fixes at build time
 for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
 window, timestamps, delayed ACKs, the congestion controller. lwIP has no
 user timeout.
@@ -79,8 +81,9 @@ FREERTOS_KERNEL_SRC=/path/to/FreeRTOS-Kernel-11.1.0 \
 ```
 
 The kernel and the stack keep their state in globals, so they are built into
-a shared library that each host loads afresh: one FreeRTOS host exists at a
-time, and no run has FreeRTOS on both ends. FreeRTOS-Plus-TCP fixes at build
+a shared library that each host loads afresh (with `dlopen`, so on Unix
+targets only): one FreeRTOS host exists at a time, and no run has FreeRTOS on
+both ends. FreeRTOS-Plus-TCP fixes at build
 time, for every socket, what the harness sets per socket elsewhere
 (`freertos/FreeRTOSIPConfig.h`): Nagle, timestamps, delayed ACKs, the
 congestion controller, keep-alive (off) and the hop limit. It has no user
@@ -121,7 +124,11 @@ DNS clients are not built.
   ACK losses, and a "chaos" receiver that does all of the above at
   random) run over `--seeds` seeds. Each case checks that the stream
   arrives whole, its own RFC requirement, and every monitor rule. They
-  run on each in-process stack and on Linux (column `linux`).
+  run on each in-process stack and on Linux (column `linux`). A case that
+  finds a bug in Fictionet's TCP not fixed yet names it (`open_bug`), is
+  left out of the default run (the run prints which), and runs when
+  `--only` names it: now `snd-newreno-partial`, `snd-nagle-off-small-writes`
+  and `snd-stale-window-update`.
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),
   timestamps, Nagle, delayed ACK (default, off, 200 ms), Reno and CUBIC,
   keep-alives, hop limit, IPv4 and IPv6. In-process the full product (768

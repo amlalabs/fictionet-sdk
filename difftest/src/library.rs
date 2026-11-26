@@ -9,17 +9,9 @@
     reason = "loads a shared library and looks up its symbols"
 )]
 
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_void};
 
-unsafe extern "C" {
-    fn dlopen(file: *const c_char, mode: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
-    fn dlclose(handle: *mut c_void) -> c_int;
-    fn dlerror() -> *const c_char;
-}
-
-const RTLD_NOW: c_int = 2;
-const RTLD_NOLOAD: c_int = 4;
+use libc::{RTLD_NOLOAD, RTLD_NOW, dlclose, dlerror, dlopen, dlsym};
 
 fn loader_error() -> String {
     // SAFETY: dlerror gives null or a NUL-terminated message.
@@ -54,7 +46,12 @@ impl Library {
         // library is loaded: it must not be, or its globals would carry the
         // last host's state.
         let stale = unsafe { dlopen(name.as_ptr(), RTLD_NOW | RTLD_NOLOAD) };
-        assert!(stale.is_null(), "{path} is still loaded from the last host");
+        if !stale.is_null() {
+            // SAFETY: the handle the RTLD_NOLOAD call gave, which took a
+            // reference of its own; nothing from it is used.
+            unsafe { dlclose(stale) };
+            panic!("{path} is still loaded from the last host");
+        }
         // SAFETY: as above; the library's initialisers are the C library's.
         let handle = unsafe { dlopen(name.as_ptr(), RTLD_NOW) };
         assert!(!handle.is_null(), "loading {path}: {}", loader_error());
