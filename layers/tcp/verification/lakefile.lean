@@ -563,6 +563,8 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvRow
 -- Phase 2 Data: the advancing-ACK slice's processed arrival with the receive's own reactions.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvReact
+-- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
 
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
