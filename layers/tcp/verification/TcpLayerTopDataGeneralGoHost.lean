@@ -525,7 +525,7 @@ def ackView {B E : Type} (x : conn.Conn B E) :=
 writes none of the SACK table, the send side, the ACK delay, the challenge
 count, the congestion state, the ends and the checksum and MTU state: the
 processed row has them as `arrive_ack_with` left them. -/
-theorem go_slice_ack_view {B E : Type}
+theorem go_slice_ack_view_with_retransmit {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -551,7 +551,10 @@ theorem go_slice_ack_view {B E : Type}
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    ackView c' = ackView c2 := by
+    ackView c' = ackView c2 ∧ c'.rtt = c2.rtt ∧ c'.now = c2.now ∧
+      c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
+  let view := fun x : conn.Conn B E =>
+    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -612,12 +615,15 @@ theorem go_slice_ack_view {B E : Type}
     cases h1
   have h2recv : c2.recv = c.recv := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   -- `heard`.
-  obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
+  obtain ⟨c3', hc3', hc3eq, h3retransmit, _⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
-  have v3 : ackView c3 = ackView c2 := by rw [hc3eq]; rfl
+  have v3 : view c3 = view c2 := by
+    dsimp only [view]
+    rw [h3retransmit, hc3eq]
+    rfl
   -- `note_timestamp`.
-  have v4 : ackView c4 = ackView c3 := by
+  have v4 : view c4 = view c3 := by
     cases hs : c3.agreed.stamps
     · rw [hc4b (fun _ => hs)]
     · obtain ⟨c4', hc4', hform⟩ :=
@@ -634,7 +640,7 @@ theorem go_slice_ack_view {B E : Type}
         rw [hform]
         split <;> rfl
   -- The ECN steps.
-  have v5 : ackView c5 = ackView c4 := by
+  have v5 : view c5 = view c4 := by
     by_cases hce : ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
@@ -667,12 +673,120 @@ theorem go_slice_ack_view {B E : Type}
   rw [hc6] at hc6'
   obtain rfl := TcpLayerArrive.ok_inj hc6'
   dsimp only [ArriveTextOpenPost] at hpost
-  obtain ⟨heq, -⟩ := hpost
+  obtain ⟨heq, _, _, _, _, _, _, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost] at htake
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, retransmit, _⟩ := htake
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
-  have v6 : ackView c6 = ackView c5 := by rw [heq]; rfl
+  have v6 : view c6 = view c5 := by
+    have base : ackView c6 = ackView c5 := by rw [heq]; rfl
+    have rtt : c6.rtt = c5.rtt := by rw [heq]
+    have now : c6.now = c5.now := by rw [heq]
+    have state : c6.state = c5.state := by rw [heq]
+    change (ackView c6, c6.rtt, c6.now, c6.timers.retransmit, c6.state) =
+      (ackView c5, c5.rtt, c5.now, c5.timers.retransmit, c5.state)
+    rw [base, rtt, now, retransmit, state]
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
-  have v7 : ackView { c6 with owes := c6.owes || tailOwes c6 u } = ackView c6 := rfl
-  rw [v7, v6, v5, v4, v3]
+  have v7 : view { c6 with owes := c6.owes || tailOwes c6 u } = view c6 := rfl
+  have retained : view { c6 with owes := c6.owes || tailOwes c6 u } = view c2 := by
+    rw [v7, v6, v5, v4, v3]
+  obtain ⟨base, rest⟩ := Prod.mk.inj retained
+  obtain ⟨rtt, rest⟩ := Prod.mk.inj rest
+  obtain ⟨now, rest⟩ := Prod.mk.inj rest
+  obtain ⟨retransmit, state⟩ := Prod.mk.inj rest
+  exact ⟨base, rtt, now, retransmit, state.symm.trans h6st⟩
+
+
+#print axioms go_slice_ack_view_with_retransmit
+
+/-- An advancing ACK that leaves sent sequence space outstanding retains a
+finite retransmission timer or the exact clock-saturation alternative through
+the actual established receive tail. -/
+theorem go_slice_advancing_retransmit_armed {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (outstanding : ack.val < c.send.max.val) :
+    c'.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val := by
+  obtain ⟨_, rtt, now, retransmit, established⟩ :=
+    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  obtain ⟨actual, step, result, selected, actualLift, _, _, armed, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
+      (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
+      env.rtt_valid env.rtt_bounded flight
+  rw [lifted] at actualLift
+  have sameAck := TcpLayerArrive.ok_inj actualLift
+  subst actual
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst step result
+  have actual := armed advancing outstanding
+    (by rw [established]; intro h; cases h) (by rw [established]; intro h; cases h)
+  rw [rtt, now, retransmit]
+  exact actual
+
+#print axioms go_slice_advancing_retransmit_armed
+
+theorem go_slice_ack_view {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
+    ackView c' = ackView c2 := by
+  exact (go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+    hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes).1
 
 #print axioms go_slice_ack_view
 
