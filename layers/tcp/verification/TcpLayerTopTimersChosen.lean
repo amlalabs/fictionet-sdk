@@ -92,6 +92,29 @@ theorem arm_deferred_first_send_frame
   · cases ok_inj run
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+/-- The first accepted deferral starts the stall before counting any expiry. -/
+theorem arm_deferred_first_count_readback
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (ready : canArmDeferredFirst row plan = true)
+    (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
+    plan.seq = armed.incarnation.send.una ∧
+      armed.incarnation.send.una = armed.incarnation.send.max ∧
+      armed.incarnation.retrans.una_since = now ∧
+      armed.incarnation.retrans.retransmissions = 0#u8 ∧
+      armed.incarnation.retrans.r1_advised = false := by
+  have guards := ready
+  simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
+  have same : row.incarnation.send.una = row.incarnation.send.max := by symm; tauto
+  have position : plan.seq = row.incarnation.send.una := by tauto
+  rw [arm_deferred_first_spec, ite_eq_left ready] at run
+  obtain ⟨_, _, setTimer⟩ := bind_ok_inv run
+  unfold conn.Conn.set_retransmit at setTimer
+  obtain ⟨_, _, finish⟩ := bind_ok_inv setTimer
+  cases ok_inj finish
+  exact ⟨position, same, rfl, rfl, rfl⟩
+
 /-- Acknowledgments without sequence space do not start the timer. -/
 theorem arm_deferred_first_unoccupied
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
