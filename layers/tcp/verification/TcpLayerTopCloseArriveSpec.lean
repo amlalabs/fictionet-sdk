@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickCalmMask
+import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopCloseSpec
 import TcpLayerAcceptable
 import TcpLayerTopInv
@@ -2283,6 +2284,47 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
       ReopenNativeFacts lwB c c' decoded seg ends now :=
   reopen_from_time_wait_frame_spec iR iM eR eM lwB c decoded seg ends now
 
+/-- The accepted SYN publishes the tentative row only if its effective MSS is positive. -/
+theorem arrive_open_with_reopen_accepts (c d : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (can : canReopenTw c seg = true)
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d)
+    (room : d.incarnation.agreed.send_mss ≠ 0#u64) :
+    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+      ok (arrive.Reply.None, d) := by
+  rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
+    run, bind_ok, ite_eq_right room]
+
+/-- A zero effective MSS restores the saved row and takes the normal reset reply path. -/
+theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (can : canReopenTw c seg = true)
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d)
+    (state : d.incarnation.state = .SynReceived)
+    (empty : d.incarnation.agreed.send_mss = 0#u64) :
+    ∃ mask, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = (do
+      let reply ← arrive.reset_for seg
+      ok (reply, { TcpLayerTopTimersTickRto.timeWaitRestoreRow d c.incarnation with
+        incarnation.cold_mask := mask, changed := true })) := by
+  obtain ⟨_, saved, reopened, _⟩ :=
+    reopen_from_time_wait_settings_saved iR iM eR eM c d decoded seg ends now run
+  obtain ⟨mask, restored, _⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM d c.incarnation saved
+  refine ⟨mask, ?_⟩
+  rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
+    run, bind_ok, ite_eq_left empty]
+  have reset : arrive.Conn.reset iR iM eR eM d = arrive.Conn.restore_time_wait iR iM eR eM d := by
+    unfold arrive.Conn.reset
+    rw [state]
+    simp only [bind_ok, uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, saved,
+      Option.isSome_some, reopened, Bool.and_self, ↓reduceIte]
+    have same : ({ d with incarnation.state := .SynReceived } : conn.Conn B E) = d := by
+      rw [← state]
+    rw [same]
+  rw [reset, restored, bind_ok]
+
 /-- Reopening saves the previous incarnation and retains its actual RTT estimator. -/
 theorem reopen_saved_rtt
     {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -2358,5 +2400,7 @@ end host
 #print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_frame_spec
 #print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_spec
 #print axioms TcpLayerTopCloseArriveSpec.reopen_saved_path_room
+#print axioms TcpLayerTopCloseArriveSpec.arrive_open_with_reopen_accepts
+#print axioms TcpLayerTopCloseArriveSpec.arrive_open_with_reopen_zero_mss
 
 end TcpLayerTopCloseArriveSpec
