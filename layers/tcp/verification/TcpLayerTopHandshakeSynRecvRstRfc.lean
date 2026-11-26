@@ -75,8 +75,7 @@ def replyRstTx (net : Network) (sIn : Segment) (t : Nat) (stamp : Option UInt32)
   seg := WireRoundTrip.sent net (replyRstBase sIn stamp)
   bytes := WireRoundTrip.encode net (replyRstBase sIn stamp)
   loc :=
-    { mmsS := rstLen stamp
-      ipOptionSize := 0
+    { ipOptionSize := 0
       rcvWnd := 0
       held := held
       sndUp := none }
@@ -295,7 +294,7 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
       pe = (sIn.header.dstPort, sIn.header.srcPort))
-    (hpl : rstLen stamp ≤ pathLimit (cfgOf secret) p) :
+    (hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) p) :
     let tx := replyRstTx net sIn t stamp held
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
   intro tx
@@ -470,22 +469,20 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
         have h32 : fixedHeaderLen + 12 ≤ maxSegmentLen net := by
           cases net <;> simp [fixedHeaderLen, maxSegmentLen]
         omega
-      have hmms : tx.loc.mmsS = rstLen stamp := rfl
+      have fits : tx.bytes.length + tx.loc.ipOptionSize ≤
+          pathLimit ((cfgOf secret).pathVersion net.version) p := by
+        change tx.bytes.length + 0 ≤ pathLimit ((cfgOf secret).pathVersion net.version) p
+        omega
       refine ⟨hAg', hne, fun h => absurd h (by simp [hnrst]),
         fun h => absurd h (by simp [hnpab]),
         fun h1 h2 => False.elim (hnla ⟨h1, h2⟩),
         fun h1 h2 => False.elim (hntw ⟨h1, h2⟩),
         replyRstTx_encodes net sIn t stamp held,
-        hSendRules, ?_, ?_, ?_, by rw [hmms]; exact hge20, by rw [hmms]; exact hmax, ?_⟩
-      · intro _ _
-        refine ⟨rfl, ?_⟩
-        show rstLen stamp ≤ pathLimit (cfgOf secret) p ∧
-          tx.bytes.length + 0 ≤ pathLimit (cfgOf secret) p
-        exact ⟨hpl, by omega⟩
+        hSendRules, ?_, ?_, ?_, ?_⟩
+      · exact fun _ _ => ⟨rfl, fits⟩
       · show tx.bytes.length + 0 ≤ maxSegmentLen net
         omega
-      · show tx.bytes.length + 0 ≤ rstLen stamp
-        omega
+      · exact fits
       · unfold SegmentSizeOk; rw [htxf.2.2.2.2.2.2.2.2]; exact Nat.zero_le _
 
 end TcpLayerTopHandshakeSynRecvRstRfc
