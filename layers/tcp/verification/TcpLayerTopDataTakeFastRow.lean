@@ -2,6 +2,7 @@ import TcpLayerTopDataGeneralPredictedOpen
 import TcpLayerTopDataGeneralPredictedOpenAck
 import TcpLayerTopDataGeneralPredicted
 import TcpLayerTopDataTakeFastDecode
+import TcpLayerTopCloseArriveUnaSpec
 
 /-! # `Tcp::take`'s header-predicted writers write `arrive_open`'s row (`TcpLayerTopDataTakeFastRow`)
 
@@ -149,6 +150,46 @@ theorem ts_block (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
 
 end
 
+/-! ## What the header-predicted branches leave of the reports -/
+
+section reports
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+theorem update_window_scaled_reports (x y : conn.Conn B E) (p a w : U64)
+    (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) : y.reports = x.reports := by
+  rcases TcpLayerTopDataGeneralPredictedWindow.update_window_scaled_cases iR iM eR eM x y p a w h with
+    e | e <;> subst e <;> rfl
+
+/-- `take_window` leaves the reports. -/
+theorem take_window_reports (x y : conn.Conn B E) (p u a w : U64)
+    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok y) : y.reports = x.reports := by
+  unfold arrive.Conn.take_window at h
+  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+  have h1 := update_window_scaled_reports iR iM eR eM x y1 p a w hy1
+  split at h
+  · obtain ⟨i, -, h⟩ := bind_ok_inv h
+    obtain ⟨i1, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨cm, hcm, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM
+        { y1 with send := { y1.send with window := i1 } }
+      rw [hcm] at h
+      rw [← ok_inj h]; exact h1
+    · rw [← ok_inj h]; exact h1
+  · rw [← ok_inj h]; exact h1
+
+/-- `Owing` and `tsAfter` leave the reports. -/
+theorem owing_reports (c : conn.Conn B E) (u : U64) : (Owing c u).reports = c.reports := by
+  unfold Owing; split <;> rfl
+
+theorem tsAfter_reports (x : conn.Conn B E) (st : Option (U32 × U32)) :
+    (tsAfter x st).reports = x.reports := by
+  rw [tsAfter_frame]
+
+end reports
+
+
 /-- `Tcp::take`'s data writer, from its checksum check on, writes the row
 `arrive_open` answers on the row at the call's clock (`c1`), and
 `arrive_open` answers no reply. The fast path's guards give `arrive_open`'s
@@ -197,7 +238,7 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes = ok (rep, X)) :
-    rep = .None ∧
+    rep = .None ∧ X.reports = row.reports ∧
     ((do
           let i35 ← if now1 > row.now
                       then ok now1
@@ -364,6 +405,10 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
     intro hge; have := (uscalar_le_iff _ _).mp hge; rw [hc2next, hnxtv] at this; omega
   obtain ⟨u, hu, hX⟩ := hL2 hnlim
   subst hX
+  refine ⟨?_, ?_⟩
+  · rw [owing_reports, hc2eq]
+    show (tsAfter y seg.stamps).reports = row.reports
+    rw [tsAfter_reports, hyeq, hc1]
   -- the fast path's run
   have hoff' : core.convert.num.FromU64U16.from window <<< a.send_shift = ok off := by
     rw [← hseg_w, ha]; rw [hc1] at hoff; exact hoff
@@ -456,11 +501,23 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
     (hlt : row.send.una < ack) (hle : ack ≤ row.send.max)
     (hshift : row.agreed.send_shift.val ≤ 14)
     (hnext : row.recv.next.val < seq.LIMIT.val)
+    -- what `advance_una` needs of the row
+    (lwB : PoolProofs.Lawful memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (lwE : PoolProofs.Lawful memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hcms : TcpLayerTopInv.ColdMaskSound row) (hsend_buf : TcpLayerTopInv.RingWf lwB row.send.buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ row.send.iss.val) (hiss_una : row.send.iss.val ≤ row.send.una.val)
+    (hmax_lim : row.send.max.val < seq.LIMIT.val)
+    (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hcong : TcpLayerTopInv.CongestionWf row.congestion row.cc.cubic)
+    (hrtt_v : (RttProofs.config row.rtt_config).Valid) (hrtt_b : (RttProofs.tcp row.rtt).Bounded)
     (hgen : arrive.Conn.arrive_open memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes = ok (rep, X)) :
-    rep = .None ∧
+    rep = .None ∧ X.reports = row.reports ∧
     ((do
           let i32 ← if now1 > row.now
                       then ok now1
@@ -616,6 +673,31 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
     intro hge; have := (uscalar_le_iff _ _).mp hge; rw [hyrecv'] at this; omega
   obtain ⟨u, hu, hX⟩ := hL2 hnlim
   subst hX
+  refine ⟨?_, ?_⟩
+  · rw [owing_reports, tsAfter_reports,
+      take_window_reports _ _ _ _ _ _ _ _ _ _ hy]
+    rw [TcpLayerTopDataGeneralPredictedSpec.advance_una_eq] at hz
+    have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hlimv : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    have hltv : row.send.una.val < ack.val := (uscalar_lt_iff _ _).mp hlt
+    have hlev : ack.val ≤ row.send.max.val := (uscalar_le_iff _ _).mp hle
+    have hpow : 4294967296 ≤ 2 ^ UScalarTy.Usize.numBits := by
+      simp only [UScalarTy.numBits]
+      rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
+    obtain ⟨c', hc', -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+        -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+        -, -, -, -, -, -, -, hrep, -⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec _ _ _ _ lwB lwE
+        { c1 with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c1.send with max_window := mw } }
+        ack seg.stamps false (by rw [hc1]; exact hcms) (by rw [hc1]; exact hsend_buf)
+        (by rw [hc1]; exact hsacked) (by rw [hc1]; exact hiss_lo)
+        (by rw [hc1]; show row.send.iss.val < seq.LIMIT.val; omega)
+        (by rw [hc1]; exact hiss_una) (by rw [hc1]; exact hltv) (by rw [hc1]; exact hlev)
+        (by rw [hc1]; show row.send.max.val ≤ seq.LIMIT.val; omega)
+        (by rw [hc1]; exact hcong) (by rw [hc1]; exact hrtt_v) (by rw [hc1]; exact hrtt_b)
+        (by rw [hc1]; dsimp only; split <;> omega)
+    rw [hz] at hc'; obtain rfl := ok_inj hc'
+    rw [hrep, hc1]
   have hoff' : core.convert.num.FromU64U16.from window <<< a.send_shift = ok off := by
     rw [← hseg_w, ha]; rw [hc1] at hoff; exact hoff
   have hmw' : (if off > row.send.max_window then off else row.send.max_window) = mw := by
@@ -654,5 +736,6 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
       Bool.or_true, Bool.false_or, Bool.true_or, Bool.not_true, Bool.not_false, decide_true,
       decide_false, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, ↓reduceIte]
   all_goals split_ifs <;> simp only [← hrs, ← hka]
+
 
 end TcpLayerTopDataTakeFastRow
