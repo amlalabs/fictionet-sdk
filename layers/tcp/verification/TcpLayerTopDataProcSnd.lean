@@ -376,7 +376,7 @@ theorem sentBefore_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
 /-- After an advancing ACK, positions in the newly exposed part of the
 serial half-range have no retained occurrence. The checked send-stream span
 also excludes an older occurrence aliasing one of those positions. -/
-private theorem sentBefore_false_beyond_half {V : Nat → UInt8 → Prop}
+theorem sentBefore_false_beyond_half {V : Nat → UInt8 → Prop}
     {a : Agreed} {p : List Event} {s : UInt32} {N U una y : Nat}
     (stream : TcpProtoSpec.SendStream.HasIss V a p s N U)
     (wire : (sndState a p).una = UInt32.ofNat una)
