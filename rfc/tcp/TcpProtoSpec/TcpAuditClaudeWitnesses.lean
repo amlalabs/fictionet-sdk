@@ -523,7 +523,7 @@ theorem claude_m3_pos :
   · unfold SynRequiresOpenOk
     simp only [m3FreshSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq]
-    exact fun _ _ => Or.inr ⟨trivial, trivial⟩
+    exact fun _ _ => Or.inr ⟨trivial, rfl⟩
   · unfold UserCallsStateOk
     simp only [m3FreshSend, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]

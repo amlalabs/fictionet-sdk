@@ -64,6 +64,16 @@ def entries : List (Ev Message) → List (Entry Message)
   | .dropped .. :: es => entries es
   | .reset t s e :: es => .optionReset t s.bytes e :: entries es
 
+theorem HostCalls.Uniq.entries_append {Message : Type} (a b : List (Ev Message)) :
+    entries (a ++ b) = entries a ++ entries b := by
+  induction a with
+  | nil => rfl
+  | cons e rest ih => cases e <;> simp [entries, ih]
+
+theorem HostCalls.Uniq.proj_append {Message : Type} (a b : List (Entry Message)) :
+    proj (a ++ b) = proj a ++ proj b := by
+  simp [proj, List.filterMap_append]
+
 /-- The events this reading adds are what `rfc/tcp` says of them: a dropped
 segment has the error, and every reset comes with its segment. -/
 def Ev.Ok (net : Network) : Ev Message → Prop
@@ -262,13 +272,108 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
 listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
 abbrev isListenerSetting : UserCall → Bool := UserCall.isSetting
 
-/-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus
-any per-connection setting calls made after it on the listener's name. -/
+def Ev.setting : Ev Message → Bool
+  | .entry e => e.setting
+  | _ => false
+
+/-- Accepted setting calls carried from an earlier incarnation. -/
+def settingsCarried (l : List (Ev Message)) : List (Ev Message) :=
+  l.filter Ev.setting
+
+theorem settingsCarried_proj (l : List (Ev Message)) :
+    proj (entries (settingsCarried l)) = [] := by
+  induction l with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases hkeep : e.setting = true
+    · have hcar : settingsCarried (e :: es) = [e] ++ settingsCarried es :=
+        List.filter_cons_of_pos hkeep
+      have hquiet : proj (entries [e]) = [] := by
+        cases e with
+        | entry en =>
+          cases en with
+          | user t c => cases c <;> first | rfl | cases hkeep
+          | _ => first | rfl | cases hkeep
+        | _ => rfl
+      rw [hcar, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append, hquiet, ih]
+      rfl
+    · have hcar : settingsCarried (e :: es) = settingsCarried es :=
+        List.filter_cons_of_neg hkeep
+      rw [hcar, ih]
+
+theorem settingsCarried_lastCall {α : Type} (l : List (Ev Message)) (f : UserCall → Option α)
+    (hf : ∀ c, c.isSetting = false → f c = none) :
+    lastCall (entries (settingsCarried l)) f = lastCall (entries l) f := by
+  have ha (xs ys : List (Entry Message)) :
+      lastCall (xs ++ ys) f = (lastCall ys f).or (lastCall xs f) := by
+    unfold lastCall
+    rw [List.reverse_append, List.filterMap_append, List.head?_append]
+  induction l with
+  | nil => rfl
+  | cons e es ih =>
+    have hcons (xs : List (Ev Message)) : entries (e :: xs) = entries [e] ++ entries xs := by
+      exact HostCalls.Uniq.entries_append [e] xs
+    by_cases hkeep : e.setting = true
+    · have hcar : settingsCarried (e :: es) = e :: settingsCarried es :=
+        List.filter_cons_of_pos hkeep
+      rw [hcar, hcons (settingsCarried es), hcons es, ha, ha, ih]
+    · have hcar : settingsCarried (e :: es) = settingsCarried es :=
+        List.filter_cons_of_neg hkeep
+      rw [hcar, hcons es, ha, ← ih]
+      have hnone : lastCall (entries [e]) f = none := by
+        cases e with
+        | entry en =>
+          cases en with
+          | user t c =>
+            have hc : c.isSetting = false := Bool.eq_false_iff.mpr hkeep
+            simp [entries, lastCall, hf c hc]
+          | _ => rfl
+        | _ => rfl
+      rw [hnone]
+      simp
+
+/-- Dropping protocol events keeps every setting, including explicit disables. -/
+theorem settingsCarried_read (defaults : Settings) (l : List (Ev Message)) :
+    Settings.read defaults (entries (settingsCarried l)) = Settings.read defaults (entries l) := by
+  simp only [Settings.read, Settings.mk.injEq]
+  repeat' apply And.intro
+  all_goals
+    congr 1
+    exact settingsCarried_lastCall l _ (by
+      intro c h
+      cases c <;> simp_all [UserCall.isSetting])
+
+/-- The carried prefix for a passive return to LISTEN. -/
 def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
   let pre := startPrefix a l
   pre ++ (l.drop pre.length).filter fun
     | .entry (.user _ c) => isListenerSetting c
     | _ => false
+
+/-- A fresh incarnation starts from the incoming SYN and keeps the settings
+requested on the connection before it. -/
+def reopenCarried (l : List (Ev Message)) (y : Rx) (m : RecvMore) : List (Ev Message) :=
+  settingsCarried l ++ [.entry (.received y m)]
+
+/-- A failed reopen restores the preceding protocol log and keeps the
+settings requested during the tentative handshake. -/
+def resumeCarried (old : List (Ev Message)) (opened : List (Ev Message)) : List (Ev Message) :=
+  old.dropLast ++ settingsCarried opened
+
+@[simp] theorem reopenCarried_getLast (l : List (Ev Message)) (y : Rx) (m : RecvMore) :
+    (reopenCarried l y m).getLast? = some (.entry (.received y m)) := by
+  simp [reopenCarried]
+
+theorem reopenCarried_proj (l : List (Ev Message)) (y : Rx) (m : RecvMore) :
+    proj (entries (reopenCarried l y m)) = [.received y] := by
+  rw [reopenCarried, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
+    settingsCarried_proj]
+  rfl
+
+theorem resumeCarried_proj (old opened : List (Ev Message)) :
+    proj (entries (resumeCarried old opened)) = proj (entries old.dropLast) := by
+  rw [resumeCarried, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
+    settingsCarried_proj, List.append_nil]
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
 protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT).
@@ -301,8 +406,8 @@ def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   | .fresh => d.carried = []
   | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
-      d.carried = [.entry (.received y m)]
-  | .resumed r => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧
+      d.carried = reopenCarried c.log y m
+  | .resumed r => ∃ b, before = some b ∧ d.carried = resumeCarried b.log c.own ∧
       d.agreed = b.agreed ∧ r = b.start.isReopened
 
 /-- Each log after the first follows the one before. -/

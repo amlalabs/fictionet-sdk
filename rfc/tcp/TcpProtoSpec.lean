@@ -3633,9 +3633,8 @@ structure LocalConfig where
   /-- It implements RFC 6191 TIME-WAIT state reduction with timestamps
   (RFC 9293 §3.6.1 SHLD-4, §3.10.7.4 First Check). -/
   rfc6191 : Bool := false
-  /-- Under RFC 6191 §2, a SYN/ACK sent in response to a new SYN would carry
-  the Timestamps option ("the server has enabled TCP Timestamps"). -/
-  timestampsForNew : Bool := false
+/-- A fresh connection starts with the default offered Timestamp setting. -/
+def LocalConfig.timestampsForNew (_ : LocalConfig) : Bool := false
 
 /- RFC 7323 §7.1, verbatim:
 

@@ -107,7 +107,6 @@ def ecfg : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
-  timestampsForNew := false
   challengeLimit := 100
   challengeIntervalMs := 1000
 

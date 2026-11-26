@@ -439,7 +439,6 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   maxSndWndCap := none
   ackThrottle := true
   rfc6191 := true
-  timestampsForNew := false
 
 theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
     pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v4) [] = 1480 ∧
@@ -473,7 +472,6 @@ def tcpEndpointConfig : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
-  timestampsForNew := false
   challengeLimit := 100
   challengeIntervalMs := 1000
 
