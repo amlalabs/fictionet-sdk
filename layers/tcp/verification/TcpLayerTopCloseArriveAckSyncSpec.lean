@@ -131,10 +131,6 @@ private theorem after_ack_retransmit_frame (c : conn.Conn B E)
   · rw [(normal fin).2]
     exact ⟨rfl, rfl, rfl⟩
 
-/-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
-`FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
-`[SND.UNA - MAX.SND.WND, SND.NXT]`: the exact post-`after_ack` transitions and
-all preserved `SlotWf`/`RowsInv` invariants. -/
 /-- The duplicate decision reads the actual row after ECE handling. The
 source test and the fresh congestion guard are both needed to start a loss. -/
 def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
@@ -351,6 +347,45 @@ private theorem ack_stage_spec
       exact ⟨rfl, rfl, fun _ => rfl, fun impossible _ => False.elim (hdup impossible),
         fun impossible _ _ => False.elim (hdup impossible)⟩
 
+private theorem advancing_ack_stage_armed
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (fallback : Result (conn.Conn B E))
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
+      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      else fallback) = ok next)
+    (mask : ColdMaskSound row) (ring : RingWf lwB row.send.buffer)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
+    (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
+    (maxLim : row.send.max.val ≤ seq.LIMIT.val)
+    (congestion : CongestionWf row.congestion row.cc.cubic)
+    (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (flight : row.send.max.val - row.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (advancing : row.send.una.val < ack.val) (notFull : ack.val < row.send.max.val) :
+    next.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val := by
+  have copied : min ack.val (match row.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by
+    have ackBound := Nat.min_le_left ack.val (match row.send.fin with
+      | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val)
+    have startBound := Nat.le_max_left row.send.una.val (row.send.iss.val + 1)
+    omega
+  have chosen : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨advancing, ackMax⟩
+  obtain ⟨actual, actualRun, armed⟩ := advance_una_inner_retransmit_armed
+    iR iM eR eM lwB lwE row ack seg.stamps ece mask ring sack issLo issHi una advancing ackMax
+    maxLim congestion valid bounded copied
+  simp only [chosen, ↓reduceIte, actualRun] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  exact armed notFull
+
+/-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
+`FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
+`[SND.UNA - MAX.SND.WND, SND.NXT]`: the exact post-`after_ack` transitions and
+all preserved `SlotWf`/`RowsInv` invariants. -/
 private theorem accept_ack_sync_detail_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -624,26 +659,10 @@ private theorem accept_ack_sync_detail_spec
         hvalid hbound hdef2 he2_1 he2_2 h2_persist h2_ack h2_tw h2_wake
     have h3_armed (adv : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val) :
         self3.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ self3.now.val + max 1000 self3.rtt.rto.val := by
-      have hacked_u : min ack.val (match self2.send.fin with
-            | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
-          max self2.send.una.val (self2.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by
-        change min ack.val _ - max c.send.una.val (c.send.iss.val + 1) < _
-        have := Nat.min_le_left ack.val (match c.send.fin with
-          | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val)
-        have := Nat.le_max_left c.send.una.val (c.send.iss.val + 1)
-        omega
-      obtain ⟨actual, run, armed⟩ := advance_una_inner_retransmit_armed
-        iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
-        hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge adv hir.2 hmax_lim
-        hwf2 hvalid hbound hacked_u
-      have selected : ((self2.send.una < ack) && (ack <= self2.send.max)) = true := by
-        simp only [self2, self1, c0, Bool.and_eq_true, decide_eq_true_eq]
-        exact ⟨adv, hir.2⟩
-      simp only [selected, ↓reduceIte, run] at hs3_ok
-      have same : actual = self3 := TcpLayerArrive.ok_inj hs3_ok
-      subst actual
-      exact armed notFull
+          seq.FAR.val ≤ self3.now.val + max 1000 self3.rtt.rto.val :=
+      advancing_ack_stage_armed iR iM eR eM lwB lwE self2 self3 ack seg ece_on _ hs3_ok
+        hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
+        hvalid hbound hflight_usize adv notFull
     -- Step 4: take_window (the update of §3.10.7.4, else the shrink that keeps the right
     -- edge, with `zwp_acked` when the shrink leaves the window zero)
     let s3_rx : conn.Conn B E := { self3 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
