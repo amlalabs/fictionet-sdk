@@ -46,6 +46,8 @@ pub struct Open {
     pub ts: bool,
     /// The receive window it offers, in octets.
     pub window: u32,
+    /// What of the handshake is lost.
+    pub lost: Handshake,
 }
 
 const OPEN: Open = Open {
@@ -54,7 +56,19 @@ const OPEN: Open = Open {
     sack: false,
     ts: false,
     window: 65535,
+    lost: Handshake::Whole,
 };
+
+/// What of the handshake the link loses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handshake {
+    /// Nothing.
+    Whole,
+    /// The stack's first SYN: the harness answers only its second.
+    Syn,
+    /// The harness's first SYN,ACK, lost on the way.
+    SynAck,
+}
 
 /// What the stack under test's application sends.
 #[derive(Debug, Clone, Copy)]
@@ -730,25 +744,51 @@ impl Remote<'_> {
         self.snd_nxt = seq.wrapping_add(1);
     }
 
-    /// Waits for the SYN, answers it with what the case offers, and takes
-    /// the handshake's ACK.
-    ///
-    /// # Errors
-    ///
-    /// No SYN within 3 s.
-    pub fn accept(&mut self) -> Result<(), String> {
-        let mut syn = None;
+    /// Waits for a SYN from the stack, 3 s at most.
+    fn next_syn(&mut self) -> Result<Tcp, String> {
         for _ in 0..300 {
             if let Some(t) = self
                 .wait_raw(10_000)
                 .into_iter()
                 .find(|t| t.has(flag::SYN) && !t.has(flag::ACK))
             {
-                syn = Some(t);
-                break;
+                return Ok(t);
             }
         }
-        let syn = syn.ok_or("no SYN from the stack in 3 s")?;
+        Err("no SYN from the stack in 3 s".into())
+    }
+
+    /// Waits for the SYN, answers it with what the case offers, and takes
+    /// the handshake's ACK. With `lost` the first SYN gets no answer, or
+    /// the first SYN,ACK is lost on the way: the stack sends its SYN again
+    /// either way.
+    ///
+    /// # Errors
+    ///
+    /// No SYN within 3 s.
+    pub fn accept(&mut self) -> Result<(), String> {
+        if self.open.lost == Handshake::Syn {
+            self.next_syn()?;
+        }
+        let mut syn = self.next_syn()?;
+        if self.open.lost == Handshake::SynAck {
+            let frame = self.syn_ack(&syn);
+            self.w.lose(frame);
+            syn = self.next_syn()?;
+        }
+        let frame = self.syn_ack(&syn);
+        self.w.send(frame);
+        self.snd_nxt = OUR_ISN.wrapping_add(1);
+        let scaling = self.open.wscale.is_some() && syn.options.wscale.is_some();
+        if scaling {
+            self.our_shift = self.open.wscale;
+        }
+        Ok(())
+    }
+
+    /// The SYN,ACK for `syn`, with what the case offers; learns what the
+    /// SYN agreed.
+    fn syn_ack(&mut self, syn: &Tcp) -> Vec<u8> {
         self.their_isn = syn.seq;
         self.theirs = syn.sport;
         self.ts_on = self.open.ts && syn.options.timestamps.is_some();
@@ -784,17 +824,7 @@ impl Remote<'_> {
             payload: Vec::new(),
             bad_checksum: false,
         };
-        self.w.send(wire::build_tcp4(
-            (SUBJECT_MAC, GUEST_MAC),
-            HARNESS_IP,
-            GUEST_V4,
-            &segment,
-        ));
-        self.snd_nxt = OUR_ISN.wrapping_add(1);
-        if scaling {
-            self.our_shift = self.open.wscale;
-        }
-        Ok(())
+        wire::build_tcp4((SUBJECT_MAC, GUEST_MAC), HARNESS_IP, GUEST_V4, &segment)
     }
 
     /// Whether the application ended, and how.
@@ -2687,6 +2717,47 @@ pub fn all() -> Vec<Case> {
         wrap: true,
         seeds: true,
         ..case("snd-chaos-wrap", chaos)
+    });
+    // RFC 5681 3.1 after a lost SYN or SYN,ACK: one segment until the
+    // first ACK of data (the monitor's "initial-window-syn-lost"), with
+    // full segments and with 10-octet writes, Nagle off.
+    all.push(Case {
+        open: Open {
+            lost: Handshake::Syn,
+            ..OPEN
+        },
+        ..case("snd-syn-lost", plain)
+    });
+    all.push(Case {
+        open: Open {
+            lost: Handshake::SynAck,
+            ..OPEN
+        },
+        ..case("snd-syn-ack-lost", plain)
+    });
+    all.push(Case {
+        open: Open {
+            lost: Handshake::Syn,
+            ..OPEN
+        },
+        send: Send {
+            total: 3000,
+            chunk: 10,
+            every_us: 2000,
+            nagle: false,
+            ..SEND
+        },
+        linux: false,
+        ..case("snd-syn-lost-nagle-off-small-writes", |r| {
+            bulk(
+                r,
+                &Policy {
+                    delay_us: 100_000,
+                    ..RECEIVE
+                },
+                30_000,
+            )
+        })
     });
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
