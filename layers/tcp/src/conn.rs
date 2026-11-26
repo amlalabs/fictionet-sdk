@@ -571,9 +571,16 @@ pub struct SendCold {
     /// Segments of new text sent while SND.UNA = ISS + 1, before any ACK of
     /// new data: the initial window's segment count (RFC 5681 section 3.1).
     pub iw_sent: u64,
-    /// Highest sequence end transmitted in the current fast-recovery RTT round;
-    /// once `SND.UNA >= ep_round_end`, `ep_seg_sent` resets for the next RTT.
-    pub ep_round_end: u64,
+    /// Start of the last occupying segment sent in fast recovery. An ACK
+    /// that acknowledges it, cumulatively or by a SACK block, is one RTT
+    /// after every segment of the round: `ep_seg_sent` resets for the next.
+    pub ep_last_seq: u64,
+    /// Start of the first segment of the round sent at `ep_last_at`: an ACK
+    /// of it is one RTT after the last segment too.
+    pub ep_first_seq: u64,
+    /// When the last segment went: with SACK, when the segments sent then are
+    /// lost, the round ends at the first ACK a smoothed RTT after it.
+    pub ep_last_at: u64,
     /// End of contiguous timer retransmissions that can still cover SND.UNA.
     /// The value is zero before any retransmission has been emitted.
     pub timer_resent_end: u64,
@@ -616,7 +623,9 @@ impl SendCold {
         limited_sent: 0,
         limited_credit: 0,
         iw_sent: 0,
-        ep_round_end: 0,
+        ep_last_seq: 0,
+        ep_first_seq: 0,
+        ep_last_at: 0,
         timer_resent_end: 0,
         ep_partial: PartialAck::NotYet,
         path_mss: FAR,
