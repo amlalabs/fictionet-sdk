@@ -250,7 +250,7 @@ private theorem ack_stage_spec
     · have hlt_m : self2.send.una.val < self2.send.max.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup; exact hdup.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
-        he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3⟩ :=
+        he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3, _, _⟩ :=
         duplicate_total_spec iR iM eR eM lwE self2 seg.window ece_on hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with
