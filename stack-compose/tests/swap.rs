@@ -72,6 +72,7 @@ impl UdpMemory for Datagrams {
     type Payload = Vec<u8>;
     type Rows = Vec<UdpRow<Vec<Meta>, Vec<u8>>>;
     type Addresses = fictionet_layer_udp::Addresses;
+    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
 }
 
 const fn v4(last: u8) -> [u8; 4] {
@@ -158,6 +159,7 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
         checked4: fictionet_layer_udp::SourceCheck::Unchecked,
         checked6: fictionet_layer_udp::SourceCheck::Unchecked,
         remote: None,
+        bootstrap: fictionet_layer_udp::Bootstrap::Off,
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
     };

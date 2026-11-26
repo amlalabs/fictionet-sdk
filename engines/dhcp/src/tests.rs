@@ -619,3 +619,137 @@ fn new_refuses_a_span_past_the_values_and_a_short_scratch_arena() {
     arenas.scratch.truncate(layout(&cfg).scratch_bytes - 1);
     assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
 }
+
+/// Boot, discover, offer and request, then the ACK with `options`: what
+/// the client did with it.
+fn ack_with(c: &mut C, e: &Mix, options: &[(u8, Vec<u8>)]) -> Vec<Output<Buf>> {
+    assert_eq!(c.command(e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(e, 10_000));
+    let discover = sends(&drain_all(c, e));
+    let xid = discover[0].xid;
+    assert!(
+        c.receive(e, message(2, xid, &lease_options(1000)))
+            .is_none()
+    );
+    let request = sends(&drain_all(c, e));
+    assert_eq!(request[0].kind, SendType::Request);
+    assert!(c.receive(e, message(5, xid, options)).is_none());
+    let mut out = drain_all(c, e);
+    if c.phase() == Phase::Requesting
+        && matches!(out[..], [Output::CheckAddress(a)] if a == ADDRESS)
+    {
+        assert_eq!(c.probe(e, ADDRESS, ProbeResult::Clear), Answer::Consumed);
+        out = drain_all(c, e);
+    }
+    out
+}
+
+/// `lease_options(lease)` with T1 (option 58) and T2 (option 59), when given.
+fn timed_options(lease: u32, t1: Option<u32>, t2: Option<u32>) -> Vec<(u8, Vec<u8>)> {
+    let mut options = lease_options(lease);
+    if let Some(t) = t1 {
+        options.push((58, t.to_be_bytes().to_vec()));
+    }
+    if let Some(t) = t2 {
+        options.push((59, t.to_be_bytes().to_vec()));
+    }
+    options
+}
+
+/// RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which, in turn,
+/// MUST be earlier than the time at which the client's lease will expire",
+/// and "T1 defaults to (0.5 * duration_of_lease). T2 defaults to (0.875 *
+/// duration_of_lease)". An ACK whose T1 and T2 are out of order is taken:
+/// the client keeps the lease and uses the default for each timer that is
+/// out of order, so its own T1 and T2 are in order and never past the
+/// lease.
+#[test]
+fn an_ack_with_t1_and_t2_out_of_order_is_taken_with_the_defaults() {
+    // T1 after T2: T2 stands, T1 is the default.
+    let e = Mix(21);
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, Some(900), Some(800)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.t1, Some(l.origin + 500_000));
+    assert_eq!(l.t2, Some(l.origin + 800_000));
+    assert_eq!(l.expires, Some(l.origin + 1_000_000));
+    // T2 past the lease: T2 is the default, T1 stands.
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, Some(300), Some(1200)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.t1, Some(l.origin + 300_000));
+    assert_eq!(l.t2, Some(l.origin + 875_000));
+    // Both past the lease: both are the defaults (the default T1 fuzzed
+    // only when option 58 is absent, so here exactly).
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, Some(2000), Some(3000)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.t1, Some(l.origin + 500_000));
+    assert_eq!(l.t2, Some(l.origin + 875_000));
+    // T2 before the default T1, with no T1: both are the defaults.
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, None, Some(100)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert!(lt_t(l.t1, l.t2) && lt_t(l.t2, l.expires));
+    assert_eq!(l.t2, Some(l.origin + 875_000));
+}
+
+/// Whatever T1 and T2 the server sends, the client's T1 and T2 are in
+/// order and never past the lease's expiry.
+#[test]
+fn timers_after_the_fallback_never_pass_the_lease() {
+    let values = [
+        None,
+        Some(0),
+        Some(1),
+        Some(499),
+        Some(500),
+        Some(999),
+        Some(1000),
+        Some(5000),
+    ];
+    for (k, t1) in values.iter().enumerate() {
+        for (j, t2) in values.iter().enumerate() {
+            let e = Mix(100 + (k * values.len() + j) as u64);
+            let mut c = client();
+            ack_with(&mut c, &e, &timed_options(1000, *t1, *t2));
+            // A T1 of zero is due at once: the client is renewing.
+            assert!(
+                matches!(c.phase(), Phase::Bound | Phase::Renewing),
+                "T1 {t1:?} T2 {t2:?}"
+            );
+            let Some(l) = &c.lease else {
+                panic!("bound without a lease")
+            };
+            assert!(lt_t(l.t1, l.t2), "T1 {t1:?} T2 {t2:?}");
+            assert!(lt_t(l.t2, l.expires), "T1 {t1:?} T2 {t2:?}");
+        }
+    }
+}
+
+/// A lease of zero seconds is taken and has expired at once: the client
+/// goes back to INIT and discovers again (RFC 2131 section 4.4.5).
+#[test]
+fn a_zero_lease_expires_at_once() {
+    let e = Mix(23);
+    let mut c = client();
+    let out = ack_with(&mut c, &e, &timed_options(0, None, None));
+    assert!(
+        !out.iter()
+            .any(|o| matches!(o, Output::Notice(Notice::Initialized(_))))
+    );
+    assert!(matches!(c.phase(), Phase::Init | Phase::Selecting));
+    assert!(c.lease.is_none());
+}

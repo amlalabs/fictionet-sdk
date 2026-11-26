@@ -74,41 +74,16 @@ def Client.times
       let b ← usable yiaddr facts.mask
       if b
       then
-        let rel1 ← relative_timer d facts.renewal 1#u64 2#u64
-        let rel2 ← relative_timer d facts.rebinding 7#u64 8#u64
         let rel_end ← deadline 0#u64 d
-        let b1 ← lt_t rel1 rel2
-        let b2 ← lt_t rel2 rel_end
-        let (rel11, rel21, infinite) ←
-          match d with
-          | Duration.Seconds _ => ok (rel1, rel2, false)
-          | Duration.Infinity =>
-            do
-            let (o, b3) ←
-              match rel1 with
-              | none =>
-                do
-                let b4 ←
-                  match rel2 with
-                  | none => ok true
-                  | some _ => ok false
-                ok (rel2, b4)
-              | some _ => ok (rel2, false)
-            ok (rel1, o, b3)
-        if b1 && b2
-        then
-          let o ← after self.request_at rel11
-          let o1 ← after self.request_at rel21
-          let o2 ← after self.request_at rel_end
-          ok (some { server := s, t1 := o, t2 := o1, expires := o2 })
-        else
-          if infinite
-          then
-            let o ← after self.request_at rel11
-            let o1 ← after self.request_at rel21
-            let o2 ← after self.request_at rel_end
-            ok (some { server := s, t1 := o, t2 := o1, expires := o2 })
-          else ok none
+        let o ← relative_timer d facts.renewal 1#u64 2#u64
+        let o1 ← relative_timer d facts.rebinding 7#u64 8#u64
+        let o2 ← relative_timer d none 1#u64 2#u64
+        let o3 ← relative_timer d none 7#u64 8#u64
+        let (rel1, rel2) ← lease_timers o o1 o2 o3 rel_end
+        let o4 ← after self.request_at rel1
+        let o5 ← after self.request_at rel2
+        let o6 ← after self.request_at rel_end
+        ok (some { server := s, t1 := o4, t2 := o5, expires := o6 })
       else ok none
 
 end fictionet_engine_dhcp

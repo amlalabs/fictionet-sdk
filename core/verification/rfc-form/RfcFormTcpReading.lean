@@ -70,7 +70,7 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     match e.specific with
     | .Destination => some dst
     | .Own4 a => some (tcpOcts a.val)
-    | .Unknown => none
+    | .Unknown | .Acquiring => none
   let hdr : Bytes :=
     if e.start.val ≤ e.packet.length then tcpOcts (e.packet.val.slice 0 e.start.val)
     else []
@@ -145,6 +145,7 @@ def tcpBoundAddr : fictionet_interface_streams.tcp.TcpBound → Option Addresses
 def tcpReportOf : fictionet_interface_streams.tcp.TcpReport → Report
   | .ClosedNormally => .closedNormally
   | .Aborted => .aborted
+  | .Refused => .refused
   | .UserTimeout => .userTimeout
   | .Closing => .closing
   | .Icmp ipv6 kind code => .icmp ipv6 kind.val code.val
@@ -279,8 +280,6 @@ def tcpReading :
                 returnRoute := none }
             ip := { localAddress := dst, ipOptions := [] } })
     | .record (.Upward (.Error _ e)) => .icmp (tcpErroredOf e)
-    | .record (.PathMtu _ pn) =>
-        .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
     | .record (.ProbeDue _ pn) =>
         .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   above := fun _ w =>

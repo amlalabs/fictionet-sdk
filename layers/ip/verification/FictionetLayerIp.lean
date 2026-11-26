@@ -41,6 +41,7 @@ public import FictionetLayerIp.Groups.igmp_put32
 public import FictionetLayerIp.Groups.igmp_decode_unchecked
 public import FictionetLayerIp.Groups.igmp_write
 public import FictionetLayerIp.Groups.Refused
+public import FictionetLayerIp.Groups.UDP
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v4_HEADER
@@ -64,9 +65,12 @@ public import FictionetLayerIp.Groups.Cidr6_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.Config
+public import FictionetLayerIp.Groups.initialization4
+public import FictionetLayerIp.Groups.SOLICITED_NODE_PREFIX
+public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.mask6
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.routes_NO_ROUTE4
@@ -202,6 +206,7 @@ public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerIp.Groups.v4_is_fragment
+public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 public import FictionetLayerIp.Groups.cast6
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreMarkerStructuralPartialEq

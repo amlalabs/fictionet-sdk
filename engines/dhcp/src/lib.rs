@@ -123,6 +123,46 @@ fn relative_timer(
     }
 }
 
+/// `timesOk`: T1 before T2 before the end, or all three never (an
+/// infinite lease with no timers).
+fn times_ok(t1: Option<u64>, t2: Option<u64>, end: Option<u64>) -> bool {
+    let ordered = lt_t(t1, t2) & lt_t(t2, end);
+    let never = matches!(t1, None) & matches!(t2, None) & matches!(end, None);
+    ordered | never
+}
+
+/// `leaseTimers`: the lease's T1 and T2 relative to its start, from the
+/// server's (`given1`, `given2`, each the default when the server gave
+/// none), the defaults (`default1`, `default2`) and the lease's end (RFC
+/// 2131 section 4.4.5: "T1 MUST be earlier than T2, which, in turn, MUST be
+/// earlier than the time at which the client's lease will expire", "T1
+/// defaults to (0.5 * duration_of_lease). T2 defaults to (0.875 *
+/// duration_of_lease)"). The server's when they are in order; else T2 is
+/// the server's when it is before the end, T1 the server's when it is
+/// before that T2, each otherwise its default; when even so they are out
+/// of order, both defaults; when those are too (a lease of zero seconds),
+/// the end itself, so the lease has expired at once.
+fn lease_timers(
+    given1: Option<u64>,
+    given2: Option<u64>,
+    default1: Option<u64>,
+    default2: Option<u64>,
+    end: Option<u64>,
+) -> (Option<u64>, Option<u64>) {
+    if times_ok(given1, given2, end) {
+        return (given1, given2);
+    }
+    let t2 = if lt_t(given2, end) { given2 } else { default2 };
+    let t1 = if lt_t(given1, t2) { given1 } else { default1 };
+    if times_ok(t1, t2, end) {
+        return (t1, t2);
+    }
+    if times_ok(default1, default2, end) {
+        return (default1, default2);
+    }
+    (end, end)
+}
+
 /// `ltT`: strict order of moments, `None` being never.
 fn lt_t(a: Option<u64>, b: Option<u64>) -> bool {
     match a {
@@ -2184,25 +2224,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         if !usable(yiaddr, facts.mask) {
             return None;
         }
-        let rel1 = relative_timer(duration, facts.renewal, 1, 2);
-        let rel2 = relative_timer(duration, facts.rebinding, 7, 8);
         let rel_end = deadline(0, duration);
-        let ordered = lt_t(rel1, rel2) & lt_t(rel2, rel_end);
-        let infinite = match duration {
-            Duration::Infinity => match rel1 {
-                None => match rel2 {
-                    None => true,
-                    Some(_) => false,
-                },
-                Some(_) => false,
-            },
-            Duration::Seconds(_) => false,
-        };
-        if !ordered {
-            if !infinite {
-                return None;
-            }
-        }
+        let (rel1, rel2) = lease_timers(
+            relative_timer(duration, facts.renewal, 1, 2),
+            relative_timer(duration, facts.rebinding, 7, 8),
+            relative_timer(duration, None, 1, 2),
+            relative_timer(duration, None, 7, 8),
+            rel_end,
+        );
         let origin = self.request_at;
         Some(Times {
             server,

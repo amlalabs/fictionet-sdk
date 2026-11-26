@@ -102,7 +102,7 @@ instance {Message : Type} (ports : List ReceivePort) (h : List Address) (tp : Tu
   · unfold IcmpActAllowed IcmpQuote.Originated; infer_instance
   · infer_instance
 
-instance (f : SendFacts) (a : Address) : Decidable (SourceOk f a) :=
+instance (f : SendFacts) (a dst : Address) : Decidable (SourceOk f a dst) :=
   inferInstanceAs (Decidable (_ ∨ _))
 
 instance (f : SendFacts) (req : SendRequest) : Decidable (SendFits f req) :=
@@ -145,6 +145,14 @@ def arrivalModel (st : State) (s : ReceiveSettings) (a : Arrival) : ArrivalResul
       | some p => .deliver p d a.options (some a.tos)
       | none => .unclaimed (!decide (IcmpErrorForbidden a ctx.addrs))
 
+/-- A unicast taken for the host's address acquisition: the arrival rules'
+outcome with the receive ports that hold the bootstrap permission as the only
+ones, never asking for Port Unreachable. -/
+def acquiredModel (st : State) (s : ReceiveSettings) (a : Arrival) : ArrivalResult :=
+  match arrivalModel { st with ports := st.bootstrap } s a with
+  | .unclaimed _ => .unclaimed false
+  | r => r
+
 /-- ICMP errors: Source Quench is discarded and logged; any other error that
 passes RFC 6936's check goes up whole to the first receive port that sent the
 reported datagram. -/
@@ -173,7 +181,7 @@ def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
         dontFragment := req.dontFragment, options := req.options,
         payload := layout req.datagram (transmittedChecksum
           (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))),
-        initializing := f.initialization,
+        initializing := InitializationSend f a req.destination,
         receiverLimit := req.receiverLimit }
       (some a)
 
@@ -182,20 +190,18 @@ def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
   if ¬ SendFits f req then .refused .doesNotFit
   else if f.ownsSourcePort = false then .refused .portNotSenders
   else match req.source with
-    | some a => if SourceOk f a then sendVia f req a else .refused .sourceNotLocal
+    | some a => if SourceOk f a req.destination then sendVia f req a else .refused .sourceNotLocal
     | none =>
       match f.chosenSource with
       | none => .refused .noSourceAddress
       | some a => sendVia f req a
 
-/-- The IP/transport calls: IP's answers (with `GET_MAXSIZES` reflecting any
-PMTU notices in `pmtus` under `host.services.pathScope`), and the advice as
-given. -/
-def queryModel (pmtus : List PathNotice) (host : HostView) : Query → Reply
+/-- The IP/transport calls: IP's answers, and the advice as given. -/
+def queryModel (host : HostView) : Query → Reply
   | .srcAddr r t => .srcAddr (host.services.getSrcAddr r t)
   | .maxSizes l r t =>
     let (r0, s0) := host.services.getMaxSizes l r t
-    .maxSizes r0 (effectivePmtuBound host.services.pathScope pmtus l r t.toNat s0)
+    .maxSizes r0 s0
   | .advise p l r t => .advise p l r t
 
 /-- The request names an address that is not the host's. -/
@@ -324,20 +330,24 @@ def receiveModel (st : State) (p : ReceivePort) : Result Message × State :=
 /-- The host. -/
 def model (st : State) : Event Message → Result Message × State
   | .arrival s a => (.arrival (arrivalModel st s a), st.afterArrival (arrivalModel st s a))
+  | .acquiredArrival s a =>
+    (.arrival (acquiredModel st s a), st.afterArrival (acquiredModel st s a))
   | .icmp h tp e => (.icmp (icmpModel st.ports h tp e), st)
   | .send f req =>
-    let r := sendModel (st.effectiveSendFacts f req) req
+    let r := sendModel f req
     (.send r, match r with | .sent _ _ => { st with sent := st.sent + 1 } | .refused _ => st)
-  | .query ip q => (.reply (queryModel st.pmtus ip q), st)
+  | .query ip q => (.reply (queryModel ip q), st)
   | .bind h f d req _ =>
     (.bind (bindModel h st.ports f d req),
       { st with ports := afterBind st.ports (bindModel h st.ports f d req) })
   | .close p =>
-    (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
+    (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p),
+                        bootstrap := st.bootstrap.filter (fun q => q != p) })
   | .receive p _ => receiveModel st p
-  | .pathMtu n => (.path (.notified n), { st with pmtus := n :: st.pmtus })
   | .probeDue _ => (.probe .declined, st)
   | .sendError reason => (.sendError (.passedUp reason), { st with sent := st.sent - 1 })
+  | .permitBootstrap _ => (.bootstrap .refused, st)
+  | .endBootstrap p => (.bootstrap .ended, { st with bootstrap := st.bootstrap.filter (fun q => q != p) })
 
 /-- What IP must supply with an event for UDP to have an allowed outcome: the
 addresses of one IP header (RFC 791 3.1; RFC 8200 3), with a specific
@@ -346,7 +356,8 @@ destination that agrees with the arrival interface (RFC 1122 3.2.1.3,
 4.1.3.6), and a prior send for any SEND error indication (RFC 1122 3.4). -/
 def Event.IpFacts (st : State) : Event Message → Prop
   | .arrival s a => ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx
-  | .send f _ => ∀ a, f.chosenSource = some a → SourceOk f a
+  | .acquiredArrival s a => ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx
+  | .send f req => ∀ a, f.chosenSource = some a → SourceOk f a req.destination
   | .sendError _ => 0 < st.sent
   | _ => True
 
@@ -374,6 +385,20 @@ theorem model_arrival_recommended (st : State) (s : ReceiveSettings) (a : Arriva
       refine ⟨⟨⟨d, hr.1, fun p hp hrc => hn p hp (decide_eq_true hrc)⟩, ?_⟩, ?_⟩
       · intro h; simpa using h
       · intro h; simpa using h
+
+/-- The acquired arrival's model outcome is allowed. -/
+theorem model_acquired_allowed (st : State) (s : ReceiveSettings) (a : Arrival)
+    (hi : ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx) :
+    AcquiredArrivalAllowed st s a (acquiredModel st s a) := by
+  obtain ⟨ctx, hc, h, _⟩ := model_arrival_recommended { st with ports := st.bootstrap } s a hi
+  unfold acquiredModel
+  generalize arrivalModel { st with ports := st.bootstrap } s a = o at h
+  cases o with
+  | unclaimed pu =>
+    exact ⟨⟨ctx, hc, h.1, fun hf => by cases hf⟩, by simp⟩
+  | deliver p d o t => exact ⟨⟨ctx, hc, h⟩, by simp⟩
+  | lost p d => exact ⟨⟨ctx, hc, h⟩, by simp⟩
+  | reject e l z => exact ⟨⟨ctx, hc, h⟩, by simp⟩
 
 /-- Every arrival with what IP must supply has an allowed outcome. -/
 theorem arrival_total (st : State) (s : ReceiveSettings) (a : Arrival)
@@ -405,7 +430,7 @@ theorem model_icmp_recommended (ports : List ReceivePort) (h : List Address) (tp
       exact ⟨Or.inr (Or.inr hok), fun _ _ h => by rw [hq] at h; cases h⟩
 
 theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
-    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a)
+    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a req.destination)
     (hsend : sendSource f req = some a) :
     SendAllowed f req (sendVia f req a) := by
   unfold sendVia
@@ -418,7 +443,7 @@ theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
       hfit.1.1, hfit.1.2.1, hfit.1.2.2, _, rfl, Or.inl rfl⟩
 
 theorem model_send_allowed (f : SendFacts) (req : SendRequest)
-    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a) :
+    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a req.destination) :
     SendAllowed f req (sendModel f req) := by
   unfold sendModel
   split
@@ -443,7 +468,7 @@ theorem model_send_allowed (f : SendFacts) (req : SendRequest)
           exact sendVia_allowed f req a hfit howns (hchosen a hc) (by simp [sendSource, hsrc, hc])
 
 theorem model_query_allowed (st : State) (host : HostView) (q : Query) :
-    Step st (.query host q : Event Message) (.reply (queryModel st.pmtus host q)) st := by
+    Step st (.query host q : Event Message) (.reply (queryModel host q)) st := by
   cases q <;> simp [Step, queryModel, QueryAllowed]
 
 theorem ReceivePort.overlaps_refl (p : ReceivePort) : p.Overlaps p :=
@@ -632,15 +657,10 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
   | arrival s a =>
     obtain ⟨ctx, hc, h, _⟩ := model_arrival_recommended st s a hf
     exact ⟨⟨ctx, hc, h⟩, rfl⟩
+  | acquiredArrival s a => exact ⟨model_acquired_allowed st s a hf, rfl⟩
   | icmp h tp e => exact ⟨(model_icmp_recommended st.ports h tp e).1, rfl⟩
   | send f req =>
-    have hch : ∀ a, (st.effectiveSendFacts f req).chosenSource = some a →
-        SourceOk (st.effectiveSendFacts f req) a := by
-      unfold State.effectiveSendFacts
-      split
-      · exact hf
-      · split <;> exact hf
-    exact ⟨model_send_allowed (st.effectiveSendFacts f req) req hch, rfl⟩
+    exact ⟨model_send_allowed f req hf, rfl⟩
   | query ip q => exact model_query_allowed st ip q
   | bind h f d req mp =>
     refine ⟨model_bind_allowed h st.ports f d req mp, ?_⟩
@@ -648,9 +668,10 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
     cases bindModel h st.ports f d req <;> rfl
   | close p => rfl
   | receive p cap => exact model_receive_allowed st p cap
-  | pathMtu _ => exact ⟨rfl, rfl⟩
   | probeDue _ => rfl
   | sendError _ => exact ⟨hf, rfl, rfl⟩
+  | permitBootstrap _ => rfl
+  | endBootstrap _ => rfl
 
 /-! ## Never stuck -/
 
@@ -759,10 +780,10 @@ theorem bind_binds {h : List Address} {ports : List ReceivePort} {f : Ephemeral.
     · exact absurd (Or.inl hz) (hn .portZero)
   | refused x => exact absurd hr (hn x)
 
-/-- The IP/transport calls answer with IP's answer (reflecting any PMTU notices
-in `pmtus`), and advice goes on as given. -/
-theorem query_answers (pmtus : List PathNotice) (host : HostView) (q : Query) (r : Reply) :
-    QueryAllowed pmtus host q r ↔ r = queryModel pmtus host q := by
+/-- The IP/transport calls answer with IP's answer, and advice goes on as
+given. -/
+theorem query_answers (host : HostView) (q : Query) (r : Reply) :
+    QueryAllowed host q r ↔ r = queryModel host q := by
   cases q <;> cases r <;> simp [QueryAllowed, queryModel]
 
 /-- The host that does nothing: it delivers no datagram, returns none to a
@@ -770,15 +791,17 @@ receive operation, passes up no ICMP error, sends nothing, creates no receive
 port, closes none, and answers no call with IP's answer. -/
 def idle (st : State) : Event Message → Result Message × State
   | .arrival _ _ => (.arrival (.unclaimed false), st)
+  | .acquiredArrival _ _ => (.arrival (.unclaimed false), st)
   | .icmp _ _ _ => (.icmp (.discarded false), st)
   | .send _ _ => (.send (.refused .doesNotFit), st)
   | .query _ _ => (.reply (.srcAddr none), st)
   | .bind _ _ _ _ _ => (.bind (.refused .inUse), st)
   | .close _ => (.closed, st)
   | .receive _ _ => (.received none, st)
-  | .pathMtu _ => (.path .postponed, st)
   | .probeDue _ => (.probe .declined, st)
   | .sendError r => (.sendError (.passedUp r), st)
+  | .permitBootstrap _ => (.bootstrap .refused, st)
+  | .endBootstrap _ => (.bootstrap .ended, st)
 
 /-! ### The worked events -/
 
@@ -979,7 +1002,7 @@ theorem idle_fails_query :
       (idle (Message := Unit) { ports := [] } (.query exIp (.srcAddr exPeer 0))).1
       (idle (Message := Unit) { ports := [] } (.query exIp (.srcAddr exPeer 0))).2 := by
   rintro ⟨hr, _⟩
-  have := (query_answers _ _ _ _).1 hr
+  have := (query_answers _ _ _).1 hr
   simp [queryModel, exIp] at this
 
 /-- The do-nothing host does not meet the rules. -/
@@ -1086,18 +1109,6 @@ theorem sendFits_df_enforces_mmsS :
     List.isEmpty_nil] at hle
   omega
 
-/-- R2-M2: `pmtuBound` reflects the latest notice (allowing PMTU increases to
-supersede earlier decreases) and floors at 68 - 20 = 48 (IPv4) / 1280 - 40 = 1240 (IPv6). -/
-theorem pmtuBound_recovers_and_floors :
-    let nLow : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 576 }
-    let nHigh : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 1500 }
-    let nZero : PathNotice := { source := exHost, destination := exPeer, tos := 0, mtu := 0 }
-    let nZero6 : PathNotice := { source := exHost6, destination := exPeer6, tos := 0, mtu := 0 }
-    pmtuBound [nHigh, nLow] exHost exPeer 0 1480 = 1480 ∧
-    pmtuBound [nZero] exHost exPeer 0 1480 = 48 ∧
-    pmtuBound [nZero6] exHost6 exPeer6 0 1460 = 1240 := by
-  decide +kernel
-
 /-! ## Runs and liveness -/
 
 /-- A run of the host: each step allowed, from state `start` to `final`. -/
@@ -1127,6 +1138,7 @@ theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p 
     p ∈ st'.ports := by
   cases e <;> cases r <;> simp only [Step] at hs
   · obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp
+  · obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp
   · obtain ⟨_, rfl⟩ := hs; exact hp
   · obtain ⟨_, rfl⟩ := hs; rename SendOutcome => so; cases so <;> exact hp
   · obtain ⟨_, rfl⟩ := hs; exact hp
@@ -1137,9 +1149,15 @@ theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p 
     cases cap with
     | none => exact False.elim hs
     | some _ => obtain ⟨_, rfl⟩ := hs; exact hp
-  · rename PathResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
   · rename ProbeResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
   · obtain ⟨_, _, rfl⟩ := hs; exact hp
+  · rename BootstrapResult => b
+    cases b <;> simp only at hs
+    · obtain ⟨_, _, rfl⟩ := hs; exact hp
+    · subst hs; exact hp
+  · rename BootstrapResult => b
+    cases b <;> simp only at hs
+    subst hs; exact hp
 
 theorem run_keeps {p : ReceivePort} :
     ∀ {start final : State} {steps : List (Event Message × Result Message)},

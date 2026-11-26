@@ -390,11 +390,12 @@ private def infAck : Message :=
 theorem m7_pos :
     ClientDestOk (.requestRenewing 0xC000020A 0xC0000201) none renewDest ∧
     LeaseFrom 0 infAck { addr := 0xC000020A, server := 0xC0000201, t1 := none, t2 := none, expiry := none } := by
-  refine ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, by decide +kernel, by decide +kernel, ?_, ?_, ?_, Or.inr ⟨rfl, rfl, rfl⟩⟩⟩
-  · rw [show infAck.durationOpt 51 = some .infinity by decide +kernel]
-    exact ⟨rfl, fun _ => rfl, fun _ => rfl⟩
-  · intro d hd; rw [show infAck.durationOpt 58 = none by decide +kernel] at hd; cases hd
-  · intro d hd; rw [show infAck.durationOpt 59 = none by decide +kernel] at hd; cases hd
+  have h51 : infAck.durationOpt 51 = some .infinity := by decide +kernel
+  have h58 : infAck.durationOpt 58 = none := by decide +kernel
+  have h59 : infAck.durationOpt 59 = none := by decide +kernel
+  refine ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, by decide +kernel, by decide +kernel, ?_,
+    leaseTimers_of_ordered h51 h58 h59 (fun _ => ⟨rfl, rfl⟩) (Or.inr ⟨rfl, rfl, rfl⟩)⟩⟩
+  rw [h51]
 
 /-- M7 negative: Ethernet-broadcast RENEWING, `known = some 0`, and infinite lease with finite `t1 = some 0` fail. -/
 theorem m7_neg :
@@ -405,9 +406,10 @@ theorem m7_neg :
   · rcases h.2.2.1 with ⟨h0, _⟩ | ⟨a, ha, hhost, _⟩
     · exact absurd h0 (by decide)
     · cases ha; exact absurd hhost (by decide)
-  · have h51 := h.2.2.2.1
-    rw [show infAck.durationOpt 51 = some .infinity by decide +kernel] at h51
-    have ht1 := h51.2.1 (by decide +kernel)
+  · obtain ⟨d, hd, -, hinf, -⟩ := h.2.2.2.2
+    rw [show infAck.durationOpt 51 = some .infinity by decide +kernel] at hd
+    cases hd
+    have ht1 := (hinf rfl).1 (by decide +kernel)
     cases ht1
 
 /-! ## Minor checks (`m1`, `m2`, `m5`) -/
@@ -1408,6 +1410,76 @@ theorem new_address_recorded_neg :
     { binding with released := true } (by simp [dbReleased])
   exact this rfl
 
+/-! ## T1 and T2 out of order: the lease is taken with the defaults (§4.4.5)
+
+Weakened: stricter-than-RFC check removed. The positive witness: an ACK of a
+1000-second lease with T1 900 s after T2 800 s gives a lease with the default
+T1 (500 s) and the server's T2. The negatives: the server's out-of-order T1
+and T2 are no lease, and after the fallback T1 and T2 never pass the expiry
+(`leaseFrom_timers_within`). A zero-second lease is taken with its timers at
+its expiry, which has come. -/
+
+private def misAck : Message :=
+  { ack with opts := collect [(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 3, 232]),
+    (58, [0, 0, 3, 132]), (59, [0, 0, 3, 32])] }
+
+private def zeroLeaseAck : Message :=
+  { ack with opts := collect [(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 0, 0])] }
+
+private def misLease : Lease :=
+  { addr := 0xC000020A, server := 0xC0000201, t1 := some 500000, t2 := some 800000,
+    expiry := some 1000000 }
+
+private def zeroLease : Lease :=
+  { addr := 0xC000020A, server := 0xC0000201, t1 := some 0, t2 := some 0, expiry := some 0 }
+
+private theorem misAck_d51 : misAck.durationOpt 51 = some (.seconds 1000) := by decide +kernel
+private theorem misAck_d58 : misAck.durationOpt 58 = some (.seconds 900) := by decide +kernel
+private theorem misAck_d59 : misAck.durationOpt 59 = some (.seconds 800) := by decide +kernel
+
+/-- Positive: out-of-order T1 and T2 are taken, T1 the default. -/
+theorem misordered_timers_taken_with_defaults_pos :
+    LeaseFrom 0 misAck misLease := by
+  refine ⟨rfl, by decide +kernel, by decide +kernel, ?_, .seconds 1000, misAck_d51, ?_,
+    fun h => (by cases h), ?_⟩
+  · rw [misAck_d51]; rfl
+  · intro hok
+    rw [givenTimer, givenTimer, misAck_d58, misAck_d59] at hok
+    simp [LeaseTimesOk, ltT, misLease] at hok
+  · left; simp [LeaseTimesOk, ltT, misLease]
+
+/-- Negative: the server's out-of-order T1 and T2 are no lease. -/
+theorem misordered_timers_as_sent_neg :
+    ¬ LeaseFrom 0 misAck { misLease with t1 := some 900000 } := by
+  intro h
+  obtain ⟨-, -, -, -, d, hd, -, -, hord⟩ := h
+  rw [misAck_d51] at hd
+  cases hd
+  simp [LeaseTimesOk, ltT, defaultTimer, misLease] at hord
+
+/-- Negative: after the fallback T1 and T2 never pass the expiry. -/
+theorem fallback_timers_within_lease_neg (l : Lease) (h : LeaseFrom 0 misAck l) :
+    (∀ x, l.t1 = some x → x ≤ 1000000) ∧ (∀ x, l.t2 = some x → x ≤ 1000000) := by
+  have he : l.expiry = some 1000000 := by
+    have h4 := h.2.2.2.1
+    rw [misAck_d51] at h4
+    exact h4
+  exact leaseFrom_timers_within h he
+
+/-- Positive: a zero-second lease is taken, its timers at its expiry. -/
+theorem zero_lease_taken_expired_pos :
+    LeaseFrom 0 zeroLeaseAck zeroLease := by
+  have h51 : zeroLeaseAck.durationOpt 51 = some (.seconds 0) := by decide +kernel
+  have h58 : zeroLeaseAck.durationOpt 58 = none := by decide +kernel
+  have h59 : zeroLeaseAck.durationOpt 59 = none := by decide +kernel
+  refine ⟨rfl, by decide +kernel, by decide +kernel, ?_, .seconds 0, h51, ?_,
+    fun h => (by cases h), ?_⟩
+  · rw [h51]; rfl
+  · intro _
+    exact ⟨fun _ h => (by rw [h58] at h; cases h), fun _ h => (by rw [h59] at h; cases h)⟩
+  · right; refine ⟨?_, rfl, rfl⟩
+    simp [LeaseTimesOk, ltT, defaultTimer, zeroLease]
+
 #print axioms decline_own_pos
 #print axioms decline_stranger_neg
 #print axioms init_reboot_taken_silent_neg
@@ -1420,6 +1492,10 @@ theorem new_address_recorded_neg :
 #print axioms ack_without_authority_pos
 #print axioms ack_extends_without_authority_neg
 #print axioms ack_new_without_authority_neg
+#print axioms misordered_timers_taken_with_defaults_pos
+#print axioms misordered_timers_as_sent_neg
+#print axioms fallback_timers_within_lease_neg
+#print axioms zero_lease_taken_expired_pos
 
 end SpecTests
 end Dhcp

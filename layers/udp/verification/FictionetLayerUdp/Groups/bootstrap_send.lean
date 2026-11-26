@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.DHCP_SERVER_PORT
-public import FictionetLayerUdp.Groups.DHCP_CLIENT_PORT
+public import FictionetLayerUdp.Groups.Bootstrap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,26 +20,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::is_dhcp_init_broadcast]:
+/-- [fictionet_layer_udp::bootstrap_send]:
     Source: 'layers/udp/src/lib.rs' -/
-def is_dhcp_init_broadcast
-  («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) (src_port : Std.U16)
-  (dst_port : Std.U16) (source4 : Std.U32) :
+def bootstrap_send
+  (bootstrap : Bootstrap) («local» : fictionet_core.addresses.Address)
+  (remote : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  if source4 != 0#u32
-  then ok false
-  else
+  let b ←
+    match bootstrap with
+    | Bootstrap.Off => ok false
+    | Bootstrap.Acquiring => ok true
+  if b
+  then
     match «local» with
     | fictionet_core.addresses.Address.V4 s =>
       match remote with
       | fictionet_core.addresses.Address.V4 d =>
         let i ← lift (core.num.U32.from_be_bytes s)
         let i1 ← lift (core.num.U32.from_be_bytes d)
-        ok ((((i = 0#u32) && (i1 = core.num.U32.MAX)) && (src_port =
-          DHCP_CLIENT_PORT)) && (dst_port = DHCP_SERVER_PORT))
+        ok ((i = 0#u32) && (i1 = core.num.U32.MAX))
       | fictionet_core.addresses.Address.V6 _ => ok false
     | fictionet_core.addresses.Address.V6 _ => ok false
+  else ok false
 
 end fictionet_layer_udp
