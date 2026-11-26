@@ -612,6 +612,118 @@ theorem time_wait_transport_arrive_closed_with_room {M Bf Rn Rw Ow : Type}
   exact Or.inl (arrive_closed_after_tick_room rel kept clock atTick onTimeTick addresses network data
     syns decode keepDecoded unmatched room played (input ▸ finish .Closed out run))
 
+/-- A non-reset segment selecting the live TIME-WAIT record is eligible
+for the timer-close control offer in the original history. -/
+theorem control_only_of_time_wait_non_reset {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (rel : TcpTopRel mem laws config key s l h)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg =
+      ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (find : Tcp.find_for mem s net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (slot : SlotSome mem s i row) (state : row.state = .TimeWait)
+    (noReset : (Flags.ofNat decoded.fields.flags.val).rst = false) :
+    (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
+  have slotWitness := slot
+  obtain ⟨count, counted, _, readRow⟩ := slot
+  obtain ⟨result, lookup, found, _⟩ := find_for_spec laws.rows s count counted net
+    decoded.fields.source_port decoded.fields.destination_port
+  rw [find] at lookup
+  obtain rfl := Result.ok_injective lookup
+  obtain ⟨selected, ⟨_, _, _, rowRead⟩, connection | ⟨listener, _⟩⟩ := found i rfl
+  · rw [readRow] at rowRead
+    have same := Option.some.inj (Result.ok_injective rowRead)
+    subst selected
+    obtain ⟨inc, latest, matched, _⟩ :=
+      TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slotWitness connection.1
+    have active := TcpLayerTopHandshakeArriveDispatch.current_of_active_row reads latest matched
+    have ends := ((TcpLayerTopHandshakeArriveDispatch.matchesPeerConn_iff_endsToPair
+      row src dst net _ _ network).mp connection).2
+    have pair := (matched.pair_eq connection.1).symm.trans ends
+    have timeWait := (matched.state_sync connection.1).1
+    rw [state] at timeWait
+    obtain ⟨input, below, raw, _⟩ := below_transport_eq h proto dg addresses network data
+    obtain ⟨seg, wire, header, _⟩ :=
+      TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+    have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
+      cases net <;> exact wire
+    have parsed : parseHeader input.bytes = seg.header := by
+      rw [raw]
+      exact received.2.2.2.2.2.1.symm
+    have srcEq : toAddr src = tcpToAddr src := by cases src <;> rfl
+    have dstEq : toAddr dst = tcpToAddr dst := by cases dst <;> rfl
+    rw [below, srcEq, dstEq]
+    refine ⟨cs, reads, Or.inr (Or.inr ⟨?_, slotRecordId i row, matched.in_names, inc, inc.log,
+      active, matched.not_ended, ?_, ?_, ?_, ?_, Or.inr (Or.inl timeWait)⟩)⟩
+    · rw [parsed, header]
+      exact noReset
+    · rw [pair]
+    · rw [pair]
+    · rw [parsed, header, pair]
+    · rw [parsed, header, pair]
+  · rw [readRow] at rowRead
+    have same := Option.some.inj (Result.ok_injective rowRead)
+    subst selected
+    have impossible := listener.1
+    rw [state] at impossible
+    cases impossible
+
+/-- Record a blocked arrival after its actual timer events, using the
+queue and control-offer eligibility from the original host. -/
+theorem offer_after_time_wait_tick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l tickEvents : List (CallsEv Msg)} {h : List LayerEv}
+    {now clock : U64} {b : Bl}
+    (before : TcpTopRel mem laws config key s l h)
+    (ticked : TcpTopRel mem laws config key after (l ++ tickEvents) h)
+    (effective : clock = effNow s now)
+    (atTick : (tcpHostForm config.receive_bytes key).At clock.val tickEvents)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key) l tickEvents clock.val clock.val)
+    (run : (tcpTakes mem).arrive s now b = ok (.Done, after))
+    (owes : OwesPrepare (tcpTakes mem) s now)
+    (control : (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record b))) :
+    ArriveObl mem laws config key s l h now b := by
+  let spec := tcpHostForm config.receive_bytes key
+  have clockAt : spec.clock l now = clock.val := by
+    rw [effective]
+    exact (TcpLayerTopTimersReset.effNow_eq_clock now before.clock_inv).symm
+  have kept : Kept spec tcpReading (l ++ tickEvents) (h ++ [.offered b]) := by
+    refine ⟨ticked.kept.allowed, ?_, ?_, ?_, ?_⟩
+    · rw [ticked.kept.below, tookBelow_append]
+      simp [tookBelow]
+    · rw [ticked.kept.above, tookAbove_append]
+      simp [tookAbove]
+    · have same : ups (h ++ [.offered b]) = ups h := by
+        unfold ups
+        rw [List.filterMap_append]
+        exact List.append_nil _
+      rw [same]
+      exact ticked.kept.up
+    · have same : downs (h ++ [.offered b]) = downs h := by
+        unfold downs
+        rw [List.filterMap_append]
+        exact List.append_nil _
+      rw [same]
+      exact ticked.kept.down
+  have related : TcpTopRel mem laws config key after (l ++ tickEvents) (h ++ [.offered b]) :=
+    ⟨kept, ticked.clock_inv, ticked.host_queue, ticked.witness, ticked.no_wire_close⟩
+  exact ⟨.Done, after, run, trivial, Or.inr ⟨rfl, owes, control, tickEvents, related,
+    clockAt ▸ atTick, clockAt ▸ onTime⟩⟩
+
 #print axioms take_general_after_tick_listener_spec
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
@@ -619,5 +731,7 @@ theorem time_wait_transport_arrive_closed_with_room {M Bf Rn Rw Ow : Type}
 #print axioms arrive_done_with_tick_history
 #print axioms arrive_closed_after_tick_room
 #print axioms time_wait_transport_arrive_closed_with_room
+#print axioms control_only_of_time_wait_non_reset
+#print axioms offer_after_time_wait_tick
 
 end TcpLayerTopCloseArriveDue

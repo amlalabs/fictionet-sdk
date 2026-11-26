@@ -451,6 +451,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropSpec
 -- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): RowMatchesInc after a dropped segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentConnRstRow
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent): Agreed independence before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a3): the congestion functions under NoProc.

@@ -1291,6 +1291,230 @@ theorem offered_spec {B E : Type}
 #print axioms sent_karn_spec
 #print axioms sent_zwp_spec
 
+private theorem sent_finish_total {B E : Type} (row : conn.Conn B E) (moreText : Bool) :
+    ∃ after, (do
+      let (f1, b8) ←
+        match row.send.fin with
+        | conn.Fin.None => ok (conn.Fin.None, true)
+        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+        | conn.Fin.Sent _ => ok (row.send.fin, false)
+      let (r7, b9) ←
+        match row.resend with
+        | conn.Resend.No => ok (conn.Resend.No, true)
+        | conn.Resend.First => ok (conn.Resend.First, false)
+        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+      let (ka1, b10) ←
+        match row.keep_alive_owed with
+        | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+        | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+      let (r8, b11) ←
+        match row.reset with
+        | conn.Reset.None => ok (conn.Reset.None, true)
+        | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, false)
+      if ((((((¬ row.ack_owed) && (¬ moreText)) && b8) && b9) && (¬ b10)) &&
+        b11) && (row.send.next != row.send.iss)
+      then
+        ok
+          {
+            row
+              with
+              owes := false,
+              resend := r7,
+              keep_alive_owed := ka1,
+              send := { row.send with fin := f1 },
+              reset := r8
+          }
+      else
+        ok
+          {
+            row
+              with
+              resend := r7,
+              keep_alive_owed := ka1,
+              send := { row.send with fin := f1 },
+              reset := r8
+          }
+    ) = ok after := by
+  split <;> simp only [bind_ok, uncurry_apply_pair] <;>
+    split <;> simp only [bind_ok, uncurry_apply_pair] <;>
+    split <;> simp only [bind_ok, uncurry_apply_pair] <;>
+    split <;> simp only [bind_ok, uncurry_apply_pair] <;>
+    split <;> exact ⟨_, rfl⟩
+
+set_option maxRecDepth 8192 in
+/-- A non-occupying ACK with no resend pending completes the actual sent
+callback, including window bookkeeping and the idle and persist timers. -/
+theorem sent_ack_total {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (built : output.Built) (now : U64)
+    (noResend : row.resend = .No)
+    (flags : built.plan.flags = arrive.ACK) (noText : built.plan.text = 0#u64)
+    (seqMax : built.plan.seq ≤ row.send.max)
+    (recvShift : row.agreed.receive_shift.val ≤ 14)
+    (recvNext : row.recv.next.val < seq.LIMIT.val - 1)
+    (sendOrder : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
+    ∃ after, output.Conn.sent iR iM eR eM row built now = ok after := by
+  let idle : Bool := match row.idle with | .Off => false | .On => true
+  let afterIdle : conn.Conn B E := if idle then
+    { row with
+      keep_alive_owed := if built.plan.seq.val < row.send.next.val then .No else row.keep_alive_owed,
+      probes_unanswered := if built.plan.seq.val < row.send.next.val
+        then core.num.U8.saturating_add row.probes_unanswered 1#u8 else row.probes_unanswered,
+      keep_alive_from := if built.plan.seq.val < row.send.next.val then now else row.keep_alive_from }
+    else row
+  have idleOn : alive.Conn.idle_on iR iM eR eM row = ok idle := by
+    unfold alive.Conn.idle_on idle
+    cases row.idle <;> rfl
+  have ackNoFin : arrive.ACK &&& arrive.FIN = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    simp [UScalar.val_and, arrive.ACK, arrive.FIN]
+  have ackNoOccupancy : arrive.ACK &&& (arrive.SYN ||| arrive.FIN) = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    simp [UScalar.val_and, UScalar.val_or, arrive.ACK, arrive.SYN, arrive.FIN]
+  have idleRun : (if idle then alive.Conn.idle_sent iR iM eR eM row built.plan now else ok row) =
+      ok afterIdle := by
+    unfold afterIdle
+    by_cases active : idle = true
+    · simp only [active, ↓reduceIte]
+      rw [idle_sent_spec]
+      simp [flags, noText, ackNoFin, ackNoOccupancy]
+    · simp [active]
+  have frame : afterIdle.send = row.send ∧ afterIdle.recv = row.recv ∧
+      afterIdle.agreed = row.agreed ∧ afterIdle.state = row.state := by
+    unfold afterIdle
+    split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  let timerChanged : Bool := if afterIdle.timers.ack != seq.FAR then true else idle
+  have ackTimer :
+      (if afterIdle.timers.ack != seq.FAR then ok (seq.FAR, true) else ok (afterIdle.timers.ack, idle)) =
+        ok (seq.FAR, timerChanged) := by
+    unfold timerChanged
+    by_cases moving : afterIdle.timers.ack = seq.FAR <;> simp [moving]
+  let acked : conn.Conn B E :=
+    { afterIdle with
+      ack_owed := false
+      last_ack_sent := afterIdle.recv.next
+      timers := { afterIdle.timers with ack := seq.FAR }
+      recv := { afterIdle.recv with unacknowledged := 0#u8 } }
+  obtain ⟨edge, offered, _⟩ := offered_spec iR iM eR eM acked built.window
+    (by change afterIdle.agreed.receive_shift.val ≤ 14; rw [frame.2.2.1]; exact recvShift)
+    (by change afterIdle.recv.next.val < seq.LIMIT.val - 1; rw [frame.2.1]; exact recvNext)
+  let next : conn.Conn B E := { acked with recv := { acked.recv with edge := edge } }
+  obtain ⟨unsent, unsentRun, _⟩ :=
+    TcpLayerTopTimersTickRto.conn_unsent_spec iR iM eR eM next
+  obtain ⟨rto, rtoRun, _⟩ := conn_rto_ms_spec iR iM eR eM next
+  let persistChoice : U64 × Bool :=
+    if (unsent = 0#u64) || (next.send.next != next.send.una) then
+      if next.timers.persist != seq.FAR then (seq.FAR, true) else (next.timers.persist, timerChanged)
+    else if next.timers.persist = seq.FAR then
+      (core.num.U64.saturating_add now rto, true)
+    else (next.timers.persist, timerChanged)
+  have persistRun :
+      (if (unsent = 0#u64) || (next.send.next != next.send.una) then
+        if next.timers.persist != seq.FAR then ok (seq.FAR, true) else ok (next.timers.persist, timerChanged)
+      else if next.timers.persist = seq.FAR then do
+        let timeout ← conn.Conn.rto_ms iR iM eR eM next
+        ok (core.num.U64.saturating_add now timeout, true)
+      else ok (next.timers.persist, timerChanged)) = ok persistChoice := by
+    unfold persistChoice
+    rw [rtoRun]
+    simp only [bind_ok, lift]
+    split <;> split <;> rfl
+  have persistEta : (persistChoice.1, persistChoice.2) = persistChoice := by
+    cases persistChoice
+    rfl
+  let withPersist : conn.Conn B E := { next with timers := { next.timers with persist := persistChoice.1 } }
+  obtain ⟨keepAlive, userTimeout, idleTime, wake, arm, _, _, _, _⟩ :=
+    arm_idle_spec iR iM eR eM withPersist (by
+      change HasFourTuple afterIdle.state → afterIdle.send.iss.val ≤ afterIdle.send.una.val
+      rw [frame.1, frame.2.2.2]
+      exact sendOrder)
+  let armed : conn.Conn B E := if idle then
+    { withPersist with
+      timers := { withPersist.timers with idle := idleTime, wake := wake }
+      keep_alive_at := keepAlive
+      user_timeout_at := userTimeout }
+    else withPersist
+  have armRun : (if idle then alive.Conn.arm_idle iR iM eR eM withPersist else ok withPersist) = ok armed := by
+    unfold armed
+    rw [arm]
+    split <;> rfl
+  obtain ⟨settled, settleRun, _⟩ := timers_settle_spec armed.timers
+  let settledRow : conn.Conn B E := if persistChoice.2 then
+    { armed with timers := { armed.timers with wake := settled } }
+    else armed
+  have settle : (if persistChoice.2 then do
+      let timers ← conn.Timers.settle armed.timers
+      ok { armed with timers := timers }
+    else ok armed) = ok settledRow := by
+    unfold settledRow
+    rw [settleRun]
+    simp only [bind_ok]
+    split <;> rfl
+  have noFlags : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+    rw [flags]
+    exact ackNoOccupancy
+  have hasAck : (built.plan.flags &&& arrive.ACK != 0#u8) = true := by
+    apply bne_iff_ne.mpr
+    intro zero
+    have bad := congrArg UScalar.val zero
+    simp [flags, UScalar.val_and, arrive.ACK] at bad
+  have addEmpty : built.plan.seq + built.plan.text = ok built.plan.seq := by
+    rw [noText]
+    obtain ⟨endPos, sum, value⟩ := ok_of_spec (UScalar.add_spec (x := built.plan.seq) (y := 0#u64)
+      (by
+        rw [UScalar.max_def]
+        have bound := built.plan.seq.hBounds
+        simp [UScalarTy.numBits] at bound ⊢
+        omega))
+    rw [sum]
+    congr
+    apply UScalar.eq_of_val_eq
+    simpa using value
+  have notHigher : ¬ built.plan.seq > afterIdle.send.max := by
+    rw [frame.1]
+    exact Nat.not_lt_of_ge seqMax
+  unfold output.Conn.sent
+  simp only [noResend, bind_ok, uncurry_apply_pair, ↓reduceIte]
+  have restored : ({ row with resend := .No } : conn.Conn B E) = row := by rw [← noResend]
+  simp only [restored, idleOn, idleRun, lift, bind_ok, uncurry_apply_pair, noFlags, ↓reduceIte, addEmpty]
+  have zeroSyn : (0#u8 &&& arrive.SYN) = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    simp [UScalar.val_and]
+  have offeredMatch (mode : conn.Stamps) (stamped : afterIdle.agreed.stamps = mode) :
+      arrive.Conn.offered iR iM eR eM
+        { acked with
+          agreed := { afterIdle.agreed with stamps := mode }
+          send := { afterIdle.send with next := afterIdle.send.next, max := afterIdle.send.max } } built.window =
+        ok next := by
+    rw [← stamped]
+    exact offered
+  cases stamped : afterIdle.agreed.stamps
+  all_goals
+    have offeredHere := offeredMatch _ stamped
+    unfold acked at offeredHere
+    simp only [stamped, bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, notHigher, hasAck, ackTimer, zeroSyn,
+      offeredHere, noText, lt_irrefl, decide_false, Bool.false_or]
+    simp only [unsentRun, bind_ok, uncurry_apply_pair]
+    rw [persistRun, ← persistEta]
+    simp only [bind_ok, uncurry_apply_pair]
+    rw [armRun]
+    simp only [bind_ok]
+    rw [settle]
+    simp only [bind_ok, seq_reached_eq, lift]
+    generalize hFinal : settledRow = finalRow
+    clear hFinal
+    split
+    · cases mode : finalRow.nagle <;>
+        simp only [mode, bind_ok, uncurry_apply_pair] <;>
+        rw [← mode] <;>
+        exact sent_finish_total finalRow _
+    · simp only [bind_ok, uncurry_apply_pair]
+      exact sent_finish_total finalRow false
+
+#print axioms sent_ack_total
+
 /-- The initial-only cold callback counts exactly one newly extended text
 segment and retains every other row field. The counter saturates natively. -/
 theorem sent_cold_initial_count {B E : Type}
