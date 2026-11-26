@@ -103,7 +103,7 @@ theorem arrive_open_with_syn_received_total_spec
     (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
     (state : c.state = .SynReceived)
     (wf : TcpLayerTopDataTake.OpenRowWf lwB lwE { c with state := .Established })
-    (beforeFin : c.recv.fin = false) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (edge : c.recv.edge.val < seq.LIMIT.val)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
       ok (reply, next) := by
@@ -131,14 +131,18 @@ theorem arrive_open_with_syn_received_total_spec
   intro row rowState rowRecv rowSound
   have recv : row.recv = c.recv := rowRecv.trans ackRecv
   rcases phase with receiving | quiet
-  · obtain ⟨final, finished, _⟩ := TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_spec
-      iR iM eR eM lwB lwE row seg bytes (by rw [rowState]; exact receiving)
-      (by rw [recv]; exact beforeFin) rowSound
-      (by rw [recv]; exact wf.wf_rx) (by rw [recv]; exact wf.early_inv)
-      (by rw [recv]; exact wf.recv_nxt_edge) (by rw [recv]; exact wf.recv_nxt_lim)
-      (by rw [recv]; exact edge) fit (fun pos run =>
-        lift_skip_fits row.recv.next seg.seq pos (by rw [recv]; exact wf.recv_nxt_lim) run)
-    exact ⟨final, finished⟩
+  · have textState : TextReceiving row.state := by rw [rowState]; exact receiving
+    cases fin : row.recv.fin
+    · obtain ⟨final, finished, _⟩ := TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_spec
+        iR iM eR eM lwB lwE row seg bytes textState fin rowSound
+        (by rw [recv]; exact wf.wf_rx) (by rw [recv]; exact wf.early_inv)
+        (by rw [recv]; exact wf.recv_nxt_edge) (by rw [recv]; exact wf.recv_nxt_lim)
+        (by rw [recv]; exact edge) fit (fun pos run =>
+          lift_skip_fits row.recv.next seg.seq pos (by rw [recv]; exact wf.recv_nxt_lim) run)
+      exact ⟨final, finished⟩
+    · exact arrive_text_after_peer_fin_total lwB lwE row seg bytes textState fin rowSound
+        (by rw [recv]; exact wf.wf_rx) (by rw [recv]; exact wf.early_inv)
+        (by rw [recv]; exact wf.recv_nxt_edge) (by rw [recv]; exact edge) fit
   · obtain ⟨final, finished, _⟩ := TcpLayerTopCloseArriveTextSpec.arrive_text_nonreceiving_frame_spec
       iR iM eR eM row seg bytes (by rw [rowState]; exact quiet) (by rw [recv]; exact wf.recv_nxt_lim)
     exact ⟨final, finished⟩
@@ -153,14 +157,15 @@ theorem arrive_open_with_syn_received_decoded_total_spec
     (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) (ce : Bool)
     (state : row.state = .SynReceived)
     (wf : TcpLayerTopDataTake.OpenRowWf lwB lwE { row with state := .Established })
-    (beforeFin : row.recv.fin = false) (edge : row.recv.edge.val < seq.LIMIT.val)
-    (decode : fictionet_proto_tcp.segment.decode net bytes = ok (.Ok decoded)) :
+    (edge : row.recv.edge.val < seq.LIMIT.val)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)) :
     ∀ (eff : U64) (seg : arrive.Seg) (ends : conn.Ends),
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM
         { row with now := eff } decoded seg bytes ends ce eff = ok (reply, next) := by
   intro eff seg ends supplied
-  obtain ⟨_, maxBytes, _, headerFits, _⟩ := TcpLayerTopDataTake.decode_ok_bounds net bytes decoded decode
+  obtain ⟨_, maxBytes, _, headerFits, _⟩ :=
+    TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨actual, fromBytes, _, _, _, _, _, _, _, fit⟩ :=
     TcpLayerTopDataTake.arrive_seg_of_spec decoded bytes headerFits maxBytes
   rw [supplied] at fromBytes
@@ -169,7 +174,7 @@ theorem arrive_open_with_syn_received_decoded_total_spec
       { { row with now := eff } with state := .Established } :=
     { wf with open_state := True.intro }
   exact arrive_open_with_syn_received_total_spec lwB lwE { row with now := eff } decoded
-    seg bytes ends ce eff state clockWf beforeFin edge (by omega) (by omega)
+    seg bytes ends ce eff state clockWf edge (by omega) (by omega)
 
 #print axioms arrive_open_with_syn_received_decoded_total_spec
 
