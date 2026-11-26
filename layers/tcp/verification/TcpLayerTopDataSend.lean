@@ -1115,7 +1115,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                   rw [hua, decide_eq_true_eq, hack_eq, hwr_eq, hsb, tcpOcts_length]
                   omega
               alive_sync := fun _ => by
-                rw [hproto_eq, show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
+                rw [hproto_eq, hr_state, show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
                     show row0'.idle = row.idle from by rw [hrow'_eq],
                     show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
                     show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],

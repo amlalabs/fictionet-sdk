@@ -1957,7 +1957,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
             obtain ⟨u1, u2, u3, u4, u5, u6⟩ := ts6 tc htc
             exact ⟨u1, u2, u3, fun hf => Nat.lt_of_lt_of_le (u4 hf) (Nat.sub_le_sub_right hnow_mono _), u5, u6⟩
           · have remaining := r39
-            iterate 48 (refine ⟨remaining.1, ?_⟩; replace remaining := remaining.2)
+            iterate 47 (refine ⟨remaining.1, ?_⟩; replace remaining := remaining.2)
             refine ⟨?_, remaining.2⟩
             intro observed hobserved
             exact (remaining.1 observed (Nat.le_trans hnow_mono hobserved)).trans

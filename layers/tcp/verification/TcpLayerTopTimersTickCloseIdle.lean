@@ -175,11 +175,11 @@ theorem tick_row_idle_rel_with_timing
         (by rw [hrow]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
         (by rw [hrow]; exact htwf0) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))
     (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
-      have hsyn_no_pa : row.send.una = row.send.iss →
+      have hsyn_no_pa (live : row.state ≠ .TimeWait) : row.send.una = row.send.iss →
           probesAnswered inc.agreed inc.proto = false := fun hsyn => by
         cases hpa : probesAnswered inc.agreed inc.proto
         · rfl
-        · obtain ⟨_, hpaY⟩ := (hrmi.alive_sync hft).2.2.2 hpa
+        · obtain ⟨_, hpaY⟩ := ((hrmi.alive_sync hft).2.2 live).mpr hpa
           rw [hrmi.syn_probe_unanswered hft hsyn] at hpaY
           cases hpaY
       have hcond : CloseOk inc.agreed inc.proto now.val .timeout ∧
@@ -198,7 +198,7 @@ theorem tick_row_idle_rel_with_timing
             rw [hut_eq] at hlt; unfold userTimeoutDeadline at hlt; simp [htws] at hlt
           exact TcpLayerTopTimersTickRow.idle_due_true_rfc now hrmi hidle_on hle hlt hut_eq
             (hS.user_timeout_valid hne).1 hft (p1 hft) p2 p3 hnot_tw
-            (fun hon hmax => (hrmi.retrans_sync hft hmax).2.1 hon) hsyn_no_pa
+            (fun hon hmax => (hrmi.retrans_sync hft hmax).2.1 hon) (hsyn_no_pa hnot_tw)
         · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hidle_iff, _⟩ := hold.slot_wf
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hos, _⟩ :=
@@ -208,7 +208,7 @@ theorem tick_row_idle_rel_with_timing
           have hm : row.send.una.val < row.send.max.val := hfar.2.2.2.2.2.1
           simp only [hm, ↓reduceIte]
           exact TcpLayerTopTimersTickBridges.idle_due_true_far_rfc now hrmi hfar hidle_iff (p1 hft) p3
-            (Nat.le_trans hos hrnow) hsyn_no_pa
+            (Nat.le_trans hos hrnow) (hsyn_no_pa hfar.2.2.2.1)
       have hkind : closeEntries now.val false false false .timeout
           (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted) =
           timerCloseEntries now.val

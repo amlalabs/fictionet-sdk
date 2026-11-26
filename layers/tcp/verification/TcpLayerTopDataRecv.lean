@@ -744,7 +744,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                   show row1.send_cold = row.send_cold from by rw [hrow'_eq]]
                 exact hmatch0.urgent_sync (hr_state ▸ hft)
               alive_sync := fun hft => by
-                rw [hproto_eq, hr_send,
+                rw [hproto_eq, hr_send, hr_state,
                   show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
                   show row1.idle = row.idle from by rw [hrow'_eq],
                   show row1.last_heard = row.last_heard from by rw [hrow'_eq],

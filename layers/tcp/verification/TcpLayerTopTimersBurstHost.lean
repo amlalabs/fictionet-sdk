@@ -493,7 +493,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _,
       hbnd, hrto, _⟩ := hrs
     exact ⟨Nat.le_of_lt hiss_lt, hmax_lt, hbnd, hrto⟩
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,

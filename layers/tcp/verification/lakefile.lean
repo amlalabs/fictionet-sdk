@@ -180,17 +180,17 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveReopen
 
 -- Phase 3 (close): pure TcpProtoSpec endpoint & HostReads lemmas for non-reopen TIME-WAIT arrivals.
-lean_lib TcpLayerTopCloseArriveTwRfc
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfc
 
 -- Phase 3 (close): pure RFC helpers & total Aeneas *_spec lemmas for non-reopen TIME-WAIT arrivals.
 @[default_target] lean_lib TcpLayerTopCloseReceiveState
-lean_lib TcpLayerTopCloseArriveTwSpec
+@[default_target] lean_lib TcpLayerTopCloseArriveTwSpec
 
 -- Phase 3 (close): non-reopen TIME-WAIT execution & branch classification.
-lean_lib TcpLayerTopCloseArriveTwClassify
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassify
 
 -- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
-lean_lib TcpLayerTopCloseArriveTimeWait
+@[default_target] lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
@@ -203,6 +203,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- Phase 3 (close): CLOSING -> TIME-WAIT on the ACK of our FIN (closing_ack_timeWait).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingTw
+
+-- Phase 3 (close): CLOSING -> TIME-WAIT through the actual take path (closing_take_general_timeWait).
+lean_lib TcpLayerTopCloseArriveClosingHost
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
