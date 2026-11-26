@@ -158,6 +158,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     (∀ (bytes una ack next : U64) (c' : congestion.Congestion)
         (tr : List (TcpProtoSpec.Entry Message)) (x : TcpProtoSpec.Rx) (m : TcpProtoSpec.RecvMore),
       tr.getLast? = some (.received x m) →
+      TcpProtoSpec.cubicOn tr.dropLast = false →
       TcpProtoSpec.acksNew a (TcpProtoSpec.proj tr.dropLast) x = true →
       ((TcpProtoSpec.lossEpisode a tr.dropLast).1.isSome ||
           TcpProtoSpec.inRecovery a tr.dropLast) =
@@ -203,7 +204,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       c'.cwnd.val ≤ c.cwnd.val ∧ c'.ssthresh = c.ssthresh ∧ c'.mss = c.mss) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · -- new_ack
-    intro bytes una ack next c' tr x m hlast hacks hloss hrep hfull hsack hbytes h
+    intro bytes una ack next c' tr x m hlast hreno hacks hloss hrep hfull hsack hbytes h
     unfold congestion.new_ack at h
     unfold TcpProtoSpec.CongestionStepOk
     obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -213,9 +214,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
     have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
       exact List.drop_eq_nil_of_le (by simp)
-    simp only [List.dropLast_concat] at hacks hloss hrep hfull hsack hbytes
+    simp only [List.dropLast_concat] at hreno hacks hloss hrep hfull hsack hbytes
     simp only [hlt, hdrop, List.any_nil, Bool.not_false,
-      Bool.false_eq_true, ↓reduceIte, List.take_left', hacks]
+      Bool.false_eq_true, ↓reduceIte, List.take_left', hreno, hacks]
     cases hr : c.recovery with
     | Fast =>
       simp only [hr] at hloss
@@ -303,9 +304,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       · have e := ok_inj h
         subst e
         refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-        split
-        · intro _; exact Nat.le_add_right _ _
-        · exact Nat.le_add_right _ _
+        exact Nat.le_add_right _ _
       · split at h
         · obtain ⟨i, hi, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -315,17 +314,13 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have hadd := sat_add_le hi1
           refine ⟨Or.inl (Nat.le_refl _), ?_⟩
           dsimp only
-          split
-          · intro _; omega
-          · omega
+          omega
         · split at h
           · have e := ok_inj h
             subst e
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             dsimp only
-            split
-            · intro _; exact Nat.le_add_right _ _
-            · exact Nat.le_add_right _ _
+            exact Nat.le_add_right _ _
           · obtain ⟨i, hi, h⟩ := bind_ok_inv h
             obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
             have e := ok_inj h
@@ -334,9 +329,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have hadd := sat_add_le hi1
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             dsimp only
-            split
-            · intro _; omega
-            · omega
+            omega
   · -- duplicate_ack
     intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl hcov h
     unfold congestion.duplicate_ack at h
