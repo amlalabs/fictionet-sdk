@@ -1257,7 +1257,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     live_no_reset := fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rw [hest]; intro h; cases h))
     live_no_close_report := fun _ => by
       rw [t_rep]; exact hRows.live_no_close_report at_ c hslot (by rw [hest]; intro h; cases h)
-    est_fin_unsent := fun _ => by rw [k_sfin]; exact hRows.est_fin_unsent at_ c hslot hest
+    est_fin_none := fun _ => by rw [k_sfin]; exact hRows.est_fin_none at_ c hslot hest
     rx_shift_eq := by rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
     retrans_limits_wf := by
       rw [t_r1, t_r2, t_r2s]; exact hRows.retrans_limits_wf at_ c hslot

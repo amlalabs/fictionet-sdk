@@ -185,6 +185,7 @@ private theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.M
     ⟨i, row, (hslot_iff i row).mpr h1, h2, h3, h4⟩
   refine
     { kept := hRel.kept
+      no_wire_close := hRel.no_wire_close
       clock_inv :=
         { key_eq := by rw [hkey]; exact hRel.clock_inv.key_eq
           non_decreasing := hRel.clock_inv.non_decreasing
@@ -229,7 +230,7 @@ private theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.M
           cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
           live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
           live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
-          est_fin_unsent := fun i r hs => hrows.est_fin_unsent i r ((hslot_iff i r).mp hs)
+          est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
           rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
           retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
           syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
@@ -957,6 +958,9 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
+        no_wire_close := by
+          rw [hthl]
+          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
         clock_inv :=
           { key_eq := by rw [hs'_key]; exact hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -1029,7 +1033,7 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           cold_mask_sound := fun i row hslot => hrows.cold_mask_sound i row ((hslot_iff i row).mp hslot)
           live_no_reset := fun i row hslot => hrows.live_no_reset i row ((hslot_iff i row).mp hslot)
           live_no_close_report := fun i row hslot => hrows.live_no_close_report i row ((hslot_iff i row).mp hslot)
-          est_fin_unsent := fun i row hslot => hrows.est_fin_unsent i row ((hslot_iff i row).mp hslot)
+          est_fin_none := fun i row hslot => hrows.est_fin_none i row ((hslot_iff i row).mp hslot)
           rx_shift_eq := fun i row hslot => hrows.rx_shift_eq i row ((hslot_iff i row).mp hslot)
           retrans_limits_wf := fun i row hslot => hrows.retrans_limits_wf i row ((hslot_iff i row).mp hslot)
           syn_una_iss_sync := fun i row hslot => hrows.syn_una_iss_sync i row ((hslot_iff i row).mp hslot)
@@ -1307,6 +1311,9 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hRel1 : TcpTopRel mem laws config key s1 (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'
+        no_wire_close := by
+          rw [hthl]
+          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq, non_decreasing := hnd', clock_eq := hclk_eq
             host_time_le := fun e he' ta hta => by
@@ -1335,7 +1342,7 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
           cold_mask_sound := hrows.cold_mask_sound, live_no_reset := hrows.live_no_reset
-          live_no_close_report := hrows.live_no_close_report, est_fin_unsent := hrows.est_fin_unsent, rx_shift_eq := hrows.rx_shift_eq
+          live_no_close_report := hrows.live_no_close_report, est_fin_none := hrows.est_fin_none, rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf, syn_una_iss_sync := hrows.syn_una_iss_sync
           ts_offset_sync := hrows.ts_offset_sync, receive_shift_sync := hrows.receive_shift_sync
           pre_sync_clean := hrows.pre_sync_clean, send_max_le_buf := hrows.send_max_le_buf
@@ -2004,6 +2011,7 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
     · exact Or.inr ⟨hne_j, hsb, hne, hlast, hrm⟩
   refine
     { kept := hR.kept
+      no_wire_close := hR.no_wire_close
       clock_inv :=
         { key_eq := by rw [h_k]; exact hR.clock_inv.key_eq
           non_decreasing := hR.clock_inv.non_decreasing
@@ -2086,10 +2094,10 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.live_no_close_report at_ row hsb hne
           · exact hrows.live_no_close_report j r hsb hne
-        est_fin_unsent := fun j r hs established => by
+        est_fin_none := fun j r hs established => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hrows.est_fin_unsent at_ row hsb established
-          · exact hrows.est_fin_unsent j r hsb established
+          · subst j; subst r; exact hrows.est_fin_none at_ row hsb established
+          · exact hrows.est_fin_none j r hsb established
         rx_shift_eq := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.rx_shift_eq at_ row hsb

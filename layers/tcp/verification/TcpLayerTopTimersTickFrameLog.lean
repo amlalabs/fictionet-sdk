@@ -81,6 +81,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
+    (hwire : NoWireClose (toHostLog es))
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
     (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
@@ -336,7 +337,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
-      est_fin_unsent := fun j r hs => (hall j r hs).est_fin_unsent
+      est_fin_none := fun j r hs => (hall j r hs).est_fin_none
       rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
       retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
       syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync
@@ -426,7 +427,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h :=
     TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
       ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd'⟩
-  exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩,
+  exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
+    hRel.no_wire_close.appendCalls hwire⟩,
     cs', hR', hRows', hnb', hdue', hcs_ne, hsFit⟩
 
 #print axioms rel_of_slot_update_log

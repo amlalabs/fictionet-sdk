@@ -96,7 +96,7 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_unsent := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_none := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
@@ -121,8 +121,8 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     · exact hRows.live_no_close_report i r0 hs hne0
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.est_fin_unsent i row H.slot
-    · exact hRows.est_fin_unsent i r0 hs
+    · exact hRows.est_fin_none i row H.slot
+    · exact hRows.est_fin_none i r0 hs
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact hRows.rx_shift_eq i row H.slot

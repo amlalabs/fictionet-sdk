@@ -99,7 +99,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     funext nm inc
     unfold ActiveRowOwns
     rw [hS]
-  obtain ⟨hkept, hclk, hq, _⟩ := hrel
+  obtain ⟨hkept, hclk, hq, _, noWireClose⟩ := hrel
   have nextClock : ClockInv mem laws config.receive_bytes key a l :=
       { key_eq := hclk.key_eq
         non_decreasing := hclk.non_decreasing
@@ -132,7 +132,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
         cold_mask_sound := by xfer hRows.cold_mask_sound
         live_no_reset := by xfer hRows.live_no_reset
         live_no_close_report := by xfer hRows.live_no_close_report
-        est_fin_unsent := by xfer hRows.est_fin_unsent
+        est_fin_none := by xfer hRows.est_fin_none
         rx_shift_eq := by xfer hRows.rx_shift_eq
         retrans_limits_wf := by xfer hRows.retrans_limits_wf
         syn_una_iss_sync := by xfer hRows.syn_una_iss_sync
@@ -170,7 +170,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
         unsent_progress := by xfer hDue.unsent_progress
         pending_reset_tracked := by xfer hDue.pending_reset_tracked
         pending_report_pullable := by xfer hDue.pending_report_pullable }
-  exact ⟨⟨hkept, nextClock, nextQueue, cs, hR, nextRows, nextNotBefore, nextDue⟩,
+  exact ⟨⟨hkept, nextClock, nextQueue, ⟨cs, hR, nextRows, nextNotBefore, nextDue⟩, noWireClose⟩,
     nextRows, nextNotBefore, nextDue⟩
 
 /-- The host relation depends on row observations rather than the backing table. -/

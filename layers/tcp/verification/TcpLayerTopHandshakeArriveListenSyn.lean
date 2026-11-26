@@ -2684,10 +2684,10 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rep_cl
         · exact hrows.live_no_close_report j rj hs_old hne
-      est_fin_unsent := fun j rj hsj established => by
+      est_fin_none := fun j rj hsj established => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · rw [hr'_st] at established; cases established
-        · exact hrows.est_fin_unsent j rj hs_old established
+        · exact hrows.est_fin_none j rj hs_old established
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rxsh
@@ -2850,7 +2850,8 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
       finalClock hclk_le finalReports
   have hRel2 : TcpTopRel mem laws config key s2 (l ++ [.host he]) (h ++ xs) :=
-    ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩⟩
+    ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
+      hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal))⟩
   refine ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he], hRel2, hAt, hOnTime_of_rows hrows', ?_, ?_⟩⟩
   · intro impossible
     cases impossible

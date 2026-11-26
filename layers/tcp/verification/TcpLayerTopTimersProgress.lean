@@ -951,7 +951,7 @@ theorem slotInv_planned_nothing
       cold_mask_sound := h.cold_mask_sound
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
-      est_fin_unsent := h.est_fin_unsent
+      est_fin_none := h.est_fin_none
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -1608,7 +1608,7 @@ theorem slotInv_denied_ack_selected
       cold_mask_sound := h.cold_mask_sound
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
-      est_fin_unsent := h.est_fin_unsent
+      est_fin_none := h.est_fin_none
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync

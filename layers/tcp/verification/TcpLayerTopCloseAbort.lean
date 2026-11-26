@@ -834,10 +834,10 @@ private theorem call_abort_tw_expired
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst
       · exact hrows.live_no_close_report j r' hsl0 hst
-    est_fin_unsent := fun j r' hsl established => by
+    est_fin_none := fun j r' hsl established => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
-      · exact hrows.est_fin_unsent j r' hsl0 established
+      · exact hrows.est_fin_none j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
@@ -935,7 +935,19 @@ private theorem call_abort_tw_expired
   have hrel' : TcpTopRel mem laws config key s' (l ++ es)
       (h ++ [.above (.call (.Abort nm, data, out)),
              .up (.answer (.Refused .ConnectionDoesNotExist, out))]) := by
-    refine { kept := hkept', clock_inv := hclk', host_queue := hq', witness := ⟨cs', hR2, hrows', ?_, ?_⟩ }
+    refine
+      { kept := hkept'
+        clock_inv := hclk'
+        host_queue := hq'
+        witness := ⟨cs', hR2, hrows', ?_, ?_⟩
+        no_wire_close := by
+          rw [hhost_eq]
+          apply hrel.no_wire_close.append
+          apply NoWireClose.taggedList
+          intro tag member _
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl
+          all_goals (intro equal; cases equal) }
     · exact {
         rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
         persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
@@ -1822,10 +1834,10 @@ private theorem call_abort_no_sends
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · exact absurd hst1 hst
       · exact hrows.live_no_close_report j r' hsl0 hst
-    est_fin_unsent := fun j r' hsl established => by
+    est_fin_none := fun j r' hsl established => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
-      · exact hrows.est_fin_unsent j r' hsl0 established
+      · exact hrows.est_fin_none j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
@@ -1927,7 +1939,19 @@ private theorem call_abort_no_sends
       exact ⟨h1, h2, h3, pre0, prev, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
   have hrel' : TcpTopRel mem laws config key s' (l ++ es)
       (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
-    refine { kept := hkept', clock_inv := hclk', host_queue := hq', witness := ⟨cs', hR2, hrows', ?_, ?_⟩ }
+    refine
+      { kept := hkept'
+        clock_inv := hclk'
+        host_queue := hq'
+        witness := ⟨cs', hR2, hrows', ?_, ?_⟩
+        no_wire_close := by
+          rw [hhost_eq]
+          apply hrel.no_wire_close.append
+          apply NoWireClose.taggedList
+          intro tag member _
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl
+          all_goals (intro equal; cases equal) }
     · exact {
         rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
         persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
@@ -2862,10 +2886,10 @@ theorem call_abort
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · exact absurd hst1 hst
           · exact hrows.live_no_close_report j r' hsl0 hst
-        est_fin_unsent := fun j r' hsl established => by
+        est_fin_none := fun j r' hsl established => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hst1] at established; cases established
-          · exact hrows.est_fin_unsent j r' hsl0 established
+          · exact hrows.est_fin_none j r' hsl0 established
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
@@ -2970,7 +2994,19 @@ theorem call_abort
           exact ⟨h1, h2, h3, pre0, prev, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
       have hrel' : TcpTopRel mem laws config key s' (l ++ es)
           (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
-        refine { kept := hkept', clock_inv := hclk', host_queue := hq', witness := ⟨cs', hR3, hrows', ?_, ?_⟩ }
+        refine
+          { kept := hkept'
+            clock_inv := hclk'
+            host_queue := hq'
+            witness := ⟨cs', hR3, hrows', ?_, ?_⟩
+            no_wire_close := by
+              rw [hhost_eq]
+              apply hrel.no_wire_close.append
+              apply NoWireClose.taggedList
+              intro tag member _
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+              rcases member with rfl | rfl | rfl
+              all_goals (intro equal; cases equal) }
         · -- `NotBeforeInv`
           exact {
             rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0

@@ -366,7 +366,9 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       have hb' : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hb
       rw [hmask] at hb'
       exact hb')
-    hhost hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
+    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
+      (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh))
+    hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
     (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by
     refine ⟨?_, fun n hn => by
       change (if n = nm then _ else cs n) = cs n
