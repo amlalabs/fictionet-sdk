@@ -83,9 +83,6 @@ What is not proved here is named, each as its own premise:
   `hrtt_new` obligation of `proc_rx_react_burst_ok`). With
   `w_karn_covered` and the old row's `karn_sync`, `karn_sync` of the
   processed row follows (`karn_owed_sample`, `karn_cleared_by_rtt_reaction`);
-* `w_est_fin_unsent`: an ESTABLISHED row has not sent its FIN; no
-  `RowsInv` clause says so, and `state_sync` needs it (an ACK covering a
-  sent FIN would make `ourFinAcked` true on a row that stays ESTABLISHED);
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`:
   `no_pending_obl` (given by `TcpLayerTopDataGeneralGoAdvReact.goStep_adv`),
   `cong_sync`, `ecn_sync`, `owed_sync`, `urgent_sync`, `alive_sync`,
@@ -501,8 +498,6 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧
         min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
-    -- an ESTABLISHED row has not sent its FIN (no `RowsInv` clause says so)
-    (w_est_fin_unsent : ∀ at' : U64, c.send.fin ≠ conn.Fin.Sent at')
     -- the run clears an active Karn marker with timestamps off only when this ACK covers it
     -- (RFC 6298 section 3: `sample_karn`)
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
@@ -1095,7 +1090,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         cases hf : c.send.fin with
         | None => exact Or.inl rfl
         | Queued => exact Or.inr rfl
-        | Sent at' => exact absurd hf (w_est_fin_unsent at')
+        | Sent at' => exact absurd hf (hRows.est_fin_unsent at_ c hslot hest at')
       rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, t_st]
       refine ⟨?_, ?_, hlast.trans hlast_old, ?_⟩
       · rw [hwait, hpeer]
@@ -1248,6 +1243,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     live_no_reset := fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rw [hest]; intro h; cases h))
     live_no_close_report := fun _ => by
       rw [t_rep]; exact hRows.live_no_close_report at_ c hslot (by rw [hest]; intro h; cases h)
+    est_fin_unsent := fun _ => by rw [k_sfin]; exact hRows.est_fin_unsent at_ c hslot hest
     rx_shift_eq := by rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
     retrans_limits_wf := by
       rw [t_r1, t_r2, t_r2s]; exact hRows.retrans_limits_wf at_ c hslot

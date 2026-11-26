@@ -39,7 +39,7 @@ report's `queueReport`, in the same order.
   `TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk`. The record's log step
   gives `no_pending_obl` and `pending_report_pullable`; `AdvReactionOk`'s
   RTT obligation gives the reaction entries' RTT sample for a covered Karn
-  marker. What stays open is named there: `w_rto_hold`, `w_est_fin_unsent`,
+  marker. What stays open is named there: `w_rto_hold`,
   `w_karn_covered`, and the fields of the processed row's match that
   `goStep_adv_procRowOk` does not prove.
 -/
@@ -960,8 +960,6 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       c2.timers.retransmit = c.timers.retransmit → c2.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧
         min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
-    -- an ESTABLISHED row has not sent its FIN
-    (w_est_fin_unsent : ∀ at' : U64, c.send.fin ≠ conn.Fin.Sent at')
     -- the run clears an active Karn marker with timestamps off only when this ACK covers it
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val)
@@ -1023,7 +1021,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     hgo hrun hest hrfin hfin hverd hurg hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
-    w_rto_hold w_est_fin_unsent w_karn_covered ?_ ?_ (fun hn => absurd hnp hn) hclk hnow'
+    w_rto_hold w_karn_covered ?_ ?_ (fun hn => absurd hnp hn) hclk hnow'
   · intro i s0 n0 hi hent hstream honce hy
     obtain ⟨r, hr⟩ := hrtt_new i s0 n0 hi hent hstream honce hy
     refine ⟨0, x.t, r, ?_⟩
