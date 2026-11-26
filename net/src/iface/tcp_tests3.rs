@@ -1604,6 +1604,24 @@ fn test_delayed_ack() {
     );
 }
 
+/// A one-second delayed-ACK setting still acknowledges within half a
+/// second, as RFC 9293 section 3.8.6.3 requires.
+#[test]
+fn test_delayed_ack_under_half_second() {
+    let mut s = socket_established();
+    s.set_ack_delay(Some(Duration::from_millis(1000)));
+    s.send(0, &data(0, b"abc"));
+    recv_nothing(&mut s, 0);
+    recv(
+        &mut s,
+        499,
+        &[Repr {
+            window_len: 61,
+            ..ours(0, 3)
+        }],
+    );
+}
+
 #[test]
 fn test_delayed_ack_win() {
     let mut s = socket_established();
@@ -1965,4 +1983,29 @@ fn test_tsval_disabled_in_local_client() {
     recv(&mut s, 0, &[ours(0, 0)]);
     s.send_slice(b"abcdef").unwrap();
     recv(&mut s, 0, &[text(0, b"abcdef")]);
+}
+
+/// smoltcp's `recv_error_check`: before the connection is open (LISTEN,
+/// SYN-SENT, SYN-RECEIVED) there is nothing to read, and every read call
+/// answers `InvalidState` (smoltcp 0.14 `may_recv` is false there).
+#[test]
+fn test_recv_before_established_is_invalid_state() {
+    for mut s in [socket_listen(), socket_syn_sent(), socket_syn_received()] {
+        let state = s.state();
+        assert_eq!(
+            s.recv(|_| (0, ())),
+            Err(RecvError::InvalidState),
+            "recv in {state}"
+        );
+        assert_eq!(
+            s.recv_slice(&mut [0; 8]),
+            Err(RecvError::InvalidState),
+            "recv_slice in {state}"
+        );
+        assert_eq!(
+            s.peek_slice(&mut [0; 8]),
+            Err(RecvError::InvalidState),
+            "peek_slice in {state}"
+        );
+    }
 }
