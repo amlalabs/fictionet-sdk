@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{PacketBuffer, PacketMetadata, Socket};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
@@ -274,4 +275,78 @@ fn udp_max_sizes_follows_the_ipv6_destination_path() {
 
     assert_eq!(host.iface.udp_max_sizes(local, remote, 0), (before.0, 1360));
     assert_eq!(host.iface.udp_max_sizes(local, other, 0), before);
+}
+
+fn tcp_socket() -> tcp::Socket<'static> {
+    let mut socket = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 4096]),
+        tcp::SocketBuffer::new(vec![0; 4096]),
+    );
+    socket.set_ack_delay(None);
+    socket
+}
+
+fn exchange_tcp(host: &mut Host, peer: &mut Host) -> Vec<Vec<u8>> {
+    let mut sent = Vec::new();
+    for _ in 0..100 {
+        host.poll();
+        let packets: Vec<_> = host.outbound.borrow_mut().drain(..).collect();
+        if packets.is_empty() {
+            return sent;
+        }
+        peer.inbound.borrow_mut().extend(packets.iter().cloned());
+        sent.extend(packets);
+        peer.poll();
+        host.inbound
+            .borrow_mut()
+            .extend(peer.outbound.borrow_mut().drain(..));
+    }
+    panic!("the link never went quiet");
+}
+
+#[test]
+fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
+    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let mut host = Host::new(IpCidr::new(local, 64));
+    let mut peers = [REMOTE6, REMOTE6 + 1].map(|address| {
+        let address = IpAddress::Ipv6(Ipv6Address::from_bits(address));
+        let mut peer = Host::new(IpCidr::new(address, 64));
+        let mut server = tcp_socket();
+        server.listen(REMOTE_PORT).unwrap();
+        let server = peer.set.add(server);
+        let mut client = tcp_socket();
+        client
+            .connect(host.iface.context(), (address, REMOTE_PORT), 6000)
+            .unwrap();
+        let client = host.set.add(client);
+        exchange_tcp(&mut host, &mut peer);
+        assert_eq!(
+            peer.set.get::<tcp::Socket<'_>>(server).state(),
+            tcp::State::Established
+        );
+        (address, peer, client, server)
+    });
+
+    let remote = peers[0].0;
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1460);
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(too_big(&sent, 1280));
+    assert_eq!(
+        host.socket().take_icmp_error().unwrap().rest,
+        1280u32.to_be_bytes()
+    );
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 1240);
+    assert_eq!(host.iface.udp_max_sizes(local, peers[1].0, 0).1, 1460);
+
+    let payload = [7; 2048];
+    for (_, peer, client, server) in &mut peers {
+        let client = host.set.get_mut::<tcp::Socket<'_>>(*client);
+        assert_eq!(client.send_slice(&payload).unwrap(), payload.len());
+        let packets = exchange_tcp(&mut host, peer);
+        assert_eq!(packets.iter().map(Vec::len).max(), Some(1280));
+        let server = peer.set.get_mut::<tcp::Socket<'_>>(*server);
+        let mut received = [0; 2048];
+        assert_eq!(server.recv_slice(&mut received).unwrap(), payload.len());
+        assert_eq!(received, payload);
+    }
 }
