@@ -924,16 +924,14 @@ theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive at h
   split at h
   · split at h
-    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
         have e := (Prod.mk.inj (ok_inj h)).2; subst e
         exact step_clock_queue lw _ _ _ _ hq hsc
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+      · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
         apply ite_ok h
         · intro h
