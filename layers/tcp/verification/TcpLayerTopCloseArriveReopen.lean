@@ -115,6 +115,12 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
     (hntw1 : isTimeWaitDue row1 now1 = false)
     (hnidl1 : ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val))
     (hidle1 : row1.timers.idle = row1.user_timeout_at)
+    (heldRto : row1.timers.retransmit.val < seq.FAR.val ∧ row1.timers.retransmit.val ≤ now1.val →
+      row1.ecn.timer_hold = true)
+    (room : 0 <
+      min (TcpLayerTier1.peerSendMss row0.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss row0.ends.network) -
+      (if row0.settings.offer_timestamps && seg.stamps.isSome then 12 else 0))
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row0.ends)
     (hcan : canReopenTw row0 seg = true) :
     ∃ row2 c',
@@ -132,7 +138,7 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
     by_cases hw : row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val
     · simp only [hw, decide_true, ↓reduceIte]
       obtain ⟨r1b, hr1b, htp1b, -, -, -, hntw1b, -⟩ :=
-        tick_timeWait_live_spec iR iM eR eM row1 now1 htp1.state hntw1 hnidl1 hidle1 huna1 hka1
+        tick_timeWait_live_spec iR iM eR eM row1 now1 htp1.state hntw1 hnidl1 hidle1 huna1 hka1 heldRto
       exact ⟨r1b, hr1b, htp1b, hntw1b⟩
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
       exact ⟨{ row1 with now := now1 }, rfl,
@@ -142,13 +148,18 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
   obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ := hrow1_step
   have htp02 : TwPreserved row0 row1b now1 := htp1.trans htp1b
   have hcan2 := htp02.can_reopen htw0 seg hcan
-  obtain ⟨c', hreop_ok, -⟩ := reopen_from_time_wait_spec iR iM eR eM lwB row1b decoded seg row0.ends now1
+  obtain ⟨c', hreop_ok, facts⟩ :=
+    reopen_from_time_wait_spec iR iM eR eM lwB row1b decoded seg row0.ends now1
+  have usable : c'.incarnation.agreed.send_mss ≠ 0#u64 := by
+    intro noRoom
+    have zero : c'.agreed.send_mss.val = 0 := congrArg UScalar.val noRoom
+    rw [facts.agreed_send_mss, htp02.settings] at zero
+    omega
   refine ⟨row1b, c', htp02, ?_, hreop_ok⟩
   rw [arrive_row_with_time_wait_reduce iR iM eR eM row1 row1b key decoded seg bytes net
     row0.ends ce now1 htp1.now htp1b.state hntw1b hends hrun1b]
-  unfold arrive.Conn.arrive_open_with
-  rw [can_reopen_time_wait_spec iR iM eR eM row1b seg, hcan2, bind_ok]
-  simp only [↓reduceIte, hreop_ok, bind_ok]
+  exact arrive_open_with_reopen_accepts iR iM eR eM row1b c' decoded seg bytes
+    row0.ends ce now1 hcan2 hreop_ok usable
 
 private theorem tx_tos_off_zero {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
