@@ -407,7 +407,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
             (.receive []) .ConnectionClosing .connectionClosing out trivial hask_recv hallowed
           exact ⟨(.Refused .ConnectionClosing, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal))⟩, hat', hot'⟩
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot'⟩
         by_cases hclosing : row.recv.buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
         · obtain ⟨hans, hout_eq, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2
@@ -1085,7 +1085,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_receive hrel.kept t nm data out out' n hallowed
           exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal))⟩, hat', hot'⟩
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot'⟩
     · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hout_eq, hrow'_same⟩ := hgen_ne hg
       subst hans; subst out'

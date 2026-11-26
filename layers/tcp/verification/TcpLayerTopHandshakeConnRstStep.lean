@@ -455,7 +455,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
         rw [hm0.not_ended] at hend_t; cases hend_t
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireClose : NoWireClose (toHostLog [ev]) :=
-    NoWireClose.call (by intro _ _ _ equal; cases equal)
+    NoWireClose.call (by intro _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
 

@@ -212,6 +212,9 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     set p := endsToPair row.ends with hp_def
     set x0 : Tagged Msg := ⟨some p, none, .entry (.timerExpired now.val)⟩ with hx0
     set e0 : CallsEv Msg := .host (.conn nm x0) with he0
+    have noWireClose : NoWireClose (toHostLog [e0]) := by
+      rw [he0, hx0]
+      exact NoWireClose.conn (by intro _ equal; cases equal)
     have he0_time : ∀ e ∈ [e0], e.time = some s.clock.val := by
       intro e he
       rw [List.mem_singleton] at he
@@ -241,7 +244,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       hRel hslot hup
       raiseFlags_ro raiseFlags_ao g2 g3 g4 g5 (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
-      rfl (NoWireClose.conn (by intro _ equal; cases equal))
+      rfl noWireClose
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rfl)
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rw [hnow]; rfl)
       (by intro e he; rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl⟩)
