@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
@@ -58,12 +59,14 @@ def arrive.Conn.ep_round_check
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     | some r => ok r
+  let elapsed ←
+    lift (core.num.U64.saturating_sub self.now self.send_cold.ep_last_at)
   let (r, b) ←
     match self.congestion.repair with
     | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
     | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
-  let i ← lift (core.num.U64.saturating_add self.send_cold.ep_last_at srtt)
-  if covered || (b && (self.now >= i))
+  let i ← seq.max64 srtt 1#u64
+  if covered || (b && (elapsed >= i))
   then
     ok
       {
