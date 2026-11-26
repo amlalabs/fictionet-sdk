@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.conn_MSS_V6
+public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,10 +56,14 @@ def arrive.Conn.send_mss_for
               then ok conn.DEFAULT_MSS_V6
               else ok conn.DEFAULT_MSS_V4
     | some m => ok (UScalar.cast .U64 m)
-  let options ←
-    if self.offer_timestamps && stamps
-    then ok arrive.TIMESTAMPS_LEN
-    else ok 0#u64
+  let b ←
+    conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with ends := { self.ends with network := n } }
+  let options ← if b && stamps
+                  then ok arrive.TIMESTAMPS_LEN
+                  else ok 0#u64
   let i ←
     arrive.Conn.receive_mss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

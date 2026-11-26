@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.congestion_Congestion_opened
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
@@ -327,17 +328,33 @@ def arrive.Conn.arrive_syn_sent
                 ok (arrive.Reply.None, self6)
               else ok (arrive.Reply.None, self5)
             else
-              let (a1, b6) ←
-                if self3.offer_timestamps
+              let b6 ←
+                conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self3
+                      with
+                      send :=
+                        {
+                          self3.send
+                            with
+                            window := i4,
+                            wl1 := self3.recv.irs,
+                            max_window := i4
+                        }
+                  }
+              let (a1, b7) ←
+                if b6
                 then
                   if self3.send.iss < self3.send.max
                   then
                     do
-                    let (s, b7) ←
+                    let (s, b8) ←
                       match self3.agreed.stamps with
                       | conn.Stamps.Off => ok (conn.Stamps.Off, true)
                       | conn.Stamps.On => ok (conn.Stamps.On, false)
-                    ok ({ self3.agreed with stamps := s }, b7)
+                    ok ({ self3.agreed with stamps := s }, b8)
                   else ok (self3.agreed, false)
                 else ok (self3.agreed, false)
               let self4 ←
@@ -358,7 +375,7 @@ def arrive.Conn.arrive_syn_sent
                             max_window := i4
                         },
                       send_cold :=
-                        { self3.send_cold with crossing_ts_offer := b6 }
+                        { self3.send_cold with crossing_ts_offer := b7 }
                   }
               let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)
               let i6 ← seq.CYCLE + i5
@@ -430,17 +447,31 @@ def arrive.Conn.arrive_syn_sent
               { self2 with agreed := a, ecn := { self2.ecn with enabled := e }
               }
           let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let (a1, b6) ←
-            if self3.offer_timestamps
+          let b6 ←
+            conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self3
+                  with
+                  send :=
+                    {
+                      self3.send
+                        with
+                        window := i4, wl1 := self3.recv.irs, max_window := i4
+                    }
+              }
+          let (a1, b7) ←
+            if b6
             then
               if self3.send.iss < self3.send.max
               then
                 do
-                let (s, b7) ←
+                let (s, b8) ←
                   match self3.agreed.stamps with
                   | conn.Stamps.Off => ok (conn.Stamps.Off, true)
                   | conn.Stamps.On => ok (conn.Stamps.On, false)
-                ok ({ self3.agreed with stamps := s }, b7)
+                ok ({ self3.agreed with stamps := s }, b8)
               else ok (self3.agreed, false)
             else ok (self3.agreed, false)
           let self4 ←
@@ -458,7 +489,7 @@ def arrive.Conn.arrive_syn_sent
                         with
                         window := i4, wl1 := self3.recv.irs, max_window := i4
                     },
-                  send_cold := { self3.send_cold with crossing_ts_offer := b6 }
+                  send_cold := { self3.send_cold with crossing_ts_offer := b7 }
               }
           let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)
           let i6 ← seq.CYCLE + i5
