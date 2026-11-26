@@ -573,3 +573,18 @@ fn test_empty_datagram_behind_read_data() {
         Ok((&b"abcdef"[..], remote_metadata_with_local()))
     );
 }
+
+/// `close` empties both buffers, as smoltcp's does: a datagram queued and
+/// not yet sent never goes after it.
+#[test]
+fn test_close_drops_queued_datagrams() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let mut socket = Socket::new(buffer(1), buffer(1));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.socket(h).close();
+    assert_eq!(host.socket(h).send_queue(), 0);
+    host.poll();
+    assert!(host.sent().is_empty());
+}
