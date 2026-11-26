@@ -66,7 +66,7 @@ def Queue.place
          else ok none
     else
       let m ← Slice.index_usize s1 self.start
-      if self.tail > m.offset
+      if self.tail >= m.offset
       then
         let i ← self.tail + len
         if i <= capacity

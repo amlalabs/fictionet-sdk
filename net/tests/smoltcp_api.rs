@@ -1,0 +1,328 @@
+//! Programs written against smoltcp 0.14's socket API, run on two
+//! interfaces joined by an in-memory IP link: each test is a pattern a
+//! smoltcp user writes, and checks the answers smoltcp gives.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::socket::tcp;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
+
+type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+
+struct Pipe {
+    rx: Shared,
+    tx: Shared,
+}
+
+struct Rx(Vec<u8>);
+struct Tx(Shared);
+
+impl RxToken for Rx {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+impl TxToken for Tx {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = vec![0; len];
+        let r = f(&mut packet);
+        self.0.borrow_mut().push_back(packet);
+        r
+    }
+}
+
+impl Device for Pipe {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        let p = self.rx.borrow_mut().pop_front()?;
+        Some((Rx(p), Tx(self.tx.clone())))
+    }
+    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        Some(Tx(self.tx.clone()))
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = 1500;
+        caps
+    }
+}
+
+fn iface(device: &mut Pipe, last: u8) -> Interface {
+    let mut iface = Interface::new(
+        Config::with_seed(HardwareAddress::Ip, 0x5eed + u64::from(last)),
+        device,
+        Instant::from_millis(0),
+    );
+    iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+            .unwrap()
+    });
+    iface
+}
+
+const SERVER: IpAddress = IpAddress::v4(10, 0, 0, 2);
+
+struct World {
+    a: Interface,
+    b: Interface,
+    da: Pipe,
+    db: Pipe,
+    sa: SocketSet<'static>,
+    sb: SocketSet<'static>,
+    now: i64,
+}
+
+fn tcp_socket() -> tcp::Socket<'static> {
+    let mut s = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 4096]),
+        tcp::SocketBuffer::new(vec![0; 4096]),
+    );
+    s.set_ack_delay(None);
+    s
+}
+
+impl World {
+    fn new() -> Self {
+        let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut da = Pipe {
+            rx: x.clone(),
+            tx: y.clone(),
+        };
+        let mut db = Pipe { rx: y, tx: x };
+        let a = iface(&mut da, 1);
+        let b = iface(&mut db, 2);
+        World {
+            a,
+            b,
+            da,
+            db,
+            sa: SocketSet::new(vec![]),
+            sb: SocketSet::new(vec![]),
+            now: 0,
+        }
+    }
+
+    fn settle(&mut self) {
+        let now = Instant::from_millis(self.now);
+        for _ in 0..100 {
+            self.a.poll(now, &mut self.da, &mut self.sa);
+            self.b.poll(now, &mut self.db, &mut self.sb);
+            if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
+                return;
+            }
+        }
+        panic!("the link never went quiet");
+    }
+
+    fn client(&mut self, port: u16) -> SocketHandle {
+        let mut c = tcp_socket();
+        c.connect(self.a.context(), (SERVER, 80), port).unwrap();
+        self.sa.add(c)
+    }
+
+    fn ca(&mut self, h: SocketHandle) -> &mut tcp::Socket<'static> {
+        self.sa.get_mut(h)
+    }
+
+    fn sb_(&mut self, h: SocketHandle) -> &mut tcp::Socket<'static> {
+        self.sb.get_mut(h)
+    }
+}
+
+/// smoltcp's acceptor pool: several sockets listen on one port, and each
+/// SYN that arrives takes one of them, even two SYNs in one poll.
+#[test]
+fn two_listeners_on_one_port_take_two_connections() {
+    let mut w = World::new();
+    let mut handles = Vec::new();
+    for _ in 0..2 {
+        let mut s = tcp_socket();
+        s.listen(80).unwrap();
+        handles.push(w.sb.add(s));
+    }
+    let c1 = w.client(10001);
+    let c2 = w.client(10002);
+    w.settle();
+    w.settle();
+    assert_eq!(w.ca(c1).state(), tcp::State::Established);
+    assert_eq!(w.ca(c2).state(), tcp::State::Established);
+    for &h in &handles {
+        assert_eq!(w.sb_(h).state(), tcp::State::Established);
+    }
+}
+
+/// A server closes its connection and listens again on the same socket,
+/// the loop every smoltcp server example runs.
+#[test]
+fn a_server_listens_again_after_its_connection_closes() {
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    let server = w.sb.add(s);
+    let c1 = w.client(10001);
+    w.settle();
+    assert_eq!(w.sb_(server).state(), tcp::State::Established);
+    // The client closes first; the server reads the end, closes, and its
+    // socket ends CLOSED (LAST-ACK acknowledged).
+    w.ca(c1).close();
+    w.settle();
+    let mut buf = [0u8; 16];
+    assert_eq!(
+        w.sb_(server).recv_slice(&mut buf),
+        Err(tcp::RecvError::Finished)
+    );
+    w.sb_(server).close();
+    w.settle();
+    assert_eq!(w.sb_(server).state(), tcp::State::Closed);
+    assert!(!w.sb_(server).is_open());
+    w.sb_(server).listen(80).unwrap();
+    let c2 = w.client(10002);
+    w.settle();
+    assert_eq!(w.ca(c2).state(), tcp::State::Established);
+    assert_eq!(w.sb_(server).state(), tcp::State::Established);
+    assert_eq!(w.ca(c2).send_slice(b"hello"), Ok(5));
+    w.settle();
+    assert_eq!(w.sb_(server).recv_slice(&mut buf), Ok(5));
+    assert_eq!(&buf[..5], b"hello");
+}
+
+/// Two clients that let the interface choose the port get two different
+/// ports, and both connect.
+#[test]
+fn two_ephemeral_clients_connect() {
+    let mut w = World::new();
+    let mut handles = Vec::new();
+    for _ in 0..2 {
+        let mut s = tcp_socket();
+        s.listen(80).unwrap();
+        handles.push(w.sb.add(s));
+    }
+    let c1 = w.client(0);
+    let c2 = w.client(0);
+    let p1 = w.ca(c1).local_endpoint().unwrap().port;
+    let p2 = w.ca(c2).local_endpoint().unwrap().port;
+    assert_ne!(p1, p2);
+    w.settle();
+    assert_eq!(w.ca(c1).state(), tcp::State::Established);
+    assert_eq!(w.ca(c2).state(), tcp::State::Established);
+}
+
+/// The peer's abort reaches the socket as smoltcp reports it: CLOSED, and
+/// reads and writes refused with `InvalidState`.
+#[test]
+fn a_reset_from_the_peer_closes_the_socket() {
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    let server = w.sb.add(s);
+    let c = w.client(10001);
+    w.settle();
+    w.sb_(server).abort();
+    w.settle();
+    assert_eq!(w.ca(c).state(), tcp::State::Closed);
+    assert!(!w.ca(c).is_open());
+    assert!(!w.ca(c).may_send());
+    assert!(!w.ca(c).may_recv());
+    let mut buf = [0u8; 4];
+    assert_eq!(
+        w.ca(c).recv_slice(&mut buf),
+        Err(tcp::RecvError::InvalidState)
+    );
+    assert_eq!(w.ca(c).send_slice(b"x"), Err(tcp::SendError::InvalidState));
+}
+
+/// Data the peer sent before its FIN is all read, then `Finished`; the
+/// socket can still send in CLOSE-WAIT, as smoltcp's.
+#[test]
+fn data_then_fin_reads_then_finished_and_close_wait_sends() {
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    let server = w.sb.add(s);
+    let c = w.client(10001);
+    w.settle();
+    assert_eq!(w.ca(c).send_slice(b"abc"), Ok(3));
+    w.ca(c).close();
+    w.settle();
+    assert_eq!(w.sb_(server).state(), tcp::State::CloseWait);
+    assert!(w.sb_(server).may_recv());
+    assert!(w.sb_(server).can_recv());
+    assert!(w.sb_(server).may_send());
+    let mut buf = [0u8; 8];
+    assert_eq!(w.sb_(server).recv_slice(&mut buf), Ok(3));
+    assert!(!w.sb_(server).may_recv());
+    assert_eq!(
+        w.sb_(server).recv_slice(&mut buf),
+        Err(tcp::RecvError::Finished)
+    );
+    assert_eq!(w.sb_(server).send_slice(b"bye"), Ok(3));
+    w.sb_(server).close();
+    assert!(!w.sb_(server).may_send());
+    w.settle();
+    assert_eq!(w.ca(c).recv_slice(&mut buf), Ok(3));
+    assert_eq!(&buf[..3], b"bye");
+    assert_eq!(w.ca(c).recv_slice(&mut buf), Err(tcp::RecvError::Finished));
+    assert_eq!(w.ca(c).state(), tcp::State::TimeWait);
+    assert!(!w.ca(c).is_open());
+    assert!(!w.ca(c).is_active());
+}
+
+/// An idle connection needs no poll; data sent and not acknowledged
+/// needs one by its retransmission timeout.
+#[test]
+fn poll_at_idle_and_with_data_in_flight() {
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    let server = w.sb.add(s);
+    let c = w.client(10001);
+    w.settle();
+    let now = Instant::from_millis(w.now);
+    assert_eq!(w.a.poll_at(now, &w.sa), None, "client idle");
+    assert_eq!(w.b.poll_at(now, &w.sb), None, "server idle");
+    assert_eq!(w.ca(c).send_slice(b"abc"), Ok(3));
+    assert_eq!(w.a.poll_at(now, &w.sa), Some(now));
+    w.a.poll(now, &mut w.da, &mut w.sa);
+    // The segment is lost.
+    w.db.rx.borrow_mut().clear();
+    let at = w.a.poll_at(now, &w.sa).expect("a retransmission is due");
+    assert!(at > now);
+    assert!(at <= now + fictionet_net::time::Duration::from_secs(3));
+    let _ = server;
+}
+
+/// A connection whose socket is removed from the set is gone: the peer's
+/// next segment is answered with a reset, as smoltcp answers a segment
+/// for no socket, and a new socket in the freed place starts clean.
+#[test]
+fn a_removed_socket_s_connection_is_reset() {
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    let server = w.sb.add(s);
+    let c = w.client(10001);
+    w.settle();
+    let removed: tcp::Socket<'static> = match w.sb.remove(server) {
+        fictionet_net::socket::Socket::Tcp(s) => s,
+        _ => panic!("not TCP"),
+    };
+    assert_eq!(removed.state(), tcp::State::Established);
+    let mut s2 = tcp_socket();
+    s2.listen(81).unwrap();
+    let server2 = w.sb.add(s2);
+    w.now += 1;
+    assert_eq!(w.ca(c).send_slice(b"abc"), Ok(3));
+    w.settle();
+    assert_eq!(w.ca(c).state(), tcp::State::Closed);
+    assert_eq!(w.sb_(server2).state(), tcp::State::Listen);
+}

@@ -768,6 +768,13 @@ impl<'a> Socket<'a> {
         let Some(ends) = ends_of(source, port, remote) else {
             return Err(ConnectError::Unaddressable);
         };
+        // Refused arguments leave a socket in TIME-WAIT as it was.
+        if (ends.remote_port == 0)
+            | fictionet_layer_tcp::unspecified_remote(&ends.network)
+            | fictionet_layer_tcp::invalid_remote(&ends.network)
+        {
+            return Err(ConnectError::Unaddressable);
+        }
         self.leave_time_wait();
         let nagle = self.conn.nagle;
         let tos = self.conn.tos;
