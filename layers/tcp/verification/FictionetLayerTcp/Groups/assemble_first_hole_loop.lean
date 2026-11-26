@@ -318,26 +318,15 @@ def arrive.Conn.duplicate
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
     if b1 && b2
     then
-      let self2 ←
-        arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              congestion :=
-                { self1.congestion with recovery := r1, repair := r2 }
-          }
-      if was_fast && (self2.congestion.cwnd < self.congestion.cwnd)
-      then
-        ok
-          {
-            self2
-              with
-              congestion :=
-                { self2.congestion with cwnd := self.congestion.cwnd }
-          }
-      else ok self2
+      arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self1
+            with
+            congestion :=
+              { self1.congestion with recovery := r1, repair := r2 }
+        }
     else
       ok
         {

@@ -1,0 +1,245 @@
+//! An ICMPv4 Fragmentation Needed or an ICMPv6 Packet Too Big about a
+//! datagram a UDP socket sent reaches that socket as an ICMP error (RFC 1122
+//! section 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
+//! messages that it receives from the IP layer"), each time the path's MTU
+//! drops, and the socket keeps sending.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::socket::udp::{PacketBuffer, PacketMetadata, Socket};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{
+    HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
+};
+
+type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+
+struct Wire {
+    rx: Shared,
+    tx: Shared,
+}
+
+struct Rx(Vec<u8>);
+struct Tx(Shared);
+
+impl RxToken for Rx {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+impl TxToken for Tx {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = vec![0; len];
+        let r = f(&mut packet);
+        self.0.borrow_mut().push_back(packet);
+        r
+    }
+}
+
+impl Device for Wire {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        let p = self.rx.borrow_mut().pop_front()?;
+        Some((Rx(p), Tx(self.tx.clone())))
+    }
+    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        Some(Tx(self.tx.clone()))
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = 1500;
+        caps
+    }
+}
+
+const LOCAL4: Ipv4Address = Ipv4Address::new(192, 168, 1, 1);
+const REMOTE4: Ipv4Address = Ipv4Address::new(192, 168, 1, 2);
+const ROUTER4: Ipv4Address = Ipv4Address::new(192, 168, 1, 254);
+const LOCAL6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
+const REMOTE6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+const ROUTER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
+const PORT: u16 = 4000;
+const REMOTE_PORT: u16 = 5000;
+
+struct Host {
+    iface: Interface,
+    wire: Wire,
+    set: SocketSet<'static>,
+    inbound: Shared,
+    outbound: Shared,
+    socket: SocketHandle,
+}
+
+impl Host {
+    fn new(address: IpCidr) -> Self {
+        let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut wire = Wire {
+            rx: inbound.clone(),
+            tx: outbound.clone(),
+        };
+        let mut iface = Interface::new(
+            Config::new(HardwareAddress::Ip),
+            &mut wire,
+            Instant::from_millis(0),
+        );
+        iface.update_ip_addrs(|a| a.push(address).unwrap());
+        let meta = || vec![PacketMetadata::EMPTY; 4];
+        let mut socket = Socket::new(
+            PacketBuffer::new(meta(), vec![0; 8192]),
+            PacketBuffer::new(meta(), vec![0; 8192]),
+        );
+        socket.bind(PORT).unwrap();
+        let mut set = SocketSet::new(vec![]);
+        let socket = set.add(socket);
+        let mut host = Self {
+            iface,
+            wire,
+            set,
+            inbound,
+            outbound,
+            socket,
+        };
+        host.poll();
+        host
+    }
+
+    fn poll(&mut self) {
+        let _ = self
+            .iface
+            .poll(Instant::from_millis(0), &mut self.wire, &mut self.set);
+    }
+
+    fn socket(&mut self) -> &mut Socket<'static> {
+        self.set.get_mut(self.socket)
+    }
+
+    /// Sends `len` octets to `to` and returns the one packet that left.
+    fn send(&mut self, to: IpEndpoint, len: usize) -> Vec<u8> {
+        self.socket().send_slice(&vec![7; len], to).unwrap();
+        self.poll();
+        let mut sent: Vec<Vec<u8>> = self.outbound.borrow_mut().drain(..).collect();
+        assert_eq!(sent.len(), 1, "one packet leaves");
+        sent.pop().unwrap()
+    }
+
+    fn arrive(&mut self, packet: Vec<u8>) {
+        self.inbound.borrow_mut().push_back(packet);
+        self.poll();
+    }
+}
+
+fn sum(octets: &[u8], mut acc: u32) -> u32 {
+    let mut i = 0;
+    while i + 1 < octets.len() {
+        acc += u32::from(u16::from_be_bytes([octets[i], octets[i + 1]]));
+        i += 2;
+    }
+    if i < octets.len() {
+        acc += u32::from(octets[i]) << 8;
+    }
+    acc
+}
+
+fn fold(mut acc: u32) -> u16 {
+    while acc > 0xffff {
+        acc = (acc & 0xffff) + (acc >> 16);
+    }
+    !(acc as u16)
+}
+
+/// An ICMPv4 Fragmentation Needed (type 3, code 4) from the router quoting
+/// `quoted`'s header and first eight data octets, with next-hop MTU `mtu`
+/// (RFC 1191 section 4).
+fn frag_needed(quoted: &[u8], mtu: u16) -> Vec<u8> {
+    let mut icmp = vec![3u8, 4, 0, 0, 0, 0];
+    icmp.extend_from_slice(&mtu.to_be_bytes());
+    icmp.extend_from_slice(&quoted[..28]);
+    let c = fold(sum(&icmp, 0));
+    icmp[2..4].copy_from_slice(&c.to_be_bytes());
+    let total = 20 + icmp.len();
+    let mut p = vec![0u8; 20];
+    p[0] = 0x45;
+    p[2..4].copy_from_slice(&(total as u16).to_be_bytes());
+    p[8] = 64;
+    p[9] = 1;
+    p[12..16].copy_from_slice(&ROUTER4.octets());
+    p[16..20].copy_from_slice(&LOCAL4.octets());
+    let hc = fold(sum(&p[..20], 0));
+    p[10..12].copy_from_slice(&hc.to_be_bytes());
+    p.extend_from_slice(&icmp);
+    p
+}
+
+/// An ICMPv6 Packet Too Big (type 2) from the router quoting as much of
+/// `quoted` as fits the minimum MTU, with MTU `mtu` (RFC 4443 section 3.2).
+fn too_big(quoted: &[u8], mtu: u32) -> Vec<u8> {
+    let mut icmp = vec![2u8, 0, 0, 0];
+    icmp.extend_from_slice(&mtu.to_be_bytes());
+    icmp.extend_from_slice(&quoted[..quoted.len().min(1280 - 48)]);
+    let mut pseudo = Vec::new();
+    pseudo.extend_from_slice(&ROUTER6.to_be_bytes());
+    pseudo.extend_from_slice(&LOCAL6.to_be_bytes());
+    pseudo.extend_from_slice(&(icmp.len() as u32).to_be_bytes());
+    pseudo.extend_from_slice(&[0, 0, 0, 58]);
+    let c = fold(sum(&icmp, sum(&pseudo, 0)));
+    icmp[2..4].copy_from_slice(&c.to_be_bytes());
+    let mut p = vec![0x60, 0, 0, 0];
+    p.extend_from_slice(&(icmp.len() as u16).to_be_bytes());
+    p.push(58);
+    p.push(64);
+    p.extend_from_slice(&ROUTER6.to_be_bytes());
+    p.extend_from_slice(&LOCAL6.to_be_bytes());
+    p.extend_from_slice(&icmp);
+    p
+}
+
+#[test]
+fn fragmentation_needed_reaches_the_udp_socket_as_the_mtu_drops() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    for (len, mtu) in [(1400, 1300u16), (1200, 1000), (900, 576)] {
+        let sent = host.send(to, len);
+        assert_eq!(&sent[16..20], &REMOTE4.octets());
+        host.arrive(frag_needed(&sent, mtu));
+        let error = host
+            .socket()
+            .take_icmp_error()
+            .expect("the Fragmentation Needed reaches the socket");
+        assert_eq!((error.kind, error.code), (3, 4));
+        assert_eq!(error.rest[2..4], mtu.to_be_bytes());
+        assert!(host.socket().take_icmp_error().is_none());
+    }
+    host.send(to, 500);
+}
+
+#[test]
+fn packet_too_big_reaches_the_udp_socket_as_the_mtu_drops() {
+    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let mut host = Host::new(IpCidr::new(local, 64));
+    let to = IpEndpoint::new(
+        IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6)),
+        REMOTE_PORT,
+    );
+    for (len, mtu) in [(1400, 1400u32), (1300, 1350), (1200, 1280)] {
+        let sent = host.send(to, len);
+        assert_eq!(&sent[24..40], &REMOTE6.to_be_bytes());
+        host.arrive(too_big(&sent, mtu));
+        let error = host
+            .socket()
+            .take_icmp_error()
+            .expect("the Packet Too Big reaches the socket");
+        assert_eq!((error.kind, error.code), (2, 0));
+        assert_eq!(error.rest, mtu.to_be_bytes());
+        assert!(host.socket().take_icmp_error().is_none());
+    }
+    host.send(to, 500);
+}

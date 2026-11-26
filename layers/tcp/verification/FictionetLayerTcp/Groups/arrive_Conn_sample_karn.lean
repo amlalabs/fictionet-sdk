@@ -145,8 +145,8 @@ def arrive.Conn.syn_acked
             {
               self1.retrans
                 with
-                retransmissions := 0#u8,
                 probe_since := seq.FAR,
+                retransmissions := 0#u8,
                 r1_advised := false
             }
       }

@@ -92,6 +92,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_merge_from_loop
 public import FictionetLayerTcp.Groups.assemble_insert_loop
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
 public import FictionetLayerTcp.Groups.arrive_Conn_record_sack_recent_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent

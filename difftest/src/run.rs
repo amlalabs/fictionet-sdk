@@ -253,6 +253,7 @@ fn mode_words(mode: Mode) -> String {
         Mode::Hold(ms) => format!("mode=hold hold_ms={ms}"),
         Mode::Shut => "mode=shut".into(),
         Mode::Idle(ms) => format!("mode=idle hold_ms={ms}"),
+        Mode::Trickle(n, write) => format!("mode=trickle bytes={n} write={write}"),
     }
 }
 

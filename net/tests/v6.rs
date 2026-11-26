@@ -750,3 +750,44 @@ fn a_router_advertisement_s_mtu_is_used() {
     }
     assert_eq!(small, 1, "the small datagram went");
 }
+
+#[test]
+fn udp_queued_while_the_address_is_tentative_goes_once_it_is_assigned() {
+    // A datagram queued during the duplicate address test (RFC 4862 5.4:
+    // a tentative address is not used as a source) waits for the test to
+    // end and then goes: send accepted it, so it is not lost.
+    let mut w = World::new(Medium::Ethernet);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    u.bind(5000).unwrap();
+    let uh = w.sa.add(u);
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    w.sa.get_mut::<udp::Socket<'_>>(uh)
+        .send_slice(b"early", (v6(B), 5001))
+        .unwrap();
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    let wake = w.a.poll_at(Instant::from_millis(0), &w.sa);
+    assert!(
+        wake.is_none_or(|t| t > Instant::from_millis(0)),
+        "a datagram waiting for its source must not busy-poll (got {wake:?})"
+    );
+    let mut sb_udp = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    sb_udp.bind(5001).unwrap();
+    let bh = w.sb.add(sb_udp);
+    w.run(3000, 10);
+    let got =
+        w.sb.get_mut::<udp::Socket<'_>>(bh)
+            .recv()
+            .map(|(d, _)| d.to_vec());
+    assert_eq!(
+        got.ok(),
+        Some(b"early".to_vec()),
+        "a datagram queued while the source was tentative must be sent once DAD ends"
+    );
+}

@@ -49,7 +49,7 @@ def arrive.Conn.hold_fin
   assemble.Run)) (self : conn.Conn B E) («at» : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if «at» <= self.recv.next
+  if («at» <= self.recv.next) || («at» >= self.recv.edge)
   then ok self
   else
     let rows ← coreconvertAsRefESliceRunInst.as_ref self.recv.early.rows

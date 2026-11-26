@@ -11,8 +11,8 @@ use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{
-    ACK, Arenas, Bound, CYCLE, Config, Conn, Ends, FAR, FIN, MSL_MS, Memory, NO_RESET, Owed,
-    RESETS, Reset, Run, SYN, State, Syns, Tcp, layout, wire,
+    ACK, Arenas, Bound, CYCLE, Config, Conn, Ends, FAR, FIN, KeepAlive, MSL_MS, Memory, NO_RESET,
+    Owed, RESETS, Reset, Run, SYN, State, Syns, Tcp, layout, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
@@ -1720,6 +1720,60 @@ fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
     assert!(
         a.rows[0].user_timeout_at >= t2 + rto,
         "keep-alive user-timeout close must wait at least RTO after last probe"
+    );
+}
+
+#[test]
+fn disabling_keep_alive_clears_probe_state() {
+    let mut local = make_host(1, RESETS, 44);
+    let mut peer = make_host(1, RESETS, 45);
+    let local_port = 19007;
+    let peer_port = 80;
+    establish_pair(&mut local, &mut peer, 0, local_port, peer_port, 100);
+    local.rows[0].set_keep_alive(10);
+    local.tick(120);
+    let mut buffer = [0; 256];
+    let (len, network) = local.pull(&mut buffer, 120).expect("send keep-alive probe");
+    let _ = peer.take(&network, &buffer[..len], Syns::Taken, 120);
+    assert_eq!(local.rows[0].probes_unanswered, 1);
+
+    local.rows[0].set_keep_alive(FAR);
+    let row = &local.rows[0];
+    assert!(!row.idle_on());
+    let disabled = (row.probes_unanswered, row.keep_alive_owed);
+    let idle_fields = (
+        row.last_heard,
+        row.keep_alive_from,
+        row.keep_alive_at,
+        row.user_timeout_at,
+    );
+    let network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ack = build_seg(
+        &network,
+        peer_port,
+        local_port,
+        wire(row.recv.next),
+        wire(row.send.una),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = local.take(&network, &ack, Syns::Taken, 130);
+    let row = &local.rows[0];
+    assert_eq!(row.send.window, 0);
+    assert_eq!(disabled, (0, KeepAlive::No));
+    assert_eq!((row.probes_unanswered, row.keep_alive_owed), disabled);
+    assert_eq!(
+        (
+            row.last_heard,
+            row.keep_alive_from,
+            row.keep_alive_at,
+            row.user_timeout_at,
+        ),
+        idle_fields
     );
 }
 
@@ -6796,4 +6850,90 @@ fn sws_override_timeout_is_at_most_a_second() {
     );
     a.tick(1_200);
     assert!(a.pull(&mut buf, 1_200).is_some(), "the override sends");
+}
+
+#[test]
+fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
+    use fictionet_layer_tcp::{ECE, Ecn};
+
+    let mut a = make_host(1, RESETS, 1);
+    let mut b = make_host(1, RESETS, 2);
+    let outbound = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let inbound = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(
+        0,
+        Ends {
+            network: outbound,
+            local_port: 19000,
+            remote_port: 80,
+        },
+        10,
+    )
+    .unwrap();
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 10);
+    assert_eq!(a.rows[0].agreed.ecn, Ecn::On);
+    a.rows[0].congestion.cwnd = a.rows[0].congestion.mss;
+    a.rows[0].send(b"unretransmitted text").unwrap();
+    let mut out = [0; 1600];
+    assert!(a.pull(&mut out, 100).is_some());
+    assert!(a.rows[0].karn.active);
+
+    let seq = wire(a.rows[0].recv.next);
+    let una = wire(a.rows[0].send.una);
+    let max = wire(a.rows[0].send.max);
+    let window = a.rows[0].last_rx_ack_window;
+    let ece = build_seg(&inbound, 80, 19000, seq, una, ACK | ECE, window, &[]);
+    let _ = a.take(&inbound, &ece, Syns::Taken, 150);
+    assert!(a.rows[0].ecn.timer_hold);
+    let old_rto = a.rows[0].rto_ms();
+    let old_deadline = a.rows[0].timers.retransmit;
+    let now = old_deadline - 1;
+    let full = build_seg(&inbound, 80, 19000, seq, max, ACK, window, &[]);
+    let _ = a.take(&inbound, &full, Syns::Taken, now);
+
+    let row = &a.rows[0];
+    assert_eq!(row.send.una, row.send.max);
+    assert!(row.ecn.timer_hold);
+    assert!(
+        row.rto_ms() > old_rto,
+        "the full ACK took a larger RTT sample"
+    );
+    assert_eq!(row.timers.retransmit, old_deadline.max(now + row.rto_ms()));
+}
+
+#[test]
+fn zero_length_ack_outside_a_zero_window_owes_ack() {
+    let mut a = make_host(1, RESETS, 1);
+    let mut b = make_host(1, RESETS, 2);
+    establish_pair(&mut a, &mut b, 0, 19000, 80, 10);
+    let net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let next = a.rows[0].recv.next;
+    a.rows[0].recv.edge = next;
+    let una = a.rows[0].send.una;
+    let ack = |sequence| build_seg(&net, 80, 19000, sequence, wire(una), ACK, 1024, &[]);
+    let mut out = [0; 1600];
+
+    let _ = a.take(&net, &ack(wire(next)), Syns::Taken, 11);
+    assert!(a.pull(&mut out, 11).is_none());
+
+    let _ = a.take(&net, &ack(wire(next).wrapping_add(1)), Syns::Taken, 12);
+    assert_eq!(a.rows[0].send.una, una);
+    let (len, send) = a
+        .pull(&mut out, 12)
+        .expect("ACK for the outside-window segment");
+    let decoded = segment::decode(&send, &out[..len]).expect("valid ACK");
+    assert_eq!(decoded.fields.flags, ACK);
+    assert_eq!(decoded.fields.acknowledgment, wire(next));
 }

@@ -27,6 +27,11 @@ pub enum Mode {
     Shut,
     /// Wait this long, sending nothing, then CLOSE and sink.
     Idle(u64),
+    /// Send this many octets in writes of at most the second number of
+    /// octets, one write each time the application runs, then close and
+    /// read to the end (many small writes: Nagle and the sender's SWS
+    /// avoidance at work).
+    Trickle(u64, u64),
 }
 
 /// How the application opens.
@@ -169,6 +174,13 @@ impl App {
         }
     }
 
+    fn trickle(&mut self, stack: &mut dyn Stack, total: u64, write: u64) {
+        let mut chunk = [0u8; 16384];
+        let n = (total - self.tx).min(write).min(chunk.len() as u64) as usize;
+        fill(self.sending_seed(), self.tx, &mut chunk[..n]);
+        self.tx += stack.tcp_send(self.socket, &chunk[..n]) as u64;
+    }
+
     fn echo(&mut self, stack: &mut dyn Stack) {
         if self.echo_pending.is_empty() {
             return;
@@ -251,6 +263,18 @@ impl App {
             }
             Mode::Source(total) | Mode::Duplex(total) => {
                 self.send(stack, total);
+                if self.tx == total {
+                    self.close(stack);
+                }
+                self.read(stack);
+                if self.finished && self.tx == total {
+                    self.finish("none");
+                }
+            }
+            Mode::Trickle(total, write) => {
+                if self.tx < total {
+                    self.trickle(stack, total, write);
+                }
                 if self.tx == total {
                     self.close(stack);
                 }

@@ -544,39 +544,29 @@ def arrive.Conn.advance_una_inner
     else
       if self2.ecn.timer_hold
       then
-        if ece_block
+        let i5 ←
+          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self2
+                with
+                retrans := { self2.retrans with probe_since := seq.FAR }
+            }
+        let «at» ← lift (core.num.U64.saturating_add self2.now i5)
+        if (self2.timers.retransmit = seq.FAR) || («at» >
+          self2.timers.retransmit)
         then
-          let i5 ←
-            conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          let self3 ←
+            conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
                 self2
                   with
                   retrans := { self2.retrans with probe_since := seq.FAR }
-              }
-          let «at» ← lift (core.num.U64.saturating_add self2.now i5)
-          if (self2.timers.retransmit = seq.FAR) || («at» >
-            self2.timers.retransmit)
-          then
-            let self3 ←
-              conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self2
-                    with
-                    retrans := { self2.retrans with probe_since := seq.FAR }
-                } «at»
-            ok { self3 with changed := true }
-          else
-            ok
-              {
-                self2
-                  with
-                  changed := true,
-                  retrans := { self2.retrans with probe_since := seq.FAR }
-              }
+              } «at»
+          ok { self3 with changed := true }
         else
           ok
             {
@@ -608,8 +598,8 @@ def arrive.Conn.advance_una_inner
               {
                 self2.retrans
                   with
-                  retransmissions := 0#u8,
                   una_since := self2.now,
+                  retransmissions := 0#u8,
                   r1_advised := false
               }
         }
@@ -628,8 +618,8 @@ def arrive.Conn.advance_una_inner
                 {
                   self2.retrans
                     with
-                    retransmissions := 0#u8,
                     una_since := self2.now,
+                    retransmissions := 0#u8,
                     r1_advised := false
                 }
           } «at»
@@ -648,8 +638,8 @@ def arrive.Conn.advance_una_inner
                     {
                       self2.retrans
                         with
-                        retransmissions := 0#u8,
                         una_since := self2.now,
+                        retransmissions := 0#u8,
                         r1_advised := false
                     }
               } «at»
@@ -666,8 +656,8 @@ def arrive.Conn.advance_una_inner
                       {
                         self2.retrans
                           with
-                          retransmissions := 0#u8,
                           una_since := self2.now,
+                          retransmissions := 0#u8,
                           r1_advised := false
                       }
                 } «at»
@@ -680,8 +670,8 @@ def arrive.Conn.advance_una_inner
                       {
                         self2.retrans
                           with
-                          retransmissions := 0#u8,
                           una_since := self2.now,
+                          retransmissions := 0#u8,
                           r1_advised := false
                       }
                 }
@@ -696,8 +686,8 @@ def arrive.Conn.advance_una_inner
                   {
                     self2.retrans
                       with
-                      retransmissions := 0#u8,
                       una_since := self2.now,
+                      retransmissions := 0#u8,
                       r1_advised := false
                   }
             } «at»

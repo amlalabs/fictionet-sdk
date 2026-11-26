@@ -348,7 +348,7 @@ def output.Conn.sent
             {
               rl1
                 with
-                retransmissions := 0#u8, una_since := now, r1_advised := false
+                una_since := now, retransmissions := 0#u8, r1_advised := false
             }, b15)
         else ok (i49, rl1, timer_changed2)
       ok (s2, b8, b9, b10, n1, i39, r7, ka1, i40, i41, b11, i42, i43, i44, i45,

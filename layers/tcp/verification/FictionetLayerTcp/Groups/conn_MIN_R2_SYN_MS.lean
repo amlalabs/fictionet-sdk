@@ -46,13 +46,13 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible]
 def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
   {
-    retransmissions := 0#u8,
     r2_ms := conn.DEFAULT_R2_MS,
     r2_syn_ms := conn.MIN_R2_SYN_MS,
     una_since := 0#u64,
     probe_since := seq.FAR,
-    probe_seen := false,
+    retransmissions := 0#u8,
     r1_advised := false,
+    probe_seen := false,
     negative_advice_owed := false
   }
 
@@ -108,32 +108,21 @@ def arrive.Conn.reopen_from_time_wait
     | conn.Opened.Active => ok (conn.Opened.Active, false)
     | conn.Opened.Passive => ok (conn.Opened.Passive, true)
   let self1 ←
-    if b
-    then
-      ok
-        {
-          self
-            with
-            keep_alive_owed := conn.KeepAlive.No,
-            opened := o,
-            keep_alive_at := seq.FAR,
-            user_timeout_at := seq.FAR,
-            reopen := { self.reopen with tw_at_far := false }
-        }
-    else
-      user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            opened := o, reopen := { self.reopen with tw_at_far := false }
-        }
+    user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          opened := o, reopen := { self.reopen with tw_at_far := false }
+      }
   let self2 ←
     user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self1 decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted seg ends now
+      coreconvertAsMutESliceRunInst
+      { self1 with offer_timestamps := (b && self.offer_timestamps) }
+      decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends now
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst

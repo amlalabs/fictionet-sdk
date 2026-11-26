@@ -524,7 +524,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // RFC 6191 section 2: Timestamps decide only when the new
         // incarnation will use them: the SYN carries the option and this
         // end offers them (`reopen_from_time_wait` keeps a passively opened
-        // row's settings and resets an actively opened one's). Otherwise
+        // row's Timestamps offer and resets the rest). Otherwise
         // the sequence number alone decides, even when the previous
         // incarnation used them.
         let offers = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
@@ -540,10 +540,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
     /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
     /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
-    /// strictly greater, and transitions to SYN-RECEIVED. The new connection
-    /// takes the listener's settings, as a fresh passive open would: a
-    /// passively opened row keeps its own (it was the listener); an actively
-    /// opened row had none and takes the defaults a passive OPEN starts from.
+    /// strictly greater, and transitions to SYN-RECEIVED. Every setting
+    /// resets, except that a passively opened row keeps its Timestamps offer
+    /// (it was the listener's, and RFC 6191's check depends on it).
     #[cold]
     #[inline(never)]
     pub fn reopen_from_time_wait(
@@ -592,13 +591,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_max = self.send.max;
         let prev_ts_offset = self.send_cold.ts_offset;
         self.reopen.tw_at_far = false;
-        if matches!(self.opened, Opened::Passive) {
-            self.keep_alive_owed = crate::conn::KeepAlive::No;
-            self.keep_alive_at = FAR;
-            self.user_timeout_at = FAR;
-        } else {
-            self.reset_settings();
-        }
+        let offer_timestamps = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
+        self.reset_settings();
+        self.offer_timestamps = offer_timestamps;
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
@@ -1029,10 +1024,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if !has(seg.flags, ACK) {
-            if ce & matches!(self.agreed.ecn, Ecn::On) {
-                self.ecn.ece_owed = true;
-                self.refresh_cold_mask();
-            }
             return Reply::None;
         }
         let reply = self.arrive_ack_with(seg, sack, sack_len);
@@ -1052,12 +1043,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, CWR) {
             self.ecn.ece_owed = false;
         }
-        if ce & matches!(self.agreed.ecn, Ecn::On) {
+        if ce & is_acc & matches!(self.agreed.ecn, Ecn::On) {
             self.ecn.ece_owed = true;
             self.refresh_cold_mask();
         }
         self.arrive_text(seg, bytes);
-        if !is_acc && (length > 0) && !matches!(self.state, State::Closed) {
+        if !is_acc && !matches!(self.state, State::Closed) {
             self.ack_owed = true;
         }
         if !matches!(self.state, State::Closed)
@@ -1540,7 +1531,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.retrans.probe_since = FAR;
             if ((self.cold_mask & COLD_RX) == 0) || !self.ecn.timer_hold {
                 self.set_retransmit(FAR);
-            } else if ece_block {
+            } else {
+                // The full ACK may have raised the RTO while keeping the ECN hold.
                 let at = self.now.saturating_add(self.rto_ms());
                 if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
                     self.set_retransmit(at);
@@ -1778,9 +1770,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.congestion.repair, Repair::Sack)
         {
             self.sack_recovery();
-            if was_fast & (self.congestion.cwnd < prev_cwnd) {
-                self.congestion.cwnd = prev_cwnd;
-            }
         }
     }
 
@@ -2037,7 +2026,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let added = if let Some(idx) = self.recv.early.add_at(position, position + count) {
                 Some(idx)
             } else {
-                self.recv.early.len -= 1;
+                self.evict_highest_run();
                 self.recv.early.add_at(position, position + count)
             };
             if let Some(idx) = added {
@@ -2047,6 +2036,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.refresh_cold_mask();
             }
         }
+    }
+
+    /// A full run table drops its highest run (RFC 2018 section 8
+    /// reneging). A FIN kept at that run's end is forgotten with it, so the
+    /// peer resends both.
+    #[cold]
+    #[inline(never)]
+    fn evict_highest_run(&mut self) {
+        let last = self.recv.early.len - 1;
+        if self.recv.early.rows.as_ref()[last].end == self.recv_cold.early_fin {
+            self.recv_cold.early_fin = FAR;
+        }
+        self.recv.early.len = last;
     }
 
     #[cold]
@@ -2079,14 +2081,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// A FIN at `at`, ahead of RCV.NXT: kept when held text ends at it, so
-    /// it is taken once that text joins RCV.NXT (RFC 9293 section 3.10.7.4,
-    /// SHLD-31: "segments with higher beginning sequence numbers SHOULD be
-    /// held for later processing").
+    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept when
+    /// held text ends at it, so it is taken once that text joins RCV.NXT
+    /// (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher beginning
+    /// sequence numbers SHOULD be held for later processing"). A FIN at or
+    /// past the right window edge is not acceptable and is not kept.
     #[cold]
     #[inline(never)]
     fn hold_fin(&mut self, at: u64) {
-        if at <= self.recv.next {
+        if (at <= self.recv.next) | (at >= self.recv.edge) {
             return;
         }
         let rows = self.recv.early.rows.as_ref();

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerUdp.Groups.PROTOCOL
-public import FictionetLayerUdp.Groups.Checksummed
+public import FictionetLayerUdp.Groups.SourceCheck
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,7 +32,7 @@ def send_of
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
   match entry with
-  | Entry.Outbound _ tos hop_limit dont_fragment =>
+  | Entry.Outbound _ _ tos hop_limit dont_fragment =>
     let i ← fictionet_interface_datagrams.length len
     ok
       {

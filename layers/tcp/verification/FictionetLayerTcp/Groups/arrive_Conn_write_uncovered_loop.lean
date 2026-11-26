@@ -18,6 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_fin_room
 public import FictionetLayerTcp.Groups.assemble_reached_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
 public import FictionetLayerTcp.Groups.arrive_Conn_record_sack_recent_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -209,30 +210,199 @@ def arrive.Conn.hold_early
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1.recv.early position i5
-      let (r1, added) ←
+      let (s1, b, b1, b2, n, i6, r1, ka, i7, i8, b3, i9, i10, i11, i12, i13, e,
+        i14, i15, a, t, s2, i16, i17, r2, i18, i19, i20, b4, r3, c, t1, tc, o1,
+        i21, i22, a1, b5, r4, i23, i24, i25, i26, i27, i28, i29, o2, i30, rl,
+        kr, i31, o3, r5, cl, rs, es, sc, r6, rc, c1, b6, added) ←
         match o with
         | none =>
           do
-          let i6 ← r.len - 1#usize
-          let (added1, r2) ←
+          let self2 ←
+            arrive.Conn.evict_highest_run coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self1 with recv := { self1.recv with early := r } }
+          let (added1, r7) ←
             assemble.Runs.add_at coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { r with len := i6 } position i5
-          ok (r2, added1)
-        | some _ => ok (r, o)
+              coreconvertAsMutESliceRunInst self2.recv.early position i5
+          ok (self2.state, self2.owes, self2.ack_owed, self2.changed,
+            self2.nagle, self2.idle, self2.resend, self2.keep_alive_owed,
+            self2.ts_recent, self2.cold_mask, self2.has_rx_ack_window,
+            self2.last_rx_ack_window, self2.now, self2.last_ack_sent,
+            self2.last_send, self2.ack_delay_ms, self2.ends, self2.tx_base_sum,
+            self2.tx_max_len, self2.agreed, self2.timers, self2.send,
+            self2.recv.next, self2.recv.edge, self2.recv.buffer,
+            self2.recv.irs, self2.recv.urgent, self2.recv.unacknowledged,
+            self2.recv.fin, r7, self2.congestion, self2.rtt, self2.rtt_config,
+            self2.opened, self2.isn, self2.probes_unanswered,
+            self2.probe_answered, self2.bound, self2.reset,
+            self2.keep_alive_ms, self2.user_timeout_ms, self2.last_heard,
+            self2.keep_alive_from, self2.outstanding_since,
+            self2.keep_alive_at, self2.user_timeout_at, self2.soft_error,
+            self2.generation, self2.retrans, self2.karn, self2.tos,
+            self2.hop_limit, self2.reports, self2.challenge, self2.reopen,
+            self2.ecn, self2.send_cold, self2.sacked, self2.recv_cold,
+            self2.cc, self2.offer_timestamps, added1)
+        | some _ =>
+          ok (self1.state, self1.owes, self1.ack_owed, self1.changed,
+            self1.nagle, self1.idle, self1.resend, self1.keep_alive_owed,
+            self1.ts_recent, self1.cold_mask, self1.has_rx_ack_window,
+            self1.last_rx_ack_window, self1.now, self1.last_ack_sent,
+            self1.last_send, self1.ack_delay_ms, self1.ends, self1.tx_base_sum,
+            self1.tx_max_len, self1.agreed, self1.timers, self1.send,
+            self1.recv.next, self1.recv.edge, self1.recv.buffer,
+            self1.recv.irs, self1.recv.urgent, self1.recv.unacknowledged,
+            self1.recv.fin, r, self1.congestion, self1.rtt, self1.rtt_config,
+            self1.opened, self1.isn, self1.probes_unanswered,
+            self1.probe_answered, self1.bound, self1.reset,
+            self1.keep_alive_ms, self1.user_timeout_ms, self1.last_heard,
+            self1.keep_alive_from, self1.outstanding_since,
+            self1.keep_alive_at, self1.user_timeout_at, self1.soft_error,
+            self1.generation, self1.retrans, self1.karn, self1.tos,
+            self1.hop_limit, self1.reports, self1.challenge, self1.reopen,
+            self1.ecn, self1.send_cold, self1.sacked, self1.recv_cold,
+            self1.cc, self1.offer_timestamps, o)
       match added with
-      | none => ok { self1 with recv := { self1.recv with early := r1 } }
+      | none =>
+        ok
+          {
+            state := s1,
+            owes := b,
+            ack_owed := b1,
+            changed := b2,
+            nagle := n,
+            idle := i6,
+            resend := r1,
+            keep_alive_owed := ka,
+            ts_recent := i7,
+            cold_mask := i8,
+            has_rx_ack_window := b3,
+            last_rx_ack_window := i9,
+            now := i10,
+            last_ack_sent := i11,
+            last_send := i12,
+            ack_delay_ms := i13,
+            ends := e,
+            tx_base_sum := i14,
+            tx_max_len := i15,
+            agreed := a,
+            timers := t,
+            send := s2,
+            recv :=
+              {
+                next := i16,
+                edge := i17,
+                buffer := r2,
+                irs := i18,
+                urgent := i19,
+                unacknowledged := i20,
+                fin := b4,
+                early := r3
+              },
+            congestion := c,
+            rtt := t1,
+            rtt_config := tc,
+            opened := o1,
+            isn := i21,
+            probes_unanswered := i22,
+            probe_answered := a1,
+            bound := b5,
+            reset := r4,
+            keep_alive_ms := i23,
+            user_timeout_ms := i24,
+            last_heard := i25,
+            keep_alive_from := i26,
+            outstanding_since := i27,
+            keep_alive_at := i28,
+            user_timeout_at := i29,
+            soft_error := o2,
+            generation := i30,
+            retrans := rl,
+            karn := kr,
+            tos := i31,
+            hop_limit := o3,
+            reports := r5,
+            challenge := cl,
+            reopen := rs,
+            ecn := es,
+            send_cold := sc,
+            sacked := r6,
+            recv_cold := rc,
+            cc := c1,
+            offer_timestamps := b6
+          }
       | some idx =>
-        let s1 ← coreconvertAsRefESliceRunInst.as_ref r1.rows
-        let run ← Slice.index_usize s1 idx
+        let s3 ← coreconvertAsRefESliceRunInst.as_ref r3.rows
+        let run ← Slice.index_usize s3 idx
         let self2 ←
           arrive.Conn.record_sack_recent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              self1
-                with
-                recv := { self1.recv with early := r1 },
-                recv_cold := { self1.recv_cold with early_last := idx }
+              state := s1,
+              owes := b,
+              ack_owed := b1,
+              changed := b2,
+              nagle := n,
+              idle := i6,
+              resend := r1,
+              keep_alive_owed := ka,
+              ts_recent := i7,
+              cold_mask := i8,
+              has_rx_ack_window := b3,
+              last_rx_ack_window := i9,
+              now := i10,
+              last_ack_sent := i11,
+              last_send := i12,
+              ack_delay_ms := i13,
+              ends := e,
+              tx_base_sum := i14,
+              tx_max_len := i15,
+              agreed := a,
+              timers := t,
+              send := s2,
+              recv :=
+                {
+                  next := i16,
+                  edge := i17,
+                  buffer := r2,
+                  irs := i18,
+                  urgent := i19,
+                  unacknowledged := i20,
+                  fin := b4,
+                  early := r3
+                },
+              congestion := c,
+              rtt := t1,
+              rtt_config := tc,
+              opened := o1,
+              isn := i21,
+              probes_unanswered := i22,
+              probe_answered := a1,
+              bound := b5,
+              reset := r4,
+              keep_alive_ms := i23,
+              user_timeout_ms := i24,
+              last_heard := i25,
+              keep_alive_from := i26,
+              outstanding_since := i27,
+              keep_alive_at := i28,
+              user_timeout_at := i29,
+              soft_error := o2,
+              generation := i30,
+              retrans := rl,
+              karn := kr,
+              tos := i31,
+              hop_limit := o3,
+              reports := r5,
+              challenge := cl,
+              reopen := rs,
+              ecn := es,
+              send_cold := sc,
+              sacked := r6,
+              recv_cold := { rc with early_last := idx },
+              cc := c1,
+              offer_timestamps := b6
             } run.start run.end
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
