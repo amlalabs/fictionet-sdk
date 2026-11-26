@@ -1,5 +1,6 @@
 import TcpLayerTopDataProcBurstObs
 import TcpLayerTopDataUserHelpers
+import TcpLayerTopTimersUserTimeout
 
 /-! # Pure `TcpProtoSpec` retransmission, timer, and probe observer snoc lemmas (`TcpLayerTopDataProcRetransObs`)
 
@@ -279,40 +280,9 @@ theorem retrans_obs_snoc_quiet (a : Agreed) (tr : List (Entry Message)) (e : Ent
   exact ⟨htr_y, hst_y, hpr_y, hft_y, hrto, hres⟩
 
 theorem probesAnswered_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) :
-    probesAnswered a (p ++ [.cwndReduced t]) = probesAnswered a p := by
-  unfold probesAnswered peerAckWindow
-  rw [sndState_snoc_cwndReduced a p t, withPrefix_snoc, List.filter_append]
-  simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-  cases hgl : ((withPrefix p).filter fun pe => match pe.2 with | .sent x => isProbe a pe.1 x.seg | _ => false).getLast? with
-  | none => rfl
-  | some last =>
-    dsimp only
-    have hdrop : (withPrefix p ++ [(p, Event.cwndReduced t)]).drop (last.1.length + 1) =
-        (withPrefix p).drop (last.1.length + 1) ++ [(p, Event.cwndReduced t)] := by
-      have hmem : last ∈ withPrefix p := (List.mem_filter.mp (List.mem_of_getLast? hgl)).1
-      have hlen_wp : (withPrefix p).length = p.length := by
-        unfold withPrefix
-        have haux : ∀ acc l, (withPrefixAux acc l).length = l.length := fun acc l => by
-          induction l generalizing acc with
-          | nil => rfl
-          | cons _ t ih => simp [withPrefixAux, ih]
-        exact haux [] p
-      have hlt : last.1.length < p.length := by
-        have haux : ∀ acc l, last ∈ withPrefixAux acc l → last.1.length < acc.length + l.length := by
-          intro acc l
-          induction l generalizing acc with
-          | nil => intro hm; cases hm
-          | cons a0 t0 ih =>
-            intro hm; simp only [withPrefixAux, List.mem_cons] at hm
-            rcases hm with rfl | hm
-            · simp
-            · have := ih (acc ++ [a0]) hm
-              simp only [List.length_append, List.length_cons, List.length_nil] at this ⊢
-              omega
-        have := haux [] p hmem; simpa using this
-      exact List.drop_append_of_le_length (by rw [hlen_wp]; omega)
-    rw [hdrop, List.any_append]
-    simp
+    probesAnswered a (p ++ [.cwndReduced t]) = probesAnswered a p :=
+  TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx a p (.cwndReduced t)
+    (fun _ eq => by cases eq) (fun _ eq => by cases eq)
 
 theorem lastSend_snoc_nonSent_nonRtt (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (e : Entry Message) (y : UInt32)
