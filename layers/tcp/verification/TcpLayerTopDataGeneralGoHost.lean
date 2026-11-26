@@ -2957,12 +2957,14 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin hus huf
       hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried hfin_closing hsyn_text
       hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt hset hsend_urgent
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
+    go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
       hx hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound h_live_no_reset h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
-      h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
+      sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))

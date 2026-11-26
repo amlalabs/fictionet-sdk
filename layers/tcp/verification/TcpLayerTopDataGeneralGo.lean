@@ -5245,6 +5245,8 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       c'.send.max.val ≤ c'.send.iss.val + 1 ∧
       c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
       c'.recv.early.len = 0#usize))
+    (h_send_max_le_buf : c'.send.max.val ≤ textStart c' + c'.send.buffer.len.val +
+      (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (h_slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv.buffer ∧
       RingWf (bufLaw laws) c'.send.buffer ∧
@@ -5509,11 +5511,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ts_offset_sync := h_ts_offset_sync
     receive_shift_sync := h_receive_shift_sync
     pre_sync_clean := h_pre_sync_clean
-    send_max_le_buf := fun _ => by
-      have h0 := hRows.send_max_le_buf at_ c hslot hft
-      simp only [textStart] at h0 ⊢
-      rw [k_max, k_una, k_iss, k_buf, k_fin]
-      exact h0
+    send_max_le_buf := fun _ => h_send_max_le_buf
     slot_wf := by
       obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
       refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
