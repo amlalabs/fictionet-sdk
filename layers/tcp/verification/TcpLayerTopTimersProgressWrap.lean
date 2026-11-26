@@ -423,6 +423,92 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
         rw [same, read]
       · rfl
 
+/-- Complete the native cold scan from a verified offer at each visited slot.
+`Ready` carries the state facts between offers. `Admits` records which row
+selections are available to the caller. -/
+theorem choose_rows_cold_of_offer
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (count : Usize)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop) (Admits : Option (Usize × Usize) → Prop)
+    (ready : Ready s) (noSelection : Admits none)
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i now = ok (offered, next) ∧ Ready next ∧
+        ∀ len row, offered = some len → next.prepared = .Row row → Admits (some (row, len))) :
+    ∃ choice after, Tcp.choose_rows_cold mem s now = ok (choice, after) ∧ Ready after ∧ Admits choice := by
+  have loop (fuel : Nat) :
+      ∀ (current : Tcp M Bf Rn Rw Ow) (i seen : Usize),
+        Ready current → count.val - seen.val ≤ fuel →
+        (seen < count → i < count) →
+        ∃ choice after, Tcp.choose_rows_cold_loop mem current now count i seen = ok (choice, after) ∧
+          Ready after ∧ Admits choice := by
+    induction fuel with
+    | zero =>
+      intro current i seen sound bound _
+      have done : ¬ (seen < count) := fun inside => by
+        change seen.val < count.val at inside
+        omega
+      exact ⟨none, current, by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], sound, noSelection⟩
+    | succ fuel ih =>
+      intro current i seen sound bound index
+      by_cases inside : seen < count
+      · obtain ⟨offered, middle, read, middleReady, allowed⟩ := offer current i sound (index inside)
+        rw [Tcp.choose_rows_cold_loop]
+        simp only [inside, ↓reduceIte, read, bind_ok, uncurry_apply_pair]
+        cases offered with
+        | some len =>
+          cases prepared : middle.prepared with
+          | Nothing => exact ⟨none, middle, rfl, middleReady, noSelection⟩
+          | Reset => exact ⟨none, middle, rfl, middleReady, noSelection⟩
+          | Row row => exact ⟨some (row, len), middle, rfl, middleReady, allowed len row rfl prepared⟩
+        | none =>
+          have hSeen : seen.val + (1#usize).val ≤ Usize.max := by scalar_tac
+          have iInside := index inside
+          have hIndex : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
+          obtain ⟨nextSeen, stepSeen, nextSeenVal⟩ := ok_of_spec
+            (Usize.add_spec (x := seen) (y := 1#usize) hSeen)
+          obtain ⟨nextIndex, stepIndex, nextIndexVal⟩ := ok_of_spec
+            (Usize.add_spec (x := i) (y := 1#usize) hIndex)
+          have seenInside : seen.val < count.val := inside
+          have indexInside : i.val < count.val := iInside
+          have less : count.val - nextSeen.val ≤ fuel := by
+            change nextSeen.val = seen.val + 1 at nextSeenVal
+            omega
+          let next := if nextIndex = count then 0#usize else nextIndex
+          have nextInside : nextSeen < count → next < count := by
+            intro _
+            change next.val < count.val
+            change nextIndex.val = i.val + 1 at nextIndexVal
+            unfold next
+            split
+            · change 0 < count.val
+              omega
+            · rename_i different
+              have vals : nextIndex.val ≠ count.val := fun eq => different (UScalar.eq_of_val_eq eq)
+              omega
+          obtain ⟨choice, after, walked, kept, admissible⟩ :=
+            ih middle next nextSeen middleReady less nextInside
+          refine ⟨choice, after, ?_, kept, admissible⟩
+          simp only [stepSeen, stepIndex, bind_ok]
+          unfold next at walked
+          split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using walked
+      · exact ⟨none, current, by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte],
+          sound, noSelection⟩
+  let first := if s.turn < count then s.turn else 0#usize
+  have firstInside : (0#usize : Usize) < count → first < count := by
+    intro nonempty
+    unfold first
+    split
+    · assumption
+    · exact nonempty
+  obtain ⟨choice, after, run, kept, admitted⟩ := loop count.val s first 0#usize ready (by omega) firstInside
+  refine ⟨choice, after, ?_, kept, admitted⟩
+  unfold Tcp.choose_rows_cold
+  rw [counted, bind_ok]
+  unfold first at run
+  split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
+
+#print axioms choose_rows_cold_of_offer
+
 /-- The cold fallback scan completes without changing observed rows when
 every slot is quiet and all its pending resets are blocked by the full queue. -/
 theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
@@ -433,79 +519,24 @@ theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
       ¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
       (row.owes = false ∨ row.reset ≠ conn.Reset.None)) :
     ∃ after, Tcp.choose_rows_cold mem s now = ok (none, after) ∧ TcpObsEq mem after s := by
-  have loop (fuel : Nat) :
-      ∀ (current : Tcp M Bf Rn Rw Ow) (i seen : Usize),
-        TcpObsEq mem current s → count.val - seen.val ≤ fuel →
-        (seen < count → i < count) →
-        ∃ after, Tcp.choose_rows_cold_loop mem current now count i seen = ok (none, after) ∧
-          TcpObsEq mem after s := by
-    induction fuel with
-    | zero =>
-      intro current i seen obs bound _
-      have done : ¬ (seen < count) := fun inside => by
-        change seen.val < count.val at inside
-        omega
-      exact ⟨current, by rw [Tcp.choose_rows_cold_loop]; simp only [done, ↓reduceIte], obs⟩
-    | succ fuel ih =>
-      intro current i seen obs bound index
-      by_cases inside : seen < count
-      · have sameClock := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.clock) obs.1
-        change current.clock = s.clock at sameClock
-        have sameOwed := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed) obs.1
-        change current.owed = s.owed at sameOwed
-        have sameLen := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) obs.1
-        change current.owed_len = s.owed_len at sameLen
-        have sameEff : effNow current now = effNow s now := by
-          unfold effNow
-          rw [sameClock]
-        obtain ⟨middle, offered, step⟩ :=
-          offer_quiet_full_spec mem laws current i now (by rw [sameOwed, sameLen]; exact full)
-            (fun row read => by rw [sameEff]; exact quiet i row ((obs.2.2 i).symm.trans read))
-        have hSeen : seen.val + (1#usize).val ≤ Usize.max := by scalar_tac
-        have iInside := index inside
-        have hIndex : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
-        obtain ⟨nextSeen, stepSeen, nextSeenVal⟩ := ok_of_spec
-          (Usize.add_spec (x := seen) (y := 1#usize) hSeen)
-        obtain ⟨nextIndex, stepIndex, nextIndexVal⟩ := ok_of_spec
-          (Usize.add_spec (x := i) (y := 1#usize) hIndex)
-        have seenInside : seen.val < count.val := inside
-        have indexInside : i.val < count.val := iInside
-        have less : count.val - nextSeen.val ≤ fuel := by
-          change nextSeen.val = seen.val + 1 at nextSeenVal
-          omega
-        let next := if nextIndex = count then 0#usize else nextIndex
-        have nextInside : nextSeen < count → next < count := by
-          intro _
-          change next.val < count.val
-          change nextIndex.val = i.val + 1 at nextIndexVal
-          unfold next
-          split
-          · change 0 < count.val
-            omega
-          · rename_i different
-            have vals : nextIndex.val ≠ count.val := fun eq => different (UScalar.eq_of_val_eq eq)
-            omega
-        obtain ⟨after, walked, kept⟩ := ih middle next nextSeen
-          (obs_replace_rows_trans mem step obs) less nextInside
-        refine ⟨after, ?_, kept⟩
-        rw [Tcp.choose_rows_cold_loop]
-        simp only [inside, ↓reduceIte, offered, bind_ok, uncurry_apply_pair, stepSeen, stepIndex]
-        unfold next at walked
-        split <;> rename_i wrapped <;> simpa only [wrapped, ↓reduceIte] using walked
-      · exact ⟨current, by rw [Tcp.choose_rows_cold_loop]; simp only [inside, ↓reduceIte], obs⟩
-  let first := if s.turn < count then s.turn else 0#usize
-  have firstInside : (0#usize : Usize) < count → first < count := by
-    intro nonempty
-    unfold first
-    split
-    · assumption
-    · exact nonempty
-  obtain ⟨after, run, obs⟩ := loop count.val s first 0#usize (TcpObsEq.refl mem s) (by omega) firstInside
-  refine ⟨after, ?_, obs⟩
-  unfold Tcp.choose_rows_cold
-  rw [counted, bind_ok]
-  unfold first at run
-  split <;> rename_i turn <;> simpa only [bind_ok, turn, ↓reduceIte] using run
+  obtain ⟨choice, after, run, obs, noChoice⟩ := choose_rows_cold_of_offer mem s now count counted
+    (fun current => TcpObsEq mem current s) (fun choice => choice = none) (TcpObsEq.refl mem s) rfl (by
+      intro current i obs _
+      have sameClock := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.clock) obs.1
+      change current.clock = s.clock at sameClock
+      have sameOwed := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed) obs.1
+      change current.owed = s.owed at sameOwed
+      have sameLen := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) obs.1
+      change current.owed_len = s.owed_len at sameLen
+      have sameEff : effNow current now = effNow s now := by
+        unfold effNow
+        rw [sameClock]
+      obtain ⟨middle, offered, step⟩ :=
+        offer_quiet_full_spec mem laws current i now (by rw [sameOwed, sameLen]; exact full)
+          (fun row read => by rw [sameEff]; exact quiet i row ((obs.2.2 i).symm.trans read))
+      exact ⟨none, middle, offered, obs_replace_rows_trans mem step obs, fun _ _ impossible => by cases impossible⟩)
+  subst choice
+  exact ⟨after, run, obs⟩
 
 #print axioms choose_rows_cold_quiet_full_spec
 
