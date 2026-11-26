@@ -875,6 +875,40 @@ fn test_abort_then_listen_sends_the_reset() {
     assert_eq!(s.state(), State::Listen);
 }
 
+/// An ABORT's reset still goes when the socket connects again before the
+/// next poll (RFC 9293 section 3.10.5: "Send a reset segment:
+/// <SEQ=SND.NXT><CTL=RST>").
+#[test]
+fn test_abort_then_connect_sends_the_reset() {
+    let mut s = socket_established();
+    s.abort();
+    s.connect(REMOTE_END, LOCAL_END).unwrap();
+    let first = s.pull(0);
+    assert_eq!(
+        first.as_ref().map(|r| (r.control, r.seq_number)),
+        Some((Control::Rst, LOCAL_SEQ + 1)),
+        "the reset goes first: {first:?}"
+    );
+    assert_eq!(s.state(), State::SynSent);
+}
+
+/// An ABORT's reset still goes when the socket listens again and takes a
+/// SYN before the next poll.
+#[test]
+fn test_abort_then_listen_and_syn_sends_the_reset() {
+    let mut s = socket_established();
+    s.abort();
+    s.listen(LISTEN_END).unwrap();
+    s.send(0, &their_syn());
+    assert_eq!(s.state(), State::SynReceived);
+    let first = s.pull(0);
+    assert_eq!(
+        first.as_ref().map(|r| (r.control, r.seq_number)),
+        Some((Control::Rst, LOCAL_SEQ + 1)),
+        "the reset goes first: {first:?}"
+    );
+}
+
 #[test]
 fn test_established_rst_bad_seq() {
     let mut s = socket_established();
