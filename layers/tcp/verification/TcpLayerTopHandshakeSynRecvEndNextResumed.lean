@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvResumed
+import TcpLayerTopHandshakeSynSentSpecs
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the TIME-WAIT row
 
@@ -318,6 +319,39 @@ def restoredRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (tws : conn.TimeWaitSaved
     send_cold := sv.send_cold,
     recv_cold := { row.recv_cold with ts_recent_at := sv.ts_recent_at },
     cc := { row.cc with algorithm := sv.algorithm } }
+
+/-- The actual restoration copies the saved estimator back into the row. -/
+theorem restore_time_wait_rtt {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row restored : conn.Conn B E)
+    (run : arrive.Conn.restore_time_wait bR bM eR eM row = Result.ok restored) :
+    restored.rtt = row.reopen.saved.rtt := by
+  obtain ⟨mask, saved, _, actual, _, _, _⟩ :=
+    TcpLayerTopHandshakeSynSentSpecs.restore_time_wait_spec bR bM eR eM row
+  have same := TcpLayerArrive.ok_inj (actual.symm.trans run)
+  exact (congrArg (fun c : conn.Conn B E => c.rtt) same).symm
+
+/-- Saved estimator evidence belongs to the previous TIME-WAIT prefix and
+returns with that exact prefix when the reopened incarnation is abandoned. -/
+theorem restore_time_wait_estimate_containment {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row restored : conn.Conn B E) (prev inc : Inc Msg)
+    (run : arrive.Conn.restore_time_wait bR bM eR eM row = Result.ok restored)
+    (saved : RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.reopen.saved.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate) :
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp restored.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto (resumedNext prev inc).agreed
+        (entries (resumedNext prev inc).log)).estimate := by
+  have owner : entries (resumedNext prev inc).log = entries prev.log.dropLast := by
+    change entries (prev.log.dropLast ++ []) = _
+    rw [List.append_nil]
+  rw [restore_time_wait_rtt bR bM eR eM row restored run, owner]
+  exact saved
+
+#print axioms restore_time_wait_rtt
+#print axioms restore_time_wait_estimate_containment
 
 theorem if_getLast_iff {α β : Type} (b : Bool) (v : β) (L : List α) (f : α → β)
     (h : (if b then some v else none) = L.getLast?.map f) :
