@@ -2168,25 +2168,24 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
 
 #print axioms quiet_link_sync6_ip_reentry_guards
 
-/-- The existing Link burst measure also decreases across the actual
-before-deadline native prepare and correctly sized emission callback.
-This bounds successful callback prefixes, not native scheduling or token supply. -/
-theorem native_link_callback_burst_lt (c : _root_.Link.Calls.Config) :
-    ∃ burst : LinkLayerState.ArrayLink → Nat,
-      ∀ {s selected next : Stack} {l h} (plan : tx.LinkPlan) (out written : Slice U8),
-        LinkLayerTop.TopRel c s.link l h →
-        max s.last_now.val s.link.now.val < s.link.due.val →
-        s.link.owed_up_len = 0#usize →
-        tx.Stack.prepare_link s = ok (some plan, selected) →
-        out.length = plan.frame_len.val →
-        tx.Stack.emit_link selected plan out = ok (next, written) →
-        burst next.link < burst s.link := by
-  obtain ⟨_, burst, _, _, _, _, decrease, _⟩ :=
-    LinkLayerTop.link_progress_spec (LinkLayerNdBridge.topDeps c)
-  refine ⟨burst, ?_⟩
-  intro s selected next l h plan out written related early empty prepared room emitted
-  have keptRelated := related
-  obtain ⟨q, _, _, inv, _, _⟩ := related
+/-- Exact raw Link operations performed inside a native callback. Both the
+rank and relation continuations consume this shared source certificate. -/
+theorem native_link_callback_source {c : _root_.Link.Calls.Config}
+    (s selected next : Stack) (q : _root_.Link.Calls.State)
+    (plan : tx.LinkPlan) (out written : Slice U8)
+    (inv : LinkLayerState.StateInv c s.link q)
+    (early : max s.last_now.val s.link.now.val < s.link.due.val)
+    (empty : s.link.owed_up_len = 0#usize)
+    (prepared : tx.Stack.prepare_link s = ok (some plan, selected))
+    (room : out.length = plan.frame_len.val)
+    (emitted : tx.Stack.emit_link selected plan out = ok (next, written)) :
+    ∃ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
+      (link : LinkLayerState.ArrayLink) (body wire : Slice U8),
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+        LinkLayerState.Mem s.link s.last_now = ok (some hd, link) ∧
+      body.length = hd.len.val ∧
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+        LinkLayerState.Mem link s.last_now body = ok (next.link, wire) := by
   have native := prepared
   unfold tx.Stack.prepare_link at native
   obtain ⟨⟨header, link⟩, rawPrepared, _⟩ := LinkLayerState.bind_success native
@@ -2208,8 +2207,88 @@ theorem native_link_callback_burst_lt (c : _root_.Link.Calls.Config) :
     obtain ⟨body, wire, bodyLen, rawEmitted⟩ := source validRoom
     rw [installed, clock] at rawEmitted
     have rawRoom : body.length = hd.len.val := by rw [bodyLen, planLen]
-    exact decrease s.last_now hd link body next.link wire keptRelated rawPrepared rawRoom rawEmitted
+    exact ⟨hd, link, body, wire, rawPrepared, rawRoom, rawEmitted⟩
+
+
+/-- The existing Link burst measure also decreases across the actual
+before-deadline native prepare and correctly sized emission callback.
+This bounds successful callback prefixes, not native scheduling or token supply. -/
+theorem native_link_callback_burst_lt (c : _root_.Link.Calls.Config) :
+    ∃ burst : LinkLayerState.ArrayLink → Nat,
+      ∀ {s selected next : Stack} {l h} (plan : tx.LinkPlan) (out written : Slice U8),
+        LinkLayerTop.TopRel c s.link l h →
+        max s.last_now.val s.link.now.val < s.link.due.val →
+        s.link.owed_up_len = 0#usize →
+        tx.Stack.prepare_link s = ok (some plan, selected) →
+        out.length = plan.frame_len.val →
+        tx.Stack.emit_link selected plan out = ok (next, written) →
+        burst next.link < burst s.link := by
+  obtain ⟨_, burst, _, _, _, _, decrease, _⟩ :=
+    LinkLayerTop.link_progress_spec (LinkLayerNdBridge.topDeps c)
+  refine ⟨burst, ?_⟩
+  intro s selected next l h plan out written related early empty prepared room emitted
+  have keptRelated := related
+  obtain ⟨q, _, _, inv, _, _⟩ := related
+  obtain ⟨hd, link, body, wire, rawPrepared, rawRoom, rawEmitted⟩ :=
+    native_link_callback_source s selected next q plan out written inv early empty prepared room emitted
+  exact decrease s.last_now hd link body next.link wire keptRelated rawPrepared rawRoom rawEmitted
 
 #print axioms native_link_callback_burst_lt
+
+/-- An actual native callback extends the same Link history by the raw
+prepare and emit suffixes. The crossing records the actual raw emitted
+wire; identifying a device's full padded buffer is a separate fact. -/
+theorem native_link_callback_rel {c : _root_.Link.Calls.Config}
+    {s selected next : Stack} {l h}
+    (plan : tx.LinkPlan) (out written : Slice U8)
+    (related : LinkLayerTop.TopRel c s.link l h)
+    (early : max s.last_now.val s.link.now.val < s.link.due.val)
+    (empty : s.link.owed_up_len = 0#usize)
+    (prepared : tx.Stack.prepare_link s = ok (some plan, selected))
+    (room : out.length = plan.frame_len.val)
+    (emitted : tx.Stack.emit_link selected plan out = ok (next, written)) :
+    ∃ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
+      (link : LinkLayerState.ArrayLink) (body wire : Slice U8)
+      (esPrepare esEmit : List _root_.Link.Calls.Ev),
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+        LinkLayerState.Mem s.link s.last_now = ok (some hd, link) ∧
+      body.length = hd.len.val ∧
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+        LinkLayerState.Mem link s.last_now body = ok (next.link, wire) ∧
+      LinkLayerTop.TopRel c next.link (l ++ (esPrepare ++ esEmit))
+        (h ++ [.down (.unit hd.requested wire.val)]) ∧
+      (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l s.last_now)
+        (esPrepare ++ esEmit) ∧
+      Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (esPrepare ++ esEmit)
+        ((_root_.Link.Calls.rfc c).clock l s.last_now)
+        ((_root_.Link.Calls.rfc c).clock l s.last_now) := by
+  have keptRelated := related
+  obtain ⟨q, _, _, inv, _, _⟩ := related
+  obtain ⟨hd, link, body, wire, rawPrepared, rawRoom, rawEmitted⟩ :=
+    native_link_callback_source s selected next q plan out written inv early empty prepared room emitted
+  obtain ⟨o, chosen, esPrepare, chose, afterPrepare, atPrepare, ready, _⟩ :=
+    LinkLayerTop.link_prepare_spec (LinkLayerNdBridge.topDeps c) s.last_now keptRelated
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+    LinkLayerState.Mem s.link s.last_now = ok (o, chosen) at chose
+  rw [rawPrepared, ok.injEq] at chose
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj chose
+  obtain ⟨_, _, onPrepare, emitReady, _, _⟩ := ready hd rfl
+  obtain ⟨after, rawWire, esEmit, produced, _, afterEmit, atEmit, onEmit⟩ := emitReady body rawRoom
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+    LinkLayerState.Mem link s.last_now body = ok (after, rawWire) at produced
+  rw [rawEmitted, ok.injEq] at produced
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj produced
+  rw [Machines.Calls.clock_append_at atPrepare] at atEmit onEmit
+  refine ⟨hd, link, body, wire, esPrepare, esEmit, rawPrepared, rawRoom, rawEmitted, ?_, ?_, ?_⟩
+  · simpa only [List.append_assoc] using afterEmit
+  · intro e member
+    rcases List.mem_append.mp member with left | right
+    · exact atPrepare e left
+    · exact atEmit e right
+  · intro recoverable
+    simpa only [List.append_assoc] using onEmit (onPrepare recoverable)
+
+#print axioms native_link_callback_source
+#print axioms native_link_callback_rel
 
 end StackDifftest
