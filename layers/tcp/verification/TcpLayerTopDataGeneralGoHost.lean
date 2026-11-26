@@ -1211,6 +1211,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
+      f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1264,22 +1265,20 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp := by
     rw [hx, hearly]
-  -- An accepted segment processed in a synchronized phase leaves owed replies unchanged.
-  have howed : TcpProtoSpec.owedReplies inc'.agreed inc'.proto =
-      TcpProtoSpec.owedReplies inc.agreed inc.proto := by
-    have hphase : phase inc.agreed inc.proto = .synchronized := by
-      rw [hmatch0.phase_eq]; unfold rowPhase; rw [hest]
-    have hstep : owedReplies inc.agreed (inc.proto ++ [.received x]) =
-        owedReplies inc.agreed inc.proto := by
-      unfold owedReplies
-      rw [TcpLayerTopCloseArriveOpenFinRfc.withPrefix_snoc_of, List.foldl_append, List.foldl_cons,
-        List.foldl_nil]
-      subst hx
-      simp [TcpProtoSpec.owedStep, TcpProtoSpec.demandedReply, openRx, hphase, hverd]
-    have hp' : inc'.proto = inc.proto ++ [.received x] := by
-      rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
-    have ha' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
-    rw [hp', ha', hstep]
+  have hproto : inc'.proto = inc.proto ++ [.received x] := by
+    rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
+  have hagreed : inc'.agreed = inc.agreed := by rw [hinc']; rfl
+  have hphase : phase inc.agreed inc.proto = .synchronized := by
+    rw [hmatch0.phase_eq]; unfold rowPhase; rw [hest]
+  have hact : x.d.action = .process := by rw [hx]; rfl
+  have haccept : x.d.verdict = .accept := by rw [hx]; exact hverd
+  obtain ⟨hended, hawaiting, habort, howed⟩ :=
+    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+      hact haccept hphase hmatch0.not_ended
+  have hnp' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+      (entries inc'.log) inc'.start.isReopened := by
+    rw [hinc', hx6]
+    exact hnp
   have h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
       RowReadyOrDeferred c' := by
     intro hne
@@ -1287,7 +1286,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     have hact : ActiveRowInc mem laws s cs l at_ c inc :=
       ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
     apply hDue.owed_conn_replies at_ c inc hact
-    rwa [howed] at hne
+    rwa [hproto, hagreed, howed] at hne
   -- the processed row is ESTABLISHED with the old agreement: `pre_sync_clean` holds
   -- vacuously and `receive_shift_sync` is the old row's
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -1383,15 +1382,33 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     · subst f
       change NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened
-      rw [hinc', hx6]
-      exact hnp
+      exact hnp'
     by_cases hr : f = .no_owed_rst
     · subst f
       change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
-      rw [howed]
+      rw [hproto, hagreed, howed]
       exact hmatch0.no_owed_rst
-    exact hfields f hts hack_timer hsnd hn hp ho hr
-  have h_no_pending := hmatch_fields .no_pending_obl (by decide) (by decide) (by decide)
+    by_cases he : f = .not_ended
+    · subst f
+      change ended inc'.proto = false
+      rw [hproto]
+      exact hended
+    by_cases hw : f = .not_awaiting_rst
+    · subst f
+      change awaitingRstClose inc'.proto = false
+      rw [hproto]
+      exact hawaiting
+    by_cases ha : f = .not_pending_abort
+    · subst f
+      change pendingAbort inc'.agreed inc'.proto = false
+      rw [hproto, hagreed]
+      exact habort
+    by_cases hc : f = .no_abort_call
+    · subst f
+      change (entries inc'.log).any TcpProtoSpec.Entry.abortCall = false
+      rw [hinc', TcpLayerTopDataGeneralGoLog.procInc_entries]
+      simpa [List.any_append, TcpProtoSpec.Entry.abortCall] using hmatch0.no_abort_call
+    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
@@ -1405,7 +1422,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
-      h_pending_reset_tracked (fun h => False.elim (h h_no_pending))
+      h_pending_reset_tracked (fun h => False.elim (h hnp'))
   subst hx6 hinc' hl'
   have hout := himp hok
   -- the reports and advice bits the host sets are the ones it had
