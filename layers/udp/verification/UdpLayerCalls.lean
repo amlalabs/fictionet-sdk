@@ -93,7 +93,12 @@ theorem bind_rfc {M P : Type}
     exact Or.inl (by simp [h0])
   · have e : Socket.bind refM mutM refP mutP s req =
         ok (.Bound { address := req.address, port := req.port, remote := req.remote },
-          { s with port := req.port, address := req.address, remote := req.remote }) := by
+          { s with
+            port := req.port
+            address := req.address
+            checked4 := SourceCheck.Unchecked
+            checked6 := SourceCheck.Unchecked
+            remote := req.remote }) := by
       simp [Socket.bind, Socket.receive_port, h0]
     refine ⟨_, _, e, ?_, ?_,
       fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr⟩
