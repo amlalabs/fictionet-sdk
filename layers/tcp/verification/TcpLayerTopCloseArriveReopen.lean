@@ -1024,6 +1024,51 @@ private theorem reopen_recvOk_agreedOk_new {config : memory.Config} {key : Std.A
 
 /-! ## Section 3: `RowMatchesInc` and `SlotWf` on the reopened `SynReceived` row -/
 
+private theorem reopen_timestamp_state
+    {B E : Type} {read : core.convert.AsRef B (Slice U8)} {write : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful read write}
+    {row reopened : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (opened : ReopenNativeFacts lwB row reopened decoded seg ends now)
+    (a : Agreed) (y : Rx) (segment : Segment)
+    (nowRead : y.t = now.val)
+    (syn : y.seg.isSyn = true) (processed : y.d.action = .process)
+    (chosen : y.d.tsVal = (segment.tsValues.map (·.1)).head?)
+    (rep : TcpSegmentRfc.Rep decoded.options segment.options)
+    (stampRead : seg.stamps = decoded.options.timestamps.map (fun ts => (ts.value, ts.echo)))
+    (next : UInt32.ofNat reopened.recv.next.val = y.seg.header.seq + 1)
+    (negotiated : reopened.agreed.stamps = .On) :
+    (tsState a [.received y]).isSome = true ∧
+      reopened.send_cold.ts_bytes = 0#u32 ∧ reopened.send_cold.ts_bytes_at = 0#u64 ∧
+      ∀ tc, tsState a [.received y] = some tc →
+        tc.st.tsRecent = UInt32.ofNat reopened.ts_recent.val ∧
+        tc.st.lastAckSent = UInt32.ofNat reopened.last_ack_sent.val ∧
+        tc.lastRecordMs = reopened.recv_cold.ts_recent_at.val ∧
+        tc.st.tsRecentValid = true ∧
+        reopened.last_ack_sent.val ≤ reopened.recv.next.val ∧
+        reopened.recv.edge.val - reopened.last_ack_sent.val ≤ 1073741824 := by
+  obtain ⟨value, echo, stamps, recent, recorded, sentBytes, sentAt, ack, edge⟩ :=
+    opened.timestamp_observation negotiated
+  have headSeen : segment.tsValues.head? = seg.stamps.map (fun pair =>
+      (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val)) := by
+    rw [tsValues_eq_filterMap, ← rep.ts, stampRead]
+    cases decoded.options.timestamps <;> rfl
+  have tsVal : y.d.tsVal = some (UInt32.ofNat value.val) := by
+    rw [chosen, List.head?_map, headSeen, stamps]
+    rfl
+  have current : tsState a [.received y] = some
+      { st := { tsRecent := UInt32.ofNat value.val, tsRecentValid := true, lastAckSent := y.seg.header.seq + 1 }
+        lastSegmentMs := y.t
+        lastRecordMs := y.t } := by
+    simp [tsState, withPrefix, withPrefixAux, tsStep, rxEffect, peerSyn, rxs, Event.rx?,
+      tsInitFrom, syn, processed, tsVal]
+  refine ⟨by rw [current]; rfl, sentBytes, sentAt, ?_⟩
+  intro tc readState
+  rw [current, Option.some.injEq] at readState
+  subst tc
+  exact ⟨by rw [recent], by rw [ack, next], by rw [recorded, nowRead], rfl,
+    by rw [ack], edge⟩
+
 private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
