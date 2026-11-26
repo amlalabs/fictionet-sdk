@@ -21,21 +21,39 @@ fn main() {
     freertos::build();
 }
 
-/// Links `build`'s objects into the shared library `lib<name>.so` in
-/// `OUT_DIR`, not into the binary: its globals are one host's whole state,
-/// and loading it again starts a new host. The binary finds it through the
-/// environment variable `variable`.
+/// Links `build`'s objects into a shared library (`lib<name>.so`, or
+/// `lib<name>.dylib` on Apple targets) in `OUT_DIR`, not into the binary: its
+/// globals are one host's whole state, and loading it again starts a new
+/// host. The binary finds it through the environment variable `variable`.
+///
+/// # Panics
+///
+/// On a target that is not Unix: `src/library.rs` loads the library with
+/// `dlopen`.
 #[cfg(any(feature = "lwip", feature = "freertos"))]
 fn shared_library(build: &mut cc::Build, name: &str, variable: &str) {
+    let family = std::env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
+    assert!(
+        family.split(',').any(|f| f == "unix"),
+        "the lwip and freertos features need a Unix target: each host loads its stack with dlopen"
+    );
+    // Apple's linker takes -dynamiclib and -undefined error; the ELF linkers
+    // (GNU ld, gold, lld) take -shared and --no-undefined.
+    let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").is_ok_and(|v| v == "apple");
+    let (kind, defined, extension) = if apple {
+        ("-dynamiclib", "-Wl,-undefined,error", "dylib")
+    } else {
+        ("-shared", "-Wl,--no-undefined", "so")
+    };
     build.pic(true);
     let objects = build.compile_intermediates();
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-    let library = out.join(format!("lib{name}.so"));
+    let library = out.join(format!("lib{name}.{extension}"));
     let status = build
         .get_compiler()
         .to_command()
-        .arg("-shared")
-        .arg("-Wl,--no-undefined")
+        .arg(kind)
+        .arg(defined)
         .arg("-o")
         .arg(&library)
         .args(&objects)

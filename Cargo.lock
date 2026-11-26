@@ -948,6 +948,7 @@ dependencies = [
  "fictionet-difftest-guest",
  "fictionet-layer-tcp",
  "fictionet-net",
+ "libc",
  "smoltcp",
 ]
 
