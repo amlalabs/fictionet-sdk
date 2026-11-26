@@ -194,6 +194,50 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
     simp [unspecified_source_eq, group_v6, TcpProtoSpec.Network.remoteGroup,
       TcpProtoSpec.Network.localGroup]
 
+/-- Read the native destination group test over the network's destination. -/
+private theorem destination_group_eq
+    {source destination : fictionet_core.addresses.Address}
+    {n : fictionet_proto_tcp.segment.Network}
+    (network : network_of source destination = ok (some n)) :
+    fictionet_core.endpoints.Address.is_group destination = ok (connNet n).localGroup := by
+  cases source with
+  | V4 src =>
+    cases destination with
+    | V4 dst =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      subst n
+      have octets : dst = core.num.U32.to_be_bytes (core.num.U32.from_be_bytes dst) :=
+        AddressOctets.u32_from_be_bytes_inj _ _ (AddressOctets.u32_from_to _).symm
+      conv_lhs => rw [octets]
+      exact group_v4 _
+    | V6 _ => simp [network_of] at network
+  | V6 src =>
+    cases destination with
+    | V4 _ => simp [network_of] at network
+    | V6 dst =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      subst n
+      have octets : dst = core.num.U128.to_be_bytes (core.num.U128.from_be_bytes dst) :=
+        AddressOctets.u128_from_be_bytes_inj _ _ (AddressOctets.u128_from_to _).symm
+      conv_lhs => rw [octets]
+      exact group_v6 _
+
+/-- The native destination and link checks admit exactly the datagrams that
+the TCP arrival record classifies as unicast. -/
+theorem transport_destination_admitted
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (source destination : fictionet_core.addresses.Address)
+    (n : fictionet_proto_tcp.segment.Network)
+    (network : network_of source destination = ok (some n)) :
+    (do
+      let isGroup ← fictionet_core.endpoints.Address.is_group destination
+      ok ((!isGroup && !d.directed_broadcast) &&
+        (match d.link with | .Unicast => true | _ => false))) =
+      ok (!(d.directed_broadcast ||
+        (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup)) := by
+  rw [destination_group_eq network, bind_ok]
+  cases d.link <;> cases d.directed_broadcast <;> cases (connNet n).localGroup <;> rfl
+
 /-! ## SYNs the address rules ignore -/
 
 theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn := by
@@ -266,6 +310,70 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 local notation "tcpTakes " a:max =>
   Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     a
+
+/-- A datagram addressed to a group advances the host clock and returns
+before reading the TCP segment or selecting a row. -/
+theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (source destination : fictionet_core.addresses.Address)
+    (n : fictionet_proto_tcp.segment.Network)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
+      ok (source, destination))
+    (network : network_of source destination = ok (some n))
+    (group : (d.directed_broadcast ||
+      (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup) = true) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+      ok (.Done, if now > s.clock then { s with clock := now } else s) := by
+  obtain ⟨addressGroup, readGroup, groupFacts⟩ :
+      ∃ addressGroup, fictionet_core.endpoints.Address.is_group destination = ok addressGroup ∧
+        (d.directed_broadcast ||
+          (match d.link with | .Unicast => false | _ => true) || addressGroup) = true :=
+    ⟨_, destination_group_eq network, group⟩
+  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    mem s now (.Upward (.Transport protocol d)) = _
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  simp only [addresses, bind_ok, uncurry_apply_pair, network]
+  rw [readGroup, bind_ok]
+  cases link : d.link <;> cases directed : d.directed_broadcast <;> cases addressGroup <;>
+    simp_all
+  all_goals
+    by_cases advance : s.clock.val < now.val <;> simp [Tcp.step_clock, UScalar.lt_equiv, advance]
+
+/-- For a unicast destination, arrival hands the original datagram to the
+ordinary TCP receive path with the same SYN and congestion decisions. -/
+theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (source destination : fictionet_core.addresses.Address)
+    (n : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
+    (ce : Bool) (r : Arrived) (next : Tcp M Bf Rn Rw Ow)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
+      ok (source, destination))
+    (network : network_of source destination = ok (some n))
+    (group : (d.directed_broadcast ||
+      (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup) = false)
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
+    (readSyns : syns_of d = ok syns) (readCe : ce_of n d = ok ce)
+    (taken : (if ce then Tcp.take_with_ce mem s n bytes syns true now
+      else Tcp.take mem s n bytes syns now) = ok (r, next)) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) = ok (.Done, next) := by
+  obtain ⟨facts, addressGroup⟩ := Bool.or_eq_false_iff.mp group
+  obtain ⟨directed, _⟩ := Bool.or_eq_false_iff.mp facts
+  have link : d.link = .Unicast := by
+    cases h : d.link <;> simp [h] at group ⊢
+  have readSource : (if d.source_directed_broadcast || d.source_anycast
+      then ok Syns.Ignored else ok Syns.Taken) = ok syns := by
+    rw [syns_of_eq d, link, directed] at readSyns
+    by_cases invalid : (d.source_directed_broadcast || d.source_anycast) = true <;>
+      simpa [invalid] using readSyns
+  have same : { d with link := .Unicast } = d := by
+    rw [← link]
+  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    mem s now (.Upward (.Transport protocol d)) = _
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  simp only [addresses, bind_ok, uncurry_apply_pair, network, destination_group_eq network,
+    link, directed, addressGroup, Bool.false_eq_true, not_false_eq_true, decide_true,
+    Bool.true_and, ↓reduceIte, readSource, same, readCe]
+  cases ce <;> simp_all only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
 
 theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
   unfold fictionet_interface_datagrams.length
@@ -388,6 +496,9 @@ theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes mem) (fun _ => True)
 
 end room
 
+#print axioms transport_destination_admitted
+#print axioms arrive_discard_group
+#print axioms arrive_take_unicast
 #print axioms syn_ignored_rfc
 #print axioms untaken_while_owed
 #print axioms pads_nothing
