@@ -23,7 +23,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcReact TcpLayerTopDataRfcReactTrace
 open TcpLayerTopDataRfcLoss TcpLayerTopDataRfcLossHost
 open TcpLayerTopDataRfcTick TcpLayerTopDataRfcTickClose
-open TcpLayerTopDataProcNoPend TcpLayerTopDataProcBurstObs
+open TcpLayerTopDataProcNoPend
 open TcpLayerTopDataProcTail TcpLayerTopDataProcRetransObs
 
 set_option autoImplicit false
