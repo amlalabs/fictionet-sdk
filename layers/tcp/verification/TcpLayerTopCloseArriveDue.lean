@@ -403,9 +403,63 @@ theorem time_wait_transport_after_tick {M Bf Rn Rw Ow : Type}
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns ceRead
     (takes.trans (general.symm.trans run))
 
+/-- Prefix the tick's events to a checked receive on the ticked host.
+The offer branch uses eligibility in the history before the tick. -/
+theorem arrive_done_with_tick_history {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s ticked after : Tcp M Bf Rn Rw Ow} {l tickEvents : List (CallsEv Msg)} {h : List LayerEv}
+    {now clock : U64} {b : Bl}
+    (before : TcpTopRel mem laws config key s l h)
+    (tickedRel : TcpTopRel mem laws config key ticked (l ++ tickEvents) h)
+    (effective : clock = effNow s now) (tickedClock : ticked.clock = clock)
+    (atTick : (tcpHostForm config.receive_bytes key).At clock.val tickEvents)
+    (onTimeTick : OnTime (tcpHostForm config.receive_bytes key) l tickEvents clock.val clock.val)
+    (taken : (tcpTakes mem).arrive s now b = ok (.Done, after))
+    (replayed : (tcpTakes mem).arrive ticked clock b = ok (.Done, after))
+    (obligation : ArriveObl mem laws config key ticked (l ++ tickEvents) h clock b)
+    (offer : OwesPrepare (tcpTakes mem) ticked clock →
+      OwesPrepare (tcpTakes mem) s now ∧
+      (tcpHostForm config.receive_bytes key).controlOnly l (tcpReading.below (downs h) (.record b))) :
+    ArriveObl mem laws config key s l h now b := by
+  let spec := tcpHostForm config.receive_bytes key
+  have beforeClock : spec.clock l now = clock.val := by
+    rw [effective]
+    exact (TcpLayerTopTimersReset.effNow_eq_clock now before.clock_inv).symm
+  have afterClock : spec.clock (l ++ tickEvents) clock = clock.val := by
+    unfold Machines.Rfc.clock
+    rw [← tickedRel.clock_inv.clock_eq, tickedClock, Nat.max_self]
+  obtain ⟨act, result, run, hands, suffix⟩ := obligation
+  rw [replayed] at run
+  obtain ⟨actEq, resultEq⟩ := Prod.mk.inj (Result.ok_injective run)
+  subst act result
+  have join {events : List (CallsEv Msg)} (tailAt : spec.At (spec.clock (l ++ tickEvents) clock) events)
+      (tailTime : OnTime spec (l ++ tickEvents) events (spec.clock (l ++ tickEvents) clock)
+        (spec.clock (l ++ tickEvents) clock)) :
+      spec.At (spec.clock l now) (tickEvents ++ events) ∧
+      OnTime spec l (tickEvents ++ events) (spec.clock l now) (spec.clock l now) := by
+    rw [beforeClock, afterClock] at *
+    refine ⟨?_, fun recoverable => ?_⟩
+    · intro e member t time
+      rcases List.mem_append.mp member with inPrefix | inSuffix
+      · exact atTick e inPrefix t time
+      · exact tailAt e inSuffix t time
+    · simpa only [List.append_assoc] using tailTime (onTimeTick recoverable)
+  refine ⟨.Done, after, taken, hands, ?_⟩
+  rcases suffix with ⟨events, rel, atEvents, onTime, _, _⟩ | ⟨_, owes, _, events, rel, atEvents, onTime⟩
+  · obtain ⟨atAll, onTimeAll⟩ := join atEvents onTime
+    exact Or.inl ⟨tickEvents ++ events, by simpa only [List.append_assoc] using rel,
+      atAll, onTimeAll, (by intro impossible; cases impossible),
+      (by intro _ impossible; cases impossible)⟩
+  · obtain ⟨stillOwes, control⟩ := offer owes
+    obtain ⟨atAll, onTimeAll⟩ := join atEvents onTime
+    exact Or.inr ⟨rfl, stillOwes, control, tickEvents ++ events,
+      by simpa only [List.append_assoc] using rel, atAll, onTimeAll⟩
+
 #print axioms take_general_after_tick_listener_spec
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
 #print axioms time_wait_transport_after_tick
+#print axioms arrive_done_with_tick_history
 
 end TcpLayerTopCloseArriveDue
