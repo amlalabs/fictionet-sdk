@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

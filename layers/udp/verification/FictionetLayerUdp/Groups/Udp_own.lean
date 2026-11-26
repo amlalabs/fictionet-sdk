@@ -2,12 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Addresses
-public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
-public import FictionetLayerUdp.Groups.held4_loop
-public import FictionetLayerUdp.Groups.held6_loop
+public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,22 +32,9 @@ def Udp.own
   (a : fictionet_core.addresses.Address) :
   Result Bool
   := do
-  match a with
-  | fictionet_core.addresses.Address.V4 o =>
-    let n ← lift (core.num.U32.from_be_bytes o)
-    let b ← group4 self.source4
-    let a1 ←
-      memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-        self.addresses
-    let b1 ← held4 a1.v4 n
-    ok ((((self.source4 != 0#u32) && (¬ b)) && (n = self.source4)) || b1)
-  | fictionet_core.addresses.Address.V6 o =>
-    let n ← lift (core.num.U128.from_be_bytes o)
-    let b ← group6 self.source6
-    let a1 ←
-      memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-        self.addresses
-    let b1 ← held6 a1.v6 n
-    ok ((((self.source6 != 0#u128) && (¬ b)) && (n = self.source6)) || b1)
+  let a1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+      self.addresses
+  holds self.source4 self.source6 a1 a
 
 end fictionet_layer_udp

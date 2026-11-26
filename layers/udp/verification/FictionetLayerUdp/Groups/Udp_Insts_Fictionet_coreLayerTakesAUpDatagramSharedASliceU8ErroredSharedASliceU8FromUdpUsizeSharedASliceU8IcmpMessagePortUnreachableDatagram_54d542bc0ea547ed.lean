@@ -9,12 +9,13 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_refuse
+public import FictionetLayerUdp.Groups.Udp_held_source
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -69,13 +70,7 @@ def
         let b ← Udp.sendable memoryMemoryInst self1 m
         if b
         then ok (fictionet_core.layer.Pulled.Nothing, self1)
-        else
-          let self2 ← Udp.refuse memoryMemoryInst self1 at1
-          ok (fictionet_core.layer.Pulled.Up
-            (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-            fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-            self2)
+        else Udp.unsendable memoryMemoryInst self1 at1
   | some why =>
     if self.send_error_at = UNFIT
     then

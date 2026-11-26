@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerUdp.Groups.Checksummed
+public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

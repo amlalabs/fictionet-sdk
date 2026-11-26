@@ -6,13 +6,13 @@ public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_quad_be
 public import FictionetProtoUdp.Groups.datagram_transmitted
 public import FictionetLayerUdp.Groups.HEADER
-public import FictionetLayerUdp.Groups.Checksummed
+public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
 public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -70,7 +70,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
       else
         let port ←
           match m.entry with
-          | Entry.Outbound source_port _ _ _ => ok source_port
+          | Entry.Outbound source_port _ _ _ _ => ok source_port
           | Entry.Datagram _ _ _ => ok s.port
         let «local» ← resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote

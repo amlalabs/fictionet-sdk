@@ -79,10 +79,16 @@ def alive.Conn.set_keep_alive
     alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let (i, i1) ←
+  let i ←
     if self1.keep_alive_ms = seq.FAR
-    then ok (0#u8, self1.now)
-    else ok (self1.probes_unanswered, self1.keep_alive_from)
+    then ok self1.now
+    else ok self1.keep_alive_from
+  let i1 ←
+    if self1.keep_alive_ms = seq.FAR
+    then ok 0#u8
+    else if interval_ms = seq.FAR
+         then ok 0#u8
+         else ok self1.probes_unanswered
   let i2 ← alive.clamp_idle_ms interval_ms
   let (s, b) ←
     match self1.state with
@@ -110,9 +116,9 @@ def alive.Conn.set_keep_alive
           state := s,
           owes := b1,
           keep_alive_owed := conn.KeepAlive.No,
-          probes_unanswered := i,
+          probes_unanswered := i1,
           keep_alive_ms := i2,
-          keep_alive_from := i1
+          keep_alive_from := i
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2
