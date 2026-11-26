@@ -1609,10 +1609,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.ep_seg_sent = 0;
             self.incarnation.send_cold.prev_loss_start = ack;
             let end_est = ack.saturating_add(max64(self.incarnation.send_cold.loss_flight, 1));
-            self.incarnation.send_cold.prev_loss_end = max64(end_est, self.incarnation.send.max);
+            self.incarnation.send_cold.prev_loss_end = if ack < self.incarnation.send.max {
+                max64(end_est, self.incarnation.send.max)
+            } else {
+                0
+            };
         } else if !was_fast
             & (self.incarnation.send_cold.prev_loss_end != 0)
-            & (ack >= self.incarnation.send_cold.prev_loss_end)
+            & ((ack >= self.incarnation.send_cold.prev_loss_end) | (ack >= self.incarnation.send.max))
         {
             self.incarnation.send_cold.prev_loss_end = 0;
         }
@@ -1763,7 +1767,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.ep_seg_sent = 0;
             self.incarnation.send_cold.prev_loss_start = ack;
             let end_est = ack.saturating_add(max64(self.incarnation.send_cold.loss_flight, 1));
-            self.incarnation.send_cold.prev_loss_end = max64(end_est, self.incarnation.send.max);
+            self.incarnation.send_cold.prev_loss_end = if ack < self.incarnation.send.max {
+                max64(end_est, self.incarnation.send.max)
+            } else {
+                0
+            };
             self.refresh_cold_mask();
         }
     }

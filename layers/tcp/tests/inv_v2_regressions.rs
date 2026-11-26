@@ -7669,3 +7669,42 @@ fn fast_recovery_budget_uses_original_segments_after_path_mtu_shrinks() {
     assert_eq!(row.incarnation.congestion.recovery, Recovery::Fast);
     assert_eq!(row.incarnation.send_cold.ep_seg_budget, 1);
 }
+
+#[test]
+fn empty_flight_ends_the_previous_loss_window() {
+    let mut sender = make_host(1, RESETS, 95);
+    let mut peer = make_host(1, RESETS, 96);
+    establish_pair(&mut sender, &mut peer, 0, 19036, 80, 100);
+    let _ = sender.rows[0].send(b"warmup").expect("warmup");
+    settle(&mut sender, &mut peer, 105);
+
+    let _ = sender.rows[0].send(b"last flight").expect("send");
+    let mut out = [0; 1600];
+    let _ = sender.pull(&mut out, 110).expect("data on the wire");
+    let row = &mut sender.rows[0];
+    let una = row.incarnation.send.una;
+    let sent = row.incarnation.send.max;
+    assert!(una < sent);
+    row.incarnation.send_cold.prev_loss_start = una;
+    row.incarnation.send_cold.prev_loss_end = sent + 1000;
+    row.refresh_cold_mask();
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ack = build_seg(
+        &peer_net,
+        80,
+        19036,
+        wire(row.incarnation.recv.next),
+        wire(sent),
+        ACK,
+        row.incarnation.last_rx_ack_window,
+        &[],
+    );
+    let _ = sender.take(&peer_net, &ack, Syns::Taken, 120);
+
+    let row = &sender.rows[0];
+    assert_eq!(row.incarnation.send.una, sent);
+    assert_eq!(row.incarnation.send_cold.prev_loss_end, 0);
+}
