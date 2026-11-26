@@ -75,13 +75,12 @@ theorem output_tick_spec {B E : Type}
           (closed = false →
             ∃ row2,
               (if row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val then
-                if row1.send.una.val < row1.send.max.val then
-                  output.Conn.retransmit_timeout bR bM eR eM row1 now = ok row2
-                else
+                if (decide (row1.send.max = row1.send.una) && row1.ecn.timer_hold) = true then
                   conn.Conn.refresh_cold_mask bR bM eR eM
                     { row1 with
                       timers := { row1.timers with retransmit := seq.FAR },
                       ecn := { row1.ecn with timer_hold := false } } = ok row2
+                else output.Conn.retransmit_timeout bR bM eR eM row1 now = ok row2
                else row2 = row1) ∧
               ∃ (ack_owed' : Bool) (ack_t' persist_t' wake_t' : U64),
                 (if row2.timers.ack.val ≤ now.val ∧ row2.timers.ack.val < seq.FAR.val
@@ -136,13 +135,12 @@ theorem output_tick_spec {B E : Type}
         (closed = false →
           ∃ row2,
             (if row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val then
-              if row1.send.una.val < row1.send.max.val then
-                output.Conn.retransmit_timeout bR bM eR eM row1 now = ok row2
-              else
+              if (decide (row1.send.max = row1.send.una) && row1.ecn.timer_hold) = true then
                 conn.Conn.refresh_cold_mask bR bM eR eM
                   { row1 with
                     timers := { row1.timers with retransmit := seq.FAR },
                     ecn := { row1.ecn with timer_hold := false } } = ok row2
+              else output.Conn.retransmit_timeout bR bM eR eM row1 now = ok row2
              else row2 = row1)) := by
     have hidle_ex0 :
         ({ row0 with owes := true } : conn.Conn B E).timers.idle.val =
@@ -179,20 +177,20 @@ theorem output_tick_spec {B E : Type}
       · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     by_cases hret : row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val
     · simp only [hret, and_self, ↓reduceIte]
-      by_cases hmax : row1.send.una.val < row1.send.max.val
-      · simp only [hmax, ↓reduceIte]
+      by_cases hold : (decide (row1.send.max = row1.send.una) && row1.ecn.timer_hold) = true
+      · simp only [hold, ↓reduceIte]
+        obtain ⟨mask, hmask, _⟩ := refresh_cold_mask_spec bR bM eR eM
+          { row1 with
+              timers := { row1.timers with retransmit := seq.FAR },
+              ecn := { row1.ecn with timer_hold := false } }
+        exact ⟨_, hmask⟩
+      · simp only [hold, ↓reduceIte]
         obtain ⟨row2, hr2, _, _⟩ := retransmit_timeout_spec bR bM eR eM row1 now
           (by rw [hrow1_send]; exact huna) (by rw [hrow1_send]; exact hdiff)
           (by rw [hrow1_cong]; exact hmss) (by rw [hrow1_cfg]; exact hcfg)
           (by rw [hrow1_cfg]; exact hvalid) (by rw [hrow1_rtt]; exact hbounded)
           (by rw [hrow1_rtt]; exact hrto_lo) (by rw [hrow1_rtt]; exact hrto_hi)
         exact ⟨row2, hr2⟩
-      · simp only [hmax, ↓reduceIte]
-        obtain ⟨mask, hmask, _⟩ := refresh_cold_mask_spec bR bM eR eM
-          { row1 with
-              timers := { row1.timers with retransmit := seq.FAR },
-              ecn := { row1.ecn with timer_hold := false } }
-        exact ⟨_, hmask⟩
     · exact ⟨row1, by simp [hret]⟩
   -- Dispatch the 4 cases of `(wakeDue, twDue)`.
   by_cases hw : wakeDue
@@ -223,22 +221,16 @@ theorem output_tick_spec {B E : Type}
         have hstep2 :
             (if decide (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) = true
              then
-               if row1.send.max > row1.send.una
-               then output.Conn.retransmit_timeout bR bM eR eM row1 now
-               else conn.Conn.refresh_cold_mask bR bM eR eM
+               if (decide (row1.send.max = row1.send.una) && row1.ecn.timer_hold) = true
+               then conn.Conn.refresh_cold_mask bR bM eR eM
                  { row1 with
                      timers := { row1.timers with retransmit := seq.FAR },
                      ecn := { row1.ecn with timer_hold := false } }
+               else output.Conn.retransmit_timeout bR bM eR eM row1 now
              else ok row1) = ok row2 := by
           by_cases hret : row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val
-          · simp only [hret, and_self, decide_true, ↓reduceIte] at hrow2_spec ⊢
-            by_cases hmax : row1.send.una.val < row1.send.max.val
-            · have hgt : row1.send.max > row1.send.una := by simpa [uscalar_gt_iff] using hmax
-              simp only [hmax, ↓reduceIte] at hrow2_spec
-              simpa [hgt] using hrow2_spec
-            · have hngt : ¬ (row1.send.max > row1.send.una) := by simpa [uscalar_gt_iff] using hmax
-              simp only [hmax, ↓reduceIte] at hrow2_spec
-              simpa [hngt] using hrow2_spec
+          · by_cases hold : (decide (row1.send.max = row1.send.una) && row1.ecn.timer_hold) = true <;>
+              simpa only [hret, hold, and_self, decide_true, Bool.false_eq_true, ↓reduceIte] using hrow2_spec
           · rw [ite_eq_right hret] at hrow2_spec
             simp only [decide_eq_false_iff_not.mpr hret, Bool.false_eq_true, ↓reduceIte, hrow2_spec]
         rw [hstep2, bind_ok, seq_reached_eq, bind_ok]
