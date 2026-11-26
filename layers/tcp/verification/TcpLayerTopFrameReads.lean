@@ -363,9 +363,7 @@ def ListenLog (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg)
     | .user _ (.openPassive la) => la = b
     | .user _ .status => True
     | .user _ (.receive []) => True
-    | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
-    | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
-    | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+    | .user _ c => c.isSetting = true
     | .refused _ (.openActive ..) _ => False
     | .refused _ _ _ => True
     | _ => False) ∧
