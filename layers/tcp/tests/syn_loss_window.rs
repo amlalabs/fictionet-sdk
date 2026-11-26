@@ -371,12 +371,10 @@ fn lost_syn_small_writes_with_nagle_send_one_segment() {
 }
 
 /// The one-segment limit for writes smaller than SMSS. With cwnd at one
-/// SMSS, Nagle off, each 100-octet write fits the octet limit and goes
-/// as its own segment, so several segments go before the first ACK. The
-/// octet limit alone does not give the one-segment limit here; that needs
-/// a count of segments sent before the first ACK of new data.
+/// SMSS, Nagle off, each 100-octet write fits the octet limit, so the
+/// count of segments sent before the first ACK of new data gives the
+/// one-segment limit.
 #[test]
-#[ignore = "the segment count before the first ACK is not kept; cwnd bounds octets only"]
 fn lost_syn_small_writes_send_one_segment() {
     let mut w = World::new();
     active_open(&mut w);
@@ -385,4 +383,17 @@ fn lost_syn_small_writes_send_one_segment() {
     let smss = w.a.rows[0].agreed.send_mss;
     let sizes = small_writes(&mut w.a, now, 4, false);
     assert_one_segment("A", smss, &sizes);
+}
+
+/// As [`lost_syn_small_writes_send_one_segment`], on the passive side after
+/// its SYN,ACK was lost.
+#[test]
+fn lost_syn_ack_small_writes_send_one_segment() {
+    let mut w = World::new();
+    active_open(&mut w);
+    w.handshake(&mut lose_first(Dir::BtoA, syn_ack));
+    let now = w.now;
+    let smss = w.b.rows[0].agreed.send_mss;
+    let sizes = small_writes(&mut w.b, now, 4, false);
+    assert_one_segment("B", smss, &sizes);
 }
