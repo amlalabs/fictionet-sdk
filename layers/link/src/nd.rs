@@ -1206,11 +1206,15 @@ impl<M: Memory> Nd<M> {
     #[must_use]
     #[inline(never)]
     pub fn resolved(&self, address: u128) -> Option<[u8; 6]> {
-        let en = self.cache.as_ref().get(self.place(address))?.entry;
-        if matches!(en.reach, Reach::Incomplete) {
-            None
-        } else {
-            Some(en.link)
+        match self.entry(address) {
+            Some(en) => {
+                if matches!(en.reach, Reach::Incomplete) {
+                    None
+                } else {
+                    Some(en.link)
+                }
+            }
+            None => None,
         }
     }
 
