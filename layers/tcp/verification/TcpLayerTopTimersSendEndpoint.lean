@@ -344,7 +344,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         (!x.seg.tsValues.isEmpty) =
           (match (txs (proj tr)).find? (fun tx => tx.seg.isSynAck) with
           | some first => !first.seg.tsValues.isEmpty
-          | none => tsOfferSetting a tr reopened && !syn.tsValues.isEmpty)) :
+          | none => passiveSynOffer a tr reopened && !syn.tsValues.isEmpty)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
   let e : Entry M := Entry.sent x m
