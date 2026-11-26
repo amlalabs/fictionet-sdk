@@ -109,8 +109,9 @@ theorem loss_detected_burst_ok {Secret : Type}
     (hloss_ok :
       let st := sndState a (proj tr)
       outstanding st y = true ∧
-      ((3 ≤ dupAcks a tr ∧ y = st.una) ∨
-       sackIsLost a tr y = true ∨
+      ((sackAgreed (proj tr) = true ∧
+          ((3 ≤ dupAcks a tr ∧ y = st.una) ∨ sackIsLost a tr y = true)) ∨
+       (sackAgreed (proj tr) = false ∧ fastRetransmitLoss a tr t y = true) ∨
        ((lossEpisode a tr).1.isSome = true ∧ y = st.una ∧
          match lastTrigger tr with
          | some (j, .received x _) => acksNew a (proj (tr.take j)) x = true

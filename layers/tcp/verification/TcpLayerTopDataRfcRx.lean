@@ -677,7 +677,11 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   -- 27. PushOk
   · unfold PushOk; intro hpf; rw [forall_snoc]; exact ⟨hPush hpf, trivial⟩
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+    refine ⟨?_, hPmtu.append_neutral [e]
+      (fun i ts ic => by cases i <;> simp [rx_ne_icmp x m])
+      (fun i ts limit => by cases i <;> simp [rx_ne_wire x m])⟩
+    refine ⟨?_, ?_⟩
     · intro i t c hi
       obtain ⟨_, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rx_ne_report x m t _)
       exact hIcmp.1 i t c hi'

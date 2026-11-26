@@ -1182,7 +1182,11 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
   -- 27. PushOk
   · unfold PushOk; intro hpf; rw [forall_snoc]; exact ⟨hPush hpf, trivial⟩
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+    refine ⟨?_, hPmtu.append_neutral [e]
+      (fun i ts ic => by cases i <;> simp [e])
+      (fun i ts limit => by cases i <;> simp [e])⟩
+    refine ⟨?_, ?_⟩
     · intro i t0 c hi
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (cwr_ne_report t t0 (.icmp false 4 c))
       exact hIcmp.1 i t0 c hi'
