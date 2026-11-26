@@ -340,21 +340,21 @@ first unacknowledged segment") and leaves the RTT sample as it was (`karn`
 unchanged: the hole is not resent yet, and sending it again clears the
 sample, RFC 6298 section 3), and a full one owes none (`resend = No`). -/
 theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
-    (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Partial)
+    (hfast : x.incarnation.congestion.recovery = .Fast) (hrepair : x.incarnation.congestion.repair = .Partial)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
-    TcpProtoSpec.NewReno.RecoveryAckOk nr⟦x.congestion⟧ ack.val acked.val flight
-      (match d.congestion.recovery with | .Fast => true | _ => false) nr⟦d.congestion⟧ ∧
-    (d.congestion.recovery = .Fast →
-      d.resend = (if x.send.una >= x.send_cold.rxt then .First else .No) ∧
-      d.karn = x.karn) ∧
-    (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
+    TcpProtoSpec.NewReno.RecoveryAckOk nr⟦x.incarnation.congestion⟧ ack.val acked.val flight
+      (match d.incarnation.congestion.recovery with | .Fast => true | _ => false) nr⟦d.incarnation.congestion⟧ ∧
+    (d.incarnation.congestion.recovery = .Fast →
+      d.incarnation.resend = (if x.incarnation.send.una >= x.incarnation.send_cold.rxt then .First else .No) ∧
+      d.incarnation.karn = x.incarnation.karn) ∧
+    (d.incarnation.congestion.recovery ≠ .Fast → d.incarnation.resend = .No) := by
   obtain ⟨_, c, d1, _, hc, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, -, -, hrep⟩ :=
-    recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc
+    recovery_ack_rfc x.incarnation.congestion c acked ack flight hfast hrepair hc
   obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
-  have hfields : nr⟦d.congestion⟧ = nr⟦d1.congestion⟧ ∧ d.congestion.recovery = d1.congestion.recovery ∧
-      d.resend = d1.resend ∧ d.karn = d1.karn := by
-    by_cases hgt : x.congestion.recover.val < ack.val
+  have hfields : nr⟦d.incarnation.congestion⟧ = nr⟦d1.incarnation.congestion⟧ ∧ d.incarnation.congestion.recovery = d1.incarnation.congestion.recovery ∧
+      d.incarnation.resend = d1.incarnation.resend ∧ d.incarnation.karn = d1.incarnation.karn := by
+    by_cases hgt : x.incarnation.congestion.recover.val < ack.val
     · obtain ⟨_, _, hd⟩ := hp hgt; rw [hd]; exact ⟨rfl, rfl, rfl, rfl⟩
     · rw [hnp hgt]; exact ⟨rfl, rfl, rfl, rfl⟩
   rw [hfields.1, hfields.2.1, hfields.2.2.1, hfields.2.2.2]
@@ -375,22 +375,22 @@ the congestion state, by `congestion.recovery_ack` (`FullAckOk`, fast
 recovery ends), `resend` to `No`, and cold loss-window / recovery counters
 (`send_cold` / `cold_mask`). -/
 theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
-    (hfull : x.congestion.recover.val < ack.val)
+    (hfull : x.incarnation.congestion.recover.val < ack.val)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
-    TcpProtoSpec.NewReno.FullAckOk nr⟦x.congestion⟧ flight nr⟦d.congestion⟧ ∧
-    d.congestion.recovery = .None ∧ d.resend = .No ∧
-    ∃ c mask endEst, congestion.recovery_ack x.congestion acked ack = ok c ∧
+    TcpProtoSpec.NewReno.FullAckOk nr⟦x.incarnation.congestion⟧ flight nr⟦d.incarnation.congestion⟧ ∧
+    d.incarnation.congestion.recovery = .None ∧ d.incarnation.resend = .No ∧
+    ∃ c mask endEst, congestion.recovery_ack x.incarnation.congestion acked ack = ok c ∧
       d = { x with
-        resend := .No,
-        congestion := { c with round_end := x.send.max },
-        cold_mask := mask,
-        send_cold :=
-          { x.send_cold with
+        incarnation.resend := .No,
+        incarnation.congestion := { c with round_end := x.incarnation.send.max },
+        incarnation.cold_mask := mask,
+        incarnation.send_cold :=
+          { x.incarnation.send_cold with
             prev_loss_start := ack, prev_loss_end := endEst,
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
             ep_seg_sent := 0#u64 } } := by
   obtain ⟨_, c, d1, _, hc, hd1, _, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
-  obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.congestion c acked ack flight hfull hc
+  obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.incarnation.congestion c acked ack flight hfull hc
   obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
   have e := h1 (fun hf : c.recovery = .Fast => by rw [hnone] at hf; cases hf)
   subst e
@@ -403,19 +403,19 @@ acknowledgment in fast recovery is `Conn::sack_recovery` applied to the
 state after `congestion.recovery_ack` (`recovery_ack_sack_rfc`) and any
 per-round segment-budget reset. -/
 theorem conn_recovery_ack_sack_rfc (x d : conn.Conn B E) (acked ack : U64)
-    (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Sack)
-    (hpartial : ¬ x.congestion.recover.val < ack.val)
+    (hfast : x.incarnation.congestion.recovery = .Fast) (hrepair : x.incarnation.congestion.repair = .Sack)
+    (hpartial : ¬ x.incarnation.congestion.recover.val < ack.val)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     ∃ epSent c,
       arrive.Conn.ep_round_ack iR iM eR eM x ack =
-        ok { x with send_cold := { x.send_cold with ep_seg_sent := epSent } } ∧
-      congestion.recovery_ack x.congestion acked ack = ok c ∧
+        ok { x with incarnation.send_cold := { x.incarnation.send_cold with ep_seg_sent := epSent } } ∧
+      congestion.recovery_ack x.incarnation.congestion acked ack = ok c ∧
       arrive.Conn.sack_recovery iR iM eR eM
-        { x with congestion := c, send_cold := { x.send_cold with ep_seg_sent := epSent } } = ok d := by
+        { x with incarnation.congestion := c, incarnation.send_cold := { x.incarnation.send_cold with ep_seg_sent := epSent } } = ok d := by
   obtain ⟨epSent, c, d1, epRun, hc, hd1, hnp, _⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   rw [hnp hpartial]
   obtain ⟨-, -, -, -, hrep, hrec, -⟩ :=
-    recovery_ack_sack_rfc x.congestion c acked ack hrepair hpartial hc
+    recovery_ack_sack_rfc x.incarnation.congestion c acked ack hrepair hpartial hc
   obtain ⟨-, -, h3⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
   exact ⟨epSent, c, epRun, hc, h3 (hrec.trans hfast) (hrep.trans hrepair)⟩
 
