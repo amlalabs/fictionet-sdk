@@ -171,38 +171,67 @@ fn make_v4_icmp_bytes(
     buf
 }
 
-/// RFC 5461 §4 (blind ICMP reset protection): SYN-RECEIVED is a synchronized
-/// state (RFC 9293 §3.3.2), so a hard ICMP error is treated as a soft error
-/// rather than aborting the connection or destroying TIME-WAIT state.
 #[test]
-fn hard_error_in_syn_received_is_soft() {
+fn hard_error_in_passive_syn_received_returns_to_listen() {
     let mut a = made(4096, 1000);
     let mut b = made(4096, 900_000);
     b.rows[0]
         .open_passive(80, fictionet_layer_tcp::Bound::Any)
         .unwrap();
-    b.rows[0].set_reports(true);
     a.connect(0, ends(false), 1).unwrap();
-    let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let mut out = [0; 1600];
+    let (n, _) = a.pull(&mut out, 1).expect("send SYN");
     let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 1);
-    let (n, _) = b.pull(&mut out, 1).unwrap();
+    let (n, _) = b.pull(&mut out, 1).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     assert_eq!(b.rows[0].state, State::SynReceived);
-    let effect = b.rows[0].icmp_error(PORT_UNREACHABLE_V4, false, syn_ack_seq);
-    assert_eq!(
-        effect,
-        Effect::Kept,
-        "RFC 5461 §4: hard ICMP in SYN-RECEIVED must be treated as soft"
-    );
-    assert!(b.rows[0].reports.pending);
-    assert!(b.rows[0].reports.icmp.active);
-    // Through Tcp::report, passive SYN-RECEIVED stays in SYN-RECEIVED and queues the ICMP report.
-    b.rows[0].reports.pending = false;
-    b.rows[0].reports.icmp.active = false;
-    let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
-    let errored = Errored {
-        packet: &icmp_bytes[..],
+
+    for seq in [syn_ack_seq.wrapping_add(1), syn_ack_seq] {
+        let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, seq);
+        b.report(Errored {
+            packet: &icmp_bytes,
+            start: 0,
+            upper: 28,
+            end: 36,
+            protocol: 6,
+            hop_limit: 64,
+            fragment_header: false,
+            specific: Specific::Destination,
+        });
+        if seq != syn_ack_seq {
+            assert_eq!(b.rows[0].state, State::SynReceived);
+            assert!(!b.rows[0].reports.icmp.active);
+        }
+    }
+    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].ends.local_port, 80);
+}
+
+#[test]
+fn hard_error_in_active_syn_received_closes_and_reports() {
+    let mut a = made(4096, 1000);
+    let mut b = made(4096, 900_000);
+    a.connect(0, ends(false), 1).unwrap();
+    b.connect(
+        0,
+        Ends {
+            network: net(false, false),
+            local_port: 80,
+            remote_port: 10000,
+        },
+        1,
+    )
+    .unwrap();
+    let mut out = [0; 1600];
+    a.pull(&mut out, 1).expect("send initial SYN");
+    let (n, _) = b.pull(&mut out, 1).expect("send crossing SYN");
+    let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 2);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    let (n, _) = a.pull(&mut out, 2).expect("send SYN and ACK");
+    let syn_ack_seq = seq_of(&out[..n]);
+    let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], A4, B4, 44, 10000, 80, syn_ack_seq);
+    a.report(Errored {
+        packet: &icmp_bytes,
         start: 0,
         upper: 28,
         end: 36,
@@ -210,14 +239,12 @@ fn hard_error_in_syn_received_is_soft() {
         hop_limit: 64,
         fragment_header: false,
         specific: Specific::Destination,
-    };
-    b.report(errored);
-    assert_eq!(
-        b.rows[0].state,
-        State::SynReceived,
-        "RFC 5461 §4: passive SYN-RECEIVED hard ICMP must remain in SYN-RECEIVED"
-    );
-    assert!(b.reports_owed);
+    });
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert!(a.reports_owed);
+    assert!(a.rows[0].reports.icmp.active);
+    assert_eq!(a.rows[0].reports.icmp.kind, 3);
+    assert_eq!(a.rows[0].reports.icmp.code, 3);
 }
 
 /// RFC 5927 section 5.1, as rfc/tcp `IcmpError.hard` reads it: `ICMPv6`
