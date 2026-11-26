@@ -175,9 +175,39 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩,
     fun h => h.elim⟩
 
+/-- `RowMatchesInc` reads neither `cold_mask` nor `changed`. -/
+theorem rmi_cold_changed {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (cm : U8) (ch : Bool)
+    (h : RowMatchesInc lwB lwE l nm row inc) :
+    RowMatchesInc lwB lwE l nm { row with cold_mask := cm, changed := ch } inc := by
+  cases h
+  constructor <;> assumption
+
+/-- `SlotWf` of a LISTEN row holds with any `cold_mask` and `changed`: a LISTEN
+row's facts read neither. -/
+theorem slotWf_listen_cold {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
+    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
+    (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :
+    SlotWf laws config last l nm { r with cold_mask := cm, changed := ch } := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, hli, _⟩ := hwf
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, fun hc => ?_, fun hl => ?_,
+    fun hf => ?_⟩
+  · have hc' : r.state = .Closed := hc
+    rw [hst] at hc'; cases hc'
+  · obtain ⟨a, inc, b, hm, c⟩ := hli hl
+    exact ⟨a, inc, b, rmi_cold_changed cm ch hm, c⟩
+  · have hf' : HasFourTuple r.state := hf
+    rw [hst] at hf'; exact hf'.elim
+
 /-! ## `EndNextStep` for the return to LISTEN -/
 
-theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+/-- The return to LISTEN with the LISTEN row's cold mask `cm` and `changed`
+flag as the row's step left them (`reset` refreshes the mask for an <RST>). -/
+theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -219,17 +249,19 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
+    (cm : U8) (ch : Bool) (hcm : (cm.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hcold : ColdMaskSound { listenRow { row with now := n' } rs with cold_mask := cm, changed := ch })
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch })))
     (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
-    EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
+    EndNextStep mem laws config key s s' cs l now at_ row ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }) init inc x m
       (listenNext inc x m) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hnft : ¬ HasFourTuple (listenRow { row with now := n' } rs).state := id
+  have hnft : ¬ HasFourTuple ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }).state := id
   have hproto := listenNext_proto hm hst hop htw x m
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   have hf := hm.syn_recv_listen_carried hst hop htw
@@ -254,10 +286,13 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hnames : nm ∈ names (toHostLog (l ++ [endEv nm inc.pair x m])) := by
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
     exact List.mem_append_left _ hm.in_names
-  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
+  have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       (listenRow { row with now := n' } rs) (listenNext inc x m) :=
-    listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop htw x m rs hnames hawait (tcpLocalConfigOf config.receive_bytes) key net rfl hv0
-      hloc
+    listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop htw x m rs hnames hawait
+      (tcpLocalConfigOf config.receive_bytes) key net rfl hv0 hloc
+  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
+      ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }) (listenNext inc x m) :=
+    rmi_cold_changed cm ch hm0
   have htn : (listenRow { row with now := n' } rs).timers.retransmit = seq.FAR ∧
       (listenRow { row with now := n' } rs).timers.persist = seq.FAR ∧
       (listenRow { row with now := n' } rs).timers.time_wait = seq.FAR ∧
@@ -280,9 +315,9 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
-      cold := listenRow_cold _ rs hrs.1 (by exact hRows.cold_mask_sound at_ row hslot),
+      cold := hcold,
       now_le := hn',
-      deferred_bit := fun h => absurd (listenRow_deferred _ rs) h,
+      deferred_bit := fun h => absurd hcm h,
       rx_storage := rfl, rtt_config := rfl, from_tw := hrs.1,
       ends_eq := fun h => absurd h hnft,
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
@@ -291,7 +326,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       pre_sync := ⟨(fun h => by cases h),
         fun _ => ⟨rfl, rfl, rfl, hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩, fun h => by cases h⟩,
       send_max_le_buf := fun h => absurd h hnft,
-      slot_wf := listenRow_slotWf rs hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm',
+      slot_wf := slotWf_listen_cold cm ch rfl (listenRow_slotWf rs hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm0),
       unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
       persist_at_una := fun h => absurd htn.2.1 h,
@@ -356,5 +391,62 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         cases h
       · exact fun h => (hnb h).elim
     · exact ⟨fun _ => hnb, fun _ => rfl⟩
+
+/-- `endNextStep_listen_cm` with the cold mask `listen_again` leaves. -/
+theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive)
+    (htw : row.reopen.from_tw = false)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hact : x.d.action = .toListen)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    (hinc1_closed : ∃ net, network inc.pair = some net ∧
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+        inc.agreed (entries (endInc inc x m).log) inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+        (entries (endInc inc x m).log) inc.start.isReopened)
+    (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
+      (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
+        ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+      (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
+        ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
+    (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
+    (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
+    (hda : s'.deferred_at = s.deferred_at)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
+    (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
+    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
+    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
+      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
+      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
+    EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
+      (listenNext inc x m) :=
+  endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits hdispatch
+    hinc1_ok hinc1_closed hinc1_syns hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
+    n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
+    (listenRow_deferred _ rs)
+    (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs hlisten
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot

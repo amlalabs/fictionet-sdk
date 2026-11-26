@@ -801,5 +801,6 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopFrameHost
 @[default_target] lean_lib TcpLayerTopFrameHostDue
 
--- Phase 1 Handshake: the SYN-RECEIVED arrival obligation from the actual take.
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArrive
+-- Phase 1 Handshake: the SYN-RECEIVED arrival obligation from the actual take, one arm per classifier outcome.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmListenBase
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmListen
