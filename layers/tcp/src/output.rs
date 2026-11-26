@@ -264,7 +264,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// An owed acknowledgment alone (RFC 9293 §3.10.7.4): always carries
     /// `SEG.SEQ = SND.NXT` (`self.send.max`), including when the peer's window
     /// is zero or after an RTO pulled `self.send.next` below `self.send.max`.
-    const fn plan_ack(&self) -> Option<Plan> {
+    pub(crate) const fn plan_ack(&self) -> Option<Plan> {
         if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
             return Some(Plan {
                 flags: ACK,
