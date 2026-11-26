@@ -167,14 +167,15 @@ private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
   have hi3_lt : (i0 ||| i2).val < 4 := by
     rw [UScalar.val_or]
     rcases hi0_cases with h0 | h0 <;> rcases hi2_cases with h2 | h2 <;> rw [h0, h2] <;> decide
-  have hbit : ((i0 ||| i2).val &&& 4) = 0 := by
-    have : ∀ n < 4, n &&& 4 = 0 := by decide
-    exact this _ hi3_lt
-  have hkept : (conn.COLD_DEFERRED ||| conn.COLD_IW).val &&& conn.COLD_DEFERRED.val =
-      conn.COLD_DEFERRED.val := by decide
+  have hbit : (i0.val ||| i2.val) &&& 4 = 0 := by
+    have low : ∀ n < 4, n &&& 4 = 0 := by decide
+    rw [← UScalar.val_or]
+    exact low _ hi3_lt
+  have hiw : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
+  have hkept : ((4 ||| 8) &&& 4 : Nat) = 4 := by decide
   unfold i5
-  simp only [UScalar.val_or, UScalar.val_and]
-  rw [Nat.and_or_distrib_right, hdef, hbit, Nat.zero_or, Nat.and_assoc, ← hdef, hkept]
+  simp only [UScalar.val_or, UScalar.val_and, hdef, hiw]
+  rw [Nat.and_or_distrib_right, hbit, Nat.zero_or, Nat.and_assoc, hkept]
 
 theorem refresh_cold_mask_eval {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
