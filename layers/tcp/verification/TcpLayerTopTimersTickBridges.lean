@@ -277,7 +277,7 @@ theorem idle_due_true_far_rfc {Bf Rn : Type}
           have : row.send.una.val ≠ row.send.iss.val := fun h => hsyn (UScalar.eq_of_val_eq h)
           omega
         exact absurd ⟨hw, hp, hiss_lt⟩ hnz
-  have hset := hrm.settings_sync.2.2.2.2.1
+  have hset := hrm.settings_sync.2.2.2.1
   simp only [hms_ne, ↓reduceIte] at hset
   have heo := earliestOutstanding_of_row hrm hft hiss (by omega) hdiff
   simp only [hmax, ↓reduceIte] at heo
@@ -1795,10 +1795,10 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       our_syns_ws := by rw [hproto']; exact hrm.our_syns_ws
       ts_sync := fun hft hst => by rw [hproto']; exact hrm.ts_sync hft hst
       settings_sync := by
-        obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11⟩ := hrm.settings_sync
+        obtain ⟨s1, s2, s3, s5, s6, s7, s8, s9, s10, s11⟩ := hrm.settings_sync
         refine ⟨by simpa [nagleOn, hlc_call] using s1,
           by simpa [cubicOn, hlc_call] using s2,
-          by simpa [r2Now, hlc_call] using s3, s4,
+          by simpa [r2Now, hlc_call] using s3,
           by simpa [userTimeoutNow, hlc_call] using s5,
           by simpa [keepAliveNow, hlc_call] using s6,
           fun hne => by simpa [keepAliveNow, hlc_call] using s7 hne,

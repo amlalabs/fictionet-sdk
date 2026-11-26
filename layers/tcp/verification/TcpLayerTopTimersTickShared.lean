@@ -519,12 +519,13 @@ theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {
             have hp : (extendLast c (.entry e)).proto = c.proto ++ [ev] := by rw [hproto_eq, he]
             rw [hp, sndState_snoc_nonTxRx c.agreed c.proto ev (he_nt ev he)] at hiss
             exact hiss
-        · intro hlast
+        · refine ⟨?_, hret.2⟩
+          intro hlast
           cases he : e.event? with
           | none =>
             have hp : (extendLast c (.entry e)).proto = c.proto := by rw [hproto_eq, he]
             rw [hp] at hlast ⊢
-            exact hret hlast
+            exact hret.1 hlast
           | some ev =>
             have hp : (extendLast c (.entry e)).proto = c.proto ++ [ev] := by rw [hproto_eq, he]
             rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
@@ -578,14 +579,14 @@ theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {
                     rfl
                   rwa [hpeq] at h1
                 obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_⟩
+                refine ⟨hva, hvb, hopen, hisn, ⟨fun hlast => ?_, hret.2⟩⟩
                 refine ⟨by simpa [resumedOwn, extendLast, hcs, Start.isResumed] using hvalid_c', ?_⟩
                 intro last hgl ev hev
                 simp only [List.map_cons, List.map_nil, resumedOwn, extendLast, hcs, Start.isResumed,
                   ↓reduceIte] at hev
                 rw [entries_snoc_entry, TcpLayerTopDataRfc.proj_append, List.mem_append] at hev
                 rcases hev with h1 | h2
-                · exact (hret hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
+                · exact (hret.1 hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
                 · unfold proj at h2
                   simp only [List.filterMap_cons, List.filterMap_nil] at h2
                   cases he : e.event? with
@@ -1120,6 +1121,16 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
       apply current_key_reincarnate
       have := subLog_take_length_le n L i; omega
     · rw [hcs'ne n hn]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
+    intro i n
+    have read (cs₀ : Nat → List (Inc Msg)) :
+        tsForNewAt cs₀ (L.take i) n =
+          (((current (cs₀ n) (subLog n (L.take i)).length).map key).map
+            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+      unfold tsForNewAt
+      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
+      cases cur <;> rfl
+    rw [read cs', read cs, hcurr i n]
   have htakeL : ∀ i, i ≤ L.length → (L ++ [HostEv.conn nm x]).take i = L.take i :=
     fun i hi => List.take_append_of_le_length hi
   have hgetL : ∀ i, i < L.length → (L ++ [HostEv.conn nm x])[i]? = L[i]? :=
@@ -1215,7 +1226,7 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
     refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
     · intro i e he
       by_cases hi : i < L.length
-      · rw [hgetL i hi] at he; rw [htakeL i (by omega), evOk_congr (hrecAt i) e]; exact hev i e he
+      · rw [hgetL i hi] at he; rw [htakeL i (by omega), evOk_congr (hrecAt i) (htsAt i) e]; exact hev i e he
       · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi; trivial
     · intro i n y he hop j hj y'
       by_cases hi : i < L.length
