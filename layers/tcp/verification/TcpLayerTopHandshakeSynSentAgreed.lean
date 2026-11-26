@@ -54,7 +54,7 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     h38, h39, h40, h41, h42, h43, h44⟩ := H
   obtain ⟨c15, c16, c17, c18, c19, c20, c30, c41⟩ :=
     congRules_agreed net cfg.rto a a' h ⟨h15, h16, h17, h18, h19, h20, h30, h41⟩
-  exact ⟨h1, h2, h3, h4,
+  refine ⟨h1, h2, h3, h4,
     validTraceUntimed_agreed cfgOf secret net tolPpm a a' h h5,
     rttClearOk_agreed_noProc a a' cfg.rto h h6,
     retransmitTimingOk_agreed_noProc a a' cfg.rto h h7,
@@ -85,7 +85,24 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     c41,
     synRequiresOpenOk_noProc a a' reopened h h42,
     userTimeoutOk_agreed_noProc a a' h h43,
-    reportSoundOk_noProc cfg a a' h h44⟩
+    ⟨reportSoundOk_noProc cfg a a' h h44.1, ?_, ?_⟩⟩
+  · intro j x m _ _ _ s hs
+    have hp := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h j
+    have hnone : peerInitialSyn (proj (tr.take j)) = none := by
+      unfold peerInitialSyn
+      suffices hfind : ((rxs (proj (tr.take j))).find?
+          (fun r => r.seg.isInitialSyn && r.d.action == .process)) = none by
+        rw [hfind]
+        rfl
+      rw [List.find?_eq_none]
+      intro r hr hsyn
+      simp only [Bool.and_eq_true, beq_iff_eq] at hsyn
+      exact hp r hr hsyn.2
+    rw [hnone] at hs
+    cases hs
+  · intro i x m _ htw
+    rw [timeWait_false a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i)] at htw
+    cases htw
 
 theorem noPendingEndpointObligations_agreed_noProc (cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : NoProc (proj tr))
