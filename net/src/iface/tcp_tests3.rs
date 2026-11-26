@@ -1984,3 +1984,28 @@ fn test_tsval_disabled_in_local_client() {
     s.send_slice(b"abcdef").unwrap();
     recv(&mut s, 0, &[text(0, b"abcdef")]);
 }
+
+/// smoltcp's `recv_error_check`: before the connection is open (LISTEN,
+/// SYN-SENT, SYN-RECEIVED) there is nothing to read, and every read call
+/// answers `InvalidState` (smoltcp 0.14 `may_recv` is false there).
+#[test]
+fn test_recv_before_established_is_invalid_state() {
+    for mut s in [socket_listen(), socket_syn_sent(), socket_syn_received()] {
+        let state = s.state();
+        assert_eq!(
+            s.recv(|_| (0, ())),
+            Err(RecvError::InvalidState),
+            "recv in {state}"
+        );
+        assert_eq!(
+            s.recv_slice(&mut [0; 8]),
+            Err(RecvError::InvalidState),
+            "recv_slice in {state}"
+        );
+        assert_eq!(
+            s.peek_slice(&mut [0; 8]),
+            Err(RecvError::InvalidState),
+            "peek_slice in {state}"
+        );
+    }
+}
