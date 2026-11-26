@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeUserTrace
 import TcpLayerTopHandshakeHostLog
 import RfcFormTcpUniq
 import TcpLayerTopTimersTickSlot
+import TcpLayerTopCloseLog
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.Status` and `TcpHostCall.Set`
 
@@ -3082,6 +3083,12 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
 
 /-! ## `TcpTopRel` stepper for implementation-local `Set` calls (`CallsEv.localSetting`) -/
 
+/-- An implementation-local setting adds no host event, moves no reset and
+queues or pulls no report. -/
+private theorem neutral_localSetting (t : Nat) (nm : Nat) :
+    TcpLayerTopCloseLog.Neutral (.localSetting t nm) :=
+  ⟨rfl, fun _ => rfl, fun _ => rfl⟩
+
 theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -3089,9 +3096,6 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (row row' : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hrec : ∀ {s0 l0 h0}, TcpTopRel mem laws config key s0 l0 h0 →
-      (tcpHostForm config.receive_bytes key).Recoverable l0
-        ((tcpHostForm config.receive_bytes key).latest l0))
     (heff : eff.val = max s.clock.val now.val)
     (hslot : SlotSome mem s nm.row row)
     (_hgen : row.generation = nm.generation)
@@ -3310,7 +3314,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rcases hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst]) with
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc0, hl0, hm0, -⟩
       rw [hl0] at hlast; obtain rfl := Option.some.inj hlast; exact hm0
-  have hrec_pre := hrec hRel
+  have hneu : TcpLayerTopCloseLog.Neutral ev := neutral_localSetting t (tcpNameId nm)
+  have hnd : ∀ t0 nm0, ev ≠ CallsEv.deferred t0 nm0 := by
+    intro t0 nm0 h
+    change CallsEv.localSetting t (tcpNameId nm) = CallsEv.deferred t0 nm0 at h
+    cases h
+  have hlat_le : r.latest l ≤ r.latest (l ++ [ev]) := by
+    rw [hlat_eq]; exact hle_lat
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
@@ -3544,8 +3554,9 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             obtain ⟨he, ⟨net0, hnet0, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
               hrows.closed_inc_ended n hn c0 hc0 hnot_own_old
             exact ⟨he, ⟨net0, hnet0, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩,
-              fun _ =>
-                let ⟨had, hfa⟩ := hack hrec_pre
+              fun hpost =>
+                let ⟨had, hfa⟩ := hack (TcpLayerTopCloseLog.recoverable_drop_neutral
+                  config.receive_bytes key hneu hnd hlat_le hpost)
                 ⟨ackDeadlinesOkCalls_append_left had, finishedAckOkCalls_append_left hfa⟩⟩
           unique_tcb := fun j1 j2 r1 r2 hne hs1 hs2 hft1 hft2 => by
             rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1⟩
@@ -3758,10 +3769,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     rw [List.mem_singleton] at he'; subst he'
     simp only [r, tcpHostForm, HostCalls.form, ev, CallsEv.time, Option.some.injEq] at hta
     exact hta.symm
-  · intro _
-    change r.Recoverable (l ++ [ev]) t
-    rw [← hlat_eq]
-    exact hrec hRel'
+  · exact TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl
+      (hle_lat)
 
 /-! ## Complete `Phase1Handshake.call_status` -/
 
@@ -4021,7 +4030,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨hRel', hAt, hOT⟩ := step_local_setting
           (s' := { s1 with rows := back (some row1) })
           now eff nm setting data out row row1
-          hRel hrec heff hslot hgen hne_cl
+          hRel heff hslot hgen hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' (by simpa [row_now, hrow1_now] using hwf1)
           (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
