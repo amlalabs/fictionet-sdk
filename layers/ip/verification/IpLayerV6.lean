@@ -2515,96 +2515,86 @@ private theorem walkChain_upper_soft_only (cfg : Ipv6Config) (pl : Nat) :
     · rw [v6_if_t hrec] at he; cases he
     · rw [v6_if_f hrec] at hres; cases hres
 
-/-- **100% unconditional IPv6 arrival refinement (`v6.arrive`)**:
+/-- The exact arrival result, sharing its source events and clock facts
+between stored and live retained-fragment certificates. -/
+abbrev ArriveBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (t : Nat)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8))) fictionet_interface_packets.Taken)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop :=
+      ReasmV6Inv (hostOf c e4 e6 g4 g6))
+    (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb → Whole.State → Prop :=
+      fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log))
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
+  (match a with | .Refused _ => False | _ => True) ∧
+  ((a = .Done ∧ s' = s ∧
+    q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
+    ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
+     (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
+   (∃ s1 q0 pre, (ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
+        s s1 q q0 pre zeroOk ∨ IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
+     IpInv mem c e4 e6 g4 g6 s1 q0 ∧ tableOk q0.reasm ∧ q0.sent4 = q.sent4 ∧
+     ∃ ev q',
+     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
+     (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
+      ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
+     ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+       ((IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4) ∨
+        (∃ ev2 q2,
+          s'.host.now.val = t ∧
+          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
+          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
+           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
+          IpInv mem c e4 e6 g4 g6 s' q2 ∧ tableOk q2.reasm ∧ q2.sent4 = q.sent4))) ∨
+      (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
+        ReadUp6 u u' ∧
+        (∀ pr d, u = .Upward (.Transport pr d) →
+          40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
+          (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
+          limit6 (wire d.packet.val) ≤ U32.max) ∧
+        IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4) ∨
+      (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+        heldOk s' q' ∧ q'.sent4 = q.sent4))))
+
+/-- Actual IPv6 arrival with stored fragment facts and a conditional live remainder:
 - Non-ICMP transport packets NEVER bail out on `icmp.len >= icmp.count`!
 - Only accepted ICMPv6 (`Accepted6 ... 58`) or malformed IPv6 (`Ipv6HasError`) can bail out when `0 < s.host.icmp.len.val` (Form 2 `controlOnly`).
-- Fragments refine `Whole.Step.recv6` (early drops) or `Whole.Step.frag6` (+ optional `abandon`/`dropReasm6`/`completeReasm*`/`Held` with `V6HeldData`).
-- Preserves `IpInv ∧ ReasmV6Inv` everywhere! -/
-theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+- Fragments refine `Whole.Step.recv6` (early drops) or `Whole.Step.frag6` (+ optional `abandon`/`dropReasm6`/`completeReasm*`/`Held` with `V6HeldCarried`).
+- Preserves `IpInv` and stored facts; the incoming live guard also preserves live admission. -/
+theorem v6_arrive_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (live : Prop) (hinv6 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hcnt_pos : 0 < s.host.icmp.count.val)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
-      (match a with | .Refused _ => False | _ => True) ∧
-      ((a = .Done ∧ s' = s ∧
-        q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
-        ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-         (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
-       (∃ s1 q0 pre, (ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now) s s1 q q0 pre ∨
-            IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
-         IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧ q0.sent4 = q.sent4 ∧
-         ∃ ev q',
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
-          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
-         ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-           ((IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
-            (∃ ev2 q2,
-              s'.host.now.val = t ∧
-              Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
-              (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
-              (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
-              (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
-              (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
-              ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
-              IpInv mem c e4 e6 g4 g6 s' q2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧ q2.sent4 = q.sent4))) ∨
-          (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
-            ReadUp6 u u' ∧
-            (∀ pr d, u = .Upward (.Transport pr d) →
-              40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-              (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
-              limit6 (wire d.packet.val) ≤ U32.max) ∧
-            IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
-          (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-            Nonempty (V6HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4)))) := by
+      ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s'
+        (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live)
+        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) := by
   have hquiet_done :
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (link != .Unicast) .none) q →
       v6.arrive mem s now link p = ok (.Done, s) →
-      ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧ (match a with | .Refused _ => False | _ => True) ∧
-        ((a = .Done ∧ s' = s ∧
-          q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
-          ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-           (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
-         (∃ s1 q0 pre, (ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now) s s1 q q0 pre ∨
-            IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
-           IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧ q0.sent4 = q.sent4 ∧
-           ∃ ev q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
-           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-           (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
-            ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
-           ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-             ((IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
-              (∃ ev2 q2,
-                s'.host.now.val = t ∧
-                Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
-                ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
-                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
-                IpInv mem c e4 e6 g4 g6 s' q2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧ q2.sent4 = q.sent4))) ∨
-            (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
-              ReadUp6 u u' ∧
-              (∀ pr d, u = .Upward (.Transport pr d) →
-                40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-                (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
-                limit6 (wire d.packet.val) ≤ U32.max) ∧
-              IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
-            (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-              Nonempty (V6HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4)))) := fun hstep harr =>
+      ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
+        ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s'
+          (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) (V6HeldCarried mem c e4 e6 g4 g6 live)
+          (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) := fun hstep harr =>
     ⟨.Done, s, harr, trivial, Or.inr ⟨s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, hinv6, rfl,
       .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl,
       Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, hinv6, rfl⟩⟩⟩⟩
@@ -3024,7 +3014,7 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         cases htl : h.tail with
         | Fragment at_f =>
           obtain ⟨a, s', hgath_ok, s1, q0, pre, hpre, hinv1, hinv6_1, hs4x, hbody⟩ :=
-            v6_gather_spec mem c e4 e6 g4 g6 s q hinv hinv6 hunf now t ht link p h at_f hdec_ok htl h40p hcond.2.2 haddr
+            v6_gather_carried_spec mem c e4 e6 g4 g6 s q hinv live hinv6 hunf now t ht link p h at_f hdec_ok htl h40p hcond.2.2 haddr
               hsrc_eq hdst_eq
           have harr_ok : v6.arrive mem s now link p = ok (a, s') := by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
@@ -3093,6 +3083,46 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       exact hquiet_done hstep_na (by
         unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
         dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_f hsok])
+
+#print axioms v6_arrive_carried_spec
+
+theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (hcnt_pos : 0 < s.host.icmp.count.val)
+    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
+    ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
+      ArriveBody6 mem c e4 e6 g4 g6 s q now t link p a s' := by
+  obtain ⟨a, s', run, allowed, result⟩ :=
+    v6_arrive_carried_spec mem c e4 e6 g4 g6 s q hinv True
+      ⟨reasmV6Inv_stored hinv6, fun _ => hinv6⟩ hunf hcnt_pos now t ht link p
+  refine ⟨a, s', run, allowed, ?_⟩
+  rcases result with control |
+    ⟨s1, q0, pre, before, inv0, carried0, sent0, ev, q', step, below, above, down, time, disposition⟩
+  · exact Or.inl control
+  · have live0 := carried0.2 True.intro
+    have beforeLive : ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
+        s s1 q q0 pre ∨ IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre := by
+      rcases before with arrival | settled
+      · rcases arrival with empty | ⟨event, single, next, bel, abv, upward, dwn, clk, inv1, _, now1, sent1, core⟩
+        · exact Or.inl (Or.inl empty)
+        · exact Or.inl (Or.inr ⟨event, single, next, bel, abv, upward, dwn, clk, inv1, live0, now1, sent1, core⟩)
+      · exact Or.inr settled
+    refine Or.inr ⟨s1, q0, pre, beforeLive, inv0, live0, sent0, ev, q', step, below, above, down, time, ?_⟩
+    rcases disposition with ⟨done, up, final⟩ |
+      ⟨u, u', raised, up, read, transport, inv', carried, sent⟩ | ⟨held, clock, up, data, sent⟩
+    · refine Or.inl ⟨done, up, ?_⟩
+      rcases final with ⟨inv', carried, sent⟩ |
+        ⟨event, q2, clock, next, bel, abv, upward, dwn, clk, inv', carried, sent⟩
+      · exact Or.inl ⟨inv', carried.2 True.intro, sent⟩
+      · exact Or.inr ⟨event, q2, clock, next, bel, abv, upward, dwn, clk, inv', carried.2 True.intro, sent⟩
+    · exact Or.inr (Or.inl ⟨u, u', raised, up, read, transport, inv', carried.2 True.intro, sent⟩)
+    · exact Or.inr (Or.inr ⟨held, clock, up, v6HeldCarried_live True.intro data, sent⟩)
 
 #print axioms v6_gather_spec
 #print axioms v6_arrive_spec
