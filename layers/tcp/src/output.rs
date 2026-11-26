@@ -310,19 +310,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A segment owed again, ahead of new text; when the scoreboard has
-    /// none to give now, what a pull sends otherwise.
+    /// none to give now, what a pull sends otherwise. A segment held by the
+    /// per-millisecond timestamp budget (RFC 7323 section 5.4) waits for the
+    /// next millisecond; an acknowledgment owed meanwhile goes now, alone
+    /// (RFC 9293 section 3.8.6.3), and the segment stays owed.
     #[cold]
     #[inline(never)]
     fn plan_owed(&self) -> Planned {
         match self.plan_resend() {
             Some(p) => {
-                if (p.text > 0) & (p.text > self.ts_byte_room()) {
-                    Planned::Held
+                if self.stamp_held(&p) {
+                    match self.plan_ack() {
+                        Some(a) => Planned::Segment(a),
+                        None => Planned::Held,
+                    }
                 } else {
                     Planned::Segment(p)
                 }
             }
             None => self.plan_new(),
+        }
+    }
+
+    /// Whether the segment `p`, owed again, waits for the next millisecond's
+    /// timestamp byte budget (RFC 7323 section 5.4).
+    const fn stamp_held(&self, p: &Plan) -> bool {
+        (p.text > 0) & (p.text > self.ts_byte_room())
+    }
+
+    /// Whether the segment owed again waits for the next millisecond's
+    /// timestamp byte budget, so that an empty segment going now is the
+    /// acknowledgment [`plan_owed`](Self::plan_owed) sends in its place.
+    #[cold]
+    #[inline(never)]
+    fn resend_waits(&self) -> bool {
+        match self.plan_resend() {
+            Some(p) => self.stamp_held(&p),
+            None => false,
         }
     }
 
@@ -1051,7 +1075,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.send.max;
-        if !matches!(self.resend, Resend::No) {
+        if !matches!(self.resend, Resend::No) && ((plan.text > 0) || !self.resend_waits()) {
             self.resent(plan.seq, plan.text, prev_max);
         }
         let syn_fin = plan.flags & (SYN | FIN);

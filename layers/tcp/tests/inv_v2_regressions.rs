@@ -6236,3 +6236,137 @@ fn peer_fin_before_local_close_requires_a_syn_acknowledgment() {
     assert_eq!(host.rows[0].state, State::LastAck);
     assert_eq!(host.rows[0].send.una, iss + 1);
 }
+
+/// With timestamps on and the RFC 7323 section 5.4 per-millisecond byte
+/// budget spent, a fast retransmit is held until the next millisecond. An
+/// acknowledgment owed at the same moment goes now, as a pure ACK, and the
+/// held retransmit, its cursor and its budgets stay as they were. Every
+/// field comes from real traffic: none is seeded.
+#[test]
+fn timestamp_held_resend_sends_the_owed_ack_first() {
+    let mut a = make_host(1, RESETS, 250);
+    let mut b = make_host(1, RESETS, 251);
+    b.listen(0, 80, Bound::Any).unwrap();
+    b.rows[0].set_timestamps(true);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19075,
+            remote_port: 80,
+        },
+        10,
+    )
+    .unwrap();
+    a.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 10);
+    a.rows[0].set_nagle_off();
+    assert_eq!(a.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(b.rows[0].ack_delay_ms, 0);
+    // Fill the per-millisecond budget at clock 200 with acknowledged text,
+    // leaving room for exactly four eight-octet segments.
+    let goal: u64 = 0x7fff_ffff - 32;
+    let data = [0x61; 1024];
+    let mut forward = [0u8; 1600];
+    let mut backward = [0u8; 1600];
+    let mut sent = 0u64;
+    while sent < goal {
+        let count = ((goal - sent).min(1024)) as usize;
+        a.rows[0].send(&data[..count]).unwrap();
+        let (length, network) = a.pull(&mut forward, 200).expect("next segment");
+        let _ = b.take(&network, &forward[..length], Syns::Taken, 200);
+        b.rows[0].receive_read(count).unwrap();
+        let (length, network) = b.pull(&mut backward, 200).expect("immediate ACK");
+        let _ = a.take(&network, &backward[..length], Syns::Taken, 200);
+        assert_eq!(a.rows[0].send.una, a.rows[0].send.next);
+        sent += count as u64;
+    }
+    assert_eq!(u64::from(a.rows[0].send_cold.ts_bytes), sent);
+    // Four eight-octet segments spend the rest; the first is lost.
+    let mut flight = Vec::new();
+    for _ in 0..4 {
+        a.rows[0].send(b"inflight").unwrap();
+        let (length, network) = a.pull(&mut forward, 200).expect("occupying segment");
+        flight.push((forward[..length].to_vec(), network));
+    }
+    assert_eq!(a.rows[0].send_cold.ts_bytes, 0x7fff_ffff);
+    for (data, network) in &flight[1..] {
+        let _ = b.take(network, data, Syns::Taken, 200);
+        let (length, network) = b.pull(&mut backward, 200).expect("duplicate ACK");
+        let _ = a.take(&network, &backward[..length], Syns::Taken, 200);
+    }
+    assert_eq!(
+        a.rows[0].congestion.recovery,
+        fictionet_layer_tcp::Recovery::Fast
+    );
+    assert_eq!(format!("{:?}", a.rows[0].resend), "First");
+    // Peer text makes an immediate acknowledgment owed.
+    b.rows[0].send(b"peer").unwrap();
+    let (length, network) = b.pull(&mut backward, 200).expect("reverse payload");
+    let _ = a.take(&network, &backward[..length], Syns::Taken, 200);
+    assert!(a.rows[0].ack_owed);
+    assert!(a.rows[0].owes);
+    assert_eq!(a.rows[0].timers.ack, FAR);
+
+    let una = a.rows[0].send.una;
+    let max = a.rows[0].send.max;
+    let rxt = a.rows[0].send_cold.rxt;
+    let room = a.rows[0].send_cold.room;
+    let sack_resent = a.rows[0].send_cold.sack_resent;
+    let ep_sent = a.rows[0].send_cold.ep_seg_sent;
+    let ep_budget = a.rows[0].send_cold.ep_seg_budget;
+    let cwnd = a.rows[0].congestion.cwnd;
+    let retransmit = a.rows[0].timers.retransmit;
+
+    // The owed ACK goes at 200: no text, SEG.SEQ = SND.MAX, SEG.ACK = RCV.NXT.
+    let (length, network) = a.pull(&mut forward, 200).expect("the owed ACK goes now");
+    assert_eq!(forward[13], ACK);
+    assert_eq!(length, usize::from(forward[12] >> 4) * 4, "no text");
+    assert_eq!(
+        u32::from_be_bytes(forward[4..8].try_into().unwrap()),
+        wire(max)
+    );
+    assert_eq!(
+        u32::from_be_bytes(forward[8..12].try_into().unwrap()),
+        wire(a.rows[0].recv.next)
+    );
+    assert!(!a.rows[0].ack_owed);
+    let _ = b.take(&network, &forward[..length], Syns::Taken, 200);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.max);
+
+    // The held retransmit is kept with its cursor and budgets.
+    assert_eq!(format!("{:?}", a.rows[0].resend), "First");
+    assert_eq!(a.rows[0].send.una, una);
+    assert_eq!(a.rows[0].send.max, max);
+    assert_eq!(a.rows[0].send_cold.rxt, rxt);
+    assert_eq!(a.rows[0].send_cold.room, room);
+    assert_eq!(a.rows[0].send_cold.sack_resent, sack_resent);
+    assert_eq!(a.rows[0].send_cold.ep_seg_sent, ep_sent);
+    assert_eq!(a.rows[0].send_cold.ep_seg_budget, ep_budget);
+    assert_eq!(a.rows[0].congestion.cwnd, cwnd);
+    assert_eq!(a.rows[0].timers.retransmit, retransmit);
+    assert_eq!(a.rows[0].send_cold.ts_bytes, 0x7fff_ffff);
+
+    // Nothing else goes at 200; the retransmit waits for 201.
+    assert!(a.prepare(200).is_none());
+    assert!(!a.rows[0].owes);
+    assert_eq!(a.rows[0].timers.persist, 201);
+
+    // At 201 the budget is new and the first segment goes again.
+    let (length, _) = a
+        .pull(&mut forward, 201)
+        .expect("the retransmit goes at 201");
+    assert_eq!(
+        u32::from_be_bytes(forward[4..8].try_into().unwrap()),
+        wire(una)
+    );
+    assert_eq!(length - usize::from(forward[12] >> 4) * 4, 8);
+    assert_eq!(
+        &forward[length - 8..length],
+        &flight[0].0[flight[0].0.len() - 8..]
+    );
+    assert_eq!(format!("{:?}", a.rows[0].resend), "No");
+}
