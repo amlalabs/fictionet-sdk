@@ -489,7 +489,11 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
       out'.val.drop 14 = out.val.drop 14 ∧
       Link.Eth.SendsIpv4 st tbl ⟨a.val.map Link.ofWire, (out.val.drop 14).map Link.ofWire, rq.tos.val⟩
         (.frame (out'.val.map Link.ofWire ++ List.replicate (hd.least.val - out.length) 0))
-        (IsIpv4Broadcast s) := by
+        (fun p => p = [255, 255, 255, 255] ∨
+          ∃ b : Std.Array U8 4#usize, p = b.val.map Link.ofWire ∧
+            let address := core.num.U32.from_be_bytes b
+            address = core.num.U32.MAX ∨
+              (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val) := by
   obtain ⟨r, er, hr⟩ := ok_of_spec (destination_v4_spec mi s v hv a)
   rw [header_eth mi s rq a eth hop, er] at answered
   by_cases big : rq.bytes > MTU
