@@ -1079,13 +1079,24 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     (bounded : (RttProofs.tcp row.rtt).Bounded)
     (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
+    let r1 := row.retrans.una_since.val < seq.FAR.val ∧
+      conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val
     after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧
       after.incarnation.send = row.incarnation.send ∧
       after.incarnation.state = row.incarnation.state ∧
       after.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      after.incarnation.retrans.r1_advised = (if r1 then true else row.retrans.r1_advised) ∧
+      after.incarnation.retrans.negative_advice_owed =
+        (if r1 then true else row.retrans.negative_advice_owed) ∧
+      after.reports = (if r1 then
+        match row.retrans.r1_advised, row.settings.reports with
+        | false, .On => { row.reports with r1 := true, pending := true }
+        | _, _ => row.reports
+        else row.reports) ∧
       after.incarnation.rtt.rto.val = min 60000 (2 * row.incarnation.rtt.rto.val) ∧
       after.incarnation.timers.retransmit.val =
         min (now.val + after.incarnation.rtt.rto.val) seq.FAR.val := by
+  dsimp only
   have le : row.send.una.val ≤ row.send.max.val :=
     Nat.le_of_eq (congrArg UScalar.val noFlight.symm)
   have window : row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -1101,8 +1112,8 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
   · by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
       simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-        ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at shape doubled <;>
-      rw [shape] <;> exact ⟨rfl, rfl, rfl, rfl, doubled, timer⟩
+        ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at shape doubled ⊢ <;>
+      rw [shape] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, doubled, timer⟩
   · exact (conflict noFlight).elim
 
 open Classical in
