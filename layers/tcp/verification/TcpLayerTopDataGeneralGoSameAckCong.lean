@@ -1695,4 +1695,201 @@ theorem same_ack_cong_sync_third
 
 end ThirdField
 
+/-! ## The row a fast retransmit leaves -/
+
+section AckFirst
+
+open TcpLayerArrive (bind_ok_inv)
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+theorem duplicate_ack_round {c c' : congestion.Congestion} {fl una nx : U64} {r : conn.Resend}
+    (h : congestion.duplicate_ack c fl una nx = ok (c', r)) : c'.round_end = c.round_end := by
+  unfold congestion.duplicate_ack at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    rw [← (Prod.mk.inj (ok_inj h)).1]
+  · split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      split at h
+      · iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+        rw [← (Prod.mk.inj (ok_inj h)).1]
+      · rw [← (Prod.mk.inj (ok_inj h)).1]
+    · rw [← (Prod.mk.inj (ok_inj h)).1]
+
+theorem cubic_duplicate_ack_round {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
+    {fl una nx : U64} {r : conn.Resend}
+    (h : congestion.cubic_duplicate_ack c cb fl una nx = ok (c', cb', r)) :
+    c'.round_end = c.round_end := by
+  unfold congestion.cubic_duplicate_ack at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · iterate 3 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    rw [← (Prod.mk.inj (ok_inj h)).1]
+  · split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨⟨red, cbo⟩, hred, h⟩ := bind_ok_inv h
+        iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+        rw [← (Prod.mk.inj (ok_inj h)).1]
+        unfold congestion.cubic_on_loss at hred
+        iterate 2 (obtain ⟨_, _, hred⟩ := bind_ok_inv hred)
+        rw [← (Prod.mk.inj (ok_inj hred)).1]
+      · rw [← (Prod.mk.inj (ok_inj h)).1]
+    · rw [← (Prod.mk.inj (ok_inj h)).1]
+
+theorem refresh_cold_mask_cold {x d : conn.Conn B E}
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
+    d.send_cold = x.send_cold ∧ d.congestion = x.congestion := by
+  obtain ⟨mask, hm, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM x
+  rw [hm] at h
+  rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+
+theorem init_recovery_budget_cold {x d : conn.Conn B E} {fl una nx : U64}
+    (h : arrive.Conn.init_recovery_budget iR iM eR eM x fl una nx = ok d) :
+    d.send_cold.ep_seg_sent.val = 0 ∧ d.send_cold.ep_round_end = una ∧
+      d.send_cold.prev_loss_start = x.send_cold.prev_loss_start ∧
+      d.send_cold.prev_loss_end = x.send_cold.prev_loss_end ∧ d.congestion = x.congestion := by
+  unfold arrive.Conn.init_recovery_budget at h
+  obtain ⟨⟨f, fin_len⟩, -, h⟩ := bind_ok_inv h
+  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [← ok_inj h]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `duplicate` when it starts fast retransmit (`DupFirstGuard` at SND.UNA on
+the last window heard): three duplicate ACKs, `round_end` kept, the new
+episode's budget initialised with no segment sent and its round at SND.UNA,
+and the previous loss window kept. -/
+theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece : Bool}
+    (hmss : c.congestion.mss.val ≤ 65535)
+    (hhas : c.has_rx_ack_window = true) (hlast : c.last_rx_ack_window = window)
+    (hguard : TcpLayerTopCloseArriveCcSpec.DupFirstGuard c.congestion c.send.una)
+    (h : arrive.Conn.duplicate iR iM eR eM c window ece = ok d) :
+    d.congestion.duplicate_acks.val = 3 ∧ d.congestion.round_end = c.congestion.round_end ∧
+      d.send_cold.ep_seg_sent.val = 0 ∧ d.send_cold.ep_round_end = c.send.una ∧
+      d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
+      d.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by
+  unfold arrive.Conn.duplicate at h
+  have hw : ((¬ c.has_rx_ack_window) || (c.last_rx_ack_window != window)) = false := by
+    simp [hhas, hlast]
+  simp only [hw, Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨flight, hfl, h⟩ := bind_ok_inv h
+  obtain ⟨⟨r, wasFast⟩, hr, h⟩ := bind_ok_inv h
+  have hrec : r = c.congestion.recovery ∧ wasFast = false := by
+    obtain ⟨g1, -, -⟩ := hguard
+    cases hc : c.congestion.recovery
+    · rw [hc] at hr; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr); exact ⟨rfl, rfl⟩
+    · exact absurd hc g1
+    · rw [hc] at hr; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr); exact ⟨rfl, rfl⟩
+  obtain ⟨hr1, hwf0⟩ := hrec
+  subst hr1 hwf0
+  have hcg : ({ c.congestion with recovery := c.congestion.recovery } : congestion.Congestion) =
+      c.congestion := rfl
+  obtain ⟨⟨cA, cbA, algo, res⟩, hA, h⟩ := bind_ok_inv h
+  have hstep : cA.duplicate_acks.val = 3 ∧ cA.round_end = c.congestion.round_end ∧
+      res = conn.Resend.First := by
+    cases halg : c.cc.algorithm <;> rw [halg] at hA
+    · obtain ⟨⟨c2, r1⟩, h2, hA⟩ := bind_ok_inv hA
+      rw [hcg] at h2
+      have e := ok_inj hA
+      simp only [Prod.mk.injEq] at e
+      obtain ⟨e1, -, -, e4⟩ := e
+      obtain ⟨c2', r1', hrun, -, -, -, -, -, hfirst, hfa⟩ :=
+        TcpLayerTopCloseArriveCcSpec.duplicate_ack_total_spec c.congestion flight
+          c.send.una c.send.max hmss
+      have hround := duplicate_ack_round h2
+      rw [hrun] at h2
+      obtain ⟨h2a, h2b⟩ := Prod.mk.inj (ok_inj h2)
+      have hF : r1' = conn.Resend.First := hfirst.mpr hguard
+      refine ⟨?_, ?_, ?_⟩
+      · rw [← e1, ← h2a]; exact (hfa hF).2.1
+      · rw [← e1, hround]
+      · rw [← e4, ← h2b]; exact hF
+    · obtain ⟨⟨c2, cb, r1⟩, h2, hA⟩ := bind_ok_inv hA
+      rw [hcg] at h2
+      have e := ok_inj hA
+      simp only [Prod.mk.injEq] at e
+      obtain ⟨e1, -, -, e4⟩ := e
+      obtain ⟨c2', cb', r1', hrun, -, -, -, -, -, hfirst, hfa⟩ :=
+        TcpLayerTopCloseArriveCcSpec.cubic_duplicate_ack_total_spec c.congestion c.cc.cubic
+          flight c.send.una c.send.max hmss
+      have hround := cubic_duplicate_ack_round h2
+      rw [hrun] at h2
+      have e' := ok_inj h2
+      simp only [Prod.mk.injEq] at e'
+      obtain ⟨h2a, -, h2c⟩ := e'
+      have hF : r1' = conn.Resend.First := hfirst.mpr hguard
+      refine ⟨?_, ?_, ?_⟩
+      · rw [← e1, ← h2a]; exact (hfa hF).2.1
+      · rw [← e1, hround]
+      · rw [← e4, ← h2c]; exact hF
+  obtain ⟨hdA, hrA, hres⟩ := hstep
+  subst hres
+  -- the ECN-Echo minimum
+  obtain ⟨cE, hE, h⟩ := bind_ok_inv h
+  have hEf : cE.duplicate_acks = cA.duplicate_acks ∧ cE.round_end = cA.round_end := by
+    split at hE
+    · obtain ⟨_, _, hE⟩ := bind_ok_inv hE
+      obtain ⟨_, _, hE⟩ := bind_ok_inv hE
+      rw [← ok_inj hE]; exact ⟨rfl, rfl⟩
+    · rw [← ok_inj hE]; exact ⟨rfl, rfl⟩
+  obtain ⟨b, hb, h⟩ := bind_ok_inv h
+  obtain rfl : b = true := (ok_inj hb).symm
+  simp only [↓reduceIte] at h
+  obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
+  have h1 : self1.congestion.duplicate_acks.val = 3 ∧
+      self1.congestion.round_end = c.congestion.round_end ∧
+      self1.send_cold.ep_seg_sent.val = 0 ∧ self1.send_cold.ep_round_end = c.send.una ∧
+      self1.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
+      self1.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by
+    obtain ⟨sB, hsB, hs1⟩ := bind_ok_inv hs1
+    simp only [Bool.false_eq_true, ↓reduceIte] at hsB
+    obtain ⟨b1, b2, b3, b4, b5⟩ := init_recovery_budget_cold hsB
+    obtain ⟨c3, hc3, hs1⟩ := bind_ok_inv hs1
+    have hc3f : c3.duplicate_acks = sB.congestion.duplicate_acks ∧
+        c3.round_end = sB.congestion.round_end := by
+      split at hc3
+      · iterate 6 (obtain ⟨_, _, hc3⟩ := bind_ok_inv hc3)
+        rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
+      · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
+    obtain ⟨⟨e, b1'⟩, -, hs1⟩ := bind_ok_inv hs1
+    obtain ⟨⟨s', es⟩, -, hs1⟩ := bind_ok_inv hs1
+    obtain ⟨k1, k2⟩ := refresh_cold_mask_cold (iR := iR) (iM := iM) (eR := eR) (eM := eM) hs1
+    rw [k1, k2]
+    dsimp only
+    rw [b5] at hc3f
+    refine ⟨?_, ?_, b1, b2, b3, b4⟩
+    · rw [hc3f.1, hEf.1]; exact hdA
+    · rw [hc3f.2, hEf.2, hrA]
+  obtain ⟨⟨r1, b1⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨r2, b2⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
+    obtain ⟨hcg2, -, -⟩ := TcpLayerTopDataGeneralGoReactCong.sack_recovery_congestion hs2
+    obtain ⟨k1, k2, k3, k4, k5, k6⟩ := sack_recovery_cold hs2
+    have hdup2 : s2.congestion.duplicate_acks = self1.congestion.duplicate_acks ∧
+        s2.congestion.round_end = self1.congestion.round_end := by
+      rw [hcg2]; exact ⟨rfl, rfl⟩
+    split at h
+    · rw [← ok_inj h]
+      exact ⟨by rw [hdup2.1]; exact h1.1, by rw [hdup2.2]; exact h1.2.1,
+        by rw [k3]; exact h1.2.2.1, by rw [k4]; exact h1.2.2.2.1,
+        by rw [k5]; exact h1.2.2.2.2.1, by rw [k6]; exact h1.2.2.2.2.2⟩
+    · rw [← ok_inj h]
+      exact ⟨by rw [hdup2.1]; exact h1.1, by rw [hdup2.2]; exact h1.2.1,
+        by rw [k3]; exact h1.2.2.1, by rw [k4]; exact h1.2.2.2.1,
+        by rw [k5]; exact h1.2.2.2.2.1, by rw [k6]; exact h1.2.2.2.2.2⟩
+  · rw [← ok_inj h]
+    exact h1
+
+#print axioms duplicate_first_cold
+
+end AckFirst
+
 end TcpLayerTopDataGeneralGoSameAckCong
