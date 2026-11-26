@@ -807,7 +807,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       apply List.filter_congr
       intro k hk
       rw [List.mem_range] at hk
-      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk),
+        take_snoc_of_le (Nat.le_of_lt hlti)]
     · intro i x m hi hrep hre
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_received he x m)
       obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hlti hreact hre
