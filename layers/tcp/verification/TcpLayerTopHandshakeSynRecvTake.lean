@@ -278,3 +278,63 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
               erw [howe, bind_ok]
 
 end TcpLayerTopHandshakeSynRecvTake
+
+namespace TcpLayerTopHandshakeSynRecvTake
+
+/-- When the tick closes the selected row, a second lookup with no match takes
+the closed-port path in the actual arrival. Both outcomes retain the tick's
+writeback. The closed outcome also applies the exact reset queue operation. -/
+theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (slot : Usize) (present : Bool) (echo : U32)
+    (clock : Tcp.step_clock mem s now = ok (eff, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (stamps : StampMarks seg present echo)
+    (selected : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some slot))
+    (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
+    (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
+      decoded.fields.destination_port = ok none) :
+    (ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
+      Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, ticked)) ∧
+    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) →
+      ∀ (ends : conn.Ends) (reply : arrive.Reply) (after : Tcp M Bf Rn Rw Ow),
+        ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
+        arrive.reset_for seg = ok reply →
+        Tcp.owe_with_ts mem ticked ends reply 0#u8 none present 0#u32 echo = ok after →
+        Tcp.take_general mem s net bytes syns ce now = ok (.Closed, after)) := by
+  unfold Tcp.take_general
+  rw [clock, bind_ok]
+  simp only [uncurry_apply_pair]
+  rw [decode, bind_ok]
+  dsimp only
+  rw [segment, bind_ok, keep, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rcases stamps with ⟨stamp, rfl, rfl⟩ | ⟨e, stamp, rfl⟩ <;>
+    simp only [stamp, bind_ok, uncurry_apply_pair] <;>
+    first
+    | rw [seg_stamps_none seg stamp]
+    | rw [seg_stamps_some seg _ stamp]
+  all_goals
+    rw [selected, bind_ok]
+    dsimp only
+    rw [tick, bind_ok]
+    simp only [uncurry_apply_pair, ↓reduceIte]
+    rw [noMatch, bind_ok]
+    dsimp only
+    rw [(owedLaw laws).as_ref, bind_ok]
+    constructor
+    · intro full
+      simp only [full, ↓reduceIte]
+    · intro space ends reply after endsEq replyEq owe
+      simp only [space, ↓reduceIte, endsEq, replyEq, owe, bind_ok]
+
+#print axioms take_general_after_tick_no_match_spec
+
+end TcpLayerTopHandshakeSynRecvTake
