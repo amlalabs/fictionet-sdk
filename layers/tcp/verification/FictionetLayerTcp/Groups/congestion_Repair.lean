@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_ChallengeLimit
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_PartialAck
@@ -88,6 +89,8 @@ structure conn.TimeWaitSaved where
   keep_alive_ms : Std.U64
   algorithm : congestion.Algorithm
   opened : conn.Opened
+  challenge : conn.ChallengeLimit
+  offer : conn.Stamps
 
 /-- [fictionet_layer_tcp::conn::ReopenState]
     Source: 'layers/tcp/src/conn.rs'

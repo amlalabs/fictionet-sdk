@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_KarnRtt
@@ -71,6 +72,10 @@ def arrive.Conn.restore_time_wait
   let i1 ← if i = seq.FAR
              then ok conn.Idle.Off
              else ok conn.Idle.On
+  let b ←
+    match self.reopen.saved.offer with
+    | conn.Stamps.Off => ok false
+    | conn.Stamps.On => ok true
   let t ←
     conn.Timers.settle
       { conn.Timers.NONE with time_wait := self.reopen.saved.time_wait_at }
@@ -145,6 +150,7 @@ def arrive.Conn.restore_time_wait
           hop_limit := self.reopen.saved.hop_limit,
           reports :=
             { self.reports with enabled := self.reopen.saved.reports_enabled },
+          challenge := self.reopen.saved.challenge,
           reopen :=
             {
               self.reopen
@@ -162,7 +168,8 @@ def arrive.Conn.restore_time_wait
                 with
                 ts_recent_at := self.reopen.saved.ts_recent_at
             },
-          cc := { self.cc with algorithm := self.reopen.saved.algorithm }
+          cc := { self.cc with algorithm := self.reopen.saved.algorithm },
+          offer_timestamps := b
       }
   ok { self1 with changed := true }
 

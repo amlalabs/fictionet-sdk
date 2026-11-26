@@ -106,7 +106,7 @@ def output.Conn.retransmit_timeout
     else
       ok (self1.cold_mask, self1.retrans.r1_advised,
         self1.retrans.negative_advice_owed, self1.reports)
-  if ((((since < seq.FAR) && (i >= conn.R1_RETRANSMISSIONS)) && (r2 < 
+  if ((((since < seq.FAR) && (i > conn.R1_RETRANSMISSIONS)) && (r2 < 
     seq.FAR)) && (elapsed >= r2)) && (¬ (((¬ (self1.send.una =
     self1.send.iss)) && (self1.send.window = 0#u64)) && b))
   then

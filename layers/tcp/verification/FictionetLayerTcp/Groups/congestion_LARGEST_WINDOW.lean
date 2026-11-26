@@ -21,6 +21,7 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_initial_window
 @[expose] public section
@@ -117,7 +118,9 @@ def conn.TimeWaitSaved.NONE : Result conn.TimeWaitSaved := do
       user_timeout_ms := seq.FAR,
       keep_alive_ms := seq.FAR,
       algorithm := congestion.Algorithm.Reno,
-      opened := conn.Opened.Active
+      opened := conn.Opened.Active,
+      challenge := conn.ChallengeLimit.DEFAULT,
+      offer := conn.Stamps.Off
     }
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::ReopenState}::NONE]
