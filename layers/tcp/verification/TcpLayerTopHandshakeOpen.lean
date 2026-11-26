@@ -2857,9 +2857,8 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (net : fictionet_proto_tcp.segment.Network) (data out : Slice U8) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hrec : ∀ {s0 l0 h0}, TcpTopRel mem laws config key s0 l0 h0 →
-      (tcpHostForm config.receive_bytes key).Recoverable l0
-        ((tcpHostForm config.receive_bytes key).latest l0))
+    (hrec_pre : (tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).latest l))
     (heff : eff.val = max s.clock.val now.val)
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
@@ -2886,7 +2885,8 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         { s_in with rows := back (some { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }) }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) := by
+               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
+      OnTime r l [ev] t t := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -3265,105 +3265,14 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       obtain rfl := Option.some.inj (ok_inj hr2); exact hne hcl
     have hne_id : n ≠ nm := by rw [← hid]; exact hslot_ne_nm j rj hja hsj
     exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne, hid, hrm_other n rj c0 hne_id hm0⟩
-  have hrec_pre := hrec hRel
   have hpend_eq : rowPendingReports row' = rowPendingReports row := by
     obtain ⟨_, _, _, h2, -⟩ := hRel.host_queue.pending_reports_match
     have hrow_nil : rowPendingReports row = [] := by
       by_contra hne; have ht := (h2 at_ row hslot).mpr hne; rw [hrep0] at ht; cases ht
     exact hr'_rep.trans hrow_nil.symm
-  have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
-    refine
-      { kept := hKept'
-        clock_inv :=
-          { key_eq := hi_k.trans hRel.clock_inv.key_eq
-            non_decreasing := hnd'
-            clock_eq := by dsimp only [s']; rw [hi_clk]; exact hclk_eq
-            host_time_le := fun e he' ta hta => by
-              dsimp only [s']; rw [hi_clk]
-              rw [hthl, List.mem_append, List.mem_singleton] at he'
-              rcases he' with hmem | rfl
-              · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
-              · simp only [he, tg, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
-                subst hta; change t ≤ eff.val; rw [hclk_eq, hlat_eq]
-            owed_cap_pos := by dsimp only [s']; rw [hi_o]; exact hRel.clock_inv.owed_cap_pos
-            owed_cap_ok := by dsimp only [s']; rw [hi_o]; exact hRel.clock_inv.owed_cap_ok
-            owed_len_le := by dsimp only [s']; rw [hi_o, hi_ol]; exact hRel.clock_inv.owed_len_le
-            owed_start_lt := by dsimp only [s']; rw [hi_o, hi_os]; exact hRel.clock_inv.owed_start_lt
-            turn_bound := fun n hn hpos => by
-              dsimp only [s']; rw [hi_t]; exact hRel.clock_inv.turn_bound n (hcnt'.symm.trans hn) hpos
-            deferred_clock := fun hne => by
-              dsimp only [s']; rw [hi_da, hi_clk]
-              exact Nat.le_trans (hRel.clock_inv.deferred_clock (by dsimp only [s'] at hne; rwa [← hi_dm])) hclk_le
-            row_now_le := fun j rj hsj => by
-              dsimp only [s']; rw [hi_clk]
-              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · rw [hr'_now]
-              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
-        host_queue :=
-          { owed_match := by
-              obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
-              refine ⟨ost, by rw [howed_eq]; exact h1, by dsimp only [s']; rw [hi_ol]; exact h2,
-                fun k hk => by dsimp only [s'] at hk ⊢; rw [hi_o, hi_os]; exact h3 k (by rwa [← hi_ol]),
-                h4, fun nm1 en1 hmem => ?_, fun j rj e' sq' tos' hop' tsp' tsv' tse' hsj hrst' => ?_⟩
-              · obtain ⟨j, rj, e', sq', tos', hop', tsp', tsv', tse', hsj, hid, hrst', hmat⟩ := h5 nm1 en1 hmem
-                have hja : j ≠ at_ := by
-                  intro heq; subst j; obtain ⟨_, _, _, hr2⟩ := hsj; rw [hrow_s] at hr2
-                  obtain rfl := Option.some.inj (ok_inj hr2); rw [hrst] at hrst'; cases hrst'
-                exact ⟨j, rj, e', sq', tos', hop', tsp', tsv', tse',
-                  (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hid, hrst', hmat⟩
-              · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-                · rw [hr'_rst] at hrst'; cases hrst'
-                · exact h6 j rj e' sq' tos' hop' tsp' tsv' tse' hsj hrst'
-            deferred_rows_sync := fun ⟨j, rj, hsj, hne, hcd⟩ => by
-              dsimp only [s']; rw [hi_dm]
-              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact False.elim (hcd hr'_cd)
-              · exact hRel.host_queue.deferred_rows_sync ⟨j, rj, hsj, hne, hcd⟩
-            deferred_row_logged := fun j rj hsj hne hcd => by
-              dsimp only [s']; rw [hi_da]
-              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact False.elim (hcd hr'_cd)
-              · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
-            deferred_owed_imp := fun hne => by
-              dsimp only [s'] at hne ⊢; rw [hi_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hi_dm])
-            deferred_mask_bits := by dsimp only [s']; rw [hi_dm]; exact hRel.host_queue.deferred_mask_bits
-            deferred_at_far := fun hz => by
-              dsimp only [s'] at hz ⊢; rw [hi_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hi_dm])
-            reports_owed_sound := fun hf j rj hsj => by
-              dsimp only [s'] at hf
-              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact hr'_repp
-              · exact hRel.host_queue.reports_owed_sound (by rwa [← hi_rep]) j rj hsj
-            advice_owed_sound := fun hf j rj hsj => by
-              dsimp only [s'] at hf
-              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-              · exact hr'_nega
-              · exact hRel.host_queue.advice_owed_sound (by rwa [← hi_adv]) j rj hsj
-            pending_reports_match := by
-              obtain ⟨prs, h1, hnd_p, h2, h3⟩ := hRel.host_queue.pending_reports_match
-              have hrow_nil : rowPendingReports row = [] := by
-                by_contra hne
-                have := (h2 at_ row hslot).mpr hne
-                rw [hrep0] at this; cases this
-              refine ⟨prs, by rw [hrep_eq]; exact h1, hnd_p, fun j rj hsj => ?_, fun nm1 r1 => ?_⟩
-              · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-                · have hpt : rowPendingReports row_ts = [] := by
-                    change rowPendingReports row' = []; rw [hpend_eq, hrow_nil]
-                  rw [hpt]; change row'.reports.pending = true ↔ [] ≠ []; simp [hr'_repp]
-                · exact h2 j rj hsj
-              · rw [h3 nm1 r1]; constructor
-                · rintro ⟨j, rj, hsj, hid, hrp⟩
-                  have hja : j ≠ at_ := by
-                    intro heq; subst j; obtain ⟨_, _, _, hr2⟩ := hsj; rw [hrow_s] at hr2
-                    obtain rfl := Option.some.inj (ok_inj hr2); rw [hrow_nil] at hrp; cases hrp
-                  exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hid, hrp⟩
-                · rintro ⟨j, rj, hsj, hid, hrp⟩
-                  rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-                  · have hpt : rowPendingReports row_ts = [] := by
-                      change rowPendingReports row' = []; rw [hpend_eq, hrow_nil]
-                    rw [hpt] at hrp; cases hrp
-                  · exact ⟨j, rj, hsj, hid, hrp⟩ }
-        witness := ⟨cs', hreads', ?_, ?_, ?_⟩ }
+  have assembled : RowsInv mem laws config key s' cs' (l ++ [ev]) ∧
+      NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧ DueInv mem laws s' cs' (l ++ [ev]) := by
+    refine ⟨?_, ?_, ?_⟩
     · refine
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows0.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
           gen_mono := fun j rj g hsj hmem => by
@@ -3648,7 +3557,213 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · exact False.elim (hnp hrm_new.no_pending_obl)
             · dsimp only [s']; rw [hi_rep]; exact hdue0.pending_report_pullable j rj c0 ha0 hnp }
-  exact ⟨row', back, ev, hmut, hoa, rfl, hRel'⟩
+  have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
+    refine
+      { kept := hKept'
+        clock_inv :=
+          { key_eq := hi_k.trans hRel.clock_inv.key_eq
+            non_decreasing := hnd'
+            clock_eq := by dsimp only [s']; rw [hi_clk]; exact hclk_eq
+            host_time_le := fun e he' ta hta => by
+              dsimp only [s']; rw [hi_clk]
+              rw [hthl, List.mem_append, List.mem_singleton] at he'
+              rcases he' with hmem | rfl
+              · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
+              · simp only [he, tg, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
+                subst hta; change t ≤ eff.val; rw [hclk_eq, hlat_eq]
+            owed_cap_pos := by dsimp only [s']; rw [hi_o]; exact hRel.clock_inv.owed_cap_pos
+            owed_cap_ok := by dsimp only [s']; rw [hi_o]; exact hRel.clock_inv.owed_cap_ok
+            owed_len_le := by dsimp only [s']; rw [hi_o, hi_ol]; exact hRel.clock_inv.owed_len_le
+            owed_start_lt := by dsimp only [s']; rw [hi_o, hi_os]; exact hRel.clock_inv.owed_start_lt
+            turn_bound := fun n hn hpos => by
+              dsimp only [s']; rw [hi_t]; exact hRel.clock_inv.turn_bound n (hcnt'.symm.trans hn) hpos
+            deferred_clock := fun hne => by
+              dsimp only [s']; rw [hi_da, hi_clk]
+              exact Nat.le_trans (hRel.clock_inv.deferred_clock (by dsimp only [s'] at hne; rwa [← hi_dm])) hclk_le
+            row_now_le := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · rw [hr'_now]
+              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+        host_queue :=
+          { owed_match := by
+              obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
+              refine ⟨ost, by rw [howed_eq]; exact h1, by dsimp only [s']; rw [hi_ol]; exact h2,
+                fun k hk => by dsimp only [s'] at hk ⊢; rw [hi_o, hi_os]; exact h3 k (by rwa [← hi_ol]),
+                h4, fun nm1 en1 hmem => ?_, fun j rj e' sq' tos' hop' tsp' tsv' tse' hsj hrst' => ?_⟩
+              · obtain ⟨j, rj, e', sq', tos', hop', tsp', tsv', tse', hsj, hid, hrst', hmat⟩ := h5 nm1 en1 hmem
+                have hja : j ≠ at_ := by
+                  intro heq; subst j; obtain ⟨_, _, _, hr2⟩ := hsj; rw [hrow_s] at hr2
+                  obtain rfl := Option.some.inj (ok_inj hr2); rw [hrst] at hrst'; cases hrst'
+                exact ⟨j, rj, e', sq', tos', hop', tsp', tsv', tse',
+                  (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hid, hrst', hmat⟩
+              · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+                · rw [hr'_rst] at hrst'; cases hrst'
+                · exact h6 j rj e' sq' tos' hop' tsp' tsv' tse' hsj hrst'
+            deferred_rows_sync := fun ⟨j, rj, hsj, hne, hcd⟩ => by
+              dsimp only [s']; rw [hi_dm]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact False.elim (hcd hr'_cd)
+              · exact hRel.host_queue.deferred_rows_sync ⟨j, rj, hsj, hne, hcd⟩
+            deferred_row_logged := fun j rj hsj hne hcd => by
+              dsimp only [s']; rw [hi_da]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact False.elim (hcd hr'_cd)
+              · exact List.mem_append_left _ (hRel.host_queue.deferred_row_logged j rj hsj hne hcd)
+            deferred_owed_imp := fun hne => by
+              dsimp only [s'] at hne ⊢; rw [hi_ol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hi_dm])
+            deferred_mask_bits := by dsimp only [s']; rw [hi_dm]; exact hRel.host_queue.deferred_mask_bits
+            deferred_at_far := fun hz => by
+              dsimp only [s'] at hz ⊢; rw [hi_da]; exact hRel.host_queue.deferred_at_far (by rwa [← hi_dm])
+            reports_owed_sound := fun hf j rj hsj => by
+              dsimp only [s'] at hf
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact hr'_repp
+              · exact hRel.host_queue.reports_owed_sound (by rwa [← hi_rep]) j rj hsj
+            advice_owed_sound := fun hf j rj hsj => by
+              dsimp only [s'] at hf
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact hr'_nega
+              · exact hRel.host_queue.advice_owed_sound (by rwa [← hi_adv]) j rj hsj
+            pending_reports_match := by
+              obtain ⟨prs, h1, hnd_p, h2, h3⟩ := hRel.host_queue.pending_reports_match
+              have hrow_nil : rowPendingReports row = [] := by
+                by_contra hne
+                have := (h2 at_ row hslot).mpr hne
+                rw [hrep0] at this; cases this
+              refine ⟨prs, by rw [hrep_eq]; exact h1, hnd_p, fun j rj hsj => ?_, fun nm1 r1 => ?_⟩
+              · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+                · have hpt : rowPendingReports row_ts = [] := by
+                    change rowPendingReports row' = []; rw [hpend_eq, hrow_nil]
+                  rw [hpt]; change row'.reports.pending = true ↔ [] ≠ []; simp [hr'_repp]
+                · exact h2 j rj hsj
+              · rw [h3 nm1 r1]; constructor
+                · rintro ⟨j, rj, hsj, hid, hrp⟩
+                  have hja : j ≠ at_ := by
+                    intro heq; subst j; obtain ⟨_, _, _, hr2⟩ := hsj; rw [hrow_s] at hr2
+                    obtain rfl := Option.some.inj (ok_inj hr2); rw [hrow_nil] at hrp; cases hrp
+                  exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hid, hrp⟩
+                · rintro ⟨j, rj, hsj, hid, hrp⟩
+                  rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+                  · have hpt : rowPendingReports row_ts = [] := by
+                      change rowPendingReports row' = []; rw [hpend_eq, hrow_nil]
+                    rw [hpt] at hrp; cases hrp
+                  · exact ⟨j, rj, hsj, hid, hrp⟩ }
+        witness := ⟨cs', hreads', assembled.1, assembled.2.1, assembled.2.2⟩ }
+  have forward : OnTime r l [ev] t t := by
+    intro recoverable
+    apply TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recoverable
+      hRel.clock_inv hreads0 hrows0 hRel'.clock_inv hRel'.host_queue hreads' assembled.1
+      (fun _ member => List.mem_append_left _ member) ht_ge (Nat.le_of_eq hlat_eq)
+    · intro j rj c0 active
+      rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨different, prior⟩
+      · right
+        refine ⟨?_, ?_⟩
+        · simp [AckDeadlinesOkCalls, hinc_proto]
+        · intro i rx impossible; rw [hinc_proto] at impossible; cases impossible
+      · left
+        obtain ⟨slot, _, _, matched⟩ := prior
+        have distinct := hslot_ne_nm j rj different slot
+        exact ⟨by simp only [cs', distinct, ↓reduceIte, cs, matched.in_names], matched.in_names⟩
+    · intro n named c0 member inactive
+      rw [hnames_eq, List.mem_append, List.mem_singleton] at named
+      by_cases same : n = nm
+      · subst n
+        simp only [cs', ↓reduceIte, List.mem_singleton] at member
+        subst c0
+        exact False.elim (inactive ⟨at_, row_ts,
+          (hslot_cases at_ row_ts).mpr (Or.inl ⟨rfl, rfl⟩),
+          by dsimp only [row_ts]; rw [hr'_st]; simp, rfl, hrm_new⟩)
+      · left
+        have namedOld := named.resolve_right same
+        simp only [cs', same, ↓reduceIte, cs, namedOld] at member
+        exact ⟨namedOld, member, fun active => inactive (hown_mpr n c0 active)⟩
+  exact ⟨row', back, ev, hmut, hoa, rfl, hRel', forward⟩
+
+/-- A fresh active OPEN with no reset to flush uses the actual prior
+history's recovery certificate. The existing source walk supplies the
+initial SYN row and its forward timing, including the timestamp offset. -/
+theorem call_open_active_fresh {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (row : Usize)
+    (la : fictionet_core.addresses.Address) (lp : U16)
+    (ra : fictionet_core.addresses.Address) (rp : U16)
+    (data out : Slice U8) (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hrec_pre : (tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).latest l))
+    (hnet : network_of la ra = ok (some net)) (hslot : SlotSome mem s row c)
+    (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
+    (hgen : c.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
+    (hconf : Tcp.connect_conflicts mem s row
+      { network := net, local_port := lp, remote_port := rp } = ok false)
+    (href : user.Conn.open_active_refusal c
+      { network := net, local_port := lp, remote_port := rp } = ok none)
+    (howed : Tcp.owed_matches_ends mem s
+      { network := net, local_port := lp, remote_port := rp } = ok false) :
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
+  let r := tcpHostForm config.receive_bytes key
+  let t := r.clock l now
+  have ho : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c) := by
+    obtain ⟨_, _, _, read⟩ := hslot
+    exact read
+  obtain ⟨reuse, hreus, reuse_iff⟩ := row_reusable_spec laws s row
+  have canReuse : reuse = true := reuse_iff.mpr
+    ⟨c, ho, hgen, hrep0, fun impossible => False.elim (impossible hrst)⟩
+  rw [canReuse] at hreus
+  obtain ⟨eff, hclk, heff, _, _⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hconf1 : Tcp.connect_conflicts mem s1 row ends = ok false := by
+    simpa [Tcp.connect_conflicts, s1] using hconf
+  have hreus1 : Tcp.row_reusable mem s1 row = ok true := by
+    simpa [Tcp.row_reusable, s1] using hreus
+  have howed1 : Tcp.owed_matches_ends mem s1 ends = ok false := by
+    simpa [Tcp.owed_matches_ends, s1] using howed
+  have hc_cl_eq : ({ c with state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
+    cases c; simp at hcl; subst hcl; rfl
+  obtain ⟨s_fl, hfl, heq_fl⟩ := flush_row_reset_none_spec laws.rows s1 row (Or.inr ⟨c, ho, hrst⟩)
+  obtain ⟨ts_off, hts_off, hts_val⟩ := ts_offset_spec s_fl.key ends
+  have hts_sync :
+      ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
+    have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans hRel.clock_inv.key_eq
+    rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
+  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hforward⟩ := step_fresh_open_active now eff row la lp ra rp net data out c
+    hRel hrec_pre heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
+  let row'' : conn.Conn Bf Rn := { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
+  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
+      ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
+    tcpHostApi_call_eq (by
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
+      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
+      rw [hs1]
+      unfold Tcp.host_open_active
+      rw [hnet, bind_ok]; dsimp only
+      rw [hends, hrow1, bind_ok]; dsimp only
+      simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+      rw [hconf1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [hcl]; simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [hc_cl_eq, href, bind_ok]; dsimp only
+      rw [hreus1, bind_ok]; simp only [↓reduceIte]
+      rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [hfl, bind_ok, hts_off, bind_ok, hmut, bind_ok]
+      simp only [uncurry_apply_pair]
+      rw [hoa, bind_ok]
+      simp only [bind_ok, uncurry_apply_pair]
+      rfl)
+  have hAt : r.At t [ev] := fun e he' t' ht' => by
+    rw [List.mem_singleton] at he'; subst he'
+    change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
+  have hlat' : r.latest (l ++ [ev]) = t := latest_append_eq_clock l ev now hev_t
+  have hOT : OnTime r l [ev] t t := hforward
+  exact ⟨(.Named { row := row, generation := row''.generation }, out), s'', [ev], hcall, hRel'', hAt, hOT⟩
+
+#print axioms call_open_active_fresh
 
 /-! ## Complete `CallObl` for `TcpHostCall.OpenActive` -/
 
@@ -3719,45 +3834,8 @@ theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                   cases c; simp at hcl; subst hcl; rfl
                 cases hrst : c.reset with
                 | None =>
-                  obtain ⟨s_fl, hfl, heq_fl⟩ := flush_row_reset_none_spec laws.rows s1 row (Or.inr ⟨c, ho, hrst⟩)
-                  obtain ⟨ts_off, hts_off, hts_val⟩ := ts_offset_spec s_fl.key ends
-                  have hts_sync :
-                      ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
-                    have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans hRel.clock_inv.key_eq
-                    rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
-                  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel''⟩ := step_fresh_open_active now eff row la lp ra rp net data out c
-                    hRel hrec heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
-                  let row'' : conn.Conn Bf Rn := { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
-                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
-                  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-                      ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
-                    tcpHostApi_call_eq (by
-                      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-                      have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
-                      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows row = ok (some c) := ho
-                      rw [hs1]
-                      unfold Tcp.host_open_active
-                      rw [hnet, bind_ok]; dsimp only
-                      rw [hends, hrow1, bind_ok]; dsimp only
-                      simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-                      rw [hconf1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                      rw [hcl]; simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-                      rw [hc_cl_eq, href, bind_ok]; dsimp only
-                      rw [hreus1, bind_ok]; simp only [↓reduceIte]
-                      rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                      rw [hfl, bind_ok, hts_off, bind_ok, hmut, bind_ok]
-                      simp only [uncurry_apply_pair]
-                      rw [hoa, bind_ok]
-                      simp only [bind_ok, uncurry_apply_pair]
-                      rfl)
-                  have hAt : r.At t [ev] := fun e he' t' ht' => by
-                    rw [List.mem_singleton] at he'; subst he'
-                    change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
-                  have hlat' : r.latest (l ++ [ev]) = t := latest_append_eq_clock l ev now hev_t
-                  have hOT : OnTime r l [ev] t t := fun _ => by
-                    change r.Recoverable (l ++ [ev]) t; rw [← hlat']; exact hrec hRel''
-                  exact ⟨(.Named { row := row, generation := row''.generation }, out), s'', [ev], hcall, hRel'', hAt, hOT⟩
+                  exact call_open_active_fresh now row la lp ra rp data out net c hRel (hrec hRel)
+                    hnet hslot hcl hrst hgen hrep0 hconf href howed
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
                   have hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length :=
                     hrst_cap (by rw [hrst]; simp)
@@ -3788,8 +3866,8 @@ theorem call_open_active_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
                   have hts_sync :
                       ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
                     rw [hRel_fl.clock_inv.key_eq] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
-                  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel''⟩ := step_fresh_open_active now eff row la lp ra rp net data out row_fl
-                    hRel_fl hrec heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
+                  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', _⟩ := step_fresh_open_active now eff row la lp ra rp net data out row_fl
+                    hRel_fl (hrec hRel_fl) heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
                     hnet hslot_fl rfl rfl hgen hrep0 hconf_fl href_fl ts_off hts_sync
                   let row'' : conn.Conn Bf Rn := { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
                   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
