@@ -1422,7 +1422,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_reports : row'.reports = row.reports)
     (hr_retrans : row'.retrans = row.retrans)
     (hr_reopen : row'.reopen = row.reopen)
-    (hr_ece : row'.ecn.ece_owed = row.ecn.ece_owed)
+    (hr_ecn : row'.ecn = row.ecn)
     (hr_ka_at : row'.keep_alive_at = row.keep_alive_at)
     (hr_ut_at : row'.user_timeout_at = row.user_timeout_at)
     (hr_ut_ms : row'.user_timeout_ms = row.user_timeout_ms)
@@ -1817,7 +1817,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact EchoRow.frame (hrows.echo_negotiated nm.row row hslot)
-          (congrArg conn.Agreed.ecn hr_agreed) hr_ece hr_reopen
+          (congrArg conn.Agreed.ecn hr_agreed) (congrArg conn.EcnState.ece_owed hr_ecn)
+          (fun hold => (congrArg conn.EcnState.timer_hold hr_ecn).trans hold)
+          (congrArg conn.EcnState.reduced_until hr_ecn) hr_reopen
       · exact hrows.echo_negotiated i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩

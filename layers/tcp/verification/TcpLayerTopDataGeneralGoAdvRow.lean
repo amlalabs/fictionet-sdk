@@ -779,7 +779,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack', step', c2', hstep', hlift', hout, hin2, -, -, -, htwk, -⟩ :=
+  obtain ⟨ack', step', c2', hstep', hlift', hout, hin2, -, -, -, htwk, -, -, -, -, ecnOff⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws)
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
@@ -798,7 +798,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     cases h1
   obtain ⟨-, -, -, -, -, -, -, -, -, a_iss, a_una, a_max, -, -, -, a_now, -, a_agreed, -, -, -, a_idle,
     -, -, -, -, -, -, -, -, -, a_kam, a_utm, a_lh, a_kaf, -, -, -, -, -, -, -, -, -, -, -, -, -, a_urg,
-    -, -, -, -, -, a_echo, -, -, a_fa⟩ := hin2 hrange
+    -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
   have a_kao : c2.keep_alive_owed = c.keep_alive_owed := by
     obtain ⟨hF, hT⟩ := a_fa
     have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
@@ -1629,9 +1629,11 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     live_no_close_report := fun _ => by
       rw [t_rep]; exact hRows.live_no_close_report at_ c hslot (by rw [hest]; intro h; cases h)
     est_fin_none := fun _ => by rw [k_sfin]; exact hRows.est_fin_none at_ c hslot hest
-    echo_negotiated := t_echo ⟨(fun owed =>
-      (congrArg conn.Agreed.ecn a_agreed).trans
-        ((hRows.echo_negotiated at_ c hslot).1 (a_echo.symm.trans owed))),
+    echo_negotiated := t_echo ⟨by
+      intro off
+      have prior : c.agreed.ecn = .Off := (congrArg conn.Agreed.ecn a_agreed).symm.trans off
+      rw [ecnOff prior]
+      exact (hRows.echo_negotiated at_ c hslot).1 prior,
       SavedEcho.inactive w_from_tw⟩
     rx_shift_eq := by rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
     retrans_limits_wf := by

@@ -1410,7 +1410,7 @@ theorem reset_settings_echo_row {c row : conn.Conn B E}
   obtain ⟨_, selected, _⟩ := reset_settings_spec iR iM eR eM c
   have same := Result.ok_injective (run.symm.trans selected)
   rw [same]
-  exact ⟨fun owed => absurd owed (by simp [conn.EcnState.OFF]), saved⟩
+  exact ⟨EchoNegotiated.reset _, saved⟩
 
 theorem open_passive_echo {c row : conn.Conn B E} {port : U16} {bound : conn.Bound}
     {reply : core.result.Result Unit user.CallError}
@@ -2680,8 +2680,7 @@ theorem reopen_echo_negotiated (lwB : PoolProofs.Lawful iR iM)
   repeat (obtain ⟨_, facts⟩ := facts)
   constructor
   · rw [clear]
-    intro owed
-    exact absurd owed (by simp [conn.EcnState.OFF])
+    exact EchoNegotiated.reset _
   · rw [facts]
     exact fun _ => echo
 

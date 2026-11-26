@@ -1983,6 +1983,7 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   probe_answered : r1.probe_answered = r0.probe_answered
   ack_inactive : (r1.ack_owed = false ∧ r1.timers.ack = seq.FAR) ↔
     (r0.ack_owed = false ∧ r0.timers.ack = seq.FAR)
+  ecn_hold : r0.ecn.timer_hold = false → r1.ecn.timer_hold = false
 
 theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     (h1 : TwPreserved r0 r1 now1) (h2 : TwPreserved r1 r2 now1) :
@@ -2027,7 +2028,8 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     has_rx_ack_window := h2.has_rx_ack_window.trans h1.has_rx_ack_window,
     last_rx_ack_window := h2.last_rx_ack_window.trans h1.last_rx_ack_window,
     probe_answered := h2.probe_answered.trans h1.probe_answered,
-    ack_inactive := h2.ack_inactive.trans h1.ack_inactive }
+    ack_inactive := h2.ack_inactive.trans h1.ack_inactive
+    ecn_hold := fun off => h2.ecn_hold (h1.ecn_hold off) }
 
 theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
     (tw : row.state = .TimeWait) (seg : arrive.Seg) (can : canReopenTw row seg = true) :
@@ -2161,11 +2163,11 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
         obtain ⟨cm, hcm, -, -⟩ := refresh_cold_mask_spec iR iM eR eM c_rto_clr
         exact ⟨_, hcm, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, fun _ => rfl⟩, hka_far, rfl, rfl⟩
       · simp only [hrt, decide_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨_, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩, hka_far, rfl, rfl⟩
     obtain ⟨s2, hs2, htp2, hka2, hut2, hid2⟩ := hself2
     rw [hs2, bind_ok]
     set b4 := if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then true else s2.ack_owed
@@ -2201,7 +2203,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
        htp2.rtt_config, htp2.congestion, htp2.karn, htp2.send_cold, htp2.last_ack_sent,
        htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
        htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
-       htp2.probe_answered, ?_⟩,
+       htp2.probe_answered, ?_, htp2.ecn_hold⟩,
       hka2, hut2, hid2, ?_, by rw [hid2]; exact hnot_idle⟩
     · exact (tickAck_inactive s2.ack_owed s2.timers.ack now1).trans htp2.ack_inactive
     · unfold isTimeWaitDue at hnot_tw ⊢
@@ -2211,7 +2213,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
   · simp only [hwake, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
 
 private theorem idle_on_spec_local (c : conn.Conn B E) :
     alive.Conn.idle_on iR iM eR eM c =
@@ -2229,7 +2231,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨c, rfl, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩⟩
   | On =>
     simp only [↓reduceIte]
     let c_h : conn.Conn B E :=
@@ -2242,7 +2244,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     obtain ⟨idl, w, harm, -, -⟩ := arm_idle_general_spec iR iM eR eM c_h
     exact ⟨_, harm, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, hid.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩⟩
 
 end liveTw
 
@@ -2311,7 +2313,7 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
   obtain ⟨row1, hrun1, htp1, hka1, hut1, hid1, hntw1, hnidl1⟩ := hrow1
   obtain ⟨hcnt1, hrow_upd1⟩ := hupd row1
   refine ⟨row1, back (some row1), ?_, htp1, hka1, hut1, hid1, hntw1, hnidl1,
