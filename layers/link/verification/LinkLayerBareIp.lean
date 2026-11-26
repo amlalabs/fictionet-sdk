@@ -289,6 +289,8 @@ private theorem bare_station_step_clock {sc : _root_.Link.Station.Config}
     obtain ⟨hle, -, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | taken => subst hs; rfl
+  | holdBack => obtain ⟨-, rfl⟩ := hs; rfl
+  | forget _ _ => obtain ⟨-, -, rfl⟩ := hs; rfl
 
 private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}

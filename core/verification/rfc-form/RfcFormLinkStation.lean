@@ -48,6 +48,20 @@ layer, as they are; nothing here restates a rule.
   time.
 * IP's refusal of a packet the link handed up (`Taken`: IP takes every one)
   is taken and changes nothing (`taken`).
+* **Named relaxation: bounded memory.** RFC 826 assumes a table with room
+  for every pair; a station's memory is bounded. A station that keeps no
+  more pairs than its bound says so when a reception merged or added a pair
+  it does not keep (`holdBack`), and from then on holds its broadcast
+  requests back for one timeout (`heldBack`): RFC 826's table may still hold
+  that pair, and RFC 826 has a request go only for a pair the table does
+  not hold. The hold-back is counted from its start: a later pair not kept
+  while it runs does not stretch it. Once it is over, the station may drop
+  a pair from the table before its timeout (`forget`), so the request for
+  it can go. Without this relaxation only the flush removes a pair, after
+  its timeout, and a station whose memory keeps carrying new
+  senders could never ask again. Witnesses `forget_after_holdBack_allowed`,
+  `flush_refused_before_timeout`, `forget_inside_holdBack_refused`,
+  `request_inside_holdBack_refused` and `holdBack_counted_from_start`.
 
 **Not read here.** IPv6 Neighbor Discovery (RFC 4861, RFC 4862: `rfc/link`'s
 `Nd` and `Nd.Host`) is not in this reading: an IPv6 frame goes to IP as
@@ -94,6 +108,9 @@ structure State where
   owed : List Owed
   asked : List (Bytes × Nat)
   clock : Nat
+  /-- When the station's bounded memory last started holding requests back
+  (`holdBack`), if ever. -/
+  heldBack : Option Nat
 
 /-- RFC 826's table. -/
 def State.tbl (q : State) : Arp.Table := q.table.map (·.1)
@@ -116,6 +133,19 @@ def stamp (merges : Prop) [Decidable merges] (p : Arp.Packet) (t : Nat)
     (old : List (Arp.Entry × Nat)) (tbl' : Arp.Table) : List (Arp.Entry × Nat) :=
   tbl'.mapIdx fun i e =>
     (e, if merges ∧ e.pro = p.pro ∧ e.spa = p.spa then t else ((old[i]?).map (·.2)).getD t)
+
+/-- The start of the hold-back after a pair not kept at `t`: the running
+one, started at `u`, while it lasts (`t < u + timeout`), else one from `t`.
+A later pair not kept does not stretch a running hold-back, so requests are
+held back at most `timeout` after it starts. -/
+def holdFrom (timeout : Nat) (heldBack : Option Nat) (t : Nat) : Option Nat :=
+  match heldBack with
+  | some u => if t < u + timeout then some u else some t
+  | none => some t
+
+/-- The hold-back that started last is over at `t`. -/
+def HoldBackOver (timeout : Nat) (heldBack : Option Nat) (t : Nat) : Prop :=
+  ∃ u, heldBack = some u ∧ u + timeout ≤ t
 
 /-- The entries of RFC 826's table that are not out of date at the latest
 time: each was merged or added less than `timeout` milliseconds ago. An
@@ -145,6 +175,13 @@ inductive Ev where
   | send (f : StackBoundary.Frame) (w : Bytes)
   /-- A flush of an out-of-date entry at `t`. -/
   | flush (t : Nat) (e : Arp.Entry) (a : Nat)
+  /-- Bounded memory (named relaxation): once the hold-back is over, the
+  entry `e`, merged or added at `a`, is dropped before its timeout. -/
+  | forget (e : Arp.Entry) (a : Nat)
+  /-- Bounded memory (named relaxation): the station did not keep a pair
+  the reception at the latest time merged or added; its hold-back starts
+  unless one is running. -/
+  | holdBack
   /-- IP's answer to a packet handed up. -/
   | taken
 
@@ -232,6 +269,42 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .send f w, q' => SendsIpv4 c.st (q.fresh c.timeout) f (.frame w) ∧ q' = q
   | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
       q' = { q with table := q.table.erase (e, a), clock := t }
+  /-
+  Named relaxation of the table bound, for bounded memory. RFC 826 assumes
+  an unbounded table:
+
+  RFC 826, Packet Reception, verbatim:
+
+     If Merge_flag is false, add the triplet <protocol type,
+         sender protocol address, sender hardware address> to
+         the translation table.
+
+  and the request goes only for a pair the table does not hold:
+
+  RFC 826, Packet Generation, verbatim:
+
+     The Address
+     Resolution module tries to find this pair in a table.  If it finds the pair, it
+     gives the corresponding 48.bit Ethernet address back to the
+     caller (hardware driver) which then transmits the packet.  If it
+     does not, it probably informs the caller that it is throwing the
+     packet away (on the assumption the packet will be retransmitted
+     by a higher network layer), and generates an Ethernet packet with
+     a type field of ether_type$ADDRESS_RESOLUTION.
+
+  "Flush only after the timeout" (RFC 1122 section 2.3.2.1, `flush`) is
+  this model's own bound on the table, not a rule of RFC 826. A station
+  whose memory is full keeps no new pair; it starts a hold-back of one
+  timeout from the reception that merged or added a pair it did not keep
+  (`holdBack`, a pair merged or added at the latest time is in the table),
+  and once the hold-back is over it may drop a pair before its timeout
+  (`forget`). The request for that pair then goes by RFC 826's rule over
+  the table without it.
+  -/
+  | .holdBack, q' => (∃ ea ∈ q.table, ea.2 = q.clock) ∧
+      q' = { q with heldBack := holdFrom c.timeout q.heldBack q.clock }
+  | .forget e a, q' => (e, a) ∈ q.table ∧ HoldBackOver c.timeout q.heldBack q.clock ∧
+      q' = { q with table := q.table.erase (e, a) }
   | .taken, q' => q' = q
 
 /-- Nothing owed: every reply sent, and no entry out of date at the latest
@@ -244,7 +317,7 @@ RFC spec: below the octets of frames, up what goes to IP, above what IP
 hands the link, down the octets of frames sent. Only ARP control frames
 satisfy `controlOnly`; IPv4/IPv6 data frames are always taken. -/
 def rfc (c : Config) : Rfc Ev Bytes (StackBoundary.IpInput Bytes) FromIp Bytes :=
-  { Rfc.ofSteps (fun q => q = ⟨[], [], [], 0⟩) (Step c) (Done c)
+  { Rfc.ofSteps (fun q => q = ⟨[], [], [], 0, none⟩) (Step c) (Done c)
       (fun | .bad b _ | .ip b _ _ | .arp b _ _ _ _ | .arpBad b _ _ | .arpIgnored b _ => [b]
            | _ => [])
       (fun | .send f _ => [.send f] | .taken => [.taken] | _ => [])
@@ -319,12 +392,12 @@ def answered : Ev := .reply replyRequest replyFrame
 def afterTook : State :=
   ⟨stamp (Merges yStation checks arpRequest) arpRequest 0 [] [⟨etherTypeIPv4, xIp, xMac.toList⟩],
     [⟨yStation, checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
-    [], 0⟩
+    [], 0, none⟩
 
-theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
+theorem step_took : Step y ⟨[], [], [], 0, none⟩ took afterTook := by
   refine ⟨⟨.envelope, false, Or.inl request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, Or.inl rfl, ?_⟩
   · exact .inr (.inr (.inl rfl))
-  · show afterTook = { (⟨[], [], [], 0⟩ : State) with
+  · show afterTook = { (⟨[], [], [], 0, none⟩ : State) with
         table := stamp (Merges yStation checks arpRequest) arpRequest 0 []
           (Arp.receive yStation checks [] arpRequest).1
         owed := [] ++ ((Arp.receive yStation checks [] arpRequest).2.map fun rp =>
@@ -354,8 +427,8 @@ theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4
 
 /-- The run of a one-event log: the state the event leaves. -/
 theorem runs_single {c : Config} {e : Ev} {q : State}
-    (h : Rfc.Runs (fun q => q = ⟨[], [], [], 0⟩) (Step c) [e] q) :
-    Step c ⟨[], [], [], 0⟩ e q := by
+    (h : Rfc.Runs (fun q => q = ⟨[], [], [], 0, none⟩) (Step c) [e] q) :
+    Step c ⟨[], [], [], 0, none⟩ e q := by
   generalize hl : [e] = l at h
   cases h with
   | nil _ => cases hl
@@ -389,7 +462,7 @@ theorem took_not_finished : ¬ (rfc y).Finished [took] := by
 
 /-- Sending the reply finishes it. -/
 theorem answered_finished : (rfc y).Finished [took, answered] := by
-  refine ⟨⟨afterTook.table, [], [], 0⟩, .snoc (log := [took]) (.snoc (log := []) (.nil rfl) step_took)
+  refine ⟨⟨afterTook.table, [], [], 0, none⟩, .snoc (log := [took]) (.snoc (log := []) (.nil rfl) step_took)
     ⟨_, [], rfl, reply_encodes, rfl⟩, rfl, ?_⟩
   intro ea hea
   simp only [afterTook, stamp, List.mapIdx_cons, List.mapIdx_nil, List.mem_singleton] at hea
@@ -410,14 +483,14 @@ theorem receive_declined :
   decide
 
 theorem decline_unasked_allowed :
-    ∃ q', Step y ⟨[], [], [], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
+    ∃ q', Step y ⟨[], [], [], 0, none⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
       q'.table = [] ∧ q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inl request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
     request_packet, Nat.le_refl _, Or.inr (fun _ h => by cases h), rfl⟩, ?_, ?_⟩ <;>
   simp [show y.st = yStation from rfl, State.tbl, receive_declined, stamp]
 
 theorem decline_asked_refused (q' : State) :
-    ¬ Step y ⟨[], [], [(xIp, 0)], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' := by
+    ¬ Step y ⟨[], [], [(xIp, 0)], 0, none⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' := by
   rintro ⟨-, -, -, -, -, h, -⟩
   rcases h with h | h
   · exact Bool.noConfusion h
@@ -446,7 +519,7 @@ theorem short_not_minimum (limit : FrameLimit) (enforce : Bool) :
   rfl
 
 theorem short_request_taken :
-    ∃ q', Step y ⟨[], [], [], 0⟩ (.arp shortFrame shortDecoded 0 checks arpRequest) q' ∧
+    ∃ q', Step y ⟨[], [], [], 0, none⟩ (.arp shortFrame shortDecoded 0 checks arpRequest) q' ∧
       q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inr short_decodes⟩, .inr (.inr (.inl rfl)), rfl,
     rfl, Nat.le_refl _, Or.inl rfl, rfl⟩, ?_⟩
@@ -474,15 +547,66 @@ theorem tagged_no_arp : Arp.ofFrame taggedDecoded = none := by
   simp [Arp.ofFrame, taggedDecoded]
 
 theorem tagged_request_not_arp (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Packet) (q' : State) :
-    ¬ Step y ⟨[], [], [], 0⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
+    ¬ Step y ⟨[], [], [], 0, none⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
   rintro ⟨-, -, -, h, -⟩
   rw [tagged_no_arp] at h
   cases h
 
 theorem tagged_request_dropped :
-    Step y ⟨[], [], [], 0⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0⟩ :=
+    Step y ⟨[], [], [], 0, none⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0, none⟩ :=
   ⟨⟨.envelope, false, Or.inl tagged_decodes⟩, tagged_no_arp,
     by unfold HandsUp; simp [taggedDecoded], rfl⟩
+
+/-! ### Bounded memory (named relaxation)
+
+Y's memory did not keep X's pair: the hold-back started at 0, and X's ARP
+merged its pair again at 30000, so RFC 826's table holds it until 90000.
+Once the hold-back is over (60000), Y may drop the pair before its timeout,
+and the table no longer holds it, so RFC 826's broadcast request for X can
+go (`forget_after_holdBack_allowed`); the flush could not drop it yet
+(`flush_refused_before_timeout`). Inside the hold-back the pair cannot be
+dropped (`forget_inside_holdBack_refused`) and the broadcast request for X
+is refused (`request_inside_holdBack_refused`). A pair not kept while the
+hold-back runs does not stretch it (`holdBack_counted_from_start`). -/
+
+/-- X's pair. -/
+def xEntry : Arp.Entry := ⟨etherTypeIPv4, xIp, xMac.toList⟩
+
+/-- Y at `t`: X's pair merged at 30000, the hold-back started at 0. -/
+def heldX (t : Nat) : State := ⟨[(xEntry, 30000)], [], [], t, some 0⟩
+
+theorem forget_after_holdBack_allowed :
+    ∃ q', Step y (heldX 60000) (.forget xEntry 30000) q' ∧ q'.tbl = [] :=
+  ⟨_, ⟨List.mem_singleton_self _, ⟨0, rfl, by decide⟩, rfl⟩, by simp [State.tbl, heldX]⟩
+
+theorem flush_refused_before_timeout (q' : State) :
+    ¬ Step y (heldX 60000) (.flush 60000 xEntry 30000) q' := by
+  rintro ⟨-, -, h, -⟩
+  simp [y] at h
+
+theorem forget_inside_holdBack_refused (q' : State) :
+    ¬ Step y (heldX 59999) (.forget xEntry 30000) q' := by
+  rintro ⟨-, ⟨u, hu, hle⟩, -⟩
+  simp only [heldX, Option.some.injEq] at hu
+  subst hu
+  simp [y, heldX] at hle
+
+theorem request_inside_holdBack_refused (t : Nat) (p : Arp.Packet) (r : Request) (w : Bytes)
+    (hr : r.dst = broadcast) (q' : State) :
+    ¬ Step y (heldX 59999) (.request t xIp p r w) q' := by
+  rintro ⟨-, -, -, h, -⟩
+  rcases h with ⟨-, ⟨hnot, -⟩, -⟩ | ⟨-, -, -, ⟨e, he, -, -, hfr⟩, -⟩
+  · exact hnot ⟨xEntry, by simp [State.tbl, heldX], rfl, rfl⟩
+  · simp only [State.tbl, heldX, List.map_cons, List.map_nil, List.mem_singleton] at he
+    subst he
+    obtain ⟨-, -, hdst, -⟩ := hfr
+    rw [hr] at hdst
+    revert hdst
+    decide
+
+theorem holdBack_counted_from_start :
+    ∃ q', Step y ⟨[(xEntry, 30000)], [], [], 30000, some 0⟩ .holdBack q' ∧ q'.heldBack = some 0 :=
+  ⟨_, ⟨⟨_, List.mem_singleton_self _, rfl⟩, rfl⟩, by simp [holdFrom, y]⟩
 
 end Checks
 
@@ -498,3 +622,8 @@ end Link
 #print axioms Link.Station.Checks.short_request_taken
 #print axioms Link.Station.Checks.tagged_request_not_arp
 #print axioms Link.Station.Checks.tagged_request_dropped
+#print axioms Link.Station.Checks.forget_after_holdBack_allowed
+#print axioms Link.Station.Checks.flush_refused_before_timeout
+#print axioms Link.Station.Checks.forget_inside_holdBack_refused
+#print axioms Link.Station.Checks.request_inside_holdBack_refused
+#print axioms Link.Station.Checks.holdBack_counted_from_start
