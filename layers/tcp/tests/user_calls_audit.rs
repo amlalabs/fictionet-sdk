@@ -1,6 +1,5 @@
-//! User calls and per-connection settings against rfc/tcp: settings made in
-//! SYN-RECEIVED across return to LISTEN (U1), R2 as a hard time limit
-//! ahead of R1 (U3), and unified RECEIVE refusal across call paths (U4).
+//! User calls and per-connection settings across return to LISTEN,
+//! retransmission timeout limits, and RECEIVE refusal.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
@@ -465,6 +464,12 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
     let at = first + 10;
     let _ = a.take(&b_to_a, &ack(0), Syns::Taken, at);
     assert_eq!(a.rows[0].send.window, 0);
+    assert_eq!(
+        a.rows[0].retrans.probe_since,
+        fictionet_layer_tcp::FAR,
+        "the peer closed its window before the first probe"
+    );
+    assert_eq!(a.rows[0].retrans.retransmissions, 0);
     let _ = a.take(&b_to_a, &ack(65535), Syns::Taken, at);
     assert_eq!(a.rows[0].state, State::Established);
     assert!(
