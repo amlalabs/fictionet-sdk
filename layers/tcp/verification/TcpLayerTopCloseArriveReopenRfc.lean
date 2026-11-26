@@ -1197,6 +1197,47 @@ private theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
       all_goals rw [ih]
     | _ => simpa [settingsCarried, entries, Ev.setting, Entry.setting] using ih
 
+theorem reopenCarried_calls {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMore) :
+    (entries (reopenCarried old y m)).any Entry.abortCall = false ∧
+    openedPassively (entries (reopenCarried old y m)) = false ∧
+    listening (entries (reopenCarried old y m)) = false := by
+  let opens : UserCall → Option Bool := fun
+    | .openPassive _ => some true
+    | .openActive .. => some false
+    | _ => none
+  let tr := entries (reopenCarried old y m)
+  have members : ∀ e ∈ tr, e.setting = true ∨ e = .received y m := by
+    intro e member
+    change e ∈ entries (reopenCarried old y m) at member
+    rw [reopenCarried, HostCalls.Uniq.entries_append, entries_settingsCarried] at member
+    simp only [entries, List.mem_append, List.mem_singleton] at member
+    exact member.elim (fun h => Or.inl (List.mem_filter.mp h).2) Or.inr
+  have observe : ∀ es : List (Entry M), (∀ e ∈ es, e.setting = true ∨ e = .received y m) →
+      es.any Entry.abortCall = false ∧ lastCall es opens = none := by
+    intro es quiet
+    induction es with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons e tail ih =>
+      have previous := ih (fun e he => quiet e (List.mem_cons_of_mem _ he))
+      have entryQuiet : e.abortCall = false ∧ lastCall [e] opens = none := by
+        rcases quiet e List.mem_cons_self with setting | rfl
+        · cases e with
+          | user _ call => cases call <;> first | exact ⟨rfl, rfl⟩ | cases setting
+          | _ => cases setting
+        · exact ⟨rfl, rfl⟩
+      change (e.abortCall || tail.any Entry.abortCall) = false ∧ lastCall ([e] ++ tail) opens = none
+      rw [entryQuiet.1, previous.1, lastCall_append, previous.2, entryQuiet.2]
+      decide
+  obtain ⟨abort, openRead⟩ := observe tr members
+  refine ⟨abort, ?_, ?_⟩
+  · change (lastCall tr opens == some true) = false
+    rw [openRead]
+    rfl
+  · unfold listening
+    change ((lastCall tr opens == some true) && _ && _ && _) = false
+    rw [openRead]
+    rfl
+
 /-- The actual carried log preserves old setting times and adds the accepted SYN. -/
 theorem endpoint_reopen_carried {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
@@ -1325,5 +1366,6 @@ theorem endpoint_reopen_new {Secret M : Type}
 #print axioms TcpLayerTopCloseArriveReopenRfc.peerFinSeq_eq_rcvNxt_sub_one
 #print axioms TcpLayerTopCloseArriveReopenRfc.endpoint_snoc_reopen_old
 #print axioms TcpLayerTopCloseArriveReopenRfc.endpoint_reopen_new
+#print axioms TcpLayerTopCloseArriveReopenRfc.reopenCarried_calls
 
 end TcpLayerTopCloseArriveReopenRfc
