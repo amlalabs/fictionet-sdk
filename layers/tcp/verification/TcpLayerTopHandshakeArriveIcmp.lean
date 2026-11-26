@@ -880,6 +880,11 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [hst_eq, hsnd_eq]; exact hrows.est_fin_none at_ row hslot
         · exact hrows.est_fin_none j rj hsj
+      echo_negotiated := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact EchoRow.frame (hrows.echo_negotiated at_ row hslot)
+            hag_other.2.2.2.1 (congrArg conn.EcnState.ece_owed hecn_eq) hreop_eq
+        · exact hrows.echo_negotiated j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [hrcv_eq]; exact hrows.rx_shift_eq at_ row hslot
@@ -1868,6 +1873,10 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.est_fin_none at_ row hslot
         · exact hrows.est_fin_none j rj hsj
+      echo_negotiated := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact hrows.echo_negotiated at_ row hslot
+        · exact hrows.echo_negotiated j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -2876,6 +2885,10 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.est_fin_none at_ row hslot
         · exact hrows.est_fin_none j rj hsj
+      echo_negotiated := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact hrows.echo_negotiated at_ row hslot
+        · exact hrows.echo_negotiated j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot

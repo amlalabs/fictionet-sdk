@@ -315,6 +315,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
       not_established := (fun h => by cases h),
+      echo_negotiated := ⟨(hRows.echo_negotiated at_ row hslot).1, SavedEcho.inactive hrs.1⟩,
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
       cold := hcold,
       now_le := hn',

@@ -1090,6 +1090,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
       est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).mp hs)
+      echo_negotiated := fun i row hs => hRows.echo_negotiated i row ((hslot_iff i row).mp hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).mp hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).mp hs)
       syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).mp hs)

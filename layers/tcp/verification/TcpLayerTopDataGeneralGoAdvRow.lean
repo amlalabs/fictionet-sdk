@@ -769,9 +769,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, a_iss, a_una, a_max, -, -, -, a_now, -, -, -, -, -, a_idle,
+  obtain ⟨-, -, -, -, -, -, -, -, -, a_iss, a_una, a_max, -, -, -, a_now, -, a_agreed, -, -, -, a_idle,
     -, -, -, -, -, -, -, -, -, a_kam, a_utm, a_lh, a_kaf, -, -, -, -, -, -, -, -, -, -, -, -, -, a_urg,
-    -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
+    -, -, -, -, -, a_echo, -, -, a_fa⟩ := hin2 hrange
   have a_kao : c2.keep_alive_owed = c.keep_alive_owed := by
     obtain ⟨hF, hT⟩ := a_fa
     have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
@@ -811,7 +811,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     · rw [h]
   -- The receive tail.
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
-    t_idle, t_kam, t_utm, -, t_cold, t_off, t_on⟩ :=
+    t_idle, t_kam, t_utm, -, t_cold, t_off, t_on, t_echo⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin hfin hverd hbytes
@@ -1580,6 +1580,10 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     live_no_close_report := fun _ => by
       rw [t_rep]; exact hRows.live_no_close_report at_ c hslot (by rw [hest]; intro h; cases h)
     est_fin_none := fun _ => by rw [k_sfin]; exact hRows.est_fin_none at_ c hslot hest
+    echo_negotiated := t_echo ⟨(fun owed =>
+      (congrArg conn.Agreed.ecn a_agreed).trans
+        ((hRows.echo_negotiated at_ c hslot).1 (a_echo.symm.trans owed))),
+      SavedEcho.inactive w_from_tw⟩
     rx_shift_eq := by rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
     retrans_limits_wf := by
       rw [t_r1, t_r2, t_r2s]; exact hRows.retrans_limits_wf at_ c hslot

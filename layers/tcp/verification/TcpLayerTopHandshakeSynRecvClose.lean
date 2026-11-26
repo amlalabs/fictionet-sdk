@@ -214,6 +214,7 @@ theorem arrive_toListen_close_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.M
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       closed := rfl, generation := rfl, reset := rfl,
+      echo_negotiated := ⟨(hRows.echo_negotiated at_ row hslot).1, SavedEcho.inactive rfl⟩,
       owes := by
         show TcpLayerTopCloseSpec.resetOwes row.reset =
           (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)

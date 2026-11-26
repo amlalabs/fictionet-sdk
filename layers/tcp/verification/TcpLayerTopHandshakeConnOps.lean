@@ -1038,8 +1038,8 @@ theorem start_sending_echo_row {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
     (run : user.Conn.start_sending bR bM eR eM c = ok row)
-    (saved : TcpLayerTopCloseArriveSpec.EchoNegotiated c.reopen.saved.agreed c.reopen.saved.ecn) :
-    TcpLayerTopCloseArriveSpec.EchoRow row := by
+    (saved : TcpLayerTopInv.SavedEcho c.reopen) :
+    TcpLayerTopInv.EchoRow row := by
   obtain ⟨actual, ⟨selected, _, _, _, _, _, reopen, _⟩, _, _, clear⟩ :=
     start_sending_with_initial_count_spec bR bM eR eM lw c
   obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
@@ -1370,8 +1370,8 @@ theorem open_active_echo {B E : Type}
     (lw : PoolProofs.Lawful bR bM) {c row : conn.Conn B E}
     {ends : conn.Ends} {now : U64} {reply : core.result.Result Unit user.CallError}
     (run : user.Conn.open_active bR bM eR eM c ends now = ok (reply, row))
-    (echo : TcpLayerTopCloseArriveSpec.EchoRow c) :
-    TcpLayerTopCloseArriveSpec.EchoRow row := by
+    (echo : TcpLayerTopInv.EchoRow c) :
+    TcpLayerTopInv.EchoRow row := by
   unfold user.Conn.open_active at run
   obtain ⟨refusal, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   cases refusal with
@@ -1398,7 +1398,7 @@ theorem open_active_echo {B E : Type}
     rw [← same]
     have live := start_sending_echo_clear bR bM eR eM lw _ _ started
     have next := TcpLayerTopCloseArriveSpec.refresh_cold_mask_echo bR bM eR eM refreshed (by
-      refine ⟨?_, TcpLayerTopCloseArriveSpec.reopen_none_echo cleared⟩
+      refine ⟨?_, TcpLayerTopStart.reopen_none_echo cleared⟩
       intro owed
       change _ = true at owed
       rw [live] at owed
@@ -1413,8 +1413,8 @@ theorem tcp_connect_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
     {reply : core.result.Result Name user.CallError}
     (run : Tcp.connect mem s i ends now = ok (reply, next))
     (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
-    (echo : TcpLayerTopCloseArriveSpec.RowsEcho mem s) :
-    TcpLayerTopCloseArriveSpec.RowsEcho mem next := by
+    (echo : TcpLayerTopInv.RowsEcho mem s) :
+    TcpLayerTopInv.RowsEcho mem next := by
   unfold Tcp.connect at run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   dsimp only at run
@@ -1457,8 +1457,8 @@ theorem offer_window_echo {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {c row : conn.Conn B E}
     (run : arrive.Conn.offer_window bR bM eR eM c = ok row)
-    (echo : TcpLayerTopCloseArriveSpec.EchoRow c) :
-    TcpLayerTopCloseArriveSpec.EchoRow row := by
+    (echo : TcpLayerTopInv.EchoRow c) :
+    TcpLayerTopInv.EchoRow row := by
   unfold arrive.Conn.offer_window at run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
@@ -1478,8 +1478,8 @@ theorem accept_syn_echo {B E : Type}
     {mss : Option U16} {scale : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (run : user.Conn.accept_syn bR bM eR eM c mss scale sack seg ends now = ok row)
-    (saved : TcpLayerTopCloseArriveSpec.EchoNegotiated c.reopen.saved.agreed c.reopen.saved.ecn) :
-    TcpLayerTopCloseArriveSpec.EchoRow row := by
+    (saved : TcpLayerTopInv.SavedEcho c.reopen) :
+    TcpLayerTopInv.EchoRow row := by
   unfold user.Conn.accept_syn at run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
@@ -1500,7 +1500,7 @@ theorem accept_syn_echo {B E : Type}
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨agreed, negotiated, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  have live : TcpLayerTopCloseArriveSpec.EchoNegotiated agreed agreedRow.ecn := by
+  have live : TcpLayerTopInv.EchoNegotiated agreed agreedRow.ecn := by
     split at negotiated
     · rw [← Result.ok_injective negotiated]
       exact fun _ => rfl

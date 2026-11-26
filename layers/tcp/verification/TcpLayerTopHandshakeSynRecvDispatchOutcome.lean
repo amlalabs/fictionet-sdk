@@ -125,18 +125,18 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon hnone hact hrecv hrow hece hreply =>
+  | nonProc act ceHon hnone hact hrecv hrow hece hreply hce_ecn =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen
-      act ceHon hact hrecv hrow hece hreply
+      act ceHon hact hrecv hrow hece hreply hce_ecn
   | reset hnone hrecv _ _ _ _ hrow =>
     subst hnone
-    obtain ⟨_, hcold, m, rs', hc', hm0, _, hrs_far, _⟩ := hrow
+    obtain ⟨_, hcold, m, rs', hc', hm0, hrs_inactive, hrs_far, _⟩ := hrow
     subst hc'
     exact TcpLayerTopHandshakeSynRecvArmOtherReset.synRecv_arm_reset F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv
-      hcold hm0 hrs_far
+      hcold hm0 hrs_far hrs_inactive
   | toListenPassive hnone hrecv hpassive hnotw hrow =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive F hRel hR hRows hNB hDue hslot hsr

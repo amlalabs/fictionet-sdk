@@ -626,7 +626,7 @@ theorem synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     hwf.2.2.2.2.2.2.2.2.2.1 hnow' hnow_ge rfl (hRows.cold_mask_sound at_ row hslot)
     (fun _ => rfl) id (fun h0 => by rw [hdrop] at h0; cases h0)
-    (fun h0 => by rw [hdrop] at h0; cases h0) ?_ ?_
+    (fun h0 => by rw [hdrop] at h0; cases h0) ?_ ?_ (hRows.echo_negotiated at_ row hslot)
   · intro _ tc htc
     rw [tsState_none_of_peerSyn_none inc.agreed _ (by rw [peerSyn_snoc_np hne]; exact hps)] at htc
     cases htc
