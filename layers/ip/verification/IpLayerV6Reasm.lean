@@ -44,12 +44,15 @@ structure V6ZeroOk (cfg : HostConfig) (z : FictionetSpec.Ip.Host.Zero) : Prop wh
       (chainUpperAt z.nextHeader 0 (z.invoking.drop (z.header.length + 8))).map
         (fun pr => (pr.1, pr.2 + z.header.length + 8))
 
-/-- Pure invariant carried alongside `IpInv` for all `.v6` reassembly entries in `q.reasm`. -/
+/-- Pure invariant carried alongside `IpInv` for all `.v6` reassembly entries in `q.reasm`.
+The saved zero header retains the destination of its original slot key. -/
 def ReasmV6Inv (cfg : HostConfig)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) : Prop :=
   ∀ k r, (k, r) ∈ qr → (∃ s d i, k = .v6 s d i) →
     (∀ z, r.zero = some z → V6ZeroOk cfg z) ∧
-    (∀ f ∈ r.fragments, f.start < f.finish)
+    (∀ f ∈ r.fragments, f.start < f.finish) ∧
+    (∀ z, r.zero = some z → ∀ source destination ident,
+      k = .v6 source destination ident → destination6 z.header = destination)
 
 theorem reasmV6Inv_nil (cfg : HostConfig) : ReasmV6Inv cfg [] := by
   intro _ _ h; cases h
@@ -77,13 +80,16 @@ theorem reasmV6Inv_append_v6 {cfg : HostConfig}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     (h : ReasmV6Inv cfg qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
     (hzok : ∀ z, r.zero = some z → V6ZeroOk cfg z)
-    (hpos : ∀ f ∈ r.fragments, f.start < f.finish) :
+    (hpos : ∀ f ∈ r.fragments, f.start < f.finish)
+    (hkey : ∀ z, r.zero = some z → ∀ source destination ident,
+      k = .v6 source destination ident → destination6 z.header = destination) :
     ReasmV6Inv cfg (qr ++ [(k, r)]) := by
   intro k0 r0 hm hv6
   simp only [List.mem_append, List.mem_singleton] at hm
   rcases hm with hm | hpair
   · exact h k0 r0 hm hv6
-  · have hr_eq := (Prod.mk.inj hpair).2; subst hr_eq; exact ⟨hzok, hpos⟩
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
+    exact ⟨hzok, hpos, hkey⟩
 
 /-- Saving the per-fragment header changes no destination octet. -/
 theorem zero6of_destination (cfg : HostConfig) (p : Bytes)
