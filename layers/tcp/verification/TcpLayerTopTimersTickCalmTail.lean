@@ -47,11 +47,11 @@ theorem rmi_tick_tail {Bf Rn : Type}
     (hack_t : ack_t' = seq.FAR ∨ ack_t' = row.timers.ack) :
     RowMatchesInc lwB lwE l nm
       { row with
-        ack_owed := ack_owed',
-        timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
+        incarnation.ack_owed := ack_owed',
+        incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
   refine TcpLayerTopFrame.rowMatchesInc_row_step hrm [.ackOwed, .timersAck] ?_ ?_
   · intro part unchanged
-    cases part <;> simp [TcpLayerTopFrame.Part.Same] <;> exact False.elim (unchanged (by decide))
+    cases part <;> simp [TcpLayerTopFrame.Part.Same] <;> (first | rfl | exact False.elim (unchanged (by decide)))
   frame_rest
   case owed_sync =>
     intro hft r hr
@@ -81,7 +81,7 @@ theorem rmi_wake_set {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (w : U64)
     (hrm : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with timers := { row.timers with wake := w } } inc :=
+    RowMatchesInc lwB lwE l nm { row with incarnation.timers := { row.timers with wake := w } } inc :=
   rmi_tick_tail (ack_owed' := row.ack_owed) (ack_t' := row.timers.ack)
     (persist_t' := row.timers.persist) (wake_t' := w) hrm id Or.inl (Or.inr rfl)
 
@@ -122,8 +122,8 @@ theorem rmi_tick_tail_of {Bf Rn : Type}
       (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack)) :
     RowMatchesInc lwB lwE l nm
       { row with
-        ack_owed := ack_owed',
-        timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
+        incarnation.ack_owed := ack_owed',
+        incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
   refine rmi_tick_tail hrm ?_ ?_ ?_
   · rcases hack with ⟨_, _, rfl, _⟩ | ⟨rfl, _⟩
     · exact fun _ => rfl
@@ -160,21 +160,21 @@ theorem slotInv_ecn_hold_clear
     (hmax : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = false)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } } = ok r)
+        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.ecn := { row.ecn with timer_hold := false } } = ok r)
     (hw : w.val = min r.timers.retransmit.val
       (min r.timers.ack.val (min r.timers.time_wait.val
         (min r.timers.persist.val r.timers.idle.val)))) :
-    SlotInv laws config key cs l clk ro ao i { r with timers := { r.timers with wake := w } } ∧
+    SlotInv laws config key cs l clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
-      cold_mask := r.cold_mask,
-      timers := { row.timers with retransmit := seq.FAR },
-      ecn := { row.ecn with timer_hold := false } } ∧
+      incarnation.cold_mask := r.cold_mask,
+      incarnation.timers := { row.timers with retransmit := seq.FAR },
+      incarnation.ecn := { row.ecn with timer_hold := false } } ∧
     (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { row with
-      timers := { row.timers with retransmit := seq.FAR },
-      ecn := { row.ecn with timer_hold := false } }
+      incarnation.timers := { row.timers with retransmit := seq.FAR },
+      incarnation.ecn := { row.ecn with timer_hold := false } }
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hm).2
   rw [hm] at hr
   obtain rfl := ok_inj hr
@@ -183,21 +183,21 @@ theorem slotInv_ecn_hold_clear
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := hbit
   have hsound' : ColdMaskSound
       ({ row with
-        cold_mask := mask,
-        timers := { row.timers with retransmit := seq.FAR, wake := w },
-        ecn := { row.ecn with timer_hold := false } } : conn.Conn Bf Rn) := hsound
+        incarnation.cold_mask := mask,
+        incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },
+        incarnation.ecn := { row.ecn with timer_hold := false } } : conn.Conn Bf Rn) := hsound
   have hw' : w.val = min seq.FAR.val (min row.timers.ack.val (min row.timers.time_wait.val
       (min row.timers.persist.val row.timers.idle.val))) := hw
   show SlotInv laws config key cs l clk ro ao i
     { row with
-      cold_mask := mask,
-      timers := { row.timers with retransmit := seq.FAR, wake := w },
-      ecn := { row.ecn with timer_hold := false } }
+      incarnation.cold_mask := mask,
+      incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },
+      incarnation.ecn := { row.ecn with timer_hold := false } }
   have hrd := rrd_of_bit (r := row)
     (r' := { row with
-      cold_mask := mask,
-      timers := { row.timers with retransmit := seq.FAR, wake := w },
-      ecn := { row.ecn with timer_hold := false } }) rfl hbit'
+      incarnation.cold_mask := mask,
+      incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },
+      incarnation.ecn := { row.ecn with timer_hold := false } }) rfl hbit'
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
   have hnlt : ¬ row.send.una.val < row.send.max.val := by rw [hmax]; exact Nat.lt_irrefl _
   have hnlt2 : ¬ row.send.una.val < row.send.next.val := by
@@ -281,12 +281,12 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
     SlotInv laws config key cs l clk ro ao i
       { row with
-        ack_owed := ack_owed',
-        timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } := by
+        incarnation.ack_owed := ack_owed',
+        incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } := by
   have hrd : RowReadyOrDeferred
       ({ row with
-        ack_owed := ack_owed',
-        timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } :
+        incarnation.ack_owed := ack_owed',
+        incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } :
         conn.Conn Bf Rn) := Or.inl howes
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, hfr⟩ := h.slot_wf
   exact
