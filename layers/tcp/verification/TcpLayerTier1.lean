@@ -2078,27 +2078,18 @@ private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
     (h : arrive.Conn.check_retrans_r1_r2 iR iM eR eM row now = ok (allow, row')) :
     row'.send.iss = row.send.iss := by
   unfold arrive.Conn.check_retrans_r1_r2 at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
   split at h
   · rw [← (Prod.mk.inj (ok_inj h)).2]
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
     split at h
     · rw [← (Prod.mk.inj (ok_inj h)).2]
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h
       · rw [← (Prod.mk.inj (ok_inj h)).2]
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-          obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
-          obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
-          rw [hmask] at hrow1
-          have h1 := ok_inj hrow1
-          subst h1
-          rw [← (Prod.mk.inj (ok_inj h)).2]
-        · rw [← (Prod.mk.inj (ok_inj h)).2]
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h <;> rw [← (Prod.mk.inj (ok_inj h)).2]
 
 /-- RFC 6191 §2 and RFC 9293 §3.6.1 MAY-2 condition (1)
 (`TcpProtoSpec.ReopenIsnOk`): when `row.reopen.from_tw = true` and
@@ -2203,8 +2194,6 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
         · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
           simp only [uncurry_apply_pair] at h_plan
           have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1 row2 now allow hchk
-          obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-          obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           split at h_plan
           · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
             obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
@@ -2256,7 +2245,6 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
           have hpr2 := Prod.mk.inj hpr.2
           rw [← hpr2.1]
         | some b1 =>
-          simp only [lift, bind_ok] at h_plan
           have hpr := Prod.mk.inj (ok_inj h_plan)
           have hpr2 := Prod.mk.inj hpr.2
           rw [← hpr2.1]
