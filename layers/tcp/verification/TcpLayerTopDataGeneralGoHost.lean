@@ -392,6 +392,9 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           arv.segment.header.srcPort c.now.val - v.2) :
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     c'.state = .Established ∧ c'.agreed = c.agreed ∧
+    c'.reset = c.reset ∧ c'.retrans.r1_ms = c.retrans.r1_ms ∧ c'.retrans.r2_ms = c.retrans.r2_ms ∧
+    c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
+    c'.ends = c.ends ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
     (c'.send.next.val - c'.send.una.val < c'.send.buffer.len.val → c'.owes = true) ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val := by
@@ -409,13 +412,18 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   have hk' := hk
-  obtain ⟨-, -, -, h5st, h5agr, -, -, -, -, -, -, h5owes⟩ := hk'
+  obtain ⟨-, -, -, h5st, h5agr, -, h5ends, -, -, -, -, h5owes, h5reset, h5r1, h5r2, h5r2s,
+    h5tso⟩ := hk'
   obtain ⟨-, -, -, -, hpost⟩ := hx
   have hpost' := hpost
   dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost'
   have h6st : c6.state = .Established := by rw [hpost'.1]; exact h5st
   have h6owes : c6.owes = c5.owes := by rw [hpost'.1]
   have h6agr : c6.agreed = c5.agreed := by rw [hpost'.1]
+  have h6reset : c6.reset = c5.reset := by rw [hpost'.1]
+  have h6retrans : c6.retrans = c5.retrans := by rw [hpost'.1]
+  have h6tso : c6.send_cold = c5.send_cold := by rw [hpost'.1]
+  have h6ends : c6.ends = c5.ends := by rw [hpost'.1]
   have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
   obtain ⟨-, -, -, -, -, -, hdef, -, -⟩ := go_slice_row (bufLaw laws) (runsLaw laws)
     (t := c.now.val) hk hpost hurg' hncl (Nat.le_refl _)
@@ -427,6 +435,12 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hsend : c'.send = c6.send := by rw [hc']
   have howes : c'.owes = (c6.owes || tailOwes c6 u) := by rw [hc']
   refine ⟨fun hr => ?_, by rw [hc']; exact h6st, by rw [hc']; exact h6agr.trans h5agr,
+    by rw [hc']; exact h6reset.trans h5reset,
+    by rw [hc']; show c6.retrans.r1_ms = _; rw [h6retrans]; exact h5r1,
+    by rw [hc']; show c6.retrans.r2_ms = _; rw [h6retrans]; exact h5r2,
+    by rw [hc']; show c6.retrans.r2_syn_ms = _; rw [h6retrans]; exact h5r2s,
+    by rw [hc']; show c6.send_cold.ts_offset = _; rw [h6tso]; exact h5tso,
+    by rw [hc']; exact h6ends.trans h5ends,
     fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
     by rw [k_next, k_max]; exact w_nm⟩
   · rcases hr with ho | hd
@@ -465,13 +479,17 @@ host whose slot `at_` holds the processed row `c'`, and that host meets
 What the take path does not furnish is named: the reading of the datagram
 (`hb`), the pair's network, ports and IP facts, the RTT sample, the ACK
 timing of the old log (`hfresh`), and every clause of `ProcRowOk` that
-`goStep_slice_procRowOk` takes as a premise but the six proved here: the
-five the run gives (`go_slice_tail_owes`: the Ready transport, the persist
-half of `zwp_armed`, `fin_queued_progress`, `fin_queued_ready`,
-`unsent_progress`) and `owed_conn_replies` (an accepted segment processed in a
-synchronized phase demands no reply, so `DueInv`'s clause for the old row
-carries over). The premises are stated for the host's clock after the call
-(`c.now`) and its reports bit. -/
+`goStep_slice_procRowOk` takes as a premise but those proved here: the five
+the run gives (`go_slice_tail_owes`: the Ready transport, the persist half of
+`zwp_armed`, `fin_queued_progress`, `fin_queued_ready`, `unsent_progress`),
+`owed_conn_replies` (an accepted segment processed in a synchronized phase
+demands no reply, so `DueInv`'s clause for the old row carries over), and
+`pre_sync_clean`, `receive_shift_sync`, `live_no_reset`,
+`pending_reset_tracked`, `retrans_limits_wf` and `ts_offset_sync` (the row
+stays ESTABLISHED with the old agreement, reset owed, retransmission limits,
+timestamp offset and ends, so `RowsInv`'s clauses for the old row hold). The
+premises are stated for the host's clock after the call (`c.now`) and its
+reports bit. -/
 theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -565,19 +583,9 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (h_gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
       g.val ≤ c'.generation.val)
     (h_cold_mask_sound : ColdMaskSound c')
-    (h_live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None)
     (h_live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None)
     (h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val)
-    (h_retrans_limits_wf : c'.retrans.r1_ms = 3000#u64 ∧ c'.retrans.r2_syn_ms = 180000#u64 ∧
-      (c'.retrans.r2_ms = seq.FAR ∨ 3000 < c'.retrans.r2_ms.val))
-    (h_ts_offset_sync : HasFourTuple c'.state →
-      let net := match c'.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c'.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
-          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296)
     (h_slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv.buffer ∧
       RingWf (bufLaw laws) c'.send.buffer ∧
@@ -628,7 +636,6 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
           ((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
           c'.generation.val > 0))
-    (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened →
       c'.reports.pending = true ∧
@@ -654,7 +661,8 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   -- the end of the `Go` tail leaves `owes` set for a queued or sent FIN and for
   -- octets past SND.NXT: the four progress clauses of `ProcRowOk`
-  obtain ⟨hready, t_st, t_agr, t_fin, t_len, t_un, t_nm⟩ := go_slice_tail_owes (config := config) (key := key)
+  obtain ⟨hready, t_st, t_agr, t_reset, t_r1, t_r2, t_r2s, t_tso, t_ends, t_fin, t_len, t_un,
+    t_nm⟩ := go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
     hurg hce_back hbytes hdata samp hsamp
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
@@ -727,6 +735,28 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     rw [t_st, t_agr]
     rw [hest] at h0
     exact h0
+  -- the reset owed, the retransmission limits, the timestamp offset and the ends are the
+  -- old row's: `live_no_reset`, `pending_reset_tracked`, `retrans_limits_wf` and
+  -- `ts_offset_sync` are its clauses
+  have hncl0 : c.state ≠ .Closed := by rw [hest]; intro hh; cases hh
+  have hreset0 := hRows.live_no_reset at_ c hslot hncl0
+  have h_live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None :=
+    fun _ => t_reset.trans hreset0
+  have h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true :=
+    fun hne => absurd (t_reset.trans hreset0) hne
+  have h_retrans_limits_wf : c'.retrans.r1_ms = 3000#u64 ∧ c'.retrans.r2_syn_ms = 180000#u64 ∧
+      (c'.retrans.r2_ms = seq.FAR ∨ 3000 < c'.retrans.r2_ms.val) := by
+    rw [t_r1, t_r2, t_r2s]; exact hRows.retrans_limits_wf at_ c hslot
+  have h_ts_offset_sync : HasFourTuple c'.state →
+      let net := match c'.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+      c'.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
+          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296 := by
+    intro _
+    rw [t_tso, t_ends]
+    exact hRows.ts_offset_sync at_ c hslot hft
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
