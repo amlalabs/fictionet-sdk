@@ -2138,6 +2138,40 @@ structure ReopenNativeFacts
   tw_at_far : c'.tw_at_far = false
   soft_error : c'.soft_error = none
 
+theorem ReopenNativeFacts.timestamp_observation
+    {read : core.convert.AsRef B (Slice U8)} {write : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful read write}
+    {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (opened : ReopenNativeFacts lwB c c' decoded seg ends now)
+    (negotiated : c'.agreed.stamps = .On) :
+    ∃ value echo, seg.stamps = some (value, echo) ∧
+      c'.ts_recent = value ∧ c'.recv_cold.ts_recent_at = now ∧
+      c'.send_cold.ts_bytes = 0#u32 ∧ c'.send_cold.ts_bytes_at = 0#u64 ∧
+      c'.last_ack_sent = c'.recv.next ∧
+      c'.recv.edge.val - c'.last_ack_sent.val ≤ 1073741824 := by
+  have enabled : c.settings.offer_timestamps && seg.stamps.isSome = true := by
+    rw [opened.agreed_stamps] at negotiated
+    split at negotiated
+    · assumption
+    · cases negotiated
+  obtain ⟨offer, present⟩ := Bool.and_eq_true_iff.mp enabled
+  cases readStamps : seg.stamps with
+  | none => simp [readStamps] at present
+  | some pair =>
+    obtain ⟨value, echo⟩ := pair
+    refine ⟨value, echo, rfl, ?_, ?_, ?_, ?_, opened.last_ack_sent, ?_⟩
+    · rw [opened.ts_recent]
+      simp [negotiatedStamp, offer, readStamps]
+    · rw [opened.recv_cold]
+      simp [offer, readStamps]
+    · rw [opened.send_cold]
+      simp [conn.SendCold.EMPTY]
+    · rw [opened.send_cold]
+      simp [conn.SendCold.EMPTY]
+    · rw [opened.last_ack_sent]
+      exact Nat.le_trans opened.edge_diff (by decide)
+
 /-- The actual native reopen produces fresh transport state and retains the saved row and settings. -/
 theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -2451,5 +2485,6 @@ end host
 #print axioms TcpLayerTopCloseArriveSpec.reopen_saved_path_room
 #print axioms TcpLayerTopCloseArriveSpec.arrive_open_with_reopen_accepts
 #print axioms TcpLayerTopCloseArriveSpec.arrive_open_with_reopen_zero_mss
+#print axioms TcpLayerTopCloseArriveSpec.ReopenNativeFacts.timestamp_observation
 
 end TcpLayerTopCloseArriveSpec
