@@ -922,6 +922,182 @@ theorem congestionStepOk_same_ack {a : Agreed} {trB : List (Entry TcpLayerTopInv
     · exact ⟨hcw, hss⟩
     · exact absurd hd hdup
 
+/-- A reaction burst before a later non-reaction entry ends where it ended. -/
+private theorem reactionEnd_append_head {tr : List (Entry TcpLayerTopInv.Msg)}
+    {head : Entry TcpLayerTopInv.Msg} {rs : List (Entry TcpLayerTopInv.Msg)} {i : Nat}
+    (hi : i < tr.length) (hnr : head.isReaction = false) :
+    reactionEnd (tr ++ head :: rs) i = reactionEnd tr i := by
+  unfold reactionEnd
+  have hdrop : (tr ++ head :: rs).drop (i + 1) = tr.drop (i + 1) ++ (head :: rs) :=
+    List.drop_append_of_le_length (by omega)
+  rw [hdrop]
+  suffices ∀ (xs : List (Entry TcpLayerTopInv.Msg)),
+      (xs ++ head :: rs).takeWhile Entry.isReaction = xs.takeWhile Entry.isReaction by
+    dsimp only
+    rw [this]
+  intro xs
+  induction xs with
+  | nil => simp [List.takeWhile, hnr]
+  | cons a t ih =>
+    simp only [List.cons_append, List.takeWhile]
+    cases ha : a.isReaction <;> simp [ha, ih]
+
+private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
+    (hflt : st.iss.isSome = true → (st.nxt - st.una).toNat ≤ 2147483648)
+    (hout : outstanding st y = true) (hlt : lt32 y st.una = true) : False := by
+  unfold outstanding inRange32 at hout
+  simp only [Bool.and_eq_true, Option.any_eq_true] at hout
+  have hf := hflt hout.1
+  obtain ⟨d, hd, hdlt⟩ := hout.2
+  have hy : y.toNat < 4294967296 := y.toBitVec.isLt
+  have hu : st.una.toNat < 4294967296 := st.una.toBitVec.isLt
+  simp only [SerialArithmetic.distance, SerialArithmetic.Valid, SerialArithmetic.modulus,
+    SerialArithmetic.tcpBits, Nat.reducePow, hu, hy, show (0 : Nat) < 32 from by decide,
+    and_self, ↓reduceIte, Option.some.injEq] at hd
+  rw [TcpLayerArrive.lt32_nat] at hlt
+  simp only [decide_eq_true_eq] at hdlt hlt
+  omega
+
+/-- After the receive of an arrival that leaves SND.UNA, no burst open at the
+end of the log acknowledged an outstanding octet: the only entry whose burst
+runs to the end is the arrival itself, and it moved nothing. -/
+private theorem same_ack_no_acked {a : Agreed} {trB : List (Entry TcpLayerTopInv.Msg)} {x : Rx}
+    {m : RecvMore} {optUrg : Option Nat}
+    (hak : (sndState a (proj trB ++ [.received x])).una = (sndState a (proj trB)).una)
+    (hflt : (sndState a (proj trB)).iss.isSome = true →
+      ((sndState a (proj trB)).nxt - (sndState a (proj trB)).una).toNat ≤ 2147483648) :
+    let tr := trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+    ∀ j x0 m0, j < tr.length → tr[j]? = some (.received x0 m0) → reactionEnd tr j = tr.length →
+      ∀ y, outstanding (sndState a (proj (tr.take j))) y = true →
+        lt32 y (sndState a (proj (tr.take (j + 1)))).una = true → False := by
+  dsimp only
+  intro j x0 m0 hj hx hre y hout hlt
+  have hlen : (trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg
+        (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n))).length =
+      trB.length + 1 + (TcpLayerTopDataProcBurst.optEntry optUrg
+        (fun n => Entry.report (Message := TcpLayerTopInv.Msg) x.t (.urgent n))).length := by
+    simp; omega
+  rcases Nat.lt_trichotomy j trB.length with hlt' | heq | hgt
+  · rw [reactionEnd_append_head hlt' rfl] at hre
+    have := reactionEnd_le_length trB j hlt'
+    omega
+  · subst heq
+    rw [TcpLayerTopDataProcTail.take_append_head_react] at hout
+    have h1 : (trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))).take
+          (trB.length + 1) = trB ++ [Entry.received x m] := by
+      rw [show trB ++ Entry.received x m ::
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+          (trB ++ [Entry.received x m]) ++
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) by simp]
+      rw [List.take_append_of_le_length (by simp),
+        show trB.length + 1 = (trB ++ [Entry.received x m]).length by simp, List.take_length]
+    rw [h1, TcpLayerTopDataRfcRx.proj_snoc_received, hak] at hlt
+    exact outstanding_lt32_una_false _ y hflt hout hlt
+  · exfalso
+    rw [List.getElem?_append_right (by omega)] at hx
+    cases hd : j - trB.length with
+    | zero => omega
+    | succ k =>
+      rw [hd, List.getElem?_cons_succ] at hx
+      cases optUrg with
+      | none => simp at hx
+      | some n =>
+        simp only [TcpLayerTopDataProcBurst.optEntry_some] at hx
+        cases k with
+        | zero => simp at hx
+        | succ k => simp at hx
+
+open TcpLayerTopDataGeneralGoReact (ReactionStep) in
+/-- The `ReactionStep` of a `.congestion` record (and an optional
+`cwndReduced`) after the receive of an arrival that leaves SND.UNA and its
+optional urgent report: `congestion_burst_ok` with the bursts that end the
+log shown to acknowledge nothing (`same_ack_no_acked`), so only the record's
+own rule (`hstep`), its SMSS (`hsmss`), the loss-recovery growth bound
+(`hgrow`) and the cause of `cwndReduced` (`hcwr`) remain. -/
+theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    {a : Agreed} {reopened : Bool} {trB : List (Entry TcpLayerTopInv.Msg)} {x : Rx} {m : RecvMore}
+    {optUrg : Option Nat} {c : CongestionVars} {reduced : Bool}
+    (htime : ∀ y ∈ trB, y.time ≤ x.t)
+    (hak : (sndState a (proj trB ++ [.received x])).una = (sndState a (proj trB)).una)
+    (hflt : (sndState a (proj trB)).iss.isSome = true →
+      ((sndState a (proj trB)).nxt - (sndState a (proj trB)).una).toNat ≤ 2147483648)
+    (hstep : CongestionStepOk a (trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+      (congestionNow (trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) c)
+    (hsmss : c.smss ≤ sendMssNow net.version a (proj trB ++ [.received x]))
+    (hgrow : ∀ pc, congestionNow trB = some pc → c.cwnd ≤ pc.cwnd + c.smss)
+    (hcwr : reduced = true →
+      let tr := trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+      ended (proj tr) = false ∧ awaitingRstClose (proj tr) = false ∧
+      pendingAbort a (proj tr) = false ∧ lastAck a (proj tr) = false ∧
+      timeWait a (proj tr) = false ∧
+      let tr1 := tr ++ [Entry.congestion x.t c]
+      ∃ j < tr1.length,
+        (∀ k, j < k → k < tr1.length → ∀ t', tr1[k]? ≠ some (.wire (.cwndReduced t'))) ∧
+        ((∃ t' c pc, tr1[j]? = some (.congestion t' c) ∧ congestionNow (tr1.take j) = some pc ∧
+            c.cwnd < pc.cwnd ∧ isRecoveryDeflation a (tr1.take j) = false) ∨
+         (∃ t', tr1[j]? = some (.timerExpired t')) ∨
+         (∃ t' y, tr1[j]? = some (.lossDetected t' y)) ∨
+         (∃ x m, tr1[j]? = some (.received x m) ∧
+            x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
+            ecnMayMark (proj (tr1.take j)) = true ∧
+            reducedThisWindow a (tr1.take j) = false))) :
+    ReactionStep rb key net a reopened
+      (trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+      (Entry.congestion x.t c :: TcpLayerTopDataProcBurst.optCwnd reduced x.t) := by
+  intro htr hnp
+  have hno := same_ack_no_acked (m := m) (optUrg := optUrg) hak hflt
+  have hsplit : trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+      (trB ++ [Entry.received x m]) ++
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) := by
+    simp
+  have hproj : proj (trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
+      proj trB ++ [.received x] := by
+    rw [hsplit, (TcpLayerTopDataGeneralGo.urgent_report_loss_prefix a _ x.t optUrg).1,
+      TcpLayerTopDataRfcRx.proj_snoc_received]
+  have hcn : congestionNow (trB ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
+      congestionNow trB := by
+    rw [hsplit, (TcpLayerTopDataGeneralGo.urgent_report_loss_prefix a _ x.t optUrg).2.2.2.2.1,
+      TcpLayerTopDataProcSnd.congestionNow_snoc_rx]
+  refine congestion_burst_ok htr hnp ?_ ?_ hstep (by rw [hproj]; exact hsmss) ?_ ?_ ?_ hcwr
+  · intro y hy
+    rcases List.mem_append.mp hy with hy | hy
+    · exact htime y hy
+    rcases List.mem_cons.mp hy with rfl | hy
+    · exact Nat.le_refl _
+    cases optUrg with
+    | none => cases hy
+    | some n =>
+      rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at hy
+      rw [hy]; exact Nat.le_refl _
+  · intro i t0 hi hx
+    cases optUrg with
+    | none =>
+      have hi' : i = trB.length := by simp at hi; omega
+      subst hi'
+      simp at hx
+    | some n =>
+      have hi' : i = trB.length + 1 := by simp at hi; omega
+      subst hi'
+      rw [List.getElem?_append_right (by omega)] at hx
+      simp at hx
+  · intro i j s n x0 m0 _ hj _ hx hre _ ⟨y, _, hout, hlt⟩
+    exact (hno j x0 m0 hj hx hre y hout hlt).elim
+  · intro i x0 m0 _ _ _ _ _ _ pc hpc
+    rw [hcn] at hpc
+    exact hgrow pc hpc
+  · intro i j s n x0 m0 _ _ _ i' _ _ hj _ _ x' m' hx hre ⟨y, _, hout, hlt⟩
+    exact (hno j x' m' hj hx hre y hout hlt).elim
+
 end SameAckStep
 
 #print axioms noPending_append_reactions
@@ -932,5 +1108,6 @@ end SameAckStep
 #print axioms duplicate_quiet
 #print axioms same_ack_congestion
 #print axioms congestionStepOk_same_ack
+#print axioms same_ack_congestion_step
 
 end TcpLayerTopDataGeneralGoReactCong
