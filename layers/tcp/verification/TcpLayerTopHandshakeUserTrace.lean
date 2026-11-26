@@ -563,7 +563,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     -- IpFieldsOk
     · exact forall_prefixes_snoc hIpFields trivial
     -- LossRecoveryOk
-    · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
+    · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
@@ -574,20 +574,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, hik, by rwa [reactionEnd_snoc_user tr t c hilt],
           by rwa [getElem?_snoc_lt hklt], hle⟩
-      · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
-        have hilt : i < tr.length := by omega
-        rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hss hep
-        rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
-        simp only [tr', List.length_append, List.length_singleton]
-        rw [range_filter_snoc (by simp [e])]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_snoc_lt hklt, take_snoc_le tr (Entry.user t c) (show k ≤ tr.length by omega),
-          take_snoc_le tr (Entry.user t c) (show i ≤ tr.length by omega)]
+      · exact recoveryRoundOk_snoc_nonSend hLossRec.2.1 (fun s n => by simp [e])
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hrep

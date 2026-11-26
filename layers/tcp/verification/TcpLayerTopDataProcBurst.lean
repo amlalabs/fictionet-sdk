@@ -371,15 +371,6 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         | some (.congestion _ c), some pc =>
           if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
-    (hloss_rec2_rx : ∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
-      streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
-        lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
-      (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-        (match tr[k]? with
-         | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-             (lossEpisode a (tr.take k)).1.isSome
-         | _ => false)).length) ≤ max (ep.segments / 2) 1)
     (hloss_rec5_rx : ∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
       repairs a (tr.take i) rx0 = true →
       ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
@@ -481,7 +472,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
   set tr1 := tr ++ [Entry.received x m]
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
     endpointTraceUntimed_snoc_received htr hnp hend htime hValid' hlocal hretRoute hno_abort
-      (fun hp _ => hsyn_req hp) hca_rx hloss_rec2_rx hloss_rec5_rx
+      (fun hp _ => hsyn_req hp) hca_rx hloss_rec5_rx
   have hproj1 : proj tr1 = proj tr ++ [Event.received x] := proj_snoc_received tr x m
   have htime1 : ∀ y ∈ tr1, y.time ≤ x.t := time_le_append_const htime (by simp [Entry.time])
   -- Helper: tail obligations on `tr ++ .received x m :: rs0`

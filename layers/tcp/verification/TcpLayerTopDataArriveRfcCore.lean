@@ -1051,7 +1051,6 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
   exact endpointTraceUntimed_snoc_received htr hnp hend htime hValid' hlocal hretRoute hno_abort
     (fun hp _ => absurd hp hph)
     (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
-    (fun _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
 
 /-! ## `RowMatchesInc` preservation for non-process open-row arrivals -/
