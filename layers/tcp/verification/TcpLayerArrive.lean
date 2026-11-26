@@ -1996,6 +1996,212 @@ theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step
     x1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=
   (Prod.mk.inj (arrive_ack_go_ack_storage iR iM eR eM x sg st x1 hU2 hst hsr hsy h)).1
 
+
+private theorem enter_time_wait_ack_storage (x d : conn.Conn B E) (now : U64)
+    (h : conn.Conn.enter_time_wait iR iM eR eM x now = ok d) :
+    ackReceiveStorage d = ackReceiveStorage x := by
+  unfold conn.Conn.enter_time_wait at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+
+private theorem after_ack_go_storage (x d : conn.Conn B E)
+    (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
+    ackReceiveStorage d = ackReceiveStorage x := by
+  unfold arrive.Conn.after_ack at h
+  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · cases hs : x.incarnation.state <;> simp only [hs] at h
+    all_goals try
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      rfl
+    · obtain ⟨b, _, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨d1, run, h⟩ := bind_ok_inv h
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        have storage := arm_idle_ack_storage iR iM eR eM _ _ run
+        exact storage
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        rfl
+    · obtain ⟨d1, run, h⟩ := bind_ok_inv h
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      have storage := enter_time_wait_ack_storage iR iM eR eM _ _ _ run
+      exact storage
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+    rfl
+
+private theorem ingest_sack_ack_storage (x d : conn.Conn B E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (inspect b : Bool)
+    (h : arrive.Conn.ingest_sack_blocks iR iM eR eM x sack len inspect = ok (b, d)) :
+    ackReceiveStorage d = ackReceiveStorage x := by
+  unfold arrive.Conn.ingest_sack_blocks at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨mid, run, h⟩ := bind_ok_inv h
+  have midStorage : ackReceiveStorage mid = ackReceiveStorage x := by
+    split at run
+    · unfold arrive.Conn.ep_round_check at run
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      simp only [lift, bind_ok] at run
+      obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      split at run <;> rw [← ok_inj run]
+    · rw [← ok_inj run]
+  obtain ⟨_, refresh, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+  exact (refresh_cold_mask_ack_storage iR iM eR eM _ _ refresh).trans midStorage
+
+private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
+    (h : arrive.Conn.enter_sack_recovery iR iM eR eM x ece = ok d) :
+    ackReceiveStorage d = ackReceiveStorage x := by
+  unfold arrive.Conn.enter_sack_recovery at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · rw [← ok_inj h]
+    · split at h
+      · rw [← ok_inj h]
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · rw [← ok_inj h]
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+          simp only [uncurry_apply_pair] at h
+          obtain ⟨capped, capRun, h⟩ := bind_ok_inv h
+          have capStorage : ackReceiveStorage capped = ackReceiveStorage x := by
+            unfold arrive.Conn.cap_successive_loss at capRun
+            split at capRun
+            · rw [← ok_inj capRun]
+            · iterate 3 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
+              obtain ⟨⟨_, _⟩, _, capRun⟩ := bind_ok_inv capRun
+              simp only [uncurry_apply_pair] at capRun
+              iterate 2 (obtain ⟨_, _, capRun⟩ := bind_ok_inv capRun)
+              rw [← ok_inj capRun]
+          obtain ⟨limited, limitRun, h⟩ := bind_ok_inv h
+          have limitStorage : ackReceiveStorage limited = ackReceiveStorage x := by
+            split at limitRun
+            · iterate 2 (obtain ⟨_, _, limitRun⟩ := bind_ok_inv limitRun)
+              rw [← ok_inj limitRun]; exact capStorage
+            · rw [← ok_inj limitRun]; exact capStorage
+          obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+          have clearStorage : ackReceiveStorage cleared = ackReceiveStorage x := by
+            unfold conn.Conn.clear_limited_transmit at clearRun
+            simp only [lift, bind_ok] at clearRun
+            split at clearRun <;> rw [← ok_inj clearRun] <;> exact limitStorage
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨budget, budgetRun, h⟩ := bind_ok_inv h
+          exact (refresh_cold_mask_ack_storage iR iM eR eM _ _ h).trans
+            ((init_recovery_budget_ack_storage iR iM eR eM _ _ _ _ _ budgetRun).trans clearStorage)
+  · rw [← ok_inj h]
+
+
+private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (ack : U64)
+    (h : arrive.Conn.accept_ack iR iM eR eM x seg sack len ack = ok (.Go, d)) :
+    ackReceiveStorage d = ackReceiveStorage x := by
+  unfold arrive.Conn.accept_ack at h
+  simp only [lift, bind_ok] at h
+  iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+    rfl
+  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨recorded, learned⟩, recordedRun, h⟩ := bind_ok_inv h
+    have recordedStorage : ackReceiveStorage recorded = ackReceiveStorage x := by
+      split at recordedRun
+      · obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
+        simp only [uncurry_apply_pair] at recordedRun
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
+        have storage := ingest_sack_ack_storage iR iM eR eM _ _ _ _ _ _ ingestRun
+        exact storage
+      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
+        rfl
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨eceRow, eceRun, h⟩ := bind_ok_inv h
+    have eceStorage : ackReceiveStorage eceRow = ackReceiveStorage x := by
+      split at eceRun
+      · exact (handle_ece_ack_storage iR iM eR eM _ _ eceRun).trans recordedStorage
+      · rw [← ok_inj eceRun]; exact recordedStorage
+    obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
+    have advanceStorage : ackReceiveStorage advanced = ackReceiveStorage x :=
+      (una_step_ack_storage iR iM eR eM eceRow seg ack _ _ _ learned advanced advanceRun).trans eceStorage
+    obtain ⟨entered, enterRun, h⟩ := bind_ok_inv h
+    have enterStorage : ackReceiveStorage entered = ackReceiveStorage x := by
+      split at enterRun
+      · split at enterRun
+        · split at enterRun
+          · exact (enter_sack_ack_storage iR iM eR eM _ _ _ enterRun).trans advanceStorage
+          · rw [← ok_inj enterRun]; exact advanceStorage
+        · rw [← ok_inj enterRun]; exact advanceStorage
+      · rw [← ok_inj enterRun]; exact advanceStorage
+    obtain ⟨window, windowRun, h⟩ := bind_ok_inv h
+    have windowStorage : ackReceiveStorage window = ackReceiveStorage x := by
+      split at windowRun
+      · obtain ⟨_, _, windowRun⟩ := bind_ok_inv windowRun
+        exact (take_window_ack_storage iR iM eR eM _ _ _ _ _ _ windowRun).trans enterStorage
+      · rw [← ok_inj windowRun]; exact enterStorage
+    obtain ⟨probe, probeRun, h⟩ := bind_ok_inv h
+    have probeStorage : ackReceiveStorage probe = ackReceiveStorage x := by
+      split at probeRun
+      · exact (zwp_acked_ack_storage iR iM eR eM _ _ probeRun).trans windowStorage
+      · rw [← ok_inj probeRun]; exact windowStorage
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨idle, idleRun, h⟩ := bind_ok_inv h
+    have idleStorage : ackReceiveStorage idle = ackReceiveStorage x := by
+      split at idleRun
+      · exact (arm_idle_ack_storage iR iM eR eM _ _ idleRun).trans probeStorage
+      · rw [← ok_inj idleRun]; exact probeStorage
+    exact (after_ack_go_storage iR iM eR eM _ _ h).trans idleStorage
+
+/-- The accepted ACK path preserves the backing receive ring and early runs,
+including when the ACK completes the local close and enters TIME-WAIT. -/
+theorem arrive_ack_with_go_receive_storage (x d : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
+    d.recv_buffer = x.recv_buffer ∧ d.early = x.early := by
+  unfold arrive.Conn.arrive_ack_with at h
+  obtain ⟨ack, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  have same : ackReceiveStorage d = ackReceiveStorage x := by
+    split at h
+    · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
+    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      split at h
+      · exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
+      · obtain ⟨opened, openedRun, h⟩ := bind_ok_inv h
+        have openedStorage : ackReceiveStorage opened = ackReceiveStorage x := by
+          split at openedRun
+          · have storage := ack_of_syn_ack_storage iR iM eR eM _ _ _ _ _ openedRun
+            exact storage
+          · rw [← ok_inj openedRun]
+        exact (accept_ack_go_storage iR iM eR eM _ _ seg sack len ack h).trans openedStorage
+  exact Prod.mk.inj (Prod.mk.inj same).2
+
+#print axioms arrive_ack_with_go_receive_storage
+
 end ackcheck
 
 /-! ## In-order text -/
