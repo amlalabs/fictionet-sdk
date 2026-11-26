@@ -48,5 +48,6 @@ structure conn.SendCold where
   ts_bytes_at : Std.U64
   ts_bytes : Std.U32
   ts_offset : Std.U32
+  crossing_ts_offer : Bool
 
 end fictionet_layer_tcp

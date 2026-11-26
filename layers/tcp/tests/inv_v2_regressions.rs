@@ -107,6 +107,120 @@ fn build_seg(
     buf
 }
 
+#[test]
+fn crossing_syn_ack_can_complete_timestamp_negotiation() {
+    let mut host = make_host(1, RESETS, 195);
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let local_port = 19026;
+    let peer_port = 80;
+    let peer_isn = 7000;
+    host.connect(
+        0,
+        Ends {
+            network,
+            local_port,
+            remote_port: peer_port,
+        },
+        100,
+    )
+    .expect("open active connection");
+    host.rows[0].set_timestamps(true);
+
+    let mut buffer = [0; 256];
+    let (len, net) = host.pull(&mut buffer, 100).expect("send initial SYN");
+    let local_syn = segment::decode(&net, &buffer[..len]).expect("decode local SYN");
+    assert_eq!(local_syn.fields.flags & (SYN | ACK), SYN);
+    let initial_ts = local_syn
+        .options
+        .timestamps
+        .expect("initial timestamp offer");
+    let peer_syn = build_seg(
+        &peer_network,
+        peer_port,
+        local_port,
+        peer_isn,
+        0,
+        SYN,
+        4096,
+        &[],
+    );
+    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 110);
+    assert_eq!(host.rows[0].state, State::SynReceived);
+    assert_eq!(host.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+
+    let (len, net) = host.pull(&mut buffer, 110).expect("send crossing SYN,ACK");
+    let local_syn_ack = segment::decode(&net, &buffer[..len]).expect("decode local SYN,ACK");
+    assert_eq!(local_syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_eq!(local_syn_ack.fields.sequence, local_syn.fields.sequence);
+    assert_eq!(local_syn_ack.fields.acknowledgment, peer_isn + 1);
+
+    let peer_timestamp = 20;
+    let peer_syn_ack = Outgoing {
+        source_port: peer_port,
+        destination_port: local_port,
+        sequence: peer_isn,
+        acknowledgment: local_syn.fields.sequence.wrapping_add(1),
+        flags: SYN | ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: peer_timestamp,
+                echo: initial_ts.value,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let len = segment::header_len(&peer_network, &peer_syn_ack, 0, 0).expect("header fits");
+    let future_ack = Outgoing {
+        acknowledgment: peer_syn_ack.acknowledgment.wrapping_add(1),
+        ..peer_syn_ack
+    };
+    assert!(segment::write(
+        &peer_network,
+        &future_ack,
+        &[],
+        len,
+        &mut buffer[..len]
+    ));
+    let unacknowledged = host.rows[0].send.una;
+    let _ = host.take(&peer_network, &buffer[..len], Syns::Taken, 115);
+    assert_eq!(host.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+
+    assert!(segment::write(
+        &peer_network,
+        &peer_syn_ack,
+        &[],
+        len,
+        &mut buffer[..len]
+    ));
+    let _ = host.take(&peer_network, &buffer[..len], Syns::Taken, 120);
+    assert_eq!(host.rows[0].state, State::SynReceived);
+    assert_eq!(host.rows[0].send.una, unacknowledged);
+    assert_eq!(host.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(host.rows[0].ts_recent, peer_timestamp);
+    let (len, net) = host
+        .pull(&mut buffer, 120)
+        .expect("send duplicate SYN acknowledgment");
+    let reply = segment::decode(&net, &buffer[..len]).expect("decode peer acknowledgment");
+    assert_eq!(reply.fields.flags & (SYN | ACK), ACK);
+    assert_eq!(
+        reply
+            .options
+            .timestamps
+            .expect("negotiated timestamps")
+            .echo,
+        peer_timestamp
+    );
+}
+
 fn establish_pair(a: &mut Host, b: &mut Host, row: usize, a_port: u16, b_port: u16, now: u64) {
     b.listen(row, b_port, Bound::Any).expect("listen");
     a.connect(
