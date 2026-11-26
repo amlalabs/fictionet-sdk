@@ -6,14 +6,12 @@ import TcpLayerTopDataGeneralEnvTrace
 `synRecvEnv_of_slot`: a SYN-RECEIVED row in a slot of a host meeting
 `RowsInv` and `HostReads`, whose record's last log `inc` it matches, meets
 `SynRecvEnv` for that log, with its clock moved forward to any `n` at or past
-its own (the row the take hands the classifier), given three facts the
+its own (the row the take hands the classifier), given two facts the
 invariant does not carry:
 
 * `hsent`: the <SYN,ACK> was sent (SND.ISS < SND.MAX). Before it goes out the
   log has no SYN of ours, so Timestamps and the window shift are not yet in
   force for the log while the row has them on, and `snd_sync` says nothing.
-* `hcap`: the run tables are shorter than `Usize.max` (`OpenRowWf.sack_cap`,
-  `early_cap`); `RowsInv.slot_wf` bounds them only from below.
 * `hco`: `CrossingOffers`, the case `RowMatchesInc.agreed_sync` leaves open
   after a simultaneous open, as for an open row
   (`TcpLayerTopDataGeneralEnvTrace`).
@@ -67,8 +65,6 @@ theorem synRecvEnv_of_slot
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hsent : row.send.iss.val < row.send.max.val)
-    (hcap : ((runsLaw laws).view row.sacked.rows).length < Usize.max ∧
-      ((runsLaw laws).view row.recv.early.rows).length < Usize.max)
     (hco : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     (n : U64) (hn : row.now.val ≤ n.val) :
     ∃ rs, SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := n } inc.agreed inc.proto rs := by
@@ -190,8 +186,6 @@ theorem synRecvEnv_of_slot
           sack_sync := by
             have h := TcpLayerTopDataTake.sackColdSync_of_coldMaskSound hcold
             exact h
-          sack_cap := hcap.1
-          early_cap := hcap.2
           early_inv := hearly
           send_cycle := hiss_lo
           send_iss_una := hiss_una

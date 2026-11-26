@@ -25,7 +25,7 @@ Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: the classifier's row facts
-the invariant does not carry (`hsent`, `hcap`, `hco`; see `synRecvEnv_of_slot`), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
+the invariant does not carry (`hsent`, `hco`; see `synRecvEnv_of_slot`), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
 returns), `hproc` (the process arm) and `hpath` (the TIME-WAIT log's path MTU
 events, for the return to TIME-WAIT).
 
@@ -92,11 +92,8 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     -- Not yet proved (see the module comment).
     -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
-    -- was sent, the run tables are shorter than `Usize.max`, and `CrossingOffers` after a
-    -- simultaneous open.
+    -- was sent, and `CrossingOffers` holds after a simultaneous open.
     (hsent : row.send.iss.val < row.send.max.val)
-    (hcap : ((runsLaw laws).view row.sacked.rows).length < Usize.max ∧
-      ((runsLaw laws).view row.recv.early.rows).length < Usize.max)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
@@ -194,7 +191,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     have hn : row.now.val ≤ eff.val := by
       rw [heff]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
     obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hslot hsr hgl hm
-      hsent hcap (hco cs inc hR hRows hgl hm) eff hn
+      hsent (hco cs inc hR hRows hgl hm) eff hn
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
     obtain ⟨reply, c', hopen⟩ := hopen_ok eff sg ends heff F.seg_of F.ends_of_eq
     obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
