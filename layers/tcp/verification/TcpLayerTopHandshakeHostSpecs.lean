@@ -576,6 +576,12 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
           simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
       | icmp t err =>
         simp only [holds_insert_non_conn cs pre post he hnc]
+      | wire event =>
+        cases event with
+        | closed t cause =>
+          cases cause <;> cases x.pair <;>
+            simp only [HostForm.HardIcmpCloseOk, subLog_insert_non_conn _ pre post he hnc]
+        | _ => cases x.pair <;> rfl
       | _ => cases x.pair <;> rfl
     | dropped _ _ _ =>
       cases x.pair with
