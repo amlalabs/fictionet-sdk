@@ -39,7 +39,7 @@ def initialWholeState (slots ring : Nat) : Whole.State where
 
 theorem initialWholeState_initial {slots ring : Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
     (initialWholeState slots ring).Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hs, hr⟩
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hs, hr, rfl⟩
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
@@ -907,7 +907,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       cfgEq := hcfg4
       cfgOk := hcfgOk
       pmax := hp0_v
-      linkMtu := by show ip4.host.link_mtu6.val = 0; rw [hlk4]; rfl
+      linkMtu := ⟨by show ip4.host.link_mtu6.val = 0; rw [hlk4]; rfl, rfl⟩
       addr4 := by show ∃ s4 : Slice Cidr4, _ ∧ ip4.host.v4_len.val ≤ s4.length ∧ _; rw [hv4_4, hv4_3, hv4_2, hv4l_4, hv4l_3, hv4l_2]; exact haddr4_fin
       addr6 := by show ∃ s6 : Slice Cidr6, _ ∧ ip4.host.v6_len.val ≤ s6.length ∧ _; rw [hv6_4, hv6_3, hv6l_4, hv6l_3]; exact haddr6_fin
       groups4 := ⟨by rw [hg4l4]; exact hg4le3, rfl⟩

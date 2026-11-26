@@ -193,7 +193,7 @@ theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (by rw [hcfg]; omega)
       have ht : s.host.pmtu6.val.length = 61 := by simp
       have hlinkMtu : IpLayerPmtu.linkMtu6 s.host = c.mtu.val := by
-        unfold IpLayerPmtu.linkMtu6; simp only [hinv.linkMtu, ↓reduceIte, hcfg]
+        unfold IpLayerPmtu.linkMtu6; simp only [hinv.linkMtu.1, ↓reduceIte, hcfg]
       have hslot : IpLayerPmtu.slotOf (Whole.key6 q0).destination = orig.destination.val % 61 := by
         show IpLayerPmtu.slotOf (destination6 q0) = _
         rw [destination6_eq q0 hq40, ← hqdst]
