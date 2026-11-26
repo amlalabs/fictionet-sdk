@@ -213,12 +213,14 @@ pub enum OwedUp {
     /// The link MTU and `CurHopLimit`, after a Router Advertisement
     /// changed them.
     Parameters(LinkParameters),
-    /// A next hop whose address resolution failed.
-    Unreachable(Address),
+    /// An IPv6 next hop whose address resolution failed.
+    Unreachable(u128),
+    /// An IPv4 next hop whose address resolution failed.
+    Unreachable4(u32),
 }
 
 /// An empty owed-up place.
-pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(Address::V4([0; 4]));
+pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
 
 /// An empty byte slice for an unreachable next-hop report that carries no
 /// queued packet (waiting packets stay in IP).
@@ -872,7 +874,11 @@ impl<M: Memory> Link<M> {
             let kept = n.kept;
             let want = n.want;
             if matches!(kept, Kept::Unresolved) & matches!(want, Want::Yes) {
-                let ready = self.ready_at(at);
+                let ready = if n.sent == ARP_ATTEMPTS {
+                    spaced_from(n.asked)
+                } else {
+                    self.ready_at(at)
+                };
                 let ready = if ready == u64::MAX {
                     u64::MAX - 1
                 } else {
@@ -1041,8 +1047,12 @@ impl<M: Memory> Link<M> {
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
             OwedUp::Parameters(params) => ToIp::Parameters(params),
-            OwedUp::Unreachable(next_hop) => ToIp::Unreachable(AddressUnreachable {
-                next_hop,
+            OwedUp::Unreachable(hop) => ToIp::Unreachable(AddressUnreachable {
+                next_hop: Address::V6(hop.to_be_bytes()),
+                packet: &EMPTY_PACKET[..],
+            }),
+            OwedUp::Unreachable4(hop) => ToIp::Unreachable(AddressUnreachable {
+                next_hop: Address::V4(hop.to_be_bytes()),
                 packet: &EMPTY_PACKET[..],
             }),
         };
@@ -1187,15 +1197,15 @@ impl<M: Memory> Link<M> {
         let mut at = 0;
         while at < self.neighbours_len() {
             let n = self.neighbours.as_ref()[at];
-            if matches!(n.kept, Kept::Unresolved) && n.sent == ARP_ATTEMPTS && spaced(n.asked, now)
+            if matches!(n.kept, Kept::Unresolved)
+                && n.sent == ARP_ATTEMPTS
+                && spaced(n.asked, now)
+                && self.owe_up(OwedUp::Unreachable4(n.address))
             {
-                let hop = Address::V4(n.address.to_be_bytes());
-                if self.owe_up(OwedUp::Unreachable(hop)) {
-                    let n = &mut self.neighbours.as_mut()[at];
-                    n.kept = Kept::Failed;
-                    n.want = Want::No;
-                    n.until = now.saturating_add(UNREACHABLE_MS);
-                }
+                let n = &mut self.neighbours.as_mut()[at];
+                n.kept = Kept::Failed;
+                n.want = Want::No;
+                n.until = now.saturating_add(UNREACHABLE_MS);
             }
             at += 1;
         }

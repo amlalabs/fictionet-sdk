@@ -410,19 +410,7 @@ impl<M: Memory> Link<M> {
             self.remove_router(address);
         }
         if matches!(actions.queued, nd::Queued::Unreachable) {
-            let hop = fictionet_core::Address::V6(address.to_be_bytes());
-            if !self.owe_up(crate::OwedUp::Unreachable(hop)) {
-                return;
-            }
-            self.drop_owed_na_to(address);
-            let at = self.nd.place(address);
-            if at < self.nd.cache_len() {
-                let deadline = active_at(now.saturating_add(crate::UNREACHABLE_MS));
-                let failed = &mut self.nd.cache.as_mut()[at];
-                failed.failed = true;
-                failed.deadline = deadline;
-                self.schedule(deadline);
-            }
+            self.fail_resolution6(now, address);
             return;
         }
         let mut at = self.nd.place(address);
@@ -479,6 +467,21 @@ impl<M: Memory> Link<M> {
             };
         }
         self.finish_apply6(now, at, place);
+    }
+
+    fn fail_resolution6(&mut self, now: u64, address: u128) {
+        if !self.owe_up(crate::OwedUp::Unreachable(address)) {
+            return;
+        }
+        self.drop_owed_na_to(address);
+        let at = self.nd.place(address);
+        if at < self.nd.cache_len() {
+            let deadline = active_at(now.saturating_add(crate::UNREACHABLE_MS));
+            let failed = &mut self.nd.cache.as_mut()[at];
+            failed.failed = true;
+            failed.deadline = deadline;
+            self.schedule(deadline);
+        }
     }
 
     /// Commits `place` into `self.nd.cache[at]`, schedules its timers, and
