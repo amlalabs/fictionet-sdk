@@ -595,7 +595,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     | On =>
       rw [hst] at hcan'
       cases hts : seg.stamps with
-      | none => rw [hts] at hcan'; cases hcan'.2
+      | none => rw [hts] at hcan'; exact hcan'.2
       | some p => rw [hts] at hcan'; exact (Bool.and_eq_true _ _ |>.mp hcan'.2).1
   refine ⟨x_reop, rfl, rfl, rfl, rfl, rfl, ?_⟩
   refine ⟨hrec_net, by simp [x_reop, Rx.seg, dgArrival, d, dPre, hrst], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -633,7 +633,14 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
         rw [htw, hag_stamps] at hcan'
         simp only [Bool.true_and, Bool.and_eq_true] at hcan'
         cases hsp : seg.stamps with
-        | none => rw [hsp] at hcan'; cases hcan'.2
+        | none =>
+          have absent : tsVal = some v := hv_eq
+          dsimp only [tsVal] at absent
+          rw [hts_ok] at absent
+          simp only [↓reduceIte] at absent
+          rw [tsValues_eq_filterMap, List.head?_map, ← hrep.ts] at absent
+          rw [hsp] at hstmp_eq
+          cases decoded.options.timestamps <;> simp_all
         | some pr =>
           rw [hsp] at hcan'
           have hts_ge : lt32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat pr.1.val) = true ∨

@@ -385,7 +385,7 @@ def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   match c.agreed.stamps with
   | .On =>
     match seg.stamps with
-    | none => false
+    | none => seqGt
     | some (tsval, _) =>
       seqGt &&
         (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||

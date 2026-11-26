@@ -91,7 +91,7 @@ def arrive.Conn.can_reopen_time_wait
             if b5
             then
               match seg.stamps with
-              | none => ok false
+              | none => ok seq_gt
               | some p =>
                 let (tsval, _) := p
                 let b6 ← seq.lt32 self.ts_recent tsval

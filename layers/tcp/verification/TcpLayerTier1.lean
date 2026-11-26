@@ -1845,8 +1845,9 @@ theorem owe_challenge_ack_rfc {B E : Type}
 `State.TimeWait`, `send.max < LIMIT - 2^33`, the arriving segment is a pure
 `SYN` (`SYN ∧ ¬ACK ∧ ¬RST ∧ ¬FIN`), `lt32 (wire recv.next - 1) seg.seq`
 (RFC 6191 §2 `SEG.SEQ > peerFinSeq`, sound under `timestampsForNew = false`),
-and when timestamps are `On`, the segment carries `TSval` with
-`lt32 ts_recent TSval ∨ TSval = ts_recent`. -/
+and when timestamps were negotiated and the segment carries `TSval`,
+`lt32 ts_recent TSval ∨ TSval = ts_recent`. Without a timestamp option,
+the sequence comparison alone decides. -/
 theorem can_reopen_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
@@ -1865,7 +1866,7 @@ theorem can_reopen_time_wait_rfc {B E : Type}
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
-            | none => false
+            | none => seqGt
             | some (tsval, _) =>
               seqGt &&
                 (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
@@ -2297,7 +2298,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
-            | none => false
+            | none => seqGt
             | some (tsval, _) =>
               seqGt &&
                 (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
