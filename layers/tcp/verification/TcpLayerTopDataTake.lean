@@ -4693,6 +4693,46 @@ theorem tcp_take_with_ce_phase2_spec {M Bf Rn Rw Ow : Type}
     exact tcp_take_phase2_spec mem laws s net bytes sy now decoded at_ row
       hdec hign hfind hslot hno_fin hwf howed_pos howed_ok howed_le howed_st hno_tick_close
 
+/-- The data receive row facts follow from the selected slot and its open state. -/
+theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
+    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (state : IsOpenDataState row.state) : OpenRowWf (bufLaw laws) (runsLaw laws) row := by
+  obtain ⟨recvRing, sendRing, -, -, -, -, sack, early, -, -, -, -, -, -, -, live⟩ :=
+    rows.slot_wf i row slot
+  obtain ⟨sendCycle, issUna, unaNext, nextMax, maxLimit, sendSpan, sendWindow, maxWindow,
+    sendShift, recvShift, recvCycle, irsNext, nextEdge, recvWindow, -, edgeLimit, rttConfig,
+    rttBound, -, -, -, -, -, -, checksum, congestion, -⟩ := live (open_has_four_tuple state)
+  exact
+    { open_state := state
+      wf_tx := sendRing
+      wf_rx := recvRing
+      sack_inv := sack
+      sack_sync := sackColdSync_of_coldMaskSound (rows.cold_mask_sound i row slot)
+      early_inv := early
+      send_cycle := sendCycle
+      send_iss_una := issUna
+      send_una_nxt := unaNext
+      send_nxt_max := nextMax
+      send_max_lim := maxLimit
+      send_span := sendSpan
+      send_win := sendWindow
+      send_max_win := maxWindow
+      send_shift := sendShift
+      recv_shift := recvShift
+      recv_cycle := recvCycle
+      recv_irs_nxt := irsNext
+      recv_nxt_edge := nextEdge
+      recv_win := recvWindow
+      recv_nxt_lim := by omega
+      rtt_cfg := rttConfig
+      rtt_b := rttBound
+      cong_wf := congestion
+      tx_cache := checksum }
+
 #print axioms open_ne_synr
 #print axioms open_ne_tw
 #print axioms open_ne_closed
@@ -4721,5 +4761,6 @@ theorem tcp_take_with_ce_phase2_spec {M Bf Rn Rw Ow : Type}
 #print axioms tcp_take_general_phase2_spec
 #print axioms tcp_take_phase2_spec
 #print axioms tcp_take_with_ce_phase2_spec
+#print axioms openRowWf_of_slot
 
 end TcpLayerTopDataTake
