@@ -1188,10 +1188,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if matches!(self.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
-            self.send_cold.ep_seg_sent = self.send_cold.ep_seg_sent.saturating_add(1);
-            if end > self.send_cold.ep_round_end {
-                self.send_cold.ep_round_end = end;
+            if (self.send_cold.ep_seg_sent == 0) | (now != self.send_cold.ep_last_at) {
+                self.send_cold.ep_first_seq = plan.seq;
             }
+            self.send_cold.ep_seg_sent = self.send_cold.ep_seg_sent.saturating_add(1);
+            self.send_cold.ep_last_seq = plan.seq;
+            self.send_cold.ep_last_at = now;
         }
         if (self.send_cold.prev_loss_end != 0)
             & !matches!(self.congestion.recovery, congestion::Recovery::Fast)
@@ -1594,7 +1596,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send_cold.sack_resent = 0;
         self.send_cold.ep_seg_budget = 0;
         self.send_cold.ep_seg_sent = 0;
-        self.send_cold.ep_round_end = 0;
         if matches!(self.congestion.recovery, congestion::Recovery::Fast) {
             self.send_cold.prev_loss_start = self.congestion.recover.saturating_add(1);
             let span = max64(self.send_cold.loss_flight, 1);
