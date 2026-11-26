@@ -759,7 +759,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -767,7 +767,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. ShapeOk
   · intro x hx
     rcases List.mem_append.mp hx with hx | hx
@@ -1563,6 +1563,9 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
 
+  · exact timestampOfferOk_snoc (fun _ _ h => by cases h)
+      (fun _ _ h => by cases h) hTsOffer
+
 private theorem listens_snoc_cwndReduced (l : List (Ev Message)) (t : Nat) :
     listens (l ++ [.entry (.wire (.cwndReduced t))]) = listens l := by
   unfold listens
@@ -2138,6 +2141,7 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
 
 #print axioms recReads_snoc_last_lossDetected
 #print axioms hostReads_snoc_conn_lossDetected
+
 #print axioms endpointTraceUntimed_snoc_cwndReduced
 #print axioms recReads_snoc_last_cwndReduced
 #print axioms hostReads_snoc_conn_cwndReduced
