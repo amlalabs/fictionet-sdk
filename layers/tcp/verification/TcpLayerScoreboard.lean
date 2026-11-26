@@ -42,6 +42,61 @@ set_option quotPrecheck false
 
 public section
 
+namespace fictionet_layer_tcp.conn.Conn
+
+variable {B E : Type}
+
+/- These projections name the fields shared by the row-level readback proofs. -/
+abbrev state (c : Conn B E) := c.incarnation.state
+abbrev ack_owed (c : Conn B E) := c.incarnation.ack_owed
+abbrev idle (c : Conn B E) := c.incarnation.idle
+abbrev resend (c : Conn B E) := c.incarnation.resend
+abbrev keep_alive_owed (c : Conn B E) := c.incarnation.keep_alive_owed
+abbrev ts_recent (c : Conn B E) := c.incarnation.ts_recent
+abbrev cold_mask (c : Conn B E) := c.incarnation.cold_mask
+abbrev has_rx_ack_window (c : Conn B E) := c.incarnation.has_rx_ack_window
+abbrev last_rx_ack_window (c : Conn B E) := c.incarnation.last_rx_ack_window
+abbrev last_ack_sent (c : Conn B E) := c.incarnation.last_ack_sent
+abbrev last_send (c : Conn B E) := c.incarnation.last_send
+abbrev ends (c : Conn B E) := c.incarnation.ends
+abbrev tx_base_sum (c : Conn B E) := c.incarnation.tx_base_sum
+abbrev tx_max_len (c : Conn B E) := c.incarnation.tx_max_len
+abbrev agreed (c : Conn B E) := c.incarnation.agreed
+abbrev timers (c : Conn B E) := c.incarnation.timers
+abbrev send (c : Conn B E) := c.incarnation.send
+abbrev recv (c : Conn B E) := c.incarnation.recv
+abbrev congestion (c : Conn B E) := c.incarnation.congestion
+abbrev rtt (c : Conn B E) := c.incarnation.rtt
+abbrev rtt_config (c : Conn B E) := c.incarnation.rtt_config
+abbrev opened (c : Conn B E) := c.incarnation.opened
+abbrev isn (c : Conn B E) := c.incarnation.isn
+abbrev probes_unanswered (c : Conn B E) := c.incarnation.probes_unanswered
+abbrev probe_answered (c : Conn B E) := c.incarnation.probe_answered
+abbrev last_heard (c : Conn B E) := c.incarnation.last_heard
+abbrev keep_alive_from (c : Conn B E) := c.incarnation.keep_alive_from
+abbrev outstanding_since (c : Conn B E) := c.incarnation.outstanding_since
+abbrev keep_alive_at (c : Conn B E) := c.incarnation.keep_alive_at
+abbrev user_timeout_at (c : Conn B E) := c.incarnation.user_timeout_at
+abbrev soft_error (c : Conn B E) := c.incarnation.soft_error
+abbrev retrans (c : Conn B E) := c.incarnation.retrans
+abbrev karn (c : Conn B E) := c.incarnation.karn
+abbrev challenge (c : Conn B E) := c.incarnation.challenge
+abbrev ecn (c : Conn B E) := c.incarnation.ecn
+abbrev send_cold (c : Conn B E) := c.incarnation.send_cold
+abbrev recv_cold (c : Conn B E) := c.incarnation.recv_cold
+abbrev cc (c : Conn B E) := c.incarnation.cc
+abbrev tw_at_far (c : Conn B E) := c.incarnation.tw_at_far
+
+abbrev nagle (c : Conn B E) := c.settings.nagle
+abbrev user_timeout_ms (c : Conn B E) := c.settings.user_timeout_ms
+abbrev keep_alive_ms (c : Conn B E) := c.settings.keep_alive_ms
+abbrev tos (c : Conn B E) := c.settings.tos
+abbrev hop_limit (c : Conn B E) := c.settings.hop_limit
+abbrev offer_timestamps (c : Conn B E) := c.settings.offer_timestamps
+abbrev ack_delay_ms (c : Conn B E) := c.settings.ack_delay_ms
+
+end fictionet_layer_tcp.conn.Conn
+
 namespace TcpLayerScoreboard
 
 /-- The board of a table: its first `len` rows, each `(start, end)`. A
