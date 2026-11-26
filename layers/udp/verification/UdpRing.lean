@@ -107,9 +107,9 @@ theorem layout_bounds {cap t : Nat} {rs : List (Nat × Nat)} (h : Layout cap t r
 run's offset `h` (when there is one), the tail `t` and the capacity `cap`. -/
 def Placed (cap t len h : Nat) (nonempty : Bool) (at' : Nat) : Prop :=
   (nonempty = false ∧ at' = 0 ∧ len ≤ cap) ∨
-  (nonempty = true ∧ h < t ∧ t + len ≤ cap ∧ at' = t) ∨
-  (nonempty = true ∧ h < t ∧ cap < t + len ∧ len < h ∧ at' = 0) ∨
-  (nonempty = true ∧ t ≤ h ∧ t + len < h ∧ at' = t)
+  (nonempty = true ∧ h ≤ t ∧ t + len ≤ cap ∧ at' = t) ∨
+  (nonempty = true ∧ h ≤ t ∧ cap < t + len ∧ len < h ∧ at' = 0) ∨
+  (nonempty = true ∧ t < h ∧ t + len < h ∧ at' = t)
 
 /-- The run `place` chooses shares no octet with a live run, and appending
 it keeps the shape, with the tail after it. -/
