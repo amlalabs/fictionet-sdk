@@ -882,17 +882,24 @@ theorem or_cold_rx_deferred (m : U8) :
   have h24 : (2 &&& 4 : Nat) = 0 := by decide
   rw [h24, Nat.or_zero]
 
-/-- A pending congestion echo requires negotiated ECN. The same assertion
-applies to the pair of fields saved when TIME-WAIT is reopened. -/
+/-- An incarnation without negotiated ECN has no echo, hold timer, or
+reduction window. This also applies to the incarnation saved on reopen. -/
 def EchoNegotiated (agreed : conn.Agreed) (ecn : conn.EcnState) : Prop :=
-  ecn.ece_owed = true → agreed.ecn = .On
+  agreed.ecn = .Off →
+    ecn.ece_owed = false ∧ ecn.timer_hold = false ∧ ecn.reduced_until = 0#u64
 
 theorem EchoNegotiated.off {agreed : conn.Agreed} {ecn : conn.EcnState}
     (echo : EchoNegotiated agreed ecn) (off : agreed.ecn = .Off) :
-    ecn.ece_owed = false := by
-  cases owed : ecn.ece_owed
-  · rfl
-  · cases off.symm.trans (echo owed)
+    ecn.ece_owed = false := (echo off).1
+
+theorem EchoNegotiated.of_on {agreed : conn.Agreed} {ecn : conn.EcnState}
+    (enabled : agreed.ecn = .On) : EchoNegotiated agreed ecn := by
+  intro off
+  cases off.symm.trans enabled
+
+theorem EchoNegotiated.reset (agreed : conn.Agreed) : EchoNegotiated agreed conn.EcnState.OFF := by
+  intro _
+  simp [conn.EcnState.OFF]
 
 /-- A saved incarnation can be restored only while the reopen is pending. -/
 def SavedEcho (reopen : conn.ReopenState) : Prop :=
@@ -912,10 +919,13 @@ def EchoRow {B E : Type} (row : conn.Conn B E) : Prop :=
 theorem EchoRow.frame {B E : Type} {row next : conn.Conn B E}
     (echo : EchoRow row) (agreed : next.agreed.ecn = row.agreed.ecn)
     (owed : next.ecn.ece_owed = row.ecn.ece_owed)
+    (hold : row.ecn.timer_hold = false → next.ecn.timer_hold = false)
+    (reduced : next.ecn.reduced_until = row.ecn.reduced_until)
     (reopen : next.reopen = row.reopen) : EchoRow next := by
-  unfold EchoRow EchoNegotiated at echo ⊢
-  rw [agreed, owed, reopen]
-  exact echo
+  refine ⟨?_, by rw [reopen]; exact echo.2⟩
+  intro off
+  obtain ⟨oldOwed, oldHold, oldReduced⟩ := echo.1 (agreed.symm.trans off)
+  exact ⟨owed.trans oldOwed, hold oldHold, reduced.trans oldReduced⟩
 
 /-- Every occupied row in the host carries its live and saved echo facts. -/
 def RowsEcho {M B E R O : Type} (mem : memory.Memory M B E R O) (s : Tcp M B E R O) : Prop :=
@@ -1616,6 +1626,23 @@ theorem RowsInv.ece_owed_off {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l) (i : Usize) (row : conn.Conn Bf Rn)
     (slot : SlotSome mem s i row) (off : row.agreed.ecn = .Off) : row.ecn.ece_owed = false :=
   (rows.echo_negotiated i row slot).1.off off
+
+/-- A synchronized row without negotiated ECN cannot be in an ECN reduction. -/
+theorem RowsInv.ecn_off {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) (i : Usize) (row : conn.Conn Bf Rn)
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state) (off : row.agreed.ecn = .Off) :
+    row.ecn.ece_owed = false ∧ row.ecn.timer_hold = false ∧
+      ¬ (row.send.una.val < row.ecn.reduced_until.val ∨ row.send.max.val ≤ row.ecn.reduced_until.val) := by
+  obtain ⟨owed, hold, reduced⟩ := (rows.echo_negotiated i row slot).1 off
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := rows.slot_wf i row slot
+  obtain ⟨cycle, iss, next, max, _⟩ := live four
+  have cycleVal : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  rw [reduced]
+  have zero : (0#u64).val = 0 := rfl
+  exact ⟨owed, hold, by omega⟩
 
 /-- An ESTABLISHED slot cannot have a sent FIN. -/
 theorem RowsInv.est_fin_unsent {M Bf Rn Rw Ow : Type}
