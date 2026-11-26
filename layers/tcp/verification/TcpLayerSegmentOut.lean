@@ -169,7 +169,8 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (c.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.send.max.val - pl.seq.val ∧
     pl.text.val ≤ c.agreed.send_mss.val ∧
     (pl.seq = c.send.una ∨ pl.seq.val + pl.text.val ≤ c.send.max.val)) ∨
-  (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una)
+  (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una ∧
+    pl.flags = arrive.ACK)
 
 theorem plan_ack_ok (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanOk c pl := by
@@ -383,7 +384,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
           have one : (1#u64 : U64).val = 1 := rfl
           have hmu : c.send.max = c.send.una := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.2
-          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu⟩))
+          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
           simp only; omega
         · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
           split at ht
@@ -527,7 +528,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           have one : (1#u64 : U64).val = 1 := rfl
           have hmu : c.send.max = c.send.una := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.2
-          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu⟩))
+          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
           simp only; omega
         · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
           split at hs
@@ -614,7 +615,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             have one : (1#u64 : U64).val = 1 := rfl
             have hmu : c'.send.max = c'.send.una := by
               simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; rw [← hs1]; exact hc2.2
-            refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu⟩))
+            refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
             simp only; rw [← hs1]; omega
           · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
             split at ht
@@ -765,7 +766,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           have one : (1#u64 : U64).val = 1 := rfl
           have hmu : c'.send.max = c'.send.una := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.2
-          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu⟩))
+          refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
           simp only; omega
         · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
           split at hs
@@ -895,6 +896,26 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
        obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
        exact syn _ ho)
+
+/-- A planned segment that consumes sequence space before SND.MAX has outstanding flight. -/
+theorem plan_earlier_occupied_outstanding (c : conn.Conn B E) (pl : output.Plan)
+    (facts : PlanOk c pl) (next : c.send.una.val ≤ c.send.next.val)
+    (earlier : pl.seq < c.send.max)
+    (occupies : (pl.text.val > 0) ∨ ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)) :
+    c.send.una.val < c.send.max.val := by
+  rcases facts with ⟨sequence, _⟩ | ⟨sequence, _⟩ | ⟨sequence, _⟩ | ⟨_, empty, _, ack⟩
+  · rw [sequence] at earlier
+    exact Nat.lt_of_le_of_lt next earlier
+  · rw [sequence] at earlier
+    exact (Nat.lt_irrefl _ earlier).elim
+  · exact Nat.lt_of_le_of_lt sequence earlier
+  · rcases occupies with text | occupies
+    · rw [empty] at text
+      exact (Nat.lt_irrefl _ text).elim
+    · have ackMask : (arrive.ACK &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+        unfold arrive.ACK arrive.SYN arrive.FIN
+        decide
+      exact (occupies (ack.symm ▸ ackMask)).elim
 
 /-! ## The text, read from the send buffer -/
 
@@ -2226,8 +2247,14 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     · omega
   obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
     hsum hml hbuf hbuild hw
-  exact ⟨s, k1, k2, k3, k4, k5, hpo⟩
+  refine ⟨s, k1, k2, k3, k4, k5, ?_⟩
+  rcases hpo with fresh | ack | resent | ⟨sequence, empty, quiet, _⟩
+  · exact Or.inl fresh
+  · exact Or.inr (Or.inl ack)
+  · exact Or.inr (Or.inr (Or.inl resent))
+  · exact Or.inr (Or.inr (Or.inr ⟨sequence, empty, quiet⟩))
 
 end TcpLayerSegmentOut
 
 #print axioms TcpLayerSegmentOut.segment_out_rfc
+#print axioms TcpLayerSegmentOut.plan_earlier_occupied_outstanding
