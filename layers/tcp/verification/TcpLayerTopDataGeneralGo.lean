@@ -869,6 +869,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
         RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
           (receivedStream (entries inc.log)).length ∧
         RecvEarlyAt lwB lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        established inc.agreed (inc.proto ++ [.received x]) = true ∧
         ArriveTextOpenPost lwB lwE c5 c6 sg bytes) ∧
       reply = .None ∧
       (c6.state = .Closed → c' = c6) ∧
@@ -958,7 +959,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (by rw [h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le)
       (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hnot) hrcv5 hbuf5 hearly5 hc6
-  refine ⟨?_, hrcv6, hbuf6, hearly6, hpost⟩
+  refine ⟨?_, hrcv6, hbuf6, hearly6, hestL, hpost⟩
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
   have hU : 4294967296 ≤ c.send.una.val := by
@@ -1099,6 +1100,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         RecvBufAt (bufLaw laws) c6 inc.agreed (inc.proto ++ [.received x])
           (receivedStream (entries inc.log)).length ∧
         RecvEarlyAt (bufLaw laws) (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
+        established inc.agreed (inc.proto ++ [.received x]) = true ∧
         ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes) ∧
       (c6.state = .Closed → c' = c6) ∧
       (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1403,7 +1405,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hxt]; omega
   have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
   obtain ⟨hgen, hends, hst', hncl', hnls, hnow', hdef, hrep, hadv⟩ :=
-    go_slice_row (bufLaw laws) (runsLaw laws) (t := t) hk hx.2.2.2.2 hurg' hncl (by rw [hnow])
+    go_slice_row (bufLaw laws) (runsLaw laws) (t := t) hk hx.2.2.2.2.2 hurg' hncl (by rw [hnow])
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨hreads, hnp⟩ := go_slice_reads config.receive_bytes key net (bufLaw laws) (runsLaw laws) hR
@@ -3753,7 +3755,7 @@ theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   have hk5 := hk
   obtain ⟨-, -, -, h5st, -⟩ := hk5
-  obtain ⟨-, hrcv6, -, -, hpost⟩ := hx
+  obtain ⟨-, hrcv6, -, -, -, hpost⟩ := hx
   have h6st : c6.state = .Established := by
     dsimp only [ArriveTextOpenPost] at hpost; rw [hpost.1]; exact h5st
   obtain ⟨u, -, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
