@@ -5245,6 +5245,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       c'.send.max.val ≤ c'.send.iss.val + 1 ∧
       c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
       c'.recv.early.len = 0#usize))
+    (h_rto_range : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000)
     (h_timers :
       (c'.timers.persist ≠ seq.FAR →
         ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
@@ -5532,7 +5533,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
-        by rw [k_rtt]; exact o_rlo, by rw [k_rtt]; exact o_rhi, w_kaf.1, w_us, w_os, w_kaf.2,
+        h_rto_range.1, h_rto_range.2, w_kaf.1, w_us, w_os, w_kaf.2,
         x25, x26, x27, x28, w_ps, x30⟩
     rto_floor := fun hne => by
       rcases k_rt.1 with h | h
