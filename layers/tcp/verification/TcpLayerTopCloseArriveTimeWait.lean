@@ -938,10 +938,10 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.reports]; exact hRows.live_no_close_report j row hslot (by rw [htw]; intro h0; cases h0)
         · exact hRows.live_no_close_report j r' hsl0 hst
-      est_fin_unsent := fun j r' hsl' established => by
+      est_fin_none := fun j r' hsl' established => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.state] at established; cases established
-        · exact hRows.est_fin_unsent j r' hsl0 established
+        · exact hRows.est_fin_none j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.recv]; exact hRows.rx_shift_eq j row hslot
@@ -1657,10 +1657,10 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact absurd hrst.state hst
         · exact hRows.live_no_close_report j r' hsl0 hst
-      est_fin_unsent := fun j r' hsl' established => by
+      est_fin_none := fun j r' hsl' established => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.state] at established; cases established
-        · exact hRows.est_fin_unsent j r' hsl0 established
+        · exact hRows.est_fin_none j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.recv_buf]; exact hRows.rx_shift_eq j row hslot

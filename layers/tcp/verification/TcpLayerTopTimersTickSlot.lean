@@ -264,7 +264,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   live_no_reset : row.state ≠ .Closed → row.reset = conn.Reset.None
   live_no_close_report : row.state ≠ .Closed →
     row.reports.close = conn.CloseReport.None
-  est_fin_unsent : row.state = .Established → ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at'
+  est_fin_none : row.state = .Established → row.send.fin = .None
   rx_shift_eq :
     tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -505,7 +505,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   cold_mask_sound := hRows.cold_mask_sound i row hs
   live_no_reset := hRows.live_no_reset i row hs
   live_no_close_report := hRows.live_no_close_report i row hs
-  est_fin_unsent := hRows.est_fin_unsent i row hs
+  est_fin_none := hRows.est_fin_none i row hs
   rx_shift_eq := hRows.rx_shift_eq i row hs
   retrans_limits_wf := hRows.retrans_limits_wf i row hs
   syn_una_iss_sync := hRows.syn_una_iss_sync i row hs

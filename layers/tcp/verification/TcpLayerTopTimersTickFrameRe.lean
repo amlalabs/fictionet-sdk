@@ -316,7 +316,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
       live_no_reset := fun j r hs => (hall j r hs).live_no_reset
       live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
-      est_fin_unsent := fun j r hs => (hall j r hs).est_fin_unsent
+      est_fin_none := fun j r hs => (hall j r hs).est_fin_none
       rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
       retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
       syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync
