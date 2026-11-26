@@ -432,13 +432,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
       · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], i, s, o, hij,
           by rwa [List.getElem?_append_left (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n r m' hij _ hi hj hss honce hout _
+    · intro i j s n r m' hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_sent tr x m hjlt], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
@@ -869,7 +870,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         apply List.filter_congr
         intro k hk
         have hklt : k < tr.length := List.mem_range.mp hk
-        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega)]
+        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega),
+          List.take_append_of_le_length (show i ≤ tr.length by omega)]
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hrep
@@ -1151,13 +1153,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_sent tr x m hilt],
         by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n r m' hij hi hj hss honce hout
+    · intro i j s n r m' hij hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_sent tr x m hjlt], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     · intro i ti hi hexp
