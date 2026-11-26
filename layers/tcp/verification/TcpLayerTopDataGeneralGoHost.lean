@@ -1209,13 +1209,9 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (hl' : l' = l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    -- the clauses of `ProcRowOk` `goStep_slice_procRowOk` takes, for the host after the call
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
-    (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
-        inc'.agreed (entries inc'.log) inc'.start.isReopened →
-      c'.reports.pending = true ∧
-        (s.reports_owed || c.reports.pending || c'.reports.pending) = true) :
+      f ≠ .in_names → f ≠ .pair_eq →
+      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -1366,10 +1362,29 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   have h_slot_wf := go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
     hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back hbytes hdata
     samp hsamp l' inc'
+  have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
+      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    intro f hts hack_timer hsnd
+    by_cases hn : f = .in_names
+    · subst f
+      change slotRecordId at_ c' ∈ names (toHostLog l')
+      have hid : slotRecordId at_ c' = slotRecordId at_ c := by
+        unfold slotRecordId
+        rw [t_gen]
+      rw [hid, hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+      exact Or.inl hmatch0.in_names
+    by_cases hp : f = .pair_eq
+    · subst f
+      change HasFourTuple c'.state → endsToPair c'.ends = inc'.pair
+      intro _
+      rw [t_ends, hinc']
+      exact hmatch0.pair_eq hft
+    exact hfields f hts hack_timer hsnd hn hp
+  have h_no_pending := hmatch_fields .no_pending_obl (by decide) (by decide) (by decide)
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
-      hx hinc' hl' hfields h_gen_mono h_cold_mask_sound h_live_no_reset h_live_no_close_report
+      hx hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound h_live_no_reset h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
       h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready
@@ -1379,7 +1394,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))
-      h_pending_reset_tracked h_pending_report_pullable
+      h_pending_reset_tracked (fun h => False.elim (h h_no_pending))
   subst hx6 hinc' hl'
   have hout := himp hok
   -- the reports and advice bits the host sets are the ones it had
