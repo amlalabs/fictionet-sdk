@@ -200,6 +200,7 @@ theorem held_too_big_release_lowers :
   refine ⟨⟨rfl, rPtb, 68, zPtb, ptbLowered, by simp [qPtbHeld], hfin, ?_,
     by simp [qPtbHeld, kPtb]⟩, by unfold ptbLowered; decide +kernel⟩
   simp only [HeldReleased, kPtb]
+  rw [show qPtbHeld.cfg6 ptbCfg = ptbCfg from rfl]
   refine ⟨ptb1280Msg, 0, hreasm, hecn, Or.inl ⟨1280#32, quotedTcp6, htoobig, ?_⟩⟩
   unfold TooBigReceived6
   rw [hquoted_sent]
