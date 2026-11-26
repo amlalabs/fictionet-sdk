@@ -1,4 +1,4 @@
-import TcpLayerTopHandshakeArriveDispatch
+import TcpLayerTopHandshakeHostSpecs
 import TcpLayerTopHandshakeSynRecvSettle
 
 /-! # A passive SYN-RECEIVED row's return to LISTEN and the host's listener rules
