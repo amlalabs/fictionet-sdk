@@ -70,7 +70,7 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     match e.specific with
     | .Destination => some dst
     | .Own4 a => some (tcpOcts a.val)
-    | .Unknown => none
+    | .Unknown | .Acquiring => none
   let hdr : Bytes :=
     if e.start.val ≤ e.packet.length then tcpOcts (e.packet.val.slice 0 e.start.val)
     else []
