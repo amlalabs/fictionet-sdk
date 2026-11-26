@@ -1127,11 +1127,8 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       (slotRecordId at_ c') c' inc' := by
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-    have hfinNQ : c.send.fin = .None ∨ c.send.fin = .Queued := by
-      cases hf : c.send.fin with
-      | None => exact Or.inl rfl
-      | Queued => exact Or.inr rfl
-      | Sent at' => exact absurd hf (w_est_fin_unsent at')
+    have hfinNQ : c.send.fin = .None ∨ c.send.fin = .Queued :=
+      Or.inl (hRows.est_fin_none at_ c hslot hest)
     have hsnd'' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: es)) := by
       have h := hsnd
