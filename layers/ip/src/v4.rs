@@ -11,14 +11,12 @@ use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
-use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, mask4};
+use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 
 /// The header this host writes: twenty octets, no options.
 pub const HEADER: usize = ipv4::HEADER_MIN;
 /// ICMP's protocol number.
 const ICMP: u8 = 1;
-/// UDP's protocol number (RFC 768).
-const UDP: u8 = 17;
 
 /// The header of a datagram `p` that came for this host, when it is one it
 /// takes: one the IPv4 codec reads on delivery (RFC 1122 sections 3.2.1.1
