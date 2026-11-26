@@ -428,7 +428,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             });
         }
         let owed = self.keep_alive_owed;
-        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
+        // An owed acknowledgment goes first, at SND.NXT: the peer drops a
+        // keep-alive's ACK field and window unprocessed (section 3.10.7.4,
+        // first check). The keep-alive stays owed and goes next.
+        if matches!(owed, crate::conn::KeepAlive::Owed)
+            & (self.send.max == self.send.una)
+            & !self.ack_owed
+        {
             // A keep-alive (section 3.8.4): SEG.SEQ = SND.NXT-1, no data.
             return Planned::Segment(Plan {
                 flags: ACK,
@@ -573,7 +579,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             });
         }
         let owed = self.keep_alive_owed;
-        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
+        if matches!(owed, crate::conn::KeepAlive::Owed)
+            & (self.send.max == self.send.una)
+            & !self.ack_owed
+        {
             return Planned::Segment(Plan {
                 flags: ACK,
                 seq: self.send.next - 1,
@@ -636,7 +645,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             });
         }
         let owed = self.keep_alive_owed;
-        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
+        if matches!(owed, crate::conn::KeepAlive::Owed)
+            & (self.send.max == self.send.una)
+            & !self.ack_owed
+        {
             return Planned::Segment(Plan {
                 flags: ACK,
                 seq: self.send.next - 1,
