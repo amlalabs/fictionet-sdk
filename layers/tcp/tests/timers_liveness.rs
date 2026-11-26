@@ -1472,4 +1472,3 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
         "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );
 }
-

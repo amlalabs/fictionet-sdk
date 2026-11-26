@@ -317,7 +317,7 @@ private theorem plan_persist_tail_facts {B E : Type}
         let b2 ← match c.keep_alive_owed with
           | conn.KeepAlive.No => ok false
           | conn.KeepAlive.Owed => ok true
-        if b2 && (c.send.max = c.send.una) then do
+        if (b2 && (c.send.max = c.send.una)) && (¬ c.ack_owed) then do
           let i ← c.send.next - 1#u64
           ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
         else do
@@ -352,7 +352,7 @@ private theorem plan_persist_tail_facts {B E : Type}
     · rename_i hka
       have hka' : c.keep_alive_owed = conn.KeepAlive.Owed ∧ c.send.max = c.send.una := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
-        exact ⟨hb2_iff.1 hka.1, hka.2⟩
+        exact ⟨hb2_iff.1 hka.1.1, hka.1.2⟩
       obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.send.next 1#u64 i1 hi1
@@ -423,7 +423,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
             let b2 ← match c.keep_alive_owed with
               | conn.KeepAlive.No => ok false
               | conn.KeepAlive.Owed => ok true
-            if b2 && (c.send.max = c.send.una) then do
+            if (b2 && (c.send.max = c.send.una)) && (¬ c.ack_owed) then do
               let i2 ← c.send.next - 1#u64
               ok (output.Planned.Segment { seq := i2, text := 0#u64, flags := arrive.ACK })
             else do
@@ -630,7 +630,7 @@ private theorem plan_new_text_facts {B E : Type}
       · rename_i hka
         have hka' : c.keep_alive_owed = conn.KeepAlive.Owed ∧ c.send.max = c.send.una := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
-          exact ⟨h3_iff.1 hka.1, hka.2⟩
+          exact ⟨h3_iff.1 hka.1.1, hka.1.2⟩
         obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.send.next 1#u64 i1 hi1
