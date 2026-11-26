@@ -654,24 +654,24 @@ theorem go_tail_echo_negotiated {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {before after : conn.Conn B E} {sg : arrive.Seg} {ce : Bool}
-    (echo : TcpLayerTopCloseArriveSpec.EchoNegotiated before.agreed before.ecn)
+    (echo : TcpLayerTopCloseArriveSpec.EchoRow before)
     (marked : ce = true → before.agreed.ecn = .On →
       conn.Conn.refresh_cold_mask iR iM eR eM
         { before with ecn := { tailEcn before sg with ece_owed := true } } = ok after)
     (unmarked : (ce = true → before.agreed.ecn = .Off) →
       after = { before with ecn := tailEcn before sg }) :
-    TcpLayerTopCloseArriveSpec.EchoNegotiated after.agreed after.ecn := by
+    TcpLayerTopCloseArriveSpec.EchoRow after := by
   by_cases acceptMark : ce = true ∧ before.agreed.ecn = .On
   · obtain ⟨_, actual, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
       { before with ecn := { tailEcn before sg with ece_owed := true } }
     have same := Result.ok_injective ((marked acceptMark.1 acceptMark.2).symm.trans actual)
     rw [same]
-    exact fun _ => acceptMark.2
+    exact ⟨fun _ => acceptMark.2, echo.2⟩
   · rw [unmarked (fun ceMarked => by
         cases hp : before.agreed.ecn
         · rfl
         · exact False.elim (acceptMark ⟨ceMarked, hp⟩))]
-    exact tail_ecn_echo_negotiated before sg echo
+    exact ⟨tail_ecn_echo_negotiated before sg echo.1, echo.2⟩
 
 end GoTail
 

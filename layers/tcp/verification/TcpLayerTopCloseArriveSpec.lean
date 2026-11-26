@@ -42,10 +42,106 @@ theorem EchoNegotiated.off {agreed : conn.Agreed} {ecn : conn.EcnState}
   · rfl
   · cases off.symm.trans (echo owed)
 
+/-- The live and saved congestion echo fields of a row. An empty saved
+incarnation also satisfies the assertion because its echo is cleared. -/
+def EchoRow {B E : Type} (row : conn.Conn B E) : Prop :=
+  EchoNegotiated row.agreed row.ecn ∧ EchoNegotiated row.reopen.saved.agreed row.reopen.saved.ecn
+
+theorem EchoRow.frame {B E : Type} {row next : conn.Conn B E}
+    (echo : EchoRow row) (agreed : next.agreed.ecn = row.agreed.ecn)
+    (owed : next.ecn.ece_owed = row.ecn.ece_owed)
+    (saved : next.reopen.saved = row.reopen.saved) : EchoRow next := by
+  unfold EchoRow EchoNegotiated at echo ⊢
+  rw [agreed, owed, saved]
+  exact echo
+
+private theorem saved_none_echo {saved : conn.TimeWaitSaved}
+    (run : conn.TimeWaitSaved.NONE = ok saved) : EchoNegotiated saved.agreed saved.ecn := by
+  unfold conn.TimeWaitSaved.NONE at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain rfl := (Result.ok_injective run).symm
+  intro owed
+  exact absurd owed (by simp [conn.EcnState.OFF])
+
+private theorem reopen_none_echo {reopen : conn.ReopenState}
+    (run : conn.ReopenState.NONE = ok reopen) :
+    EchoNegotiated reopen.saved.agreed reopen.saved.ecn := by
+  unfold conn.ReopenState.NONE at run
+  obtain ⟨_, saved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain rfl := (Result.ok_injective run).symm
+  exact saved_none_echo saved
+
+/-- Every occupied row in the host carries its live and saved echo facts. -/
+def RowsEcho {M B E R O : Type} (mem : memory.Memory M B E R O) (s : Tcp M B E R O) : Prop :=
+  ∀ i row, SlotSome mem s i row → EchoRow row
+
+theorem RowsEcho.frame {M B E R O : Type} {mem : memory.Memory M B E R O}
+    {s next : Tcp M B E R O} (echo : RowsEcho mem s) (rows : next.rows = s.rows) :
+    RowsEcho mem next := by
+  intro i row slot
+  unfold SlotSome at slot
+  rw [rows] at slot
+  exact echo i row slot
+
+/-- The actual arena setter replaces the selected echo facts with those of
+the row written, and leaves every other slot covered by the old host. -/
+theorem RowsEcho.store {M B E R O : Type} {mem : memory.Memory M B E R O}
+    {s next : Tcp M B E R O} {i : Usize} {old row : conn.Conn B E}
+    {back : Option (conn.Conn B E) → R}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (echo : RowsEcho mem s)
+    (selected :
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some old, back))
+    (write : next.rows = back (some row)) (after : EchoRow row) :
+    RowsEcho mem next := by
+  obtain ⟨count, read⟩ := rowLaw.2.1 s.rows i old back selected row
+  rintro j actual ⟨n, countNext, idx, lookup⟩
+  rw [write, count] at countNext
+  rw [write, read j] at lookup
+  by_cases same : j = i
+  · subst j
+    simp only [↓reduceIte] at lookup
+    obtain rfl := Option.some.inj (Result.ok_injective lookup)
+    exact after
+  · simp only [same, ↓reduceIte] at lookup
+    exact echo j actual ⟨n, countNext, idx, lookup⟩
+
 section conn
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+theorem reset_closed_echo_row {c row : conn.Conn B E}
+    (run : conn.Conn.reset_closed_in_place iR iM eR eM c = ok row) : EchoRow row := by
+  unfold conn.Conn.reset_closed_in_place at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, clearSaved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain rfl := (Result.ok_injective run).symm
+  exact ⟨fun owed => absurd owed (by simp [conn.EcnState.OFF]), reopen_none_echo clearSaved⟩
+
+theorem close_row_echo {c row : conn.Conn B E}
+    (run : arrive.Conn.close_row iR iM eR eM c = ok row)
+    (echo : EchoNegotiated c.agreed c.ecn) : EchoRow row := by
+  obtain ⟨_, _, clearSaved, selected, closed, _⟩ :=
+    TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM c
+  have same := Result.ok_injective (run.symm.trans selected)
+  rw [same, closed]
+  exact ⟨echo, reopen_none_echo clearSaved⟩
+
+theorem listen_again_echo {c row : conn.Conn B E}
+    (run : arrive.Conn.listen_again iR iM eR eM c = ok row)
+    (echo : EchoNegotiated c.agreed c.ecn) : EchoRow row := by
+  obtain ⟨_, _, clearSaved, selected, listening, _⟩ :=
+    TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM c
+  have same := Result.ok_injective (run.symm.trans selected)
+  rw [same, listening]
+  exact ⟨echo, reopen_none_echo clearSaved⟩
 
 private theorem idle_on_spec (x : conn.Conn B E) :
     alive.Conn.idle_on iR iM eR eM x =
@@ -380,7 +476,7 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
 
 theorem enter_time_wait_echo_negotiated {c row : conn.Conn B E} {now : U64}
     (run : conn.Conn.enter_time_wait iR iM eR eM c now = ok row)
-    (echo : EchoNegotiated c.agreed c.ecn) : EchoNegotiated row.agreed row.ecn := by
+    (echo : EchoRow c) : EchoRow row := by
   obtain ⟨_, selected, _⟩ := enter_time_wait_spec iR iM eR eM c now
   have same := Result.ok_injective (run.symm.trans selected)
   rw [same]
@@ -389,12 +485,12 @@ theorem enter_time_wait_echo_negotiated {c row : conn.Conn B E} {now : U64}
 theorem restore_time_wait_echo_negotiated {c row : conn.Conn B E}
     (run : arrive.Conn.restore_time_wait iR iM eR eM c = ok row)
     (echo : EchoNegotiated c.reopen.saved.agreed c.reopen.saved.ecn) :
-    EchoNegotiated row.agreed row.ecn := by
-  obtain ⟨_, _, _, actual, _, selected, _, _, restored⟩ :=
+    EchoRow row := by
+  obtain ⟨_, _, _, actual, clearSaved, selected, _, _, restored⟩ :=
     TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c
   have same : row = actual := Result.ok_injective (run.symm.trans selected)
   rw [same, restored]
-  exact echo
+  exact ⟨echo, saved_none_echo clearSaved⟩
 
 /-! ## `can_reopen_time_wait_spec` -/
 
@@ -704,6 +800,62 @@ theorem refresh_cold_mask_spec (c : conn.Conn B E) :
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM c
   exact ⟨mask, run, deferred,
     (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c _ run).2⟩
+
+theorem refresh_cold_mask_echo {c row : conn.Conn B E}
+    (run : conn.Conn.refresh_cold_mask iR iM eR eM c = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  obtain ⟨_, selected, _⟩ := refresh_cold_mask_spec iR iM eR eM c
+  have same := Result.ok_injective (run.symm.trans selected)
+  rw [same]
+  exact echo
+
+/-- The ECN setting controls offers. It keeps both the negotiated setting
+and the echo obligation, even when it refreshes the cold mask. -/
+theorem set_ecn_echo {c row : conn.Conn B E} {enabled : Bool}
+    (run : conn.Conn.set_ecn iR iM eR eM c enabled = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold conn.Conn.set_ecn at run
+  cases state : c.state <;>
+    simp only [state, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
+  all_goals try
+    have same := Result.ok_injective run
+    rw [← same]
+    exact echo
+  case Closed =>
+    cases enabled <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at run <;>
+      exact refresh_cold_mask_echo iR iM eR eM run echo
+  case Listen =>
+    cases enabled <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at run <;>
+      exact refresh_cold_mask_echo iR iM eR eM run echo
+  case SynSent =>
+    split at run
+    · cases enabled <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at run <;>
+        exact refresh_cold_mask_echo iR iM eR eM run echo
+    · have same := Result.ok_injective run
+      rw [← same]
+      exact echo
+
+/-- The shared SYN option handler preserves the ECN agreement and the echo
+while setting the other options. -/
+theorem agree_echo {c row : conn.Conn B E} {mss : Option U16} {scale : Option U8}
+    {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted}
+    {shift : U8}
+    (run : arrive.Conn.agree iR iM eR eM c mss scale stamps sack shift = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold arrive.Conn.agree at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨⟨_, _, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  exact refresh_cold_mask_echo iR iM eR eM
+    (by
+      repeat (obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run)
+      exact run) echo
 
 theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c = ok c' ∧
@@ -1057,14 +1209,14 @@ theorem reset_settings_spec (c : conn.Conn B E) :
   unfold user.Conn.reset_settings
   exact refresh_cold_mask_spec iR iM eR eM c0
 
-theorem reset_settings_echo_negotiated {c row : conn.Conn B E}
-    (run : user.Conn.reset_settings iR iM eR eM c = ok row) :
-    EchoNegotiated row.agreed row.ecn := by
+theorem reset_settings_echo_row {c row : conn.Conn B E}
+    (run : user.Conn.reset_settings iR iM eR eM c = ok row)
+    (saved : EchoNegotiated c.reopen.saved.agreed c.reopen.saved.ecn) :
+    EchoRow row := by
   obtain ⟨_, selected, _⟩ := reset_settings_spec iR iM eR eM c
   have same := Result.ok_injective (run.symm.trans selected)
   rw [same]
-  intro owed
-  exact absurd owed (by simp [conn.EcnState.OFF])
+  exact ⟨fun owed => absurd owed (by simp [conn.EcnState.OFF]), saved⟩
 
 /-! ## `reopen_from_time_wait_spec` -/
 
@@ -2304,7 +2456,7 @@ theorem reopen_echo_negotiated (lwB : PoolProofs.Lawful iR iM)
     {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c')
     (echo : EchoNegotiated c.agreed c.ecn) :
-    EchoNegotiated c'.agreed c'.ecn ∧ EchoNegotiated c'.reopen.saved.agreed c'.reopen.saved.ecn := by
+    EchoRow c' := by
   obtain ⟨actual, selected, facts⟩ := reopen_from_time_wait_spec iR iM eR eM lwB c decoded seg ends now
   have same : actual = c' := Result.ok_injective (selected.symm.trans run)
   subst actual
@@ -2373,6 +2525,36 @@ theorem reopen_saved_path_room
 
 
 end conn
+
+/-- Successful host initialization clears both echo fields in every occupied row. -/
+theorem tcp_new_rows_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {config : memory.Config} {arenas : memory.Arenas M B E R O} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E R O} (created : Tcp.new mem config arenas key = ok (some s)) :
+    RowsEcho mem s := by
+  unfold Tcp.new at created
+  obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+  split at created
+  · cases Result.ok_injective created
+  · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+    obtain ⟨_, count, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+    split at created
+    · cases Result.ok_injective created
+    · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+      dsimp only at created
+      split at created
+      · cases Result.ok_injective created
+      · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+        split at created
+        · obtain ⟨_, reset, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+          obtain rfl := (Option.some.inj (Result.ok_injective created)).symm
+          obtain ⟨count', allReset⟩ := TcpLayerTopStart.reset_rows_spec rowLaw count reset
+          intro i row slot
+          obtain ⟨_, slots, hidx, lookup⟩ := slot
+          have same := Result.ok_injective (slots.symm.trans count')
+          obtain ⟨_, _, resetRow⟩ := allReset i (same ▸ hidx) row lookup
+          exact reset_closed_echo_row _ _ _ _ resetRow
+        · cases Result.ok_injective created
 
 section host
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
