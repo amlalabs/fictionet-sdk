@@ -892,7 +892,8 @@ theorem advancing_ack_karn_sample_history {B E : Type}
     RttProofs.tcp after.rtt = RttSpec.FiniteTcp.observe
       ⟨RttProofs.config c.rtt_config, env.rtt_valid⟩
       (RttProofs.tcp c.rtt) (RttProofs.sample sample) ∧
-    (RttProofs.sample sample).Eligible ∧ acksNew inc.agreed inc.proto x = true ∧
+    (RttProofs.sample sample).Eligible ∧ after.karn.active = false ∧
+    acksNew inc.agreed inc.proto x = true ∧
     ∃ i sent more, i < (entries inc.log).length ∧
       (entries inc.log)[i]? = some (.sent sent more) ∧
       streamSend inc.agreed (proj ((entries inc.log).take i)) sent.seg = true ∧
@@ -920,7 +921,12 @@ theorem advancing_ack_karn_sample_history {B E : Type}
     subst sample
     have flight : c.send.max.val - c.send.una.val < 2147483648 :=
       Nat.lt_of_le_of_lt env.flight_le (by decide)
-    exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩,
+    have cleared : after.karn.active = false := by
+      apply Bool.eq_false_iff.mpr
+      intro stillActive
+      have beyond := ((observations synAcked).1.2.2 stillActive).2
+      exact (Nat.not_lt_of_ge picked.2.1) beyond
+    exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩, cleared,
       karn_sample_history matched four picked.1 env.iss_le_una flight
         picked.2.1 inRange postUna clock⟩
   · simp [ackRttSample, stamps, picked] at selected
