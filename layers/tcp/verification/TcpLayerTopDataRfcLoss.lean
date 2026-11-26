@@ -148,8 +148,9 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     (hloss_ok :
       let st := sndState a (proj tr)
       outstanding st y = true ∧
-      ((3 ≤ dupAcks a tr ∧ y = st.una) ∨
-       sackIsLost a tr y = true ∨
+      ((sackAgreed (proj tr) = true ∧
+          ((3 ≤ dupAcks a tr ∧ y = st.una) ∨ sackIsLost a tr y = true)) ∨
+       (sackAgreed (proj tr) = false ∧ fastRetransmitLoss a tr t y = true) ∨
        ((lossEpisode a tr).1.isSome = true ∧ y = st.una ∧
          match lastTrigger tr with
          | some (j, .received x _) => acksNew a (proj (tr.take j)) x = true
@@ -488,7 +489,11 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
       obtain ⟨k, t', l', b', r', hkj, hk⟩ := hOpen.2 i t0 c err hi l b r hc0 hinv j x m hij hj' hsyn
       exact ⟨k, t', l', b', r', hkj, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · unfold PushOk; intro hpf; rw [forall_snoc]; exact ⟨hPush hpf, trivial⟩
-  · refine ⟨?_, ?_⟩
+  · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+    refine ⟨?_, hPmtu.append_neutral [e]
+      (fun i ts ic => by cases i <;> simp [e])
+      (fun i ts limit => by cases i <;> simp [e])⟩
+    refine ⟨?_, ?_⟩
     · intro i t0 c hi
       obtain ⟨_, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ld_ne_report t y t0 _)
       exact hIcmp.1 i t0 c hi'

@@ -531,7 +531,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     -- PushOk
     · intro hnf; exact forall_prefixes_snoc (hPush hnf) trivial
     -- IcmpOk
-    · refine ⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩
+    · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+      refine ⟨?_, hPmtu.append_neutral [e]
+        (fun i ts ic => by cases i <;> simp [e])
+        (fun i ts limit => by cases i <;> simp [e])⟩
+      refine ⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         exact hIcmp.1 i ti ci hi

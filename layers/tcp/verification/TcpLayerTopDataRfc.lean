@@ -764,7 +764,11 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   · unfold PushOk; intro hpf; rw [forall_snoc]; refine ⟨hPush hpf, ?_⟩
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+    refine ⟨?_, hPmtu.append_neutral [e]
+      (fun i ts ic => by cases i <;> simp [isDataUserEntry_not_icmp he])
+      (fun i ts limit => by cases i <;> simp [isDataUserEntry_not_wire he])⟩
+    refine ⟨?_, ?_⟩
     · intro i t c hi
       obtain ⟨_, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_report he t _)
       exact hIcmp.1 i t c hi'
