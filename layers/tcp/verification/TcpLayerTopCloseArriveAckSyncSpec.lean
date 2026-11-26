@@ -1170,11 +1170,11 @@ private theorem accept_ack_sync_detail_spec
         (adv : c.send.una.val < ack.val) : AckAdvancingTimers c c' ack ece_on := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
         (by simp [established])]
-      obtain ⟨⟨t_us, t_ps, t_os, t_rt, t_part⟩, t_idle, t_ka, t_ut, t_tw⟩ :=
+      obtain ⟨⟨t_us, t_ps, t_os, t_rt, t_part, t_urg⟩, t_idle, t_ka, t_ut, t_tw⟩ :=
         advancing_ack_stage_timers iR iM eR eM lwB lwE self2 self3 ack seg ece_on _ hs3_ok
           hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
           hvalid hbound hflight_usize adv
-      refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, fun hoff => ?_, t_tw, ?_⟩
+      refine ⟨⟨?_, ?_, ?_, ?_, ?_, t_urg⟩, fun hoff => ?_, t_tw, ?_⟩
       · show ret5.una_since = _ ∨ ret5.una_since = _
         rcases h5_us with h | h
         · rw [h]; exact t_us
