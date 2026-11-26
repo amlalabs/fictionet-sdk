@@ -70,33 +70,32 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hro : ro' = false → row1.reports.pending = false)
     (hao : ao' = false → row1.retrans.negative_advice_owed = false)
     (hcold : ColdMaskSound row1)
-    (hrecv_st : row1.recv.buffer.storage = row0.recv.buffer.storage)
-    (hsend_st : row1.send.buffer.storage = row0.send.buffer.storage)
-    (hearly_rows : row1.recv.early.rows = row0.recv.early.rows)
+    (hrecv_st : row1.recv_buffer.storage = row0.recv_buffer.storage)
+    (hsend_st : row1.send_buffer.storage = row0.send_buffer.storage)
+    (hearly_rows : row1.early.rows = row0.early.rows)
     (hsacked_rows : row1.sacked.rows = row0.sacked.rows)
-    (hrecv_wf : RingWf (bufLaw laws) row1.recv.buffer)
-    (hsend_wf : RingWf (bufLaw laws) row1.send.buffer)
+    (hrecv_wf : RingWf (bufLaw laws) row1.recv_buffer)
+    (hsend_wf : RingWf (bufLaw laws) row1.send_buffer)
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row1)
-    (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) row1.recv.early row1.recv.next.val
+    (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) row1.early row1.recv.next.val
       (min row1.recv.edge.val
         (row1.recv.next.val +
-          (((bufLaw laws).view row1.recv.buffer.storage).length - row1.recv.buffer.len.val))))
+          (((bufLaw laws).view row1.recv_buffer.storage).length - row1.recv_buffer.len.val))))
     (hedge : row1.recv.edge = row0.recv.edge)
     (hnext : row1.recv.next = row0.recv.next)
     (hack_delay : row1.ack_delay_ms = row0.ack_delay_ms)
     (hchal : row1.challenge = row0.challenge)
+    (hchal_limit : row1.settings.challenge_limit = row0.settings.challenge_limit)
     (hka_ms : row1.keep_alive_ms = row0.keep_alive_ms)
     (hut_ms : row1.user_timeout_ms = row0.user_timeout_ms)
     (hidle : row1.idle = row0.idle)
-    (hr1 : row1.retrans.r1_ms = row0.retrans.r1_ms)
     (hr2s : row1.retrans.r2_syn_ms = row0.retrans.r2_syn_ms)
-    (hr2 : row1.retrans.r2_ms = row0.retrans.r2_ms)
     (hrtt_cfg : row1.rtt_config = row0.rtt_config)
     (howes : row1.owes =
       match row1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
     (htimers : row1.timers = conn.Timers.NONE)
     (hdef : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (htwf : row1.reopen.tw_at_far = false)
+    (htwf : row1.incarnation.tw_at_far = false)
     (hka_at : row1.keep_alive_at = seq.FAR)
     (hut_at : row1.user_timeout_at = seq.FAR)
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No) :
@@ -117,7 +116,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
       live_no_close_report := fun h => absurd hst h
       est_fin_none := fun established => by rw [hst] at established; cases established
       rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
-      retrans_limits_wf := by rw [hr1, hr2s, hr2]; exact h0.retrans_limits_wf
+      retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
       syn_una_iss_sync := fun h => absurd h hnot4
       ts_offset_sync := fun h => absurd h hnot4
       receive_shift_sync := fun h => absurd h hnot4
@@ -126,7 +125,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
       send_max_le_buf := fun h => absurd h hnot4
       slot_wf := ⟨hrecv_wf, hsend_wf, by rw [hrecv_st]; exact hrl, by rw [hsend_st]; exact hsl,
         by rw [hearly_rows]; exact hel, by rw [hsacked_rows]; exact hsal, hsack, hruns,
-        by rw [hack_delay]; exact hackd, by rw [hchal]; exact hchal0,
+        by rw [hack_delay]; exact hackd, by rw [hchal, hchal_limit]; exact hchal0,
         by rw [hka_ms]; exact hka0, by rw [hut_ms]; exact hut0,
         by rw [hidle, hka_ms, hut_ms]; exact hidle0,
         fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
