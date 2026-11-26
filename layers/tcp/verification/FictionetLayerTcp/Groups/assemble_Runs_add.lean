@@ -26,6 +26,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
 public import FictionetLayerTcp.Groups.arrive_Step
+public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -262,46 +263,59 @@ def arrive.Conn.accept_ack
             coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3) new_sack
         else ok self2
     let self4 ←
-      if (self2.send.una <= ack) && (ack <= self3.send.max)
+      if (sack_len > 0#u8) && b1
+      then
+        if self2.send.una <= ack
+        then
+          if ack <= self3.send.max
+          then
+            arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self3 (b2 && b3)
+          else ok self3
+        else ok self3
+      else ok self3
+    let self5 ←
+      if (self2.send.una <= ack) && (ack <= self4.send.max)
       then
         do
-        let position ← seq.lift_seq self3.recv.next seg.seq
+        let position ← seq.lift_seq self4.recv.next seg.seq
         arrive.Conn.take_window coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
-            self3
+            self4
               with
               has_rx_ack_window := true, last_rx_ack_window := seg.window
           } position self2.send.una ack offered
       else
         ok
           {
-            self3
+            self4
               with
               has_rx_ack_window := true, last_rx_ack_window := seg.window
           }
-    let self5 ←
-      if (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
+    let self6 ←
+      if (self4.send.window = 0#u64) || (self5.send.window = 0#u64)
       then
         alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self4
-      else ok self4
+          coreconvertAsMutESliceRunInst self5
+      else ok self5
     let b4 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self5
-    let self6 ←
+        coreconvertAsMutESliceRunInst self6
+    let self7 ←
       if b4
       then
         alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self5
-      else ok self5
+          coreconvertAsMutESliceRunInst self6
+      else ok self6
     arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self6
+      coreconvertAsMutESliceRunInst self7
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_ack_with]:
     Source: 'layers/tcp/src/arrive.rs' -/
