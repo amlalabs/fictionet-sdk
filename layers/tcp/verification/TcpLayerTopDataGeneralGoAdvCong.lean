@@ -22,6 +22,8 @@ recovery) leave the congestion state `congestion.open_ack` gives
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -469,5 +471,236 @@ theorem adv_open_congestion (lwE : PoolProofs.Lawful eR eM)
 #print axioms adv_open_congestion
 
 end Inner
+
+/-! ## The congestion record of an advancing ACK outside fast recovery -/
+
+section Record
+
+open TcpProtoSpec
+open TcpLayerTopFrame (Fld)
+open TcpLayerTopDataProcBurst (optEntry)
+
+/-- The receive's own entries before its congestion record: an RTT sample and
+an urgent report. -/
+def headEs {M : Type} (t : Nat) (optRtt optUrg : Option Nat) : List (Entry M) :=
+  optEntry optRtt (Entry.rtt t) ++ optEntry optUrg (fun n => Entry.report t (.urgent n))
+
+theorem headEs_react {M : Type} (t : Nat) (optRtt optUrg : Option Nat) :
+    ∀ e ∈ (headEs t optRtt optUrg : List (Entry M)), e.isReaction = true := by
+  intro e he
+  simp only [headEs, List.mem_append] at he
+  rcases he with he | he
+  · cases optRtt with
+    | none => simp [optEntry] at he
+    | some r => simp only [optEntry, List.mem_singleton] at he; rw [he]; rfl
+  · cases optUrg with
+    | none => simp [optEntry] at he
+    | some n => simp only [optEntry, List.mem_singleton] at he; rw [he]; rfl
+
+theorem headEs_noCong {M : Type} (t : Nat) (optRtt optUrg : Option Nat) :
+    (headEs t optRtt optUrg : List (Entry M)).any Entry.isCongestion = false := by
+  simp only [headEs, List.any_append]
+  cases optRtt <;> cases optUrg <;> rfl
+
+theorem congestionNow_append_noCong {M : Type} (tr es : List (Entry M))
+    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c) :
+    congestionNow (tr ++ es) = congestionNow tr := by
+  induction es using List.reverseRecOn with
+  | nil => simp
+  | append_singleton es e ih =>
+    rw [← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))]
+    exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+
+theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) (t : Nat)
+    (optRtt optUrg : Option Nat) :
+    congestionNow (tr ++ Entry.received x m :: headEs t optRtt optUrg) = congestionNow tr := by
+  rw [show tr ++ Entry.received x m :: headEs t optRtt optUrg =
+    (tr ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
+    congestionNow_append_noCong, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong]
+  · intro t c h; cases h
+  · intro e he t' c h
+    subst h
+    have := headEs_noCong (M := M) t optRtt optUrg
+    rw [List.any_eq_false] at this
+    exact absurd rfl (this _ he)
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- The congestion record `cv` of the state `nw` that `congestion.open_ack`
+leaves of the row's state, after the processed advancing ACK `x` and the
+receive's RTT sample and urgent report: `CongestionStepOk` (RFC 5681 section
+3.1: outside fast recovery and a loss episode, cwnd grows by at most SMSS and
+ssthresh is kept), its SMSS within the send MSS, and cwnd at most the previous
+record's plus SMSS (the bound a record after a repaired loss needs). Also:
+the old log is neither in fast recovery nor in a loss episode. -/
+theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    (net : Network) {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
+    {una next : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hestL : established inc.agreed inc.proto = true)
+    (hpeer : (peerSyn inc.proto).isSome = true) (hsyn : x.seg.header.flags.syn = false)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hopen : OpenAck c.congestion nw una next) :
+    let cv : CongestionVars := ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩
+    let tr3 := entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg
+    CongestionStepOk inc.agreed tr3 (congestionNow tr3) cv ∧
+      cv.smss ≤ sendMssNow net.version inc.agreed (proj (entries inc.log) ++ [Event.received x]) ∧
+      (∀ pc, congestionNow tr3 = some pc → cv.cwnd ≤ pc.cwnd + cv.smss) ∧
+      inRecovery inc.agreed (entries inc.log) = false ∧
+      (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+  intro cv tr3
+  obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, o2, o3, -, -, o6, -⟩ := hm.cong_sync hft hestL
+  have hnot : ¬ (inRecovery inc.agreed (entries inc.log) = true ∨
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) := fun h => hnf (o6.mpr h)
+  have hrec : inRecovery inc.agreed (entries inc.log) = false := by
+    cases h : inRecovery inc.agreed (entries inc.log)
+    · rfl
+    · exact absurd (Or.inl h) hnot
+  have hep : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+    cases h : (lossEpisode inc.agreed (entries inc.log)).1
+    · rfl
+    · exact absurd (Or.inr (by rw [h]; rfl)) hnot
+  obtain ⟨heq, -, hgrow, -⟩ := hopen
+  have hss : nw.ssthresh = c.congestion.ssthresh := by rw [heq]
+  have hms : nw.mss = c.congestion.mss := by rw [heq]
+  have hnow : congestionNow tr3 = some pc := by
+    show congestionNow (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg) = _
+    rw [congestionNow_head]; exact hpc
+  have hcw : cv.cwnd ≤ pc.cwnd + cv.smss := by
+    show nw.cwnd.val ≤ pc.cwnd + nw.mss.val
+    rw [hpcw, hms]; exact hgrow
+  refine ⟨?_, ?_, ?_, hrec, hep⟩
+  · rw [hnow]
+    exact TcpLayerTopDataProcTail.congestionStepOk_of_open_ack (headEs_react _ _ _)
+      (headEs_noCong _ _ _) hnew hep hrec
+      (by show nw.ssthresh.val ≤ pc.ssthresh; rw [hss, hpss])
+      ⟨fun _ => hcw, fun _ _ => hcw⟩
+  · have hps : (peerSyn (proj (entries inc.log) ++ [Event.received x])).isSome = true := by
+      rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed _ x hsyn).1]
+      exact hpeer
+    show nw.mss.val ≤ _
+    unfold sendMssNow
+    rw [hps]
+    simp only [↓reduceIte]
+    rw [hms]
+    omega
+  · intro pc' hpc'
+    rw [hnow] at hpc'
+    obtain rfl := Option.some.inj hpc'
+    exact hcw
+
+#print axioms adv_open_record
+
+end Record
+
+/-! ## The congestion-avoidance budget of the segments an advancing ACK acknowledges -/
+
+section CaAcked
+
+open TcpProtoSpec
+
+theorem sum_map_le {α : Type} (l : List α) (f g : α → Nat) (h : ∀ a ∈ l, f a ≤ g a) :
+    (l.map f).sum ≤ (l.map g).sum := by
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+    simp only [List.map_cons, List.sum_cons]
+    exact Nat.add_le_add (h a List.mem_cons_self) (ih fun b hb => h b (List.mem_cons_of_mem _ hb))
+
+/-- A sum over the entries after send `i` grows when each term does; the
+two filters agree below the log's length. -/
+theorem sum_filter_le (L i : Nat) (F G : Nat → Nat) (h : ∀ k, F k ≤ G k) :
+    (((List.range L).filter (fun k => decide (i < k))).map F).sum ≤
+      (((List.range L).filter (fun k => decide (i < k ∧ k ≤ L - 1))).map G).sum := by
+  have hfil : (List.range L).filter (fun k => decide (i < k)) =
+      (List.range L).filter (fun k => decide (i < k ∧ k ≤ L - 1)) := by
+    apply List.filter_congr
+    intro k hk
+    rw [List.mem_range] at hk
+    simp only [decide_eq_decide]
+    omega
+  rw [hfil]
+  exact sum_map_le _ F G (fun k _ => h k)
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- The first clause of `AdvReactionOk`: for every segment the ACK newly
+acknowledges, the congestion-avoidance growth recorded since its send is at
+most the largest SMSS recorded since (RFC 5681 section 3.1, "cwnd MUST NOT be
+increased by more than SMSS bytes per RTT"). From the row's
+`rowAvoidanceHistory`. -/
+theorem adv_ca_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hestL : established inc.agreed inc.proto = true)
+    (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
+    (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
+    (hle : c.send.una.val ≤ c.send.max.val)
+    (hspan : c.send.max.val - c.send.una.val < 4294967296) :
+    let a := inc.agreed
+    let tr := entries inc.log
+    ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      streamSend a (proj (tr.take i)) s.seg = true →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+        lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+      (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
+        match tr[k]?, congestionNow (tr.take k) with
+        | some (.congestion _ c), some pc =>
+          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true
+          then c.cwnd - pc.cwnd else 0
+        | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1) := by
+  intro a tr i s n hi hget hss hy
+  obtain ⟨y, hocc, hout, -⟩ := hy
+  have hproj : proj tr = inc.proto := rfl
+  rw [hproj] at hout
+  obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
+    hspan hout
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, avoid⟩ := hm.cong_sync hft hestL
+  have hw := avoid i s n hi hget hss yN h1 h2 hocc
+  dsimp only at hw
+  obtain ⟨hz, hb⟩ := hw
+  by_cases hr : c.congestion.round_end.val ≤ yN
+  · refine Nat.le_trans (sum_filter_le tr.length i _ _ ?_)
+      (Nat.le_trans (Nat.le_of_eq (hz hr)) (Nat.zero_le _))
+    intro k
+    generalize congestionNow (tr.take k) = q
+    generalize tr[k]? = o
+    rcases o with _ | e
+    · exact Nat.zero_le _
+    · cases e <;> try exact Nat.zero_le _
+      rcases q with _ | pc
+      · exact Nat.zero_le _
+      · dsimp only
+        split_ifs with hp hq
+        · exact Nat.le_refl _
+        · exact absurd ⟨hp.1, Nat.le_of_lt hp.2.1, hp.2.2⟩ hq
+        · exact Nat.zero_le _
+        · exact Nat.zero_le _
+  · refine Nat.le_trans (sum_filter_le tr.length i _ _ ?_) (hb (by omega))
+    intro k
+    generalize congestionNow (tr.take k) = q
+    generalize tr[k]? = o
+    rcases o with _ | e
+    · exact Nat.zero_le _
+    · cases e <;> try exact Nat.zero_le _
+      rcases q with _ | pc
+      · exact Nat.zero_le _
+      · dsimp only
+        split_ifs with hp hq
+        · exact Nat.le_refl _
+        · exact absurd ⟨hp.1, Nat.le_of_lt hp.2.1, hp.2.2⟩ hq
+        · exact Nat.zero_le _
+        · exact Nat.zero_le _
+
+#print axioms adv_ca_acked
+
+end CaAcked
 
 end TcpLayerTopDataGeneralGoAdvCong
