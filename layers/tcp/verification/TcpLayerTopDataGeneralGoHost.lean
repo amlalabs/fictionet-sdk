@@ -406,6 +406,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (c'.send.next.val - c'.send.una.val < c'.send.buffer.len.val → c'.owes = true) ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
     c'.now = c.now ∧ c'.send.fin = c.send.fin ∧
+    c'.has_rx_ack_window = true ∧ c'.last_rx_ack_window = sg.window ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
@@ -424,7 +425,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
-  obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
+  obtain ⟨c5, c6, -, hk, ⟨hhas5, hwindow5⟩, hx, -, hncl⟩ :=
+    goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   have hk' := hk
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, h5ends, -, h5rep, -, -, h5owes, h5reset, h5r1, h5r2,
@@ -441,7 +443,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have h6ends : c6.ends = c5.ends := by rw [hpost'.1]
   have h6gen : c6.generation = c5.generation := by rw [hpost'.1]
   have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
-  obtain ⟨-, -, -, -, -, -, hnot, htake⟩ := hpost'
+  obtain ⟨htext, -, -, -, -, -, hnot, htake⟩ := hpost'
   have h6rep : c6.reports = c5.reports :=
     hnot (by
       rw [TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg']
@@ -469,7 +471,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     by rw [hc']; exact h6gen.trans h5gen,
     by rw [hc']; show ((bufLaw laws).view c6.recv.buffer.storage).length = _; rw [h6len, h5recv],
     fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
-    by rw [k_next, k_max]; exact w_nm, k_now, k_fin, ?_⟩
+    by rw [k_next, k_max]; exact w_nm, k_now, k_fin,
+    by rw [hc', htext]; exact hhas5, by rw [hc', htext]; exact hwindow5, ?_⟩
   · rcases hr with ho | hd
     · left; rw [howes, h6owes, h5owes, ho]; rfl
     · right; rw [hdef]; exact hd
@@ -572,7 +575,7 @@ theorem go_slice_ack_view {B E : Type}
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  have hkeep := go_stage_rx lwB lwE env hest hgo hc3
+  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
@@ -736,7 +739,7 @@ theorem go_slice_cold_mask_sound {B E : Type}
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  have hkeep := go_stage_rx lwB lwE env hest hgo hc3
+  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -⟩ := hkeep
   obtain ⟨-, hcl, hncl⟩ := htail hA
@@ -1056,7 +1059,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
-  obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
+  obtain ⟨c5, c6, -, hk, -, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -⟩ := hk
   obtain ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg⟩ :=
@@ -1235,6 +1238,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       f ≠ .listening_eq → f ≠ .agreed_scaling_sync → f ≠ .fin_called_iff → f ≠ .fin_sent_iff →
       f ≠ .phase_eq → f ≠ .live_sync →
       f ≠ .early_above_next → f ≠ .state_sync →
+      f ≠ .rx_ack_window_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1266,7 +1270,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   -- the end of the `Go` tail leaves `owes` set for a queued or sent FIN and for
   -- octets past SND.NXT: the four progress clauses of `ProcRowOk`
   obtain ⟨hready, t_st, t_agr, t_reset, t_r1, t_r2, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
-    t_fin, t_len, t_un, t_nm, t_now, t_fin_eq, t_rcv, t_buf, t_early, t_est⟩ :=
+    t_fin, t_len, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_rcv, t_buf, t_early, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
     hurg hce_back hbytes hdata samp hsamp
@@ -1562,7 +1566,17 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
         simp
       · rw [hfin_acked, huna]
         exact hfin_acked_old
-    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst
+    by_cases hwin : f = .rx_ack_window_sync
+    · subst f
+      change HasFourTuple c'.state →
+        (if c'.has_rx_ack_window then some (UInt16.ofNat c'.last_rx_ack_window.val) else none) =
+          ((rxs inc'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
+            (·.seg.header.window)
+      rw [hinc']
+      exact TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go (es := [])
+        (fun _ h => by cases h) hact (by rw [hx]; exact hack)
+        t_has t_window (by rw [hx]; exact hseg.window)
+    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
