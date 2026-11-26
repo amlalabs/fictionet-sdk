@@ -376,7 +376,7 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (sg : arrive.Seg) (arr : TcpProtoSpec.Arrival)
-    (hdisc : TcpProtoSpec.discardsSyn arr = false)
+    (admitted : TcpProtoSpec.Lookup.discardsIngress arr = false)
     (hseq : arr.segment.header.seq = UInt32.ofNat sg.seq.val)
     (hack : arr.segment.header.ack = UInt32.ofNat sg.ack.val)
     (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -401,11 +401,12 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
             TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
               ⟪out'.val⟫ ∧
             TcpProtoSpec.ClosedOk arr (some r)) := by
+  obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   obtain ⟨rep, hrep, hrf_rst, hrf_ack, hrf_noack⟩ := reset_for_spec sg arr.segment hseq hf ht hlt
   refine ⟨rep, hrep, ?_, ?_⟩
   · intro hnone
     cases hrst : arr.segment.header.flags.rst with
-    | true => simp [TcpProtoSpec.ClosedOk, hdisc, hrst]
+    | true => simp [TcpProtoSpec.ClosedOk, hdisc, group, hrst]
     | false =>
       exfalso
       cases ha : arr.segment.header.flags.ack with
@@ -426,7 +427,7 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       write_reset_rfc lw s out sg arr.segment rep hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep
         hports howed
     refine ⟨s', out', r, hwr, henc, ?_⟩
-    simp only [TcpProtoSpec.ClosedOk, hdisc, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    simp only [TcpProtoSpec.ClosedOk, hdisc, group, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨r, rfl, hrst_ok⟩
 
 /-! ## `listen` against `ListenOk` (RFC 9293 section 3.10.7.2) -/
@@ -652,7 +653,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (key : Array U8 32#usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B E) (len : Usize)
-    (hdisc : TcpProtoSpec.discardsSyn arr = false)
+    (admitted : TcpProtoSpec.Lookup.discardsIngress arr = false)
     (hhdr : TcpSegmentRfc.hdrOf d.fields = arr.segment.header)
     (hrep : TcpSegmentRfc.Rep d.options arr.segment.options)
     (hsg : arrive.seg_of d len = ok sg)
@@ -673,6 +674,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = false →
       rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .ignore) := by
+  obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   have hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
     rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]; rfl
   obtain ⟨hmss, hts⟩ := decoded_mss_ts d arr.segment len sg hrep hsg
@@ -683,14 +685,14 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [hr] at h
     simp only [↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, Or.inr (Or.inl hr)⟩
+    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr (Or.inl hr))⟩
   · intro hr ha
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [has_ack, bind_ok, ← hf, ha] at h
     simp only [↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, fun r hok => ⟨hdisc, hr, Or.inl ha, hok⟩⟩
+    exact ⟨e1.symm, e2.symm, fun r hok => ⟨hdisc, group, hr, Or.inl ha, hok⟩⟩
   · intro hr ha hs
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -707,7 +709,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨r0, hr0, h⟩ := bind_ok_inv h
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, hr, Or.inr ⟨hs, ?_⟩, hok⟩⟩
+      refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, ?_⟩, hok⟩⟩
       obtain ⟨m, hm, hmv⟩ := accept_syn_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc hzero
       unfold TcpProtoSpec.noSendRoom
       refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
@@ -740,7 +742,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
         rw [← ok_inj hr4]
         exact hr3_st
-      exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, hr, ha, hs⟩⟩
+      exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, group, hr, ha, hs⟩⟩
   · intro hr ha hs
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -749,7 +751,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [has_syn, bind_ok, ← hf, hs] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr ⟨hr, ha, hs⟩)⟩
+    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr (Or.inr ⟨hr, ha, hs⟩))⟩
 
 /-! ## `Tcp.find` against `Lookup.Dispatch` -/
 
@@ -1104,7 +1106,7 @@ non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
 * `none`: `Dispatch ... (.closed reply)` for every `ClosedOk` reply. -/
 theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
-    (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.discardsSyn arr = false) (count : Usize)
+    (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
