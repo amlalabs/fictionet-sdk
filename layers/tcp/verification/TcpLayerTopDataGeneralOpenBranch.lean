@@ -358,20 +358,31 @@ theorem aogw_no_ack {B E : Type}
     have e' := Prod.mk.inj (ok_inj h)
     exact ⟨e'.1.symm, fun hc => absurd hc hce, fun _ => by rw [← e'.2]⟩
 
+private theorem cold_mask_clear_ece {B E : Type} (c : conn.Conn B E)
+    (sound : TcpLayerTopInv.ColdMaskSound c) :
+    TcpLayerTopInv.ColdMaskSound { c with ecn := { c.ecn with ece_owed := false } } := by
+  constructor
+  · intro cold
+    apply sound.1
+    cases old : c.ecn.ece_owed <;>
+      simp_all only [TcpLayerTopInv.coldTx, old, Bool.or_false, Bool.or_true, Bool.true_or]
+  · exact sound.2
+
 private theorem heard_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c final : conn.Conn B E) (run : alive.Conn.heard iR iM eR eM c c.now = ok final) :
     final.recv = c.recv ∧ final.timers.retransmit = c.timers.retransmit ∧
-      final.now = c.now ∧ final.rtt = c.rtt ∧ final.state = c.state := by
+      final.now = c.now ∧ final.rtt = c.rtt ∧ final.state = c.state ∧
+      (TcpLayerTopInv.ColdMaskSound c → TcpLayerTopInv.ColdMaskSound final) := by
   obtain ⟨actual, eq, off, on⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c c.now
   rw [run] at eq
   obtain rfl := ok_inj eq
   cases idle : c.idle with
-  | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
   | On =>
     obtain ⟨tm, same, timer, _⟩ := on idle
-    rw [same]; exact ⟨rfl, timer, rfl, rfl, rfl⟩
+    rw [same]; exact ⟨rfl, timer, rfl, rfl, rfl, fun sound => sound⟩
 
 private theorem timestamp_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -379,19 +390,20 @@ private theorem timestamp_timer_frame {B E : Type}
     (c final : conn.Conn B E) (sg : arrive.Seg) (bounded : c.recv.next.val < seq.LIMIT.val)
     (run : arrive.Conn.note_timestamp iR iM eR eM c sg = ok final) :
     final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧ final.rtt = c.rtt ∧
-      final.recv = c.recv ∧ final.state = c.state := by
+      final.recv = c.recv ∧ final.state = c.state ∧
+      (TcpLayerTopInv.ColdMaskSound c → TcpLayerTopInv.ColdMaskSound final) := by
   obtain ⟨actual, eq, shape⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
     iR iM eR eM c sg bounded
   rw [run] at eq
   obtain rfl := ok_inj eq
   cases stamps : sg.stamps with
-  | none => simp only [stamps] at shape; rw [shape]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | none => simp only [stamps] at shape; rw [shape]; exact ⟨rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
   | some pair =>
     rcases pair with ⟨value, echo⟩
     simp only [stamps] at shape
     obtain ⟨pos, _, shape⟩ := shape
     rw [shape]
-    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
 
 /-- With `<ACK>`: `arrive_ack_with`; a `Step` other than `Go` ends the run. -/
 theorem aogw_ack_with_text {B E : Type}
@@ -419,7 +431,9 @@ theorem aogw_ack_with_text {B E : Type}
           (c2.recv.next.val < seq.LIMIT.val →
             textInput.timers.retransmit = c2.timers.retransmit ∧
             textInput.now = c2.now ∧ textInput.rtt = c2.rtt ∧
-            textInput.recv = c2.recv ∧ textInput.state = c2.state)) := by
+            textInput.recv = c2.recv ∧ textInput.state = c2.state ∧
+            (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound textInput)) ∧
+          c'.state = textOutput.state) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -445,20 +459,22 @@ theorem aogw_ack_with_text {B E : Type}
   · rw [ite_t (hgo.mpr hg)] at h
     obtain ⟨c3, hheard, h⟩ := bind_ok_inv h
     obtain ⟨c4, htstamp, h⟩ := bind_ok_inv h
-    obtain ⟨⟨e0, b7⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨e0, b7⟩, hecn, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨b8, -, h⟩ := bind_ok_inv h
-    obtain ⟨es, -, h⟩ := bind_ok_inv h
+    obtain ⟨es, hclear, h⟩ := bind_ok_inv h
     obtain ⟨b9, -, h⟩ := bind_ok_inv h
     obtain ⟨c5, hce, h⟩ := bind_ok_inv h
     obtain ⟨c6, htext, h⟩ := bind_ok_inv h
     obtain ⟨c7, hposted, h⟩ := bind_ok_inv h
     have entered (bounded : c2.recv.next.val < seq.LIMIT.val) :
         c5.timers.retransmit = c2.timers.retransmit ∧ c5.now = c2.now ∧ c5.rtt = c2.rtt ∧
-        c5.recv = c2.recv ∧ c5.state = c2.state := by
-      obtain ⟨hrecv, htimer, hnow, hrtt, hstate⟩ := heard_timer_frame iR iM eR eM c2 c3 hheard
+        c5.recv = c2.recv ∧ c5.state = c2.state ∧
+        (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound c5) := by
+      obtain ⟨hrecv, htimer, hnow, hrtt, hstate, hsound⟩ := heard_timer_frame iR iM eR eM c2 c3 hheard
       have stamped : c4.timers.retransmit = c3.timers.retransmit ∧ c4.now = c3.now ∧ c4.rtt = c3.rtt ∧
-          c4.recv = c3.recv ∧ c4.state = c3.state := by
+          c4.recv = c3.recv ∧ c4.state = c3.state ∧
+          (TcpLayerTopInv.ColdMaskSound c3 → TcpLayerTopInv.ColdMaskSound c4) := by
         split at htstamp
         · obtain ⟨⟨stamp, on⟩, matched, htstamp⟩ := bind_ok_inv htstamp
           simp only [uncurry_apply_pair] at htstamp
@@ -466,49 +482,68 @@ theorem aogw_ack_with_text {B E : Type}
           cases agreed : c3.agreed.stamps with
           | Off =>
             simp only [agreed, Bool.false_eq_true, ↓reduceIte] at htstamp
-            rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+            have unchanged : { c3 with agreed := { c3.agreed with stamps := .Off } } = c3 := by
+              rw [← agreed]
+            rw [unchanged] at htstamp
+            rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
           | On =>
             simp only [agreed, ↓reduceIte] at htstamp
-            exact timestamp_timer_frame iR iM eR eM
-              { c3 with agreed := { c3.agreed with stamps := .On } } c4 sg
-              (by change c3.recv.next.val < _; rw [hrecv]; exact bounded) htstamp
-        · rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+            have unchanged : { c3 with agreed := { c3.agreed with stamps := .On } } = c3 := by
+              rw [← agreed]
+            rw [unchanged] at htstamp
+            exact timestamp_timer_frame iR iM eR eM c3 c4 sg
+              (by rw [hrecv]; exact bounded) htstamp
+        · rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
       have marked : c5.timers.retransmit = c4.timers.retransmit ∧ c5.now = c4.now ∧ c5.rtt = c4.rtt ∧
-          c5.recv = c4.recv ∧ c5.state = c4.state := by
+          c5.recv = c4.recv ∧ c5.state = c4.state ∧
+          (TcpLayerTopInv.ColdMaskSound c4 → TcpLayerTopInv.ColdMaskSound c5) := by
         split at hce
-        · obtain ⟨mask, eq, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
+        · obtain ⟨mask, eq, _, sound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
             iR iM eR eM { c4 with agreed := { c4.agreed with ecn := e0 }, ecn := { es with ece_owed := true } }
           rw [hce] at eq
           obtain rfl := ok_inj eq
-          exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · rw [← ok_inj hce]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨stimer, snow, srtt, srecv, sstate⟩ := stamped
-      obtain ⟨mtimer, mnow, mrtt, mrecv, mstate⟩ := marked
+          exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => sound⟩
+        · rw [← ok_inj hce]
+          have agreed : e0 = c4.agreed.ecn := (ecn_match_eq c4 e0 b7 hecn).1
+          rw [agreed]
+          refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
+          split at hclear
+          · rw [← ok_inj hclear]
+            exact cold_mask_clear_ece c4
+          · rw [← ok_inj hclear]
+            exact id
+      obtain ⟨stimer, snow, srtt, srecv, sstate, ssound⟩ := stamped
+      obtain ⟨mtimer, mnow, mrtt, mrecv, mstate, msound⟩ := marked
       exact ⟨mtimer.trans (stimer.trans htimer), mnow.trans (snow.trans hnow),
-        mrtt.trans (srtt.trans hrtt), mrecv.trans (srecv.trans hrecv), mstate.trans (sstate.trans hstate)⟩
+        mrtt.trans (srtt.trans hrtt), mrecv.trans (srecv.trans hrecv), mstate.trans (sstate.trans hstate), fun sound => msound (ssound (hsound sound))⟩
     have posted : c7.timers.retransmit = c6.timers.retransmit ∧
-        c7.now = c6.now ∧ c7.rtt = c6.rtt := by
+        c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.state = c6.state := by
       split at hposted
-      · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl⟩
+      · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl, rfl⟩
       · split at hposted
-        · obtain ⟨⟨state, closed⟩, _, hposted⟩ := bind_ok_inv hposted
+        · obtain ⟨⟨state, closed⟩, matched, hposted⟩ := bind_ok_inv hposted
           simp only [uncurry_apply_pair] at hposted
           obtain ⟨owed, _, hposted⟩ := bind_ok_inv hposted
-          rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl⟩
-        · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl⟩
+          have stateEq : state = c6.state := by
+            cases hs : c6.state <;> simp only [hs] at matched <;>
+              exact (Prod.mk.inj (ok_inj matched)).1.symm
+          rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl, stateEq⟩
+        · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
-    have hclosed : b10 = true → s1 = .Closed := by
+    have selected : s1 = c7.state ∧ (b10 = true → s1 = .Closed) := by
       cases hs : c7.state <;> simp only [hs] at hs1 <;>
-        (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hs1); simp [← he, ← hb])
+        (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hs1); exact ⟨he.symm, by simp [← he, ← hb]⟩)
+    have hclosed := selected.2
     split at h
     · rename_i hb
       obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_, entered⟩
+      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_⟩
       · exact (hn (by rw [← hc]; exact hclosed hb)).elim
       · rw [← hc]; exact posted.1
       · rw [← hc]; exact posted.2.1
-      · rw [← hc]; exact posted.2.2
+      · rw [← hc]; exact posted.2.2.1
+      · rw [← hc]; exact selected.1.trans posted.2.2.2
     · obtain ⟨i1, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
@@ -521,18 +556,20 @@ theorem aogw_ack_with_text {B E : Type}
       simp only [uncurry_apply_pair] at h
       split at h
       · obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_, entered⟩
+        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_, entered, ?_⟩
         · rw [← hc]; exact posted.1
         · rw [← hc]; exact posted.2.1
-        · rw [← hc]; exact posted.2.2
+        · rw [← hc]; exact posted.2.2.1
+        · rw [← hc]; exact selected.1.trans posted.2.2.2
       · rename_i hnot
         obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered⟩
+        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_⟩
         · have hb := hqueued (by rw [← hc] at hq; exact hq)
           simp [hb] at hnot
         · rw [← hc]; exact posted.1
         · rw [← hc]; exact posted.2.1
-        · rw [← hc]; exact posted.2.2
+        · rw [← hc]; exact posted.2.2.1
+        · rw [← hc]; exact selected.1.trans posted.2.2.2
 
 theorem aogw_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

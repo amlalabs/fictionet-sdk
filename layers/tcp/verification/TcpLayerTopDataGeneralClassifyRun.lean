@@ -2,6 +2,7 @@ import TcpLayerTopDataGeneralClassify
 import TcpLayerTopCloseArriveSyncSpec
 import TcpLayerTopCloseArriveAckSyncSpec
 import TcpLayerTopDataProcText
+import TcpLayerTopCloseArriveTextSpec
 
 /-! # Classifying a run of `arrive_open_general_with` (`TcpLayerTopDataGeneralClassifyRun`)
 
@@ -432,16 +433,18 @@ theorem ack_stage_text_retransmit_with_frame
         seq.FAR.val ≤ textInput.now.val + max 1000 textInput.rtt.rto.val) ∧
       final.timers.retransmit = textOutput.timers.retransmit ∧
       final.now = textOutput.now ∧ final.rtt = textOutput.rtt ∧
-      textInput.recv = afterAck.recv ∧ textInput.state = afterAck.state := by
+      textInput.recv = afterAck.recv ∧ textInput.state = afterAck.state ∧
+      final.state = textOutput.state ∧
+      (ColdMaskSound afterAck → ColdMaskSound textInput) := by
   obtain ⟨step, row, actual, _, continued⟩ :=
     aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply final c
       run notReset notMissing passed (Or.inl ⟨notSyn, rfl⟩) hasAck
   rw [advanced] at actual
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
-  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered⟩ := (continued rfl).2.2
+  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState⟩ := (continued rfl).2.2
   have armed := retained ack .Go afterAck advanced lifted increased notFull notClosed notWait
-  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState⟩ := entered bounded
-  refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState⟩
+  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputSound⟩ := entered bounded
+  refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState, finalState, inputSound⟩
   rw [inputTimer, inputClock, inputRtt]
   exact armed
 
@@ -505,7 +508,7 @@ theorem ack_stage_post_fin_retransmit
     (noFin : (sg.flags &&& arrive.FIN) = 0#u8) :
     final.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ final.now.val + max 1000 final.rtt.rto.val := by
-  obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState⟩ :=
+  obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState, _⟩ :=
     ack_stage_text_retransmit_with_frame retained run notReset notMissing passed notSyn hasAck advanced lifted increased notFull notClosed notWait bounded
   have idle := TcpLayerTopDataProcText.arrive_text_nofin_after_fin_spec
     iR iM eR eM textInput sg bytes
@@ -539,6 +542,165 @@ theorem text_open_post_retransmit
   rw [timer, clock, rtt]
   exact armed
 
+section ActualReceiver
+
+open TcpProtoSpec.HostForm
+
+variable {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {key : Std.Array U8 32#usize}
+  {s : Tcp M B E Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
+
+local notation "bR" => mem.coreconvertAsRefSelf_BufferSliceU8Inst
+local notation "bM" => mem.coreconvertAsMutSelf_BufferSliceU8Inst
+local notation "rR" => mem.coreconvertAsRefSelf_RunsSliceRunInst
+local notation "rM" => mem.coreconvertAsMutSelf_RunsSliceRunInst
+
+/-- An actual established receive slot supplies the text phase's physical bounds. -/
+private theorem receiver_inputs {c : conn.Conn B E}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (established : c.state = .Established) :
+    RingWf (bufLaw laws) c.recv.buffer ∧
+    TcpLayerSackInv.RunsInv (runsLaw laws) c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv.buffer.storage).length - c.recv.buffer.len.val))) ∧
+    c.recv.next.val ≤ c.recv.edge.val ∧ c.recv.edge.val < seq.LIMIT.val := by
+  obtain ⟨ring, _, _, _, _, _, _, early, _, _, _, _, _, _, _, live⟩ := rows.slot_wf at_ c slot
+  have four : HasFourTuple c.state := by rw [established]; trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nextEdge, _, _, edgeLimit, _⟩ := live four
+  exact ⟨ring, early, nextEdge, by omega⟩
+
+/-- An advancing partial ACK stays armed through the actual full text continuation,
+with intentional CLOSE and TIME-WAIT clearing retained as separate alternatives. -/
+theorem ack_stage_established_timer
+    {c afterAck final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (established : c.state = .Established) (fresh : c.recv.fin = false)
+    (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))
+    (notReset : (Flags.ofNat sg.flags.val).rst = false)
+    (notMissing : missingStamp c sg = false) (passed : ChecksPass bR bM rR rM c sg)
+    (notSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (advanced : arrive.Conn.arrive_ack_with bR bM rR rM c sg sack sack_len = ok (.Go, afterAck))
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
+    (fits : sg.at.val + sg.text.val ≤ bytes.length) :
+    (final.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ final.now.val + max 1000 final.rtt.rto.val) ∨
+    (final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) ∨
+    (final.state = .Closed ∧ final.timers.retransmit = seq.FAR) := by
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨selected, step, actual, ackRun, ackLift, _, inside, armedAfter, _, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec
+      bR bM rR rM (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold
+      env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (by have := env.max_lim; omega)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [advanced] at ackRun
+  obtain ⟨rfl, rfl⟩ := ok_pair_inj ackRun
+  rw [lifted] at ackLift
+  obtain rfl := TcpLayerArrive.ok_inj ackLift
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by omega
+  obtain ⟨afterSound, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRecv,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, transitions⟩ := inside range
+  have afterState : afterAck.state = .Established := by
+    let done : Bool := match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false
+    change (done = false → _) ∧ (done = true → _) at transitions
+    cases hd : done with
+    | false => exact (transitions.1 hd).2.1.trans established
+    | true =>
+      have other := (transitions.2 hd).2.2.2
+      exact (other (by rw [established]; intro impossible; cases impossible) (by rw [established]; intro impossible; cases impossible)
+        (by rw [established]; intro impossible; cases impossible)).2.1.trans established
+  have bound : afterAck.recv.next.val < seq.LIMIT.val := by rw [afterRecv]; exact env.next_lim
+  have retained : ∀ selected step row,
+      arrive.Conn.arrive_ack_with bR bM rR rM c sg sack sack_len = ok (step, row) →
+      seq.lift_seq c.send.una sg.ack = ok selected →
+      c.send.una.val < selected.val → selected.val < c.send.max.val →
+      row.state ≠ .Closed → row.state ≠ .TimeWait →
+      row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val := by
+    intro selected chosen row chosenRun chosenLift
+    rw [advanced] at chosenRun
+    obtain ⟨rfl, rfl⟩ := ok_pair_inj chosenRun
+    rw [lifted] at chosenLift
+    obtain rfl := TcpLayerArrive.ok_inj chosenLift
+    exact armedAfter
+  obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState,
+    finalState, inputSound⟩ := ack_stage_text_retransmit_with_frame retained run notReset notMissing
+      passed notSyn hasAck advanced lifted increased notFull
+      (by rw [afterState]; intro impossible; cases impossible) (by rw [afterState]; intro impossible; cases impossible) bound
+  obtain ⟨ring, early, nextEdge, edgeLimit⟩ := receiver_inputs rows slot established
+  have recv : textInput.recv = c.recv := inputRecv.trans afterRecv
+  have inputBound : textInput.recv.next.val < seq.LIMIT.val := by rw [recv]; exact env.next_lim
+  have skip : ∀ pos : U64, seq.lift_seq textInput.recv.next sg.seq = ok pos →
+      textInput.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
+    intro pos posRun
+    have below : textInput.recv.next.val < 2 ^ 62 := by
+      have := inputBound; rw [limit_eq] at this; exact this
+    obtain ⟨actual, eq, value⟩ := TcpLayerAcceptable.ok_of_spec
+      (TcpLayerAcceptable.lift_seq_spec textInput.recv.next sg.seq below)
+    rw [posRun] at eq
+    obtain rfl := TcpLayerArrive.ok_inj eq
+    have size : 2147483648 < 2 ^ UScalarTy.Usize.numBits := by
+      rw [UScalarTy.Usize_numBits_eq]
+      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> decide
+    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at value
+    split at value <;> omega
+  obtain ⟨actual, eq, _, _, _, _, _, _, _, _, _, _, textClock, textRtt, effect⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_timer_spec bR bM rR rM
+      (bufLaw laws) (runsLaw laws) textInput sg bytes
+      (Or.inl (inputState.trans afterState)) (by rw [recv]; exact fresh) (inputSound afterSound)
+      (by rw [recv]; exact ring) (by rw [recv]; exact early)
+      (by rw [recv]; exact nextEdge) inputBound (by rw [recv]; exact edgeLimit) fits skip
+  rw [textRun] at eq
+  obtain rfl := TcpLayerArrive.ok_inj eq
+  rw [timer, clock, rtt, finalState]
+  rcases effect with same | cleared
+  · left
+    rw [same, textClock, textRtt]
+    exact armed
+  · exact Or.inr cleared
+
+/-- A live output outside TIME-WAIT retains an armed retransmission timer. -/
+theorem ack_stage_established_live_timer
+    {c afterAck final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (established : c.state = .Established) (fresh : c.recv.fin = false)
+    (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))
+    (notReset : (Flags.ofNat sg.flags.val).rst = false)
+    (notMissing : missingStamp c sg = false) (passed : ChecksPass bR bM rR rM c sg)
+    (notSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (advanced : arrive.Conn.arrive_ack_with bR bM rR rM c sg sack sack_len = ok (.Go, afterAck))
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
+    (fits : sg.at.val + sg.text.val ≤ bytes.length)
+    (live : final.state ≠ .Closed) (notTimeWait : final.state ≠ .TimeWait) :
+    final.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ final.now.val + max 1000 final.rtt.rto.val := by
+  rcases ack_stage_established_timer rows slot env established fresh run notReset notMissing passed
+      notSyn hasAck advanced lifted increased notFull fits with armed | ⟨waiting, _⟩ | ⟨closed, _⟩
+  · exact armed
+  · exact False.elim (notTimeWait waiting)
+  · exact False.elim (live closed)
+
+end ActualReceiver
+
+#print axioms ack_stage_established_live_timer
+#print axioms ack_stage_established_timer
 #print axioms ack_stage_text_retransmit_with_frame
 #print axioms ack_stage_post_fin_retransmit
 #print axioms text_open_post_retransmit
