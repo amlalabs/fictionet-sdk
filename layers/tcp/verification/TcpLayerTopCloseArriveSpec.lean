@@ -84,6 +84,20 @@ theorem RowsEcho.frame {M B E R O : Type} {mem : memory.Memory M B E R O}
   rw [rows] at slot
   exact echo i row slot
 
+theorem RowsEcho.at_read {M B E R O : Type} {mem : memory.Memory M B E R O}
+    {s : Tcp M B E R O} {i n : Usize} {row : conn.Conn B E}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (echo : RowsEcho mem s)
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row)) :
+    EchoRow row := by
+  have inside : i.val < n.val := by
+    apply Nat.lt_of_not_ge
+    intro outside
+    rw [rowLaw.2.2.1 s.rows n i count outside] at read
+    cases Result.ok_injective read
+  exact echo i row ⟨n, count, inside, read⟩
+
 theorem RowsEcho.picked {M B E R O : Type} {mem : memory.Memory M B E R O}
     {s : Tcp M B E R O} {i n : Usize} {row : conn.Conn B E}
     {back : Option (conn.Conn B E) → R}
@@ -96,12 +110,23 @@ theorem RowsEcho.picked {M B E R O : Type} {mem : memory.Memory M B E R O}
   obtain ⟨_, _, read, actual⟩ := rowLaw.1 s.rows i
   have stored := (Prod.mk.inj (Result.ok_injective (actual.symm.trans selected))).1
   rw [stored] at read
-  have inside : i.val < n.val := by
-    apply Nat.lt_of_not_ge
-    intro outside
-    rw [rowLaw.2.2.1 s.rows n i count outside] at read
-    cases Result.ok_injective read
-  exact echo i row ⟨n, count, inside, read⟩
+  exact echo.at_read rowLaw count read
+
+theorem RowsEcho.of_row_set {M B E R O : Type} {mem : memory.Memory M B E R O}
+    {s next : Tcp M B E R O} {i : Usize} {row : conn.Conn B E}
+    (echo : RowsEcho mem s)
+    (write : TcpLayerTopCloseSpec.RowSet mem s.rows next.rows i row)
+    (after : EchoRow row) : RowsEcho mem next := by
+  rintro j actual ⟨n, countNext, idx, lookup⟩
+  rw [write.1] at countNext
+  rw [write.2 j] at lookup
+  by_cases same : j = i
+  · subst j
+    simp only [↓reduceIte] at lookup
+    obtain rfl := Option.some.inj (Result.ok_injective lookup)
+    exact after
+  · simp only [same, ↓reduceIte] at lookup
+    exact echo j actual ⟨n, countNext, idx, lookup⟩
 
 /-- The actual arena setter replaces the selected echo facts with those of
 the row written, and leaves every other slot covered by the old host. -/
@@ -115,16 +140,9 @@ theorem RowsEcho.store {M B E R O : Type} {mem : memory.Memory M B E R O}
     (write : next.rows = back (some row)) (after : EchoRow row) :
     RowsEcho mem next := by
   obtain ⟨count, read⟩ := rowLaw.2.1 s.rows i old back selected row
-  rintro j actual ⟨n, countNext, idx, lookup⟩
-  rw [write, count] at countNext
-  rw [write, read j] at lookup
-  by_cases same : j = i
-  · subst j
-    simp only [↓reduceIte] at lookup
-    obtain rfl := Option.some.inj (Result.ok_injective lookup)
-    exact after
-  · simp only [same, ↓reduceIte] at lookup
-    exact echo j actual ⟨n, countNext, idx, lookup⟩
+  refine echo.of_row_set (i := i) ?_ after
+  rw [write]
+  exact ⟨count, read⟩
 
 section conn
 variable {B E : Type}
@@ -929,6 +947,22 @@ theorem after_ack_echo {c row : conn.Conn B E} {step : arrive.Step}
       exact close_row_echo iR iM eR eM closed echo.1
   · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
     exact echo
+
+theorem after_fin_sent_echo {c row : conn.Conn B E}
+    (run : output.Conn.after_fin_sent iR iM eR eM c = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold output.Conn.after_fin_sent at run
+  cases state : c.state <;> simp only [state] at run
+  all_goals try
+    rw [← Result.ok_injective run]
+    exact echo
+  case SynReceived =>
+    split at run
+    · obtain ⟨_, saved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      rw [← Result.ok_injective run]
+      exact ⟨echo.1, saved_none_echo saved⟩
+    · rw [← Result.ok_injective run]
+      exact echo
 
 theorem user_close_echo {c row : conn.Conn B E} {reply : core.result.Result Unit user.CallError}
     (run : user.Conn.close iR iM eR eM c = ok (reply, row))
@@ -2822,6 +2856,47 @@ theorem tcp_listen_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
         cases status <;>
           rw [← (Prod.mk.inj (Result.ok_injective run)).2] <;>
           exact echo.store rowLaw pick rfl after
+
+theorem tcp_host_close_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s next : Tcp M B E R O} {n : Usize} {now : U64} {nm : fictionet_interface_streams.tcp.TcpName}
+    {reply : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (run : Tcp.host_close mem s now nm = ok (reply, next))
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (echo : RowsEcho mem s) : RowsEcho mem next := by
+  obtain ⟨_, _, _, actual, selected, read, absent, stale, valid⟩ :=
+    TcpLayerTopCloseSpec.host_close_spec mem rowLaw s now nm
+  rw [(Prod.mk.inj (Result.ok_injective (run.symm.trans actual))).2]
+  cases selected with
+  | none => exact echo.frame (absent rfl).2.1
+  | some row =>
+    have old := echo.at_read rowLaw count read
+    by_cases generation : row.generation = nm.generation
+    · obtain ⟨_, _, close, store, _⟩ := valid row rfl generation
+      exact echo.of_row_set store (user_close_echo _ _ _ _ close old)
+    · exact echo.of_row_set (stale row rfl generation).2.2 old
+
+theorem tcp_host_abort_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s next : Tcp M B E R O} {n : Usize} {now : U64} {nm : fictionet_interface_streams.tcp.TcpName}
+    {reply : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (run : Tcp.host_abort mem s now nm = ok (reply, next))
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (echo : RowsEcho mem s) : RowsEcho mem next := by
+  obtain ⟨_, _, _, actual, selected, read, absent, stale, valid⟩ :=
+    TcpLayerTopCloseSpec.host_abort_spec mem rowLaw s now nm
+  rw [(Prod.mk.inj (Result.ok_injective (run.symm.trans actual))).2]
+  cases selected with
+  | none => exact echo.frame (absent rfl).2.1
+  | some row =>
+    have old := echo.at_read rowLaw count read
+    by_cases generation : row.generation = nm.generation
+    · obtain ⟨expired, kept⟩ := valid row rfl generation
+      cases due : isTimeWaitDue row now
+      · obtain ⟨_, _, abort, store, _⟩ := kept due
+        exact echo.of_row_set store (user_abort_echo _ _ _ _ abort old)
+      · exact echo.of_row_set (expired due).2.1 ⟨old.1, reopen_none_echo reopenState_NONE_eq⟩
+    · exact echo.of_row_set (stale row rfl generation).2.2 old
 
 section host
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
