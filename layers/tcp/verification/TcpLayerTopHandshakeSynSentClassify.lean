@@ -55,7 +55,7 @@ theorem classify_synSent {Bf Rn : Type}
     (hoptions : TcpSegmentRfc.Rep d.options x.seg.options)
     (hseg : arrive.seg_of d len = ok sg)
     (hpath : 12 < row.send_cold.path_mss.val)
-    (htimestamps : row.offer_timestamps = true → ourTsOffered inc.proto = true)
+    (htimestamps : TcpLayerUser.connSynTimestampOffer row = true → ourTsOffered inc.proto = true)
     (h : arrive.Conn.arrive_syn_sent bR bM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : RxAction,

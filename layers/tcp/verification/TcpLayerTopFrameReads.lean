@@ -56,7 +56,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .opened, r, r' => r'.opened = r.opened
   | .reopenFromTw, r, r' => r'.reopen.from_tw = r.reopen.from_tw
   | .agreed, r, r' => r'.agreed = r.agreed
-  | .offerTs, r, r' => r'.offer_timestamps = r.offer_timestamps
+  | .offerTs, r, r' => TcpLayerUser.connSynTimestampOffer r' = TcpLayerUser.connSynTimestampOffer r
   | .ecnEnabled, r, r' => r'.ecn.enabled = r.ecn.enabled
   | .ecnState, r, r' =>
     r'.ecn.ece_owed = r.ecn.ece_owed ∧ r'.ecn.cwr_owed = r.ecn.cwr_owed ∧

@@ -133,7 +133,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .syn_sent_syns => row.state = .SynSent →
     ∀ s ∈ TcpProtoSpec.ourSyns inc.proto,
       s.wsValues = [row.agreed.receive_shift.val] ∧
-      (!s.tsValues.isEmpty) = row.offer_timestamps ∧
+      (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
       s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false)
   | .syn_recv_passive => row.state = .SynReceived →
