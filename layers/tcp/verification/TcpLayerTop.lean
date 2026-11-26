@@ -2644,7 +2644,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             obtain ⟨syns', hsyns', hign⟩ := TcpLayerHost.syn_ignored_rfc dg net sg.flags seg hseg_flags
             rw [hsyns] at hsyns'; obtain rfl := ok_inj hsyns'
             have hign' : syn_ignored sg.flags syns net = ok (TcpProtoSpec.discardsSyn arr.arrival) := by
-              cases net <;> exact hign
+              rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;> exact hign
             cases hdisc : TcpProtoSpec.discardsSyn arr.arrival with
             | true =>
               rw [hdisc] at hign'
