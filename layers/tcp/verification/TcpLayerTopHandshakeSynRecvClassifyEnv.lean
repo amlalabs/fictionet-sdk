@@ -44,7 +44,7 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   state : c.state = .SynReceived
   /-- `OpenRowWf` of the row but for its state: the ring, run-table, sequence,
   RTT, congestion and checksum facts of `RowsInv.slot_wf`, `SackColdSync` from
-  `RowsInv.cold_mask_sound`, and the run-table length bounds `OpenRowWf` takes. -/
+  `RowsInv.cold_mask_sound`. -/
   open_wf : OpenRowWf lwB lwE { c with state := .Established }
   /-- `RowsInv.cold_mask_sound`. -/
   cold : ColdMaskSound c
@@ -248,8 +248,6 @@ theorem openRowWf_synAcked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
     wf_rx := hwf.wf_rx
     sack_inv := hwf.sack_inv
     sack_sync := TcpLayerTopDataTake.sackColdSync_of_coldMaskSound hcms
-    sack_cap := hwf.sack_cap
-    early_cap := hwf.early_cap
     early_inv := hwf.early_inv
     send_cycle := hwf.send_cycle
     send_iss_una := hwf.send_iss_una
