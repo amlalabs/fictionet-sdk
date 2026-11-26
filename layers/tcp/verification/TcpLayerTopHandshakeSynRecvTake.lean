@@ -406,12 +406,17 @@ theorem find_after_tick_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       obtain ⟨row, selectedSlot, _⟩ := found selected rfl
       exact Or.inl ⟨selected, row, selectedSlot, lookup⟩
 
+private theorem arrive_has_rst (seg : arrive.Seg) :
+    arrive.has seg.flags arrive.RST = ok ((seg.flags &&& arrive.RST) != 0#u8) := by
+  unfold arrive.has
+  simp [lift]
+
 /-- After the selected row expires and the second lookup finds no match,
 the rest of the native take is exactly a closed-port take on the ticked host
 at the effective clock. This lets the closed-port proof consume the actual
 timer writeback and event prefix. -/
 theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (ce : Bool) (now eff : U64)
@@ -426,12 +431,17 @@ theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
-      decoded.fields.destination_port = ok none) :
+      decoded.fields.destination_port = ok none)
+    (guard : ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
+      ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed)) :
     Tcp.take_general mem s net bytes syns ce now =
       Tcp.take_general mem ticked net bytes syns ce eff := by
   unfold Tcp.take_general
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
-    Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch]
+    Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch, arrive_has_rst]
+  rcases guard with hRst | hSpace
+  · simp [hRst]
+  · simp [((owedLaw laws).as_ref ticked.owed), bind_ok, hSpace]
 
 #print axioms take_general_after_tick_no_match_eq
 
@@ -456,8 +466,10 @@ theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
       decoded.fields.destination_port = ok none) :
     (ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
+      ((seg.flags &&& arrive.RST) != 0#u8) = false →
       Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, ticked)) ∧
-    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) →
+    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) ∨
+      ((seg.flags &&& arrive.RST) != 0#u8) = true →
       ∀ (ends : conn.Ends) (reply : arrive.Reply) (after : Tcp M Bf Rn Rw Ow),
         ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
         arrive.reset_for seg = ok reply →
@@ -482,13 +494,52 @@ theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
     simp only [uncurry_apply_pair, ↓reduceIte]
     rw [noMatch, bind_ok]
     dsimp only
-    rw [(owedLaw laws).as_ref, bind_ok]
+    rw [(owedLaw laws).as_ref, bind_ok, arrive_has_rst, bind_ok]
     constructor
-    · intro full
-      simp only [full, ↓reduceIte]
-    · intro space ends reply after endsEq replyEq owe
-      simp only [space, ↓reduceIte, endsEq, replyEq, owe, bind_ok]
+    · intro full rst
+      simp [full, rst]
+    · rintro (space | rst) ends reply after endsEq replyEq owe <;>
+        simp [*, bind_ok]
 
+/-- A reset after expiry takes the closed-port path regardless of ring
+space. It queues nothing and preserves the underlying queue view. -/
+theorem take_general_after_tick_no_match_rst_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (slot : Usize)
+    (clock : Tcp.step_clock mem s now = ok (eff, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (selected : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some slot))
+    (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
+    (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
+      decoded.fields.destination_port = ok none)
+    (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) :
+    ∃ owed', (owedLaw laws).view owed' = (owedLaw laws).view ticked.owed ∧
+      Tcp.take_general mem s net bytes syns ce now = ok (.Closed, { ticked with owed := owed' }) := by
+  obtain ⟨present, echo, stamp⟩ := stampMarks_exists seg
+  obtain ⟨ends, endsRun⟩ : ∃ ends,
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends := by
+    cases net <;> exact ⟨_, rfl⟩
+  have resetRun : arrive.reset_for seg = ok .None := by
+    unfold arrive.reset_for
+    simp [arrive_has_rst, rst, bind_ok]
+  obtain ⟨back, mutate, unchanged⟩ := (owedLaw laws).as_mut ticked.owed
+  refine ⟨back ((owedLaw laws).view ticked.owed), unchanged _ rfl, ?_⟩
+  apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff
+    decoded seg slot present echo clock decode segment keep stamp selected tick noMatch).2
+    (Or.inr rst) ends .None _ endsRun resetRun
+  unfold Tcp.owe_with_ts
+  rw [mutate, bind_ok]
+  simp only [uncurry_apply_pair]
+  split <;> rfl
+
+#print axioms take_general_after_tick_no_match_rst_spec
 #print axioms take_general_after_tick_no_match_spec
 #print axioms find_after_tick_spec
 
