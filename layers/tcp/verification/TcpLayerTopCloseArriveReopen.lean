@@ -194,6 +194,12 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     (huna_max : row.send.una = row.send.max)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hidle_eq : row.timers.idle = row.user_timeout_at)
+    (heldRto : row.incarnation.timers.retransmit.val < seq.FAR.val ∧
+      row.incarnation.timers.retransmit.val ≤ now1.val → row.incarnation.ecn.timer_hold = true)
+    (room : 0 <
+      min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
+        (TcpLayerTier1.ownMss row.ends.network) -
+      (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0))
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
     (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
@@ -223,9 +229,9 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
-  obtain ⟨row1, rows1, htick, htp1, hka1, hut1, hidle1, hntw1, hnidl1, hcnt1, hget1_i, hget1_ne⟩ :=
+  obtain ⟨row1, rows1, htick, htp1, hka1, hut1, hidle1, hntw1, hnidl1, _, heldRto1, hcnt1, hget1_i, hget1_ne⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
-      hnot_idl hidle_eq huna_max hka_far hrep_sound hadv_sound
+      hnot_idl hidle_eq huna_max hka_far heldRto hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
   rw [hget1_i] at ho1; obtain rfl := Result.ok_injective ho1
   obtain ⟨row2, c', htp02, harr_rw, hreop_ok⟩ :=
@@ -233,7 +239,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row1 s.key decoded seg bytes net ce now1 htw htp1 hka1 huna_max hntw1 hnidl1
-      (hidle1.trans (hidle_eq.trans hut1.symm)) hends hcan
+      (hidle1.trans (hidle_eq.trans hut1.symm)) heldRto1 room hends hcan
   have hrf := reopen_facts_of_ok
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -246,13 +252,21 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hrep_eq : c'.reports.pending = row.reports.pending := by
     simp only [hrf.reports]; exact congrArg conn.Reports.pending htp02.reports
-  have hstate1 : row1.state = .TimeWait := htp1.state
-  have hrow_state : ({ row1 with state := .TimeWait } : conn.Conn Bf Rn) = row1 := by
+  have hstate1 : row1.incarnation.state = .TimeWait := htp1.state
+  have hrow_state : ({ row1 with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row1 := by
     rw [← hstate1]
   have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false := by
     have hcl : IsClosingState row1.state ∨ IsOpenDataState row1.state :=
-      Or.inl (by rw [hstate1]; trivial)
+      Or.inl (by change IsClosingState row1.incarnation.state; rw [hstate1]; trivial)
     exact row_would_owe_reset_phase3_spec mem _ i row1 seg hget1_i hcl
+  have listener : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
+      i seg decoded.options.mss = ok false := by
+    unfold Tcp.listen_syn_would_owe_reset
+    cases decoded.options.mss <;>
+      simp [arrive.has, lift, bind_ok, hget1_i, hstate1]
+  have postState : c'.incarnation.state = .SynReceived := hrf.state
+  have stableSettings : ({ c' with settings := c'.settings } : conn.Conn Bf Rn) = c' := by
+    cases c'; rfl
   obtain ⟨present, echo, hstamps⟩ : ∃ present echo,
       (match seg.stamps with
        | none => (ok (none, false, 0#u32) : Result (Option (U32 × U32) × Bool × U32))
@@ -275,9 +289,9 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   simp only [uncurry_apply_pair, hseg_stamps, hfind1, htick, bind_ok, Bool.false_eq_true, ↓reduceIte]
   rw [(owedLaw laws).as_ref, bind_ok]
   by_cases hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed) <;>
-    simp only [s1, hfull] at hwo_false ⊢ <;>
+    simp only [s1, hfull] at hwo_false listener ⊢ <;>
     simp only [hfull, ↓reduceIte, hwo_false, Bool.false_and, Bool.false_eq_true,
-      bind_ok, uncurry_apply_pair, hrm1, hstate1, hrow_state, harr_rw, hrf.state, htx_tos] <;>
+      bind_ok, uncurry_apply_pair, hrm1, hstate1, hrow_state, harr_rw, postState, htx_tos, listener, stableSettings] <;>
     by_cases hreported : c'.reports.pending = true
   all_goals
     first
