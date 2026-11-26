@@ -292,6 +292,109 @@ fn closed_after_timestamp_offer(b_first: bool, peer_offered: bool) -> (Host, Hos
     (a, b)
 }
 
+fn set_timestamp_offer(host: &mut Host, now: u64, enabled: bool) {
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting};
+
+    let name = TcpName {
+        row: 0,
+        generation: host.rows[0].generation,
+    };
+    assert_eq!(
+        host.host_call(
+            now,
+            TcpHostCall::Set {
+                name,
+                setting: TcpSetting::Timestamps(enabled),
+            },
+            &[],
+            &mut [],
+        ),
+        TcpHostAnswer::Taken,
+    );
+}
+
+#[test]
+fn timestamp_setting_after_active_syn_keeps_its_retry_and_negotiation() {
+    for initial in [false, true] {
+        let mut a = made(1, 65536, 7);
+        let mut b = passive_b();
+        set_timestamp_offer(&mut b, 0, true);
+        a.connect(
+            0,
+            Ends {
+                network: A_TO_B,
+                local_port: 10000,
+                remote_port: 80,
+            },
+            0,
+        )
+        .unwrap();
+        set_timestamp_offer(&mut a, 0, initial);
+
+        let first = drain(&mut a, 0);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0.options.timestamps.is_some(), initial);
+        set_timestamp_offer(&mut a, 1, !initial);
+
+        let retry_at = a.rows[0].timers.retransmit;
+        let retry = drain(&mut a, retry_at);
+        assert_eq!(retry.len(), 1);
+        assert_eq!(retry[0].0.fields.sequence, first[0].0.fields.sequence);
+        assert_eq!(retry[0].0.options.timestamps.is_some(), initial);
+
+        let mut options = Summary::absent();
+        options.timestamps = Some(segment::Timestamps { value: 25, echo: 0 });
+        let syn_ack = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: 7000,
+            acknowledgment: first[0].0.fields.sequence.wrapping_add(1),
+            flags: F_SYN | F_ACK,
+            window: 65535,
+            urgent: 0,
+            options,
+        };
+        let _ = a.take(
+            &B_TO_A,
+            &bytes_of(&B_TO_A, &syn_ack, &[]),
+            Syns::Taken,
+            retry_at + 1,
+        );
+        assert_eq!(a.rows[0].state, State::Established);
+        assert_eq!(
+            a.rows[0].agreed.stamps,
+            if initial {
+                fictionet_layer_tcp::Stamps::On
+            } else {
+                fictionet_layer_tcp::Stamps::Off
+            },
+        );
+        assert_eq!(a.rows[0].offer_timestamps, !initial);
+    }
+}
+
+#[test]
+fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
+    let (_, mut b) = closed_after_timestamp_offer(true, true);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    let deadline = b.rows[0].timers.time_wait;
+    let syn = time_wait_syn(&b, -1, Some(b.rows[0].ts_recent.wrapping_add(1)));
+
+    set_timestamp_offer(&mut b, 1000, false);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1001);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    assert_eq!(b.rows[0].timers.time_wait, deadline);
+    assert!(drain(&mut b, 1001).is_empty());
+
+    set_timestamp_offer(&mut b, 1002, true);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1003);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    let replies = drain(&mut b, 1003);
+    assert!(replies.iter().any(|(d, _)| {
+        d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
+    }));
+}
+
 /// The connection reopened from a passively opened TIME-WAIT row keeps the
 /// listener's Timestamps offer (what RFC 6191 section 2's check depends
 /// on), and every other setting resets: B listened offering Timestamps

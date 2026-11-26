@@ -180,7 +180,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 }
             }
         };
-        let options = if self.offer_timestamps & stamps {
+        let options = if self.syn_timestamp_offer() & stamps {
             TIMESTAMPS_LEN
         } else {
             0
@@ -217,7 +217,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.agreed.receive_shift = 0;
             self.agreed.scaling = Scaling::Off;
         }
-        if self.offer_timestamps {
+        if self.syn_timestamp_offer() {
             if let Some((value, _)) = stamps {
                 self.agreed.stamps = Stamps::On;
                 self.ts_recent = value;
@@ -334,7 +334,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
-        self.send_cold.crossing_ts_offer = self.offer_timestamps
+        self.send_cold.crossing_ts_offer = self.syn_timestamp_offer()
             && self.send.iss < self.send.max
             && matches!(self.agreed.stamps, Stamps::Off);
         self.state = State::SynReceived;
