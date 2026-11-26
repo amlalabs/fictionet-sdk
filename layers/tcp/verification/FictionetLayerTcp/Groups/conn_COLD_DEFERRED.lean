@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -109,14 +110,15 @@ def conn.Conn.refresh_cold_mask
   let i2 ← i1 <<< 1#i32
   let i3 ← lift (i ||| i2)
   let i4 ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
-  let i5 ← lift (self.cold_mask &&& i4)
-  let i6 ← lift (i3 ||| i5)
+  let i5 ← lift (i4 ||| conn.COLD_LIMITED)
+  let i6 ← lift (self.cold_mask &&& i5)
+  let i7 ← lift (i3 ||| i6)
   ok
     {
       self
         with
         state := s,
-        cold_mask := i6,
+        cold_mask := i7,
         agreed := { self.agreed with stamps := s1, ecn := e1 },
         congestion := { self.congestion with recovery := r },
         hop_limit := o,
