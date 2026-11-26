@@ -629,120 +629,121 @@ theorem after_ack_spec (c : conn.Conn B E) :
 /-! ## `refresh_cold_mask_spec` and `arrive_fin_spec` -/
 
 theorem refresh_cold_mask_spec (c : conn.Conn B E) :
-    ∃ cm : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with cold_mask := cm } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c with cold_mask := cm } := by
+    ∃ cm : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with incarnation.cold_mask := cm } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c with incarnation.cold_mask := cm } := by
   obtain ⟨mask, run, deferred⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM c
   exact ⟨mask, run, deferred,
     (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c _ run).2⟩
 
-theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
+theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c = ok c' ∧
-      (c.recv.fin = true →
-        (c.state = .TimeWait →
+      (c.incarnation.recv.fin = true →
+        (c.incarnation.state = .TimeWait →
           ∃ tm : conn.Timers,
             c' = { c with
-              state := .TimeWait, changed := true, ack_owed := true, timers := tm,
-              keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-              reopen := { c.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+              incarnation.state := .TimeWait, changed := true, incarnation.ack_owed := true, incarnation.timers := tm,
+              incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+              incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
             tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
             tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
             tm.wake = tm.time_wait) ∧
-        (c.state ≠ .TimeWait → c' = { c with ack_owed := true })) ∧
-      (c.recv.fin = false →
-        ∃ next1 : U64, next1.val = c.recv.next.val + 1 ∧
+        (c.incarnation.state ≠ .TimeWait → c' = { c with incarnation.ack_owed := true })) ∧
+      (c.incarnation.recv.fin = false →
+        ∃ next1 : U64, next1.val = c.incarnation.recv.next.val + 1 ∧
         ∃ cm : U8,
-          (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
           let c1 : conn.Conn B E :=
             { c with
-              cold_mask := cm,
-              recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } } }
+              incarnation.cold_mask := cm,
+              incarnation.recv := { c.incarnation.recv with next := next1, fin := true },
+              early := { c.early with len := 0#usize } }
           ColdMaskSound c1 ∧
-          (c.state = .Established →
-            (c.idle = .Off → c' = { c1 with state := .CloseWait, ack_owed := true, changed := true }) ∧
-            (c.idle = .On → ∃ idl w : U64,
-              let c2 := { c1 with state := .CloseWait, ack_owed := true, changed := true }
+          (c.incarnation.state = .Established →
+            (c.incarnation.idle = .Off → c' = { c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }) ∧
+            (c.incarnation.idle = .On → ∃ idl w : U64,
+              let c2 := { c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }
               c' = { c2 with
-                timers := { c1.timers with idle := idl, wake := w },
-                keep_alive_at := keepAliveVal c2, user_timeout_at := userTimeoutVal c2 } ∧
+                incarnation.timers := { c1.incarnation.timers with idle := idl, wake := w },
+                incarnation.keep_alive_at := keepAliveVal c2, incarnation.user_timeout_at := userTimeoutVal c2 } ∧
               idl.val = min (keepAliveVal c2).val (userTimeoutVal c2).val ∧
-              w.val = min c1.timers.retransmit.val
-                (min c1.timers.ack.val (min c1.timers.time_wait.val (min c1.timers.persist.val idl.val))))) ∧
-          (c.state = .FinWait1 →
-            ((c.send.fin = .None ∨ c.send.fin = .Queued) →
-              (c.idle = .Off → c' = { c1 with state := .Closing, ack_owed := true, changed := true }) ∧
-              (c.idle = .On → ∃ idl w : U64,
-                let c2 := { c1 with state := .Closing, ack_owed := true, changed := true }
+              w.val = min c1.incarnation.timers.retransmit.val
+                (min c1.incarnation.timers.ack.val (min c1.incarnation.timers.time_wait.val (min c1.incarnation.timers.persist.val idl.val))))) ∧
+          (c.incarnation.state = .FinWait1 →
+            ((c.incarnation.send.fin = .None ∨ c.incarnation.send.fin = .Queued) →
+              (c.incarnation.idle = .Off → c' = { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }) ∧
+              (c.incarnation.idle = .On → ∃ idl w : U64,
+                let c2 := { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }
                 c' = { c2 with
-                  timers := { c1.timers with idle := idl, wake := w },
-                  keep_alive_at := keepAliveVal c2, user_timeout_at := userTimeoutVal c2 } ∧
+                  incarnation.timers := { c1.incarnation.timers with idle := idl, wake := w },
+                  incarnation.keep_alive_at := keepAliveVal c2, incarnation.user_timeout_at := userTimeoutVal c2 } ∧
                 idl.val = min (keepAliveVal c2).val (userTimeoutVal c2).val ∧
-                w.val = min c1.timers.retransmit.val
-                  (min c1.timers.ack.val (min c1.timers.time_wait.val (min c1.timers.persist.val idl.val))))) ∧
-            (∀ at', c.send.fin = .Sent at' →
-              (c.send.una.val > at'.val →
+                w.val = min c1.incarnation.timers.retransmit.val
+                  (min c1.incarnation.timers.ack.val (min c1.incarnation.timers.time_wait.val (min c1.incarnation.timers.persist.val idl.val))))) ∧
+            (∀ at', c.incarnation.send.fin = .Sent at' →
+              (c.incarnation.send.una.val > at'.val →
                 ∃ tm : conn.Timers,
                   c' = { c1 with
-                    state := .TimeWait, ack_owed := true, changed := true, timers := tm,
-                    keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-                    reopen := { c1.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+                    incarnation.state := .TimeWait, incarnation.ack_owed := true, changed := true, incarnation.timers := tm,
+                    incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+                    incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
                   tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
                   tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
                   tm.wake = tm.time_wait) ∧
-              (¬ (c.send.una.val > at'.val) →
-                (c.idle = .Off → c' = { c1 with state := .Closing, ack_owed := true, changed := true }) ∧
-                (c.idle = .On → ∃ idl w : U64,
-                  let c2 := { c1 with state := .Closing, ack_owed := true, changed := true }
+              (¬ (c.incarnation.send.una.val > at'.val) →
+                (c.incarnation.idle = .Off → c' = { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }) ∧
+                (c.incarnation.idle = .On → ∃ idl w : U64,
+                  let c2 := { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }
                   c' = { c2 with
-                    timers := { c1.timers with idle := idl, wake := w },
-                    keep_alive_at := keepAliveVal c2, user_timeout_at := userTimeoutVal c2 } ∧
+                    incarnation.timers := { c1.incarnation.timers with idle := idl, wake := w },
+                    incarnation.keep_alive_at := keepAliveVal c2, incarnation.user_timeout_at := userTimeoutVal c2 } ∧
                   idl.val = min (keepAliveVal c2).val (userTimeoutVal c2).val ∧
-                  w.val = min c1.timers.retransmit.val
-                    (min c1.timers.ack.val (min c1.timers.time_wait.val (min c1.timers.persist.val idl.val))))))) ∧
-          (c.state = .FinWait2 →
+                  w.val = min c1.incarnation.timers.retransmit.val
+                    (min c1.incarnation.timers.ack.val (min c1.incarnation.timers.time_wait.val (min c1.incarnation.timers.persist.val idl.val))))))) ∧
+          (c.incarnation.state = .FinWait2 →
             ∃ tm : conn.Timers,
               c' = { c1 with
-                state := .TimeWait, ack_owed := true, changed := true, timers := tm,
-                keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-                reopen := { c1.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+                incarnation.state := .TimeWait, incarnation.ack_owed := true, changed := true, incarnation.timers := tm,
+                incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+                incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
               tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
               tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
               tm.wake = tm.time_wait) ∧
-          ((c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait) →
-            c' = { c1 with ack_owed := true, changed := true })) := by
+          ((c.incarnation.state = .CloseWait ∨ c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck ∨ c.incarnation.state = .TimeWait) →
+            c' = { c1 with incarnation.ack_owed := true, changed := true })) := by
   unfold arrive.Conn.arrive_fin
-  have hse_ack : ∀ st, c.state = st →
-      ({ c with state := st, ack_owed := true } : conn.Conn B E) = { c with ack_owed := true } :=
+  have hse_ack : ∀ st, c.incarnation.state = st →
+      ({ c with incarnation.state := st, incarnation.ack_owed := true } : conn.Conn B E) = { c with incarnation.ack_owed := true } :=
     fun _ h => by rw [← h]
-  have hse_id : ∀ st, c.state = st → ({ c with state := st } : conn.Conn B E) = c :=
+  have hse_id : ∀ st, c.incarnation.state = st → ({ c with incarnation.state := st } : conn.Conn B E) = c :=
     fun _ h => by rw [← h]
-  cases hrf : c.recv.fin with
+  cases hrf : c.incarnation.recv.fin with
   | true =>
     simp only [hrf, ↓reduceIte]
     split
     all_goals (
       rename_i hst
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true])
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
-    · refine ⟨{ c with ack_owed := true }, congrArg ok (hse_ack _ hst),
+    · refine ⟨{ c with incarnation.ack_owed := true }, congrArg ok (hse_ack _ hst),
         (fun _ => ⟨(fun h => by rw [hst] at h; cases h), (fun _ => rfl)⟩), (fun h => by cases h)⟩
     · obtain ⟨tm, htw, h1, h2, h3, h4, h5, h6⟩ := enter_time_wait_spec iR iM eR eM c c.now
       refine ⟨_, ?_,
@@ -755,68 +756,71 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
       rw [UScalar.max_def]; simp [UScalarTy.numBits]
     have h1v : (1#u64).val = 1 := rfl
     obtain ⟨next1, hadd, haddv⟩ := ok_of_spec
-      (UScalar.add_spec (x := c.recv.next) (y := 1#u64) (by rw [hmax, h1v]; omega))
+      (UScalar.add_spec (x := c.incarnation.recv.next) (y := 1#u64) (by rw [hmax, h1v]; omega))
     let c0 : conn.Conn B E :=
-      { c with recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } } }
+      { c with
+        incarnation.recv := { c.incarnation.recv with next := next1, fin := true }
+        early := { c.early with len := 0#usize } }
     obtain ⟨cm, hrcm, hdef, hcms⟩ := refresh_cold_mask_spec iR iM eR eM c0
     let c1 : conn.Conn B E :=
       { c with
-        cold_mask := cm,
-        recv := { c.recv with next := next1, fin := true, early := { c.recv.early with len := 0#usize } } }
-    have hc1_eq : ({ c0 with cold_mask := cm } : conn.Conn B E) = c1 := rfl
-    have hc1_st : c1.state = c.state := rfl
-    have hc1_fin : c1.send.fin = c.send.fin := rfl
-    have hc1_una : c1.send.una = c.send.una := rfl
-    have hc1_idle : c1.idle = c.idle := rfl
+        incarnation.cold_mask := cm,
+        incarnation.recv := { c.incarnation.recv with next := next1, fin := true },
+        early := { c.early with len := 0#usize } }
+    have hc1_eq : ({ c0 with incarnation.cold_mask := cm } : conn.Conn B E) = c1 := rfl
+    have hc1_st : c1.incarnation.state = c.incarnation.state := rfl
+    have hc1_fin : c1.incarnation.send.fin = c.incarnation.send.fin := rfl
+    have hc1_una : c1.incarnation.send.una = c.incarnation.send.una := rfl
+    have hc1_idle : c1.incarnation.idle = c.incarnation.idle := rfl
     have hc1_now : c1.now = c.now := rfl
     simp only [hrf, Bool.false_eq_true, ↓reduceIte]
     rw [hadd, bind_ok, assemble.Runs.clear, bind_ok, hrcm, bind_ok, hc1_eq]
     split
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
     · rename_i hst; rw [hc1_st] at hst
-      rcases (by cases c.idle <;> simp : c.idle = .Off ∨ c.idle = .On) with hid | hid
-      · refine ⟨{ c1 with state := .CloseWait, ack_owed := true, changed := true }, ?_, (fun h => by cases h),
+      rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
+      · refine ⟨{ c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }, ?_, (fun h => by cases h),
           (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
             (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
             (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
         rw [idle_on_spec]; simp only [hc1_idle, hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      · let c2 := { c1 with state := .CloseWait, ack_owed := true, changed := true }
+      · let c2 := { c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }
         obtain ⟨idl, w, harm, -, -⟩ := arm_idle_general_spec iR iM eR eM c2
         refine ⟨{ c2 with
-            timers := { c2.timers with idle := idl, wake := w },
-            keep_alive_at := keepAliveVal c2,
-            user_timeout_at := userTimeoutVal c2 }, ?_, (fun h => by cases h),
+            incarnation.timers := { c2.incarnation.timers with idle := idl, wake := w },
+            incarnation.keep_alive_at := keepAliveVal c2,
+            incarnation.user_timeout_at := userTimeoutVal c2 }, ?_, (fun h => by cases h),
           (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
             (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
             (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
         rw [idle_on_spec]
-        have hm_on : (match c1.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
+        have hm_on : (match c1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
           rw [hc1_idle, hid]
         rw [hm_on, bind_ok]; simp only [↓reduceIte]
         exact harm
     · rename_i hst; rw [hc1_st] at hst
-      rcases (by cases c.idle <;> simp : c.idle = .Off ∨ c.idle = .On) with hid | hid
-      · refine ⟨{ c1 with state := .CloseWait, ack_owed := true, changed := true }, ?_, (fun h => by cases h),
+      rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
+      · refine ⟨{ c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }, ?_, (fun h => by cases h),
           (fun _ => ⟨next1, haddv, cm, hdef, hcms,
             (fun _ => ⟨(fun _ => rfl), (fun h => by rw [hid] at h; cases h)⟩),
             (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
             (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
         rw [idle_on_spec]; simp only [hc1_idle, hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      · let c2 := { c1 with state := .CloseWait, ack_owed := true, changed := true }
+      · let c2 := { c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }
         obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c2
         refine ⟨_, ?_, (fun h => by cases h),
           (fun _ => ⟨next1, haddv, cm, hdef, hcms,
@@ -824,7 +828,7 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
             (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
             (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
         rw [idle_on_spec]
-        have hm_on : (match c1.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
+        have hm_on : (match c1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
           rw [hc1_idle, hid]
         rw [hm_on, bind_ok]; simp only [↓reduceIte]
         exact harm
@@ -832,19 +836,19 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
       split
       · rename_i hfin; rw [hc1_fin] at hfin
         have hf_eta : ({ c1 with
-            state := .Closing, ack_owed := true, changed := true,
-            send := { c1.send with fin := conn.Fin.None } } : conn.Conn B E) =
-            { c1 with state := .Closing, ack_owed := true, changed := true } := by
-          have : c1.send.fin = conn.Fin.None := by rw [hc1_fin, hfin]
+            incarnation.state := .Closing, incarnation.ack_owed := true, changed := true,
+            incarnation.send := { c1.incarnation.send with fin := conn.Fin.None } } : conn.Conn B E) =
+            { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true } := by
+          have : c1.incarnation.send.fin = conn.Fin.None := by rw [hc1_fin, hfin]
           rw [← this]
-        rcases (by cases c.idle <;> simp : c.idle = .Off ∨ c.idle = .On) with hid | hid
-        · refine ⟨{ c1 with state := .Closing, ack_owed := true, changed := true }, ?_, (fun h => by cases h),
+        rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
+        · refine ⟨{ c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }, ?_, (fun h => by cases h),
             (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
               (fun _ => ⟨(fun _ => ⟨(fun _ => rfl), (fun h => by rw [hid] at h; cases h)⟩), (fun _ h => by rw [hfin] at h; cases h)⟩),
               (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hf_eta]
           rw [idle_on_spec]; simp only [hc1_idle, hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        · let c2 := { c1 with state := .Closing, ack_owed := true, changed := true }
+        · let c2 := { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }
           obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c2
           refine ⟨_, ?_, (fun h => by cases h),
             (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
@@ -852,25 +856,25 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
               (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hf_eta]
           rw [idle_on_spec]
-          have hm_on : (match c1.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
+          have hm_on : (match c1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
             rw [hc1_idle, hid]
           rw [hm_on, bind_ok]; simp only [↓reduceIte]
           exact harm
       · rename_i hfin; rw [hc1_fin] at hfin
         have hf_eta : ({ c1 with
-            state := .Closing, ack_owed := true, changed := true,
-            send := { c1.send with fin := conn.Fin.Queued } } : conn.Conn B E) =
-            { c1 with state := .Closing, ack_owed := true, changed := true } := by
-          have : c1.send.fin = conn.Fin.Queued := by rw [hc1_fin, hfin]
+            incarnation.state := .Closing, incarnation.ack_owed := true, changed := true,
+            incarnation.send := { c1.incarnation.send with fin := conn.Fin.Queued } } : conn.Conn B E) =
+            { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true } := by
+          have : c1.incarnation.send.fin = conn.Fin.Queued := by rw [hc1_fin, hfin]
           rw [← this]
-        rcases (by cases c.idle <;> simp : c.idle = .Off ∨ c.idle = .On) with hid | hid
-        · refine ⟨{ c1 with state := .Closing, ack_owed := true, changed := true }, ?_, (fun h => by cases h),
+        rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
+        · refine ⟨{ c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }, ?_, (fun h => by cases h),
             (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
               (fun _ => ⟨(fun _ => ⟨(fun _ => rfl), (fun h => by rw [hid] at h; cases h)⟩), (fun _ h => by rw [hfin] at h; cases h)⟩),
               (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hf_eta]
           rw [idle_on_spec]; simp only [hc1_idle, hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
-        · let c2 := { c1 with state := .Closing, ack_owed := true, changed := true }
+        · let c2 := { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }
           obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c2
           refine ⟨_, ?_, (fun h => by cases h),
             (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
@@ -878,27 +882,27 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
               (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hf_eta]
           rw [idle_on_spec]
-          have hm_on : (match c1.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
+          have hm_on : (match c1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
             rw [hc1_idle, hid]
           rw [hm_on, bind_ok]; simp only [↓reduceIte]
           exact harm
       · rename_i at' hfin; rw [hc1_fin] at hfin
         have hf_eta_tw : ({ c1 with
-            ack_owed := true, changed := true,
-            send := { c1.send with fin := conn.Fin.Sent at' } } : conn.Conn B E) =
-            { c1 with ack_owed := true, changed := true } := by
-          have : c1.send.fin = conn.Fin.Sent at' := by rw [hc1_fin, hfin]
+            incarnation.ack_owed := true, changed := true,
+            incarnation.send := { c1.incarnation.send with fin := conn.Fin.Sent at' } } : conn.Conn B E) =
+            { c1 with incarnation.ack_owed := true, changed := true } := by
+          have : c1.incarnation.send.fin = conn.Fin.Sent at' := by rw [hc1_fin, hfin]
           rw [← this]
         have hf_eta_cl : ({ c1 with
-            state := .Closing, ack_owed := true, changed := true,
-            send := { c1.send with fin := conn.Fin.Sent at' } } : conn.Conn B E) =
-            { c1 with state := .Closing, ack_owed := true, changed := true } := by
-          have : c1.send.fin = conn.Fin.Sent at' := by rw [hc1_fin, hfin]
+            incarnation.state := .Closing, incarnation.ack_owed := true, changed := true,
+            incarnation.send := { c1.incarnation.send with fin := conn.Fin.Sent at' } } : conn.Conn B E) =
+            { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true } := by
+          have : c1.incarnation.send.fin = conn.Fin.Sent at' := by rw [hc1_fin, hfin]
           rw [← this]
-        by_cases hgt : c.send.una > at'
-        · have hgtv : c.send.una.val > at'.val := hgt
+        by_cases hgt : c.incarnation.send.una > at'
+        · have hgtv : c.incarnation.send.una.val > at'.val := hgt
           obtain ⟨tm, htw, h1, h2, h3, h4, h5, h6⟩ :=
-            enter_time_wait_spec iR iM eR eM { c1 with ack_owed := true, changed := true } c.now
+            enter_time_wait_spec iR iM eR eM { c1 with incarnation.ack_owed := true, changed := true } c.now
           refine ⟨_, ?_, (fun h => by cases h),
             (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
               (fun _ => ⟨(fun h => by rw [hfin] at h; rcases h with h | h <;> cases h),
@@ -908,9 +912,9 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
               (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
           simp only [hc1_una, hgt, decide_true, ↓reduceIte, bind_ok, uncurry_apply_pair, hc1_now, hf_eta_tw]
           exact htw
-        · have hngtv : ¬ (c.send.una.val > at'.val) := hgt
-          rcases (by cases c.idle <;> simp : c.idle = .Off ∨ c.idle = .On) with hid | hid
-          · refine ⟨{ c1 with state := .Closing, ack_owed := true, changed := true }, ?_, (fun h => by cases h),
+        · have hngtv : ¬ (c.incarnation.send.una.val > at'.val) := hgt
+          rcases (by cases c.incarnation.idle <;> simp : c.incarnation.idle = .Off ∨ c.incarnation.idle = .On) with hid | hid
+          · refine ⟨{ c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }, ?_, (fun h => by cases h),
               (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
                 (fun _ => ⟨(fun h => by rw [hfin] at h; rcases h with h | h <;> cases h),
                   (fun at0 hat0 => by
@@ -919,7 +923,7 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
                 (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
             simp only [hc1_una, hgt, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, hf_eta_cl]
             rw [idle_on_spec]; simp only [hc1_idle, hid, bind_ok, Bool.false_eq_true, ↓reduceIte]; rfl
-          · let c2 := { c1 with state := .Closing, ack_owed := true, changed := true }
+          · let c2 := { c1 with incarnation.state := .Closing, incarnation.ack_owed := true, changed := true }
             obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c2
             refine ⟨_, ?_, (fun h => by cases h),
               (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
@@ -930,35 +934,35 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIM
                 (fun h => by rw [hst] at h; cases h), (fun h => by rcases h with h | h | h | h <;> rw [hst] at h <;> cases h)⟩)⟩
             simp only [hc1_una, hgt, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, hf_eta_cl]
             rw [idle_on_spec]
-            have hm_on : (match c1.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
+            have hm_on : (match c1.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) = true := by
               rw [hc1_idle, hid]
             rw [hm_on, bind_ok]; simp only [↓reduceIte]
             exact harm
     · rename_i hst; rw [hc1_st] at hst
       obtain ⟨tm, htw, h1, h2, h3, h4, h5, h6⟩ :=
-        enter_time_wait_spec iR iM eR eM { c1 with ack_owed := true, changed := true } c.now
+        enter_time_wait_spec iR iM eR eM { c1 with incarnation.ack_owed := true, changed := true } c.now
       refine ⟨_, ?_, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun _ => ⟨tm, rfl, h1, h2, h3, h4, h5, h6⟩),
           (fun h => by rw [hst] at h; rcases h with h | h | h | h <;> cases h)⟩)⟩
       rw [hc1_now]; exact htw
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
     · rename_i hst; rw [hc1_st] at hst
-      refine ⟨{ c1 with ack_owed := true, changed := true }, rfl, (fun h => by cases h),
+      refine ⟨{ c1 with incarnation.ack_owed := true, changed := true }, rfl, (fun h => by cases h),
         (fun _ => ⟨next1, haddv, cm, hdef, hcms, (fun h => by rw [hst] at h; cases h),
           (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
           (fun _ => rfl)⟩)⟩
