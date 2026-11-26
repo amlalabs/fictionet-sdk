@@ -6704,3 +6704,49 @@ fn karn_sample_after_partial_ack_with_the_budget_spent() {
         "RFC 6298 section 3: N1 was sent once, so its ACK gives an RTT sample"
     );
 }
+
+/// RFC 9293 section 3.8.6.2.1: text held back by the sender's SWS
+/// avoidance with a nonzero send window goes when the override timeout
+/// runs out, "in the range 0.1 - 1.0 seconds"; at an RTO above a second the
+/// deadline stays at one second. The zero-window persist timer is the RTO.
+#[test]
+fn sws_override_timeout_is_at_most_a_second() {
+    let mut a = make_host(1, RESETS, 91);
+    let mut b = make_host(1, RESETS, 92);
+    establish_pair(&mut a, &mut b, 0, 19091, 80, 100);
+    // An RTO of two seconds.
+    a.rows[0].rtt = fictionet_core::rtt::Tcp::expire(&a.rows[0].rtt_config, a.rows[0].rtt, false);
+    assert_eq!(a.rows[0].rto_ms(), 2_000);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    // The peer's window falls to 100 octets: less than one segment and
+    // than half the largest window it offered.
+    let wnd_raw = (100u64 >> a.rows[0].agreed.send_shift) as u16;
+    let small = build_seg(
+        &peer_net,
+        80,
+        19091,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        wnd_raw,
+        &[],
+    );
+    let _ = a.take(&peer_net, &small, Syns::Taken, 200);
+    assert!(a.rows[0].send.window > 0);
+    let _ = a.rows[0].send(&[7; 1000]).expect("send");
+    let mut buf = [0u8; 1600];
+    assert!(
+        a.pull(&mut buf, 200).is_none(),
+        "held back by SWS avoidance"
+    );
+    assert!(
+        a.rows[0].timers.persist <= 1_200,
+        "override deadline {} is more than a second away",
+        a.rows[0].timers.persist
+    );
+    a.tick(1_200);
+    assert!(a.pull(&mut buf, 1_200).is_some(), "the override sends");
+}
