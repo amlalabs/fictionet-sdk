@@ -15,8 +15,6 @@ import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -33,9 +31,9 @@ variable {B E : Type}
 /-- The native armer accepts an occupying offer for the current first
 sequence only while that row has no outstanding flight or RTO. -/
 def canArmDeferredFirst (row : conn.Conn B E) (plan : output.Plan) : Bool :=
-  decide (row.send.max = row.send.una) && decide (row.timers.retransmit = seq.FAR) &&
-  decide (plan.seq = row.send.una) &&
-  (match row.state with | .Closed | .Listen | .TimeWait => false | _ => true) &&
+  decide (row.incarnation.send.max = row.incarnation.send.una) && decide (row.incarnation.timers.retransmit = seq.FAR) &&
+  decide (plan.seq = row.incarnation.send.una) &&
+  (match row.incarnation.state with | .Closed | .Listen | .TimeWait => false | _ => true) &&
   ((plan.text != 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8))
 
 /-- The selected first segment arms only the retransmission timer and
@@ -47,29 +45,29 @@ theorem arm_deferred_first_spec
     output.Conn.arm_deferred_first iR iM eR eM row plan now =
       if canArmDeferredFirst row plan then do
         let armed : conn.Conn B E := { row with
-          retrans := { row.retrans with
+          incarnation.retrans := { row.incarnation.retrans with
             una_since := now
             r1_advised := false
             retransmissions := 0#u8
-            probe_since := if row.send.una != row.send.iss then
-              if row.send.window = 0#u64 then now else row.retrans.probe_since
-              else row.retrans.probe_since } }
+            probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
+              if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
+              else row.incarnation.retrans.probe_since } }
         let rto ← conn.Conn.rto_ms iR iM eR eM armed
         conn.Conn.set_retransmit iR iM eR eM armed (core.num.U64.saturating_add now rto)
       else ok row := by
   unfold output.Conn.arm_deferred_first canArmDeferredFirst
-  by_cases full : row.send.max = row.send.una
-  · by_cases timer : row.timers.retransmit = seq.FAR
-    · by_cases position : plan.seq = row.send.una
-      · have idleState (st : conn.State) (eq : row.state = st) :
-            ({ row with state := st } : conn.Conn B E) = row := by rw [← eq]
-        have withClock (st : conn.State) (eq : row.state = st) (tx : conn.RetransLimits) :
-            ({ row with state := st, retrans := tx } : conn.Conn B E) =
-              { row with retrans := tx } := by rw [← eq]
-        cases state : row.state <;>
+  by_cases full : row.incarnation.send.max = row.incarnation.send.una
+  · by_cases timer : row.incarnation.timers.retransmit = seq.FAR
+    · by_cases position : plan.seq = row.incarnation.send.una
+      · have idleState (st : conn.State) (eq : row.incarnation.state = st) :
+            ({ row with incarnation.state := st } : conn.Conn B E) = row := by rw [← eq]
+        have withClock (st : conn.State) (eq : row.incarnation.state = st) (tx : conn.RetransLimits) :
+            ({ row with incarnation.state := st, incarnation.retrans := tx } : conn.Conn B E) =
+              { row with incarnation.retrans := tx } := by rw [← eq]
+        cases state : row.incarnation.state <;>
           simp [full, timer, position, state, bind_ok, lift, idleState _ state, withClock _ state] <;>
-          by_cases syn : row.send.una.val = row.send.iss.val <;>
-          by_cases window : row.send.window = 0#u64 <;>
+          by_cases syn : row.incarnation.send.una.val = row.incarnation.send.iss.val <;>
+          by_cases window : row.incarnation.send.window = 0#u64 <;>
           simp [syn, window, bind_ok]
       · simp [full, timer, position]
     · simp [full, timer]
@@ -81,17 +79,18 @@ theorem arm_deferred_first_send_frame
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
     (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
-    armed.send = row.send ∧ armed.send_cold = row.send_cold ∧
-      armed.congestion = row.congestion ∧ armed.resend = row.resend := by
+    armed.incarnation.send = row.incarnation.send ∧ armed.incarnation.send_cold = row.incarnation.send_cold ∧
+      armed.incarnation.congestion = row.incarnation.congestion ∧ armed.incarnation.resend = row.incarnation.resend ∧
+      armed.send_buffer = row.send_buffer := by
   rw [arm_deferred_first_spec] at run
   split at run
   · obtain ⟨_, _, arm⟩ := bind_ok_inv run
     unfold conn.Conn.set_retransmit at arm
     obtain ⟨_, _, done⟩ := bind_ok_inv arm
     cases ok_inj done
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · cases ok_inj run
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Acknowledgments without sequence space do not start the timer. -/
 theorem arm_deferred_first_unoccupied
@@ -112,49 +111,49 @@ theorem arm_deferred_first_fields {B E : Type}
     (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
     ∃ armed, output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed ∧
       (armed = row ∨
-        row.send.una = row.send.max ∧ row.timers.retransmit = seq.FAR ∧
+        row.incarnation.send.una = row.incarnation.send.max ∧ row.incarnation.timers.retransmit = seq.FAR ∧
         ∃ deadline wake,
           armed = { row with
-            retrans := { row.retrans with
+            incarnation.retrans := { row.incarnation.retrans with
               una_since := now
               r1_advised := false
               retransmissions := 0#u8
-              probe_since := if row.send.una != row.send.iss then
-                if row.send.window = 0#u64 then now else row.retrans.probe_since
-                else row.retrans.probe_since }
-            timers := { row.timers with retransmit := deadline, wake := wake } } ∧
-          deadline.val = min (now.val + row.rtt.rto.val) seq.FAR.val ∧
+              probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
+                if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
+                else row.incarnation.retrans.probe_since }
+            incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } ∧
+          deadline.val = min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val ∧
           wake.val = min deadline.val
-            (min row.timers.ack.val (min row.timers.time_wait.val
-              (min row.timers.persist.val row.timers.idle.val)))) := by
+            (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
+              (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val)))) := by
   rw [arm_deferred_first_spec]
   by_cases ready : canArmDeferredFirst row plan = true
   · simp only [ready, ↓reduceIte]
     have guards := ready
     simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
-    have noFlight : row.send.una = row.send.max := by symm; tauto
-    have noTimer : row.timers.retransmit = seq.FAR := by tauto
-    let retrans : conn.RetransLimits := { row.retrans with
+    have noFlight : row.incarnation.send.una = row.incarnation.send.max := by symm; tauto
+    have noTimer : row.incarnation.timers.retransmit = seq.FAR := by tauto
+    let retrans : conn.RetransLimits := { row.incarnation.retrans with
       una_since := now
       r1_advised := false
       retransmissions := 0#u8
-      probe_since := if row.send.una != row.send.iss then
-        if row.send.window = 0#u64 then now else row.retrans.probe_since
-        else row.retrans.probe_since }
-    let arming : conn.Conn B E := { row with retrans := retrans }
+      probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
+        if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
+        else row.incarnation.retrans.probe_since }
+    let arming : conn.Conn B E := { row with incarnation.retrans := retrans }
     obtain ⟨rto, call, val⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM arming
     let deadline := core.num.U64.saturating_add now rto
-    obtain ⟨wake, settle, wakeEq⟩ := TcpLayerTopTimersTickRow.timers_settle_spec { row.timers with retransmit := deadline }
-    have deadlineEq : deadline.val = min (now.val + row.rtt.rto.val) seq.FAR.val := by
+    obtain ⟨wake, settle, wakeEq⟩ := TcpLayerTopTimersTickRow.timers_settle_spec { row.incarnation.timers with retransmit := deadline }
+    have deadlineEq : deadline.val = min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val := by
       unfold deadline
       rw [TcpLayerTopTimersTickRow.u64_sat_add_val, val]
-      change min (now.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val =
-        min (now.val + row.rtt.rto.val) seq.FAR.val
+      change min (now.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val =
+        min (now.val + row.incarnation.rtt.rto.val) seq.FAR.val
       omega
     have done : conn.Conn.set_retransmit bR bM eR eM arming deadline =
-        ok { arming with timers := { row.timers with retransmit := deadline, wake := wake } } := by
+        ok { arming with incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } := by
       unfold conn.Conn.set_retransmit
-      change (Aeneas.Std.bind (conn.Timers.settle { row.timers with retransmit := deadline }) _) = _
+      change (Aeneas.Std.bind (conn.Timers.settle { row.incarnation.timers with retransmit := deadline }) _) = _
       rw [settle, bind_ok]
     refine ⟨_, ?_, Or.inr ⟨noFlight, noTimer, deadline, wake, rfl, deadlineEq, wakeEq⟩⟩
     change (Aeneas.Std.bind (conn.Conn.rto_ms bR bM eR eM arming) _) = _
@@ -166,7 +165,7 @@ theorem arm_deferred_first_fields {B E : Type}
 #print axioms arm_deferred_first_fields
 /-- Mark a timer-armed row as deferred and owing nothing. -/
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
-  { c with owes := false, cold_mask := c.cold_mask ||| conn.COLD_DEFERRED }
+  { c with owes := false, incarnation.cold_mask := c.incarnation.cold_mask ||| conn.COLD_DEFERRED }
 
 /-- The host after `step_clock` at `now`. -/
 def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
