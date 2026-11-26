@@ -5,6 +5,7 @@ import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralOpenBranch
+import TcpLayerTopDataGeneralClassifyRun
 
 /-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`lastAck_close_step`)
 
@@ -1127,5 +1128,164 @@ theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
   exact ⟨rows_final, es, htake, hrel', hat, htime⟩
 
 #print axioms lastAck_close_take_general
+
+/-- The native general-call output supplies the selected close writeback. -/
+theorem lastAck_close_take_general_from_source {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {i : Usize} {row c' : conn.Conn Bf Rn}
+    {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
+    {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
+    {rsE : List (Entry Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
+    (hla : row.state = conn.State.LastAck)
+    (hclk_le : s.clock.val ≤ row.now.val)
+    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb_eq : b = .Upward (.Transport proto dg))
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hrem_a : toAddr src = inc.pair.remoteSocket.address)
+    (hloc_a : toAddr dst = inc.pair.localSocket.address)
+    (hloc_port : segSpec.header.dstPort = inc.pair.localSocket.port)
+    (hrem_port : segSpec.header.srcPort = inc.pair.remoteSocket.port)
+    (hnet_pair : network inc.pair = some (netSwap (TcpSegmentRfc.netOf net)))
+    (hxt : x.t = row.now.val) (hxb : x.bytes = tcpOcts bytes.val)
+    (hxarr : x.arrival = dgArrival dg net segSpec)
+    (hact_proc : x.d.action = .process)
+    (hnd : discardsSyn x.arrival = false)
+    (hrs : receiveState inc.agreed inc.proto = some rs) (hdone : rs.finDone = true)
+    (hiss1 : (sndState inc.agreed (inc.proto ++ [.received x])).iss = (sndState inc.agreed inc.proto).iss)
+    (hend1 : ended (inc.proto ++ [.received x]) = false)
+    (hnrst1 : awaitingRstClose (inc.proto ++ [.received x]) = false)
+    (hpab1 : pendingAbort inc.agreed (inc.proto ++ [.received x]) = false)
+    (hla1 : lastAck inc.agreed (inc.proto ++ [.received x]) = true)
+    (hfa1 : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
+    (htw1 : timeWait inc.agreed (inc.proto ++ [.received x]) = false)
+    (hws1 : crossingSyns (inc.proto ++ [.received x]) = false →
+      (∀ s1 ∈ ourSyns (inc.proto ++ [.received x]), ∀ s2 ∈ ourSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+      (∀ s1 ∈ peerSyns (inc.proto ++ [.received x]), ∀ s2 ∈ peerSyns (inc.proto ++ [.received x]),
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+    (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
+    (htrk : ∀ k, k ≤ rsE.length →
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
+        tcpEndpointConfig inc.agreed
+        (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
+        inc.start.isReopened)
+    (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
+      inc.start.isReopened)
+    (sy : Syns) (ce : Bool)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := row.now } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
+    (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    {ack : U64} {ackState : ReceiveState}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
+      row inc.agreed inc.proto ackState)
+    (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
+    (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
+      at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
+    (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hmissing : TcpLayerTopDataGeneralOpenBranch.missingStamp row sg = false)
+    (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row sg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
+    let useWith : Bool :=
+      ((match row.agreed.sack with | .On => true | .Off => false) &&
+        decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
+        (ce && (match row.agreed.ecn with | .On => true | .Off => false))
+    let sack := if useWith then decoded.options.sack
+      else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
+    let sack_len := if useWith then decoded.options.sack_len else 0#u8
+    let ce' := if useWith then ce else false
+    ∀ reply,
+      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, c') →
+    let r := tcpHostForm config.receive_bytes key
+    ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
+        ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
+      TcpTopRel mem laws config key
+        { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro useWith sack sack_len ce' reply run r
+  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+    decoded.fields.source_port decoded.fields.destination_port
+  have hreset := hRows.live_no_reset i row hact.1
+    (by rw [hla]; exact conn.State.noConfusion)
+  obtain ⟨ackRow, hack, -, hframe, harr, -⟩ := lastAck_arrive_row_closed laws config
+    row s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    ce ends (hRows.slot_wf i row hact.1) env hla hreset hwake hends
+    hrst hmissing hchecks hsyn hack_flag hlift hin hfin reply c' run
+  exact lastAck_close_take_general mem laws config key now b hrel
+    hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
+    hrem_a hloc_a hloc_port hrem_port hnet_pair
+    hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
+    hrsE htrk hno1 sy ce hdec hseg hign hfind hclk hwake htw harr env hack hlift hin hfin hframe
+
+#print axioms lastAck_close_take_general_from_source
+
+/-- The shared classifier supplies the processing action of a non-RST
+LAST-ACK arrival that closed its selected row. -/
+theorem lastAck_closed_action {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : TcpProtoSpec.Network)
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {row final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE row a p rs)
+    {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
+    (bts : Bytes) (arv : Arrival)
+    (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg arv.segment)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
+    (hce : ce = true → arv.ce = true)
+    (hla : row.state = .LastAck) (hclosed : final.state = .Closed)
+    (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hrun : arrive.Conn.arrive_open_general_with bR bM eR eM row sg bytes sack sack_len ce =
+      ok (reply, final)) :
+    (TcpLayerTopDataGeneralRx.rxVerd row arv.segment ≠ .rejectSendAck ∧
+      TcpLayerTopDataGeneralRx.rxVerd row arv.segment ≠ .dropMissingTs) ∧
+    (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
+      arv.segment.header.flags.ack = true) ∧
+    ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb key) a p
+      (TcpLayerTopDataGeneralRx.openRx row row.now.val bts arv .process ceHon q samp) := by
+  have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
+    rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hnc hce hrun
+  cases outcome with
+  | nonProc act ceHon hnone hact hrecv hrow hece hreply =>
+    have hstate : final.state = row.state := by
+      rw [hrow.eq]; rfl
+    rw [hclosed, hla] at hstate
+    cases hstate
+  | reset hnone hrecv hseq hreset =>
+    rw [hseg.flags, hrst] at hreset
+    cases hreset
+  | ackStage hverd hflags haction hstep => exact ⟨hverd, hflags, haction⟩
+
+#print axioms lastAck_closed_action
 
 end TcpLayerTopCloseArriveLastAckFinish
