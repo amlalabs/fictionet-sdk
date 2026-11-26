@@ -2058,15 +2058,17 @@ fn reg_fast_retransmit_respects_r1_and_r2() {
     a.unblocked();
     a.pull(&mut buf, 460)
         .expect("R2 elapsed but R1 still outstanding");
-    assert_eq!(a.rows[0].retrans.retransmissions, 1);
+    assert_eq!(a.rows[0].retrans.retransmissions, 0);
     assert!(!a.rows[0].retrans.r1_advised);
     assert!(a.take_negative_advice().is_none());
 
-    for _ in 1..fictionet_layer_tcp::R1_RETRANSMISSIONS {
+    a.rows[0].set_r2(FAR);
+    for _ in 0..fictionet_layer_tcp::R1_RETRANSMISSIONS {
         let at = a.rows[0].timers.retransmit;
         a.pull(&mut buf, at)
             .expect("retransmit the unacknowledged data");
     }
+    a.rows[0].set_r2(300);
     assert_eq!(
         a.rows[0].retrans.retransmissions,
         fictionet_layer_tcp::R1_RETRANSMISSIONS
@@ -3036,9 +3038,8 @@ fn reg_2g_m10_zwp_probe_since_counts_from_first_unanswered_probe() {
     );
 }
 
-/// Deferral cannot finish the physical retransmission count. When the R2
-/// deadline passes first, the third emitted retransmission can still reach
-/// R1 and the following timeout closes under both limits.
+/// A deferred resend still counts once at its timeout. If the R2 deadline
+/// has yet to elapse when R1 is reached, the next timeout closes under both limits.
 #[test]
 fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     let mut a = make_host(1, RESETS, 90);
@@ -3081,12 +3082,14 @@ fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     let r2 = expiry - una_since + 200;
     a.rows[0].set_r2(r2);
 
-    // Preparing and deferring the third retransmission leaves it outstanding.
+    // The third due timeout reaches R1 even though its resend is deferred.
     a.prepare(expiry).expect("retransmission prepared");
-    assert!(!a.rows[0].retrans.r1_advised);
-    assert!(!a.rows[0].reports.r1);
+    assert!(a.rows[0].retrans.r1_advised);
+    assert!(a.rows[0].reports.r1);
+    assert!(a.reports_owed);
+    assert!(a.advice_owed);
     a.deferred(expiry);
-    assert!(a.take_negative_advice().is_none());
+    assert!(a.take_negative_advice().is_some());
     let next_expiry = a.rows[0].timers.retransmit;
 
     let before_r2 = expiry + 100;
@@ -3096,24 +3099,19 @@ fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
     a.deferred(before_r2);
     assert_eq!(
         a.rows[0].retrans.retransmissions,
-        fictionet_layer_tcp::R1_RETRANSMISSIONS - 1
+        fictionet_layer_tcp::R1_RETRANSMISSIONS
     );
     assert!(a.take_negative_advice().is_none());
 
     let after_r2 = una_since + r2 + 50;
     assert!(after_r2 < next_expiry);
     a.unblocked();
-    a.pull(&mut buf, after_r2)
-        .expect("third retransmission after the R2 deadline");
+    assert!(a.pull(&mut buf, after_r2).is_none());
     assert_eq!(
         a.rows[0].retrans.retransmissions,
         fictionet_layer_tcp::R1_RETRANSMISSIONS
     );
-    assert!(a.rows[0].retrans.r1_advised);
-    assert!(a.rows[0].reports.r1);
-    assert!(a.reports_owed);
-    assert!(a.advice_owed);
-    assert!(a.take_negative_advice().is_some());
+    assert!(a.take_negative_advice().is_none());
     assert_eq!(a.rows[0].state, State::Established);
 
     assert!(a.pull(&mut buf, next_expiry).is_none());
@@ -3135,8 +3133,8 @@ fn repeated_deferral_leaves_the_retransmission_count_unchanged() {
         a.prepare(deadline).expect("retransmission offered");
         a.deferred(deadline);
         a.unblocked();
+        assert_eq!(a.rows[0].retrans.retransmissions, 1);
     }
-    assert_eq!(a.rows[0].retrans.retransmissions, 0);
     assert!(!a.rows[0].reports.r1);
     assert!(a.take_negative_advice().is_none());
 
@@ -3145,7 +3143,32 @@ fn repeated_deferral_leaves_the_retransmission_count_unchanged() {
     assert!(!a.rows[0].reports.r1);
 }
 
-/// 2G M3: Every retransmission at or past R1 queues fresh negative advice
+/// The eventual first send keeps timeouts accumulated while waiting for the link.
+#[test]
+fn first_send_preserves_timeouts_while_waiting_for_the_link() {
+    let mut a = make_host(1, RESETS, 134);
+    let mut b = make_host(1, RESETS, 135);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    a.rows[0].send(b"data").expect("send");
+    a.prepare(110).expect("original data offered");
+    a.deferred(110);
+    let una = a.rows[0].send.una;
+    assert_eq!(a.rows[0].send.max, una);
+    assert_eq!(a.rows[0].retrans.una_since, 110);
+    let expiry = a.rows[0].timers.retransmit;
+    a.prepare(expiry).expect("original data offered again");
+    a.deferred(expiry);
+    assert_eq!(a.rows[0].retrans.retransmissions, 1);
+    assert_eq!(a.rows[0].send.max, una);
+    a.unblocked();
+    let mut out = [0u8; 256];
+    a.pull(&mut out, expiry).expect("original data sent");
+    assert_eq!(a.rows[0].send.max, una + 4);
+    assert_eq!(a.rows[0].retrans.retransmissions, 1);
+    assert_eq!(a.rows[0].retrans.una_since, 110);
+}
+
+/// Every retransmission timeout at or past R1 queues fresh negative advice
 /// (consumable via `Tcp::take_negative_advice`), while `reports.r1` fires once
 /// per stall (RFC 9293 §3.8.3 (b)/(e)).
 #[test]

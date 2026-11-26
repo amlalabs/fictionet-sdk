@@ -1210,49 +1210,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Records a physically transmitted segment whose sequence starts below
-    /// SND.MAX. R1 counts retransmissions of the current unacknowledged octet.
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn sent_retransmission(&mut self, built: &Built, now: u64) -> bool {
-        let plan = &built.plan;
-        let end = plan.seq
-            + plan.text
-            + u64::from(plan.flags & SYN != 0)
-            + u64::from(plan.flags & FIN != 0);
-        let syn = self.send.una == self.send.iss;
-        let zwp = !syn & (self.send.window == 0);
-        let since = if zwp {
-            self.retrans.probe_since
-        } else {
-            self.retrans.una_since
-        };
-        let qualifies = (plan.seq <= self.send.una)
-            & (self.send.una < end)
-            & (since < FAR)
-            & (!zwp | matches!(self.probe_answered, Answered::No));
-        let count = self.retrans.retransmissions;
-        self.sent(built, now);
-        if !qualifies {
-            return false;
-        }
-        let count = count.saturating_add(1);
-        self.retrans.retransmissions = count;
-        if count < crate::conn::R1_RETRANSMISSIONS {
-            return false;
-        }
-        self.retrans.negative_advice_owed = true;
-        if !self.retrans.r1_advised {
-            self.retrans.r1_advised = true;
-            if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
-                self.reports.r1 = true;
-                self.reports.pending = true;
-            }
-            self.refresh_cold_mask();
-        }
-        true
-    }
-
     /// The state after the built segment went at `now`: the window it
     /// offered is the one offered from now on.
     #[allow(
@@ -1328,9 +1285,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 }
             }
             if occupies & ((self.timers.retransmit == FAR) | (prev_max == self.send.una)) {
-                self.retrans.una_since = now;
-                self.retrans.r1_advised = false;
-                self.retrans.retransmissions = 0;
+                // A first segment deferred by the link already has a running
+                // timer and a stall count. An ECN timer hold belongs to a
+                // previous flight.
+                if (self.timers.retransmit == FAR) | self.ecn.timer_hold {
+                    self.retrans.una_since = now;
+                    self.retrans.r1_advised = false;
+                    self.retrans.retransmissions = 0;
+                }
                 let at = now.saturating_add(rto);
                 if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
                     self.timers.retransmit = at;
@@ -1445,6 +1407,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.timers.settle();
     }
 
+    /// Starts the retransmission timer for a first segment waiting for the
+    /// link. Its sequence space advances when a send completes.
+    pub(crate) fn arm_deferred_first(&mut self, plan: &Plan, now: u64) {
+        if self.send.max == self.send.una
+            && self.timers.retransmit == FAR
+            && ((plan.text != 0) | ((plan.flags & (SYN | FIN)) != 0))
+        {
+            self.retrans.una_since = now;
+            self.retrans.r1_advised = false;
+            self.retrans.retransmissions = 0;
+            if self.send.una != self.send.iss && self.send.window == 0 {
+                self.retrans.probe_since = now;
+            }
+            self.set_retransmit(now.saturating_add(self.rto_ms()));
+        }
+    }
+
     /// The timers due at `now` (RFC 6298 section 5, RFC 9293 sections
     /// 3.8.6.1, 3.8.6.3 and 3.10.8).
     #[inline]
@@ -1467,12 +1446,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         if reached(self.timers.retransmit, now) {
-            if self.send.max > self.send.una {
-                self.retransmit_timeout(now);
-            } else {
+            if (self.send.max == self.send.una) & self.ecn.timer_hold {
                 self.ecn.timer_hold = false;
                 self.timers.retransmit = FAR;
                 self.refresh_cold_mask();
+            } else {
+                self.retransmit_timeout(now);
             }
         }
         if reached(self.timers.ack, now) {
@@ -1517,6 +1496,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         let answered = self.probe_answered;
         let zwp_answered = zwp & matches!(answered, Answered::Yes);
+        if has_since & !zwp_answered {
+            self.retrans.retransmissions = self.retrans.retransmissions.saturating_add(1);
+        }
         let r1_reached = self.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS;
         if has_since & r1_reached & !zwp_answered {
             self.retrans.negative_advice_owed = true;
@@ -1558,6 +1540,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.recv.early.clear();
             self.sacked.clear();
             self.close_row();
+            return;
+        }
+        if self.send.max == self.send.una {
+            self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
+            self.timers.retransmit = now.saturating_add(self.rto_ms());
             return;
         }
         self.sacked.clear();
