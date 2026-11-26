@@ -1615,9 +1615,133 @@ fn dupack_storm(r: &mut Remote<'_>) -> Result<(), String> {
 /// with partial ACKs, with no retransmission timeout. RFC 6582 3.2 step
 /// 5: on a partial ACK, "Retransmit the first unacknowledged segment".
 /// The harness answers at once, so a repair that waits for the timer
-/// shows as a pause of 200 ms or more.
+/// shows as a pause of 200 ms or more. New data must stay within the cwnd
+/// of RFC 6582 3.2 ([`newreno_window`]).
 fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
-    repaired_without_timer(r, &[10, 13, 16])
+    newreno_holes(
+        r,
+        &Policy {
+            lose: &[10, 13, 16],
+            ..RECEIVE
+        },
+    )
+}
+
+/// Receives by `policy` (segments of one window lost, no SACK); fails on
+/// a repair that waits for the timer ([`no_timer_pause`]) and on new data
+/// past the `NewReno` cwnd ([`newreno_window`]), and gives both.
+fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
+    let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause(r));
+    let errors: Vec<String> = [pause, newreno_window(r)]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// RFC 5681 section 3.2 and RFC 6582 section 3.2 replayed from the wire:
+/// the most cwnd may be in each `NewReno` fast recovery, from the ACKs the
+/// harness sent and the data the stack sent; fails at the first segment of
+/// new data that went past SND.UNA + cwnd. On the third duplicate ACK
+/// "ssthresh = max (`FlightSize` / 2, 2*SMSS)" (equation 4) and "cwnd =
+/// ssthresh + 3*SMSS"; "For each additional duplicate ACK received ...
+/// cwnd MUST be incremented by SMSS"; on a partial ACK (RFC 6582 3.2 step
+/// 5): "Deflate cwnd by the amount of new data acknowledged by the
+/// cumulative acknowledgment field. If the partial ACK acknowledges at
+/// least one SMSS of new data, then add back SMSS bytes to the congestion
+/// window. ... Send a new segment if permitted by the new value of cwnd."
+/// A recovery ends at the full ACK ("acknowledges all of the data up to
+/// and including recover"), or at a resend 200 ms or more after the
+/// stack's last segment (its retransmission timer, which sets cwnd by
+/// other rules: the monitor's "loss-window").
+#[allow(
+    clippy::too_many_lines,
+    reason = "one replay: the RFC's steps on each ACK and each segment in turn"
+)]
+fn newreno_window(r: &Remote<'_>) -> Result<(), String> {
+    let smss = r
+        .log
+        .iter()
+        .map(|(_, s)| s.payload.len() as u64)
+        .max()
+        .unwrap_or(0);
+    // In time order; at one moment the stack's segments came before the
+    // harness's ACKs (the harness answers what it has).
+    let mut events: Vec<(i64, u8, Option<&Tcp>, u32)> = r
+        .log
+        .iter()
+        .filter(|(_, t)| !t.payload.is_empty())
+        .map(|(at, t)| (*at, 0, Some(t), 0))
+        .chain(r.acks.iter().map(|(at, ack, _)| (*at, 1, None, *ack)))
+        .collect();
+    events.sort_by_key(|e| (e.0, e.1));
+    let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
+    let mut last_sent: Option<i64> = None;
+    // In recovery: cwnd, recover, ssthresh, partial ACKs so far.
+    let mut recovery: Option<(u64, u64, u64, u32)> = None;
+    let mut last_recover: Option<u64> = None;
+    for (at, _, segment, ack) in events {
+        if let Some(t) = segment {
+            let start = r.off(t.seq);
+            let end = start + t.payload.len() as u64;
+            if start < max_sent && last_sent.is_some_and(|l| at - l >= 200_000) {
+                recovery = None;
+            }
+            last_sent = Some(at);
+            if end > max_sent {
+                if let Some((cwnd, _, ssthresh, partials)) = recovery
+                    && end - una > cwnd
+                {
+                    return Err(format!(
+                        "new data {start}..{end} sent in fast recovery with {} octets past SND.UNA {una}: over the cwnd of {cwnd} RFC 6582 3.2 allows (SMSS {smss}, ssthresh {ssthresh}, after {partials} partial ACKs: \"Deflate cwnd by the amount of new data acknowledged ... Send a new segment if permitted by the new value of cwnd\")",
+                        end - una
+                    ));
+                }
+                max_sent = end;
+            }
+            continue;
+        }
+        let a = r.off(ack);
+        if a > max_sent + 1 {
+            continue;
+        }
+        if a == una {
+            if max_sent > una {
+                dup += 1;
+                match &mut recovery {
+                    Some((cwnd, ..)) => *cwnd += smss,
+                    None if dup == 3 && last_recover.is_none_or(|rv| una > rv) => {
+                        let ssthresh = ((max_sent - una) / 2).max(2 * smss);
+                        recovery = Some((ssthresh + 3 * smss, max_sent, ssthresh, 0));
+                    }
+                    None => {}
+                }
+            }
+        } else if a > una {
+            if let Some((cwnd, recover, ssthresh, partials)) = recovery {
+                if a >= recover {
+                    recovery = None;
+                    last_recover = Some(recover);
+                } else {
+                    let acked = a - una;
+                    let back = if acked >= smss { smss } else { 0 };
+                    recovery = Some((
+                        cwnd.saturating_sub(acked) + back,
+                        recover,
+                        ssthresh,
+                        partials + 1,
+                    ));
+                }
+            }
+            una = a;
+            dup = 0;
+        }
+    }
+    Ok(())
 }
 
 /// Four segments of one window lost, with SACK: RFC 6675 section 5
@@ -1642,6 +1766,12 @@ fn repaired_without_timer(r: &mut Remote<'_>, lost: &'static [u32]) -> Result<()
         },
         30_000,
     )?;
+    no_timer_pause(r)
+}
+
+/// Fails on a pause of 200 ms or more before a resend of what the harness
+/// had not yet taken in order.
+fn no_timer_pause(r: &Remote<'_>) -> Result<(), String> {
     let first = r
         .log
         .iter()
@@ -2759,6 +2889,48 @@ pub fn all() -> Vec<Case> {
             )
         })
     });
+    // NewReno with four and five holes in one window, and with three and
+    // every ACK sent twice: each partial ACK repairs the next hole (RFC
+    // 6582 3.2 step 5), and new data stays within cwnd.
+    let holes: [(&'static str, Script); 3] = [
+        ("snd-newreno-partial-4-holes", |r| {
+            newreno_holes(
+                r,
+                &Policy {
+                    lose: &[10, 13, 16, 19],
+                    ..RECEIVE
+                },
+            )
+        }),
+        ("snd-newreno-partial-5-holes", |r| {
+            newreno_holes(
+                r,
+                &Policy {
+                    lose: &[10, 13, 16, 19, 22],
+                    ..RECEIVE
+                },
+            )
+        }),
+        ("snd-newreno-partial-acks-twice", |r| {
+            newreno_holes(
+                r,
+                &Policy {
+                    lose: &[10, 13, 16],
+                    copies: 2,
+                    ..RECEIVE
+                },
+            )
+        }),
+    ];
+    for (name, script) in holes {
+        all.push(Case {
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case(name, script)
+        });
+    }
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
             open,
