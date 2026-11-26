@@ -99,7 +99,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
     { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+      pmax := hinv_eff.pmax, linkMtu := hinv_eff.linkMtu, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
       groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
       last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
       reasm := hrinv_c,
@@ -982,7 +982,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hinv_eff := ipInv_with_now hinv eff heff_ge
       refine ⟨r_f, hfree,
         { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-          pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+          pmax := hinv_eff.pmax, linkMtu := hinv_eff.linkMtu, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
           groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
           last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
           reasm := hrinv_f,

@@ -944,7 +944,7 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
     { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
+      pmax := hd.hostInv.pmax, linkMtu := hd.hostInv.linkMtu, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
       groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
       last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
       reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
@@ -1244,7 +1244,7 @@ theorem heldThen_v6_entries {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
     { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
+      pmax := hd.hostInv.pmax, linkMtu := hd.hostInv.linkMtu, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
       groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
       last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
       reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,

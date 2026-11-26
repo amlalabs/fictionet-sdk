@@ -59,6 +59,8 @@ structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cfgOk : ConfigOk c e4 e6 g4 g6
   pmax : s.host.payload_max.1.val = c.mtu.val - 20 ∧
     s.host.payload_max.2.val = c.mtu.val - 40
+  /-- No link MTU handed up: IPv6 uses `config.mtu` (`Host.mtu6`). -/
+  linkMtu : s.host.link_mtu6.val = 0
   addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
     s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
   addr6 : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
@@ -402,7 +404,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       · simp [his6, q']
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -431,7 +433,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact ⟨dg, hdg, by simpa [hfo] using huniq', by simp [q', hfo]⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -477,7 +479,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ⟨rest, howed, hfh, rfl⟩
   have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
     { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-      pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+      pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
       groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
@@ -1311,7 +1313,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       host_new.routes4_len = s.host.routes4_len ∧
       host_new.routes6_len = s.host.routes6_len ∧
       host_new.config = s.host.config ∧
-      host_new.payload_max = s.host.payload_max ∧ host_new.pmtu6 = s.host.pmtu6 ∧
+      host_new.payload_max = s.host.payload_max ∧ host_new.link_mtu6 = s.host.link_mtu6 ∧ host_new.pmtu6 = s.host.pmtu6 ∧
       host_new.v4 = s.host.v4 ∧ host_new.v4_len = s.host.v4_len ∧
       host_new.v6 = s.host.v6 ∧ host_new.v6_len = s.host.v6_len ∧
       host_new.groups4 = s.host.groups4 ∧ host_new.groups4_len = s.host.groups4_len ∧
@@ -1464,7 +1466,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hsrc_ok with ⟨hz, _⟩ | ⟨_, hh⟩
         · exact absurd hz hsrc_nz
         · exact hh
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
         ?_, ?_, ?_⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
@@ -1510,7 +1512,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have : cond = false := Bool.eq_false_iff.mpr hcond
           simpa [cond, hBase, Bool.not_eq_true'] using this
         rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
         ?_, ?_, ?_⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
@@ -1526,7 +1528,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
             by simp [redirOf, hset], by simp [redirOf, host_new, hbf], hqz, hnm⟩
   · -- `last4.1 == dst32`: `cache_hop4` does not run (`host_new = hBase`)
-    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
       hinv.last4, hinv.last4Redir, Or.inl rfl⟩
     rw [hstep0, ite_eq_right_iff.mpr (fun h => absurd h hne_l), bind_ok]
     change (fictionet_proto_ip.ipv4.write out
@@ -2218,7 +2220,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 obtain ⟨out', dg, hw, hlen', hdrop', henc, htot, htos, hdg_at, hbuilt⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
                     hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb
-                obtain ⟨host_new, hwrap, hhost_r4, hhost_r6, hcfg', hpmax', hpmtu', hv4', hv4l',
+                obtain ⟨host_new, hwrap, hhost_r4, hhost_r6, hcfg', hpmax', hlink', hpmtu', hv4', hv4l',
                   hv6', hv6l', hg4', hg4l', hg6', hg6l', hl6', hicmp', hlim', hlim4', hnow_ge,
                   hlast4', hlast4Redir', hredir_case⟩ :=
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
@@ -2273,6 +2275,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
                   { memLaws := hinv.memLaws, cfgEq := hcfg'.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
                     pmax := by simp only [s', hpmax']; exact hinv.pmax,
+                    linkMtu := by simp only [s', hlink']; exact hinv.linkMtu,
                     addr4 := by
                       obtain ⟨s4', hs4', hle4', heq4'⟩ := hinv.addr4
                       exact ⟨s4', by simp only [s', hv4']; exact hs4',
@@ -2551,7 +2554,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         paths', q.sent6Frag, Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hbuilt, hhands, rfl⟩), rfl⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hlast6_inv,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
@@ -3209,7 +3212,7 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | Never _ => exact ⟨s, by simp, rfl, rfl, rfl, hinv⟩
   | Later =>
     have hinv_ww : ∀ (ww : U64), IpInv mem c e4 e6 g4 g6 { s with host := { s.host with want_wake := ww } } q := fun ww =>
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
+      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax, linkMtu := hinv.linkMtu,
         addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,

@@ -1,7 +1,6 @@
 import RfcAcceptance
 import IpLayerReassemble
 import IpLayerRoutes
-import IpLayerTxFrag
 import IpLayerTop
 
 /-! # RFC acceptance: the IP layer
@@ -930,7 +929,6 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     now := 0#u64
     last4 := (0#u32, none), last4_until := 0#u64
     last6 := (0#u128, 0#u128, none), last6_until := 0#u64
-    identification := 0#u16
     limit := { tokens := 0#u64, last := 0#u64 }
     limit4 := { tokens := 0#u64, last := 0#u64 }
     icmp := { queue := slOf [], bytes := slOf [], count := 0#usize, size := 0#usize, start := 0#usize, len := 0#usize }
@@ -941,7 +939,8 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     groups4_len := 0#usize, groups6_len := 0#usize
     groups4 := Std.Array.repeat 8#usize 0#u32
     groups6 := Std.Array.repeat 8#usize 0#u128
-    pmtu6 := Std.Array.repeat 61#usize NO_PMTU6 }
+    pmtu6 := Std.Array.repeat 61#usize NO_PMTU6
+    link_mtu6 := 0#u32 }
 
 -- Behavioral mutant 1: returns the FIRST active matching IPv4 route instead of
 -- the longest-prefix match.
@@ -1193,192 +1192,6 @@ private def firstValid4 (dst : U32) (cs : List Cidr4) : Option U32 :=
     · exact absurd hcm.2.2 (by decide)
     · revert hca; decide)
   (pin := 3031260205718489124)
-
-/-! ## IPv4 TX Fragmentation (RFC 791 section 3.2)
-
-Behavioral mutant: computes the real fragment plan and copies the real slice,
-but always passes `more_fragments := false` to `ipv4.write_fragment`. Refuted
-on a 60-byte payload over MTU 68 (2 fragments: 48 B + 12 B), where RFC 791
-section 3.2 requires fragment 0 to carry `MF = true`. -/
-
-private def fragOutHdr : fictionet_proto_ip.ipv4.Outgoing :=
-  { tos := 0#u8, identification := 1#u16, dont_fragment := false, ttl := 64#u8,
-    protocol := 17#u8, source := 3221225985#u32, destination := 3221225986#u32 }
-
-private def fragScratch68 : Slice U8 := slOf (List.replicate 68 0#u8) (by simp)
-
-private def fragPay60 : Slice U8 := slOf (List.replicate 60 65#u8) (by simp)
-
-private def fragOrigBuf80 : Slice U8 :=
-  slOf (List.replicate 20 0#u8 ++ List.replicate 60 65#u8) (by simp)
-
-private def txFragMutant (out : Slice U8) (header : fictionet_proto_ip.ipv4.Outgoing)
-    (payload : Slice U8) (mtu index : Usize) : Result (Option Usize × Slice U8) := do
-  if header.dont_fragment then ok (none, out)
-  else
-    let o ← tx_frag.plan_fragment (Slice.len payload) mtu index
-    match o with
-    | none => ok (none, out)
-    | some plan =>
-      let total ← fictionet_proto_ip.ipv4.HEADER_MIN + plan.data_len
-      if Slice.len out < total then ok (none, out)
-      else
-        let chunk := (payload.val.drop plan.data_start.val).take plan.data_len.val
-        let frameBytes := out.val.take 20 ++ chunk
-        if hlen : frameBytes.length ≤ UScalar.cMax .Usize then
-          let s3 : Slice U8 := Slice.from frameBytes (by
-            have h32 : 4294967295 ≤ Usize.max := by scalar_tac
-            have hcmax : UScalar.cMax .Usize = 4294967295 := by decide
-            omega)
-          -- BUG: always passes `more_fragments := false` instead of `plan.more_fragments`.
-          let (b, s4) ← fictionet_proto_ip.ipv4.write_fragment s3 header false plan.offset_units
-          let out2 : Slice U8 := Slice.from (out.val.setSlice! 0 s4.val)
-            (by rw [List.length_setSlice!]; exact out.property)
-          if b then ok (some total, out2) else ok (none, out2)
-        else ok (none, out)
-
-private theorem fragOrig_exists :
-    ∃ orig : FictionetSpec.Ip.Ipv4Datagram,
-      (∃ b, FictionetSpec.Ip.Ipv4Encodes orig b) ∧
-      orig.header.df = false ∧ orig.header.mf = false ∧
-      orig.header.fragmentOffset.toNat = 0 ∧
-      orig.header.tos.toNat = fragOutHdr.tos.val ∧
-      orig.header.identification.toNat = fragOutHdr.identification.val ∧
-      orig.header.ttl.toNat = fragOutHdr.ttl.val ∧
-      orig.header.protocol.toNat = fragOutHdr.protocol.val ∧
-      orig.header.src.toNat = fragOutHdr.source.val ∧
-      orig.header.dst.toNat = fragOutHdr.destination.val ∧
-      orig.header.options = [] ∧
-      orig.payload = List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) fragPay60.val := by
-  obtain ⟨⟨b, out'⟩, _, hspec⟩ :=
-    Ipv4Write.ok_of_spec (Ipv4Write.ipv4_header_write fragOrigBuf80 fragOutHdr)
-  cases b with
-  | false =>
-    exact absurd ⟨by simp [fragOrigBuf80, slOf, Slice.length, Slice.from_val],
-      by simp [fragOrigBuf80, slOf, Slice.length, Slice.from_val]⟩ hspec.2
-  | true =>
-    obtain ⟨_, _, _, _, d, henc, _, _, dtos, did, _, ddf, dmf, dfo, dttl, dproto, dsrc, ddst, dopts, dpay⟩ := hspec
-    refine ⟨d, ⟨_, henc⟩, ddf, dmf, dfo, dtos, did, dttl, dproto, dsrc, ddst, dopts, ?_⟩
-    rw [dpay, ← List.map_drop]
-    simp [fragOrigBuf80, fragPay60, slOf, Slice.from_val]
-
-#rfc_acceptance IpLayerTxFrag.tx_frag_rfc
-  (witness :=
-    let orig := Classical.choose fragOrig_exists
-    let h := Classical.choose_spec fragOrig_exists
-    ⟨fragScratch68, fragOutHdr, fragPay60, 68#usize, orig,
-      rfl, by decide, by simp [fragPay60, slOf, Slice.length, Slice.from_val],
-      by simp [fragScratch68, slOf, Slice.length, Slice.from_val],
-      h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-      h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1,
-      h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2, trivial⟩)
-  (mutant tx_frag.write_fragment_at := txFragMutant)
-  (refutes := fun claim => by
-    obtain ⟨orig, henc, hdf, hmf, hoff, htos, hid, httl, hproto, hsrc, hdst, hopts, hpay⟩ :=
-      fragOrig_exists
-    obtain ⟨frags, hcalls, hfrag⟩ :=
-      claim fragScratch68 fragOutHdr fragPay60 68#usize orig
-        rfl (by decide) (by simp [fragPay60, slOf, Slice.length, Slice.from_val])
-        (by simp [fragScratch68, slOf, Slice.length, Slice.from_val])
-        henc hdf hmf hoff htos hid httl hproto hsrc hdst hopts hpay
-    -- `Ipv4Fragmentation 68 orig frags` forces `frags.length ≥ 2` on a 60-byte payload!
-    have hflen_ge2 : 2 ≤ frags.length := by
-      cases frags with
-      | nil => exact absurd rfl hfrag.2.1
-      | cons f0 rest =>
-        cases rest with
-        | nil =>
-          have hcat := hfrag.2.2.2.2.1
-          simp only [List.map_cons, List.map_nil, List.foldr_cons, List.foldr_nil, List.append_nil] at hcat
-          have hf0 := hfrag.2.2.2.2.2 0 f0 rfl
-          have hmtu68 : f0.header.totalLength.toNat ≤ 68 := hf0.2.2.2.2.2.2.1
-          have htl_eq : f0.header.totalLength.toNat = f0.header.ihl.toNat * 4 + f0.payload.length :=
-            hf0.2.2.2.2.2.2.2.1
-          have hpay60 : f0.payload.length = 60 := by
-            rw [hcat, hpay]; simp [fragPay60, slOf, Slice.from_val]
-          obtain ⟨b0, hb0⟩ := hf0.1
-          have hihl5 : 5 ≤ f0.header.ihl.toNat := by
-            have hmean := hb0.2.2.2.2
-            unfold FictionetSpec.Ip.ipv4Meaning at hmean
-            dsimp only at hmean
-            split at hmean
-            · rename_i hge
-              split at hmean
-              · cases hmean
-                have hlt16 : FictionetSpec.Ip.v4Ihl b0 < 16 := Nat.mod_lt _ (by decide)
-                simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt16]
-                exact hge.2.1
-              · cases hmean
-            · cases hmean
-          omega
-        | cons _ _ => simp
-    have h0lt : 0 < frags.length := by omega
-    obtain ⟨total, out', hfit, hcall0, htle, henc0⟩ := hcalls 0 h0lt
-    have hmf_req : (frags[0]'h0lt).header.mf = true := by
-      have hf0 := hfrag.2.2.2.2.2 0 (frags[0]'h0lt) (List.getElem?_eq_getElem h0lt)
-      exact (hf0.2.2.2.2.1 (by omega)).1
-    have hidx0 : UScalar.ofNat 0 hfit = 0#usize := UScalar.eq_of_val_eq (by scalar_tac)
-    rw [hidx0] at hcall0
-    have hmut_spec : txFragMutant fragScratch68 fragOutHdr fragPay60 68#usize 0#usize ⦃ res =>
-        ∀ tot o', res = (some tot, o') → tot.val ≤ o'.length →
-          ∃ d', FictionetSpec.Ip.Ipv4Encodes d' (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) (o'.val.take tot.val)) ∧
-            d'.header.mf = false ⦄ := by
-      unfold txFragMutant
-      have hdf_f : fragOutHdr.dont_fragment = false := rfl
-      simp only [hdf_f, Bool.false_eq_true, ↓reduceIte]
-      have hplen_eq : (Slice.len fragPay60).val = 60 := by simp [fragPay60, slOf, Slice.from_val]
-      step with IpLayerTxFrag.plan_fragment_spec (Slice.len fragPay60) 68#usize 0#usize
-        (by decide) (by omega) (by rw [hplen_eq]; decide) as ⟨o, plan, ho, hstart, hoff8, hoffle, hdlen, _, hendle, _, _, hfit_p⟩
-      rw [ho]
-      have hmin : fictionet_proto_ip.ipv4.HEADER_MIN = 20#usize := by
-        unfold fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-      rw [hmin]
-      step as ⟨tot, htot⟩
-      have hsc_len : (Slice.len fragScratch68).val = 68 := by simp [fragScratch68, slOf, Slice.from_val]
-      have hnsh : ¬ Slice.len fragScratch68 < tot := by scalar_tac
-      simp only [hnsh, ↓reduceIte]
-      have hdlen_eq : plan.data_len.val = 48 := by
-        rw [hdlen, hplen_eq]; decide
-      have hstart_eq : plan.data_start.val = 0 := by rw [hstart]; rfl
-      have hfb_len : (fragScratch68.val.take 20 ++ (fragPay60.val.drop plan.data_start.val).take plan.data_len.val).length = 68 := by
-        simp [fragScratch68, fragPay60, slOf, Slice.from_val, hstart_eq, hdlen_eq]
-      have hfit_fb : (fragScratch68.val.take 20 ++ (fragPay60.val.drop plan.data_start.val).take plan.data_len.val).length ≤
-          UScalar.cMax .Usize := by rw [hfb_len]; decide
-      simp only [hfit_fb, ↓reduceDIte]
-      set s3 : Slice U8 := Slice.from (fragScratch68.val.take 20 ++
-        (fragPay60.val.drop plan.data_start.val).take plan.data_len.val)
-        (by
-          have h32 : 4294967295 ≤ Usize.max := by scalar_tac
-          omega)
-      step with Ipv4WriteFrag.ipv4_fragment_write s3 fragOutHdr false plan.offset_units as ⟨b, s4, hwf⟩
-      cases b with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-        intro _ _ hne; cases hne
-      | true =>
-        obtain ⟨_, _, _, _, _, hs4len, _, d', henc', _, _, _, _, _, _, dmf', _⟩ := hwf
-        simp only [↓reduceIte, WP.spec_ok]
-        intro tot' o' heq _
-        injection heq with h1 h2; injection h1 with h1; subst h1; subst h2
-        have hout2_take : (Slice.from (fragScratch68.val.setSlice! 0 s4.val)
-            (by rw [List.length_setSlice!]; exact fragScratch68.property)).val.take tot.val = s4.val := by
-          rw [Slice.from_val]
-          have hs3l : s3.length = 68 := by show s3.val.length = 68; rw [Slice.from_val]; exact hfb_len
-          have hs4v : s4.val.length = 68 := hs4len.trans hs3l
-          have htot68 : tot.val = 68 := by omega
-          have hfv : fragScratch68.val.length = 68 := by simp [fragScratch68, slOf, Slice.from_val]
-          rw [Ipv4Write.setSlice_wr _ _ _ (by omega), Ipv4Write.wr_zero,
-            htot68, List.take_left' hs4v]
-        rw [hout2_take]
-        exact ⟨d', henc', dmf'⟩
-    rw [hcall0, WP.spec_ok] at hmut_spec
-    obtain ⟨d', henc', dmf'⟩ := hmut_spec total out' rfl htle
-    have hm1 := henc0.2.2.2.2
-    have hm2 := henc'.2.2.2.2
-    rw [hm1, Option.some.injEq] at hm2
-    rw [hm2, dmf'] at hmf_req
-    exact Bool.noConfusion hmf_req)
-  (pin := 12837191417883432582)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 
@@ -1950,7 +1763,7 @@ private theorem reasmV6_witness :
 
 #rfc_coverage (spec := IpProtoSpec, IpRoutingSpec)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc
-  FictionetSpec.Ip.Ipv4Fragmentation => IpLayerTxFrag.tx_frag_rfc
+  FictionetSpec.Ip.Ipv4Fragmentation => not covered
   FictionetSpec.Ip.Ipv4Reassembly => IpLayerTop.reasm4_delivers_rfc
   FictionetSpec.Ip.Ipv4FragmentsComplete => not covered
   FictionetSpec.Ip.Ipv4ReassemblyContract => not covered

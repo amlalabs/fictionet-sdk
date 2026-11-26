@@ -353,9 +353,30 @@ theorem path_payload6_spec (t : Std.Array Pmtu6 61#usize) (link : U32) (d : U128
       have : ¬ (core.num.U32.saturating_sub e.mtu 40#u32).val < link.val := hlt
       rw [hsub] at this; simp; omega
 
+/-- The IPv6 link MTU `Host.mtu6` gives: the one the link last handed up, or
+`config.mtu` while it handed up none. -/
+def linkMtu6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
+  if h.link_mtu6.val = 0 then h.config.mtu.val else h.link_mtu6.val
+
+theorem mtu6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) :
+    ∃ m : Usize, Host.mtu6 mem h = ok m ∧ m.val = linkMtu6 h := by
+  unfold Host.mtu6 linkMtu6
+  by_cases h0 : h.link_mtu6 = 0#u32
+  · simp [h0]
+  · have hne : h.link_mtu6.val ≠ 0 := fun hv => h0 (UScalar.eq_of_val_eq (by simpa using hv))
+    refine ⟨UScalar.cast .Usize h.link_mtu6, by simp [h0], ?_⟩
+    simp only [hne, ↓reduceIte, UScalar.cast_val_eq]
+    have := h.link_mtu6.hBounds
+    have : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
+      rcases Usize.bounds_eq with h32 | h64 <;> simp [UScalarTy.numBits] <;>
+        rcases System.Platform.numBits_eq with hb | hb <;> simp [hb]
+    exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits] at *; omega)
+
 /-- `Host.too_big6`: the entry of the destination's slot becomes the least of
-the reported MTU and its estimate (the entry, or the link MTU while nothing is
-learned), at time `now`; nothing else changes. -/
+the reported MTU and its estimate (the entry, or the IPv6 link MTU `Host.mtu6`
+while nothing is learned), at time `now`; nothing else changes. -/
 theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (d : U128) (mtu : U32)
@@ -363,17 +384,22 @@ theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ (p : Std.Array Pmtu6 61#usize) (a : U32),
       Host.too_big6 mem h now d mtu = ok { h with pmtu6 := p } ∧
       p.val = h.pmtu6.val.set (d.val % 61) ⟨a, now⟩ ∧
-      a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then h.config.mtu.val
+      a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then linkMtu6 h
         else (slot h.pmtu6.val (d.val % 61)).mtu.val) := by
+  obtain ⟨m, hm, hmv⟩ := mtu6_spec mem h
+  have hm32 : m.val < 2 ^ 32 := by
+    rw [hmv]; unfold linkMtu6; split
+    · exact hmtu
+    · have := h.link_mtu6.hBounds; simpa [UScalarTy.numBits] using this
   obtain ⟨s, hs, hsv⟩ := pmtu6_slot_spec d
   have hslt : s.val < 61 := by rw [hsv]; exact Nat.mod_lt _ (by decide)
   set e := slot h.pmtu6.val s.val with he
-  let est : U32 := if e.mtu = 0#u32 then UScalar.cast .U32 h.config.mtu else e.mtu
-  have hest : est.val = (if e.mtu.val = 0 then h.config.mtu.val else e.mtu.val) := by
+  let est : U32 := if e.mtu = 0#u32 then UScalar.cast .U32 m else e.mtu
+  have hest : est.val = (if e.mtu.val = 0 then linkMtu6 h else e.mtu.val) := by
     by_cases h0 : e.mtu = 0#u32
     · have : e.mtu.val = 0 := by rw [h0]; rfl
       simp only [est, h0, ↓reduceIte, UScalar.cast_val_eq]
-      exact Nat.mod_eq_of_lt (by simpa using hmtu)
+      rw [← hmv]; exact Nat.mod_eq_of_lt (by simpa using hm32)
     · have hne : e.mtu.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simpa using h))
       simp [est, h0, hne]
   let a : U32 := if mtu < est then mtu else est
@@ -387,11 +413,12 @@ theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have := h.pmtu6.property; simp [Array.length] at *; omega
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu6 s ⟨a, now⟩ hlen)
   refine ⟨p, a, ?_, by rw [hpv, Array.set_val_eq, ← hsv], by rw [ha, hest, ← hsv]⟩
-  have hest_ok : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 h.config.mtu) else ok e.mtu)
+  have hest_ok : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 m) else ok e.mtu)
       = (ok est : Result U32) := by by_cases h0 : e.mtu = 0#u32 <;> simp [est, h0]
   have ha_ok : (if mtu < est then ok mtu else ok est) = (ok a : Result U32) := by
     by_cases hlt : mtu < est <;> simp [a, hlt]
   unfold Host.too_big6
+  rw [hm, bind_ok]
   simp only [lift, bind_ok]
   rw [hs, bind_ok, index_slot h.pmtu6 s hslt, bind_ok, ← he, hest_ok, bind_ok, ha_ok, bind_ok,
     hp, bind_ok]
