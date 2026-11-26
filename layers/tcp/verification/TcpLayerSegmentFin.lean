@@ -939,6 +939,29 @@ theorem count_past (seq mx n : Nat) (h : seq ≤ mx) :
     · simp [hc]; omega
     · simp [hc]; omega
 
+/-- Count the new payload in an exact sequence span using the sender's
+existing per-octet history reading. The span can come from any planner arm. -/
+theorem new_octets_from_span (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (s : TcpProtoSpec.Segment) (start high lo hi text : Nat)
+    (stream : TcpProtoSpec.streamSend a p s = true)
+    (first : s.firstDataSeq = UInt32.ofNat start) (payload : s.data.length = text)
+    (start_max : start ≤ high) (start_lo : lo ≤ start) (end_hi : start + text ≤ hi)
+    (sent : ∀ y : Nat, lo ≤ y → y < hi →
+      TcpProtoSpec.sentBefore a p (UInt32.ofNat y) = decide (y < high)) :
+    TcpProtoSpec.newOctets a p s = start + text - high := by
+  unfold TcpProtoSpec.newOctets
+  simp only [stream, ↓reduceIte, first, payload]
+  have positions : (List.range text).filter
+        (fun i => !TcpProtoSpec.sentBefore a p (UInt32.ofNat start + UInt32.ofNat i)) =
+      (List.range text).filter (fun i => !decide (start + i < high)) := by
+    apply List.filter_congr
+    intro i member
+    have inside : i < text := List.mem_range.mp member
+    rw [ofNat32_add, sent (start + i) (by omega) (by omega)]
+  rw [positions, count_past _ _ _ start_max]
+
+#print axioms new_octets_from_span
+
 /-- RFC 9293 section 3.10.4 as `rfc/tcp` states it (`FinAfterCloseOk`): a FIN
 this side sends comes after the application's CLOSE, and with it every octet
 the application gave SEND has been sent. The segment the row writes (as in
@@ -1004,28 +1027,24 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
     unfold TcpProtoSpec.Segment.firstDataSeq; rw [hsyn, hseq]; rfl
   have hnew : TcpProtoSpec.newOctets a (TcpProtoSpec.proj tr) x.seg =
       pl.seq.val + pl.text.val - c.send.max.val := by
-    unfold TcpProtoSpec.newOctets
-    simp only [hstream, ↓reduceIte]
-    rw [hlen, hfd]
     by_cases h0 : pl.text.val = 0
-    · rw [h0]; simp; omega
-    · have hfilter : (List.range pl.text.val).filter
-            (fun i => !TcpProtoSpec.sentBefore a (TcpProtoSpec.proj tr)
-              (UInt32.ofNat pl.seq.val + UInt32.ofNat i)) =
-          (List.range pl.text.val).filter (fun i => !decide (pl.seq.val + i < c.send.max.val)) := by
-        apply List.filter_congr
-        intro i hi
-        rw [List.mem_range] at hi
-        have hpl_end : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
-          rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
-          · rw [h1]; omega
-          · rw [h1]; omega
-          · rw [h1]; omega
-          · rw [h1]; omega
-          · omega
-          · omega
-        rw [ofNat32_add, sentR _ (by omega) (by have := htext (by omega); omega)]
-      rw [hfilter, count_past _ _ _ hsq]
+    · unfold TcpProtoSpec.newOctets
+      simp only [hstream, ↓reduceIte, hlen, h0, List.range_zero, List.filter_nil, List.length_nil]
+      omega
+    · have hpl_end : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
+        rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
+        · rw [h1]; omega
+        · rw [h1]; omega
+        · rw [h1]; omega
+        · rw [h1]; omega
+        · omega
+        · omega
+      apply new_octets_from_span a (TcpProtoSpec.proj tr) x.seg pl.seq.val c.send.max.val
+        c.send.una.val (min (c.send.una.val + c.send.buffer.len.val)
+          (c.send.una.val + 2147483648)) pl.text.val hstream hfd hlen hsq hus
+      · have fits := htext (by omega)
+        omega
+      · exact sentR
   rw [hnew, writtenR]
   by_cases h0 : pl.text.val = 0
   · omega
