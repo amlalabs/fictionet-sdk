@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_recovery_acked
+public import FictionetLayerTcp.Groups.arrive_Conn_finish_fast_recovery
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,40 +65,13 @@ def arrive.Conn.recovery_ack
       { self1 with incarnation := { self1.incarnation with congestion := c } }
   if ack > self.incarnation.congestion.recover
   then
-    let i ← seq.max64 self2.incarnation.send_cold.loss_flight 1#u64
-    let end_est ← lift (core.num.U64.saturating_add ack i)
-    let i1 ←
-      if ack < self2.incarnation.send.max
-      then seq.max64 end_est self2.incarnation.send.max
-      else ok 0#u64
+    let self3 ←
+      arrive.Conn.finish_fast_recovery coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self2 ack
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self2
-          with
-          incarnation :=
-            {
-              self2.incarnation
-                with
-                congestion :=
-                  {
-                    self2.incarnation.congestion
-                      with
-                      round_end := self2.incarnation.send.max
-                  },
-                send_cold :=
-                  {
-                    self2.incarnation.send_cold
-                      with
-                      prev_loss_start := ack,
-                      prev_loss_end := i1,
-                      sack_resent := 0#u64,
-                      ep_seg_budget := 0#u64,
-                      ep_seg_sent := 0#u64
-                  }
-            }
-      }
+      coreconvertAsMutESliceRunInst self3
   else ok self2
 
 end fictionet_layer_tcp

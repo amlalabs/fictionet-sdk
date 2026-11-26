@@ -140,6 +140,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_recovery_acked
+public import FictionetLayerTcp.Groups.arrive_Conn_finish_fast_recovery
 public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_left_handshake_edge
 public import FictionetLayerTcp.Groups.congestion_new_ack
