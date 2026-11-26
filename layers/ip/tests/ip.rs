@@ -909,3 +909,79 @@ fn a_time_exceeded_with_an_rfc_4884_extension_goes_up_to_udp() {
     assert_eq!(e.original_header(), &original6[..40]);
     assert_eq!(&e.quoted()[..8], &udp);
 }
+
+/// IPv4 headers the host must silently discard (RFC 1122 section 3.2.1.1
+/// version, 3.2.1.2 checksum; RFC 791 IHL and Total Length; options that
+/// run past the header): nothing goes up and nothing is answered. A TTL
+/// of 0 or 1 is no reason to discard (RFC 1122 section 3.2.1.7: "A host
+/// MUST NOT discard a datagram just because it was received with TTL less
+/// than 2").
+#[test]
+fn malformed_ipv4_headers_are_dropped_silently() {
+    fn resum(p: &mut [u8]) {
+        let ihl = usize::from(p[0] & 15) * 4;
+        let ihl = ihl.clamp(20, p.len());
+        p[10] = 0;
+        p[11] = 0;
+        let sum = internet(&p[..ihl]);
+        p[10..12].copy_from_slice(&sum.to_be_bytes());
+    }
+    let good = v4(17, YOU, ME, &[1; 12]);
+    let mut cases: Vec<(&str, Vec<u8>)> = Vec::new();
+    let mut p = good.clone();
+    p[0] = 0x55;
+    resum(&mut p);
+    cases.push(("version 5", p));
+    for ihl in 0..5u8 {
+        let mut p = good.clone();
+        p[0] = 0x40 | ihl;
+        resum(&mut p);
+        cases.push(("IHL under 5", p));
+    }
+    let mut p = good.clone();
+    p[0] = 0x4f;
+    resum(&mut p);
+    cases.push(("IHL past the packet", p));
+    let mut p = good.clone();
+    p[2..4].copy_from_slice(&19u16.to_be_bytes());
+    resum(&mut p);
+    cases.push(("Total Length under the header", p));
+    let mut p = good.clone();
+    p[2..4].copy_from_slice(&33u16.to_be_bytes());
+    resum(&mut p);
+    cases.push(("Total Length past the frame", p));
+    let mut p = good.clone();
+    p[11] ^= 1;
+    cases.push(("bad checksum", p));
+    let mut p = good.clone();
+    p.truncate(19);
+    cases.push(("nineteen octets", p));
+    // Options: a header of 24 octets whose option runs past it.
+    let mut with_options = vec![0u8; 24];
+    with_options[0] = 0x46;
+    with_options[2..4].copy_from_slice(&(24u16 + 12).to_be_bytes());
+    with_options[8] = 64;
+    with_options[9] = 17;
+    with_options[12..16].copy_from_slice(&YOU.to_be_bytes());
+    with_options[16..20].copy_from_slice(&ME.to_be_bytes());
+    with_options.extend_from_slice(&[1; 12]);
+    for option in [[7u8, 8, 4, 0], [7, 0, 0, 0], [7, 1, 0, 0], [68, 2, 1, 0]] {
+        let mut p = with_options.clone();
+        p[20..24].copy_from_slice(&option);
+        resum(&mut p);
+        cases.push(("an option past the header", p));
+    }
+    for (name, p) in &cases {
+        let mut l = ip();
+        let r = arrive4(&mut l, p);
+        assert!(matches!(r, Arrival::Done), "{name}: {p:?}");
+        assert!(l.prepare(0).is_none(), "{name}: an answer");
+    }
+    for ttl in [0u8, 1] {
+        let mut p = good.clone();
+        p[8] = ttl;
+        resum(&mut p);
+        let mut l = ip();
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Up(_)), "TTL {ttl}");
+    }
+}
