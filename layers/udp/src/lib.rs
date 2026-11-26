@@ -75,10 +75,6 @@ pub const EPHEMERAL_MAX: u16 = 65_535;
 /// Count of ports in the RFC 6056 section 3.2 whole ephemeral range
 /// (`65535 - 1024 + 1 = 64512`).
 pub const EPHEMERAL_COUNT: u32 = 64_512;
-/// Standard DHCP server UDP port (RFC 2131 section 4.1).
-pub const DHCP_SERVER_PORT: u16 = 67;
-/// Standard DHCP client UDP port (RFC 2131 section 4.1).
-pub const DHCP_CLIENT_PORT: u16 = 68;
 /// Minimum per-socket receive and send buffer capacity in octets (`1452`).
 ///
 /// Ensures an empty buffer never drops a mandatory minimum-size datagram:
@@ -531,6 +527,38 @@ pub enum SourceCheck {
     Held,
 }
 
+/// Whether a socket may send from the unspecified IPv4 address while the
+/// host acquires its address.
+///
+/// RFC 1122 section 3.2.1.3 (a): {0, 0} "MUST NOT be sent, except as a
+/// source address as part of an initialization procedure by which the
+/// host learns its own IP address"; RFC 2131 section 4.1. Off unless the application turns it on for a binding of
+/// its own ([`Udp::permit_bootstrap`]) for as long as an address
+/// acquisition lasts; binding and closing turn it off. It names no port:
+/// the binding is the application's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bootstrap {
+    /// No: every datagram goes from one of the host's addresses.
+    Off,
+    /// An address acquisition is under way on this binding: a datagram
+    /// queued from 0.0.0.0 to the limited broadcast address 255.255.255.255
+    /// goes from 0.0.0.0, and a unicast IP took only for the acquisition
+    /// (`Specific::Acquiring`) comes to this binding alone.
+    Acquiring,
+}
+
+/// Why [`Udp::permit_bootstrap`] refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootstrapRefusal {
+    /// No such socket, or it is not bound.
+    NotBound,
+    /// It is bound to an address, to an IPv6 one, or to a remote: the
+    /// acquiring binding takes every IPv4 destination of its port.
+    NotAnyIpv4,
+    /// Another socket holds its port: the binding must be the port's alone.
+    PortShared,
+}
+
 /// One socket: the port it is bound to (zero for none), the local address
 /// it is bound to (`None` for every one), and its two queues.
 pub struct Socket<M, P> {
@@ -551,6 +579,9 @@ pub struct Socket<M, P> {
     /// The only remote address and port it takes datagrams from, if any
     /// (RFC 8085 5.1).
     pub remote: Option<(Address, u16)>,
+    /// Whether it may send from the unspecified address while the host
+    /// acquires its address.
+    pub bootstrap: Bootstrap,
     /// Datagrams received.
     pub rx: Queue<M, P>,
     /// Datagrams to send.
@@ -585,6 +616,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
         self.checked4 = SourceCheck::Unchecked;
         self.checked6 = SourceCheck::Unchecked;
         self.remote = req.remote;
+        self.bootstrap = Bootstrap::Off;
         BindOutcome::Bound(self.receive_port())
     }
 
@@ -644,6 +676,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
         self.checked4 = SourceCheck::Unchecked;
         self.checked6 = SourceCheck::Unchecked;
         self.remote = None;
+        self.bootstrap = Bootstrap::Off;
         self.rx.clear();
     }
 
@@ -1147,7 +1180,7 @@ const fn specific(destination: &Address, d: Datagram<&[u8]>) -> Option<Address> 
                 match d.specific {
                     Specific::Destination => Some(*destination),
                     Specific::Own4(a) => Some(Address::V4(a)),
-                    Specific::Unknown => None,
+                    Specific::Unknown | Specific::Acquiring => None,
                 }
             } else {
                 Some(*destination)
@@ -1179,62 +1212,40 @@ const fn from_remote(remote: Option<(Address, u16)>, source: &Address, source_po
     }
 }
 
-/// Whether a send is an RFC 2131 pre-address `DHCPv4` broadcast: no IPv4 address
-/// configured yet (`source4 == 0`), source `0.0.0.0`, destination
-/// `255.255.255.255`, from client port 68 to server port 67 (RFC 1122 3.2.1.3
-/// (a); RFC 2131 section 4.1).
-#[cold]
-const fn is_dhcp_init_broadcast(
-    local: &Address,
-    remote: &Address,
-    src_port: u16,
-    dst_port: u16,
-    source4: u32,
-) -> bool {
-    if source4 != 0 {
-        return false;
-    }
+/// Whether UDP may send a datagram queued from `local` to `remote` from
+/// the interface addresses `source4` and `source6`: the two are of one
+/// family, and the source (named or the interface's) is the interface's
+/// non-group host address (RFC 768; RFC 1122 sections 4.1.3.6 and
+/// 3.2.1.3).
+#[inline]
+const fn source_ok(local: &Address, remote: &Address, source4: u32, source6: u128) -> bool {
     match (*local, *remote) {
-        (Address::V4(s), Address::V4(d)) => {
-            (u32::from_be_bytes(s) == 0)
-                & (u32::from_be_bytes(d) == u32::MAX)
-                & (src_port == DHCP_CLIENT_PORT)
-                & (dst_port == DHCP_SERVER_PORT)
+        (Address::V4(a), Address::V4(_)) => {
+            let n = u32::from_be_bytes(a);
+            (source4 != 0) & !group4(source4) & ((n == 0) | (n == source4))
+        }
+        (Address::V6(a), Address::V6(_)) => {
+            let n = u128::from_be_bytes(a);
+            (source6 != 0) & !group6(source6) & ((n == 0) | (n == source6))
         }
         _ => false,
     }
 }
 
-/// Whether UDP may send a datagram queued from `local` to `remote` from
-/// the interface addresses `source4` and `source6`: the two are of one
-/// family, and either the source (named or the interface's) is the interface's
-/// non-group host address (RFC 768; RFC 1122 sections 4.1.3.6 and 3.2.1.3), or
-/// this is an RFC 2131 pre-address `DHCPv4` broadcast (`0.0.0.0:68 ->
-/// 255.255.255.255:67` while `source4 == 0`, RFC 1122 3.2.1.3 (a)).
-#[inline]
-const fn source_ok(
-    local: &Address,
-    remote: &Address,
-    src_port: u16,
-    dst_port: u16,
-    source4: u32,
-    source6: u128,
-) -> bool {
+/// Whether a datagram queued from `local` to `remote` on a socket whose
+/// permission is `bootstrap` goes from the unspecified address: the
+/// socket is acquiring, the datagram was queued from 0.0.0.0, and it goes
+/// to the limited broadcast address (RFC 1122 section 3.2.1.3 (a); RFC
+/// 2131 section 4.1). Read from the socket at each `prepare`, so a
+/// datagram queued while it was acquiring and prepared after does not go
+/// from 0.0.0.0.
+const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address) -> bool {
+    if !matches!(bootstrap, Bootstrap::Acquiring) {
+        return false;
+    }
     match (*local, *remote) {
-        (Address::V4(a), Address::V4(d)) => {
-            let n = u32::from_be_bytes(a);
-            if source4 != 0 {
-                !group4(source4) & ((n == 0) | (n == source4))
-            } else {
-                (n == 0)
-                    & (u32::from_be_bytes(d) == u32::MAX)
-                    & (src_port == DHCP_CLIENT_PORT)
-                    & (dst_port == DHCP_SERVER_PORT)
-            }
-        }
-        (Address::V6(a), Address::V6(_)) => {
-            let n = u128::from_be_bytes(a);
-            (source6 != 0) & !group6(source6) & ((n == 0) | (n == source6))
+        (Address::V4(s), Address::V4(d)) => {
+            (u32::from_be_bytes(s) == 0) & (u32::from_be_bytes(d) == u32::MAX)
         }
         _ => false,
     }
@@ -1277,8 +1288,9 @@ const fn matches_remote(remote: Option<(Address, u16)>, dest: &Address, dst_port
 }
 
 /// The SEND of a datagram of `len` octets from `local` to `remote` with
-/// the TOS, TTL, DF flag, and initialization flag its entry carries (RFC 1122
-/// 3.2.1.3 (a), 3.4, 4.1.4; RFC 2131 section 4.1).
+/// the TOS, TTL and DF flag its entry carries, and `initializing` when it
+/// goes from the unspecified address as its socket's address acquisition
+/// allows (`bootstrap_send`; RFC 1122 3.2.1.3 (a), 3.4, 4.1.4).
 const fn send_of(
     local: Address,
     remote: Address,
@@ -1345,11 +1357,31 @@ impl<M: Memory> Udp<M> {
         None
     }
 
+    /// The socket acquiring its address on `port` (`Bootstrap::Acquiring`):
+    /// the only one a unicast IP took for the acquisition goes to.
+    #[cold]
+    #[inline(never)]
+    fn find_acquiring(&self, port: u16) -> Option<usize> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row(at)
+                && (s.port == port) & (port != 0) & matches!(s.bootstrap, Bootstrap::Acquiring)
+            {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
+    }
+
     /// A datagram from IP: checked where it lies in its packet, and its
     /// data queued for the socket bound to its port; refused when there is
     /// none (RFC 1122 4.1.3.1), unless no ICMP error may be sent about it.
     /// The entry keeps its IP options and specific destination (RFC 1122
-    /// 4.1.3.2, 4.1.3.5).
+    /// 4.1.3.2, 4.1.3.5). A unicast IP took only because the host acquires
+    /// its address (`Specific::Acquiring`) goes to the socket acquiring it
+    /// on its port and to no other; with none it is dropped, never refused.
     #[inline]
     pub fn take<'a>(
         &mut self,
@@ -1370,8 +1402,14 @@ impl<M: Memory> Udp<M> {
         let source_port = u.header.source.get();
         let port = u.header.destination.get();
         let specific = specific(&destination, d);
-        let Some(at) = self.find(port, specific, &source, source_port) else {
-            if unanswerable(&source, &destination, d) {
+        let acquiring = matches!(d.specific, Specific::Acquiring);
+        let found = if acquiring {
+            self.find_acquiring(port)
+        } else {
+            self.find(port, specific, &source, source_port)
+        };
+        let Some(at) = found else {
+            if acquiring | unanswerable(&source, &destination, d) {
                 return Arrival::Done;
             }
             return Arrival::Refused(PortUnreachable { datagram: d });
@@ -1647,17 +1685,18 @@ impl<M: Memory> Udp<M> {
         s.tx.front()
     }
 
-    /// Whether UDP may send the datagram queued with `m`: its source was
-    /// checked when it was queued (`Entry::Outbound`'s `source`, RFC 1122
-    /// section 3.3.4.2), or its addresses are the interface's or an RFC
-    /// 2131 pre-address broadcast (`source_ok`); and it fits
+    /// Whether UDP may send the datagram queued with `m`: it goes from the
+    /// unspecified address as its socket's acquisition allows (`boot`,
+    /// `bootstrap_send`), or its source was checked when it was queued
+    /// (`Entry::Outbound`'s `source`, RFC 1122 section 3.3.4.2), or its
+    /// addresses are the interface's (`source_ok`); and it fits
     /// (`fits_family`).
     #[allow(
         clippy::inline_always,
         reason = "checked on every datagram prepare chooses"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    const fn sendable(&self, m: &Meta) -> bool {
+    const fn sendable(&self, m: &Meta, boot: bool) -> bool {
         let checked = matches!(
             m.entry,
             Entry::Outbound {
@@ -1665,27 +1704,25 @@ impl<M: Memory> Udp<M> {
                 ..
             }
         );
-        if !checked {
-            let src_port = if self.source4 == 0 {
-                match m.entry {
-                    Entry::Outbound { source_port, .. } => source_port,
-                    Entry::Datagram { .. } => 0,
-                }
-            } else {
-                0
-            };
-            if !source_ok(
-                &m.local,
-                &m.remote,
-                src_port,
-                m.port,
-                self.source4,
-                self.source6,
-            ) {
-                return false;
-            }
+        if !boot && !checked && !source_ok(&m.local, &m.remote, self.source4, self.source6) {
+            return false;
         }
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
+    }
+
+    /// Whether the datagram queued with `m` on the socket at `at` goes from
+    /// the unspecified address (`bootstrap_send`, with the socket's
+    /// permission as it is now).
+    #[allow(
+        clippy::inline_always,
+        reason = "checked on every datagram prepare chooses"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn boots(&self, at: usize, m: &Meta) -> bool {
+        match self.rows.row(at) {
+            Some(s) => bootstrap_send(s.bootstrap, &m.local, &m.remote),
+            None => false,
+        }
     }
 
     /// IP's `MMS_S` is now `size4_max` and `size6_max` (the link MTU or the
@@ -1990,20 +2027,15 @@ impl<M: Memory> Udp<M> {
     }
 
     /// Resolves and validates the source address for a send request
-    /// (RFC 1122 3.2.1.3, 3.3.4.3, 4.1.3.5, 4.1.3.6; RFC 2131 section 4.1).
+    /// (RFC 1122 3.2.1.3, 3.3.4.3, 4.1.3.5, 4.1.3.6).
     fn choose_source(
         &self,
         source: Option<Address>,
         destination: &Address,
-        src_port: u16,
-        dst_port: u16,
     ) -> Result<Address, UdpSendRefusal> {
         match source {
             Some(a) => {
                 if !self.own(&a) {
-                    if is_dhcp_init_broadcast(&a, destination, src_port, dst_port, self.source4) {
-                        return Ok(a);
-                    }
                     return Err(UdpSendRefusal::SourceNotLocal);
                 }
                 if !same_family(&a, destination) {
@@ -2028,6 +2060,87 @@ impl<M: Memory> Udp<M> {
         }
     }
 
+    /// Queues a datagram on the first socket with room for it.
+    fn queue_anywhere(
+        &mut self,
+        local: Address,
+        remote: Address,
+        port: u16,
+        entry: Entry,
+        data: &[u8],
+    ) -> bool {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(s) = self.rows.row_mut(at)
+                && s.tx.push(local, remote, port, entry, data)
+            {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// The socket bound to `port` that is acquiring its address, when a
+    /// send from it names the source `local` and goes to `remote` as such
+    /// a socket's may (`bootstrap_send`: from 0.0.0.0 to 255.255.255.255).
+    fn acquiring_sender(&self, port: u16, local: &Address, remote: &Address) -> Option<usize> {
+        if !bootstrap_send(Bootstrap::Acquiring, local, remote) {
+            return None;
+        }
+        self.find_acquiring(port)
+    }
+
+    /// Turns on the socket at `at`'s permission to send from the
+    /// unspecified address while the host acquires its address
+    /// ([`Bootstrap`]). Refused unless the socket is bound, to every IPv4
+    /// address (no address, or 0.0.0.0) and no remote, and no other socket
+    /// holds its port: the permission is that binding's alone.
+    ///
+    /// # Errors
+    ///
+    /// The [`BootstrapRefusal`] that says which of those does not hold.
+    pub fn permit_bootstrap(&mut self, at: usize) -> Result<(), BootstrapRefusal> {
+        let Some(s) = self.rows.row(at) else {
+            return Err(BootstrapRefusal::NotBound);
+        };
+        let port = s.port;
+        if port == 0 {
+            return Err(BootstrapRefusal::NotBound);
+        }
+        let any4 = match s.address {
+            None => true,
+            Some(Address::V4(a)) => u32::from_be_bytes(a) == 0,
+            Some(Address::V6(_)) => false,
+        };
+        if !any4 | s.remote.is_some() {
+            return Err(BootstrapRefusal::NotAnyIpv4);
+        }
+        let count = self.rows.count();
+        let mut other = 0;
+        while other < count {
+            if let Some(o) = self.rows.row(other)
+                && (other != at) & (o.port == port)
+            {
+                return Err(BootstrapRefusal::PortShared);
+            }
+            other += 1;
+        }
+        if let Some(s) = self.rows.row_mut(at) {
+            s.bootstrap = Bootstrap::Acquiring;
+        }
+        Ok(())
+    }
+
+    /// Turns the socket at `at`'s permission off: its address acquisition
+    /// has ended. What it queued from 0.0.0.0 no longer goes from there.
+    pub fn end_bootstrap(&mut self, at: usize) {
+        if let Some(s) = self.rows.row_mut(at) {
+            s.bootstrap = Bootstrap::Off;
+        }
+    }
+
     /// Validates and queues the application's send on the first socket with
     /// room for it. Invalid sends and full queues are refused synchronously
     /// with the refusal reason (`SendOutcome::Refused`). Accepted sends return
@@ -2045,18 +2158,18 @@ impl<M: Memory> Udp<M> {
         ) {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::DoesNotFit));
         }
-        let local =
-            match self.choose_source(req.source, &req.destination, req.src_port, req.dst_port) {
+        let acquiring = match req.source {
+            Some(a) => self.acquiring_sender(req.src_port, &a, &req.destination),
+            None => None,
+        };
+        let local = match acquiring {
+            Some(_) => Address::v4(0),
+            None => match self.choose_source(req.source, &req.destination) {
                 Ok(a) => a,
                 Err(why) => return FromUdp::Sent(SendOutcome::Refused(why)),
-            };
-        let initializing = is_dhcp_init_broadcast(
-            &local,
-            &req.destination,
-            req.src_port,
-            req.dst_port,
-            self.source4,
-        );
+            },
+        };
+        let initializing = acquiring.is_some();
         let tos = match req.tos {
             Some(t) => t,
             None => 0,
@@ -2068,19 +2181,15 @@ impl<M: Memory> Udp<M> {
             dont_fragment: req.dont_fragment,
             source: check(self.source4, self.source6, self.addresses.as_ref(), &local),
         };
-        let count = self.rows.count();
-        let mut at = 0;
-        let mut queued = false;
-        while at < count {
-            if let Some(s) = self.rows.row_mut(at)
-                && s.tx
-                    .push(local, req.destination, req.dst_port, entry, req.data)
-            {
-                queued = true;
-                break;
-            }
-            at += 1;
-        }
+        let queued = match acquiring {
+            Some(at) => match self.rows.row_mut(at) {
+                Some(s) => {
+                    s.tx.push(local, req.destination, req.dst_port, entry, req.data)
+                }
+                None => false,
+            },
+            None => self.queue_anywhere(local, req.destination, req.dst_port, entry, req.data),
+        };
         if !queued {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::BufferFull));
         }
@@ -2249,7 +2358,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match at {
             Some(at) => match self.first(at) {
                 Some(m) => {
-                    if self.sendable(&m) {
+                    if self.sendable(&m, self.boots(at, &m)) {
                         Pulled::Nothing
                     } else {
                         self.unsendable(at, now)
@@ -2298,24 +2407,28 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        let Some(m) = self.first(at) else {
+        let Some(s) = self.rows.row(at) else {
             self.chosen = usize::MAX;
             return None;
         };
-        if !self.sendable(&m) {
+        let Some(m) = s.tx.front() else {
+            self.chosen = usize::MAX;
+            return None;
+        };
+        let boot = bootstrap_send(s.bootstrap, &m.local, &m.remote);
+        if !self.sendable(&m, boot) {
             self.chosen = usize::MAX;
             return None;
         }
-        let local = resolved(m.local, self.source4, self.source6);
-        let initializing = if self.source4 == 0 {
-            matches!(m.remote, Address::V4(_))
+        let local = if boot {
+            m.local
         } else {
-            false
+            resolved(m.local, self.source4, self.source6)
         };
         self.chosen = at;
         Some(Header {
             len: HEADER + m.len,
-            requested: send_of(local, m.remote, m.entry, HEADER + m.len, initializing),
+            requested: send_of(local, m.remote, m.entry, HEADER + m.len, boot),
             least: 0,
         })
     }
@@ -2344,7 +2457,11 @@ impl<M: Memory> Layer for Udp<M> {
             Entry::Outbound { source_port, .. } => source_port,
             Entry::Datagram { .. } => s.port,
         };
-        let local = resolved(m.local, source4, source6);
+        let local = if bootstrap_send(s.bootstrap, &m.local, &m.remote) {
+            m.local
+        } else {
+            resolved(m.local, source4, source6)
+        };
         if let Some(addresses) = udp_addresses(&local, &m.remote) {
             let mut sum = datagram::begin(&addresses, port, m.port, length);
             let _ = sum.copy(s.tx.front_data(), &mut out[HEADER..]);

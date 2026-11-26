@@ -23,8 +23,6 @@ pub(crate) mod types;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Pulled, Routed, Rows, Takes};
-#[cfg(feature = "socket-dhcpv4")]
-use fictionet_interface_datagrams::IpSend;
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_link::Medium as LinkMedium;
@@ -34,8 +32,6 @@ use fictionet_layer_tcp::{
 use fictionet_layer_udp::{
     Addresses as UdpAddresses, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
 };
-#[cfg(feature = "socket-dhcpv4")]
-use fictionet_stack::RawUdpStep;
 use fictionet_stack::facade::{
     ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
     micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
@@ -135,6 +131,19 @@ impl Interface {
     #[must_use]
     pub const fn hardware_addr(&self) -> HardwareAddress {
         self.hardware
+    }
+
+    /// Learns that the neighbour `address` is at `link` (RFC 826's merge,
+    /// as for an ARP packet from it): a DHCP server's reply to the address
+    /// it gives a client that cannot answer ARP for it yet (RFC 2131
+    /// section 4.1).
+    #[cfg(feature = "socket-dhcpv4")]
+    pub(crate) fn learn_neighbour4(
+        &mut self,
+        address: Ipv4Address,
+        link: crate::wire::EthernetAddress,
+    ) {
+        self.stack.learn_neighbour4(address.to_bits(), link.0);
     }
 
     /// Updates the interface's hardware address.
@@ -393,7 +402,17 @@ impl Interface {
         sockets.clear_tcp_changed();
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
-        self.deliver_rx_aux(rx, timestamp, sockets);
+        let stack = &mut self.stack;
+        rx.consume(|frame| stack.deliver_frame(sockets, frame));
+        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+        {
+            sockets.arrived_changed |= sockets.aux_replies(
+                timestamp,
+                self.hardware,
+                self.inner.draw,
+                self.stack.last_now(),
+            );
+        }
         if self.stack.sync6() {
             self.sync_sockets_slow(sockets);
         }
@@ -405,38 +424,6 @@ impl Interface {
         } else {
             PollIngressSingleResult::PacketProcessed
         }
-    }
-
-    /// Processes one received token on the cold auxiliary (`DHCPv4`/DNS) path.
-    #[cold]
-    #[inline(never)]
-    fn deliver_rx_aux<R: RxToken>(
-        &mut self,
-        rx: R,
-        timestamp: Instant,
-        sockets: &mut SocketSet<'_>,
-    ) {
-        #[cfg(feature = "socket-dhcpv4")]
-        if sockets.dhcp_count != 0 {
-            let medium = match self.stack.medium() {
-                LinkMedium::Ethernet => Medium::Ethernet,
-                LinkMedium::Ip => Medium::Ip,
-            };
-            let hardware = self.hardware;
-            let seed = self.inner.draw;
-            let stack = &mut self.stack;
-            rx.consume(|frame| {
-                if sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
-                    sockets.arrived_changed = true;
-                } else {
-                    stack.deliver_frame(sockets, frame);
-                }
-            });
-            return;
-        }
-        let _ = timestamp;
-        let stack = &mut self.stack;
-        rx.consume(|frame| stack.deliver_frame(sockets, frame));
     }
 
     /// Processes at most one incoming packet queued in `device`.
@@ -625,14 +612,14 @@ impl Interface {
     /// go first this time, and TCP's turn follows with the tokens left.
     #[cold]
     #[inline(never)]
-    fn udp_turn_first<D: Device + ?Sized, const IS_IP: bool>(
+    fn udp_turn_first<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> bool {
         sockets.udp_first = false;
-        if !sockets.udp_waiting() {
+        if !sockets.udp_waiting::<AUX>() {
             return false;
         }
         let turn = sockets.udp.turn;
@@ -705,11 +692,11 @@ impl Interface {
             // received and queue what they send on them, before UDP sends.
             #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
             if AUX && sockets.has_aux() {
-                changed |= self.serve_aux(timestamp, device, sockets);
+                changed |= self.serve_aux(timestamp, sockets);
             }
             let udp_went_first = sockets.udp_first;
             if udp_went_first {
-                changed |= self.udp_turn_first::<D, IS_IP>(timestamp, device, sockets);
+                changed |= self.udp_turn_first::<D, IS_IP, AUX>(timestamp, device, sockets);
             }
             if (sockets.bounds.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
                 if IS_IP {
@@ -758,7 +745,7 @@ impl Interface {
                     }
                 }
             }
-            if sockets.udp_waiting() {
+            if sockets.udp_waiting::<AUX>() {
                 // The round goes on from the turn the last egress left,
                 // so a socket that always has a datagram holds up no
                 // other socket's when the device takes few frames.
@@ -793,12 +780,7 @@ impl Interface {
     )]
     #[cold]
     #[inline(never)]
-    fn serve_aux<D: Device + ?Sized>(
-        &mut self,
-        timestamp: Instant,
-        device: &mut D,
-        sockets: &mut SocketSet<'_>,
-    ) -> bool {
+    fn serve_aux(&mut self, timestamp: Instant, sockets: &mut SocketSet<'_>) -> bool {
         let mut changed = false;
         #[cfg(feature = "socket-dns")]
         if sockets.dns_count > 0 {
@@ -806,110 +788,10 @@ impl Interface {
         }
         #[cfg(feature = "socket-dhcpv4")]
         if sockets.dhcp_count > 0 {
-            changed |= self.dispatch_dhcpv4(timestamp, device, sockets);
+            changed |=
+                sockets.serve_dhcp(&mut self.stack, timestamp, self.hardware, self.inner.draw);
         }
         changed
-    }
-
-    /// Emits any ready outgoing `DHCPv4` frames for sockets in `sockets`.
-    #[cfg(feature = "socket-dhcpv4")]
-    #[cold]
-    #[inline(never)]
-    fn dispatch_dhcpv4<D: Device + ?Sized>(
-        &mut self,
-        timestamp: Instant,
-        device: &mut D,
-        sockets: &mut SocketSet<'_>,
-    ) -> bool {
-        let medium = device.capabilities().medium;
-        let hardware = self.hardware;
-        let seed = self.inner.draw;
-        let mut emitted = false;
-        for slot in sockets.tcp.rows.storage.iter_mut() {
-            if let Some(Socket::Dhcpv4(s)) = &mut slot.socket {
-                let at = DhcpAt {
-                    medium,
-                    hardware,
-                    seed,
-                    timestamp,
-                };
-                emitted |= Self::drain_dhcpv4(&mut self.stack, s, at, device);
-            }
-        }
-        emitted
-    }
-
-    /// Sends what `DHCPv4` socket `s` has queued. A datagram the engine sends
-    /// in a link-layer broadcast goes out as a frame of the socket's own (the
-    /// client may have no address yet); a unicast one (the RENEWING
-    /// DHCPREQUEST and the DHCPRELEASE, RFC 2131 section 4.4.5: "sends (via
-    /// unicast) a DHCPREQUEST message to the server") goes through the
-    /// stack's routing and ARP, to the server's or the router's hardware
-    /// address. A datagram waiting for ARP stays queued.
-    #[cfg(feature = "socket-dhcpv4")]
-    fn drain_dhcpv4<D: Device + ?Sized>(
-        stack: &mut Stack,
-        s: &mut crate::socket::dhcpv4::Socket<'_>,
-        at: DhcpAt,
-        device: &mut D,
-    ) -> bool {
-        let mut emitted = false;
-        let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
-        while let Some(out) = s.next_outgoing(at.timestamp, at.hardware, at.seed, &mut wire) {
-            if out.length == 0 {
-                s.sent();
-                continue;
-            }
-            let payload = &wire[..out.length];
-            if out.link_broadcast {
-                let Some(tx) = device.transmit(at.timestamp) else {
-                    break;
-                };
-                let mut frame = [0u8; crate::socket::dhcpv4::MAX_FRAME_SIZE];
-                let n = s.broadcast_frame(at.medium, at.hardware, &out, payload, &mut frame);
-                tx.consume(n, |buf| buf[..n].copy_from_slice(&frame[..n]));
-                s.sent();
-                emitted = true;
-                continue;
-            }
-            let udp_len = fictionet_layer_udp::HEADER + out.length;
-            let to_ip = IpSend {
-                source: core_address_of(IpAddress::Ipv4(out.source)),
-                destination: core_address_of(IpAddress::Ipv4(out.destination)),
-                protocol: fictionet_layer_udp::PROTOCOL,
-                tos: 0,
-                hop_limit: None,
-                dont_fragment: false,
-                options: (),
-                payload: fictionet_interface_datagrams::length(udp_len),
-                receiver_limit: None,
-                initializing: false,
-            };
-            match stack.prepare_raw_udp(to_ip, udp_len) {
-                RawUdpStep::Drop => s.sent(),
-                RawUdpStep::Wait => {
-                    s.wait_for_link();
-                    break;
-                }
-                RawUdpStep::DrainLink => {
-                    emitted |= Self::drain_link(stack, at.timestamp, device);
-                    if stack.has_link_owed() {
-                        break;
-                    }
-                }
-                RawUdpStep::Emit(plan) => {
-                    let Some(tx) = device.transmit(at.timestamp) else {
-                        break;
-                    };
-                    tx.consume(plan.frame_len, |buf| {
-                        stack.emit_raw_udp(&plan, out.local_port, out.remote_port, payload, buf);
-                    });
-                    s.sent();
-                    emitted = true;
-                }
-            }
-        }
-        emitted
     }
 
     /// Out-of-line `poll_egress` path when `DHCPv4` or DNS sockets are present.
@@ -969,8 +851,18 @@ impl Interface {
         self.prepare_sockets_aux(sockets);
         let mut received = false;
         while let Some((rx, _)) = device.receive(timestamp) {
-            self.deliver_rx_aux(rx, timestamp, sockets);
+            let stack = &mut self.stack;
+            rx.consume(|frame| stack.deliver_frame(sockets, frame));
             received = true;
+        }
+        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+        if received && sockets.has_aux() {
+            received |= sockets.aux_replies(
+                timestamp,
+                self.hardware,
+                self.inner.draw,
+                self.stack.last_now(),
+            );
         }
         let changed = if self.stack.is_ip_medium() {
             self.egress_loop::<D, true, true>(timestamp, device, sockets, received)
@@ -1182,6 +1074,18 @@ pub(crate) type ServiceSockets<'a> = alloc::vec::Vec<ServiceSocket<'a>>;
 /// With no `DHCPv4` or DNS sockets a set keeps none.
 #[cfg(not(any(feature = "socket-dhcpv4", feature = "socket-dns")))]
 pub(crate) type ServiceSockets<'a> = [ServiceSocket<'a>; 0];
+
+/// The queues of the UDP socket a `DHCPv4` socket goes on: room for one
+/// message out, the latest of its exchange (RFC 2131 section 4.1: a client
+/// retransmits it, and a newer one replaces it), and for four replies of
+/// the longest the client takes.
+#[cfg(feature = "socket-dhcpv4")]
+const DHCP_SOCKET: Queues = Queues {
+    rx_entries: 4,
+    rx_octets: 4 * crate::socket::dhcpv4::MAX_PACKET_SIZE,
+    tx_entries: 1,
+    tx_octets: crate::socket::dhcpv4::MAX_OUTGOING_SIZE,
+};
 
 /// How large a kept UDP socket's queues are: entries and octets of each.
 #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
@@ -1511,15 +1415,6 @@ impl UdpState {
 
 /// How and when a `DHCPv4` socket's frames go out: the device's medium, the
 /// interface's hardware address and secret seed, and the moment.
-#[cfg(feature = "socket-dhcpv4")]
-#[derive(Clone, Copy)]
-struct DhcpAt {
-    medium: Medium,
-    hardware: HardwareAddress,
-    seed: u64,
-    timestamp: Instant,
-}
-
 const fn core_address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
@@ -1973,28 +1868,213 @@ impl<'a> SocketSet<'a> {
         }
     }
 
-    /// Feeds one raw frame to any registered `DHCPv4` sockets; returns `true`
-    /// if a `DHCPv4` socket consumed the frame.
+    /// Runs each `DHCPv4` socket of the set on the UDP socket the set keeps
+    /// for it, bound to its client port on every address: gives the
+    /// socket's binding the permission to send from 0.0.0.0 while the
+    /// client acquires its address and takes it back after (dropping what
+    /// it queued then), takes the replies the UDP socket received, and
+    /// queues on it what the client sends. IP takes a unicast for the
+    /// acquisition while any client acquires (`Stack::set_acquiring4`).
     #[cfg(feature = "socket-dhcpv4")]
     #[cold]
     #[inline(never)]
-    fn try_process_dhcp_frame(
+    fn serve_dhcp(
         &mut self,
-        medium: Medium,
-        frame: &[u8],
-        timestamp: Instant,
+        stack: &mut Stack,
+        now: Instant,
         hardware: HardwareAddress,
         seed: u64,
     ) -> bool {
-        let mut consumed = false;
-        for slot in self.tcp.rows.storage.iter_mut() {
-            if let Some(Socket::Dhcpv4(s)) = &mut slot.socket
-                && s.process_frame(medium, frame, timestamp, hardware, seed)
-            {
-                consumed = true;
+        let mut changed = false;
+        let mut acquiring = false;
+        let mut at = 0;
+        while at < self.tcp.rows.storage.len() {
+            let Some(Socket::Dhcpv4(s)) = &self.tcp.rows.storage[at].socket else {
+                at += 1;
+                continue;
+            };
+            let (port, acquires) = (s.client_port, s.acquiring());
+            acquiring |= acquires;
+            if let Some(place) = self.dhcp_socket(at, port, acquires) {
+                changed |= self.serve_dhcp_on(at, place, now, hardware, seed);
+            }
+            at += 1;
+        }
+        stack.set_acquiring4(acquiring);
+        self.sync_kept();
+        changed
+    }
+
+    /// The place of the UDP socket the set keeps for the `DHCPv4` socket
+    /// in slot `at`, bound to `port` on every address, with the permission
+    /// to send from 0.0.0.0 while it `acquires` and without it after.
+    #[cfg(feature = "socket-dhcpv4")]
+    fn dhcp_socket(&mut self, at: usize, port: u16, acquires: bool) -> Option<usize> {
+        let service = Service::Dhcp(at);
+        let place = match self.kept.iter().position(|k| k.service == service) {
+            Some(place) if self.kept[place].socket.endpoint().port == port => place,
+            found => {
+                if let Some(place) = found {
+                    self.kept[place].socket.close();
+                    self.kept[place].service = Service::Free;
+                }
+                let any = crate::wire::IpListenEndpoint { addr: None, port };
+                open_kept(&mut self.kept, service, any, DHCP_SOCKET)?
+            }
+        };
+        let row = &mut self.kept[place].socket.row;
+        if acquires {
+            if row.bootstrap == fictionet_layer_udp::Bootstrap::Off {
+                self.permit_kept(place);
+            }
+        } else if row.bootstrap == fictionet_layer_udp::Bootstrap::Acquiring {
+            // The acquisition ended: what it queued from 0.0.0.0 goes no more.
+            row.bootstrap = fictionet_layer_udp::Bootstrap::Off;
+            row.tx.clear();
+        }
+        Some(place)
+    }
+
+    /// Gives the UDP socket the set keeps at `place` the permission to send
+    /// from 0.0.0.0, by the UDP layer's rule (`Udp::permit_bootstrap`): it
+    /// is refused while another socket holds its port.
+    #[cfg(feature = "socket-dhcpv4")]
+    fn permit_kept(&mut self, place: usize) {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        let slots = slice.len();
+        if udp_reverse(&self.bounds) {
+            let mut udp =
+                self.udp
+                    .make_full_view::<true>(slice, &mut self.kept[..], &self.udp_addresses);
+            let _ = udp.permit_bootstrap(slots + place);
+            self.udp.save_full_view(&udp);
+        } else {
+            let mut udp =
+                self.udp
+                    .make_full_view::<false>(slice, &mut self.kept[..], &self.udp_addresses);
+            let _ = udp.permit_bootstrap(slots + place);
+            self.udp.save_full_view(&udp);
+        }
+    }
+
+    /// One `DHCPv4` socket, in slot `at`, on the UDP socket at `place`:
+    /// the replies in, the client's messages out. A message of an exchange
+    /// the client has moved on from is taken back from the UDP socket
+    /// before it goes. True if the client took a reply or sent.
+    #[cfg(feature = "socket-dhcpv4")]
+    fn serve_dhcp_on(
+        &mut self,
+        at: usize,
+        place: usize,
+        now: Instant,
+        hardware: HardwareAddress,
+        seed: u64,
+    ) -> bool {
+        let mut changed = self.dhcp_replies_on(at, place, now, hardware, seed);
+        let Some(Socket::Dhcpv4(s)) = &mut self.tcp.rows.storage[at].socket else {
+            return false;
+        };
+        let udp = &mut self.kept[place].socket;
+        if s.take_superseded() {
+            udp.row.tx.clear();
+        }
+        if udp.row.tx.len == 0 {
+            s.socket_drained();
+        }
+        let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
+        while let Some(out) = s.next_outgoing(now, hardware, seed, &mut wire) {
+            if out.length == 0 {
+                s.sent();
+                continue;
+            }
+            let to = crate::socket::udp::UdpMetadata {
+                endpoint: crate::wire::IpEndpoint::new(
+                    IpAddress::Ipv4(out.destination),
+                    out.remote_port,
+                ),
+                local_address: Some(IpAddress::Ipv4(out.source)),
+                meta: crate::phy::PacketMeta::default(),
+            };
+            if udp.send_slice(&wire[..out.length], to).is_err() {
+                // The UDP socket still holds the last message, which waits
+                // for the link: the next goes when it has gone.
+                s.wait_for_link();
+                break;
+            }
+            s.sent();
+            changed = true;
+        }
+        changed
+    }
+
+    /// The `DHCPv4` socket in slot `at` takes the replies the UDP socket at
+    /// `place` received. True if it took one.
+    #[cfg(feature = "socket-dhcpv4")]
+    fn dhcp_replies_on(
+        &mut self,
+        at: usize,
+        place: usize,
+        now: Instant,
+        hardware: HardwareAddress,
+        seed: u64,
+    ) -> bool {
+        let Some(Socket::Dhcpv4(s)) = &mut self.tcp.rows.storage[at].socket else {
+            return false;
+        };
+        let udp = &mut self.kept[place].socket;
+        let mut changed = false;
+        let port = udp.endpoint().port;
+        while let Ok((payload, meta)) = udp.recv() {
+            let to = match meta.local_address {
+                Some(a) => a,
+                None => IpAddress::Ipv4(Ipv4Address::UNSPECIFIED),
+            };
+            let to = crate::wire::IpEndpoint::new(to, port);
+            changed |= s.process(now, hardware, seed, meta.endpoint, to, payload);
+        }
+        changed
+    }
+
+    /// The `DHCPv4` and DNS sockets take what their UDP sockets received,
+    /// as smoltcp's take a datagram as it comes in; what they send waits
+    /// for the egress. True if one took a reply.
+    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+    #[cfg_attr(
+        not(feature = "socket-dhcpv4"),
+        expect(unused_variables, reason = "only the DHCPv4 sockets read them")
+    )]
+    #[cfg_attr(
+        not(feature = "socket-dns"),
+        expect(
+            unused_variables,
+            reason = "only the DNS sockets read the milliseconds"
+        )
+    )]
+    #[cold]
+    #[inline(never)]
+    fn aux_replies(
+        &mut self,
+        now: Instant,
+        hardware: HardwareAddress,
+        seed: u64,
+        now_ms: u64,
+    ) -> bool {
+        let mut changed = false;
+        #[cfg(feature = "socket-dns")]
+        if let Some(runtime) = self.dns_runtime.as_deref_mut() {
+            changed |= runtime.take_replies(&mut self.tcp.rows.storage, &mut self.kept, now_ms);
+        }
+        #[cfg(feature = "socket-dhcpv4")]
+        {
+            let mut place = 0;
+            while place < self.kept.len() {
+                if let Service::Dhcp(at) = self.kept[place].service {
+                    changed |= self.dhcp_replies_on(at, place, now, hardware, seed);
+                }
+                place += 1;
             }
         }
-        consumed
+        changed
     }
 
     /// Drives all DNS sockets in the set: takes the replies their UDP
@@ -2242,13 +2322,14 @@ impl<'a> SocketSet<'a> {
     }
 
     /// Whether a UDP socket of the set, or one it keeps, has a datagram
-    /// queued to send.
+    /// queued to send. The set keeps UDP sockets only for its `DHCPv4` and
+    /// DNS sockets (`AUX`): with none it keeps none.
     #[inline]
-    fn udp_waiting(&self) -> bool {
+    fn udp_waiting<const AUX: bool>(&self) -> bool {
         if (self.bounds.udp_count > 0) && (self.first_udp_tx() != usize::MAX) {
             return true;
         }
-        !self.kept.is_empty() && self.kept_waiting()
+        AUX && !self.kept.is_empty() && self.kept_waiting()
     }
 
     /// Whether a UDP socket the set keeps has a datagram queued to send.

@@ -97,6 +97,9 @@ const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
 /// the record carries the payload's length (RFC 1122 3.4 SEND's `len`).
 pub type Send = IpSend<u32, ()>;
 
+/// UDP's protocol number (RFC 768).
+const UDP: u8 = 17;
+
 /// The most octets a 16-bit length field says.
 ///
 /// RFC 791 3.1: "Total Length is the length of the datagram ... in octets,
@@ -270,6 +273,19 @@ impl Config {
     }
 }
 
+/// Whether an IPv4 SEND with a source on this network (`source`, in
+/// 0.0.0.0/8) to `destination` is the one such SEND IP makes: part of an
+/// address initialization (`initializing`, from the binding that acquires
+/// the host's address), over UDP, from 0.0.0.0 exactly, to the limited
+/// broadcast address. RFC 1122 section 3.2.1.3 (a) and (b): {0, 0} and {0,
+/// Host-number} "MUST NOT be sent, except as a source address as part of
+/// an initialization procedure by which the host learns its own IP
+/// address"; this host's one such procedure, DHCP (RFC 2131 section 4.1),
+/// broadcasts from {0, 0} over UDP. It names no port.
+const fn initialization4(send: &Send, source: u32, destination: u32) -> bool {
+    send.initializing & (send.protocol == UDP) & (source == 0) & (destination == u32::MAX)
+}
+
 /// The mask of a prefix of `prefix` bits of 32.
 #[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
@@ -374,7 +390,32 @@ pub struct Host<M: Memory> {
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
     pub link_mtu6: u32,
+    /// Whether a binding of the host's acquires its IPv4 address on a link
+    /// that addresses its frames, and so takes a unicast for it (`v4`'s
+    /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
+    pub acquiring4: Acquiring,
     pmtu4: [PathMtu4; PMTU4_SLOTS],
+}
+
+/// Whether the host takes a unicast IPv4 datagram to an address it does
+/// not hold because a binding of its own is acquiring its address.
+///
+/// RFC 2131 section 4.1: "If the broadcast bit is not set ... the server
+/// unicasts DHCPOFFER and DHCPACK messages to the client's hardware
+/// address and 'yiaddr' address", before the client holds it; RFC 1122
+/// section 3.2.1.3: "A host MUST silently discard an incoming datagram
+/// that is not destined for the host".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acquiring {
+    /// No: a datagram not destined for the host is discarded.
+    No,
+    /// A binding acquires the host's address, and the link addresses its
+    /// frames (Ethernet): a UDP datagram, whole, in a frame to this
+    /// interface's own link address, to a unicast address the host does
+    /// not hold, is handed up for that binding alone
+    /// (`Specific::Acquiring`). It never makes the address the host's, and
+    /// no ICMP error answers it.
+    OnLink,
 }
 
 impl<M: Memory> Host<M> {
@@ -422,6 +463,7 @@ impl<M: Memory> Host<M> {
             groups6: [NO_GROUP6; GROUPS],
             pmtu6: [NO_PMTU6; PMTU6_SLOTS],
             link_mtu6: 0,
+            acquiring4: Acquiring::No,
             pmtu4: [NO_PMTU4; PMTU4_SLOTS],
         };
         host.v4.as_mut().fill(NO_CIDR4);
@@ -1218,15 +1260,15 @@ impl<M: Memory> Host<M> {
                     return Sending::Never(SendRefusal::Arguments);
                 }
                 let source = u32::from_be_bytes(s);
+                let destination = u32::from_be_bytes(d);
                 let init_src = source >> 24 == 0;
                 if init_src {
-                    if !send.initializing {
+                    if !initialization4(send, source, destination) {
                         return Sending::Never(SendRefusal::Arguments);
                     }
                 } else if !self.holds4(source) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                let destination = u32::from_be_bytes(d);
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }

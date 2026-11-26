@@ -240,7 +240,7 @@ impl DnsRuntime {
         cx: &mut Context,
         now_ms: u64,
     ) -> bool {
-        let mut changed = self.take_datagrams(sockets, kept, now_ms);
+        let mut changed = self.take_replies(sockets, kept, now_ms);
         for sock in dns_sockets(sockets) {
             sock.started = false;
             changed |= sock.fail_queries_without_servers();
@@ -277,7 +277,7 @@ impl DnsRuntime {
     /// Takes every datagram the queries' UDP sockets received, each
     /// through the reply step ([`Self::arrive`]). True if one settled a
     /// query.
-    fn take_datagrams(
+    pub(crate) fn take_replies(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
         kept: &mut ServiceSockets<'_>,
