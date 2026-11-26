@@ -31,9 +31,6 @@ def conn.Conn.set_r2
   assemble.Run)) (self : conn.Conn B E) (ms : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let floor ← lift (core.num.U64.saturating_add self.retrans.r1_ms 1#u64)
-  if ms < floor
-  then ok { self with retrans := { self.retrans with r2_ms := floor } }
-  else ok { self with retrans := { self.retrans with r2_ms := ms } }
+  ok { self with retrans := { self.retrans with r2_ms := ms } }
 
 end fictionet_layer_tcp

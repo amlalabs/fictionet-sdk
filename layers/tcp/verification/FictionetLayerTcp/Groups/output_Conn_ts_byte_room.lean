@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.output_Conn_arm_persist
+public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

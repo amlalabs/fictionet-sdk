@@ -26,6 +26,7 @@ public import FictionetStack.Groups.AUX_GEN_BIT
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.rotl64
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_all_addresses_loop
 public import FictionetStack.Groups.Stack_first_addresses
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -147,6 +148,16 @@ def Stack.configure6 (self : Stack) : Result Stack := do
           link,
           ip := { self.ip with host := host1 }
       }
+  let a ←
+    Stack.all_addresses
+      {
+        self
+          with
+          generation := link.nd.generation,
+          sources := p,
+          link,
+          ip := { self.ip with host := host1 }
+      }
   let s4 ←
     lift (core.num.Usize.saturating_sub host1.config.mtu
       fictionet_layer_ip.v4.HEADER)
@@ -165,19 +176,22 @@ def Stack.configure6 (self : Stack) : Result Stack := do
   let i7 ← rotl64 i6 41#u32
   let i8 ← lift (i4 ^^^ i7)
   let i9 ← rotl64 link.nd.generation 7#u32
-  let extra ← lift (i8 ^^^ i9)
-  let i10 ← lift (base ^^^ extra)
-  let i11 ← lift (i10 ||| 1#u64)
-  let i12 ← AUX_GEN_BIT
-  let i13 ← lift (~~~ i12)
-  let i14 ← lift (i11 &&& i13)
+  let i10 ← lift (i8 ^^^ i9)
+  let i11 ← addresses_hash a
+  let extra ← lift (i10 ^^^ i11)
+  let i12 ← lift (base ^^^ extra)
+  let i13 ← lift (i12 ||| 1#u64)
+  let i14 ← AUX_GEN_BIT
+  let i15 ← lift (~~~ i14)
+  let i16 ← lift (i13 &&& i15)
   ok
     {
       self
         with
-        config_gen := i14,
+        config_gen := i16,
         generation := link.nd.generation,
         sources := p,
+        addresses := a,
         sizes := (s4, s6),
         link,
         ip := { self.ip with host := host1 }

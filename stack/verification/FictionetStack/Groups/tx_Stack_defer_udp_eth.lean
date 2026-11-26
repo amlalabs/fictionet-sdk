@@ -16,7 +16,7 @@ public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
@@ -43,13 +43,13 @@ namespace fictionet_stack
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.defer_udp_eth
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (now : Std.U64) :
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (self : Stack)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64) :
   Result (Bool × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows))
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let self1 ← Stack.sync_link_due self
   let udp1 ←
@@ -63,12 +63,13 @@ def tx.Stack.defer_udp_eth
     Visibility: public -/
 def tx.Stack.prepare_udp_eth
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (self : Stack)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) :
   Result (tx.UdpEthStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows))
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let (o, udp1) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

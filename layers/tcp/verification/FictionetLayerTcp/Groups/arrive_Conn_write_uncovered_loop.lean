@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_extend
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_fin_room
 public import FictionetLayerTcp.Groups.assemble_reached_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
@@ -143,20 +144,25 @@ def arrive.Conn.hold_early
     conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
       { self with ack_owed := true }
-  let limit ← seq.min64 window room
+  let i ← seq.min64 window room
+  let i1 ←
+    arrive.Conn.fin_room coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst { self with ack_owed := true }
+  let limit ← seq.min64 i i1
   if offset >= limit
   then ok { self with ack_owed := true }
   else
-    let i ← lift (UScalar.cast .U64 text)
-    let i1 ← limit - offset
-    let count ← seq.min64 i i1
+    let i2 ← lift (UScalar.cast .U64 text)
+    let i3 ← limit - offset
+    let count ← seq.min64 i2 i3
     let count_usize ← lift (UScalar.cast .Usize count)
     if self.recv.early.len = 0#usize
     then
-      let i2 ← position + count
+      let i4 ← position + count
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self.recv.early position i2
+          coreconvertAsMutESliceRunInst self.recv.early position i4
       match o with
       | none =>
         ok
@@ -175,42 +181,42 @@ def arrive.Conn.hold_early
                 recv := { self.recv with early := r },
                 recv_cold := { self.recv_cold with early_last := idx }
             } run.start run.end
-        let i3 ← lift (UScalar.cast .Usize offset)
-        let i4 ← «at» + count_usize
+        let i5 ← lift (UScalar.cast .Usize offset)
+        let i6 ← «at» + count_usize
         let s1 ←
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-            { start := «at», «end» := i4 }
+            { start := «at», «end» := i6 }
         let r1 ←
           ring.Ring.write_at coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1.recv.buffer i3 s1
+            coreconvertAsMutBSliceU8Inst self1.recv.buffer i5 s1
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self1 with recv := { self1.recv with buffer := r1 } }
     else
-      let i2 ← «at» + count_usize
+      let i4 ← «at» + count_usize
       let s ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-          { start := «at», «end» := i2 }
+          { start := «at», «end» := i4 }
       let self1 ←
         arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst { self with ack_owed := true } position
           s
-      let i3 ← position + count
+      let i5 ← position + count
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1.recv.early position i3
+          coreconvertAsMutESliceRunInst self1.recv.early position i5
       let (r1, added) ←
         match o with
         | none =>
           do
-          let i4 ← r.len - 1#usize
+          let i6 ← r.len - 1#usize
           let (added1, r2) ←
             assemble.Runs.add_at coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { r with len := i4 } position i3
+              coreconvertAsMutESliceRunInst { r with len := i6 } position i5
           ok (r2, added1)
         | some _ => ok (r, o)
       match added with
@@ -288,29 +294,36 @@ def arrive.Conn.take_text
             n)
         else
           do
-          let i5 ← «from» + count
+          let i5 ← lift (UScalar.cast .U64 count)
+          let i6 ←
+            arrive.Conn.fin_room coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          let i7 ← seq.min64 i5 i6
+          let count1 ← lift (UScalar.cast .Usize i7)
+          let i8 ← «from» + count1
           let s ←
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-              { start := «from», «end» := i5 }
+              { start := «from», «end» := i8 }
           let self2 ←
             arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self self.recv.next s
           let r ←
             ring.Ring.extend coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self2.recv.buffer count
-          let i6 ← lift (UScalar.cast .U64 count)
-          let i7 ← self2.recv.next + i6
+              coreconvertAsMutBSliceU8Inst self2.recv.buffer count1
+          let i9 ← lift (UScalar.cast .U64 count1)
+          let i10 ← self2.recv.next + i9
           let b ← arrive.has seg.flags arrive.FIN
           let c ←
-            if (b && (count = offered)) && (i7 < self2.recv.edge)
+            if (b && (count1 = offered)) && (i10 < self2.recv.edge)
             then
               ok
                 {
                   self2
                     with
-                    recv := { self2.recv with next := i7, buffer := r }
+                    recv := { self2.recv with next := i10, buffer := r }
                 }
             else
               arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst
@@ -319,9 +332,9 @@ def arrive.Conn.take_text
                 {
                   self2
                     with
-                    recv := { self2.recv with next := i7, buffer := r }
+                    recv := { self2.recv with next := i10, buffer := r }
                 }
-          ok (c, count)
+          ok (c, count1)
       let self2 ←
         arrive.Conn.text_taken coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

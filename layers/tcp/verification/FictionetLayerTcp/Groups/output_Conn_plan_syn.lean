@@ -12,7 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_ACK
-public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.seat_syn_iss

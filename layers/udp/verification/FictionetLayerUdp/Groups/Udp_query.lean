@@ -7,7 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetLayerUdp.Groups.LENGTH4_MAX
 public import FictionetLayerUdp.Groups.LENGTH6_MAX
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 @[expose] public section
@@ -27,12 +27,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::query]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::query]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.query
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (q : fictionet_interface_datagrams.Query fictionet_core.addresses.Address) :
   Result (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
   := do

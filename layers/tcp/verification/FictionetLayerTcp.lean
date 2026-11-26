@@ -79,11 +79,13 @@ public import FictionetLayerTcp.Groups.congestion_Congestion_opened
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_MSL_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 public import FictionetLayerTcp.Groups.ring_Ring_extend
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_fin_room
 public import FictionetLayerTcp.Groups.assemble_remove_loop
 public import FictionetLayerTcp.Groups.assemble_reached_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
@@ -108,7 +110,6 @@ public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
@@ -151,7 +152,7 @@ public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreMarkerStructuralPar
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpPartialEqStep_eq
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCmpPartialEqRun_eq
@@ -310,7 +311,6 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
 public import FictionetLayerTcp.Groups.conn_Conn_set_tos
 public import FictionetLayerTcp.Groups.conn_Conn_set_r2
 public import FictionetLayerTcp.Groups.conn_Conn_set_timestamps
-public import FictionetLayerTcp.Groups.conn_Conn_set_r1
 public import FictionetLayerTcp.Groups.conn_Conn_take_negative_advice
 public import FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
@@ -367,7 +367,7 @@ public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.output_Built_length
-public import FictionetLayerTcp.Groups.output_Conn_arm_persist
+public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_find_run_covering_loop
 public import FictionetLayerTcp.Groups.output_used_contains

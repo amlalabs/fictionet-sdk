@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.arp_Error
 public import FictionetPz.Groups.byteorder_U16
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_owe
@@ -12,8 +14,11 @@ public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.Link_ours_loop
+public import FictionetLayerLink.Groups.Link_neighbours_len
+public import FictionetLayerLink.Groups.Link_place_of_loop
+public import FictionetLayerLink.Groups.Link_held
+public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_unheld
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,6 +52,124 @@ def Link.unheld_live
   let b ← when_elapsed self.unheld_since now self.keep_ms
   ok (¬ b)
 
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::unheld]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def Link.unheld
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  := do
+  let b ← Link.unheld_live memoryMemoryInst self now
+  if b
+  then ok self
+  else ok { self with unheld_since := (When.At now) }
+
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::learn]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def Link.learn
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32)
+  (link : Array Std.U8 6#usize) (now : Std.U64) (insert : Insert) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+  := do
+  let «until» ← lift (core.num.U64.saturating_add now self.keep_ms)
+  let count ← Link.neighbours_len memoryMemoryInst self
+  let «at» ← Link.place_of memoryMemoryInst self address
+  let b ← Link.held memoryMemoryInst self «at» now
+  if b
+  then
+    let (s, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+        self.neighbours
+    let (n, index_mut_back) ← Slice.index_mut_usize s «at»
+    let i ← core.num.U64.MAX - self.keep_ms
+    if now > i
+    then
+      let s1 := index_mut_back { n with link, «until» }
+      let t := as_mut_back s1
+      let self1 ←
+        Link.unheld memoryMemoryInst { self with neighbours := t } now
+      ok (true, self1)
+    else
+      let s1 := index_mut_back { n with link, «until» }
+      let t := as_mut_back s1
+      ok (true, { self with neighbours := t })
+  else
+    let b1 ←
+      match insert with
+      | Insert.No => ok true
+      | Insert.Yes => ok false
+    if b1
+    then ok (false, self)
+    else
+      let asked ←
+        if «at» < count
+        then
+          do
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+              self.neighbours
+          let n ← Slice.index_usize s «at»
+          ok n.asked
+        else ok When.Never
+      let at1 ←
+        if «at» = count
+        then Link.free_place memoryMemoryInst self now
+        else ok «at»
+      if at1 = count
+      then
+        let self1 ← Link.unheld memoryMemoryInst self now
+        ok (false, self1)
+      else
+        let (s, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+            self.neighbours
+        let (_, index_mut_back) ← Slice.index_mut_usize s at1
+        let i ← core.num.U64.MAX - self.keep_ms
+        if now > i
+        then
+          let s1 :=
+            index_mut_back
+              {
+                kept := Kept.Resolved,
+                address,
+                link,
+                «until»,
+                want := Want.No,
+                asked
+              }
+          let t := as_mut_back s1
+          let self1 ←
+            Link.unheld memoryMemoryInst { self with neighbours := t } now
+          ok (false, self1)
+        else
+          let s1 :=
+            index_mut_back
+              {
+                kept := Kept.Resolved,
+                address,
+                link,
+                «until»,
+                want := Want.No,
+                asked
+              }
+          let t := as_mut_back s1
+          ok (false, { self with neighbours := t })
+
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arp]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
@@ -79,37 +202,32 @@ def Link.arp
         let target ← be32 p decoded.target_protocol.start
         let (merged, self1) ←
           Link.learn memoryMemoryInst self sender sender_link now Insert.No
-        let b ← Link.unheld_live memoryMemoryInst self1 now
-        let self2 ←
-          if (¬ merged) && b
-          then Link.unheld memoryMemoryInst self1 now
-          else ok self1
-        let b1 ← Link.ours memoryMemoryInst self2 target
-        if b1
+        let b ← Link.ours memoryMemoryInst self1 target
+        if b
         then
-          let self3 ←
+          let self2 ←
             if merged
-            then ok self2
+            then ok self1
             else
               do
-              let (_, self4) ←
-                Link.learn memoryMemoryInst self2 sender sender_link now
+              let (_, self3) ←
+                Link.learn memoryMemoryInst self1 sender sender_link now
                   Insert.Yes
-              ok self4
+              ok self3
           let i2 ← fictionet_pz.byteorder.U16.get decoded.header.operation
           if i2 = 1#u16
           then
-            let (_, self4) ←
-              Link.owe memoryMemoryInst self3 (Owed.Arp
+            let (_, self3) ←
+              Link.owe memoryMemoryInst self2 (Owed.Arp
                 {
                   operation := 2#u16,
                   target_link := sender_link,
                   target := sender,
                   sender := target
                 })
-            ok self4
-          else ok self3
-        else ok self2
+            ok self3
+          else ok self2
+        else ok self1
   | core.result.Result.Err _ => ok self
 
 end fictionet_layer_link

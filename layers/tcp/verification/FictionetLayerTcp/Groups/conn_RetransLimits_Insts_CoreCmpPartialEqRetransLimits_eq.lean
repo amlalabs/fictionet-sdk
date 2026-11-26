@@ -24,7 +24,7 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 def conn.RetransLimits.Insts.CoreCmpPartialEqRetransLimits.eq
   (self : conn.RetransLimits) (other : conn.RetransLimits) : Result Bool := do
-  if self.r1_ms = other.r1_ms
+  if self.retransmissions = other.retransmissions
   then
     if self.r2_ms = other.r2_ms
     then

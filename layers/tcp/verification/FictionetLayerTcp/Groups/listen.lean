@@ -11,6 +11,8 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.ts_offset
 @[expose] public section
@@ -60,9 +62,26 @@ def listen
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
             seg ends now
-        ok (arrive.Reply.None,
-          { row1 with send_cold := { row1.send_cold with ts_offset := ts_off }
-          })
+        if row1.agreed.send_mss = 0#u64
+        then
+          let row2 ←
+            arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                row1
+                  with
+                  send_cold := { row1.send_cold with ts_offset := ts_off }
+              }
+          let r ← arrive.reset_for seg
+          ok (r, row2)
+        else
+          ok (arrive.Reply.None,
+            {
+              row1
+                with
+                send_cold := { row1.send_cold with ts_offset := ts_off }
+            })
       else ok (arrive.Reply.None, row)
 
 end fictionet_layer_tcp

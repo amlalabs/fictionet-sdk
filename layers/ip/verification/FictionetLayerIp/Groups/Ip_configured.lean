@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Host_mtu6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,7 +39,20 @@ def Ip.configured
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let p ← payload_limits self.host.config.mtu
+  let (i, _) ← payload_limits self.host.config.mtu
+  let i1 ←
+    Host.mtu6 memoryMemoryInst
+      {
+        self.host
+          with
+          last4 := (0#u32, none),
+          last6 := (0#u128, 0#u128, none),
+          last4_until := core.num.U64.MAX,
+          last6_until := core.num.U64.MAX,
+          redirect4_set := false,
+          redirect4_gw := 0#u32
+      }
+  let (_, i2) ← payload_limits i1
   ok
     {
       self
@@ -49,7 +63,7 @@ def Ip.configured
               with
               last4 := (0#u32, none),
               last6 := (0#u128, 0#u128, none),
-              payload_max := p,
+              payload_max := (i, i2),
               last4_until := core.num.U64.MAX,
               last6_until := core.num.U64.MAX,
               redirect4_set := false,

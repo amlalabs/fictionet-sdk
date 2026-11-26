@@ -5,7 +5,7 @@ public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
 public import FictionetLayerUdp.Groups.Queue_clear
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.memory_Layout
 public import FictionetLayerUdp.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_Config
@@ -29,15 +29,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::new]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::new]: loop 0:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Udp.new_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (count : Std.Usize) (rows : Clause0_Rows) («at» : Std.Usize)
-  :
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (count : Std.Usize) (rows : Clause0_Rows) («at» : Std.Usize) :
   Result Clause0_Rows
   := do
   if «at» < count
@@ -67,15 +67,18 @@ def Udp.new_loop
   else ok rows
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::new]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::new]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.new
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (config : memory.Config) (host : memory.HostConfig)
-  (arenas : memory.Arenas M Clause0_Meta Clause0_Payload Clause0_Rows) :
-  Result (Option (Udp M Clause0_Meta Clause0_Payload Clause0_Rows))
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (config : memory.Config) (host : memory.HostConfig)
+  (arenas : memory.Arenas M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) :
+  Result (Option (Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+    Clause0_Addresses))
   := do
   if (config.entries = 0#usize) || (config.payload_bytes < MIN_RECEIVE_BUFFER)
   then ok none
@@ -88,40 +91,48 @@ def Udp.new
       if (host.source6 != 0#u128) && b1
       then ok none
       else
-        let need ← memory.layout config
-        let count ←
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-            arenas.rows
-        if count < need.rows
+        let a ←
+          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+            arenas.addresses
+        let b2 ← any_group a
+        if b2
         then ok none
         else
-          let b2 ←
-            memory.queues_fit
-              memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-              memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-              memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
-              arenas.rows need
-          if b2
-          then
-            let rows ←
-              Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
-            ok (some
-              {
-                rows,
-                turn := 0#usize,
-                chosen := core.num.Usize.MAX,
-                source4 := host.source4,
-                source6 := host.source6,
-                size4_max := host.size4_max,
-                size6_max := host.size6_max,
-                send_error := none,
-                send_error_at := 0#usize,
-                ephemeral_seed := host.ephemeral_seed,
-                ephemeral_binds := 0#u32,
-                deferred_at := core.num.U64.MAX
-              })
-          else ok none
+          let need ← memory.layout config
+          let count ←
+            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+              arenas.rows
+          if count < need.rows
+          then ok none
+          else
+            let b3 ←
+              memory.queues_fit
+                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+                memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+                arenas.rows need
+            if b3
+            then
+              let rows ←
+                Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
+              ok (some
+                {
+                  rows,
+                  turn := 0#usize,
+                  chosen := core.num.Usize.MAX,
+                  source4 := host.source4,
+                  source6 := host.source6,
+                  addresses := arenas.addresses,
+                  size4_max := host.size4_max,
+                  size6_max := host.size6_max,
+                  send_error := none,
+                  send_error_at := 0#usize,
+                  ephemeral_seed := host.ephemeral_seed,
+                  ephemeral_binds := 0#u32,
+                  deferred_at := core.num.U64.MAX
+                })
+            else ok none
 
 end fictionet_layer_udp

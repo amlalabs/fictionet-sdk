@@ -11,7 +11,7 @@ public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.is_dhcp_init_broadcast
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_choose_source
@@ -32,16 +32,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::send]: loop 0:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::send]: loop 0:
     Source: 'layers/udp/src/lib.rs' -/
 @[rust_loop]
 def Udp.send_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (t : Clause0_Rows) (a : fictionet_core.addresses.Address)
-  (i : Std.U16) (s : Slice Std.U8)
-  («local» : fictionet_core.addresses.Address) (i1 : Std.U16) (tos : Std.U8)
-  (o : Option Std.U8) (b : Bool) (count : Std.Usize) («at» : Std.Usize) :
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (t : Clause0_Rows) (a : fictionet_core.addresses.Address) (i : Std.U16)
+  (s : Slice Std.U8) («local» : fictionet_core.addresses.Address)
+  (i1 : Std.U16) (tos : Std.U8) (o : Option Std.U8) (b : Bool)
+  (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Bool)
   := do
   if «at» < count
@@ -71,16 +72,17 @@ def Udp.send_loop
   else ok (t, false)
 partial_fixpoint
 
-/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::send]:
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::send]:
     Source: 'layers/udp/src/lib.rs' -/
 def Udp.send
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8)) :
   Result ((fictionet_interface_datagrams_with_ports.FromUdp Std.Usize Std.Usize
     fictionet_interface_datagrams.IcmpMessage) × (Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows))
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let b ← core.slice.Slice.is_empty req.options
   if b

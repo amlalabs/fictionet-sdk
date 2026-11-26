@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
-public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_IpPlan
@@ -30,13 +30,13 @@ namespace fictionet_stack
     Visibility: public -/
 def tx.Stack.emit_udp_ip
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (plan : tx.IpPlan) (out : Slice Std.U8) :
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (self : Stack)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (plan : tx.IpPlan) (out : Slice Std.U8) :
   Result (Stack × (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload
-    Clause0_Rows) × (Slice Std.U8))
+    Clause0_Rows Clause0_Addresses) × (Slice Std.U8))
   := do
   if plan.hdr_len <= plan.total
   then

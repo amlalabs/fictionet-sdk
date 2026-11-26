@@ -30,6 +30,7 @@ public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.deliver_link_up_notice
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Stack_drain_link_up_loop
+public import FictionetStack.Groups.Stack_all_addresses_loop
 public import FictionetStack.Groups.Stack_first_addresses
 public import FictionetStack.Groups.Stack_configure6_loop
 public import FictionetStack.Groups.Stack_configure_loop0
@@ -40,7 +41,9 @@ public import FictionetStack.Groups.Stack_advance_link_now
 public import FictionetStack.Groups.Stack_medium
 public import FictionetStack.Groups.Stack_is_ip_medium
 public import FictionetStack.Groups.Stack_impl_sources
+public import FictionetStack.Groups.Stack_impl_addresses
 public import FictionetStack.Groups.Stack_impl_sizes
+public import FictionetStack.Groups.Stack_link_mtu
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.Stack_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms

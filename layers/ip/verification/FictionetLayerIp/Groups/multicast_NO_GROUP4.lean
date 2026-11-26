@@ -92,7 +92,6 @@ def Host.new
       v6_len := 0#usize,
       last4 := (0#u32, none),
       last6 := (0#u128, 0#u128, none),
-      identification := 0#u16,
       limit := l,
       limit4 := l,
       icmp := owed,
@@ -114,7 +113,8 @@ def Host.new
       groups6_len := 0#usize,
       groups4 := a,
       groups6 := a1,
-      pmtu6 := a2
+      pmtu6 := a2,
+      link_mtu6 := 0#u32
     }
 
 end fictionet_layer_ip

@@ -24,6 +24,28 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::output::SWS_OVERRIDE_MS]
+    Source: 'layers/tcp/src/output.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def output.SWS_OVERRIDE_MS : Std.U64 := 1000#u64
+
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::persist_ms]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.persist_ms
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result Std.U64
+  := do
+  let rto ←
+    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
+  if (self.send.window != 0#u64) && (rto > output.SWS_OVERRIDE_MS)
+  then ok output.SWS_OVERRIDE_MS
+  else ok rto
+
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::arm_persist]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.arm_persist
@@ -48,7 +70,7 @@ def output.Conn.arm_persist
       if (self.timers.persist = seq.FAR) || b
       then
         let i1 ←
-          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self
         let i2 ← lift (core.num.U64.saturating_add now i1)

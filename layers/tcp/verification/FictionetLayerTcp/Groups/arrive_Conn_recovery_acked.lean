@@ -60,8 +60,7 @@ def arrive.Conn.recovery_acked
             congestion := { self.congestion with recovery := r, repair := r1 }
         }
     else
-      if (self.send.una >= self.send_cold.rxt) && (self.send_cold.ep_seg_sent <
-        self.send_cold.ep_seg_budget)
+      if self.send.una >= self.send_cold.rxt
       then
         ok
           {
@@ -70,7 +69,6 @@ def arrive.Conn.recovery_acked
               resend := conn.Resend.First,
               congestion :=
                 { self.congestion with recovery := r, repair := r1 },
-              karn := { self.karn with active := false },
               send_cold :=
                 { self.send_cold with ep_partial := conn.PartialAck.Seen }
           }
@@ -82,7 +80,6 @@ def arrive.Conn.recovery_acked
               resend := conn.Resend.No,
               congestion :=
                 { self.congestion with recovery := r, repair := r1 },
-              karn := { self.karn with active := false },
               send_cold :=
                 { self.send_cold with ep_partial := conn.PartialAck.Seen }
           }

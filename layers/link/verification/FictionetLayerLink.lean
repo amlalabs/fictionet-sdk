@@ -184,7 +184,6 @@ public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_lookup
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_unheld
 public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_wanted_loop

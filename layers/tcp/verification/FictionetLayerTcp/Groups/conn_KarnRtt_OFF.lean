@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_MSL_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
@@ -220,6 +221,23 @@ def arrive.Conn.reset
           coreconvertAsMutESliceRunInst { self with state := s, opened := o }
       else
         do
+        let b3 ←
+          match s with
+          | conn.State.Closed => ok false
+          | conn.State.Listen => ok false
+          | conn.State.SynSent => ok false
+          | conn.State.SynReceived => ok true
+          | conn.State.Established => ok false
+          | conn.State.FinWait1 => ok false
+          | conn.State.FinWait2 => ok false
+          | conn.State.CloseWait => ok false
+          | conn.State.Closing => ok false
+          | conn.State.LastAck => ok false
+          | conn.State.TimeWait => ok false
+        let cr ←
+          if b3
+          then ok conn.CloseReport.Refused
+          else ok conn.CloseReport.Aborted
         let self2 ←
           arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -229,12 +247,7 @@ def arrive.Conn.reset
                 with
                 state := s,
                 opened := o,
-                reports :=
-                  {
-                    self.reports
-                      with
-                      close := conn.CloseReport.Aborted, pending := true
-                  }
+                reports := { self.reports with close := cr, pending := true }
             }
         let r ←
           ring.Ring.clear coreconvertAsRefBSliceU8Inst
@@ -342,7 +355,16 @@ def arrive.Conn.arrive_text
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self2
       else ok { self2 with ack_owed := true }
-    else ok self2
+    else
+      if b2 && takes_text
+      then
+        do
+        let i1 ← lift (UScalar.cast .U64 seg.text)
+        let i2 ← text_pos + i1
+        arrive.Conn.hold_fin coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self2 i2
+      else ok self2
   if self3.recv.next >= seq.LIMIT
   then
     arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
