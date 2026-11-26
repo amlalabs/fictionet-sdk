@@ -480,20 +480,20 @@ fn syn_ack_with_mss_twelve_and_timestamps_is_reset_and_reported() {
     assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
 }
 
-/// A SYN in SYN-SENT (simultaneous open) making the send MSS 0 is
-/// answered with `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`.
+/// A SYN without ACK in SYN-SENT (simultaneous open) making the send MSS 0
+/// is answered with `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`. It is not
+/// a SYN,ACK with an acceptable ACK, so it is no cause to abort: the row
+/// stays in SYN-SENT, unchanged, nothing is reported, and the peer's real
+/// SYN,ACK still opens the connection.
 #[test]
-fn simultaneous_syn_with_mss_zero_is_reset_and_reported() {
-    let (mut a, _) = active(0);
+fn simultaneous_syn_with_mss_zero_is_reset_and_row_stays_syn_sent() {
+    let (mut a, iss) = active(0);
     let mut options = Summary::absent();
     options.mss = Some(0);
     let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, options), &[]);
     let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::Closed);
-    assert_eq!(
-        a.rows[0].take_report(),
-        Some(fictionet_layer_tcp::Report::Aborted)
-    );
+    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].take_report(), None);
     let got = drain(&mut a, 10);
     assert_eq!(got.len(), 1);
     assert_eq!(
@@ -501,6 +501,33 @@ fn simultaneous_syn_with_mss_zero_is_reset_and_reported() {
         F_RST | F_ACK
     );
     assert_eq!(got[0].0.fields.acknowledgment, 5001);
+    let mut options = Summary::absent();
+    options.mss = Some(1460);
+    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 20);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+}
+
+/// A SYN,ACK with MSS 0 whose ACK is not acceptable (here ISS + 2, above
+/// SND.NXT) gets `<SEQ=SEG.ACK><CTL=RST>` and is discarded (RFC 9293
+/// section 3.10.7.3): the row stays in SYN-SENT and nothing is reported.
+#[test]
+fn syn_ack_with_mss_zero_and_bad_ack_is_reset_and_row_stays_syn_sent() {
+    let (mut a, iss) = active(0);
+    let mut options = Summary::absent();
+    options.mss = Some(0);
+    let bad = bytes_of(
+        &B_TO_A,
+        &from_b(5000, iss.wrapping_add(2), F_SYN | F_ACK, options),
+        &[],
+    );
+    let _ = a.take(&B_TO_A, &bad, Syns::Taken, 10);
+    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].take_report(), None);
+    let got = drain(&mut a, 10);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
+    assert_eq!(got[0].0.fields.sequence, iss.wrapping_add(2));
 }
 
 /// A SYN with MSS 0 to a listener is answered with a reset; the listener
