@@ -41,6 +41,108 @@ private theorem ite_ne_process (b : Bool) :
 
 private theorem limit_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
 
+/-- The checked non-SYN ACK branch uses the decoded window and the
+retransmission outcome of the actual ACK call. -/
+private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
+    (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr' : (Flags.ofNat sg.flags.val).rst = false) (hm' : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg) (hpost : PostSyn iR iM eR eM c sg c)
+    (hack : (Flags.ofNat sg.flags.val).ack = true)
+    (hrs : arv.segment.header.flags.rst = false) (hss : arv.segment.header.flags.syn = false)
+    (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
+    (hpass_spec : arv.segment.header.flags.rst = true ∨ rxInWin c arv.segment = true ∨
+      (rxRcvWnd c = 0 ∧ arv.segment.header.flags.syn = false ∧
+        (arv.segment.header.seq = rxRcvNxt c ∨
+          (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt c + 1)))) :
+    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+  have hfl := hseg.flags
+  have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
+  obtain ⟨step, c2, hstep, hng, hg⟩ :=
+    aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack
+  have hU : 4294967296 ≤ c.send.una.val :=
+    Nat.le_trans env.iss_lo env.iss_le_una
+  have hUnaLim := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have hU2 : c.send.una.val < 2 ^ 62 := by
+    rw [← limit_eq]
+    exact hUnaLim
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;>
+      exact Nat.lt_of_le_of_lt env.flight_le (by decide)
+  have hspan : c.send.max.val ≤ c.send.una.val + 1073741826 := calc
+    _ = c.send.max.val - c.send.una.val + c.send.una.val :=
+      (Nat.sub_add_cancel env.una_le_max).symm
+    _ ≤ 1073741826 + c.send.una.val := Nat.add_le_add_right env.flight_le _
+    _ = _ := Nat.add_comm _ _
+  obtain ⟨ack, step', c2', hstep', hack_l, hout, _, harm, _, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (Nat.lt_of_le_of_lt env.iss_le_una hUnaLim)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      hUnaLim env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hstep] at hstep'
+  obtain ⟨rfl, rfl⟩ := ok_pair_inj hstep'
+  obtain ⟨ack', hack'', hackv⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
+  rw [hack_l] at hack''
+  obtain rfl := TcpLayerArrive.ok_inj hack''
+  have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
+  have haa : ackAction true false (sndState a p).una (sndState a p).nxt
+      (sndState a p).maxWnd arv.segment.header.ack =
+      (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
+       then .process else .replyAck) := by
+    rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
+    exact ackAction_open _ _ _ _ hU env.una_le_max hspan env.max_window_le hw
+  by_cases hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧
+      ack.val ≤ c.send.max.val
+  · -- In range: the segment goes on to be processed.
+    refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
+      ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
+      (by
+        intro actualAck actualStep actual run lifted
+        rw [hstep] at run
+        obtain ⟨rfl, rfl⟩ := ok_pair_inj run
+        rw [hack_l] at lifted
+        obtain rfl := TcpLayerArrive.ok_inj lifted
+        exact harm)
+    refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+    refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
+    show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
+      (sndState a p).maxWnd arv.segment.header.ack
+    rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange)]
+  · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
+    have houtside : ack.val < c.send.una.val - c.send.max_window.val ∨
+        c.send.max.val < ack.val := by
+      by_cases hlo : c.send.una.val - c.send.max_window.val ≤ ack.val
+      · exact Or.inr (Nat.lt_of_not_ge (fun hhi => hrange ⟨hlo, hhi⟩))
+      · exact Or.inl (Nat.lt_of_not_ge hlo)
+    obtain ⟨hst_d, hc2⟩ := hout houtside
+    subst hst_d hc2
+    obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
+    rw [hcc]
+    refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+      (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
+        (fun _ => by simp))
+      (by simp) (fun _ => ⟨by simp, rfl⟩)
+    refine recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc
+      .replyAck false (by decide) (fun hh => by cases hh) ?_
+    refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+    refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
+    show RxAction.replyAck = ackAction true false (sndState a p).una (sndState a p).nxt
+      (sndState a p).maxWnd arv.segment.header.ack
+    rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
+
 private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -146,72 +248,8 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
         have hpost : PostSyn iR iM eR eM c sg c := Or.inl ⟨hsyn', rfl⟩
         by_cases hack : (Flags.ofNat sg.flags.val).ack = true
-        · -- The ACK check.
-          have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
-          obtain ⟨step, c2, hstep, hng, hg⟩ :=
-            aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack
-          have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-          have hU : 4294967296 ≤ c.send.una.val := by
-            have := env.iss_lo; have := env.iss_le_una; omega
-          have hU2 : c.send.una.val < 2 ^ 62 := by
-            have := env.una_le_max; have := env.max_lim; rw [limit_eq] at this; omega
-          have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-            rw [UScalarTy.Usize_numBits_eq]
-            have := env.flight_le
-            rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-          obtain ⟨ack, step', c2', hstep', hack_l, hout, _, harm, _, _⟩ :=
-            TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE
-              c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
-              (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-              env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-              (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-              env.cong env.rtt_valid env.rtt_bounded hflight
-          rw [hstep] at hstep'
-          obtain ⟨rfl, rfl⟩ := ok_pair_inj hstep'
-          obtain ⟨ack', hack'', hackv⟩ := TcpLayerAcceptable.ok_of_spec
-            (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
-          rw [hack_l] at hack''
-          obtain rfl := TcpLayerArrive.ok_inj hack''
-          have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-          have haa : ackAction true false (sndState a p).una (sndState a p).nxt
-              (sndState a p).maxWnd arv.segment.header.ack =
-              (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
-               then .process else .replyAck) := by
-            rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
-            exact ackAction_open _ _ _ _ hU env.una_le_max
-              (by have := env.flight_le; have := env.una_le_max; omega) env.max_window_le hw
-          by_cases hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧
-              ack.val ≤ c.send.max.val
-          · -- In range: the segment goes on to be processed.
-            refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
-              ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
-              (by
-                intro actualAck actualStep actual run lifted
-                rw [hstep] at run
-                obtain ⟨rfl, rfl⟩ := ok_pair_inj run
-                rw [hack_l] at lifted
-                obtain rfl := TcpLayerArrive.ok_inj lifted
-                exact harm)
-            refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-            refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
-            show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
-              (sndState a p).maxWnd arv.segment.header.ack
-            rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange)]
-          · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
-            obtain ⟨hst_d, hc2⟩ := hout (by omega)
-            subst hst_d hc2
-            obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
-            rw [hcc]
-            refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
-              (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
-                (fun _ => by simp))
-              (by simp) (fun _ => ⟨by simp, rfl⟩)
-            refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
-            refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-            refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
-            show RxAction.replyAck = ackAction true false (sndState a p).una (sndState a p).nxt
-              (sndState a p).maxWnd arv.segment.header.ack
-            rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
+        · exact classify_checked_ack rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc
+            h hr' hm' hpass hpost hack hrs hss hv1 hv2 hpass_spec
         · -- No <ACK>: dropped; the CE mark taken (RFC 3168 section 6.1.3).
           have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
           have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
