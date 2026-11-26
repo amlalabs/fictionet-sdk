@@ -2591,13 +2591,13 @@ private theorem received_settings_field {M Bf Rn Rw Ow : Type}
     Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc [Entry.received x m])
       .settings_sync := by
   simp only [receiveSettings, Prod.mk.injEq] at hsame
-  obtain ⟨hn, halg, hr1, hr2, hu, hk, hrep, htos, hhop, hopen⟩ := hsame
+  obtain ⟨hn, halg, hr2, hu, hk, hrep, htos, hhop, hopen⟩ := hsame
   obtain ⟨ln, lalg, lr2, lu, lk, lrep, ltos, lhop, lopen, _⟩ :=
     TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed tcpEndpointConfig
       (entries inc.log) x m hact hno_syn hmatch.not_ended
   dsimp only [Fld.holds]
   rw [TcpLayerTopDataGeneralGoLog.procInc_entries, ln, lalg, lr2, lu, lk, lrep, ltos, lhop, lopen,
-    hn, halg, hr1, hr2, hu, hk, hrep, htos, hhop, hopen]
+    hn, halg, hr2, hu, hk, hrep, htos, hhop, hopen]
   exact hmatch.settings_sync
 
 open TcpLayerTopFrame (Fld) in

@@ -990,6 +990,10 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   have k_sfin : c'.send.fin = c.send.fin := by rw [t_send]; exact a_sfin
   have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
+  have hSettings := t_settings
+  simp only [receiveSettings, Prod.mk.injEq] at hSettings
+  obtain ⟨hNagle, hCubic, hR2, hUserTimeout, hKeepAlive, hReports, hTos, hHop, hOpened⟩ :=
+    hSettings
   obtain ⟨g_settings, g_abort, g_closecall, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0
       (fun e he => by
@@ -997,18 +1001,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         · exact Or.inl ⟨x, m, h⟩
         · exact TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (hes e h))
       hft hft' (by rw [t_st]; intro hh; cases hh) (by rw [t_st]; intro hh; cases hh)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings; exact t_settings.2.2.2.2.2.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings
-          exact t_settings.2.2.2.2.2.2.2.2.1)
-      (by simp only [receiveSettings, Prod.mk.injEq] at t_settings
-          exact t_settings.2.2.2.2.2.2.2.2.2)
+      hNagle hCubic hR2 hUserTimeout hKeepAlive hReports hTos hHop hOpened
       (by rw [t_agr]) k_sfin
   obtain ⟨o_rs, o_pfin, o_rd, o_ro, o_po, o_ab, o_up, o_sa, o_pss, o_tw, o_cl, o_la, o_ofa⟩ :=
     receive_obs_cwnd inc.agreed (inc.proto ++ [.received x]) (proj es) hws
