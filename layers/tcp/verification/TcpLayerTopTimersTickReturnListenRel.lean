@@ -131,7 +131,10 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     with hcm_def
   -- the LISTEN row's cold mask
   have hcold : ColdMaskSound (listenOf rowI rs cm) :=
-    TcpLayerTopTimersTickCloseR2Row.coldMaskSound_r2_closed hS.cold_mask_sound rfl
+    TcpLayerTopTimersTickCloseR2Row.coldMaskSound_r2_cleared hS.cold_mask_sound
+      (~~~conn.COLD_DEFERRED)
+      (by unfold conn.COLD_DEFERRED conn.COLD_TX; decide)
+      (by unfold conn.COLD_DEFERRED conn.COLD_RX; decide) rfl
       (fun ht => coldTx_listen (row := row) ht rfl rfl rfl rfl rfl rfl rfl (Nat.zero_le _) rfl)
       (fun ha hr => TcpLayerTopTimersTickCloseRow.coldRx_close_row (row := row) hr rfl rfl
         (Nat.le_refl _) hrs1 (by rw [ha]; rfl) rfl rfl rfl rfl)
