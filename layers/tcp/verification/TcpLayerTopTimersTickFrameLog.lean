@@ -105,7 +105,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (toHostLog (l ++ es)) cs' ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∀ c ∈ cs' (slotRecordId at_ row), c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = inc') ∧
-        (∀ y m, inc'.carried = [.entry (.received y m)] →
+        (∀ y m, inc'.carried.getLast? = some (.entry (.received y m)) →
           y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
         (TcpProtoSpec.nextStart inc'.toConn = .listen →
           TcpProtoSpec.proj (TcpProtoSpec.entries

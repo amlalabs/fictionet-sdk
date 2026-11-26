@@ -29,7 +29,7 @@ namespace TcpLayerTopTimersTickFrameRe
 /-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
 `listen_start_clean`, `all_syns_ws`). -/
 def IncFacts (inc : Inc Msg) : Prop :=
-  (∀ y m, inc.carried = [.entry (.received y m)] →
+  (∀ y m, inc.carried.getLast? = some (.entry (.received y m)) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
   (TcpProtoSpec.nextStart inc.toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries
@@ -398,9 +398,14 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h :=
-    TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
-      ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd'⟩
+  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h := by
+    apply TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
+    refine ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd', ?_,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+    apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
+    intro event member t feedback equal
+    subst event
+    cases (hsilent _ member).1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.no_wire_close.appendCalls hwire⟩,
     hR', hRows', hnb', hdue', hcs_ne⟩
