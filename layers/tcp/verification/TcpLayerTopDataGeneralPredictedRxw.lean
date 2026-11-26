@@ -191,6 +191,8 @@ theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
   refine bind_ok_step h14 ?_
   obtain ⟨k15, h15, h⟩ := bind_ok_inv h
   refine bind_ok_step h15 ?_
+  obtain ⟨k16, h16, h⟩ := bind_ok_inv h
+  refine bind_ok_step h16 ?_
   obtain rfl := ok_inj h
   rfl
 
@@ -300,13 +302,50 @@ theorem recovery_acked_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     · simp only [↓reduceIte] at h ⊢
       exact sack_recovery_rxw iR iM eR eM _ _ a b h
 
+private theorem clear_limited_transmit_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
+    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
+    conn.Conn.clear_limited_transmit iR iM eR eM (rxw a b x) = ok (rxw a b d) := by
+  unfold conn.Conn.clear_limited_transmit at h ⊢
+  simp only [rxw, lift, bind_ok]
+  simp only [lift, bind_ok] at h
+  split at h <;> rename_i hbit <;> simp only [hbit, ↓reduceIte] <;>
+    rw [← ok_inj h]; rfl
+
+private theorem ep_round_check_rxw (x d : conn.Conn B E) (covered a : Bool) (b : U16)
+    (h : arrive.Conn.ep_round_check iR iM eR eM x covered = ok d) :
+    arrive.Conn.ep_round_check iR iM eR eM (rxw a b x) covered = ok (rxw a b d) := by
+  unfold arrive.Conn.ep_round_check at h ⊢
+  dsimp only [rxw]
+  obtain ⟨_, found, h⟩ := bind_ok_inv h
+  refine bind_ok_step found ?_
+  obtain ⟨_, rtt, h⟩ := bind_ok_inv h
+  have sameRto : conn.Conn.rto_ms iR iM eR eM (rxw a b x) =
+      conn.Conn.rto_ms iR iM eR eM x := rfl
+  simp only [sameRto, rxw]
+  refine bind_ok_step rtt ?_
+  obtain ⟨⟨_, _⟩, repair, h⟩ := bind_ok_inv h
+  refine bind_ok_step repair ?_
+  simp only [uncurry_apply_pair] at h ⊢
+  simp only [lift, bind_ok] at h ⊢
+  split at h <;> rename_i ht <;> simp only [ht, ↓reduceIte] <;>
+    rw [← ok_inj h]; rfl
+
+private theorem ep_round_ack_rxw (x d : conn.Conn B E) (ack : U64) (a : Bool) (b : U16)
+    (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
+    arrive.Conn.ep_round_ack iR iM eR eM (rxw a b x) ack = ok (rxw a b d) := by
+  unfold arrive.Conn.ep_round_ack at h ⊢
+  obtain ⟨_, first, h⟩ := bind_ok_inv h
+  refine bind_ok_step first ?_
+  exact ep_round_check_rxw iR iM eR eM x d _ a b h
+
 theorem recovery_ack_rxw (x d : conn.Conn B E) (acked ack : U64) (a : Bool) (b : U16)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     arrive.Conn.recovery_ack iR iM eR eM (rxw a b x) acked ack = ok (rxw a b d) := by
   unfold arrive.Conn.recovery_ack at h ⊢
   dsimp only [rxw]
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  refine bind_ok_step hi ?_
+  refine bind_ok_step (ep_round_ack_rxw iR iM eR eM x i ack a b hi) ?_
+  dsimp only [rxw]
   obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
   refine bind_ok_step hcg ?_
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
@@ -333,6 +372,8 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
     arrive.Conn.advance_una_cold iR iM eR eM (rxw a b x) una ack acked stamps ece_block =
       ok (rxw a b d) := by
   unfold arrive.Conn.advance_una_cold at h ⊢
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  refine bind_ok_step (clear_limited_transmit_rxw iR iM eR eM x cleared a b clearRun) ?_
   dsimp only [rxw]
   obtain ⟨bu, hbu, h⟩ := bind_ok_inv h
   refine bind_ok_step hbu ?_
@@ -347,57 +388,65 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
   refine bind_ok_step hr1 ?_
   dsimp only at h ⊢
   obtain ⟨ep, hep, h⟩ := bind_ok_inv h
-  refine bind_ok_step hep ?_
-  obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-  refine bind_ok_step (v := rxw a b x2) ?_ ?_
-  · split at hx2
-    · rename_i hece
-      simp only [hece, ↓reduceIte]
-      split at hx2
-      · rename_i hf
-        simp only [hf, ↓reduceIte]
-        split at hx2
-        · rename_i hg
-          simp only [hg, ↓reduceIte]
-          obtain ⟨cap, hcap, hx2⟩ := bind_ok_inv hx2
-          refine bind_ok_step hcap ?_
-          obtain rfl := ok_inj hx2
-          rfl
-        · rename_i hg
-          simp only [hg, ↓reduceIte]
-          -- A partial ACK with ECE takes the deflated cwnd when smaller (bfbdaeccd4).
-          obtain ⟨cc, hcc, hx2⟩ := bind_ok_inv hx2
-          refine bind_ok_step hcc ?_
-          obtain ⟨i1, hi1, hx2⟩ := bind_ok_inv hx2
-          refine bind_ok_step hi1 ?_
-          exact recovery_acked_rxw iR iM eR eM _ _ a b hx2
-      · rename_i hf
-        simp only [hf, Bool.false_eq_true, ↓reduceIte]
-        obtain rfl := ok_inj hx2
-        rfl
-    · rename_i hece
-      simp only [hece, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
-      refine bind_ok_step (v := rxw a b x3) ?_ ?_
-      · cases hca : x1.cc.algorithm <;> simp only [hca] at hx3 ⊢
-        · obtain ⟨cn, hcn, hx3⟩ := bind_ok_inv hx3
-          refine bind_ok_step hcn ?_
-          obtain rfl := ok_inj hx3
-          rfl
-        · exact advance_una_cubic_rxw iR iM eR eM _ _ _ _ _ a b hx3
-      · dsimp only [rxw]
+  refine bind_ok_step (v := rxw a b ep) ?_ ?_
+  · split at hep
+    · rename_i hfast
+      simp only [hfast, ↓reduceIte]
+      exact ep_round_ack_rxw iR iM eR eM _ _ _ a b hep
+    · rename_i hfast
+      simp only [hfast, Bool.false_eq_true, ↓reduceIte]
+      rw [← ok_inj hep]
+  · dsimp only [rxw]
+    obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+    refine bind_ok_step (v := rxw a b x2) ?_ ?_
+    · split at hx2
+      · rename_i hece
+        simp only [hece, ↓reduceIte]
         split at hx2
         · rename_i hf
           simp only [hf, ↓reduceIte]
-          exact recovery_acked_rxw iR iM eR eM _ _ a b hx2
+          split at hx2
+          · rename_i hg
+            simp only [hg, ↓reduceIte]
+            obtain ⟨cap, hcap, hx2⟩ := bind_ok_inv hx2
+            refine bind_ok_step hcap ?_
+            obtain rfl := ok_inj hx2
+            rfl
+          · rename_i hg
+            simp only [hg, ↓reduceIte]
+            -- A partial ACK with ECE takes the deflated cwnd when smaller.
+            obtain ⟨cc, hcc, hx2⟩ := bind_ok_inv hx2
+            refine bind_ok_step hcc ?_
+            obtain ⟨i1, hi1, hx2⟩ := bind_ok_inv hx2
+            refine bind_ok_step hi1 ?_
+            exact recovery_acked_rxw iR iM eR eM _ _ a b hx2
         · rename_i hf
           simp only [hf, Bool.false_eq_true, ↓reduceIte]
           obtain rfl := ok_inj hx2
           rfl
-  · dsimp only [rxw]
-    obtain ⟨⟨s, cg, i1, i2, i3, i4, i5, i6⟩, hs, h⟩ := bind_ok_inv h
-    refine bind_ok_step hs ?_
-    exact refresh_cold_mask_rxw iR iM eR eM _ _ a b h
+      · rename_i hece
+        simp only [hece, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
+        refine bind_ok_step (v := rxw a b x3) ?_ ?_
+        · cases hca : ep.cc.algorithm <;> simp only [hca] at hx3 ⊢
+          · obtain ⟨cn, hcn, hx3⟩ := bind_ok_inv hx3
+            refine bind_ok_step hcn ?_
+            obtain rfl := ok_inj hx3
+            rfl
+          · exact advance_una_cubic_rxw iR iM eR eM _ _ _ _ _ a b hx3
+        · dsimp only [rxw]
+          split at hx2
+          · rename_i hf
+            simp only [hf, ↓reduceIte]
+            exact recovery_acked_rxw iR iM eR eM _ _ a b hx2
+          · rename_i hf
+            simp only [hf, Bool.false_eq_true, ↓reduceIte]
+            obtain rfl := ok_inj hx2
+            rfl
+    · dsimp only [rxw]
+      obtain ⟨⟨s, cg, i1, i2, i3, i4, i5⟩, hs, h⟩ := bind_ok_inv h
+      refine bind_ok_step hs ?_
+      exact refresh_cold_mask_rxw iR iM eR eM _ _ a b h
 
 /-- `left_handshake_edge` (SND.UNA leaving ISS or ISS + 1) never reads the
 window field. -/
