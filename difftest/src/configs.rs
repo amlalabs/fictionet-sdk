@@ -247,7 +247,10 @@ pub fn run_sim(options: &Options, threads: usize) -> Vec<Cell> {
             .collect();
         let mut cells = Vec::new();
         for h in handles {
-            cells.extend(h.join().unwrap_or_default());
+            cells.extend(
+                h.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            );
         }
         cells
     })
@@ -298,7 +301,10 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
                 })
                 .collect();
             for h in handles {
-                cells.extend(h.join().unwrap_or_default());
+                cells.extend(
+                    h.join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                );
             }
         });
     }
