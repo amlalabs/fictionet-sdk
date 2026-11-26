@@ -59,6 +59,8 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   (`ts_sync_react`);
 * `owed_conn_replies`: the arrival and its reaction owe no new reply, so
   `DueInv`'s clause for the old row carries over.
+* `ack_timer_unacked`: `goStep_slice_ack_armed` (a running delayed-ACK timer
+  means unacknowledged text; the row alone);
 * `ack_deadline_armed`: `goStep_slice_ack_armed` against the arrival alone,
   carried over the reaction (`ack_armed_react`: no arrival and no send
   among the reaction's protocol events, and the call log only grows);
@@ -85,10 +87,10 @@ What is not proved here is named, each as its own premise:
   `RowsInv` clause says so, and `state_sync` needs it (an ACK covering a
   sent FIN would make `ourFinAcked` true on a row that stays ESTABLISHED);
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`:
-  `no_pending_obl`, `cong_sync`, `ecn_sync`, `owed_sync`,
-  `urgent_sync`, `alive_sync`, `ack_allowance_sync`, `ack_timer_unacked`,
-  `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`, `sent_before`;
-* `pending_report_pullable`.
+  `no_pending_obl` (given by `TcpLayerTopDataGeneralGoAdvReact.goStep_adv`),
+  `cong_sync`, `ecn_sync`, `owed_sync`, `urgent_sync`, `alive_sync`,
+  `ack_allowance_sync`, `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`, `sent_before`;
+* `pending_report_pullable` (given by `goStep_adv`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -528,7 +530,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .listening_eq → f ≠ .phase_eq →
       f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
-      f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync →
+      f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -825,6 +827,10 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     unfold established
     rw [env.peer_syn, hs, decide_eq_true hsa]
     rfl
+  -- The delayed-ACK clauses of the arrival alone (`goStep_slice_ack_armed`).
+  have hArm := TcpLayerTopDataGeneralGo.goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm
+    hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back
+    hbytes hdata samp hsamp m
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     apply rowMatchesInc_ofFields
     intro f
@@ -1129,6 +1135,9 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       · exact Bool.or_eq_true_iff.mpr
           (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
       · exact Bool.or_eq_true_iff.mpr (Or.inr h)
+    by_cases h46 : f = .ack_timer_unacked
+    · subst h46
+      exact hArm.2
     by_cases h45 : f = .ts_sync
     · subst h45
       rw [hinc', hid]
@@ -1138,6 +1147,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes _ _ samp m)
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
       h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45
+      h46
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
@@ -1305,9 +1315,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed] at hne
     active_open_syn_due := fun hss => by rw [t_st] at hss; cases hss
     ack_deadline_armed := by
-      have h0 := TcpLayerTopDataGeneralGo.goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm
-        hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back
-        hbytes hdata samp hsamp m
+      have h0 := hArm
       rw [hagreed, hinc', hl', hid]
       rw [← hx, hid] at h0
       exact ack_armed_react hes
