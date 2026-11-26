@@ -1557,7 +1557,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 }
             }
         }
-        if has_since & r1_reached & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
+        // R2 is greater than R1 (RFC 9293 section 3.8.3 (c)): the close comes
+        // at a timeout after the one that reached R1, so the negative advice
+        // owed at R1 always precedes it, however short the R2 time.
+        let r2_count = self.retrans.retransmissions > crate::conn::R1_RETRANSMISSIONS;
+        if has_since & r2_count & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
             if matches!(self.state, State::SynReceived)
                 & self.reopen.from_tw
                 & self.reopen.saved.active

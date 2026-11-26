@@ -378,14 +378,15 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
     }
 }
 
-/// RFC 6191 section 2: an actively opened row has no listener, so its
-/// reopened connection takes the reset settings and does not offer
-/// Timestamps; a SYN with an older TSval but a sequence number past the
-/// peer's FIN is then honored by its sequence number.
+/// RFC 6191 section 2: whether Timestamps "would be enabled for the new
+/// incarnation" is the row's own Timestamps setting, whoever opened it. The
+/// actively opened row offered Timestamps, so a SYN with an older TSval is
+/// silently dropped even with a sequence number past the peer's FIN.
 #[test]
-fn time_wait_reopen_active_row_honors_older_tsval_by_sequence() {
+fn time_wait_active_row_with_offer_refuses_older_tsval() {
     let (mut a, _) = closed_after_timestamp_offer(false, true);
     assert_eq!(a.rows[0].state, State::TimeWait);
+    let deadline = a.rows[0].timers.time_wait;
     let next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
     let mut options = Summary::absent();
     options.timestamps = Some(segment::Timestamps {
@@ -403,14 +404,9 @@ fn time_wait_reopen_active_row_honors_older_tsval_by_sequence() {
         options,
     };
     let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(a.rows[0].state, State::SynReceived);
-    assert_eq!(a.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::Off);
-    let got = drain(&mut a, 1_000);
-    assert!(
-        got.iter()
-            .any(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK),
-        "a SYN,ACK answers the SYN"
-    );
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(a.rows[0].timers.time_wait, deadline);
+    assert!(drain(&mut a, 1_000).is_empty());
 }
 
 /// The listener offered Timestamps, so the reopened connection would use
@@ -501,6 +497,99 @@ fn time_wait_stale_syn_without_new_timestamps_is_silent() {
         assert_eq!(b.rows[0].state, State::TimeWait);
         assert_eq!(b.rows[0].timers.time_wait, deadline);
         assert!(drain(&mut b, 1_000).is_empty());
+    }
+}
+
+/// RFC 6191 section 2, both incarnations with Timestamps: a SYN whose TSval
+/// is older and whose sequence number is not past the peer's FIN meets no
+/// branch: "Otherwise, silently drop the incoming SYN segment, thus leaving
+/// the previous incarnation of the connection in the TIME-WAIT state". No
+/// ACK and no challenge ACK goes out.
+#[test]
+fn time_wait_older_tsval_and_old_sequence_is_silent() {
+    let (_, mut b) = closed_after_timestamp_offer(true, true);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    let deadline = b.rows[0].timers.time_wait;
+    let older = b.rows[0].ts_recent.wrapping_sub(1_000);
+    let syn = time_wait_syn(&b, -1, Some(older));
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    assert_eq!(b.rows[0].timers.time_wait, deadline);
+    assert!(drain(&mut b, 1_000).is_empty());
+}
+
+/// RFC 6191 section 2 with the row's own setting: the actively opened row
+/// offered Timestamps, so a SYN with a newer TSval is honored whatever its
+/// sequence number, and the reopened connection's SYN,ACK carries
+/// Timestamps; a reset that proves the SYN an old duplicate restores the
+/// TIME-WAIT row with its offer.
+#[test]
+fn time_wait_active_row_with_offer_honors_newer_tsval() {
+    let (mut a, _) = closed_after_timestamp_offer(false, true);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps {
+        value: a.rows[0].ts_recent.wrapping_add(1_000),
+        echo: 0,
+    });
+    let syn = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: next.wrapping_sub(1),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    let replies = drain(&mut a, 1_000);
+    assert!(replies.iter().any(|(d, _)| {
+        d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
+    }));
+    a.rows[0].reset();
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert!(a.rows[0].offer_timestamps);
+}
+
+/// A listener's SYN,ACK carries the Timestamps option exactly when the
+/// listener offers Timestamps and the SYN carried the option (RFC 7323
+/// section 3.2; RFC 6191 section 2 reads "would be enabled" from it).
+#[test]
+fn listener_syn_ack_timestamps_follow_the_offer_and_the_syn() {
+    for offer in [false, true] {
+        for syn_stamps in [false, true] {
+            let mut b = passive_b();
+            b.rows[0].set_timestamps(offer);
+            let mut options = Summary::absent();
+            if syn_stamps {
+                options.timestamps = Some(segment::Timestamps { value: 77, echo: 0 });
+            }
+            let syn = Outgoing {
+                source_port: 10000,
+                destination_port: 80,
+                sequence: 5000,
+                acknowledgment: 0,
+                flags: F_SYN,
+                window: 65535,
+                urgent: 0,
+                options,
+            };
+            let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 10);
+            assert_eq!(b.rows[0].state, State::SynReceived);
+            let replies = drain(&mut b, 10);
+            let syn_ack = replies
+                .iter()
+                .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
+                .expect("a SYN,ACK answers the SYN");
+            assert_eq!(
+                syn_ack.0.options.timestamps.is_some(),
+                offer && syn_stamps,
+                "offer {offer}, SYN with Timestamps {syn_stamps}"
+            );
+        }
     }
 }
 

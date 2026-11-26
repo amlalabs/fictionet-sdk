@@ -510,6 +510,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         self.cc.algorithm = saved.algorithm;
         self.opened = saved.opened;
+        self.challenge = saved.challenge;
+        self.offer_timestamps = matches!(saved.offer, Stamps::On);
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
         self.keep_alive_owed = crate::conn::KeepAlive::No;
@@ -554,7 +556,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
-        let offers = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
+        let offers = self.offer_timestamps;
         if offers && let Some((tsval, _)) = seg.stamps {
             return Some(
                 !matches!(self.agreed.stamps, Stamps::On)
@@ -569,8 +571,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
     /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
     /// strictly greater, and transitions to SYN-RECEIVED. Every setting
-    /// resets, except that a passively opened row keeps its Timestamps offer
-    /// (it was the listener's, and RFC 6191's check depends on it).
+    /// resets, except the Timestamps offer: the SYN,ACK answers with
+    /// Timestamps when the row offers them and the SYN carries them (what
+    /// RFC 6191's check read), and the reopened connection then offers them
+    /// exactly when it uses them.
     #[cold]
     #[inline(never)]
     pub fn reopen_from_time_wait(
@@ -615,11 +619,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             keep_alive_ms: self.keep_alive_ms,
             algorithm: self.cc.algorithm,
             opened: self.opened,
+            challenge: self.challenge,
+            offer: if self.offer_timestamps {
+                Stamps::On
+            } else {
+                Stamps::Off
+            },
         };
         let prev_max = self.send.max;
         let prev_ts_offset = self.send_cold.ts_offset;
         self.reopen.tw_at_far = false;
-        let offer_timestamps = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
+        let offer_timestamps = self.offer_timestamps;
         self.reset_settings();
         self.offer_timestamps = offer_timestamps;
         self.accept_syn(
@@ -631,6 +641,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             now,
         );
         self.send_cold.ts_offset = prev_ts_offset;
+        // The reopened connection's setting is whether it uses Timestamps.
+        self.offer_timestamps = matches!(self.agreed.stamps, Stamps::On);
         self.opened = Opened::Active;
         self.reopen.saved = saved;
         self.reopen.from_tw = true;
@@ -1745,12 +1757,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Suppresses a planned retransmission once both retransmission limits
-    /// have been reached (RFC 9293 section 3.8.3).
+    /// Suppresses a planned retransmission once R2 has been reached: its
+    /// time has passed and more timeouts than R1 have occurred (RFC 9293
+    /// section 3.8.3 (c), "a threshold R2 greater than R1").
     #[cold]
     #[inline(never)]
     pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
-        if self.retrans.retransmissions < crate::conn::R1_RETRANSMISSIONS {
+        if self.retrans.retransmissions <= crate::conn::R1_RETRANSMISSIONS {
             return true;
         }
         let syn = self.send.una == self.send.iss;
