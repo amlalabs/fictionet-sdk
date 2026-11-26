@@ -1076,6 +1076,7 @@ private theorem ep_round_check_preserves {B E : Type}
   unfold arrive.Conn.ep_round_check at h
   obtain ⟨smoothed, -, h⟩ := bind_ok_inv h
   obtain ⟨srtt, -, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
   cases hc : c.congestion.repair <;> simp [hc] at h
   all_goals
     obtain ⟨deadline, -, h⟩ := bind_ok_inv h
