@@ -20,7 +20,8 @@ as `Outcome`, meets `ArriveObl`, each outcome by its arm:
   `arm_toListen_restore`, with the TIME-WAIT log's path MTU events (`hpath`);
 * `replyRst` (an <ACK> at or below SND.UNA): `arrive_replyRst_synRecv_arm`,
   the ring's room from `room_of_replyRst`;
-* `process`: the premise `SynRecvProcArm`.
+* `process`: the native no-reply writeback and the row's reaction record, or
+  the `SynRecvProcArm` continuation when the native result owes a reset.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -174,7 +175,13 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       hbytes hsyns hce hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI env
       hnc (by exact hopen) hrecv hack
   | process hverd hflags hact hstep =>
-    exact hproc F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr
+    have result := hproc F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr
       wr hrw hnot env hnc hopen hverd hflags hact (by exact hstep)
+    cases reply with
+    | None =>
+      obtain ⟨_, _, _, _, _, _, out⟩ := result
+      exact synRecv_process_none_of_out F hRel hR hRows hNB hDue hslot hsr hcs_nm hm
+        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot hopen out
+    | Reset _ | ResetAck _ => exact result
 
 end TcpLayerTopHandshakeSynRecvDispatchOutcome
