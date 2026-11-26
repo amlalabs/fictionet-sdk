@@ -145,7 +145,9 @@ theorem userTimeoutExpiredAt_snoc_timerExpired (a : Agreed) (tr : List (Entry Me
   unfold userTimeoutExpiredAt
   have hproj : proj (tr ++ [.timerExpired t]) = proj tr := proj_snoc_none tr _ rfl
   have hut : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
-    unfold userTimeoutNow lastCall; simp
+    unfold userTimeoutNow
+    rw [Settings.read_append]
+    rfl
   have hobs := retrans_obs_snoc_timerExpired a tr t
   rw [hproj, hut]
   cases userTimeoutNow tr with
@@ -407,7 +409,11 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
           have hr2_1 : r2Now cfg tr1 = r2Now cfg tr :=
             (settings_snoc_timerOrAdvice cfg tr _ (Or.inl ⟨t, rfl⟩)).2.2.1
           have hr2_2 : r2Now cfg tr2 = r2Now cfg tr := by
-            have : r2Now cfg tr2 = r2Now cfg tr1 := by unfold r2Now lastCall; simp [tr2]
+            have : r2Now cfg tr2 = r2Now cfg tr1 := by
+              unfold r2Now settingsNow
+              change (Settings.read _ (tr1 ++ [.congestion t c'])).r2 = _
+              rw [Settings.read_append]
+              rfl
             rw [this, hr2_1]
           have hr2_3 : r2Now cfg tr3 = r2Now cfg tr := by
             cases hcw_b : emitCwndRed with
@@ -418,7 +424,9 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
               have : tr3 = tr2 ++ [.wire (.cwndReduced t)] := by simp [tr3, cwndRed, hcw_b]
               rw [this]
               have : r2Now cfg (tr2 ++ [Entry.wire (.cwndReduced t)]) = r2Now cfg tr2 := by
-                unfold r2Now lastCall; simp
+                unfold r2Now settingsNow
+                rw [Settings.read_append]
+                rfl
               rw [this, hr2_2]
           have hth3 : thresholds cfg a tr3 y = thresholds cfg a tr y := by
             unfold thresholds; dsimp only; rw [hsnd3, hr2_3]
