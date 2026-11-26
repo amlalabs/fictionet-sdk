@@ -630,6 +630,9 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         exact hrmi.rto_sync h4t
       retrans_timer_ge_lastSend := fun _ _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
+      last_send_rto := fun _ _ _ _ _ stillOutstanding _ => by
+        simp [outstanding, hag', hproto', hsnd'.2.1, hsnd'.2.2.1, huna_nxt_p, inRange32]
+          at stillOutstanding
       karn_sync := fun _ => by
         have hk0 := hrmi.karn_sync h4t
         rw [hstay.karn, hstay.send_una, hstay.send_max]
