@@ -375,9 +375,6 @@ invariant gives. Each is an open item, named here and nowhere else:
 5. `ece_ecn_off`: no invariant says a row without ECN owes no ECN-Echo. -/
 structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (x : Rx) : Prop where
   probes_idle_off : x.d.action = .process → row.idle = conn.Idle.Off → row.probes_unanswered = 0#u8
-  probes_answered : x.d.action = .process →
-    ((c'.send.window = 0#u64 ∧ c'.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed (inc.proto ++ [.received x]) = true)
   ce_ignored : x.d.ceHonored = false →
     (x.d.action = .dropSilent ∧ x.seg.header.flags.ack = false ∨
       x.d.action = .process ∧ x.d.inWindow = false) →
@@ -704,12 +701,12 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       · exact hold hr
   case alive =>
     intro _
-    obtain ⟨al1, al2, al3⟩ := hrmi.alive_sync h4t
+    obtain ⟨al1, al2, _⟩ := hrmi.alive_sync h4t
     rw [hag', hproto']
     by_cases hp : x.d.action = .process
     · obtain ⟨hk0, hl0⟩ := keepAlive_snoc_process inc.agreed inc.proto x hp
       rw [hk0, hl0, TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
-      refine ⟨?_, fun hon => ?_, hopen.probes_answered hp⟩
+      refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim⟩
       · rcases hstay.alive with ⟨-, -, h0, -⟩ | ⟨hoff, h0, -⟩
         · rw [h0]; simp
         · rw [h0, hopen.probes_idle_off hp (hoff hp)]; simp
@@ -727,12 +724,11 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         · rw [hstay.idle, hoff hp] at hon; cases hon
     · rw [TcpLayerTopDataArriveRfcCore.keepAlivesUnanswered_snoc_nonProcess _ _ _ hp,
         TcpLayerTopDataArriveRfcCore.lastKeepAliveTime_snoc_nonProcess _ _ _ hp,
-        TcpLayerTopDataArriveRfcCore.rxs_process_snoc_nonProcess _ _ hp,
-        TcpLayerTopDataArriveRfcCore.probesAnswered_snoc_nonProcess _ _ _ hp]
+        TcpLayerTopDataArriveRfcCore.rxs_process_snoc_nonProcess _ _ hp]
       rcases hstay.alive with ⟨h, -⟩ | ⟨-, hpr, hlh, hkf, -⟩
       · exact absurd h hp
-      · rw [hpr, hlh, hkf, hstay.idle, hstay.send_window, hstay.probe_answered]
-        exact ⟨al1, al2, al3⟩
+      · rw [hpr, hlh, hkf, hstay.idle]
+        exact ⟨al1, al2, fun active => (active hstay.state).elim⟩
   case ecn =>
     intro _
     obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, -⟩ := hrmi.ecn_sync h4t
