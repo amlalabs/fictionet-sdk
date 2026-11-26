@@ -154,9 +154,9 @@ theorem sendOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
     {x : Tx} (hx : NoProc (p ++ [.sent x])) (hs : SendOk net cfg a p x) :
     SendOk net cfg a' p x := by
   have h := noProc_append_left hx
-  obtain ⟨henc, hrules, _, h1, h2, h3, h4, hsize⟩ := hs
-  refine ⟨henc, (sendRules_agreed net cfg a a' h x) ▸ hrules, pathMtuSendOk_noProc cfg a' hx,
-    h1, h2, h3, h4, ?_⟩
+  obtain ⟨henc, hrules, _, h1, h2, hsize⟩ := hs
+  refine ⟨henc, (sendRules_agreed net cfg a a' h x) ▸ hrules, pathMtuSendOk_noProc (cfg.pathVersion net.version) a' hx,
+    h1, h2, ?_⟩
   rw [← sendMssNow_noProc net.version a a' h]
   exact hsize
 
