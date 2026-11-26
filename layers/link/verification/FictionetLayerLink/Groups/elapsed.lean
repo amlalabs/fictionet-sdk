@@ -7,8 +7,8 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
+public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

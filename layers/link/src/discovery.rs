@@ -808,10 +808,15 @@ impl<M: Memory> Link<M> {
         let mut k = 0;
         while k < self.owed_len {
             let idx = crate::ring_at(self.owed_start, k, size);
-            if let Owed::Nd(out) = self.owed.as_ref()[idx]
-                && out.destination == destination
-                && matches!(out.target_link, TargetLink::Resolve)
-            {
+            let item = self.owed.as_ref()[idx];
+            let pending = match item {
+                Owed::Nd(out) => {
+                    let target_link = out.target_link;
+                    (out.destination == destination) & matches!(target_link, TargetLink::Resolve)
+                }
+                Owed::Arp(_) => false,
+            };
+            if pending {
                 let _ = self.pop_owed(k);
                 return;
             }
@@ -1002,16 +1007,18 @@ impl<M: Memory> Link<M> {
         let mut j = 0;
         while j < self.owed_len {
             let idx = crate::ring_at(self.owed_start, j, size);
-            if let Owed::Nd(mut out) = self.owed.as_ref()[idx]
-                && out.destination != ALL_NODES
-            {
-                if let Some(link) = self.nd.resolved(out.destination) {
-                    out.to = link;
-                    out.target_link = TargetLink::Known;
-                } else {
-                    out.target_link = TargetLink::Resolve;
+            let item = self.owed.as_ref()[idx];
+            if let Owed::Nd(mut out) = item {
+                let destination = out.destination;
+                if destination != ALL_NODES {
+                    if let Some(link) = self.nd.resolved(destination) {
+                        out.to = link;
+                        out.target_link = TargetLink::Known;
+                    } else {
+                        out.target_link = TargetLink::Resolve;
+                    }
+                    self.owed.as_mut()[idx] = Owed::Nd(out);
                 }
-                self.owed.as_mut()[idx] = Owed::Nd(out);
             }
             j += 1;
         }
