@@ -443,6 +443,47 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
       unfold keepAliveVal
       simp only [hko, hst, Bool.not_true, Bool.not_false]))
 
+theorem arm_idle_echo {c row : conn.Conn B E}
+    (run : alive.Conn.arm_idle iR iM eR eM c = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  obtain ⟨_, _, actual, _⟩ := arm_idle_general_spec iR iM eR eM c
+  rw [Result.ok_injective (run.symm.trans actual)]
+  exact echo
+
+theorem heard_echo {c row : conn.Conn B E} {now : U64}
+    (run : alive.Conn.heard iR iM eR eM c now = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold alive.Conn.heard at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  split at run
+  · exact arm_idle_echo iR iM eR eM run echo
+  · rw [← Result.ok_injective run]
+    exact echo
+
+theorem note_timestamp_echo {c row : conn.Conn B E} {seg : arrive.Seg}
+    (run : arrive.Conn.note_timestamp iR iM eR eM c seg = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold arrive.Conn.note_timestamp at run
+  cases stamps : seg.stamps with
+  | none =>
+    rw [stamps] at run
+    rw [← Result.ok_injective run]
+    exact echo
+  | some stampsValue =>
+    rcases stampsValue with ⟨_, _⟩
+    rw [stamps] at run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    split at run
+    · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      split at run
+      · rw [← Result.ok_injective run]
+        exact echo
+      · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        split at run <;> rw [← Result.ok_injective run] <;> exact echo
+    · rw [← Result.ok_injective run]
+      exact echo
+
 /-! ## `enter_time_wait_spec` -/
 
 theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
@@ -828,6 +869,115 @@ theorem refresh_cold_mask_echo {c row : conn.Conn B E}
   rw [same]
   exact echo
 
+/-- Reset either restores the saved echo or clears the saved incarnation
+while preserving the live echo. -/
+theorem reset_echo {c row : conn.Conn B E}
+    (run : arrive.Conn.reset iR iM eR eM c = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold arrive.Conn.reset at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · exact restore_time_wait_echo_negotiated iR iM eR eM run echo.2
+  · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨afterReset, reset, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    have after : EchoRow afterReset := by
+      split at reset
+      · exact listen_again_echo iR iM eR eM reset echo.1
+      · obtain ⟨_, closed, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+        obtain ⟨_, _, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+        obtain ⟨_, _, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+        obtain ⟨_, _, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+        obtain ⟨_, _, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+        have next := close_row_echo iR iM eR eM closed echo.1
+        rw [← Result.ok_injective reset]
+        exact next
+    obtain ⟨_, refreshed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    have next := refresh_cold_mask_echo iR iM eR eM refreshed after
+    rw [← Result.ok_injective run]
+    exact next
+
+theorem after_ack_echo {c row : conn.Conn B E} {step : arrive.Step}
+    (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, row))
+    (echo : EchoRow c) : EchoRow row := by
+  unfold arrive.Conn.after_ack at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  split at run
+  · cases state : c.state <;> rw [state] at run
+    all_goals try
+      rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+      exact echo
+    case FinWait1 =>
+      obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      split at run
+      · obtain ⟨_, armed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        have next := arm_idle_echo iR iM eR eM armed echo
+        rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+        exact next
+      · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+        exact echo
+    case Closing =>
+      obtain ⟨_, entered, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+      exact enter_time_wait_echo_negotiated iR iM eR eM entered echo
+    case LastAck =>
+      obtain ⟨_, closed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+      exact close_row_echo iR iM eR eM closed echo.1
+  · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+    exact echo
+
+theorem user_close_echo {c row : conn.Conn B E} {reply : core.result.Result Unit user.CallError}
+    (run : user.Conn.close iR iM eR eM c = ok (reply, row))
+    (echo : EchoRow c) : EchoRow row := by
+  obtain ⟨_, _, actual, fin, closed, closing, listening, synSent, waiting, established⟩ :=
+    TcpLayerTopCloseSpec.close_spec iR iM eR eM c
+  rw [(Prod.mk.inj (Result.ok_injective (run.symm.trans actual))).2]
+  by_cases empty : c.send.fin = .None
+  · cases state : c.state
+    case Closed =>
+      rw [(closed empty state).2]
+      exact echo
+    case Listen =>
+      rw [(listening empty state).2]
+      exact ⟨echo.1, reopen_none_echo reopenState_NONE_eq⟩
+    case SynSent =>
+      rw [(synSent empty state).2]
+      exact ⟨echo.1, reopen_none_echo reopenState_NONE_eq⟩
+    case SynReceived =>
+      rw [(waiting empty (Or.inl state)).2]
+      exact echo
+    case CloseWait =>
+      rw [(waiting empty (Or.inr state)).2]
+      exact echo
+    case Established =>
+      obtain ⟨_, unarmed, armed⟩ := established empty state
+      cases idle : c.idle
+      · rw [unarmed idle]
+        exact echo
+      · obtain ⟨_, _, armed⟩ := armed idle
+        rw [armed]
+        exact echo
+    all_goals
+      rw [(closing empty (by simp [ClosingState, state])).2]
+      exact echo
+  · rw [(fin empty).2]
+    exact echo
+
+theorem user_abort_echo {c row : conn.Conn B E} {reply : core.result.Result Unit user.CallError}
+    (run : user.Conn.abort iR iM eR eM c = ok (reply, row))
+    (echo : EchoRow c) : EchoRow row := by
+  obtain ⟨_, _, actual, gone, abort⟩ := TcpLayerTopCloseSpec.abort_spec iR iM eR eM c
+  rw [(Prod.mk.inj (Result.ok_injective (run.symm.trans actual))).2]
+  by_cases closed : c.state = .Closed
+  · rw [(gone closed).2]
+    exact echo
+  · rw [(abort closed).2.1]
+    exact ⟨echo.1, reopen_none_echo reopenState_NONE_eq⟩
+
 /-- The ECN setting controls offers. It keeps both the negotiated setting
 and the echo obligation, even when it refreshes the cold mask. -/
 theorem set_ecn_echo {c row : conn.Conn B E} {enabled : Bool}
@@ -880,6 +1030,46 @@ theorem agree_echo {c row : conn.Conn B E} {mss : Option U16} {scale : Option U8
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   exact refresh_cold_mask_echo iR iM eR eM run echo
+
+theorem arrive_fin_echo {c row : conn.Conn B E}
+    (run : arrive.Conn.arrive_fin iR iM eR eM c = ok row)
+    (echo : EchoRow c) : EchoRow row := by
+  unfold arrive.Conn.arrive_fin at run
+  split at run
+  · obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    split at run
+    · obtain ⟨_, entered, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      have next := enter_time_wait_echo_negotiated iR iM eR eM entered echo
+      rw [← Result.ok_injective run]
+      exact next
+    · rw [← Result.ok_injective run]
+      exact echo
+  · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨marked, refreshed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    have after := refresh_cold_mask_echo iR iM eR eM refreshed echo
+    cases state : marked.state <;> rw [state] at run
+    all_goals try
+      rw [← Result.ok_injective run]
+      exact after
+    case SynReceived | Established =>
+      obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      split at run
+      · exact arm_idle_echo iR iM eR eM run after
+      · rw [← Result.ok_injective run]
+        exact after
+    case FinWait1 =>
+      obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      split at run
+      · exact enter_time_wait_echo_negotiated iR iM eR eM run after
+      · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        split at run
+        · exact arm_idle_echo iR iM eR eM run after
+        · rw [← Result.ok_injective run]
+          exact after
+    case FinWait2 => exact enter_time_wait_echo_negotiated iR iM eR eM run after
 
 theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c = ok c' ∧
