@@ -3323,6 +3323,116 @@ fn reg_2g_m3_r1_advice_per_retrans_report_once_and_take_advice() {
     );
 }
 
+#[test]
+fn the_first_two_duplicate_acks_release_only_one_fresh_segment_each() {
+    use fictionet_layer_tcp::{Repair, Sack};
+
+    let mut a = make_large_host(1, 32_768, 150);
+    let mut b = make_large_host(1, 32_768, 151);
+    establish_pair(&mut a, &mut b, 0, 19020, 80, 100);
+    a.rows[0].send(b"warm").expect("warm up");
+    settle(&mut a, &mut b, 105);
+    let row = &mut a.rows[0];
+    row.set_nagle(false);
+    row.agreed.sack = Sack::Off;
+    row.congestion.repair = Repair::Partial;
+    let mss = row.agreed.send_mss;
+    let cwnd = 4 * mss;
+    row.congestion.cwnd = cwnd;
+    row.send(&vec![0x61; (6 * mss) as usize])
+        .expect("queue data");
+
+    let mut buf = [0; 1600];
+    for _ in 0..4 {
+        a.pull(&mut buf, 110).expect("fill the congestion window");
+    }
+    assert!(a.pull(&mut buf, 110).is_none());
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let row = &a.rows[0];
+    let ack = build_seg(
+        &peer_net,
+        80,
+        19020,
+        wire(row.recv.next),
+        wire(row.send.una),
+        ACK,
+        row.last_rx_ack_window,
+        &[],
+    );
+    let first_new = a.rows[0].send.max;
+    for (now, fresh_end) in [(120, first_new + mss), (121, first_new + 2 * mss)] {
+        let _ = a.take(&peer_net, &ack, Syns::Taken, now);
+        a.pull(&mut buf, now)
+            .expect("one new segment for the duplicate ACK");
+        assert_eq!(a.rows[0].send.max, fresh_end);
+        assert_eq!(a.rows[0].congestion.cwnd, cwnd);
+        assert!(a.pull(&mut buf, now).is_none());
+    }
+}
+
+#[test]
+fn limited_transmit_with_sack_requires_new_information() {
+    use fictionet_layer_tcp::Sack;
+    use fictionet_proto_tcp::segment::SackBlock;
+
+    let mut a = make_large_host(1, 32_768, 152);
+    let mut b = make_large_host(1, 32_768, 153);
+    establish_pair(&mut a, &mut b, 0, 19022, 80, 100);
+    a.rows[0].send(b"warm").expect("warm up");
+    settle(&mut a, &mut b, 105);
+    let row = &mut a.rows[0];
+    assert_eq!(row.agreed.sack, Sack::On);
+    row.set_nagle(false);
+    let mss = row.agreed.send_mss;
+    row.congestion.cwnd = 4 * mss;
+    row.send(&vec![0x62; (6 * mss) as usize])
+        .expect("queue data");
+
+    let mut buf = [0; 1600];
+    for _ in 0..4 {
+        a.pull(&mut buf, 110).expect("fill the congestion window");
+    }
+    let peer = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let row = &a.rows[0];
+    let una = row.send.una;
+    let mut options = Summary::absent();
+    options.sack[0] = SackBlock {
+        left: wire(una + mss),
+        right: wire(una + 2 * mss),
+    };
+    options.sack_len = 1;
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 19022,
+        sequence: wire(row.recv.next),
+        acknowledgment: wire(una),
+        flags: ACK,
+        window: row.last_rx_ack_window,
+        urgent: 0,
+        options,
+    };
+    let hlen = segment::header_len(&peer, &out, 0, 0).expect("ACK header");
+    let mut ack = vec![0; hlen];
+    assert!(segment::write(&peer, &out, &[], hlen, &mut ack));
+    let previous_end = row.send.max;
+    let _ = a.take(&peer, &ack, Syns::Taken, 120);
+    a.pull(&mut buf, 120)
+        .expect("new SACK information releases one segment");
+    assert_eq!(a.rows[0].send.max, previous_end + mss);
+    let _ = a.take(&peer, &ack, Syns::Taken, 121);
+    assert!(
+        a.pull(&mut buf, 121).is_none(),
+        "repeated SACK cannot release another segment"
+    );
+    assert_eq!(a.rows[0].send.max, previous_end + mss);
+}
+
 /// 2G M4: With Nagle off and 10 full segments outstanding (`e.segments = 10`),
 /// small writes during loss recovery are capped at `e.segments / 2 = 5`
 /// segments per RTT (RFC 5681 §4.3 `LossRecoveryOk` clause 2).
