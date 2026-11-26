@@ -1524,4 +1524,99 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
 
 end EcnSlice
 
+/-! ## `owed_sync` on the advancing slice -/
+
+section Owed
+
+open TcpProtoSpec
+open TcpLayerTopFrame (Fld)
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerSackInv (RunsInv)
+open TcpLayerTopDataHostBurst TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- `RowMatchesInc.owed_sync` of the processed row on the advancing slice, for
+the record's new log `inc.log ++ .received x m :: (headEs ++ [record])`: the
+processed receive and its reaction owe nothing new
+(`ended_and_owed_snoc_process_open`), the run keeps `ack_owed`
+(`go_slice_arm`), and without text it keeps RCV.NXT (`go_slice_ecn_tail`).
+An ESTABLISHED row with SND.UNA past ISS owes no SYN-ACK (SND.NXT is at
+least SND.UNA, `hun_nx`). `hnxt` is the case with text, where RCV.NXT moves:
+with `owed_sync` comparing `n` with RCV.NXT as 32-bit serial numbers it does
+not follow (the 06:09 ruling moves the comparison to unbounded offsets). -/
+theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg x.seg)
+    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hack : x.seg.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
+    (hact : x.d.action = .process) (haccept : x.d.verdict = .accept)
+    (hnxt : sg.text ≠ 0#usize → ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
+      le32 n (UInt32.ofNat c.recv.next.val) = true →
+      le32 n (UInt32.ofNat c'.recv.next.val) = true) :
+    Fld.owed_sync.holds lwB lwE l' nm' c'
+      (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++ [Entry.congestion t cv]))) := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hphase : phase inc.agreed inc.proto = .synchronized := by
+    rw [hm.phase_eq]; unfold rowPhase; rw [hest]
+  obtain ⟨-, -, -, howed⟩ :=
+    TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+      hact haccept hphase hm.not_ended
+  obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
+    hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  obtain ⟨-, -, hnext0⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  have hq3 : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)),
+      Quiet3 e := by
+    intro e he
+    rcases List.mem_append.mp he with he | he
+    · exact (headEs_quiet3 t optRtt optUrg e he).1
+    · rw [List.mem_singleton] at he; exact Or.inr (Or.inr ⟨t, cv, he⟩)
+  have hprojE : proj (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)) =
+      [] := by
+    unfold proj
+    apply List.filterMap_eq_nil_iff.mpr
+    intro e he
+    rcases hq3 e he with ⟨t, r, rfl⟩ | ⟨t, rep, rfl⟩ | ⟨t, c, rfl⟩ <;> rfl
+  dsimp only [Fld.holds]
+  intro _ r hr
+  have hagrI : (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
+      [Entry.congestion t cv]))).agreed = inc.agreed := rfl
+  rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc, hprojE, List.append_nil, howed] at hr
+  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
+  · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
+    by_cases h0 : sg.text = 0#usize
+    · rw [hnext0 h0]; exact hle32
+    · exact hnxt h0 n hr hle32
+  · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
+  · exfalso
+    have := congrArg UScalar.val hn
+    omega
+
+#print axioms adv_owed_sync_slice
+
+end Owed
+
 end TcpLayerTopDataGeneralGoAdvCong
