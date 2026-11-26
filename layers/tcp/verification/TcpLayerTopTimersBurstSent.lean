@@ -3547,6 +3547,80 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
   · rw [clock]
     exact deadline
 
+/-- The successful prepared-row write publishes the exact native initial
+count in the same selected storage slot. -/
+theorem write_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {i : Usize} {now : U64} {out out' : Slice U8}
+    (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
+    (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
+    (run : Tcp.write_chosen mem s now out = ok (s', out')) :
+    ∃ row endSeq, SlotSome mem s' i row ∧ SentCursor old s.built.plan row endSeq ∧
+      row.send_cold.iw_sent = if s.built.plan.text > 0#u64 then
+        if (old.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+          if (old.cold_mask &&& conn.COLD_IW) != 0#u8
+          then (TcpLayerTopTimersEmitSent.scIW old s.built.plan old.send.max endSeq).iw_sent
+          else old.send_cold.iw_sent
+        else old.send_cold.iw_sent
+      else old.send_cold.iw_sent := by
+  obtain ⟨count, counted, bound, observed⟩ := present
+  obtain ⟨back, row, read, _, sent, _, rows, _⟩ :=
+    TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
+      s s' now out out' i old prepared observed writes run
+  obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
+    (effNow s now) old row s.built rto_lower sent
+  obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
+  refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, counter⟩
+  · rw [rows]
+    exact sameCount.trans counted
+  · rw [rows, readBack]
+    simp
+
+/-- Refusal restores the timer-resend frontier, while publishing the same
+initial count that its actual sent callback computed. -/
+theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
+    (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
+    (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (run : Tcp.unsent_chosen mem s now = ok s') :
+    ∃ after row endSeq,
+      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built (effNow s now) = ok after ∧
+      SlotSome mem s' i row ∧ SentCursor old s.built.plan after endSeq ∧
+      row = { after with send_cold :=
+        { after.send_cold with timer_resent_end := old.send_cold.timer_resent_end } } ∧
+      row.send_cold.iw_sent = if s.built.plan.text > 0#u64 then
+        if (old.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
+          if (old.cold_mask &&& conn.COLD_IW) != 0#u8
+          then (TcpLayerTopTimersEmitSent.scIW old s.built.plan old.send.max endSeq).iw_sent
+          else old.send_cold.iw_sent
+        else old.send_cold.iw_sent
+      else old.send_cold.iw_sent := by
+  obtain ⟨count, counted, bound, observed⟩ := present
+  obtain ⟨back, after, read, sent, _, rows, _⟩ :=
+    TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
+  let row : conn.Conn Bf Rn := { after with send_cold :=
+    { after.send_cold with timer_resent_end := old.send_cold.timer_resent_end } }
+  obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
+    (effNow s now) old after s.built rto_lower sent
+  obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
+  refine ⟨after, row, endSeq, sent, ⟨count, ?_, bound, ?_⟩, cursor, rfl, counter⟩
+  · rw [rows]
+    exact sameCount.trans counted
+  · rw [rows, readBack]
+    simp
+
+#print axioms write_chosen_row_initial_count
+#print axioms unsent_chosen_row_initial_count
+
 /-- In timeout recovery a row whose cold mask is sound has `COLD_TX` set, so `Conn::sent`
 always calls `Conn::sent_cold` for a segment with text or SYN/FIN, and the timer resend end
 is `timerResentEndAfter` with the timeout flag on. -/
