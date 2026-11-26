@@ -646,7 +646,8 @@ theorem recoverable_of_rel_due_at_sync
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk
-  apply recoverable_of_rel_at hClk hQ hR hRows ht hack_all hfin_closed
+  refine recoverable_of_rel_at hClk hQ hR hRows ht hack_all hfin_closed ?_
+    (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec_lat)
   intro i row inc hact idx r hi hna
   by_cases hex : ∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
       acksRx inc.agreed (inc.proto.take idx) r tx = true
