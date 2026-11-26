@@ -35,7 +35,7 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.redirect4_set = h1.redirect4_set ∧ h2.redirect4_src = h1.redirect4_src ∧
   h2.redirect4_dst = h1.redirect4_dst ∧ h2.redirect4_tos = h1.redirect4_tos ∧
   h2.redirect4_gw = h1.redirect4_gw ∧
-  h2.identification = h1.identification ∧
+  h2.link_mtu6 = h1.link_mtu6 ∧
   h2.routes4_len = h1.routes4_len ∧ h2.routes6_len = h1.routes6_len ∧
   h2.payload_max = h1.payload_max ∧ h2.now = h1.now ∧ h2.limit4 = h1.limit4 ∧
   h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧ h2.icmp.count = h1.icmp.count
@@ -72,7 +72,8 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hlim : LimitInv h'.limit q'.errors6)
     (hlimNow : h'.limit.last.val ≤ h'.now.val)
     (hq_held : q'.held = q.held := by rfl)
-    (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl) :
+    (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl)
+    (hq_link : q'.linkMtu6 = q.linkMtu6 := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
   rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, _, hpm, _⟩
@@ -81,6 +82,7 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       cfgEq := h1.trans hinv.cfgEq
       cfgOk := hinv.cfgOk
       pmax := by rw [h20]; exact hinv.pmax
+      linkMtu := ⟨by rw [h17]; exact hinv.linkMtu.1, hq_link.trans hinv.linkMtu.2⟩
       addr4 := by rw [h2, h3]; exact hinv.addr4
       addr6 := by rw [h4, h5]; exact hinv.addr6
       groups4 := by rw [h6, h7]; exact hinv.groups4

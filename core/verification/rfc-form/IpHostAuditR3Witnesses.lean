@@ -1605,7 +1605,8 @@ theorem r3_c5_positive_send6_df_no_route :
   | cached e _ found _ =>
     simp [HostPaths.route, initState, initPaths] at found
   | byDefault g _ _ listed _ =>
-    simp [defaultGateways, sendKey, dfNoRouteReq6, testCfg] at listed
+    simp [defaultGateways, sendKey, dfNoRouteReq6, testCfg, State.cfg6, HostConfig.withLinkMtu6,
+      initState] at listed
 
 /-- Positive witness 3 (R3-C5): with `cfg.mtu6 = 1280` and cached `pmtu = 1500`
 (`sendLimit = 1500`), a 1400-byte `dontFragment = true` packet succeeds via
@@ -1694,6 +1695,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
         v6MulticastScope
       decide +kernel
   · intro f hf
+    replace hf : Ipv6Built testCfg dfOversizeReq6 f := hf
     change min testCfg.mtu6 (cached1500Paths.sendLimit testCfg (sendKey dfOversizeReq6)) <
       f.bytes.length
     rw [hlim]
@@ -2730,8 +2732,8 @@ theorem r3_c6_negative_unfrag600_rejected :
         unfold echoRepHdr600; decide +kernel
       unfold Whole.key4 kOutHP; rw [hs, hd, ht]
     rw [hnot6] at hle
-    simp only [Bool.false_eq_true, ↓reduceIte, echoRepFrame600, pmtu576State, hkey600, hlimOut,
-      hlen600] at hle
+    simp only [Bool.false_eq_true, ↓reduceIte, echoRepFrame600, pmtu576State, initState, State.cfg6,
+      HostConfig.withLinkMtu6, hkey600, hlimOut, hlen600] at hle
     omega
 
 /-! ## R3-C8: `Step.icmp6` discards invalid (`MTU < 1280`) / spoofed Packet Too Big -/

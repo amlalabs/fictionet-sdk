@@ -118,7 +118,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
-      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax,
+      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax, linkMtu := hm.linkMtu,
         addr4 := hm.addr4, addr6 := hm.addr6, groups4 := hm.groups4, groups6 := hm.groups6,
         last4 := hm.last4, last4Redir := hm.last4Redir, last6 := hm.last6,
         reasm := hrinv1,

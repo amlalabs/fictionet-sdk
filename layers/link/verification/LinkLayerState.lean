@@ -790,6 +790,17 @@ def whenReady (w : When) (d : Nat) : Nat :=
   | .Never => 0
   | .At t => min U64.max (t.val + d)
 
+/-- The hold-back start of the RFC model (`Station.State.heldBack`) a
+`When` stands for. -/
+def heldOf : When → Option Nat
+  | .Never => none
+  | .At u => some u.val
+
+/-- `unheld_since` is at or before `now` and is the model's hold-back start
+`heldBack`. -/
+def UnheldRel (w : When) (now : Nat) (heldBack : Option Nat) : Prop :=
+  (∀ u : U64, w = .At u → u.val ≤ now) ∧ heldBack = heldOf w
+
 /-- The later of two `When`s. -/
 def whenMax : When → When → When
   | .Never, y => y
@@ -892,7 +903,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       ea.1 = ⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩ ∧
       ea.2 + s.keep_ms.val ≤ U64.max ∧
       n.until.val = ea.2 + s.keep_ms.val) ∨
-    (∃ u : U64, s.unheld_since = .At u ∧ ea.2 ≤ u.val)
+    (∃ u : U64, s.unheld_since = .At u)
   table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
     ea.2 ≤ s.now.val
   table_nodup : (q.arp.table.map (fun ea => ea.1.spa)).Nodup
@@ -902,7 +913,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     p.2 + 1000 ≤ s.now.val
   asked_spacing : ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   nb_asked_le : ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
-  unheld_le : ∀ u : U64, s.unheld_since = .At u → u.val ≤ s.now.val
+  unheld_le : UnheldRel s.unheld_since s.now.val q.arp.heldBack
   arp_due_bound : s.addresses_len.val > 0 →
     ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
       s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
@@ -1376,7 +1387,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [NO_NEIGHBOUR] at ha
-              unheld_le := by intro u hu; cases hu
+              unheld_le := ⟨fun u hu => (by cases hu), rfl⟩
               arp_due_bound := by intro h0; simp at h0
               nb_want_unicast := by
                 intro n hn hu
@@ -1626,7 +1637,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         · exact Or.inr (Nat.le_trans h hle)
       asked_spacing := inv.asked_spacing
       nb_asked_le := fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
-      unheld_le := fun u hu => Nat.le_trans (inv.unheld_le u hu) hle
+      unheld_le := ⟨fun u hu => Nat.le_trans (inv.unheld_le.1 u hu) hle, inv.unheld_le.2⟩
       arp_due_bound := inv.arp_due_bound
       nb_want_unicast := inv.nb_want_unicast
       owed_start_lt := inv.owed_start_lt
@@ -1820,6 +1831,76 @@ theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
       StateInv c s q' ∧
       (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) :=
   inv.flush_expired_aux q.arp.table.length (le_refl _)
+
+/-- With every entry within its timeout and the hold-back over, the pair of
+an address `x` the cache does not hold is dropped (`Station.Ev.forget`, the
+bounded-memory relaxation), so RFC 826's table holds no pair for `x`. -/
+theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
+    (hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val)
+    (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x)
+    (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
+    ∃ es q', Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) es q' ∧
+      (∀ e ∈ es,
+        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+        (_root_.Link.Calls.rfc c).time e = none) ∧
+      q'.arp.clock = q.arp.clock ∧ q'.addrs4 = q.addrs4 ∧ q'.nd = q.nd ∧
+      StateInv c s q' ∧
+      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) ∧
+      (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x) := by
+  by_cases hex : ∃ ea ∈ q.arp.table, ea.1.spa = bytes4 x
+  swap
+  · exact ⟨[], q, .nil rfl, by simp, rfl, rfl, rfl, inv, hfresh, fun ea hea h => hex ⟨ea, hea, h⟩⟩
+  obtain ⟨⟨e, a⟩, hmem, hspa⟩ := hex
+  have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
+  have hclk : q.arp.clock = s.now.val := inv.clock_eq
+  have hlive : s.now.val < a + s.keep_ms.val := by
+    have := hfresh _ hmem; rw [hclk, hkeq] at this; exact this
+  have hover' : _root_.Link.Station.HoldBackOver c.station.timeout q.arp.heldBack q.arp.clock := by
+    rcases inv.table_in_nb _ hmem hlive with ⟨n, hn, hnr, hne, -, hnu⟩ | ⟨u, hu⟩
+    · exfalso
+      apply hnot n hn hnr (by rw [hnu]; exact hlive)
+      apply bytes4_inj
+      rw [← hspa]
+      simp only at hne
+      rw [hne]
+    · refine ⟨u.val, ?_, ?_⟩
+      · rw [inv.unheld_le.2, hu]; rfl
+      · rw [hkeq, hclk]; exact hover u hu
+  let q' : _root_.Link.Calls.State :=
+    { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
+  have hstep : _root_.Link.Calls.Step c q (.station (.forget e a)) q' :=
+    ⟨{ q.arp with table := q.arp.table.erase (e, a) }, q.nd.missedDeadline, ⟨hmem, hover', rfl⟩,
+      rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+  have hnodup : q.arp.table.Nodup := List.Nodup.of_map _ inv.table_nodup
+  have hmem_erase : ∀ ea, ea.1.spa ≠ bytes4 x →
+      (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
+    intro ea hne
+    refine List.mem_erase_of_ne (fun h => hne ?_)
+    rw [h]; exact hspa
+  have hinv' : StateInv c s q' :=
+    { inv with
+      nb_resolved_in_table := fun n hn hr hlt => by
+        obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
+        refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
+        intro h
+        exact hnot n hn hr hlt (bytes4_inj h)
+      table_in_nb := fun ea hea hlt =>
+        inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
+      table_pro := fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
+      table_nodup := by
+        have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
+        exact (hsub.map (·.1.spa)).nodup inv.table_nodup }
+  refine ⟨[.station (.forget e a)], q', .snoc (log := []) (.nil rfl) hstep, ?_, rfl, rfl, rfl, hinv',
+    fun ea hea => hfresh ea (List.mem_of_mem_erase hea), ?_⟩
+  · intro ev hev
+    simp only [List.mem_singleton] at hev
+    subst hev
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · intro ea hea heq
+    obtain ⟨hne, hin⟩ := (List.Nodup.mem_erase_iff hnodup).mp hea
+    exact hne (List.inj_on_of_nodup_map inv.table_nodup hin hmem (by rw [heq, hspa]))
 
 /-- Invert a successful Result bind. -/
 theorem bind_success {α β : Type} {r : Result α} {f : α → Result β} {y : β}

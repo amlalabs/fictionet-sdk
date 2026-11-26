@@ -429,7 +429,243 @@ theorem clear_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   ⟨rfl, ⟨v.hmeta, v.hpay, v.entries, rfl, by simp, by simp; exact v.entries,
     fun k hk => by simp at hk, by simp [UdpRing.Layout], v.fitsP, v.fitsM⟩⟩
 
+/-! ## Checking the sources of queued sends
+
+`Queue::check_sources` rewrites the source check of each queued send's entry
+(`Entry::Outbound`'s `source`) and nothing else. -/
+
+/-- `m'` is `m` with at most its source check changed, to what `check`
+answers against `s4`, `s6` and `ad` when the source and remote are of one
+family. -/
+def SameBut (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m m' : Meta) : Prop :=
+  ∃ e, m' = { m with entry := e } ∧
+    (e = m.entry ∨ ∃ sp sc t hl df sc', m.entry = .Outbound sp sc t hl df ∧
+      e = .Outbound sp sc' t hl df ∧
+      (same_family m.local m.remote = ok true → check s4 s6 ad m.local = ok sc'))
+
+theorem sameBut_refl (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m : Meta) :
+    SameBut s4 s6 ad m m := ⟨m.entry, rfl, Or.inl rfl⟩
+
+theorem holds_total (s4 : U32) (s6 : U128) (ad : memory.Addresses)
+    (a : fictionet_core.addresses.Address) : ∃ b, holds s4 s6 ad a = ok b := by
+  unfold holds
+  rcases a with o | o
+  · obtain ⟨g, hg, -⟩ := group4_spec s4
+    obtain ⟨h, hh, -⟩ := held4_spec ad.v4 (core.num.U32.from_be_bytes o)
+    exact ⟨_, by simp only [lift, bind_ok, hg, hh]; rfl⟩
+  · obtain ⟨g, hg, -⟩ := group6_spec s6
+    obtain ⟨h, hh, -⟩ := held6_spec ad.v6 (core.num.U128.from_be_bytes o)
+    exact ⟨_, by simp only [lift, bind_ok, hg, hh]; rfl⟩
+
+theorem check_total (s4 : U32) (s6 : U128) (ad : memory.Addresses)
+    (a : fictionet_core.addresses.Address) : ∃ sc, check s4 s6 ad a = ok sc := by
+  obtain ⟨b, hb⟩ := holds_total s4 s6 ad a
+  unfold check
+  rcases a with o | o
+  · obtain ⟨g, hg, -⟩ := group4_spec s4
+    by_cases h0 : core.num.U32.from_be_bytes o = 0#u32
+    · simp only [lift, bind_ok, h0, ↓reduceIte, hg]
+      split <;> exact ⟨_, rfl⟩
+    · simp only [lift, bind_ok, h0, ↓reduceIte, hb]
+      split <;> exact ⟨_, rfl⟩
+  · obtain ⟨g, hg, -⟩ := group6_spec s6
+    by_cases h0 : core.num.U128.from_be_bytes o = 0#u128
+    · simp only [lift, bind_ok, h0, ↓reduceIte, hg]
+      split <;> exact ⟨_, rfl⟩
+    · simp only [lift, bind_ok, h0, ↓reduceIte, hb]
+      split <;> exact ⟨_, rfl⟩
+
+theorem same_family_total (a b : fictionet_core.addresses.Address) : ∃ r, same_family a b = ok r := by
+  unfold same_family
+  rcases a with _ | _ <;> rcases b with _ | _ <;> exact ⟨_, rfl⟩
+
+/-- The loop of `check_sources`: from entry `seen` on, each queued entry's
+slot is rewritten with at most its source check changed; the slots before
+`seen` keep what they hold. -/
+theorem check_sources_loop_spec {M : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (hM : Lawful refM mutM)
+    (s4 : U32) (s6 : U128) (ad : memory.Addresses) (start len entries : Usize)
+    (hent : 0 < entries.val) (hlen : len.val ≤ entries.val) (hst : start.val < entries.val)
+    (hfit : entries.val + entries.val ≤ Usize.max) (es : List Meta) (hes : es.length = len.val) :
+    ∀ (k : Nat) (seen : Usize) (t : M) (met : Slice Meta), len.val - seen.val = k →
+      seen.val ≤ len.val → refM.as_ref t = ok met → met.length = entries.val →
+      (∀ j (hj : j < es.length), seen.val ≤ j →
+        met.val[(start.val + j) % entries.val]? = some es[j]) →
+      ∃ t' met', Queue.check_sources_loop refM mutM t start len s4 s6 ad entries seen = ok t' ∧
+        refM.as_ref t' = ok met' ∧ met'.length = met.length ∧
+        (∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? =
+          met.val[(start.val + j) % entries.val]?) ∧
+        ∀ j (hj : j < es.length), seen.val ≤ j →
+          ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ SameBut s4 s6 ad es[j] m' := by
+  intro k
+  induction k with
+  | zero =>
+    intro seen t met hk hle hm hml _
+    have hs : seen.val = len.val := by omega
+    refine ⟨t, met, ?_, hm, rfl, fun _ _ => rfl, fun j hj hj' => by omega⟩
+    unfold Queue.check_sources_loop
+    have : ¬ seen < len := by scalar_tac
+    simp [this]
+  | succ k ih =>
+    intro seen t met hk hle hm hml hslots
+    have hlt : seen.val < len.val := by omega
+    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := start) (y := seen) (by scalar_tac))
+    obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i2 entries hent
+    have hslotlt : slot.val < met.length := by
+      rw [hslotv, hml]; exact Nat.mod_lt _ hent
+    have hsl : slot.val = (start.val + seen.val) % entries.val := by rw [hslotv, hi2v]
+    have hseen : seen.val < es.length := by omega
+    have hmeq : met.val[slot.val]'hslotlt = es[seen.val] := by
+      have := hslots seen.val hseen (le_refl _)
+      rw [← hsl, List.getElem?_eq_getElem hslotlt, Option.some.injEq] at this
+      exact this
+    obtain ⟨m, hmi, hmv⟩ := ok_of_spec (Slice.index_usize_spec met slot hslotlt)
+    obtain ⟨seen1, hseen1, hseen1v⟩ := ok_of_spec (Usize.add_spec (x := seen) (y := 1#usize)
+      (by scalar_tac))
+    have hseen1' : seen1.val = seen.val + 1 := by rw [hseen1v]; rfl
+    have hm_es : m = es[seen.val] := by rw [hmv, ← hmeq]
+    -- slots other than this one are untouched by writing it
+    have hother : ∀ j, j < es.length → j ≠ seen.val →
+        (start.val + j) % entries.val ≠ slot.val := by
+      intro j hj hne
+      rw [hsl]
+      rcases Nat.lt_or_gt_of_ne hne with h | h
+      · exact UdpQueue.mod_ne h (by omega)
+      · exact fun e => UdpQueue.mod_ne h (by omega) e.symm
+    rcases hent' : m.entry with ⟨sp, sc, tos, hl, df⟩ | ⟨a, b, c⟩
+    · obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
+      obtain ⟨sc', hsc'⟩ : ∃ sc', (if fam then check s4 s6 ad m.local else ok SourceCheck.Unchecked) =
+          ok sc' := by
+        cases fam
+        · exact ⟨_, rfl⟩
+        · obtain ⟨x, hx⟩ := check_total s4 s6 ad m.local
+          exact ⟨x, by simp [hx]⟩
+      obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
+      set m' : Meta := { m with entry := .Outbound sp sc' tos hl df } with hm'def
+      set s2 := met.set slot m' with hs2
+      have hs2l : s2.length = met.length := by rw [hs2]; simp
+      have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
+      have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j →
+          s2.val[(start.val + j) % entries.val]? = some es[j] := by
+        intro j hj hj'
+        have hne : (start.val + j) % entries.val ≠ slot.val := hother j hj (by omega)
+        rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm hne)]
+        exact hslots j hj (by omega)
+      obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
+        ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
+      refine ⟨t', met', ?_, hm', by rw [hml', hs2l], fun j hj => ?_, fun j hj hj' => ?_⟩
+      · unfold Queue.check_sources_loop
+        have hc : seen < len := by scalar_tac
+        simp [hc, hi2, hslot, hm, hmi, hent', hfam, hsc', hmut, hseen1, Slice.index_mut_usize]
+        exact hloop
+      · rw [hkeep j (by omega), hs2, Slice.set_val_eq]
+        have hne : (start.val + j) % entries.val ≠ slot.val := hother j (by omega) (by omega)
+        rw [List.getElem?_set_ne (Ne.symm hne)]
+      · by_cases hjs : j = seen.val
+        · subst hjs
+          refine ⟨m', ?_, ⟨_, by rw [hm'def, hm_es], Or.inr ⟨sp, sc, tos, hl, df, sc', ?_, rfl, ?_⟩⟩⟩
+          · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
+              List.getElem?_set_self (by simpa using hslotlt)]
+          · rw [← hm_es]; exact hent'
+          · intro hsf
+            rw [← hm_es, hfam, Result.ok.injEq] at hsf
+            subst hsf
+            rw [← hm_es]
+            simpa using hsc'
+        · exact hnew j hj (by omega)
+    · obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
+        ih seen1 t met (by omega) (by omega) hm hml (fun j hj hj' => hslots j hj (by omega))
+      refine ⟨t', met', ?_, hm', hml', fun j hj => hkeep j (by omega), fun j hj hj' => ?_⟩
+      · unfold Queue.check_sources_loop
+        have hc : seen < len := by scalar_tac
+        simp only [hc, ↓reduceIte, hi2, bind_ok, hslot, hm, hmi, hent', hseen1]
+        exact hloop
+      · by_cases hjs : j = seen.val
+        · subst hjs
+          refine ⟨es[seen.val], ?_, sameBut_refl _ _ _ _⟩
+          rw [hkeep seen.val (by omega)]
+          exact hslots seen.val hseen (le_refl _)
+        · exact hnew j hj (by omega)
+
+/-- `check_sources` leaves the queue holding the same entries but for their
+source checks. -/
+theorem check_sources_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM)
+    {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (v : View refM refP q es met pay) (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
+    ∃ q' es' met', Queue.check_sources refM mutM refP mutP q s4 s6 ad = ok q' ∧
+      q'.payload = q.payload ∧ q'.start = q.start ∧ q'.len = q.len ∧ q'.tail = q.tail ∧
+      View refM refP q' es' met' pay ∧ List.Forall₂ (SameBut s4 s6 ad) es es' := by
+  have hml := slice_len_val met
+  obtain ⟨t', met', hloop, hm', hml', -, hnew⟩ :=
+    check_sources_loop_spec refM mutM hM s4 s6 ad q.start q.len (Slice.len met)
+      (by rw [hml]; exact v.entries) (by rw [hml]; exact v.room) (by rw [hml]; exact v.start)
+      (by rw [hml]; exact v.fitsM) es v.len.symm (q.len.val - 0) 0#usize q.meta met
+      (by simp) (by simp) v.hmeta hml.symm
+      (fun j hj _ => by rw [hml]; exact v.slots j hj)
+  have hpick : ∀ j (hj : j < es.length), ∃ m', met'.val[(q.start.val + j) % met.length]? = some m' ∧
+      SameBut s4 s6 ad es[j] m' := fun j hj => by rw [← hml]; exact hnew j hj (Nat.zero_le _)
+  choose f hf using hpick
+  set es' := List.ofFn (fun j : Fin es.length => f j.val j.isLt) with hes'
+  have hlen' : es'.length = es.length := by simp [hes']
+  refine ⟨{ q with «meta» := t' }, es', met', ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · unfold Queue.check_sources
+    simp only [v.hmeta, bind_ok, hloop]
+  · have hrun : es'.map run = es.map run := by
+      apply List.ext_getElem (by simp [hlen'])
+      intro j h1 h2
+      simp only [List.getElem_map, hes', List.getElem_ofFn]
+      obtain ⟨e, he, -⟩ := (hf j (by simpa using h2)).2
+      rw [he]; rfl
+    refine ⟨hm', v.hpay, by rw [hml']; exact v.entries, by rw [hlen']; exact v.len,
+      by rw [hml']; exact v.room, by rw [hml']; exact v.start, fun j hj => ?_, by rw [hrun]; exact v.layout,
+      v.fitsP, by rw [hml']; exact v.fitsM⟩
+    have hj' : j < es.length := by rw [← hlen']; exact hj
+    rw [hml']
+    simp only [hes', List.getElem_ofFn]
+    exact (hf j hj').1
+  · rw [List.forall₂_iff_get]
+    refine ⟨hlen'.symm, fun j h1 h2 => ?_⟩
+    simp only [List.get_eq_getElem, hes', List.getElem_ofFn]
+    exact (hf j h1).2
+
+/-- `Socket::check_source` changes only the socket's checked flags and the
+source checks of its queued sends: its port, addresses, receive queue and
+the rest of its send queue stay. -/
+theorem check_source_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (s : Socket M P)
+    {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP s.tx es met pay)
+    (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
+    ∃ s' es' met', Socket.check_source refM mutM refP mutP s s4 s6 ad = ok s' ∧
+      s'.port = s.port ∧ s'.address = s.address ∧ s'.remote = s.remote ∧ s'.rx = s.rx ∧
+      s'.deferred = s.deferred ∧ s'.tx.payload = s.tx.payload ∧ s'.tx.start = s.tx.start ∧
+      s'.tx.len = s.tx.len ∧ s'.tx.tail = s.tx.tail ∧
+      View refM refP s'.tx es' met' pay ∧ List.Forall₂ (SameBut s4 s6 ad) es es' := by
+  obtain ⟨q', es', met', hq, hp, hst, hl, ht, hv, hf⟩ :=
+    check_sources_view refM mutM refP mutP hM v s4 s6 ad
+  rcases ha : s.address with _ | a
+  · obtain ⟨c4, hc4⟩ := check_total s4 s6 ad (.V4 (Array.repeat 4#usize 0#u8))
+    obtain ⟨c6, hc6⟩ := check_total s4 s6 ad (.V6 (Array.repeat 16#usize 0#u8))
+    refine ⟨{ s with address := none, checked4 := c4, checked6 := c6, tx := q' }, es', met', ?_,
+      rfl, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+    unfold Socket.check_source
+    simp [ha, hc4, hc6, hq]
+  · obtain ⟨ca, hca⟩ := check_total s4 s6 ad a
+    rcases a with o | o
+    · refine ⟨{ s with checked4 := ca, checked6 := SourceCheck.Unchecked, tx := q' }, es', met', ?_,
+        rfl, ha, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+      unfold Socket.check_source
+      simp [ha, hca, hq]
+    · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := ca, tx := q' }, es', met', ?_,
+        rfl, ha, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+      unfold Socket.check_source
+      simp [ha, hca, hq]
+
 #print axioms push_view
+#print axioms check_source_view
+#print axioms check_sources_view
 #print axioms push_tx_view
 #print axioms pop_view
 #print axioms front_view
