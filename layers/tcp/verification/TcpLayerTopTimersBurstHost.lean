@@ -2796,6 +2796,96 @@ theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         hready.plan_facts hsent)
       hunsent) hb
 
+/-- A selected ACK row supplies both native output continuations and their
+burst decrease. The host admission and wire interpretation are shared with
+the corresponding sent and refused log entries. -/
+theorem prepare_ack_output_progress {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s prepared : Tcp M Bf Rn Rw Ow} {l preparedLog : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, prepared))
+    (preparedRel : TcpTopRel mem laws config key prepared preparedLog h)
+    (selected : prepared.prepared = .Row i) (present : SlotSome mem prepared i row)
+    (tuple : HasFourTuple row.state) (noResend : row.resend = .No)
+    (flags : prepared.built.plan.flags = arrive.ACK) (noText : prepared.built.plan.text = 0#u64)
+    (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+    (time : tx.t = (effNow prepared now).val)
+    (host : (HostForm.form Msg (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig).Allowed
+      (toHostLog preparedLog ++ [.conn (slotRecordId i row)
+        ⟨some pair, none, .entry (.sent tx more)⟩]))
+    (emitWire : ∀ (out : Slice U8) (after : Tcp M Bf Rn Rw Ow) (bytes : Slice U8),
+      out.length = hd.len.val →
+      (tcpTakes mem).LayerInst.emit prepared now out = ok (after, bytes) →
+      tcpReading.down (.unit hd.requested bytes.val)
+        (.conn pair.localSocket.address pair.remoteSocket.address
+          (.segment tx.bytes tx.ect tx.dontFragment more)))
+    (refusalWire : tcpReading.down (.request hd.requested)
+      (.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more))) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let sent : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨some pair, none, .entry (.sent tx more)⟩)
+    let refused : Nr → CallsEv Msg := fun why => .unsentSeg (slotRecordId i row) pair tx more (tcpIpRefusalOf why)
+    (∀ out : Slice U8, out.length = hd.len.val →
+      ∃ after bytes, m.LayerInst.emit prepared now out = ok (after, bytes) ∧
+        bytes.length = hd.len.val ∧ burst mem after < burst mem s ∧
+        Kept r tcpReading (preparedLog ++ [sent]) (h ++ [.down (.unit hd.requested bytes.val)]) ∧
+        r.At (r.clock preparedLog now) [sent]) ∧
+    (∀ why : Nr, ∃ after, m.LayerInst.unsent prepared now why = ok after ∧
+      burst mem after < burst mem s ∧
+      Kept r tcpReading (preparedLog ++ [refused why]) (h ++ [.down (.request hd.requested), .unsent why]) ∧
+      r.At (r.clock preparedLog now) [refused why]) := by
+  intro m r sent refused
+  obtain ⟨_, reset | ⟨j, chosen, hp, hs, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · rw [selected] at reset
+    cases reset
+  rw [selected] at hp
+  have index : j = i := (Prepared.Row.inj hp).symm
+  subst j
+  obtain ⟨_, _, _, chosenAt⟩ := hs
+  have rowAt : mem.fictionet_corelayerRowsSelf_RowsConnInst.row prepared.rows i = ok (some row) := by
+    obtain ⟨_, _, _, read⟩ := present
+    exact read
+  have same : chosen = row := Option.some.inj (ok_inj (chosenAt.symm.trans rowAt))
+  subst chosen
+  obtain ⟨_, _, rows, _, _⟩ := preparedRel.witness
+  obtain ⟨_, ring, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rows.slot_wf i row present
+  obtain ⟨_, _, _, _, _, _, _, _, _, shift, _, _, recvEdge, _, _, edgeLimit, _⟩ := bounds tuple
+  have empty : (UScalar.cast .Usize prepared.built.plan.text).val = 0 := by
+    rw [noText, UScalar.cast_val_eq]
+    exact Nat.zero_mod _
+  have atTime : tx.t = r.clock preparedLog now :=
+    time.trans (TcpLayerTopTimersReset.effNow_eq_clock now preparedRel.clock_inv)
+  obtain ⟨finalRow, sentRun⟩ := TcpLayerTopTimersEmitSent.sent_ack_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row prepared.built (effNow prepared now) noResend flags noText ready.plan_facts.seq_le_max
+    shift (lt_of_le_of_lt recvEdge edgeLimit) (fun _ => ready.iss_una)
+  constructor
+  · intro out hout
+    obtain ⟨bytes, write, length⟩ :=
+      write_of_built_total mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row prepared.built out
+        ready.cold_tx_sound ready.tx_ok ready.built_ok ring (hout.trans ready.len_eq)
+        (fun positive => by rw [empty] at positive; exact False.elim (Nat.lt_irrefl _ positive))
+    obtain ⟨after, emit, _, _, _⟩ :=
+      emit_row_of_write_and_sent mem laws.rows now out bytes selected present write sentRun
+    obtain ⟨kept, atSent⟩ := kept_snoc_row_sent preparedRel.kept now (slotRecordId i row)
+      pair tx more hd.requested bytes atTime host (emitWire out after bytes hout emit)
+    exact ⟨after, bytes, emit, length.trans hout,
+      prepare_emit_burst_lt now hd out bytes rel prep hout emit, kept, atSent⟩
+  · intro why
+    obtain ⟨after, failed, _, _, _⟩ :=
+      unsent_row_of_sent mem laws.rows now why selected present sentRun
+    obtain ⟨kept, atRefused⟩ := kept_snoc_row_unsent preparedRel.kept now (slotRecordId i row)
+      pair tx more hd.requested why atTime host refusalWire
+    exact ⟨after, failed, prepare_unsent_burst_lt now hd why rel prep failed, kept, atRefused⟩
+
+#print axioms prepare_ack_output_progress
+
 theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
