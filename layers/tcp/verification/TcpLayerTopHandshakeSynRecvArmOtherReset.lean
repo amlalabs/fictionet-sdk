@@ -84,7 +84,8 @@ theorem synRecv_arm_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         .reset false rs.queued none))
     (hcold : ColdMaskSound (abortedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hrs_far : rs'.tw_at_far = false) :
+    (hrs_far : rs'.tw_at_far = false)
+    (hrs_inactive : rs'.from_tw = false) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
@@ -124,6 +125,7 @@ theorem synRecv_arm_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.2.1)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+    ⟨(hRows.echo_negotiated at_ row hslot).1, SavedEcho.inactive hrs_inactive⟩
   refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩
   · intro h0; cases h0
   · intro _ h0; cases h0

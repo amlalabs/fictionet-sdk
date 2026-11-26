@@ -4009,7 +4009,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row2 decoded seg bytes row.ends (dgCeBit dg) now1 = ok (arrive.Reply.None, c'))
     (h2g : TwPre2GHyp row inc seg segSpec) :
-    ∃ x : Rx,
+    EchoRow c' ∧ ∃ x : Rx,
       x.t = now1.val ∧
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
@@ -4164,6 +4164,10 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     row2 decoded seg bytes row.ends (dgCeBit dg) now1 hno_reop2
     (Or.inl (by rw [hc1_st]; intro h; cases h))
   rw [hred] at haow
+  have echo := time_wait_arrive_echo _ _ _ _ haow hc1_st hc1_rfin hc1_una hc1_B hc1_rxl hc1_sh
+    hc1_W htext_le (EchoRow.frame (hRows.echo_negotiated i row hslot)
+      (congrArg conn.Agreed.ecn hc1_pres.agreed) hc1_pres.ecn_ece hc1_pres.reopen)
+  refine ⟨echo, ?_⟩
   have hns : row2.state ≠ conn.State.SynReceived := by rw [hc1_st]; intro h; cases h
   have hack_total : ((seg.flags &&& arrive.RST) != 0#u8) = false →
       ¬ (row2.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) →

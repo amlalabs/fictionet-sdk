@@ -2015,7 +2015,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
     rfl
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, _, _, _, _, keepAck, _,
-    next, _, _, _, _, fields, ready, handled, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+    next, _, ecn, _, _, fields, ready, handled, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have state : row.state = r.state := kept .state (by decide)
   have una : row.send.una = r.send.una := kept .sendUna (by decide)
   have iss : row.send.iss = r.send.iss := kept .sendIss (by decide)
@@ -2070,6 +2070,8 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
     est_fin_none := by simpa only [state, fin] using slot.est_fin_none
+    echo_negotiated := EchoRow.frame slot.echo_negotiated (congrArg conn.Agreed.ecn agreed)
+      ecn.1 fields.reopen_eq
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [stableLimits.1, stableLimits.2, fields.syn_limit_eq] using slot.retrans_limits_wf

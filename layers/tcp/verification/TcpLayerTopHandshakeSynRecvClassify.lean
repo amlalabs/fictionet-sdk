@@ -200,7 +200,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       obtain ⟨e1, e2⟩ := ok_pair_inj hstep
       obtain ⟨hrep, hcc⟩ := hng (by rw [← e1]; intro hh; cases hh)
       rw [hcc, ← e2]
-      refine Outcome.nonProc .replyAck false (by rw [hrep, ← e1]; rfl) (Or.inr rfl) ?_
+      refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) .replyAck false (by rw [hrep, ← e1]; rfl) (Or.inr rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
           (fun _ => by simp))
         (by simp) (fun _ => ⟨by simp, rfl⟩)
@@ -227,13 +227,13 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       have hcm : c' = { { c with ecn := { c.ecn with ece_owed := true } } with cold_mask := cm } :=
         TcpLayerArrive.ok_inj hrf'
       rw [hcm]
-      refine Outcome.nonProc .dropSilent true hrep (Or.inl rfl) ?_
+      refine Outcome.nonProc (hce_ecn := (fun _ => hcon.2)) .dropSilent true hrep (Or.inl rfl) ?_
         ⟨rfl, id, id, env.challenge_le, ⟨rfl, rfl⟩, hdef, hsound⟩ (by simp)
         (fun hh => by cases hh)
       exact hunproc .dropSilent true (by decide) (fun _ => ⟨hce hcon.1, hrs⟩) (hact true)
     · have hcc := hce_off hcon
       rw [hcc]
-      refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
+      refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) .dropSilent false hrep (Or.inl rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
         (fun hh => by cases hh)
       exact hunproc .dropSilent false (by decide) (fun hh => by cases hh) (hact false)
@@ -385,7 +385,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         have e1 : c1 = c1' := TcpLayerArrive.ok_inj howe'
         rw [hc', e1, hc1]
         obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hlim hint hle
-        refine Outcome.nonProc _ false hrep ?_ ?_ hrow hece hreply
+        refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) _ false hrep ?_ ?_ hrow hece hreply
         · split <;> simp
         · refine hunproc _ false (ite_ne_process _) (fun hh => by cases hh) ?_
           refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
@@ -394,7 +394,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       · -- Outside the window: dropped.
         have hcc : c' = c := a3 hq' (by rw [hsub]; exact hw)
         rw [hcc]
-        refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
+        refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) .dropSilent false hrep (Or.inl rfl) ?_
           (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
           (fun hh => by cases hh)
         refine hunproc .dropSilent false (by decide) (fun hh => by cases hh) ?_
@@ -410,7 +410,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       rw [hcc]
       have hmiss : rxMissing c arv.segment = true := by rw [← missingStamp_eq c hseg hrs]; exact hm
       have hv : rxVerd c arv.segment = .dropMissingTs := by simp [rxVerd, hmiss]
-      refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
+      refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) .dropSilent false hrep (Or.inl rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
         (fun hh => by cases hh)
       exact hunproc .dropSilent false (by decide) (fun hh => by cases hh)
@@ -434,7 +434,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         rw [hcc]
         have hrej : rxPawsRej c arv.segment = true := by rw [← hprej]; exact hp
         have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hmiss, hrej]
-        refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+        refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) .replyAck false hrep (Or.inr rfl) ?_
           (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
           (by simp) (fun _ => ⟨rfl, rfl⟩)
         exact hunproc .replyAck false (by decide) (fun hh => by cases hh)
@@ -551,7 +551,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 rw [hcc, e2, e3, hc1]
                 obtain ⟨hrow, hece, hreply⟩ :=
                   challenge_row env.cold env.challenge_le sent ch hlim hint hle
-                refine Outcome.nonProc _ false hrep ?_ ?_ hrow hece hreply
+                refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) _ false hrep ?_ ?_ hrow hece hreply
                 · split <;> simp
                 · refine hunproc _ false (ite_ne_process _) (fun hh => by cases hh) ?_
                   refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
@@ -581,7 +581,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
             have hcc : c' = { c with owes := true, ack_owed := true } :=
               htw2 (fun hh => hntw hh.1)
             rw [hcc]
-            refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+            refine Outcome.nonProc (hce_ecn := (fun marked => by cases marked)) .replyAck false hrep (Or.inr rfl) ?_
               (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
               (by simp) (fun _ => ⟨rfl, rfl⟩)
             refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_

@@ -207,6 +207,7 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
   -- The row after.
   not_closed : row'.state ≠ .Closed
+  echo_negotiated : EchoRow row'
   not_syn_sent : row'.state ≠ .SynSent
   not_established : row'.state ≠ .Established
   generation : row'.generation = row.generation

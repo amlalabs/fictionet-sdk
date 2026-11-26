@@ -79,9 +79,9 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨rfl, rfl⟩ := ok_pair_inj hrun'
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  obtain ⟨h1, h2, -, -, h5, h6, h7, h8, h9, -, h11, -, -, -, h15, h16, -, -, -, -, -, h22, -, -,
+  obtain ⟨h1, h2, -, -, h5, h6, h7, h8, h9, -, h11, -, -, -, h15, h16, -, agreed, -, -, -, h22, -, -,
     -, h26, -, -, -, -, h31, h32, h33, -, -, -, h37, -, -, h40, -, -, -, h44, h45, h46, -, h48,
-    -, -, -, -, -, -, -, -, -, h58⟩ := hinr hin
+    -, -, -, -, -, -, echoOwed, -, -, h58⟩ := hinr hin
   -- `after_ack` did not answer `Go`: our FIN is acknowledged.
   have hfa : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
@@ -103,6 +103,12 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, -, -⟩ := hwf
   exact
     { state := hcl
+      echo_negotiated := fun echo => by
+        refine ⟨fun owed => (congrArg conn.Agreed.ecn agreed).trans
+          (echo.1 (echoOwed.symm.trans owed)), ?_⟩
+        change SavedEcho c2.reopen
+        rw [hreopen]
+        exact SavedEcho.inactive rfl
       now_le := by show c2.now.val ≤ now1.val; rw [h16]; exact hnow
       generation := h37
       reset := by show c2.reset = _; rw [h31, hreset]

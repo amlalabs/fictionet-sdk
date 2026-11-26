@@ -316,7 +316,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     · exact TcpLayerTopTimersTickReturnListenSlot.slotInv_listenRow
         (X := { rI with
           retrans := { rI.retrans with r1_advised := true, negative_advice_owed := true },
-          reports := r1Reports rI, cold_mask := cm }) hold hst hrs rfl rfl
+          reports := r1Reports rI, cold_mask := cm }) hold hst (hk.echo hold.echo_negotiated).1 hrs rfl rfl
         (TcpLayerTopTimersTickReturnRows.r1Reports_close _) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl
         rfl rfl (by show now.val ≤ s.clock.val; rw [hnow])
         (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)

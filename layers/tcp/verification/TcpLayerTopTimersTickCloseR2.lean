@@ -312,7 +312,8 @@ theorem tick_row_r2_rel_with_timing
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; rfl)
         (by rw [hrowF])
         (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
-        (by rw [hrowF]; exact htwf0) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]))
+        (by rw [hrowF]; exact htwf0) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
+        (by rw [hrowF, hIeq]; exact ⟨hold.echo_negotiated.1, SavedEcho.inactive hftw0⟩))
     (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,

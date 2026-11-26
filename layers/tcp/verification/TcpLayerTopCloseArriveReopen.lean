@@ -1831,6 +1831,13 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · rw [hrf.state] at established; cases established
           · exact hRows.est_fin_none j r' hsl0 established
+        echo_negotiated := fun j r' hsl' => by
+          rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+          · exact reopen_echo_negotiated _ _ _ _ (bufLaw laws) hreop_ok
+              (EchoRow.frame (hRows.echo_negotiated j row hslot)
+                (congrArg conn.Agreed.ecn htp02.agreed) htp02.ecn_ece
+                htp02.reopen).1
+          · exact hRows.echo_negotiated j r' hsl0
         rx_shift_eq := fun j r' hsl' => by
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · rw [hrf.recv_buffer, htp02.recv]; exact hRows.rx_shift_eq j row hslot
