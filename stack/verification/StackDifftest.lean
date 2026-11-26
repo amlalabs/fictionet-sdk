@@ -3,6 +3,7 @@ import LinkProtoSpec
 import LinkNdHost
 import IpProtoSpec
 import IpLayerDropTo
+import LinkLayerState
 import TcpProtoSpec
 
 /-! # Stack differential-testing fix proofs
@@ -277,6 +278,97 @@ private theorem drain_link_up_loop_step_up
 
 /-- Before the ND deadline, an actual Link pull pops the selected notice
 and keeps the outbound ring, deadlines and ND state. -/
+theorem pull_owed_up_before_due_with_order (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize)) (now : U64) (n : Nat)
+    (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 16)
+    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val) :
+    ∃ (item : fictionet_layer_link.OwedUp) (l2 : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize)),
+      Std.Array.index_usize l.owed_up l.owed_up_start = ok item ∧
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8 l now = ok (.Up (match (generalizing := false) item with
+          | .Address r => .Address r
+          | .Parameters p => .Parameters p
+          | .Unreachable hop => .Unreachable {
+              next_hop := .V6 (core.num.U128.to_be_bytes hop)
+              packet := fictionet_layer_link.EMPTY_PACKET.to_slice }), l2) ∧
+      l2.owed_up = l.owed_up ∧ l2.owed_up_start.val < 16 ∧ l2.owed_up_len.val = n ∧
+      l2.now.val < l2.due.val ∧
+      l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
+      l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
+      LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 16 =
+        item :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 16 := by
+  have hne : ¬ (l.owed_up_len = 0#usize) := by intro heq; scalar_tac
+  have hadv : ∃ l1, fictionet_layer_link.Link.advance
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      l now = ok l1 ∧
+      l1.now.val < l1.due.val ∧
+      l1.owed_up = l.owed_up ∧
+      l1.owed_up_start = l.owed_up_start ∧
+      l1.owed_up_len = l.owed_up_len ∧
+      l1.owed_len = l.owed_len ∧
+      l1.owed = l.owed ∧
+      l1.owed_start = l.owed_start ∧
+      l1.due = l.due ∧
+      l1.arp_due = l.arp_due ∧
+      l1.nd = l.nd := by
+    unfold fictionet_layer_link.Link.advance
+    by_cases hgt : now > l.now
+    · exact ⟨{ l with now := now }, by simp [hgt], hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨l, by simp [hgt], hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨l1, hl1, hl1now, hup, hust, hulen, holen, ho, host, hdue, harp, hnd⟩ := hadv
+  have hnotdue : ¬ (l1.now ≥ l1.due) := by scalar_tac
+  have hne1 : ¬ (l1.owed_up_len = 0#usize) := by rw [hulen]; exact hne
+  have hust_lt : l1.owed_up_start.val < 16 := by rw [hust]; exact hstart
+  obtain ⟨item, hitem, hitemval⟩ := ok_of_spec
+    (Std.Array.index_usize_spec l1.owed_up l1.owed_up_start (by simp [l1.owed_up.property]; exact hust_lt))
+  obtain ⟨next_start, hnext_start, hnext_lt⟩ := after_owed_up_lt l1.owed_up_start hust_lt
+  obtain ⟨new_len, hnew_len, hnew_len_val⟩ := ok_of_spec
+    (Usize.sub_spec (x := l1.owed_up_len) (y := 1#usize) (by scalar_tac))
+  have hnew_m : new_len.val = n := by scalar_tac
+  let l2 := { l1 with owed_up_start := next_start, owed_up_len := new_len }
+  have hring : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 16 =
+      item :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 16 := by
+    have hcap : fictionet_layer_link.OWED_UP.val = 16 := by unfold fictionet_layer_link.OWED_UP; rfl
+    obtain ⟨j, hj, hjval⟩ := LinkLayerState.after_spec l1.owed_up_start fictionet_layer_link.OWED_UP
+      (by rw [hcap]; exact hust_lt) (by rw [hcap]; scalar_tac)
+    rw [hnext_start] at hj
+    have he : next_start = j := Result.ok_injective hj
+    have hnextval : next_start.val = (l.owed_up_start.val + 1) % 16 := by
+      rw [he, hjval, hust, hcap]
+    rw [LinkLayerState.ringElems_pop _ _ n 16 (by decide)]
+    congr 1
+    · rw [Nat.mod_eq_of_lt hstart]
+      have hget : l1.owed_up.val.getD l1.owed_up_start.val default = item := by
+        simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem
+          (by rw [l1.owed_up.property]; exact hust_lt), Option.getD_some] using hitemval.symm
+      rw [hup, hust] at hget
+      exact hget
+    · change LinkLayerState.ringElems l.owed_up.val ((l.owed_up_start.val + 1) % 16) n 16 = _
+      change _ = LinkLayerState.ringElems l1.owed_up.val next_start.val n 16
+      rw [hnextval, hup]
+  refine ⟨item, l2, ?_, ?_, hup, hnext_lt, hnew_m, hl1now, holen, ho, host, hdue, harp, hnd, hring⟩
+  · simpa only [hup, hust] using hitem
+  · cases item <;>
+      unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull <;>
+      simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
+      unfold fictionet_layer_link.Link.pull_owed <;>
+      rw [hl1] <;>
+      simp only [Std.bind_tc_ok, Std.bind_ok, hnotdue, ↓reduceIte, hne1,
+        hitem, hnext_start, hnew_len, l2, lift]
+    have hes : core.array.Array.index
+        (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
+        fictionet_layer_link.EMPTY_PACKET () = ok fictionet_layer_link.EMPTY_PACKET.to_slice := rfl
+    rw [hes, Std.bind_ok]
+
 theorem pull_owed_up_before_due (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
       (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
@@ -303,49 +395,11 @@ theorem pull_owed_up_before_due (l : fictionet_layer_link.Link fictionet_layer_l
       l2.now.val < l2.due.val ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd := by
-  have hne : ¬ (l.owed_up_len = 0#usize) := by intro heq; scalar_tac
-  have hadv : ∃ l1, fictionet_layer_link.Link.advance
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
-      l now = ok l1 ∧
-      l1.now.val < l1.due.val ∧
-      l1.owed_up = l.owed_up ∧
-      l1.owed_up_start = l.owed_up_start ∧
-      l1.owed_up_len = l.owed_up_len ∧
-      l1.owed_len = l.owed_len ∧
-      l1.owed = l.owed ∧
-      l1.owed_start = l.owed_start ∧
-      l1.due = l.due ∧
-      l1.arp_due = l.arp_due ∧
-      l1.nd = l.nd := by
-    unfold fictionet_layer_link.Link.advance
-    by_cases hgt : now > l.now
-    · exact ⟨{ l with now := now }, by simp [hgt], hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨l, by simp [hgt], hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨l1, hl1, hl1now, hup, hust, hulen, holen, ho, host, hdue, harp, hnd⟩ := hadv
-  have hnotdue : ¬ (l1.now ≥ l1.due) := by scalar_tac
-  have hne1 : ¬ (l1.owed_up_len = 0#usize) := by rw [hulen]; exact hne
-  have hust_lt : l1.owed_up_start.val < 16 := by rw [hust]; exact hstart
-  obtain ⟨item, hitem, _⟩ := ok_of_spec
-    (Std.Array.index_usize_spec l1.owed_up l1.owed_up_start (by simp [l1.owed_up.property]; exact hust_lt))
-  obtain ⟨next_start, hnext_start, hnext_lt⟩ := after_owed_up_lt l1.owed_up_start hust_lt
-  obtain ⟨new_len, hnew_len, hnew_len_val⟩ := ok_of_spec
-    (Usize.sub_spec (x := l1.owed_up_len) (y := 1#usize) (by scalar_tac))
-  have hnew_m : new_len.val = n := by scalar_tac
-  let l2 := { l1 with owed_up_start := next_start, owed_up_len := new_len }
-  refine ⟨item, l2, ?_, ?_, hup, hnext_lt, hnew_m, hl1now, holen, ho, host, hdue, harp, hnd⟩
-  · simpa only [hup, hust] using hitem
-  · cases item <;>
-      unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull <;>
-      simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
-      unfold fictionet_layer_link.Link.pull_owed <;>
-      rw [hl1] <;>
-      simp only [Std.bind_tc_ok, Std.bind_ok, hnotdue, ↓reduceIte, hne1,
-        hitem, hnext_start, hnew_len, l2, lift]
-    have hes : core.array.Array.index
-        (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-        fictionet_layer_link.EMPTY_PACKET () = ok fictionet_layer_link.EMPTY_PACKET.to_slice := rfl
-    rw [hes, Std.bind_ok]
+  obtain ⟨item, l2, hitem, hpull, hup, hs, hn, hc, ho, hob, host, hd, ha, hnd, -⟩ :=
+    pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow
+  exact ⟨item, l2, hitem, hpull, hup, hs, hn, hc, ho, hob, host, hd, ha, hnd⟩
 
+#print axioms pull_owed_up_before_due_with_order
 #print axioms pull_owed_up_before_due
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
@@ -436,6 +490,127 @@ theorem drain_link_up_single_unreachable
   rw [hstep, drain_link_up_empty_before_due l2 ip2 now hzero (by rw [hdue]; exact hnow)]
 
 #print axioms drain_link_up_single_unreachable
+
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
+private theorem deliver_queued_link_notice_filter
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+    (now : U64) (item : fictionet_layer_link.OwedUp)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q) :
+    ∃ ip', deliver_link_up_notice ip now (match (generalizing := false) item with
+      | .Address r => .Address r
+      | .Parameters p => .Parameters p
+      | .Unreachable hop => .Unreachable {
+          next_hop := .V6 (core.num.U128.to_be_bytes hop)
+          packet := fictionet_layer_link.EMPTY_PACKET.to_slice }) = ok (true, ip') ∧
+      ip'.host.now = ip.host.now ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip'
+        { q with owed := q.owed.filter (fun entry => match item with
+        | .Unreachable hop => IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop)) entry
+        | _ => true) } := by
+  cases item with
+  | Address r =>
+    refine ⟨ip, deliver_link_up_notice_address ip now r, rfl, ?_⟩
+    simpa only [List.filter_true] using hinv
+  | Parameters params =>
+    refine ⟨ip, deliver_link_up_notice_parameters ip now params, rfl, ?_⟩
+    simpa only [List.filter_true] using hinv
+  | Unreachable hop =>
+    obtain ⟨ip', hrun, hclock, hinv', -⟩ := deliver_link_up_notice_unreachable_filter ip now
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop)
+        packet := fictionet_layer_link.EMPTY_PACKET.to_slice } hinv
+    exact ⟨ip', hrun, hclock, hinv'⟩
+
+open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
+/-- Every queued notice is pulled in native FIFO order before the ND
+deadline. The actual IP FIFO keeps exactly the frames surviving those
+next-hop filters, in their original order. -/
+theorem drain_link_up_filter_before_due
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} :
+    let keepNotice := fun (item : fictionet_layer_link.OwedUp) (entry : StackBoundary.Frame) =>
+      match item with
+      | .Unreachable hop => IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop)) entry
+      | _ => true
+    ∀ (n : Nat) (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
+      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
+      (Std.Array fictionet_layer_link.nd.Own 4#usize)
+      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
+      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.Owed 8#usize))
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
+      (q : Whole.State) (now : U64),
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip q →
+      l.owed_up_len.val = n → l.owed_up_start.val < 16 →
+      l.now.val < l.due.val → now.val < l.due.val →
+      let notices := LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 16
+      let keep := fun entry => notices.all (fun item => keepNotice item entry)
+      ∃ l' ip', Stack.drain_link_up_loop l ip now false = ok (l', ip') ∧
+        l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
+        l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
+        l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
+        ip'.host.now = ip.host.now ∧
+        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip' { q with owed := q.owed.filter keep } ∧
+        (∀ entry rest, q.owed = entry :: rest → keep entry = true →
+          q.owed.filter keep = entry :: rest.filter keep) := by
+  intro keepNotice n
+  induction n with
+  | zero =>
+    intro l ip q now hinv hlen hstart hlnow hnow notices keep
+    have hzero : l.owed_up_len = 0#usize := by scalar_tac
+    refine ⟨l, ip, drain_link_up_empty_before_due l ip now hzero hnow, hzero, hlnow,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    · simpa only [keep, notices, LinkLayerState.ringElems_zero, List.all_nil, List.filter_true] using hinv
+    · intro entry rest he hk
+      rw [he]
+      simp only [List.filter_cons, hk, ↓reduceIte]
+  | succ n ih =>
+    intro l ip q now hinv hlen hstart hlnow hnow notices keep
+    obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, holen, ho, host, hdue, harp, hnd, hring⟩ :=
+      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow
+    obtain ⟨ip2, hdelivery, hipclock, hinv2⟩ := deliver_queued_link_notice_filter ip now item hinv
+    obtain ⟨l', ip', htail, hzero, hclock', holen', ho', host', hdue', harp', hnd',
+      hipclock', hinv', -⟩ := ih l2 ip2 { q with owed := q.owed.filter (keepNotice item) } now
+        hinv2 hlen2 hst hclock (by rw [hdue]; exact hnow)
+    have hkeep : ∀ entry, keep entry = (keepNotice item entry &&
+        (LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 16).all
+          (fun item => keepNotice item entry)) := by
+      intro entry
+      change (LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 16).all _ = _
+      rw [hring]
+      rfl
+    have hfilters : (q.owed.filter (keepNotice item)).filter
+        (fun entry => (LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 16).all
+          (fun item => keepNotice item entry)) = q.owed.filter keep := by
+      rw [List.filter_filter]
+      congr 1
+      funext entry
+      rw [hkeep]
+      exact Bool.and_comm _ _
+    change IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 ip'
+      { q with owed := ((q.owed.filter (keepNotice item)).filter
+        (fun entry => (LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 16).all
+          (fun item => keepNotice item entry))) } at hinv'
+    rw [hfilters] at hinv'
+    refine ⟨l', ip', ?_, hzero, hclock', holen'.trans holen, ho'.trans ho, host'.trans host,
+      hdue'.trans hdue, harp'.trans harp, hnd'.trans hnd, hipclock'.trans hipclock, hinv', ?_⟩
+    · rw [drain_link_up_loop_step_up_to l l2 ip ip2 now _ hpull hdelivery, htail]
+    · intro entry rest he hk
+      rw [he]
+      simp only [List.filter_cons, hk, ↓reduceIte]
+
+#print axioms drain_link_up_filter_before_due
 
 private theorem drain_link_up_loop_spec :
     ∀ (n : Nat)
