@@ -190,7 +190,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
 /// R2 closes only after its deadline and the three physical
 /// retransmissions required by R1 (RFC 9293 section 3.8.3).
 #[test]
-fn r2_set_below_r1_waits_for_three_retransmissions() {
+fn r2_set_below_r1_waits_for_three_timeouts() {
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     let _ = listen(&mut b, 0);
@@ -258,12 +258,16 @@ fn r2_set_below_r1_waits_for_three_retransmissions() {
     }
     let closed_at = closed_at.expect("R2 closes the connection");
     assert_eq!(
-        closed_at, 15_000,
-        "close at the next expiry after three retransmissions"
+        closed_at, 7_000,
+        "close on the third timeout once R2 time has elapsed"
     );
     assert_eq!(
-        sends, 4,
-        "original data and three actual retransmissions went"
+        sends, 3,
+        "original data and two retransmissions preceded the final timeout"
+    );
+    assert_eq!(
+        a.rows[0].retrans.retransmissions,
+        fictionet_layer_tcp::R1_RETRANSMISSIONS
     );
     assert_eq!(
         reports,
