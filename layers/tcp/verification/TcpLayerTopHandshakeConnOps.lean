@@ -848,6 +848,109 @@ theorem apply_setting_spec {B E : Type}
 
 /-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
 
+private theorem start_sending_with_initial_count_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c : conn.Conn B E) :
+    ∃ c' : conn.Conn B E,
+      (user.Conn.start_sending bR bM eR eM c = ok c' ∧
+      c'.state = c.state ∧
+      c'.generation = c.generation ∧
+      c'.ends = c.ends ∧
+      c'.bound = c.bound ∧
+      c'.opened = c.opened ∧
+      c'.reopen = c.reopen ∧
+      c'.now = c.now ∧
+      c'.owes = c.owes ∧
+      c'.tx_base_sum = c.tx_base_sum ∧
+      c'.tx_max_len = c.tx_max_len ∧
+      c'.ack_owed = false ∧
+      c'.isn = .Due ∧
+      c'.reset = .None ∧
+      c'.reports = c.reports ∧
+      c'.send.iss = seq.CYCLE ∧
+      c'.send.una = seq.CYCLE ∧
+      c'.send.next = seq.CYCLE ∧
+      c'.send.max = seq.CYCLE ∧
+      c'.send.window = 0#u64 ∧
+      c'.send.max_window = 0#u64 ∧
+      c'.send.fin = .None ∧
+      c'.send.buffer.storage = c.send.buffer.storage ∧
+      c'.send.buffer.start = 0#usize ∧
+      c'.send.buffer.len = 0#usize ∧
+      c'.recv.buffer.storage = c.recv.buffer.storage ∧
+      c'.recv.buffer.start = 0#usize ∧
+      c'.recv.buffer.len = 0#usize ∧
+      c'.recv.early.rows = c.recv.early.rows ∧
+      c'.recv.early.len = 0#usize ∧
+      c'.recv.fin = false ∧
+      c'.sacked.rows = c.sacked.rows ∧
+      c'.sacked.len = 0#usize ∧
+      c'.agreed.receive_shift.val ≤ 14 ∧
+      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv.buffer.storage).length ∧
+      c'.agreed.send_shift = 0#u8 ∧
+      c'.agreed.stamps = .Off ∧
+      c'.agreed.scaling = .Off ∧
+      c'.agreed.sack = .Off ∧
+      c'.agreed.ecn = .Off ∧
+      c'.timers.retransmit = seq.FAR ∧
+      c'.timers.persist = seq.FAR ∧
+      c'.timers.time_wait = seq.FAR ∧
+      c'.timers.ack = seq.FAR ∧
+      c'.timers.wake.val =
+        min c'.timers.retransmit.val (min c'.timers.persist.val
+          (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
+      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 := by
+  unfold user.Conn.start_sending
+  obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
+  have hstart_eq : start = seq.CYCLE :=
+    UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
+  rw [hs1, bind_ok]
+  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity
+  simp only [bind_ok, lw.as_ref]
+  obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv.buffer.storage))
+  rw [hsh, bind_ok]
+  obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec
+  have valid : (RttProofs.config tc).Valid := by
+    rw [config]
+    simp [RttSpec.Tcp.Config.Valid]
+  rw [htc, bind_ok]
+  obtain ⟨t, ht, initial⟩ := ok_of_spec (RttProofs.tcp_new_spec tc valid)
+  have empty : t.estimate = none := by
+    have mapped : (RttProofs.tcp t).estimate = none := by rw [initial]; rfl
+    cases h : t.estimate with
+    | none => rfl
+    | some value =>
+      simp only [RttProofs.tcp, h, Option.map_some] at mapped
+      cases mapped
+  rw [ht, bind_ok]
+  obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
+    (by simp [conn.DEFAULT_MSS_V4])
+  rw [hcg, bind_ok]
+  simp only [lift, bind_ok]
+  obtain ⟨ka, ut, idle1, w, hs2, -, hw, -, -⟩ := start_idle_spec bR bM eR eM _
+  rw [hs2, bind_ok]
+  obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
+  rw [hm]
+  have hcd0 : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
+    have hbv : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).bv = 0#8 := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      simp [UScalar.bv_and, UScalar.bv_not]
+    have hval : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).val = 0 :=
+      congrArg BitVec.toNat hbv
+    rwa [UScalar.val_and] at hval
+  refine ⟨_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hstart_eq, hstart_eq, hstart_eq, hstart_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, hsh_le, by rw [hsh_eq, Slice.len_val],
+    rfl, rfl, rfl, rfl, rfl,
+    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
+    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
+    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY]⟩
+
+
 theorem start_sending_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -903,53 +1006,22 @@ theorem start_sending_full_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none := by
-  unfold user.Conn.start_sending
-  obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
-  have hstart_eq : start = seq.CYCLE :=
-    UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
-  rw [hs1, bind_ok]
-  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity
-  simp only [bind_ok, lw.as_ref]
-  obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv.buffer.storage))
-  rw [hsh, bind_ok]
-  obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec
-  have valid : (RttProofs.config tc).Valid := by
-    rw [config]
-    simp [RttSpec.Tcp.Config.Valid]
-  rw [htc, bind_ok]
-  obtain ⟨t, ht, initial⟩ := ok_of_spec (RttProofs.tcp_new_spec tc valid)
-  have empty : t.estimate = none := by
-    have mapped : (RttProofs.tcp t).estimate = none := by rw [initial]; rfl
-    cases h : t.estimate with
-    | none => rfl
-    | some value =>
-      simp only [RttProofs.tcp, h, Option.map_some] at mapped
-      cases mapped
-  rw [ht, bind_ok]
-  obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-    (by simp [conn.DEFAULT_MSS_V4])
-  rw [hcg, bind_ok]
-  simp only [lift, bind_ok]
-  obtain ⟨ka, ut, idle1, w, hs2, -, hw, -, -⟩ := start_idle_spec bR bM eR eM _
-  rw [hs2, bind_ok]
-  obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
-  rw [hm]
-  have hcd0 : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
-    have hbv : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).bv = 0#8 := by
-      apply BitVec.eq_of_getLsbD_eq
-      intro i hi
-      simp [UScalar.bv_and, UScalar.bv_not]
-    have hval : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_DEFERRED).val = 0 :=
-      congrArg BitVec.toNat hbv
-    rwa [UScalar.val_and] at hval
-  refine ⟨_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    hstart_eq, hstart_eq, hstart_eq, hstart_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, hsh_le, by rw [hsh_eq, Slice.len_val],
-    rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, ?_⟩
-  exact empty
+  obtain ⟨row, facts, empty, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  exact ⟨row, facts, empty⟩
+
+/-- The actual shared sender initializer resets its initial segment counter. -/
+theorem start_sending_initial_count {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row) :
+    row.send_cold.iw_sent = 0#u64 := by
+  obtain ⟨actual, ⟨selected, _⟩, _, count⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact count
+
+#print axioms start_sending_initial_count
 
 theorem start_sending_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
