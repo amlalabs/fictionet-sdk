@@ -148,6 +148,7 @@ theorem noPendingEndpointObligations_snoc_process_react
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
+      (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
       ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
     NoPendingEndpointObligations cfg a (tr ++ (.received x m :: rs)) reopened := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
@@ -291,10 +292,13 @@ theorem noPendingEndpointObligations_snoc_process_react
         have hlen : (tr ++ [Entry.received x m]).length = tr.length + 1 := by simp
         rw [← hlen, List.take_length]
       rw [htake_le (Nat.le_refl _), List.take_length, htk1, proj_snoc_received] at hocc
-      obtain ⟨k', t', r, hk'lt, hk'⟩ := hrtt_new i s n hij hi hss hso hocc
-      refine ⟨tr.length + 1 + k', by omega, ?_, t', r, ?_⟩
-      · rw [reactionEnd_at_head_of_all_react hreact]; omega
-      · rw [getElem?_append_tail]; exact hk'
+      rcases hrtt_new i s n hij hi hss hso hocc with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
+      · refine ⟨k, hik, ?_, t', r, ?_⟩
+        · rw [reactionEnd_at_head_of_all_react hreact]; omega
+        · rw [hget_lt hklt]; exact hk
+      · refine ⟨tr.length + 1 + k', by omega, ?_, t', r, ?_⟩
+        · rw [reactionEnd_at_head_of_all_react hreact]; omega
+        · rw [getElem?_append_tail]; exact hk'
   · -- 11. timerExpired userTimeout
     intro i t0 hi hexp
     have hlt := lt_tr_of_not_head_not_rs hi (by intro h; cases h)
