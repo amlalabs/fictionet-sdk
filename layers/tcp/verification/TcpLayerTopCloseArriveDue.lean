@@ -8,6 +8,7 @@ import TcpLayerTopDataTake
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopHandshakeTakeRow
+import TcpLayerTopHandshakeArriveDispatch
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -456,10 +457,88 @@ theorem arrive_done_with_tick_history {M Bf Rn Rw Ow : Type}
     exact Or.inr ⟨rfl, stillOwes, control, tickEvents ++ events,
       by simpa only [List.append_assoc] using rel, atAll, onTimeAll⟩
 
+/-- Reuse the ordinary closed-port receive once the native tick has removed
+the selected TIME-WAIT row. The tick's events precede the closed-port events. -/
+theorem arrive_closed_after_tick_room {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s ticked final : Tcp M Bf Rn Rw Ow} {l tickEvents : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns}
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (rel : TcpTopRel mem laws config key s l h)
+    (tickedRel : TcpTopRel mem laws config key ticked (l ++ tickEvents) h)
+    (clock : ticked.clock = effNow s now)
+    (atTick : (tcpHostForm config.receive_bytes key).At ticked.clock.val tickEvents)
+    (onTimeTick : OnTime (tcpHostForm config.receive_bytes key) l tickEvents
+      ticked.clock.val ticked.clock.val)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (syns : syns_of dg = ok sy)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (keep : syn_ignored decoded.fields.flags sy net = ok false)
+    (unmatched : Tcp.find_for mem ticked net decoded.fields.source_port
+      decoded.fields.destination_port = ok none)
+    (room : ticked.owed_len.val < ((owedLaw laws).view ticked.owed).length)
+    (replay : Tcp.take_general mem ticked net bytes sy
+      (TcpLayerTopCloseArriveCommon.dgCeBit dg) ticked.clock = ok (.Closed, final))
+    (original : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  let spec := tcpHostForm config.receive_bytes key
+  let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
+  have ceRead : ce_of net dg = ok ce :=
+    TcpLayerTopCloseArriveCommon.ce_of_eq_dgCeBit addresses network
+  have replayNative := TcpLayerTopHandshakeArriveDispatch.take_with_ce_unmatched_at_clock
+    net bytes sy ce tickedRel decode unmatched
+  have actual := takes_arrive_of_take_with_ce mem ticked final ticked.clock proto dg
+    addresses network data syns ceRead (replayNative.trans replay)
+  obtain ⟨sA, dA, net', bytes', sy', ce', input, addresses', network', data', syns', ceRead',
+    inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, finish⟩ :=
+      TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
+  obtain ⟨sourceEq, destinationEq⟩ := Prod.mk.inj (Result.ok_injective (addresses'.symm.trans addresses))
+  subst sA dA
+  have netEq := Option.some.inj (Result.ok_injective (network'.symm.trans network))
+  have bytesEq := Result.ok_injective (data'.symm.trans data)
+  have syEq := Result.ok_injective (syns'.symm.trans syns)
+  subst net' bytes' sy'
+  obtain ⟨seg, wire, header, _⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
+    cases net <;> exact wire
+  obtain ⟨after, events, replayed, related, atTail, onTimeTail⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.arrive_transport_closed_taken ticked.clock proto dg
+      src dst net bytes sy ce' input decoded seg tickedRel network decode syns keep
+      unmatched room received header inputBytes inputLocal broadcast sourceValid pairNet below
+      (fun r after => finish ticked after ticked.clock r)
+  rw [actual] at replayed
+  have finalEq : after = final := (Prod.mk.inj (Result.ok_injective replayed)).2.symm
+  rw [finalEq] at related
+  have beforeClock : spec.clock l now = ticked.clock.val := by
+    rw [clock]
+    exact (TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv).symm
+  have afterClock : spec.clock (l ++ tickEvents) ticked.clock = ticked.clock.val := by
+    unfold Machines.Rfc.clock
+    rw [← tickedRel.clock_inv.clock_eq, Nat.max_self]
+  rw [afterClock] at atTail onTimeTail
+  refine ⟨.Done, final, original, trivial, Or.inl ⟨tickEvents ++ events, ?_, ?_, ?_,
+    (by intro impossible; cases impossible), (by intro _ impossible; cases impossible)⟩⟩
+  · simpa only [List.append_assoc, Machines.Calls.answer] using related
+  · rw [beforeClock]
+    intro e member t time
+    rcases List.mem_append.mp member with emitted | received
+    · exact atTick e emitted t time
+    · exact atTail e received t time
+  · rw [beforeClock]
+    intro recoverable
+    simpa only [List.append_assoc] using onTimeTail (onTimeTick recoverable)
+
 #print axioms take_general_after_tick_listener_spec
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
 #print axioms time_wait_transport_after_tick
 #print axioms arrive_done_with_tick_history
+#print axioms arrive_closed_after_tick_room
 
 end TcpLayerTopCloseArriveDue
