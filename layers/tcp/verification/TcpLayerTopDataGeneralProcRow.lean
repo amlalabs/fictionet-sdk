@@ -41,6 +41,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   live_no_close_report : row'.state ≠ .Closed →
     row'.reports.close = conn.CloseReport.None
   est_fin_none : row'.state = .Established → row'.send.fin = .None
+  echo_negotiated : EchoRow row'
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view row'.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
   retrans_limits_wf : row'.retrans.r1_ms = 3000#u64 ∧

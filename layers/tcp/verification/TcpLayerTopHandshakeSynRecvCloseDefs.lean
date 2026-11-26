@@ -92,6 +92,7 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2)
   -- The CLOSED row after.
   closed : row2.state = .Closed
+  echo_negotiated : EchoRow row2
   generation : row2.generation = row.generation
   reset : row2.reset = row.reset
   owes : row2.owes = (match row2.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)

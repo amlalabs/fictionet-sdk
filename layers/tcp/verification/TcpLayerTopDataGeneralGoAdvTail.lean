@@ -86,7 +86,7 @@ theorem go_tail_keep {B E : Type}
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
-      IdleClauses c') := by
+      IdleClauses c') ∧ (EchoRow c2 → EchoRow c') := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -239,7 +239,7 @@ theorem go_tail_keep {B E : Type}
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, h6st,
     v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.outstanding_since.trans g_os,
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
-    v.user_timeout_ms.trans g_utm, ?_, fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
+    v.user_timeout_ms.trans g_utm, ?_, fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
     exact h3per
@@ -273,6 +273,12 @@ theorem go_tail_keep {B E : Type}
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
       hcl.congr v⟩
+  · intro echo
+    have beforeText := go_pre_text_echo iR iM eR eM hc3 (hc4a hA)
+      (fun hs => hc4b (fun _ => hs)) hc5a hc5b echo
+    change EchoRow c6
+    rw [heq]
+    exact beforeText
 
 #print axioms go_tail_keep
 
