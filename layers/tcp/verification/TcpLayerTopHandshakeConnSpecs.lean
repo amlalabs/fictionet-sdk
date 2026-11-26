@@ -834,8 +834,13 @@ theorem listen_spec {B E : Type}
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) != 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now =
         (do let ts_off ← ts_offset key ends
-            let row1 ← user.Conn.accept_syn bR bM eR eM row mss window_scale sack_permitted seg ends now
-            ok (.None, { row1 with send_cold := { row1.send_cold with ts_offset := ts_off } }))) ∧
+            let accepted ← user.Conn.accept_syn bR bM eR eM row mss window_scale sack_permitted seg ends now
+            let stamped := { accepted with send_cold := { accepted.send_cold with ts_offset := ts_off } }
+            if accepted.agreed.send_mss = 0#u64 then
+              let closed ← arrive.Conn.reset bR bM eR eM stamped
+              let reply ← arrive.reset_for seg
+              ok (reply, closed)
+            else ok (.None, stamped))) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) = 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) := by
   have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f => by
