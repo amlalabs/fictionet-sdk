@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.output_Plan
@@ -43,14 +44,14 @@ def output.Conn.arm_deferred_first
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if self.send.max = self.send.una
+  if self.incarnation.send.max = self.incarnation.send.una
   then
-    if self.timers.retransmit = seq.FAR
+    if self.incarnation.timers.retransmit = seq.FAR
     then
-      if plan.seq = self.send.una
+      if plan.seq = self.incarnation.send.una
       then
         let (s, b) ←
-          match self.state with
+          match self.incarnation.state with
           | conn.State.Closed => ok (conn.State.Closed, true)
           | conn.State.Listen => ok (conn.State.Listen, true)
           | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -63,19 +64,20 @@ def output.Conn.arm_deferred_first
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, true)
         if b
-        then ok { self with state := s }
+        then
+          ok { self with incarnation := { self.incarnation with state := s } }
         else
           let i ← lift (arrive.SYN ||| arrive.FIN)
           let i1 ← lift (plan.flags &&& i)
           if (plan.text != 0#u64) || (i1 != 0#u8)
           then
             let i2 ←
-              if self.send.una != self.send.iss
+              if self.incarnation.send.una != self.incarnation.send.iss
               then
-                if self.send.window = 0#u64
+                if self.incarnation.send.window = 0#u64
                 then ok now
-                else ok self.retrans.probe_since
-              else ok self.retrans.probe_since
+                else ok self.incarnation.retrans.probe_since
+              else ok self.incarnation.retrans.probe_since
             let i3 ←
               conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -83,15 +85,20 @@ def output.Conn.arm_deferred_first
                 {
                   self
                     with
-                    state := s,
-                    retrans :=
+                    incarnation :=
                       {
-                        self.retrans
+                        self.incarnation
                           with
-                          una_since := now,
-                          probe_since := i2,
-                          retransmissions := 0#u8,
-                          r1_advised := false
+                          state := s,
+                          retrans :=
+                            {
+                              self.incarnation.retrans
+                                with
+                                una_since := now,
+                                probe_since := i2,
+                                retransmissions := 0#u8,
+                                r1_advised := false
+                            }
                       }
                 }
             let i4 ← lift (core.num.U64.saturating_add now i3)
@@ -101,18 +108,25 @@ def output.Conn.arm_deferred_first
               {
                 self
                   with
-                  state := s,
-                  retrans :=
+                  incarnation :=
                     {
-                      self.retrans
+                      self.incarnation
                         with
-                        una_since := now,
-                        probe_since := i2,
-                        retransmissions := 0#u8,
-                        r1_advised := false
+                        state := s,
+                        retrans :=
+                          {
+                            self.incarnation.retrans
+                              with
+                              una_since := now,
+                              probe_since := i2,
+                              retransmissions := 0#u8,
+                              r1_advised := false
+                          }
                     }
               } i4
-          else ok { self with state := s }
+          else
+            ok
+              { self with incarnation := { self.incarnation with state := s } }
       else ok self
     else ok self
   else ok self
@@ -156,8 +170,15 @@ def Tcp.deferred_chosen
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
             self1.built.plan now1
-        let i ← lift (c1.cold_mask ||| conn.COLD_DEFERRED)
-        let t1 := row_mut_back (some { c1 with owes := false, cold_mask := i })
+        let i ← lift (c1.incarnation.cold_mask ||| conn.COLD_DEFERRED)
+        let t1 :=
+          row_mut_back (some
+            {
+              c1
+                with
+                incarnation := { c1.incarnation with cold_mask := i },
+                owes := false
+            })
         ok (t1, self1.built)
     let i ← lift (self1.deferred_mask ||| DEFERRED_ROWS)
     let next ← row + 1#usize

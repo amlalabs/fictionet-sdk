@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.seq_arm
@@ -34,8 +34,8 @@ def conn.Conn.set_ack
   assemble.Run)) (self : conn.Conn B E) («at» : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let t ← conn.Timers.settle { self.timers with ack := «at» }
-  ok { self with timers := t }
+  let t ← conn.Timers.settle { self.incarnation.timers with ack := «at» }
+  ok { self with incarnation := { self.incarnation with timers := t } }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::text_taken_delayed]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -49,11 +49,12 @@ def arrive.Conn.text_taken_delayed
   := do
   let i ← seq.FAR - 1#u64
   if self.now >= i
-  then ok { self with ack_owed := true }
+  then
+    ok { self with incarnation := { self.incarnation with ack_owed := true } }
   else
-    if self.timers.ack = seq.FAR
+    if self.incarnation.timers.ack = seq.FAR
     then
-      let «at» ← seq.arm self.now self.ack_delay_ms
+      let «at» ← seq.arm self.now self.settings.ack_delay_ms
       conn.Conn.set_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self «at»
@@ -69,19 +70,35 @@ def arrive.Conn.text_taken
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let i ← lift (core.num.U8.saturating_add self.recv.unacknowledged 1#u8)
-  if (self.ack_delay_ms = 0#u64) || (i >= 2#u8)
+  let i ←
+    lift (core.num.U8.saturating_add self.incarnation.recv.unacknowledged 1#u8)
+  if (self.settings.ack_delay_ms = 0#u64) || (i >= 2#u8)
   then
     ok
       {
         self
           with
-          ack_owed := true, recv := { self.recv with unacknowledged := i }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                ack_owed := true,
+                recv := { self.incarnation.recv with unacknowledged := i }
+            }
       }
   else
     arrive.Conn.text_taken_delayed coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      { self with recv := { self.recv with unacknowledged := i } }
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                recv := { self.incarnation.recv with unacknowledged := i }
+            }
+      }
 
 end fictionet_layer_tcp

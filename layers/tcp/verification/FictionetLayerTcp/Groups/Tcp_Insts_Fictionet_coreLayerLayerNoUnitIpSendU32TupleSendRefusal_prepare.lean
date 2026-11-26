@@ -61,7 +61,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       match o1 with
       | none => ok (none, self1)
       | some row =>
-        let i ← lift (row.cold_mask &&& conn.COLD_TX)
+        let i ← lift (row.incarnation.cold_mask &&& conn.COLD_TX)
         let (b, (tos, hop_limit)) ←
           if i != 0#u8
           then
@@ -75,7 +75,8 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
                 self1.built.plan
             ok (self1.built, p)
           else ok (self1.built, (0#u8, none))
-        let requested ← send_of_with row.ends.network len tos hop_limit
+        let requested ←
+          send_of_with row.incarnation.ends.network len tos hop_limit
         ok (some { len, requested, least := 0#usize },
           { self1 with built := b })
 

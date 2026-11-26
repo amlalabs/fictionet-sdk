@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
@@ -39,10 +39,10 @@ def output.Conn.data_mss_cold
       coreconvertAsMutESliceRunInst self true
   let blocks ← lift (UScalar.cast .U64 i)
   if blocks = 0#u64
-  then ok self.agreed.send_mss
+  then ok self.incarnation.agreed.send_mss
   else
     let b ←
-      match self.agreed.stamps with
+      match self.incarnation.agreed.stamps with
       | conn.Stamps.Off => ok false
       | conn.Stamps.On => ok true
     let extra ←
@@ -51,6 +51,6 @@ def output.Conn.data_mss_cold
       else do
            let i1 ← 8#u64 * blocks
            4#u64 + i1
-    seq.sub0 self.agreed.send_mss extra
+    seq.sub0 self.incarnation.agreed.send_mss extra
 
 end fictionet_layer_tcp

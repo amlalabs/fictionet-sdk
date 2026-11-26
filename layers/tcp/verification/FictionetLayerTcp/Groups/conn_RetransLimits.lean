@@ -22,7 +22,6 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 structure conn.RetransLimits where
-  r2_ms : Std.U64
   r2_syn_ms : Std.U64
   una_since : Std.U64
   probe_since : Std.U64

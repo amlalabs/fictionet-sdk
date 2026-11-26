@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_Resend
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Answered
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
 @[expose] public section
@@ -39,33 +39,63 @@ def arrive.Conn.check_retrans_r1_r2
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
-  if self.retrans.retransmissions <= conn.R1_RETRANSMISSIONS
+  if self.incarnation.retrans.retransmissions <= conn.R1_RETRANSMISSIONS
   then ok (true, self)
   else
     let (a, b) ←
-      match self.probe_answered with
+      match self.incarnation.probe_answered with
       | conn.Answered.No => ok (conn.Answered.No, false)
       | conn.Answered.Yes => ok (conn.Answered.Yes, true)
-    if ((¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)) &&
-      b
-    then ok (true, { self with probe_answered := a })
+    if ((¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
+      (self.incarnation.send.window = 0#u64)) && b
+    then
+      ok (true,
+        {
+          self
+            with
+            incarnation := { self.incarnation with probe_answered := a }
+        })
     else
       let since ←
-        if (¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)
-        then ok self.retrans.probe_since
-        else ok self.retrans.una_since
+        if (¬ (self.incarnation.send.una = self.incarnation.send.iss)) &&
+          (self.incarnation.send.window = 0#u64)
+        then ok self.incarnation.retrans.probe_since
+        else ok self.incarnation.retrans.una_since
       if since = seq.FAR
-      then ok (true, { self with probe_answered := a })
+      then
+        ok (true,
+          {
+            self
+              with
+              incarnation := { self.incarnation with probe_answered := a }
+          })
       else
         let elapsed ← seq.sub0 now since
-        let r2 ←
-          if self.send.una = self.send.iss
-          then ok self.retrans.r2_syn_ms
-          else ok self.retrans.r2_ms
+        let (s, r2) ←
+          if self.incarnation.send.una = self.incarnation.send.iss
+          then ok (self.settings, self.incarnation.retrans.r2_syn_ms)
+          else ok (self.settings, self.settings.r2_ms)
         if (r2 < seq.FAR) && (elapsed >= r2)
         then
           ok (false,
-            { self with resend := conn.Resend.No, probe_answered := a })
-        else ok (true, { self with probe_answered := a })
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      resend := conn.Resend.No, probe_answered := a
+                  },
+                settings := s
+            })
+        else
+          ok (true,
+            {
+              self
+                with
+                incarnation := { self.incarnation with probe_answered := a },
+                settings := s
+            })
 
 end fictionet_layer_tcp

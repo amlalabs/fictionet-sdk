@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,7 +47,7 @@ def conn.Conn.room
   := do
   let i ←
     ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.recv.buffer
+      self.recv_buffer
   ok (UScalar.cast .U64 i)
 
 end fictionet_layer_tcp

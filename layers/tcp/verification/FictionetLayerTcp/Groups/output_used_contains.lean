@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_SackBlock
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.output_find_run_covering_loop
@@ -118,14 +118,14 @@ def output.Conn.fill_sack
   if max_blocks = 0#usize
   then ok options
   else
-    let rows ← coreconvertAsRefESliceRunInst.as_ref self.recv.early.rows
+    let rows ← coreconvertAsRefESliceRunInst.as_ref self.early.rows
     let first ←
-      if self.recv_cold.early_last < self.recv.early.len
-      then ok self.recv_cold.early_last
+      if self.incarnation.recv_cold.early_last < self.early.len
+      then ok self.incarnation.recv_cold.early_last
       else ok 0#usize
-    let used := Array.repeat 4#usize self.recv.early.len
+    let used := Array.repeat 4#usize self.early.len
     let (options1, used1, out) ←
-      if first < self.recv.early.len
+      if first < self.early.len
       then
         do
         let r ← Slice.index_usize rows first
@@ -138,12 +138,12 @@ def output.Conn.fill_sack
         ok ({ options with sack := a }, a1, 1#usize)
       else ok (options, used, 0#usize)
     let (options2, used2, out1) ←
-      output.Conn.fill_sack_loop0 self.recv_cold.sack_recent options1
-        max_blocks rows self.recv.early.len used1 out 0#usize
-        self.recv_cold.sack_recent_len
+      output.Conn.fill_sack_loop0 self.incarnation.recv_cold.sack_recent
+        options1 max_blocks rows self.early.len used1 out 0#usize
+        self.incarnation.recv_cold.sack_recent_len
     let (options3, out2) ←
-      output.Conn.fill_sack_loop1 options2 max_blocks rows self.recv.early.len
-        used2 out1 0#usize
+      output.Conn.fill_sack_loop1 options2 max_blocks rows self.early.len used2
+        out1 0#usize
     let i ← lift (UScalar.cast .U8 out2)
     ok { options3 with sack_len := i }
 

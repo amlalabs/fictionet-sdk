@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_HALF
@@ -35,7 +36,7 @@ def arrive.Conn.ack_of_syn
   Result (conn.Conn B E)
   := do
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -47,37 +48,43 @@ def arrive.Conn.ack_of_syn
     | conn.State.Closing => ok (conn.State.Closing, false)
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let (s1, b1, s2) ←
+  let (s1, s2, b1) ←
     if b
     then
       do
       let (f, b2) ←
-        match self.send.fin with
+        match self.incarnation.send.fin with
         | conn.Fin.None => ok (conn.Fin.None, true)
         | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-        | conn.Fin.Sent _ => ok (self.send.fin, false)
+        | conn.Fin.Sent _ => ok (self.incarnation.send.fin, false)
       let s3 ←
         if b2
         then ok conn.State.Established
         else ok conn.State.FinWait1
-      ok (s3, true, { self.send with fin := f })
-    else ok (s, self.changed, self.send)
+      ok (s3, { self.incarnation.send with fin := f }, true)
+    else ok (s, self.incarnation.send, self.changed)
   let i ← lift (UScalar.cast .U64 window)
-  let i1 ← i <<< self.agreed.send_shift
+  let i1 ← i <<< self.incarnation.agreed.send_shift
   let i2 ← if i1 > s2.max_window
              then ok i1
              else ok s2.max_window
-  let i3 ← seq.lift_seq self.recv.next seg_seq
+  let i3 ← seq.lift_seq self.incarnation.recv.next seg_seq
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
       self
         with
-        state := s1,
-        changed := b1,
-        send :=
-          { s2 with window := i1, wl1 := i3, wl2 := ack, max_window := i2 }
+        incarnation :=
+          {
+            self.incarnation
+              with
+              state := s1,
+              send :=
+                { s2 with window := i1, wl1 := i3, wl2 := ack, max_window := i2
+                }
+          },
+        changed := b1
     }
 
 end fictionet_layer_tcp

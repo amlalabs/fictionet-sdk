@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.seq_reached
@@ -42,7 +42,7 @@ def output.Conn.persist_ms
   let rto ←
     conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
-  if (self.send.window != 0#u64) && (rto > output.SWS_OVERRIDE_MS)
+  if (self.incarnation.send.window != 0#u64) && (rto > output.SWS_OVERRIDE_MS)
   then ok output.SWS_OVERRIDE_MS
   else ok rto
 
@@ -56,25 +56,57 @@ def output.Conn.arm_persist
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if self.send.next != self.send.una
-  then ok { self with timers := { self.timers with persist := seq.FAR } }
+  if self.incarnation.send.next != self.incarnation.send.una
+  then
+    ok
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                timers := { self.incarnation.timers with persist := seq.FAR }
+            }
+      }
   else
     let i ←
       conn.Conn.unsent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     if i = 0#u64
-    then ok { self with timers := { self.timers with persist := seq.FAR } }
+    then
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  timers := { self.incarnation.timers with persist := seq.FAR }
+              }
+        }
     else
-      let b ← seq.reached self.timers.persist now
-      if (self.timers.persist = seq.FAR) || b
+      let b ← seq.reached self.incarnation.timers.persist now
+      if (self.incarnation.timers.persist = seq.FAR) || b
       then
         let i1 ←
           output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self
         let i2 ← lift (core.num.U64.saturating_add now i1)
-        ok { self with timers := { self.timers with persist := i2 } }
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    timers := { self.incarnation.timers with persist := i2 }
+                }
+          }
       else ok self
 
 end fictionet_layer_tcp

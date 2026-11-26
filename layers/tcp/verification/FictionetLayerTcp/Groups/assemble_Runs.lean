@@ -2,6 +2,12 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.conn_ReopenState
+public import FictionetLayerTcp.Groups.conn_CloseReport
+public import FictionetLayerTcp.Groups.conn_Reset
+public import FictionetLayerTcp.Groups.conn_Bound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,17 +32,23 @@ structure assemble.Runs (E : Type _) where
   rows : E
   len : Std.Usize
 
-/-- [fictionet_layer_tcp::conn::Receiving]
+/-- [fictionet_layer_tcp::conn::Conn]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-structure conn.Receiving (B : Type _) (E : Type _) where
-  next : Std.U64
-  edge : Std.U64
-  buffer : ring.Ring B
-  irs : Std.U64
-  urgent : Std.U64
-  unacknowledged : Std.U8
-  fin : Bool
+structure conn.Conn (B : Type _) (E : Type _) where
+  incarnation : conn.Incarnation
+  settings : conn.Settings
+  owes : Bool
+  changed : Bool
+  now : Std.U64
+  bound : conn.Bound
+  reset : conn.Reset
+  generation : Std.U64
+  reports : conn.Reports
+  reopen : conn.ReopenState
+  sacked : assemble.Runs E
+  send_buffer : ring.Ring B
+  recv_buffer : ring.Ring B
   early : assemble.Runs E
 
 end fictionet_layer_tcp

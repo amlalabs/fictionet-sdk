@@ -46,7 +46,7 @@ def Tcp.connect_conflicts_loop
         Tcp.connect_conflicts_loop memoryMemoryInst t skip ends count i1
       | some row =>
         let b ←
-          match row.state with
+          match row.incarnation.state with
           | conn.State.Closed => ok true
           | conn.State.Listen => ok true
           | conn.State.SynSent => ok false
@@ -58,7 +58,7 @@ def Tcp.connect_conflicts_loop
           | conn.State.Closing => ok false
           | conn.State.LastAck => ok false
           | conn.State.TimeWait => ok false
-        let b1 ← same_ends row.ends ends
+        let b1 ← same_ends row.incarnation.ends ends
         if (¬ b) && b1
         then ok true
         else

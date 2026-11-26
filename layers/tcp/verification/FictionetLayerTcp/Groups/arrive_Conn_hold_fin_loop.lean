@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_RecvCold
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +25,7 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/arrive.rs' -/
 @[rust_loop]
 def arrive.Conn.hold_fin_loop
-  (i : Std.Usize) (rc : conn.RecvCold) («at» : Std.U64)
+  (rc : conn.RecvCold) (i : Std.Usize) («at» : Std.U64)
   (rows : Slice assemble.Run) (i1 : Std.Usize) :
   Result conn.RecvCold
   := do
@@ -35,7 +35,7 @@ def arrive.Conn.hold_fin_loop
     if r.end = «at»
     then ok { rc with early_fin := «at» }
     else let i2 ← i1 + 1#usize
-         arrive.Conn.hold_fin_loop i rc «at» rows i2
+         arrive.Conn.hold_fin_loop rc i «at» rows i2
   else ok rc
 partial_fixpoint
 
@@ -49,13 +49,14 @@ def arrive.Conn.hold_fin
   assemble.Run)) (self : conn.Conn B E) («at» : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if («at» <= self.recv.next) || («at» >= self.recv.edge)
+  if («at» <= self.incarnation.recv.next) || («at» >=
+    self.incarnation.recv.edge)
   then ok self
   else
-    let rows ← coreconvertAsRefESliceRunInst.as_ref self.recv.early.rows
+    let rows ← coreconvertAsRefESliceRunInst.as_ref self.early.rows
     let rc ←
-      arrive.Conn.hold_fin_loop self.recv.early.len self.recv_cold «at» rows
-        0#usize
-    ok { self with recv_cold := rc }
+      arrive.Conn.hold_fin_loop self.incarnation.recv_cold self.early.len
+        «at» rows 0#usize
+    ok { self with incarnation := { self.incarnation with recv_cold := rc } }
 
 end fictionet_layer_tcp

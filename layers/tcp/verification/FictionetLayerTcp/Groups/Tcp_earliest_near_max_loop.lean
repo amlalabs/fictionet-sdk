@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.Prepared
@@ -51,7 +51,7 @@ def Tcp.earliest_near_max_loop
       Tcp.earliest_near_max_loop memoryMemoryInst t count at1
     | some row =>
       let (st, b) ←
-        match row.state with
+        match row.incarnation.state with
         | conn.State.Closed => ok (conn.State.Closed, false)
         | conn.State.Listen => ok (conn.State.Listen, false)
         | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -64,17 +64,26 @@ def Tcp.earliest_near_max_loop
         | conn.State.LastAck => ok (conn.State.LastAck, false)
         | conn.State.TimeWait => ok (conn.State.TimeWait, true)
       let (f, b1) ←
-        match row.send.fin with
+        match row.incarnation.send.fin with
         | conn.Fin.None => ok (conn.Fin.None, true)
         | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-        | conn.Fin.Sent _ => ok (row.send.fin, false)
+        | conn.Fin.Sent _ => ok (row.incarnation.send.fin, false)
       let b2 ←
         alive.Conn.idle_on
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with send := { row.send with fin := f } }
+          {
+            row
+              with
+              incarnation :=
+                {
+                  row.incarnation
+                    with
+                    send := { row.incarnation.send with fin := f }
+                }
+          }
       let b3 ←
         match st with
         | conn.State.Closed => ok true
@@ -88,8 +97,9 @@ def Tcp.earliest_near_max_loop
         | conn.State.Closing => ok false
         | conn.State.LastAck => ok false
         | conn.State.TimeWait => ok false
-      if (¬ b3) && ((((b || (row.send.una < row.send.max)) ||
-        (row.send.buffer.len > 0#usize)) || (¬ b1)) || b2)
+      if (¬ b3) && ((((b || (row.incarnation.send.una <
+        row.incarnation.send.max)) || (row.send_buffer.len > 0#usize)) || (¬
+        b1)) || b2)
       then seq.FAR - 1#u64
       else
         let at1 ← «at» + 1#usize
@@ -136,15 +146,15 @@ def Tcp.earliest_deferred_loop
     | some row =>
       if has_deferred_rows
       then
-        let i7 ← lift (row.cold_mask &&& conn.COLD_DEFERRED)
+        let i7 ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
         if i7 != 0#u8
         then
           let w ←
-            if row.timers.wake < seq.FAR
+            if row.incarnation.timers.wake < seq.FAR
             then
-              if row.timers.wake < floor
+              if row.incarnation.timers.wake < floor
               then ok floor
-              else ok row.timers.wake
+              else ok row.incarnation.timers.wake
             else ok i
           let wake1 ← if w < wake
                         then ok w
@@ -175,16 +185,16 @@ def Tcp.earliest_deferred_loop
             then ok 0#u64
             else
               let wake1 ←
-                if row.timers.wake < wake
-                then ok row.timers.wake
+                if row.incarnation.timers.wake < wake
+                then ok row.incarnation.timers.wake
                 else ok wake
               let at1 ← «at» + 1#usize
               Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b
                 b1 b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
           else
             let wake1 ←
-              if row.timers.wake < wake
-              then ok row.timers.wake
+              if row.incarnation.timers.wake < wake
+              then ok row.incarnation.timers.wake
               else ok wake
             let at1 ← «at» + 1#usize
             Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b
@@ -212,16 +222,16 @@ def Tcp.earliest_deferred_loop
           then ok 0#u64
           else
             let wake1 ←
-              if row.timers.wake < wake
-              then ok row.timers.wake
+              if row.incarnation.timers.wake < wake
+              then ok row.incarnation.timers.wake
               else ok wake
             let at1 ← «at» + 1#usize
             Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b
               b1 b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
         else
           let wake1 ←
-            if row.timers.wake < wake
-            then ok row.timers.wake
+            if row.incarnation.timers.wake < wake
+            then ok row.incarnation.timers.wake
             else ok wake
           let at1 ← «at» + 1#usize
           Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b b1
@@ -326,16 +336,16 @@ def Tcp.earliest_loop
         then ok 0#u64
         else
           let wake1 ←
-            if row.timers.wake < wake
-            then ok row.timers.wake
+            if row.incarnation.timers.wake < wake
+            then ok row.incarnation.timers.wake
             else ok wake
           let at1 ← «at» + 1#usize
           Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 p b b1 b2 i3 i4 i5
             p1 count wake1 at1
       else
         let wake1 ←
-          if row.timers.wake < wake
-          then ok row.timers.wake
+          if row.incarnation.timers.wake < wake
+          then ok row.incarnation.timers.wake
           else ok wake
         let at1 ← «at» + 1#usize
         Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 p b b1 b2 i3 i4 i5 p1

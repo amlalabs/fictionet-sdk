@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Bound
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Match
@@ -67,7 +68,7 @@ def matches_peer_early
   if b
   then
     let b1 ← bound_to_peer row.bound network
-    if (row.ends.local_port = destination_port) && b1
+    if (row.incarnation.ends.local_port = destination_port) && b1
     then ok Match.Listener
     else ok Match.No
   else
@@ -87,11 +88,11 @@ def matches_peer_early
     if b1
     then ok Match.No
     else
-      if (row.ends.local_port != destination_port) || (row.ends.remote_port !=
-        source_port)
+      if (row.incarnation.ends.local_port != destination_port) ||
+        (row.incarnation.ends.remote_port != source_port)
       then ok Match.No
       else
-        match row.ends.network with
+        match row.incarnation.ends.network with
         | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
           match network with
           | fictionet_proto_tcp.segment.Network.V4 peer us =>
@@ -116,7 +117,7 @@ def matches_peer
   Result Match
   := do
   let (state, b) ←
-    match row.state with
+    match row.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, true)
     | conn.State.SynSent => ok (conn.State.SynSent, true)
@@ -131,11 +132,11 @@ def matches_peer
   if b
   then matches_peer_early row network source_port destination_port state
   else
-    if (row.ends.local_port != destination_port) || (row.ends.remote_port !=
-      source_port)
+    if (row.incarnation.ends.local_port != destination_port) ||
+      (row.incarnation.ends.remote_port != source_port)
     then ok Match.No
     else
-      match row.ends.network with
+      match row.incarnation.ends.network with
       | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
         match network with
         | fictionet_proto_tcp.segment.Network.V4 peer us =>

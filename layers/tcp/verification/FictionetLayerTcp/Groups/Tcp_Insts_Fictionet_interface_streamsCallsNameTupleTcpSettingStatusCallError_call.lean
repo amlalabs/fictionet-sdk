@@ -57,7 +57,7 @@ def
       user.CallError.ConnectionDoesNotExist, self2)
   | some row =>
     let (s, b) ←
-      match row.state with
+      match row.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, true)
       | conn.State.Listen => ok (conn.State.Listen, false)
       | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -71,7 +71,9 @@ def
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
     if b
     then
-      let self2 := named_mut_back (some { row with state := s })
+      let self2 :=
+        named_mut_back (some
+          { row with incarnation := { row.incarnation with state := s } })
       ok (fictionet_interface_streams.Called.Refused
         user.CallError.ConnectionDoesNotExist, self2)
     else
@@ -89,15 +91,23 @@ def
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with state := s, now := i } i1 SendParams.NONE.urgent
+              {
+                row
+                  with
+                  incarnation := { row.incarnation with state := s }, now := i
+              } i1 SendParams.NONE.urgent
           ok (row2, done2)
         | fictionet_interface_streams.Call.Receive count =>
           do
-          let i1 ← lift (UScalar.cast .U64 row.recv.buffer.len)
+          let i1 ← lift (UScalar.cast .U64 row.recv_buffer.len)
           if count > i1
           then
-            ok ({ row with state := s, now := i }, core.result.Result.Err
-              user.CallError.InsufficientResources)
+            ok
+              ({
+                 row
+                   with
+                   incarnation := { row.incarnation with state := s }, now := i
+               }, core.result.Result.Err user.CallError.InsufficientResources)
           else
             let i2 ← lift (UScalar.cast .Usize count)
             let (done2, row2) ←
@@ -106,7 +116,12 @@ def
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with state := s, now := i } i2
+                {
+                  row
+                    with
+                    incarnation := { row.incarnation with state := s },
+                    now := i
+                } i2
             ok (row2, done2)
         | fictionet_interface_streams.Call.Close =>
           do
@@ -116,7 +131,11 @@ def
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with state := s, now := i }
+              {
+                row
+                  with
+                  incarnation := { row.incarnation with state := s }, now := i
+              }
           ok (row2, done2)
         | fictionet_interface_streams.Call.Abort =>
           do
@@ -126,7 +145,11 @@ def
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with state := s, now := i }
+              {
+                row
+                  with
+                  incarnation := { row.incarnation with state := s }, now := i
+              }
           ok (row2, done2)
       let self2 ←
         if row1.reports.pending

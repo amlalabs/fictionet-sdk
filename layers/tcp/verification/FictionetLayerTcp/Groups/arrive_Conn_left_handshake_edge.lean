@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 @[expose] public section
@@ -33,18 +33,23 @@ def arrive.Conn.left_handshake_edge
   Result (conn.Conn B E)
   := do
   let t ←
-    if una = self.send.iss
+    if una = self.incarnation.send.iss
     then
-      if ack > self.send.iss
-      then fictionet_core.rtt.Tcp.begin_data self.rtt
-      else ok self.rtt
-    else ok self.rtt
-  let i ← self.send.iss + 1#u64
+      if ack > self.incarnation.send.iss
+      then fictionet_core.rtt.Tcp.begin_data self.incarnation.rtt
+      else ok self.incarnation.rtt
+    else ok self.incarnation.rtt
+  let i ← self.incarnation.send.iss + 1#u64
   let i1 ← lift (~~~ conn.COLD_IW)
-  let i2 ← lift (self.cold_mask &&& i1)
+  let i2 ← lift (self.incarnation.cold_mask &&& i1)
   let i3 ← lift (UScalar.cast_fromBool .U8 (ack = i))
   let i4 ← i3 <<< 3#i32
   let i5 ← lift (i2 ||| i4)
-  ok { self with cold_mask := i5, rtt := t }
+  ok
+    {
+      self
+        with
+        incarnation := { self.incarnation with cold_mask := i5, rtt := t }
+    }
 
 end fictionet_layer_tcp

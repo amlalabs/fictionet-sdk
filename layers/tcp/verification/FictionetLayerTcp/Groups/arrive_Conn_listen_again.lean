@@ -5,11 +5,12 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
+public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,31 +42,39 @@ def arrive.Conn.listen_again
   := do
   let r ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.send.buffer
+      self.send_buffer
   let r1 ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.recv.buffer
+      self.recv_buffer
   let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.recv.early
-  let rs ← conn.ReopenState.NONE
+      coreconvertAsMutESliceRunInst self.early
   let i ← lift (~~~ conn.COLD_DEFERRED)
-  let i1 ← lift (self.cold_mask &&& i)
+  let i1 ← lift (self.incarnation.cold_mask &&& i)
   ok
     {
       self
         with
-        state := conn.State.Listen,
-        ack_owed := false,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := i1,
-        timers := conn.Timers.NONE,
-        send := { self.send with buffer := r, fin := conn.Fin.None },
-        recv := { self.recv with buffer := r1, fin := false, early := r2 },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        challenge := { self.challenge with count := 0#u32 },
-        reopen := rs
+        incarnation :=
+          {
+            self.incarnation
+              with
+              state := conn.State.Listen,
+              ack_owed := false,
+              keep_alive_owed := conn.KeepAlive.No,
+              cold_mask := i1,
+              timers := conn.Timers.NONE,
+              send := { self.incarnation.send with fin := conn.Fin.None },
+              recv := { self.incarnation.recv with fin := false },
+              keep_alive_at := seq.FAR,
+              user_timeout_at := seq.FAR,
+              challenge := { self.incarnation.challenge with count := 0#u32 },
+              tw_at_far := false
+          },
+        reopen := conn.ReopenState.NONE,
+        send_buffer := r,
+        recv_buffer := r1,
+        early := r2
     }
 
 end fictionet_layer_tcp

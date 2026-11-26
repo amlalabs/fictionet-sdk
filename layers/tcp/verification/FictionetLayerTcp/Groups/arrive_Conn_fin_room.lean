@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,8 +31,8 @@ def arrive.Conn.fin_room
   assemble.Run)) (self : conn.Conn B E) :
   Result Std.U64
   := do
-  if self.recv_cold.early_fin >= self.recv.next
-  then self.recv_cold.early_fin - self.recv.next
+  if self.incarnation.recv_cold.early_fin >= self.incarnation.recv.next
+  then self.incarnation.recv_cold.early_fin - self.incarnation.recv.next
   else ok seq.FAR
 
 end fictionet_layer_tcp

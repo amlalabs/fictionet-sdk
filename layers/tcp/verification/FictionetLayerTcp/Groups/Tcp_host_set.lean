@@ -49,7 +49,7 @@ def Tcp.host_set
       { self with rows := t })
   | some row =>
     let b ←
-      match row.state with
+      match row.incarnation.state with
       | conn.State.Closed => ok true
       | conn.State.Listen => ok false
       | conn.State.SynSent => ok false

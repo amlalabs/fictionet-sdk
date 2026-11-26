@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,21 +33,48 @@ def output.Conn.sent_karn
   Result (conn.Conn B E)
   := do
   if seq < prev_max
-  then ok { self with karn := { self.karn with active := false } }
+  then
+    ok
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                karn := { self.incarnation.karn with active := false }
+            }
+      }
   else
     let (s, b) ←
-      match self.agreed.stamps with
+      match self.incarnation.agreed.stamps with
       | conn.Stamps.Off => ok (conn.Stamps.Off, true)
       | conn.Stamps.On => ok (conn.Stamps.On, false)
-    if (¬ self.karn.active) && b
+    if (¬ self.incarnation.karn.active) && b
     then
       ok
         {
           self
             with
-            agreed := { self.agreed with stamps := s },
-            karn := { seq := «end», sent_at := now, active := true }
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  agreed := { self.incarnation.agreed with stamps := s },
+                  karn := { seq := «end», sent_at := now, active := true }
+              }
         }
-    else ok { self with agreed := { self.agreed with stamps := s } }
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  agreed := { self.incarnation.agreed with stamps := s }
+              }
+        }
 
 end fictionet_layer_tcp

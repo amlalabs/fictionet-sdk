@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_MSL_MS
@@ -83,29 +82,42 @@ def arrive.Conn.join_early_held
   := do
   let («end», r) ←
     assemble.Runs.reached coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.recv.early self.recv.next
+      coreconvertAsMutESliceRunInst self.early self.incarnation.recv.next
   let self1 ←
-    if «end» > self.recv.next
+    if «end» > self.incarnation.recv.next
     then
       do
-      let i ← «end» - self.recv.next
+      let i ← «end» - self.incarnation.recv.next
       let i1 ← lift (UScalar.cast .Usize i)
       let r1 ←
         ring.Ring.extend coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self.recv.buffer i1
+          coreconvertAsMutBSliceU8Inst self.recv_buffer i1
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
           self
             with
-            ack_owed := true,
-            recv :=
-              { self.recv with next := «end», buffer := r1, early := r }
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  ack_owed := true,
+                  recv := { self.incarnation.recv with next := «end» }
+              },
+            recv_buffer := r1,
+            early := r
         }
     else
-      ok { self with ack_owed := true, recv := { self.recv with early := r } }
-  if («end» = self1.recv_cold.early_fin) && («end» < self1.recv.edge)
+      ok
+        {
+          self
+            with
+            incarnation := { self.incarnation with ack_owed := true },
+            early := r
+        }
+  if («end» = self1.incarnation.recv_cold.early_fin) && («end» <
+    self1.incarnation.recv.edge)
   then
     arrive.Conn.arrive_fin coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

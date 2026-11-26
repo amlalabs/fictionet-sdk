@@ -49,11 +49,11 @@ def Tcp.tick_loop
                 ok (t1, false, false, false)
       | some row =>
         do
-        let b ← seq.reached row.timers.wake now
+        let b ← seq.reached row.incarnation.timers.wake now
         if b
         then
           let (s, was_syn_recv) ←
-            match row.state with
+            match row.incarnation.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -71,9 +71,10 @@ def Tcp.tick_loop
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with state := s } now
+              { row with incarnation := { row.incarnation with state := s } }
+              now
           let (s1, b1) ←
-            match row1.state with
+            match row1.incarnation.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, true)
             | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -85,9 +86,12 @@ def Tcp.tick_loop
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let t1 := row_mut_back (some { row1 with state := s1 })
-          ok (t1, row1.reports.pending, row1.retrans.negative_advice_owed,
-            was_syn_recv && b1)
+          let t1 :=
+            row_mut_back (some
+              { row1 with incarnation := { row1.incarnation with state := s1 }
+              })
+          ok (t1, row1.reports.pending,
+            row1.incarnation.retrans.negative_advice_owed, was_syn_recv && b1)
         else
           let b1 ←
             conn.Conn.time_wait_due
@@ -98,7 +102,7 @@ def Tcp.tick_loop
           if b1
           then
             let (s, was_syn_recv) ←
-              match row.state with
+              match row.incarnation.state with
               | conn.State.Closed => ok (conn.State.Closed, false)
               | conn.State.Listen => ok (conn.State.Listen, false)
               | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -116,9 +120,10 @@ def Tcp.tick_loop
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with state := s } now
+                { row with incarnation := { row.incarnation with state := s } }
+                now
             let (s1, b2) ←
-              match row1.state with
+              match row1.incarnation.state with
               | conn.State.Closed => ok (conn.State.Closed, false)
               | conn.State.Listen => ok (conn.State.Listen, true)
               | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -130,9 +135,16 @@ def Tcp.tick_loop
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            let t1 := row_mut_back (some { row1 with state := s1 })
-            ok (t1, row1.reports.pending, row1.retrans.negative_advice_owed,
-              was_syn_recv && b2)
+            let t1 :=
+              row_mut_back (some
+                {
+                  row1
+                    with
+                    incarnation := { row1.incarnation with state := s1 }
+                })
+            ok (t1, row1.reports.pending,
+              row1.incarnation.retrans.negative_advice_owed, was_syn_recv &&
+              b2)
           else let t1 := row_mut_back o
                ok (t1, false, false, false)
     let self1 ←

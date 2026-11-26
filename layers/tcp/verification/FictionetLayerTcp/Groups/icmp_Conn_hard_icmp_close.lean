@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Opened
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
@@ -37,7 +37,7 @@ def icmp.Conn.hard_icmp_close
   Result (Bool × (conn.Conn B E))
   := do
   let (o, passive) ←
-    match self.opened with
+    match self.incarnation.opened with
     | conn.Opened.Active => ok (conn.Opened.Active, false)
     | conn.Opened.Passive => ok (conn.Opened.Passive, true)
   let self1 ←
@@ -45,29 +45,25 @@ def icmp.Conn.hard_icmp_close
     then
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self with opened := o }
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with opened := o } }
     else
       do
       let self2 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with opened := o }
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with opened := o } }
       let r ←
         ring.Ring.clear coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self2.send.buffer
+          coreconvertAsMutBSliceU8Inst self2.send_buffer
       let r1 ←
         ring.Ring.clear coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self2.recv.buffer
+          coreconvertAsMutBSliceU8Inst self2.recv_buffer
       let r2 ←
         assemble.Runs.clear coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self2.recv.early
-      ok
-        {
-          self2
-            with
-            send := { self2.send with buffer := r },
-            recv := { self2.recv with buffer := r1, early := r2 }
-        }
+          coreconvertAsMutESliceRunInst self2.early
+      ok { self2 with send_buffer := r, recv_buffer := r1, early := r2 }
   let self2 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

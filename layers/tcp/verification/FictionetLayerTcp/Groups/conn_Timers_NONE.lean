@@ -5,12 +5,13 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Reset
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
+public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,10 +54,9 @@ def arrive.Conn.close_row
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let rs ← conn.ReopenState.NONE
   let i ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
   let i1 ← lift (~~~ i)
-  let i2 ← lift (self.cold_mask &&& i1)
+  let i2 ← lift (self.incarnation.cold_mask &&& i1)
   let (r, b) ←
     match self.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
@@ -65,18 +65,24 @@ def arrive.Conn.close_row
     {
       self
         with
-        state := conn.State.Closed,
+        incarnation :=
+          {
+            self.incarnation
+              with
+              state := conn.State.Closed,
+              ack_owed := false,
+              keep_alive_owed := conn.KeepAlive.No,
+              cold_mask := i2,
+              timers := conn.Timers.NONE,
+              send := { self.incarnation.send with fin := conn.Fin.None },
+              keep_alive_at := seq.FAR,
+              user_timeout_at := seq.FAR,
+              tw_at_far := false
+          },
         owes := (¬ b),
-        ack_owed := false,
         changed := true,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := i2,
-        timers := conn.Timers.NONE,
-        send := { self.send with fin := conn.Fin.None },
         reset := r,
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        reopen := rs
+        reopen := conn.ReopenState.NONE
     }
 
 end fictionet_layer_tcp

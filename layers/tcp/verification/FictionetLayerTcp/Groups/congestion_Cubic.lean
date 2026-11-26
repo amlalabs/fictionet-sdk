@@ -33,4 +33,10 @@ structure congestion.Cubic where
   cwnd_cnt : Std.U64
   est_rem : Std.U64
 
+/-- [fictionet_layer_tcp::conn::Cc]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+structure conn.Cc where
+  cubic : congestion.Cubic
+
 end fictionet_layer_tcp

@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Answered
-public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
@@ -45,7 +46,7 @@ def conn.Conn.refresh_cold_mask
   Result (conn.Conn B E)
   := do
   let (r, in_fast) ←
-    match self.congestion.recovery with
+    match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
@@ -55,19 +56,19 @@ def conn.Conn.refresh_cold_mask
     | congestion.Recovery.Fast => ok false
     | congestion.Recovery.Timeout => ok true
   let (o, b) ←
-    match self.hop_limit with
+    match self.settings.hop_limit with
     | none => ok (none, false)
-    | some _ => ok (self.hop_limit, true)
+    | some _ => ok (self.settings.hop_limit, true)
   let (e, b1) ←
-    match self.ecn.enabled with
+    match self.incarnation.ecn.enabled with
     | conn.Ecn.Off => ok (conn.Ecn.Off, false)
     | conn.Ecn.On => ok (conn.Ecn.On, true)
   let (e1, b2) ←
-    match self.agreed.ecn with
+    match self.incarnation.agreed.ecn with
     | conn.Ecn.Off => ok (conn.Ecn.Off, false)
     | conn.Ecn.On => ok (conn.Ecn.On, true)
   let (s, b3) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, true)
     | conn.State.SynSent => ok (conn.State.SynSent, true)
@@ -80,11 +81,11 @@ def conn.Conn.refresh_cold_mask
     | conn.State.LastAck => ok (conn.State.LastAck, false)
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   let (s1, b4) ←
-    match self.agreed.stamps with
+    match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
     | conn.Stamps.On => ok (conn.Stamps.On, true)
   let (a, b5) ←
-    match self.cc.algorithm with
+    match self.settings.algorithm with
     | congestion.Algorithm.Reno => ok (congestion.Algorithm.Reno, true)
     | congestion.Algorithm.Cubic => ok (congestion.Algorithm.Cubic, false)
   let b6 ← match e1 with
@@ -95,35 +96,42 @@ def conn.Conn.refresh_cold_mask
     | congestion.Algorithm.Reno => ok true
     | congestion.Algorithm.Cubic => ok false
   let i ←
-    lift (UScalar.cast_fromBool .U8 (((((((((((((((self.tos != 0#u8) || b) ||
-      b1) || b2) || self.ecn.timer_hold) || self.ecn.ece_owed) ||
-      self.ecn.cwr_owed) || self.send_cold.urgent_active) ||
-      (self.send_cold.prev_loss_end != 0#u64)) || in_fast) || in_timeout) ||
-      ((¬ b3) && (self.send.window = 0#u64))) || (self.recv.early.len >
-      0#usize)) || b4) || (¬ b5)))
+    lift (UScalar.cast_fromBool .U8 (((((((((((((((self.settings.tos != 0#u8)
+      || b) || b1) || b2) || self.incarnation.ecn.timer_hold) ||
+      self.incarnation.ecn.ece_owed) || self.incarnation.ecn.cwr_owed) ||
+      self.incarnation.send_cold.urgent_active) ||
+      (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
+      in_timeout) || ((¬ b3) && (self.incarnation.send.window = 0#u64))) ||
+      (self.early.len > 0#usize)) || b4) || (¬ b5)))
   let i1 ←
-    lift (UScalar.cast_fromBool .U8 (((((((((self.send_cold.urgent_active ||
-      (self.send_cold.prev_loss_end != 0#u64)) || in_fast) || (self.sacked.len
-      > 0#usize)) || self.reopen.from_tw) || self.retrans.r1_advised) ||
-      self.ecn.timer_hold) || b6) || (¬ b7)) ||
-      self.recv_cold.urgent_signaled))
+    lift (UScalar.cast_fromBool .U8
+      (((((((((self.incarnation.send_cold.urgent_active ||
+      (self.incarnation.send_cold.prev_loss_end != 0#u64)) || in_fast) ||
+      (self.sacked.len > 0#usize)) || self.reopen.from_tw) ||
+      self.incarnation.retrans.r1_advised) || self.incarnation.ecn.timer_hold)
+      || b6) || (¬ b7)) || self.incarnation.recv_cold.urgent_signaled))
   let i2 ← i1 <<< 1#i32
   let i3 ← lift (i ||| i2)
   let i4 ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
   let i5 ← lift (i4 ||| conn.COLD_LIMITED)
-  let i6 ← lift (self.cold_mask &&& i5)
+  let i6 ← lift (self.incarnation.cold_mask &&& i5)
   let i7 ← lift (i3 ||| i6)
   ok
     {
       self
         with
-        state := s,
-        cold_mask := i7,
-        agreed := { self.agreed with stamps := s1, ecn := e1 },
-        congestion := { self.congestion with recovery := r },
-        hop_limit := o,
-        ecn := { self.ecn with enabled := e },
-        cc := { self.cc with algorithm := a }
+        incarnation :=
+          {
+            self.incarnation
+              with
+              state := s,
+              cold_mask := i7,
+              agreed :=
+                { self.incarnation.agreed with stamps := s1, ecn := e1 },
+              congestion := { self.incarnation.congestion with recovery := r },
+              ecn := { self.incarnation.ecn with enabled := e }
+          },
+        settings := { self.settings with hop_limit := o, algorithm := a }
     }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::zwp_acked]:
@@ -137,25 +145,30 @@ def alive.Conn.zwp_acked
   Result (conn.Conn B E)
   := do
   let a ←
-    if self.retrans.probe_seen
+    if self.incarnation.retrans.probe_seen
     then ok conn.Answered.Yes
-    else ok self.probe_answered
+    else ok self.incarnation.probe_answered
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
       self
         with
-        probe_answered := a,
-        outstanding_since := self.now,
-        retrans :=
+        incarnation :=
           {
-            self.retrans
+            self.incarnation
               with
-              una_since := self.now,
-              probe_since := seq.FAR,
-              retransmissions := 0#u8,
-              r1_advised := false
+              probe_answered := a,
+              outstanding_since := self.now,
+              retrans :=
+                {
+                  self.incarnation.retrans
+                    with
+                    una_since := self.now,
+                    probe_since := seq.FAR,
+                    retransmissions := 0#u8,
+                    r1_advised := false
+                }
           }
     }
 

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,26 +31,45 @@ def output.Conn.after_fin_sent
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  match self.state with
+  match self.incarnation.state with
   | conn.State.Closed => ok self
   | conn.State.Listen => ok self
   | conn.State.SynSent => ok self
   | conn.State.SynReceived =>
     if self.reopen.from_tw
     then
-      let tws ← conn.TimeWaitSaved.NONE
       ok
         {
           self
             with
-            state := conn.State.FinWait1,
-            reopen := { self.reopen with saved := tws, from_tw := false }
+            incarnation :=
+              { self.incarnation with state := conn.State.FinWait1 },
+            reopen := { self.reopen with saved := none, from_tw := false }
         }
-    else ok { self with state := conn.State.FinWait1 }
-  | conn.State.Established => ok { self with state := conn.State.FinWait1 }
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              { self.incarnation with state := conn.State.FinWait1 }
+        }
+  | conn.State.Established =>
+    ok
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := conn.State.FinWait1 }
+      }
   | conn.State.FinWait1 => ok self
   | conn.State.FinWait2 => ok self
-  | conn.State.CloseWait => ok { self with state := conn.State.LastAck }
+  | conn.State.CloseWait =>
+    ok
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := conn.State.LastAck }
+      }
   | conn.State.Closing => ok self
   | conn.State.LastAck => ok self
   | conn.State.TimeWait => ok self

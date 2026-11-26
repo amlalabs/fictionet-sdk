@@ -50,22 +50,21 @@ def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.writable_front_mut
          ok (none, back)
     else
       let i ←
-        if row.send.buffer.len = 0#usize
+        if row.send_buffer.len = 0#usize
         then ok 0#usize
-        else ok row.send.buffer.start
+        else ok row.send_buffer.start
       let (free, free_mut_back) ←
         ring.Ring.free_mut
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          { row.send.buffer with start := i }
+          { row.send_buffer with start := i }
       let b1 ← core.slice.Slice.is_empty free
       if b1
       then
         let back :=
           fun o2 =>
             let r := free_mut_back free
-            named_mut_back (some
-              { row with send := { row.send with buffer := r } })
+            named_mut_back (some { row with send_buffer := r })
         ok (none, back)
       else
         let back :=
@@ -74,8 +73,7 @@ def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.writable_front_mut
                      | some s1 => s1
                      | _ => free
             let r := free_mut_back s
-            named_mut_back (some
-              { row with send := { row.send with buffer := r } })
+            named_mut_back (some { row with send_buffer := r })
         ok (some free, back)
 
 end fictionet_layer_tcp

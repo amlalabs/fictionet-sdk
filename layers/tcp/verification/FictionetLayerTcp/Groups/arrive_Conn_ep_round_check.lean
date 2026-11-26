@@ -2,13 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
+public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
-public import FictionetLayerTcp.Groups.conn_Resend
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -51,7 +52,7 @@ def arrive.Conn.ep_round_check
   assemble.Run)) (self : conn.Conn B E) (covered : Bool) :
   Result (conn.Conn B E)
   := do
-  let o ← fictionet_core.rtt.Tcp.smoothed_rtt self.rtt
+  let o ← fictionet_core.rtt.Tcp.smoothed_rtt self.incarnation.rtt
   let srtt ←
     match o with
     | none =>
@@ -60,9 +61,10 @@ def arrive.Conn.ep_round_check
         coreconvertAsMutESliceRunInst self
     | some r => ok r
   let elapsed ←
-    lift (core.num.U64.saturating_sub self.now self.send_cold.ep_last_at)
+    lift (core.num.U64.saturating_sub self.now
+      self.incarnation.send_cold.ep_last_at)
   let (r, b) ←
-    match self.congestion.repair with
+    match self.incarnation.congestion.repair with
     | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
     | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
   let i ← seq.max64 srtt 1#u64
@@ -72,10 +74,27 @@ def arrive.Conn.ep_round_check
       {
         self
           with
-          congestion := { self.congestion with repair := r },
-          send_cold := { self.send_cold with ep_seg_sent := 0#u64 }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                congestion := { self.incarnation.congestion with repair := r },
+                send_cold :=
+                  { self.incarnation.send_cold with ep_seg_sent := 0#u64 }
+            }
       }
-  else ok { self with congestion := { self.congestion with repair := r } }
+  else
+    ok
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                congestion := { self.incarnation.congestion with repair := r }
+            }
+      }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::duplicate]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -89,7 +108,7 @@ def arrive.Conn.duplicate
   Result (conn.Conn B E)
   := do
   let (r, fast) ←
-    match self.congestion.recovery with
+    match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
@@ -99,13 +118,35 @@ def arrive.Conn.duplicate
       arrive.Conn.ep_round_check coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self with congestion := { self.congestion with recovery := r } }
-        false
-    else ok { self with congestion := { self.congestion with recovery := r } }
-  if (¬ self1.has_rx_ack_window) || (self1.last_rx_ack_window != window)
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r }
+              }
+        } false
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r }
+              }
+        }
+  if (¬ self1.incarnation.has_rx_ack_window) ||
+    (self1.incarnation.last_rx_ack_window != window)
   then
     let (r1, b) ←
-      match self1.congestion.repair with
+      match self1.incarnation.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
     if fast && b
@@ -113,39 +154,69 @@ def arrive.Conn.duplicate
       arrive.Conn.sack_recovery coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self1 with congestion := { self1.congestion with repair := r1 } }
-    else ok { self1 with congestion := { self1.congestion with repair := r1 } }
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  congestion :=
+                    { self1.incarnation.congestion with repair := r1 }
+              }
+        }
+    else
+      ok
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  congestion :=
+                    { self1.incarnation.congestion with repair := r1 }
+              }
+        }
   else
-    let flight ← congestion.flight self1.send.una self1.send.max
+    let flight ←
+      congestion.flight self1.incarnation.send.una self1.incarnation.send.max
     let (r1, was_fast) ←
-      match self1.congestion.recovery with
+      match self1.incarnation.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
     let (sc, loss_flight) ←
-      if (¬ was_fast) && (self1.congestion.duplicate_acks = 2#u64)
+      if (¬ was_fast) && (self1.incarnation.congestion.duplicate_acks = 2#u64)
       then
         do
-        let loss_flight1 ← seq.sub0 flight self1.send_cold.limited_sent
-        ok (self1.send_cold, loss_flight1)
-      else ok (self1.send_cold, flight)
+        let loss_flight1 ←
+          seq.sub0 flight self1.incarnation.send_cold.limited_sent
+        ok (self1.incarnation.send_cold, loss_flight1)
+      else ok (self1.incarnation.send_cold, flight)
     let (c, c1, resend) ←
-      match self1.cc.algorithm with
+      match self1.settings.algorithm with
       | congestion.Algorithm.Reno =>
         do
         let (c2, r2) ←
-          congestion.duplicate_ack { self1.congestion with recovery := r1 }
-            loss_flight self1.send.una self1.send.max
-        ok (c2, self1.cc.cubic, r2)
+          congestion.duplicate_ack
+            { self1.incarnation.congestion with recovery := r1 } loss_flight
+            self1.incarnation.send.una self1.incarnation.send.max
+        ok (c2, self1.incarnation.cc, r2)
       | congestion.Algorithm.Cubic =>
-        congestion.cubic_duplicate_ack { self1.congestion with recovery := r1 }
-          self1.cc.cubic loss_flight self1.send.una self1.send.max
+        do
+        let (c2, cb, r2) ←
+          congestion.cubic_duplicate_ack
+            { self1.incarnation.congestion with recovery := r1 }
+            self1.incarnation.cc.cubic loss_flight self1.incarnation.send.una
+            self1.incarnation.send.max
+        ok (c2, ({ cubic := cb } : conn.Cc), r2)
     let c2 ←
       if ece_block
       then
         do
-        let i ← seq.min64 c.cwnd self1.congestion.cwnd
-        let i1 ← seq.min64 c.ssthresh self1.congestion.ssthresh
+        let i ← seq.min64 c.cwnd self1.incarnation.congestion.cwnd
+        let i1 ← seq.min64 c.ssthresh self1.incarnation.congestion.ssthresh
         ok { c with cwnd := i, ssthresh := i1 }
       else ok c
     let self2 ←
@@ -157,14 +228,17 @@ def arrive.Conn.duplicate
           {
             self1
               with
-              congestion := c2,
-              send_cold := sc,
-              cc := { self1.cc with cubic := c1 }
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    congestion := c2, send_cold := sc, cc := c1
+                }
           }
       else
         do
         let (s, b) ←
-          match self1.agreed.sack with
+          match self1.incarnation.agreed.sack with
           | conn.Sack.Off => ok (conn.Sack.Off, true)
           | conn.Sack.On => ok (conn.Sack.On, false)
         let i ←
@@ -174,10 +248,15 @@ def arrive.Conn.duplicate
             {
               self1
                 with
-                agreed := { self1.agreed with sack := s },
-                congestion := c2,
-                send_cold := sc,
-                cc := { self1.cc with cubic := c1 }
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with sack := s },
+                      congestion := c2,
+                      send_cold := sc,
+                      cc := c1
+                  }
             }
         let (i1, i2) ←
           if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
@@ -186,18 +265,23 @@ def arrive.Conn.duplicate
           then
             do
             let i3 ← sc.limited_credit + 1#u8
-            let i4 ← lift (self1.cold_mask ||| conn.COLD_LIMITED)
+            let i4 ← lift (self1.incarnation.cold_mask ||| conn.COLD_LIMITED)
             ok (i4, i3)
-          else ok (self1.cold_mask, sc.limited_credit)
+          else ok (self1.incarnation.cold_mask, sc.limited_credit)
         ok
           {
             self1
               with
-              cold_mask := i1,
-              agreed := { self1.agreed with sack := s },
-              congestion := c2,
-              send_cold := { sc with limited_credit := i2 },
-              cc := { self1.cc with cubic := c1 }
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    cold_mask := i1,
+                    agreed := { self1.incarnation.agreed with sack := s },
+                    congestion := c2,
+                    send_cold := { sc with limited_credit := i2 },
+                    cc := c1
+                }
           }
     let b ←
       match resend with
@@ -215,11 +299,16 @@ def arrive.Conn.duplicate
               {
                 self2
                   with
-                  send_cold :=
+                  incarnation :=
                     {
-                      self2.send_cold
+                      self2.incarnation
                         with
-                        loss_flight := flight, sack_resent := 0#u64
+                        send_cold :=
+                          {
+                            self2.incarnation.send_cold
+                              with
+                              loss_flight := flight, sack_resent := 0#u64
+                          }
                     }
               }
           else
@@ -229,56 +318,72 @@ def arrive.Conn.duplicate
               {
                 self2
                   with
-                  send_cold :=
+                  incarnation :=
                     {
-                      self2.send_cold
+                      self2.incarnation
                         with
-                        loss_flight := flight, sack_resent := 0#u64
+                        send_cold :=
+                          {
+                            self2.incarnation.send_cold
+                              with
+                              loss_flight := flight, sack_resent := 0#u64
+                          }
                     }
-              } flight self1.send.una self1.send.max
+              } flight self1.incarnation.send.una self1.incarnation.send.max
         let self5 ←
           if was_fast
           then ok self4
           else
             arrive.Conn.cap_successive_loss coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self4 self1.send.una
-              self1.congestion.cwnd self1.congestion.ssthresh
+              coreconvertAsMutESliceRunInst self4 self1.incarnation.send.una
+              self1.incarnation.congestion.cwnd
+              self1.incarnation.congestion.ssthresh
         let (e, b1) ←
-          match self5.agreed.ecn with
+          match self5.incarnation.agreed.ecn with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
           | conn.Ecn.On => ok (conn.Ecn.On, true)
         let (s, es) ←
           if b1
           then
-            ok (self5.send,
+            ok (self5.incarnation.send,
               {
-                self5.ecn
+                self5.incarnation.ecn
                   with
-                  cwr_owed := true, reduced_until := self5.send.max
+                  cwr_owed := true, reduced_until := self5.incarnation.send.max
               })
-          else ok (self5.send, self5.ecn)
+          else ok (self5.incarnation.send, self5.incarnation.ecn)
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
             self5
               with
-              resend := conn.Resend.First,
-              agreed := { self5.agreed with ecn := e },
-              send := s,
-              karn := { self5.karn with active := false },
-              ecn := es,
-              send_cold := { self5.send_cold with rxt := self1.send.una }
+              incarnation :=
+                {
+                  self5.incarnation
+                    with
+                    resend := conn.Resend.First,
+                    agreed := { self5.incarnation.agreed with ecn := e },
+                    send := s,
+                    karn := { self5.incarnation.karn with active := false },
+                    ecn := es,
+                    send_cold :=
+                      {
+                        self5.incarnation.send_cold
+                          with
+                          rxt := self1.incarnation.send.una
+                      }
+                }
           }
       else ok self2
     let (r2, b1) ←
-      match self3.congestion.recovery with
+      match self3.incarnation.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
     let (r3, b2) ←
-      match self3.congestion.repair with
+      match self3.incarnation.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
     if b1 && b2
@@ -289,16 +394,34 @@ def arrive.Conn.duplicate
         {
           self3
             with
-            congestion :=
-              { self3.congestion with recovery := r2, repair := r3 }
+            incarnation :=
+              {
+                self3.incarnation
+                  with
+                  congestion :=
+                    {
+                      self3.incarnation.congestion
+                        with
+                        recovery := r2, repair := r3
+                    }
+              }
         }
     else
       ok
         {
           self3
             with
-            congestion :=
-              { self3.congestion with recovery := r2, repair := r3 }
+            incarnation :=
+              {
+                self3.incarnation
+                  with
+                  congestion :=
+                    {
+                      self3.incarnation.congestion
+                        with
+                        recovery := r2, repair := r3
+                    }
+              }
         }
 
 end fictionet_layer_tcp

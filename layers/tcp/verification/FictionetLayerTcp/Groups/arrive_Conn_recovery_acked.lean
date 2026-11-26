@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
-public import FictionetLayerTcp.Groups.conn_Resend
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 @[expose] public section
@@ -36,14 +36,14 @@ def arrive.Conn.recovery_acked
   Result (conn.Conn B E)
   := do
   let (r, b) ←
-    match self.congestion.recovery with
+    match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
     | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
     | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
   if b
   then
     let (r1, b1) ←
-      match self.congestion.repair with
+      match self.incarnation.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
     if b1
@@ -54,39 +54,81 @@ def arrive.Conn.recovery_acked
         {
           self
             with
-            congestion := { self.congestion with recovery := r, repair := r1 }
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion :=
+                    {
+                      self.incarnation.congestion
+                        with
+                        recovery := r, repair := r1
+                    }
+              }
         }
     else
-      if self.send.una >= self.send_cold.rxt
+      if self.incarnation.send.una >= self.incarnation.send_cold.rxt
       then
         ok
           {
             self
               with
-              resend := conn.Resend.First,
-              congestion :=
-                { self.congestion with recovery := r, repair := r1 },
-              send_cold :=
-                { self.send_cold with ep_partial := conn.PartialAck.Seen }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    resend := conn.Resend.First,
+                    congestion :=
+                      {
+                        self.incarnation.congestion
+                          with
+                          recovery := r, repair := r1
+                      },
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          ep_partial := conn.PartialAck.Seen
+                      }
+                }
           }
       else
         ok
           {
             self
               with
-              resend := conn.Resend.No,
-              congestion :=
-                { self.congestion with recovery := r, repair := r1 },
-              send_cold :=
-                { self.send_cold with ep_partial := conn.PartialAck.Seen }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    resend := conn.Resend.No,
+                    congestion :=
+                      {
+                        self.incarnation.congestion
+                          with
+                          recovery := r, repair := r1
+                      },
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          ep_partial := conn.PartialAck.Seen
+                      }
+                }
           }
   else
     ok
       {
         self
           with
-          resend := conn.Resend.No,
-          congestion := { self.congestion with recovery := r }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                resend := conn.Resend.No,
+                congestion :=
+                  { self.incarnation.congestion with recovery := r }
+            }
       }
 
 end fictionet_layer_tcp

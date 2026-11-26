@@ -53,7 +53,7 @@ def Tcp.listen_syn_would_owe_reset
         | none => ok false
         | some row =>
           let b2 ←
-            match row.state with
+            match row.incarnation.state with
             | conn.State.Closed => ok false
             | conn.State.Listen => ok true
             | conn.State.SynSent => ok false
@@ -73,7 +73,7 @@ def Tcp.listen_syn_would_owe_reset
               let i ← lift (core.convert.num.FromU64U16.from mss1)
               if i <= arrive.TIMESTAMPS_LEN
               then
-                if row.offer_timestamps
+                if row.settings.offer_timestamps
                 then ok (core.option.Option.is_some seg.stamps)
                 else ok false
               else ok false

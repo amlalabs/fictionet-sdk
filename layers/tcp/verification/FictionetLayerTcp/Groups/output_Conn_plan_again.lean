@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -36,7 +36,7 @@ def output.Conn.plan_again
   Result output.Plan
   := do
   let fin ←
-    match self.send.fin with
+    match self.incarnation.send.fin with
     | conn.Fin.None => ok false
     | conn.Fin.Queued => ok false
     | conn.Fin.Sent «at» => do

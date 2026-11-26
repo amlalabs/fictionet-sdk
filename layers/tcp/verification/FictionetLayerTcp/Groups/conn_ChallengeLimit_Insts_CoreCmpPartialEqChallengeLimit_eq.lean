@@ -27,13 +27,7 @@ def conn.ChallengeLimit.Insts.CoreCmpPartialEqChallengeLimit.eq
   Result Bool
   := do
   if self.window_ms = other.window_ms
-  then
-    if self.count = other.count
-    then
-      if self.limit = other.limit
-      then ok (self.interval_ms = other.interval_ms)
-      else ok false
-    else ok false
+  then ok (self.count = other.count)
   else ok false
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ChallengeLimit> for fictionet_layer_tcp::conn::ChallengeLimit}]

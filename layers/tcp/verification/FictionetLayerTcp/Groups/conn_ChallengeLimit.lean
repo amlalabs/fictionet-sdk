@@ -24,7 +24,5 @@ namespace fictionet_layer_tcp
 structure conn.ChallengeLimit where
   window_ms : Std.U64
   count : Std.U32
-  limit : Std.U32
-  interval_ms : Std.U64
 
 end fictionet_layer_tcp
