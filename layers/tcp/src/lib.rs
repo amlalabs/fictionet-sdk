@@ -2309,6 +2309,7 @@ const fn tcp_report_of(r: Report) -> TcpReport {
     match r {
         Report::ClosedNormally => TcpReport::ClosedNormally,
         Report::Aborted => TcpReport::Aborted,
+        Report::Refused => TcpReport::Refused,
         Report::UserTimeout => TcpReport::UserTimeout,
         Report::Closing => TcpReport::Closing,
         Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },

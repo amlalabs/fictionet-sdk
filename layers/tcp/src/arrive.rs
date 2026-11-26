@@ -388,8 +388,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A reset taken (section 3.10.7.4, second check): back to TIME-WAIT if
     /// reopened from TIME-WAIT (RFC 6191 / MAY-2 condition (2)), back to
-    /// LISTEN from a passive SYN-RECEIVED, else CLOSED with `CloseReport::Aborted`
-    /// (MUST-12) and flushed buffers.
+    /// LISTEN from a passive SYN-RECEIVED, else CLOSED with flushed buffers
+    /// and `CloseReport::Refused` from an actively opened SYN-RECEIVED ("the
+    /// connection was refused; signal the user "connection refused"") or
+    /// `CloseReport::Aborted` (MUST-12).
     #[cold]
     #[inline(never)]
     pub const fn reset(&mut self) {
@@ -403,7 +405,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if back {
             self.listen_again();
         } else {
-            self.reports.close = CloseReport::Aborted;
+            self.reports.close = if matches!(self.state, State::SynReceived) {
+                CloseReport::Refused
+            } else {
+                CloseReport::Aborted
+            };
             self.reports.pending = true;
             self.close_row();
             self.send.buffer.clear();

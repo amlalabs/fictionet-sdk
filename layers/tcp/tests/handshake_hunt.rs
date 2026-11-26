@@ -385,3 +385,25 @@ fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert_eq!(b.rows[0].state, State::TimeWait);
 }
+
+/// RFC 9293 section 3.10.7.4, second check, SYN-RECEIVED: "If this
+/// connection was initiated with an active OPEN (i.e., came from SYN-SENT
+/// state), then the connection was refused; signal the user "connection
+/// refused"". A met B's SYN in SYN-SENT (simultaneous open); B's reset
+/// then refuses the connection.
+#[test]
+fn reset_in_active_syn_received_reports_refused() {
+    let (mut a, _) = active(0);
+    let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
+    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    let _ = drain(&mut a, 10);
+    let rst = bytes_of(
+        &B_TO_A,
+        &from_b(5001, 0, fictionet_layer_tcp::RST, Summary::absent()),
+        &[],
+    );
+    let _ = a.take(&B_TO_A, &rst, Syns::Taken, 20);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(format!("{:?}", a.rows[0].take_report()), "Some(Refused)");
+}
