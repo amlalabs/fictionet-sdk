@@ -431,7 +431,7 @@ impl<M: Memory> Link<M> {
         false
     }
 
-    fn arp_group4(&self, address: u32) -> bool {
+    const fn arp_group4(&self, address: u32) -> bool {
         address >> 28 == 14 || self.broadcast4(address)
     }
 
