@@ -2502,8 +2502,8 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
   · exact (tick_row_due_records rel reads rows notBefore dueBefore present tick due range).1
   · exact TcpLayerTopTimersTickRelOut.tick_row_out_not_due rel rfl present due tick
 
-/-- A due nondeferred offer hands the planner the row and histories from the
-same checked tick writeback. -/
+/-- A due nondeferred offer hands the planner the checked row writer, the
+untouched row frame, and the histories from the same tick writeback. -/
 theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
@@ -2519,20 +2519,23 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i now s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i now planned back ∧
+      SlotSome mem ticked i planned ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
+      TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecords laws config key ticked cs l h (slotRecordId i r) s.clock := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   obtain ⟨_, _, _, ticked, native, read, tick, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present (Or.inl wake)
   obtain ⟨out, records⟩ :=
     tick_row_due_records rel reads rows notBefore dueBefore present tick (Or.inl wake) range
-  obtain ⟨_, _, _, _, _, _, planned, plannedSlot, _, _⟩ := out
-  obtain ⟨_, _, _, observed⟩ := plannedSlot
+  obtain ⟨_, _, _, _, tickFrame, _, planned, plannedSlot, _, _⟩ := out
+  have ⟨_, _, _, observed⟩ := plannedSlot
   obtain ⟨_, back, again, mutable⟩ := laws.rows.1 ticked.rows i
   rw [observed] at again
   cases TcpLayerScoreboard.ok_inj again
   exact ⟨ticked, planned, back,
     TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read wake ready native
-      tick mutable, records⟩
+      tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 private theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
