@@ -1,4 +1,5 @@
 import TcpLayerTopDataTakeFastHost
+import TcpLayerTopCloseArriveCommon
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
@@ -524,7 +525,25 @@ theorem generalTake_of_decoded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   · exact Or.inr ⟨hce, take_route hRows hNB hq net bytes sy now d hdec⟩
   · exact Or.inl hce
 
+
+/-- Decoded arrivals targeting a live row have the general route from the
+host relation, including the folded-checksum path for non-CE datagrams. -/
+theorem generalTake_of_targetsRow {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (hRel : TcpTopRel mem laws config key s l h) (now : U64)
+    (hTarget : TcpLayerTopAssembly.TargetsRow mem s b i row hasFin) :
+    GeneralTake mem s b now := by
+  obtain ⟨_, _, hRows, hNB, _⟩ := hRel.witness
+  obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hdg,
+    hdec, hsy, _, _, _, _⟩ := hTarget
+  exact generalTake_of_decoded hRows hNB hRel.host_queue now proto dg src dst net bytes sy _
+    decoded haddr hnet hdg hsy (TcpLayerTopCloseArriveCommon.ce_of_eq_dgCeBit haddr hnet) hdec
+
 end TcpLayerTopDataTakeFast
 
 #print axioms TcpLayerTopDataTakeFast.take_route
 #print axioms TcpLayerTopDataTakeFast.generalTake_of_decoded
+#print axioms TcpLayerTopDataTakeFast.generalTake_of_targetsRow
