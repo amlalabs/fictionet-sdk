@@ -366,6 +366,33 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
     by simp [conn.Timers.NONE], hi1v, rfl⟩
   simp only [h2msl, bind_ok, lift, hsub, hw, htw_far, i1]
 
+theorem enter_time_wait_timers_of_ok (c next : conn.Conn B E) (now : U64)
+    (run : conn.Conn.enter_time_wait iR iM eR eM c now = ok next) :
+    next.incarnation.state = .TimeWait ∧
+    next.incarnation.timers.time_wait.val = min (now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+    next.incarnation.tw_at_far = decide (now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) ∧
+    next.incarnation.timers.retransmit = seq.FAR := by
+  obtain ⟨timers, result, retransmit, _, _, _, deadline, _⟩ := enter_time_wait_spec iR iM eR eM c now
+  rw [run] at result
+  obtain rfl := Result.ok_injective result
+  exact ⟨rfl, deadline, rfl, retransmit⟩
+
+theorem restore_time_wait_timers_of_ok (c next : conn.Conn B E) (saved : conn.Incarnation)
+    (present : c.reopen.saved = some saved)
+    (run : arrive.Conn.restore_time_wait iR iM eR eM c = ok next) :
+    next.incarnation.state = .TimeWait ∧
+    next.incarnation.timers.time_wait = saved.timers.time_wait ∧
+    next.incarnation.tw_at_far = saved.tw_at_far ∧
+    next.incarnation.timers.retransmit = seq.FAR ∧
+    next.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
+      c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val := by
+  obtain ⟨mask, result, deferred⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c saved present
+  rw [run] at result
+  obtain rfl := Result.ok_injective result
+  exact ⟨rfl, rfl, rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+    deferred⟩
+
 /-! ## `can_reopen_time_wait_spec` -/
 
 /-- Structural eligibility for a bare SYN to replace a TIME-WAIT row. -/
@@ -501,6 +528,28 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
   | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     refine ⟨c, ?_, (fun h => by cases h.1), (fun _ => rfl)⟩
     simp [hst]; rw [← hst]
+
+theorem time_wait_again_rto_far (c next : conn.Conn B E) (flags : U8) (sequence : U32)
+    (text : Usize) (seqBound : c.incarnation.recv.next.val < seq.LIMIT.val) (textBound : text.val ≤ 65535)
+    (retransmit : c.incarnation.timers.retransmit = seq.FAR)
+    (run : arrive.Conn.time_wait_again iR iM eR eM c flags sequence text = ok next) :
+    next.incarnation.timers.retransmit = seq.FAR := by
+  obtain ⟨actual, read, restart, unchanged⟩ :=
+    time_wait_again_spec iR iM eR eM c flags sequence text seqBound textBound
+  rw [run] at read
+  obtain rfl := Result.ok_injective read
+  classical
+  by_cases fires : c.incarnation.state = conn.State.TimeWait ∧
+      ((flags &&& arrive.FIN) != 0#u8) = true ∧
+      ((flags &&& arrive.SYN) != 0#u8) = false ∧
+      c.incarnation.recv.fin = true ∧
+      ∃ lifted : U64, seq.lift_seq c.incarnation.recv.next sequence = ok lifted ∧
+        lifted.val + text.val + 1 = c.incarnation.recv.next.val
+  · obtain ⟨timers, frame, far, _⟩ := restart fires
+    rw [frame]
+    exact far
+  · rw [unchanged fires]
+    exact retransmit
 
 /-! ## `after_ack_spec` -/
 
