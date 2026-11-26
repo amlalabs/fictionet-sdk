@@ -1145,9 +1145,69 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     syn_recv_listen_carried := fun h1 h2 h3 => by
       rw [heq]; exact h.syn_recv_listen_carried h1 h2 h3 }
 
+/-- Check unmatched ICMP events in a prefix and in its appended suffix. -/
+theorem unmatchedIcmpOk_append_iff {pre post : List (CallsEv Msg)}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize} :
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) ↔
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig pre ∧
+      ∀ i t e, post[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
+        ∀ pair, icmpQuotedPair e = some pair →
+          ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+            (toHostLog (pre ++ post.take i)) cs →
+            pair ∉ (held cs (toHostLog (pre ++ post.take i))).tcbs := by
+  constructor
+  · intro all
+    refine ⟨?_, ?_⟩
+    · intro i t e event protocol pair quote cs reads
+      have before := (List.getElem?_eq_some_iff.mp event).1
+      have actual : (pre ++ post)[i]? = some (.unmatchedIcmp t e) := by
+        rwa [List.getElem?_append_left before]
+      have beforeEvent : (pre ++ post).take i = pre.take i :=
+        List.take_append_of_le_length (Nat.le_of_lt before)
+      have unmatched := all i t e actual protocol pair quote cs (by rwa [beforeEvent])
+      rwa [beforeEvent] at unmatched
+    · intro i t e event protocol pair quote cs reads
+      have actual : (pre ++ post)[pre.length + i]? = some (.unmatchedIcmp t e) := by
+        rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+        exact event
+      have beforeEvent : (pre ++ post).take (pre.length + i) = pre ++ post.take i := by
+        rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
+      have unmatched := all (pre.length + i) t e actual protocol pair quote cs (by rwa [beforeEvent])
+      rwa [beforeEvent] at unmatched
+  · rintro ⟨before, after⟩ i t e event protocol pair quote cs reads
+    by_cases early : i < pre.length
+    · rw [List.getElem?_append_left early] at event
+      rw [List.take_append_of_le_length (Nat.le_of_lt early)] at reads ⊢
+      exact before i t e event protocol pair quote cs reads
+    · rw [List.getElem?_append_right (by omega)] at event
+      have beforeEvent : (pre ++ post).take i = pre ++ post.take (i - pre.length) := by
+        rw [List.take_append, List.take_of_length_le (by omega)]
+      rw [beforeEvent] at reads ⊢
+      exact after _ t e event protocol pair quote cs reads
+
+/-- Inserting a call event that contributes no host event preserves the
+quoted-pair checks for older and later ICMP events. -/
+theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize} (ev : CallsEv Msg)
+    (empty : toHostLog [ev] = []) :
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+        ((pre ++ [ev]) ++ post) ↔
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) ∧
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ [ev]) := by
+  have same (i : Nat) :
+      toHostLog ((pre ++ [ev]) ++ post.take i) = toHostLog (pre ++ post.take i) := by
+    simp only [toHostLog_append, empty, List.append_nil]
+  rw [unmatchedIcmpOk_append_iff, unmatchedIcmpOk_append_iff (pre := pre) (post := post)]
+  simp only [same]
+  constructor
+  · rintro ⟨beforeEvent, later⟩
+    exact ⟨⟨(unmatchedIcmpOk_append_iff.mp beforeEvent).1, later⟩, beforeEvent⟩
+  · rintro ⟨⟨_, later⟩, beforeEvent⟩
+    exact ⟨beforeEvent, later⟩
+
 /-- Step `Kept`, `TcpTopRel`, `At`, and `OnTime` across any single event `ev`
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
-unchanged (e.g., `unmatchedPath`, `unmatchedIcmp`, `hostRefused`, `localSetting`),
+unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
 theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1160,6 +1220,8 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (howed : ∀ st, HostCalls.owedStep st ev = some st)
     (hrep : ∀ prs, HostCalls.reportsStep prs ev = some prs)
     (hne_def : ∀ td nm, ev ≠ .deferred td nm)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig (l ++ [ev]))
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
@@ -1250,17 +1312,21 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         rw [hpr] at hf3
         simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, hrep prs] at hf3
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
-      rw [List.pairwise_append]
-      exact ⟨hRel.clock_inv.non_decreasing, hf4.2.1,
-        fun a ha b hb ta tb hta htb => hf4.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mp unmatched |>.1, ?_⟩
+      · unfold NonDecreasing at times ⊢
+        rw [List.pairwise_append] at times
+        rw [List.pairwise_append]
+        exact ⟨hRel.clock_inv.non_decreasing, times.2.1,
+          fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+      · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
   have hall' : r.Allowed (l ++ [ev]) := by
-    obtain ⟨ha1, ha2, ha3, -⟩ := hRel.kept.allowed
-    refine ⟨?_, ?_, ?_, hnd'⟩
+    obtain ⟨ha1, ha2, ha3, _, _, throttle⟩ := hRel.kept.allowed
+    refine ⟨?_, ?_, ?_, hnd', icmp, ?_⟩
     · rwa [htohl_eq]
     · rwa [howed_eq]
     · rwa [hrep_eq]
+    · simpa only [HostChallengeThrottleOk, htohl_eq] using throttle
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
@@ -1450,14 +1516,17 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         simp only [Option.bind_some] at hf3 ⊢
         rw [List.singleton_append, pendingReportsFrom, hrep prs]
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
-      rw [List.pairwise_append]
-      refine ⟨hnd', hf4.2.1, fun a ha b hb ta tb hta htb => ?_⟩
-      rcases List.mem_append.mp ha with ha' | ha'
-      · exact hf4.2.2 a ha' b hb ta tb hta htb
-      · rw [List.mem_singleton] at ha'; subst ha'
-        rw [htime] at hta; cases hta
-        exact hfrom b hb tb htb
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mpr ⟨unmatched, icmp⟩, ?_⟩
+      · unfold NonDecreasing at times ⊢
+        rw [List.pairwise_append] at times
+        rw [List.pairwise_append]
+        refine ⟨hnd', times.2.1, fun a ha b hb ta tb hta htb => ?_⟩
+        rcases List.mem_append.mp ha with ha' | ha'
+        · exact times.2.2 a ha' b hb ta tb hta htb
+        · rw [List.mem_singleton] at ha'; subst ha'
+          rw [htime] at hta; cases hta
+          exact hfrom b hb tb htb
+      · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
 
 end TcpLayerTopHandshakeSpecs
