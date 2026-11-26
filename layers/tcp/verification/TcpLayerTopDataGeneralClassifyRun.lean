@@ -41,6 +41,231 @@ private theorem ite_ne_process (b : Bool) :
 
 private theorem limit_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
 
+private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
+    {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
+    (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
+    (hce : ce = true → arv.ce = true)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (notReset : (Flags.ofNat sg.flags.val).rst = false)
+    (notMissing : missingStamp c sg = false) :
+    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+  have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq] at this; exact this
+  have hns : c.state ≠ .SynReceived := by
+    rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
+  have hntw : c.state ≠ .TimeWait := by
+    rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
+  have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  -- The decision's verdict and window fields.
+  have hd_nxt : ∀ act ceHon q samp, (openRx c t bts arv act ceHon q samp).d.rcvNxt = rxRcvNxt c :=
+    fun _ _ _ _ => rfl
+  have hd_wnd : ∀ act ceHon q samp, (openRx c t bts arv act ceHon q samp).d.rcvWnd = rxRcvWnd c :=
+    fun _ _ _ _ => rfl
+  have heff : ∀ act ceHon q samp,
+      effectiveRcvWnd a p (openRx c t bts arv act ceHon q samp) = rxRcvWnd c :=
+    fun act ceHon q samp => env.eff_wnd _ (hd_nxt act ceHon q samp) (hd_wnd act ceHon q samp)
+  have hunproc := fun act ceHon (hne : act ≠ .process)
+      (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
+    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon hne hce1 hact
+  have hr' := notReset
+  have hm' := notMissing
+  have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
+  have hmiss : rxMissing c arv.segment = false := by
+    rw [← missingStamp_eq c hseg hrs]; exact hm'
+  obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
+    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm'
+  obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+  rw [hW] at hW'
+  obtain rfl := TcpLayerArrive.ok_inj hW'
+  have hacc_eq : isAcc = rxInWin c arv.segment :=
+    acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
+  have hzw_iff := zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls
+  have hprej := pawsRejects_eq c hseg
+  by_cases hp : pawsRejects c sg = true
+  · -- PAWS R1.
+    obtain ⟨hrep, hcc⟩ := hpaws_case hp
+    rw [hcc]
+    have hrej : rxPawsRej c arv.segment = true := by rw [← hprej]; exact hp
+    have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hmiss, hrej]
+    refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+      (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
+      (by simp) (fun _ => ⟨rfl, rfl⟩)
+    exact hunproc .replyAck false (by decide) (fun hh => by cases hh)
+      (actionOk_reject rb key a p _ env.phase env.time_wait hv rfl)
+  · have hp' : pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
+    have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
+    have hv1 : rxVerd c arv.segment ≠ .rejectSendAck := by
+      unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
+    have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := by
+      unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
+    by_cases hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true
+    · have hpass : ChecksPass iR iM eR eM c sg := by
+        refine ⟨hp', fun L' W'' isAcc' ls' hL' hW'' hacc' hls' => ?_⟩
+        rw [hL] at hL'; obtain rfl := TcpLayerArrive.ok_inj hL'
+        rw [hW] at hW''; obtain rfl := TcpLayerArrive.ok_inj hW''
+        rw [hacc] at hacc'; obtain rfl := TcpLayerArrive.ok_inj hacc'
+        rw [hls] at hls'; obtain rfl := TcpLayerArrive.ok_inj hls'
+        exact hgo
+      have hpass_spec : arv.segment.header.flags.rst = true ∨ rxInWin c arv.segment = true ∨
+          (rxRcvWnd c = 0 ∧ arv.segment.header.flags.syn = false ∧
+            (arv.segment.header.seq = rxRcvNxt c ∨
+              (arv.segment.header.flags.ack = true ∧
+                arv.segment.header.seq = rxRcvNxt c + 1))) := by
+        rcases hgo with hg | hg
+        · exact Or.inr (Or.inl (by rw [← hacc_eq]; exact hg))
+        · obtain ⟨hw0, hsy, hsq⟩ := hzw_iff.mp hg
+          refine Or.inr (Or.inr ⟨hw0, hsy, ?_⟩)
+          rcases hsq with ⟨h1, _⟩ | ⟨h1, h2⟩
+          · exact Or.inl h1
+          · exact Or.inr ⟨h2, h1⟩
+      by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
+      · -- A SYN in the window: RFC 5961 section 4.2's challenge ACK.
+        have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
+        obtain ⟨handled, c1, hsy1, hhand⟩ :=
+          aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm' hpass hsyn
+        obtain ⟨c2, hsy2, sent, ch, hc2, hlim, hint, hle⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c sg hns env.next_lim
+        rw [hsy1] at hsy2
+        obtain ⟨rfl, rfl⟩ := ok_pair_inj hsy2
+        obtain ⟨hrep, hcc⟩ := hhand rfl
+        rw [hcc, hc2]
+        obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hlim hint hle
+        refine Outcome.nonProc _ false hrep ?_ ?_ hrow hece hreply
+        · split <;> simp
+        · refine hunproc _ false (ite_ne_process _) (fun hh => by cases hh) ?_
+          refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+          exact synced_syn rb key a p _ _ env.phase hrs hss (challengeOk_of rb key _)
+      · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
+        have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
+        have hpost : PostSyn iR iM eR eM c sg c := Or.inl ⟨hsyn', rfl⟩
+        by_cases hack : (Flags.ofNat sg.flags.val).ack = true
+        · -- The ACK check.
+          have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
+          obtain ⟨step, c2, hstep, hng, hg⟩ :=
+            aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack
+          have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+          have hU : 4294967296 ≤ c.send.una.val := by
+            have := env.iss_lo; have := env.iss_le_una; omega
+          have hU2 : c.send.una.val < 2 ^ 62 := by
+            have := env.una_le_max; have := env.max_lim; rw [limit_eq] at this; omega
+          have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+            rw [UScalarTy.Usize_numBits_eq]
+            have := env.flight_le
+            rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+          obtain ⟨ack, step', c2', hstep', hack_l, hout, _, harm, _, _⟩ :=
+            TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE
+              c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+              (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+              env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+              (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+              env.cong env.rtt_valid env.rtt_bounded hflight
+          rw [hstep] at hstep'
+          obtain ⟨rfl, rfl⟩ := ok_pair_inj hstep'
+          obtain ⟨ack', hack'', hackv⟩ := TcpLayerAcceptable.ok_of_spec
+            (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
+          rw [hack_l] at hack''
+          obtain rfl := TcpLayerArrive.ok_inj hack''
+          have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
+          have haa : ackAction true false (sndState a p).una (sndState a p).nxt
+              (sndState a p).maxWnd arv.segment.header.ack =
+              (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
+               then .process else .replyAck) := by
+            rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
+            exact ackAction_open _ _ _ _ hU env.una_le_max
+              (by have := env.flight_le; have := env.una_le_max; omega) env.max_window_le hw
+          by_cases hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧
+              ack.val ≤ c.send.max.val
+          · -- In range: the segment goes on to be processed.
+            refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
+              ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
+              (by
+                intro actualAck actualStep actual run lifted
+                rw [hstep] at run
+                obtain ⟨rfl, rfl⟩ := ok_pair_inj run
+                rw [hack_l] at lifted
+                obtain rfl := TcpLayerArrive.ok_inj lifted
+                exact harm)
+            refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+            refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
+            show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
+              (sndState a p).maxWnd arv.segment.header.ack
+            rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange)]
+          · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
+            obtain ⟨hst_d, hc2⟩ := hout (by omega)
+            subst hst_d hc2
+            obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
+            rw [hcc]
+            refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+              (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
+                (fun _ => by simp))
+              (by simp) (fun _ => ⟨by simp, rfl⟩)
+            refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
+            refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+            refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
+            show RxAction.replyAck = ackAction true false (sndState a p).una (sndState a p).nxt
+              (sndState a p).maxWnd arv.segment.header.ack
+            rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
+        · -- No <ACK>: dropped; the CE mark taken (RFC 3168 section 6.1.3).
+          have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
+          have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
+          obtain ⟨hrep, hce_on, hce_off⟩ :=
+            aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack'
+          have hact : ∀ ceHon, ActionOk (tcpLocalConfigOf rb key) a p
+              (openRx c t bts arv .dropSilent ceHon rs.queued none) := fun ceHon =>
+            actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
+              (synced_no_ack rb key a p _ _ hrs hss has rfl)
+          by_cases hcon : ce = true ∧ c.agreed.ecn = .On
+          · have hrf := hce_on hcon
+            obtain ⟨cm, hrf', hdef, hsound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
+              iR iM eR eM { c with ecn := { c.ecn with ece_owed := true } }
+            rw [hrf] at hrf'
+            obtain rfl := TcpLayerArrive.ok_inj hrf'
+            refine Outcome.nonProc .dropSilent true hrep (Or.inl rfl) ?_
+              ⟨rfl, id, id, env.challenge_le, ⟨rfl, rfl⟩, hdef, hsound⟩ (by simp)
+              (fun hh => by cases hh)
+            exact hunproc .dropSilent true (by decide) (fun _ => ⟨hce hcon.1, hrs⟩) (hact true)
+          · have hcc := hce_off hcon
+            rw [hcc]
+            refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
+              (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
+              (fun hh => by cases hh)
+            exact hunproc .dropSilent false (by decide) (fun hh => by cases hh) (hact false)
+    · -- Not acceptable, no zero-window allowance: an ACK is owed.
+      have hgo' : isAcc = false ∧ zeroWindowAllow c sg W ls = false := by
+        constructor
+        · cases hh : isAcc
+          · rfl
+          · exact absurd (Or.inl hh) hgo
+        · cases hh : zeroWindowAllow c sg W ls
+          · rfl
+          · exact absurd (Or.inr hh) hgo
+      obtain ⟨hrep, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
+      obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM
+        { c with owes := true, ack_owed := true } c' sg.flags sg.seq
+        sg.text hB2 htwa
+      have hcc : c' = { c with owes := true, ack_owed := true } :=
+        htw2 (fun hh => hntw hh.1)
+      rw [hcc]
+      have hinw : rxInWin c arv.segment = false := by rw [← hacc_eq]; exact hgo'.1
+      have hv : rxVerd c arv.segment = .outsideWindow := by
+        simp [rxVerd, hmiss, hrej, hinw]
+      refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+        (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
+        (by simp) (fun _ => ⟨rfl, rfl⟩)
+      refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
+      refine actionOk_outside rb key a p _ env.phase env.time_wait (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
+        (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrs hinw ?_ rfl
+      rintro ⟨hw0, hsy, hsq, hu⟩
+      have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
+      rw [hgo'.2] at this; cases this
+
 theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -134,195 +359,8 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
         (fun hh => by cases hh)
       exact hunproc .dropSilent false (by decide) (fun hh => by cases hh)
         (actionOk_missing rb key a p _ env.phase env.time_wait hv rfl)
-    · have hm' : missingStamp c sg = false := Bool.eq_false_iff.mpr hm
-      have hmiss : rxMissing c arv.segment = false := by
-        rw [← missingStamp_eq c hseg hrs]; exact hm'
-      obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
-        aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm'
-      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-      rw [hW] at hW'
-      obtain rfl := TcpLayerArrive.ok_inj hW'
-      have hacc_eq : isAcc = rxInWin c arv.segment :=
-        acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
-      have hzw_iff := zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls
-      have hprej := pawsRejects_eq c hseg
-      by_cases hp : pawsRejects c sg = true
-      · -- PAWS R1.
-        obtain ⟨hrep, hcc⟩ := hpaws_case hp
-        rw [hcc]
-        have hrej : rxPawsRej c arv.segment = true := by rw [← hprej]; exact hp
-        have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hmiss, hrej]
-        refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
-          (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
-          (by simp) (fun _ => ⟨rfl, rfl⟩)
-        exact hunproc .replyAck false (by decide) (fun hh => by cases hh)
-          (actionOk_reject rb key a p _ env.phase env.time_wait hv rfl)
-      · have hp' : pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
-        have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
-        have hv1 : rxVerd c arv.segment ≠ .rejectSendAck := by
-          unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
-        have hv2 : rxVerd c arv.segment ≠ .dropMissingTs := by
-          unfold rxVerd; rw [hmiss, hrej]; simp only [Bool.false_eq_true, ↓reduceIte]; split <;> simp
-        by_cases hgo : isAcc = true ∨ zeroWindowAllow c sg W ls = true
-        · have hpass : ChecksPass iR iM eR eM c sg := by
-            refine ⟨hp', fun L' W'' isAcc' ls' hL' hW'' hacc' hls' => ?_⟩
-            rw [hL] at hL'; obtain rfl := TcpLayerArrive.ok_inj hL'
-            rw [hW] at hW''; obtain rfl := TcpLayerArrive.ok_inj hW''
-            rw [hacc] at hacc'; obtain rfl := TcpLayerArrive.ok_inj hacc'
-            rw [hls] at hls'; obtain rfl := TcpLayerArrive.ok_inj hls'
-            exact hgo
-          have hpass_spec : arv.segment.header.flags.rst = true ∨ rxInWin c arv.segment = true ∨
-              (rxRcvWnd c = 0 ∧ arv.segment.header.flags.syn = false ∧
-                (arv.segment.header.seq = rxRcvNxt c ∨
-                  (arv.segment.header.flags.ack = true ∧
-                    arv.segment.header.seq = rxRcvNxt c + 1))) := by
-            rcases hgo with hg | hg
-            · exact Or.inr (Or.inl (by rw [← hacc_eq]; exact hg))
-            · obtain ⟨hw0, hsy, hsq⟩ := hzw_iff.mp hg
-              refine Or.inr (Or.inr ⟨hw0, hsy, ?_⟩)
-              rcases hsq with ⟨h1, _⟩ | ⟨h1, h2⟩
-              · exact Or.inl h1
-              · exact Or.inr ⟨h2, h1⟩
-          by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
-          · -- A SYN in the window: RFC 5961 section 4.2's challenge ACK.
-            have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
-            obtain ⟨handled, c1, hsy1, hhand⟩ :=
-              aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm' hpass hsyn
-            obtain ⟨c2, hsy2, sent, ch, hc2, hlim, hint, hle⟩ :=
-              TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c sg hns env.next_lim
-            rw [hsy1] at hsy2
-            obtain ⟨rfl, rfl⟩ := ok_pair_inj hsy2
-            obtain ⟨hrep, hcc⟩ := hhand rfl
-            rw [hcc, hc2]
-            obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hlim hint hle
-            refine Outcome.nonProc _ false hrep ?_ ?_ hrow hece hreply
-            · split <;> simp
-            · refine hunproc _ false (ite_ne_process _) (fun hh => by cases hh) ?_
-              refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-              exact synced_syn rb key a p _ _ env.phase hrs hss (challengeOk_of rb key _)
-          · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
-            have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
-            have hpost : PostSyn iR iM eR eM c sg c := Or.inl ⟨hsyn', rfl⟩
-            by_cases hack : (Flags.ofNat sg.flags.val).ack = true
-            · -- The ACK check.
-              have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
-              obtain ⟨step, c2, hstep, hng, hg⟩ :=
-                aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack
-              have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
-              have hU : 4294967296 ≤ c.send.una.val := by
-                have := env.iss_lo; have := env.iss_le_una; omega
-              have hU2 : c.send.una.val < 2 ^ 62 := by
-                have := env.una_le_max; have := env.max_lim; rw [limit_eq] at this; omega
-              have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-                rw [UScalarTy.Usize_numBits_eq]
-                have := env.flight_le
-                rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-              obtain ⟨ack, step', c2', hstep', hack_l, hout, _, harm, _, _⟩ :=
-                TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE
-                  c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
-                  (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-                  env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-                  (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-                  env.cong env.rtt_valid env.rtt_bounded hflight
-              rw [hstep] at hstep'
-              obtain ⟨rfl, rfl⟩ := ok_pair_inj hstep'
-              obtain ⟨ack', hack'', hackv⟩ := TcpLayerAcceptable.ok_of_spec
-                (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack hU2)
-              rw [hack_l] at hack''
-              obtain rfl := TcpLayerArrive.ok_inj hack''
-              have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
-              have haa : ackAction true false (sndState a p).una (sndState a p).nxt
-                  (sndState a p).maxWnd arv.segment.header.ack =
-                  (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val
-                   then .process else .replyAck) := by
-                rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, hseg.ack, hackv]
-                exact ackAction_open _ _ _ _ hU env.una_le_max
-                  (by have := env.flight_le; have := env.una_le_max; omega) env.max_window_le hw
-              by_cases hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧
-                  ack.val ≤ c.send.max.val
-              · -- In range: the segment goes on to be processed.
-                refine Outcome.ackStage ⟨hv1, hv2⟩ ⟨hrs, hss, has⟩ (fun ceHon q samp => ?_)
-                  ⟨ack, step, c2, hstep, hack_l, hrange.1, hrange.2, hng, fun hs => (hg hs).1⟩
-                  (by
-                    intro actualAck actualStep actual run lifted
-                    rw [hstep] at run
-                    obtain ⟨rfl, rfl⟩ := ok_pair_inj run
-                    rw [hack_l] at lifted
-                    obtain rfl := TcpLayerArrive.ok_inj lifted
-                    exact harm)
-                refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-                refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
-                show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
-                  (sndState a p).maxWnd arv.segment.header.ack
-                rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange)]
-              · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK.
-                obtain ⟨hst_d, hc2⟩ := hout (by omega)
-                subst hst_d hc2
-                obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
-                rw [hcc]
-                refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
-                  (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
-                    (fun _ => by simp))
-                  (by simp) (fun _ => ⟨by simp, rfl⟩)
-                refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
-                refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-                refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
-                show RxAction.replyAck = ackAction true false (sndState a p).una (sndState a p).nxt
-                  (sndState a p).maxWnd arv.segment.header.ack
-                rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
-            · -- No <ACK>: dropped; the CE mark taken (RFC 3168 section 6.1.3).
-              have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
-              have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
-              obtain ⟨hrep, hce_on, hce_off⟩ :=
-                aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack'
-              have hact : ∀ ceHon, ActionOk (tcpLocalConfigOf rb key) a p
-                  (openRx c t bts arv .dropSilent ceHon rs.queued none) := fun ceHon =>
-                actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
-                  (synced_no_ack rb key a p _ _ hrs hss has rfl)
-              by_cases hcon : ce = true ∧ c.agreed.ecn = .On
-              · have hrf := hce_on hcon
-                obtain ⟨cm, hrf', hdef, hsound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
-                  iR iM eR eM { c with ecn := { c.ecn with ece_owed := true } }
-                rw [hrf] at hrf'
-                obtain rfl := TcpLayerArrive.ok_inj hrf'
-                refine Outcome.nonProc .dropSilent true hrep (Or.inl rfl) ?_
-                  ⟨rfl, id, id, env.challenge_le, ⟨rfl, rfl⟩, hdef, hsound⟩ (by simp)
-                  (fun hh => by cases hh)
-                exact hunproc .dropSilent true (by decide) (fun _ => ⟨hce hcon.1, hrs⟩) (hact true)
-              · have hcc := hce_off hcon
-                rw [hcc]
-                refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
-                  (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-                  (fun hh => by cases hh)
-                exact hunproc .dropSilent false (by decide) (fun hh => by cases hh) (hact false)
-        · -- Not acceptable, no zero-window allowance: an ACK is owed.
-          have hgo' : isAcc = false ∧ zeroWindowAllow c sg W ls = false := by
-            constructor
-            · cases hh : isAcc
-              · rfl
-              · exact absurd (Or.inl hh) hgo
-            · cases hh : zeroWindowAllow c sg W ls
-              · rfl
-              · exact absurd (Or.inr hh) hgo
-          obtain ⟨hrep, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
-          obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM
-            { c with owes := true, ack_owed := true } c' sg.flags sg.seq
-            sg.text hB2 htwa
-          have hcc : c' = { c with owes := true, ack_owed := true } :=
-            htw2 (fun hh => hntw hh.1)
-          rw [hcc]
-          have hinw : rxInWin c arv.segment = false := by rw [← hacc_eq]; exact hgo'.1
-          have hv : rxVerd c arv.segment = .outsideWindow := by
-            simp [rxVerd, hmiss, hrej, hinw]
-          refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
-            (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
-            (by simp) (fun _ => ⟨rfl, rfl⟩)
-          refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
-          refine actionOk_outside rb key a p _ env.phase env.time_wait (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
-            (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrs hinw ?_ rfl
-          rintro ⟨hw0, hsy, hsq, hu⟩
-          have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
-          rw [hgo'.2] at this; cases this
+    · exact classify_checked rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc hce h
+        hr' (Bool.eq_false_iff.mpr hm)
 
 /-- The actual advancing ACK continuation retains its timer up to text processing. -/
 theorem ack_stage_text_retransmit_with_frame
