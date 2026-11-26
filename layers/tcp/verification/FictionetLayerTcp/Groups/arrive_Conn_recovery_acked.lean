@@ -7,10 +7,7 @@ public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_max64
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
-public import FictionetLayerTcp.Groups.congestion_recovery_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,56 +88,5 @@ def arrive.Conn.recovery_acked
           resend := conn.Resend.No,
           congestion := { self.congestion with recovery := r }
       }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::recovery_ack]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.recovery_ack
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (acked : Std.U64) (ack : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let i ←
-    if ack >= self.send_cold.ep_round_end
-    then ok 0#u64
-    else ok self.send_cold.ep_seg_sent
-  let c ← congestion.recovery_ack self.congestion acked ack
-  let self1 ←
-    arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          congestion := c,
-          send_cold := { self.send_cold with ep_seg_sent := i }
-      }
-  if ack > self.congestion.recover
-  then
-    let i1 ← seq.max64 self1.send_cold.loss_flight 1#u64
-    let end_est ← lift (core.num.U64.saturating_add ack i1)
-    let i2 ← seq.max64 end_est self1.send.max
-    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self1
-          with
-          congestion := { self1.congestion with round_end := self1.send.max },
-          send_cold :=
-            {
-              self1.send_cold
-                with
-                prev_loss_start := ack,
-                prev_loss_end := i2,
-                sack_resent := 0#u64,
-                ep_seg_budget := 0#u64,
-                ep_seg_sent := 0#u64,
-                ep_round_end := 0#u64
-            }
-      }
-  else ok self1
 
 end fictionet_layer_tcp
