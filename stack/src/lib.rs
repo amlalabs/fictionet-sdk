@@ -253,6 +253,10 @@ pub struct Stack {
     link_failed: bool,
 }
 
+fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
+    matches!(record, fictionet_interface_packets::ToIp::Unreachable(_))
+}
+
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
 /// directly (`Arrival::Done`).
 fn deliver_link_up_notice(
@@ -709,18 +713,22 @@ impl Stack {
     ) -> (usize, usize) {
         use fictionet_core::Address;
 
-        let (receive, send) = match remote {
+        match remote {
             Address::V4(bytes) => {
                 let source = match local {
                     Address::V4(bytes) => u32::from_be_bytes(bytes),
                     Address::V6(_) => 0,
                 };
-                self.ip
-                    .max_sizes4(self.last_now, (source, u32::from_be_bytes(bytes), tos))
+                let (receive, send) = self
+                    .ip
+                    .max_sizes4(self.last_now, (source, u32::from_be_bytes(bytes), tos));
+                (receive as usize, send as usize)
             }
-            Address::V6(bytes) => self.ip.max_sizes6(u128::from_be_bytes(bytes)),
-        };
-        (receive as usize, send as usize)
+            Address::V6(bytes) => {
+                let (receive, send) = self.ip.max_sizes6(u128::from_be_bytes(bytes));
+                (receive as usize, send as usize)
+            }
+        }
     }
 
     /// Drains pending upward notices from the link layer (RFC 4861/4862
@@ -734,8 +742,7 @@ impl Stack {
         while !done {
             match self.link.pull(now) {
                 Pulled::Up(record) => {
-                    self.link_failed |=
-                        matches!(record, fictionet_interface_packets::ToIp::Unreachable(_));
+                    self.link_failed |= link_notice_is_unreachable(&record);
                     let is_done = deliver_link_up_notice(&mut self.ip, now, record);
                     debug_assert!(is_done);
                 }
