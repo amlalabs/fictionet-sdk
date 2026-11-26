@@ -2235,6 +2235,63 @@ whose text is the send buffer's octets from that position on (the ring's
 storage read from `start + (position - SND.UNA)`, less the capacity once
 past it, and on round its end), as long as planned. `segment_out_rfc` is
 this for the segment `plan` chooses. -/
+theorem segment_written_rfc_with_flags {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (pl : output.Plan)
+    (b : output.Built) (out out' : Slice U8)
+    (hsq : pl.seq.val ≤ c.send.max.val)
+    (htlt : pl.text.val ≤ 1073741826)
+    (hN2 : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
+      c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
+    (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
+    (hbuf : ∃ st, iR.as_ref c.send.buffer.storage = ok st)
+    (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
+    (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
+    ∃ s : TcpProtoSpec.Segment,
+      TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
+      s.header.seq = UInt32.ofNat pl.seq.val ∧
+      (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.recv.next.val) ∧
+      (∃ st, iR.as_ref c.send.buffer.storage = ok st ∧
+        s.data = ⟪((st.val ++ st.val).drop
+          (if c.send.buffer.start.val + (pl.seq.val - c.send.una.val) < st.length
+            then c.send.buffer.start.val + (pl.seq.val - c.send.una.val)
+            else c.send.buffer.start.val + (pl.seq.val - c.send.una.val) - st.length)).take
+          s.data.length⟫) ∧
+      s.data.length = pl.text.val ∧
+      s.header.flags.syn = pl.flags.val.testBit 1 ∧
+      s.header.flags.fin = pl.flags.val.testBit 0 := by
+  have hbp := build_facts iR iM eR eM c pl b hbuild
+  have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
+  have hmax : 4294967295 ≤ Usize.max := by
+    rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
+  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, hsyn, hfin, hdl, h4⟩ := write_facts iR iM eR eM c b out out'
+    (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
+  rw [hbp] at h1 h2 h3 h4 hsyn hfin
+  rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits),
+    Nat.mod_eq_of_lt (by omega : pl.seq.val - c.send.una.val < 2 ^ System.Platform.numBits)] at h4
+  rw [hbp, Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits)] at hdl
+  refine ⟨TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s0, hencs.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+    exact h1
+  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+    intro ha
+    rw [h3] at ha
+    exact h2 ha
+  · refine ⟨st, hst, ?_⟩
+    simp only [TcpProtoSpec.WireRoundTrip.sent]
+    rw [hdl, h4]
+  · simp only [TcpProtoSpec.WireRoundTrip.sent]
+    exact hdl
+  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+    simpa only [TcpProtoSpec.Flags.ofNat] using hsyn
+  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
+    simpa only [TcpProtoSpec.Flags.ofNat] using hfin
+
+#print axioms segment_written_rfc_with_flags
+
+/-- The existing decoded-output interface is the projection of the same
+source proof with its exact wire flag readbacks retained. -/
 theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (pl : output.Plan)
     (b : output.Built) (out out' : Slice U8)
@@ -2258,29 +2315,9 @@ theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             else c.send.buffer.start.val + (pl.seq.val - c.send.una.val) - st.length)).take
           s.data.length⟫) ∧
       s.data.length = pl.text.val := by
-  have hbp := build_facts iR iM eR eM c pl b hbuild
-  have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
-    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
-  have hmax : 4294967295 ≤ Usize.max := by
-    rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
-  obtain ⟨st, s0, hst, henc, hencs, h1, h2, h3, -, -, hdl, h4⟩ := write_facts iR iM eR eM c b out out'
-    (by rw [hbp, Nat.mod_eq_of_lt (by omega)]; omega) hsum hml hbuf hw
-  rw [hbp] at h1 h2 h3 h4
-  rw [Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits),
-    Nat.mod_eq_of_lt (by omega : pl.seq.val - c.send.una.val < 2 ^ System.Platform.numBits)] at h4
-  rw [hbp, Nat.mod_eq_of_lt (by omega : pl.text.val < 2 ^ System.Platform.numBits)] at hdl
-  refine ⟨TcpProtoSpec.WireRoundTrip.sent net⟦c.ends.network⟧ s0, hencs.1, ?_, ?_, ?_, ?_⟩
-  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
-    exact h1
-  · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
-    intro ha
-    rw [h3] at ha
-    exact h2 ha
-  · refine ⟨st, hst, ?_⟩
-    simp only [TcpProtoSpec.WireRoundTrip.sent]
-    rw [hdl, h4]
-  · simp only [TcpProtoSpec.WireRoundTrip.sent]
-    exact hdl
+  obtain ⟨s, decoded, seq, ack, data, length, _, _⟩ := segment_written_rfc_with_flags
+    iR iM eR eM c pl b out out' hsq htlt hN2 hsum hml hbuf hbuild hw
+  exact ⟨s, decoded, seq, ack, data, length⟩
 
 /-- RFC 9293 sections 3.1, 3.4, 3.8.4 and 3.8.6.2.1, RFC 5681 sections 3.1
 and 3.2: the segment a pull writes. For the segment `plan` chooses, `build`
