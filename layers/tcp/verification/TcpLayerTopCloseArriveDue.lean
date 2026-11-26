@@ -5,6 +5,7 @@ import TcpLayerTopCloseSpec
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvFront
+import TcpLayerTopHandshakeTakeRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,6 +101,47 @@ theorem time_wait_arrival_tick {M Bf Rn Rw Ow : Type}
   · intro recoverable
     simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
 
+/-- The listener selected after a TIME-WAIT tick uses the normal listener
+writeback and the queue state produced by that tick. -/
+theorem take_general_after_tick_listener_spec {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now clock : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (initial next : Usize) (listener : conn.Conn Bf Rn)
+    (write : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends)
+    (reset present : Bool) (echo : U32)
+    (step : Tcp.step_clock mem s now = ok (clock, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (marks : TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo)
+    (first : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some initial))
+    (tick : Tcp.tick_row_for_take mem clocked initial clock = ok (true, ticked))
+    (second : Tcp.find_for mem ticked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some next))
+    (writable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows next =
+      ok (some listener, write))
+    (listening : listener.state = .Listen)
+    (peer : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (wouldReset : ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
+      Tcp.row_would_owe_reset mem ticked next seg = ok reset) :
+    TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes syns ce now clock decoded seg
+      next ticked listener write ends reset present echo := by
+  obtain ⟨blocked, takes⟩ := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_row_spec
+    mem laws s net bytes syns ce now clock decoded seg initial next clocked ticked true listener
+    write ends reset present echo step decode segment keep marks first tick second writable peer
+    wouldReset
+  refine ⟨blocked, fun free reply row tos hop run resetMarks => ?_⟩
+  have noSettlement : ¬ (listener.state = .SynReceived ∧ row.state = .Listen) := by
+    rw [listening]
+    rintro ⟨impossible, _⟩
+    cases impossible
+  exact takes free reply row tos hop _ run resetMarks
+    ⟨fun h => (noSettlement h).elim, fun _ => rfl⟩
+
 /-- The native clock and tick suffix, followed by the next lookup of the
 same received segment. -/
 def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
@@ -130,7 +172,15 @@ def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
         ((∃ next nextRow, SlotSome mem after next nextRow ∧
           MatchesPeerListen nextRow net decoded.fields.destination_port ∧
           Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-            ok (some next)) ∨
+            ok (some next) ∧
+          ∀ ce, ∃ write ends reset present echo,
+            mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut after.rows next =
+              ok (some nextRow, write) ∧
+            ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+            Tcp.row_would_owe_reset mem after next seg = ok reset ∧
+            TcpLayerTopHandshakeSynRecvTake.StampMarks seg present echo ∧
+            TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded seg
+              next after nextRow write ends reset present echo) ∨
          (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
             ok none ∧
           ∀ ce, Tcp.take_general mem s net bytes sy ce now =
@@ -218,7 +268,29 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
       have nextEnds := TcpLayerTopHandshakeSynRecvFront.ends_of_matchesPeerConn conn endsRun
       exact rows.unique_tcb next i nextRow row distinct before foundBefore conn.1 connection.1
         (nextEnds.trans firstEnds.symm)
-    · exact Or.inl ⟨next, nextRow, nextSlot, listener, lookupAfter⟩
+    · refine Or.inl ⟨next, nextRow, nextSlot, listener, lookupAfter, ?_⟩
+      intro ce
+      have listening := listener.1
+      obtain ⟨_, _, _, nextRead⟩ := nextSlot
+      obtain ⟨_, write, read, writable⟩ := laws.rows.1 after.rows next
+      rw [nextRead] at read
+      obtain rfl := Result.ok_injective read
+      obtain ⟨ends, endsRun, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+        decoded.fields.source_port decoded.fields.destination_port
+      obtain ⟨present, echo, stamps⟩ :=
+        TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
+      let decodedFlags := Flags.ofNat seg.flags.val
+      let reset := !decodedFlags.rst && decodedFlags.ack
+      have wouldReset : Tcp.row_would_owe_reset mem after next seg = ok reset := by
+        unfold Tcp.row_would_owe_reset reset decodedFlags
+        cases rst : (Flags.ofNat seg.flags.val).rst <;>
+          simp only [nextRead, bind_ok, TcpLayerArrive.has_rst, rst, Bool.false_eq_true,
+            ↓reduceIte, listening, TcpLayerArrive.has_ack, Bool.not_true, Bool.not_false,
+            Bool.false_and, Bool.true_and]
+      exact ⟨write, ends, reset, present, echo, writable, endsRun, wouldReset, stamps,
+        take_general_after_tick_listener_spec laws s steppedHost after net bytes sy ce now clock
+          decoded seg i next nextRow write ends reset present echo step decode segment keepSegment
+          stamps findBefore tick lookupAfter writable listening endsRun (fun _ => wouldReset)⟩
   | none =>
     refine Or.inr ⟨lookupAfter, ?_⟩
     have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
@@ -230,6 +302,7 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
       s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
       decode segment keepSegment findBefore tick lookupAfter
 
+#print axioms take_general_after_tick_listener_spec
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
 
