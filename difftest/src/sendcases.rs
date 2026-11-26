@@ -624,6 +624,14 @@ impl Remote<'_> {
         self.w.send(frame);
     }
 
+    /// Sends a segment from the harness marked Congestion Experienced in
+    /// its IP header (RFC 3168 section 5), as a router would mark it.
+    pub fn segment_ce(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) {
+        let mut frame = self.frame(flags, seq, ack, window, payload);
+        wire::mark_ce(&mut frame);
+        self.w.send(frame);
+    }
+
     /// A segment from the harness that the link loses.
     pub fn segment_lost(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) {
         let frame = self.frame(flags, seq, ack, window, payload);
@@ -2248,6 +2256,56 @@ fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 60_000)
 }
 
+/// RFC 9293 3.10.7.4, fifth check: "if the ACK bit is off, drop the
+/// segment and return". With ECN agreed, a data segment without ACK marked
+/// Congestion Experienced is dropped whole: nothing in it is processed, so
+/// it sets no ECN-Echo (RFC 3168 6.1.3 sets ECN-Echo for "a CE data packet"
+/// the receiver takes). The stack's segments after it, until a segment the
+/// stack does take is marked, carry no ECE. Then, as the control, an
+/// acceptable data segment with ACK marked CE must be echoed (RFC 3168
+/// 6.1.3: "the receiver sets the ECN-Echo flag in the TCP header of the
+/// subsequent ACK packet").
+fn ce_without_ack(r: &mut Remote<'_>) -> Result<(), String> {
+    fill_to(r, 8 * 1024, 65535, 3_000);
+    r.ack(65535);
+    let seq = r.snd_nxt;
+    r.segment_ce(flag::PSH, seq, 0, 65535, 10);
+    let dropped = r.now();
+    let start = r.now();
+    while r.highest < 24 * 1024 && r.now() - start < 5_000_000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            r.ack(65535);
+        }
+    }
+    let marked = r.now();
+    let echoed = r
+        .log
+        .iter()
+        .find(|(t, s)| *t >= dropped && *t < marked && s.has(flag::ECE))
+        .map(|(t, s)| (*t, s.seq));
+    // The control: data the stack takes, marked CE.
+    let ack = r.rcv_nxt();
+    r.segment_ce(flag::ACK | flag::PSH, seq, ack, 65535, 10);
+    r.snd_nxt = seq.wrapping_add(10);
+    bulk(r, &RECEIVE, 30_000)?;
+    if !r.ecn.agreed {
+        return Ok(());
+    }
+    if let Some((t, at)) = echoed {
+        return Err(format!(
+            "ECN-Echo on the segment at {} sent {} ms after a CE-marked data segment without ACK (RFC 9293 3.10.7.4: \"if the ACK bit is off, drop the segment and return\"; RFC 3168 6.1.3 echoes CE on data the receiver takes)",
+            r.off(at),
+            (t - dropped) / 1000
+        ));
+    }
+    if !r.log.iter().any(|(t, s)| *t >= marked && s.has(flag::ECE)) {
+        return Err("no ECN-Echo after an acceptable CE-marked data segment with ACK (RFC 3168 6.1.3: \"the receiver sets the ECN-Echo flag in the TCP header of the subsequent ACK packet\"): the control failed, so the drop above shows nothing".into());
+    }
+    Ok(())
+}
+
 /// A receiver that does many things at random, from the seed: it loses
 /// segments (2%) and its own ACKs (10%), takes only part of a segment
 /// (2%), sends an ACK two to four times (5%) or an older one after it
@@ -3011,6 +3069,10 @@ pub fn all() -> Vec<Case> {
             ..case(name, script)
         });
     }
+    all.push(Case {
+        open: Open { ecn: true, ..OPEN },
+        ..case("snd-ecn-ce-without-ack", ce_without_ack)
+    });
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
             open,

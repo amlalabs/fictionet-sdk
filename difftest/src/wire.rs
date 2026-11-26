@@ -576,6 +576,17 @@ pub fn build_tcp4(
     frame
 }
 
+/// Marks an IPv4 frame from [`build_tcp4`] Congestion Experienced: the
+/// ECN field of the IP header is set to 11 (RFC 3168 section 5), and the
+/// header checksum written again.
+pub fn mark_ce(frame: &mut [u8]) {
+    let ip = &mut frame[14..34];
+    ip[1] |= 0b11;
+    ip[10..12].copy_from_slice(&[0, 0]);
+    let check = !(sum(0, ip) as u16);
+    ip[10..12].copy_from_slice(&check.to_be_bytes());
+}
+
 /// An ARP reply from (`mac`, `ip`) to (`to_mac`, `to_ip`).
 #[must_use]
 pub fn build_arp_reply(mac: [u8; 6], ip: [u8; 4], to_mac: [u8; 6], to_ip: [u8; 4]) -> Vec<u8> {
