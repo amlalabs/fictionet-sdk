@@ -613,6 +613,55 @@ fn keep_alive_silent_peer_with_user_timeout_closes() {
     assert_eq!(w.a.rows[0].state, State::Closed);
 }
 
+/// A keep-alive comes due while an acknowledgment is also owed (here a
+/// window update after the application read a full buffer). A keep-alive
+/// carries SEG.SEQ = SND.NXT-1 (RFC 9293 section 3.8.4), which the peer
+/// finds not acceptable and drops after acknowledging it, without
+/// processing its ACK field or window (section 3.10.7.4, first check).
+/// The owed acknowledgment must still go with SEG.SEQ = SND.NXT, so the
+/// peer learns the window opened and sends at once instead of waiting
+/// for its persist timer.
+#[test]
+fn keep_alive_due_does_not_swallow_an_owed_window_update() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    w.b.rows[0].send(&[2; 4096]).unwrap();
+    let stop = w.run(w.now + 2_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].receive_queue(), 4096);
+    assert_eq!(w.b.rows[0].send.window, 0);
+    let due = w.a.rows[0].keep_alive_at;
+    let stop = w.run(due - 1, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.now = due;
+    w.a.tick(due);
+    w.a.rows[0].consume(4096);
+    w.b.rows[0].send(&[3; 1000]).unwrap();
+    let stop = w.run(due + 5_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let update = w
+        .sent(Dir::AtoB)
+        .find(|s| s.t >= due && s.window > 0)
+        .expect("A offers its window again");
+    let nxt = w.a.rows[0].send.next as u32;
+    assert_eq!(
+        update.seq,
+        nxt,
+        "window update not at SND.NXT\nA:\n{}",
+        tail(&timeline(&w, Dir::AtoB), 6)
+    );
+    let first = w
+        .sent(Dir::BtoA)
+        .find(|s| s.t >= due && s.len > 0)
+        .map(|s| s.t - due);
+    assert!(
+        first.is_some_and(|d| d <= 4 * w.delay),
+        "B's data waited {first:?} ms after the window opened\nA:\n{}\nB:\n{}",
+        tail(&timeline(&w, Dir::AtoB), 6),
+        tail(&timeline(&w, Dir::BtoA), 6)
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The randomized hunt.
 // ---------------------------------------------------------------------------
@@ -1423,3 +1472,4 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
         "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );
 }
+
