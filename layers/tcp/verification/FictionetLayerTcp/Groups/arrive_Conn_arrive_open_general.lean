@@ -37,6 +37,7 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -306,9 +307,10 @@ def arrive.Conn.arrive_open
                 send := { self.send with max_window := i10, fin := f }
             } ack seg.stamps
         let self2 ←
-          arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
+          arrive.Conn.take_window coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1 self1.recv.next ack seg.window
+            coreconvertAsMutESliceRunInst self1 self1.recv.next self.send.una
+            ack offered
         let (s2, b6) ←
           match self2.agreed.stamps with
           | conn.Stamps.Off => ok (conn.Stamps.Off, false)
