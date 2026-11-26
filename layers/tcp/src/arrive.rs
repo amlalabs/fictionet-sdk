@@ -2084,14 +2084,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// A FIN at `at`, ahead of RCV.NXT: kept when held text ends at it, so
-    /// it is taken once that text joins RCV.NXT (RFC 9293 section 3.10.7.4,
-    /// SHLD-31: "segments with higher beginning sequence numbers SHOULD be
-    /// held for later processing").
+    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept when
+    /// held text ends at it, so it is taken once that text joins RCV.NXT
+    /// (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher beginning
+    /// sequence numbers SHOULD be held for later processing"). A FIN at or
+    /// past the right window edge is not acceptable and is not kept.
     #[cold]
     #[inline(never)]
     fn hold_fin(&mut self, at: u64) {
-        if at <= self.recv.next {
+        if (at <= self.recv.next) | (at >= self.recv.edge) {
             return;
         }
         let rows = self.recv.early.rows.as_ref();
