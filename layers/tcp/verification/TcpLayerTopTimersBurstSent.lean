@@ -517,7 +517,10 @@ private theorem plan_new_tx_facts {B E : Type}
           obtain ⟨e1, e23⟩ := Prod.mk.inj (ok_inj hs_eq)
           obtain ⟨-, e3⟩ := Prod.mk.inj e23
           subst e1 e3
-          exact ⟨hs1_c.1, sendable_pick_bound iR iM eR eM _ counted u _ i _ hi (by omega)⟩
+          have bound := sendable_pick_bound iR iM eR eM
+            { c with congestion := { c.congestion with recovery := r } }
+            counted u mss i t1 hi (by omega)
+          exact ⟨hs1_c.1, bound⟩
         · obtain ⟨e1, e23⟩ := Prod.mk.inj (ok_inj hs_eq)
           obtain ⟨-, e3⟩ := Prod.mk.inj e23
           subst e1 e3
