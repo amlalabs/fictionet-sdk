@@ -1075,6 +1075,22 @@ with the Timestamps use negotiated for its new incarnation. -/
 def tsOfferSetting (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
   (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD (reopened && a.tsOk)
 
+/-- Appending a successful setting call makes its value the future offer. -/
+theorem tsOfferSetting_snoc_set (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
+    (t : Nat) (on : Bool) :
+    tsOfferSetting a (tr ++ [.user t (.setTimestampOffer on)]) reopened = on := by
+  simp [tsOfferSetting, lastCall]
+
+/-- Entries other than a timestamp setting call preserve the future offer. -/
+theorem tsOfferSetting_snoc_other (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
+    (e : Entry Message) (h : ∀ t on, e ≠ .user t (.setTimestampOffer on)) :
+    tsOfferSetting a (tr ++ [e]) reopened = tsOfferSetting a tr reopened := by
+  cases e with
+  | user t c =>
+    cases c <;> simp [tsOfferSetting, lastCall]
+    case setTimestampOffer on => exact (h t on rfl).elim
+  | _ => simp [tsOfferSetting, lastCall]
+
 /-- The offer in effect when a passive open accepts its first peer SYN. -/
 def passiveSynOffer (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
   match (prefixes tr).find? (fun pe => match pe.2 with
