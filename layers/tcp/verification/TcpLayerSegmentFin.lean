@@ -53,9 +53,20 @@ def FinOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     c.send.una.val + c.send.buffer.len.val ≤ pl.seq.val + pl.text.val ∧
     (0 < pl.text.val → pl.seq.val + pl.text.val ≤ c.send.una.val + c.send.buffer.len.val)
 
+-- The native plan places every positive payload in the live send buffer.
+def PlanTextSpan (c : conn.Conn B E) (pl : output.Plan) : Prop :=
+  0 < pl.text.val →
+    c.send.una.val ≤ pl.seq.val ∧
+    pl.seq.val + pl.text.val ≤ c.send.una.val + c.send.buffer.len.val ∧
+    pl.flags.val.testBit 1 = false
+
 theorem bit0_ack : (arrive.ACK : U8).val.testBit 0 = false := by simp [arrive.ACK]
 theorem bit0_ack_psh : (arrive.ACK ||| arrive.PSH : U8).val.testBit 0 = false := by
   simp [arrive.ACK, arrive.PSH]
+private theorem bit1_ack : (arrive.ACK : U8).val.testBit 1 = false := by
+  simp [arrive.ACK]; decide
+private theorem bit1_ack_psh : (arrive.ACK ||| arrive.PSH : U8).val.testBit 1 = false := by
+  simp [arrive.ACK, arrive.PSH]; decide
 theorem bit0_syn_ack (f : U8) (hf : f = arrive.SYN ||| arrive.ACK) : f.val.testBit 0 = false := by
   subst hf; simp [arrive.ACK, arrive.SYN]
 theorem bit0_syn : (arrive.SYN : U8).val.testBit 0 = false := by simp [arrive.SYN]
@@ -189,12 +200,12 @@ theorem plan_ecn_hold_fin (c : conn.Conn B E) (u : U64) (pl : output.Plan)
 
 /-- Any retransmission built by `plan_again` puts FIN only at a previously sent
 FIN position `at'` (`start + text == at'`), meeting `FinOk`. -/
-theorem plan_again_fin (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
+private theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
     (hstart : c.send.una.val ≤ start.val)
     (htext : 0 < text.val → start.val + text.val ≤ c.send.una.val + c.send.buffer.len.val)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinOk c pl := by
+    (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinOk c pl ∧ PlanTextSpan c pl := by
   unfold output.Conn.plan_again at h
   obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
   obtain ⟨fl, hfl, h⟩ := bind_ok_inv h
@@ -207,30 +218,43 @@ theorem plan_again_fin (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
     obtain ⟨fl1, hfl1, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
     have hfl1v : fl1 = fl ||| arrive.FIN := by simp only [lift] at hfl1; exact (ok_inj hfl1).symm
-    intro _
-    cases hc : c.send.fin with
-    | None => rw [hc] at hfin; rw [← ok_inj hfin] at hf; exact absurd hf (by simp)
-    | Queued => rw [hc] at hfin; rw [← ok_inj hfin] at hf; exact absurd hf (by simp)
-    | Sent at' =>
-      rw [hc] at hfin
-      obtain ⟨i, hi, hfin⟩ := bind_ok_inv hfin
-      have hiv := add_ok _ _ _ hi
-      have hat : i = at' := by rw [← ok_inj hfin] at hf; simpa using hf
-      subst hat
-      have hb := finAt i hc (by omega)
-      refine ⟨by simp, ?_, hstart, by simp only; omega, fun hpos => ?_⟩
-      · simp only; rw [hfl1v]; exact (bits_fin fl hflv).2
-      · simp only at hpos ⊢; exact htext hpos
+    refine ⟨?_, fun positive => ⟨hstart, htext positive, ?_⟩⟩
+    · intro _
+      cases hc : c.send.fin with
+      | None => rw [hc] at hfin; rw [← ok_inj hfin] at hf; exact absurd hf (by simp)
+      | Queued => rw [hc] at hfin; rw [← ok_inj hfin] at hf; exact absurd hf (by simp)
+      | Sent at' =>
+        rw [hc] at hfin
+        obtain ⟨i, hi, hfin⟩ := bind_ok_inv hfin
+        have hiv := add_ok _ _ _ hi
+        have hat : i = at' := by rw [← ok_inj hfin] at hf; simpa using hf
+        subst hat
+        have hb := finAt i hc (by omega)
+        refine ⟨by simp, ?_, hstart, by simp only; omega, fun hpos => ?_⟩
+        · simp only; rw [hfl1v]; exact (bits_fin fl hflv).2
+        · simp only at hpos ⊢; exact htext hpos
+    · simp only; rw [hfl1v]; exact (bits_fin fl hflv).2
   · rw [← ok_inj h]
-    exact finOk_of_bit0 c _ (by
-      simp only; rcases hflv with rfl | rfl
+    refine ⟨finOk_of_bit0 c _ ?_, fun positive => ⟨hstart, htext positive, ?_⟩⟩
+    · simp only; rcases hflv with rfl | rfl
       · exact bit0_ack
-      · exact bit0_ack_psh)
+      · exact bit0_ack_psh
+    · simp only; rcases hflv with rfl | rfl
+      · exact bit1_ack
+      · exact bit1_ack_psh
 
-theorem plan_first_fin (c : conn.Conn B E) (pl : output.Plan)
+theorem plan_again_fin (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
+    (hstart : c.send.una.val ≤ start.val)
+    (htext : 0 < text.val → start.val + text.val ≤ c.send.una.val + c.send.buffer.len.val)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : FinOk c pl := by
+    (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) : FinOk c pl :=
+  (plan_again_fin_span iR iM eR eM c start text pl hstart htext finAt h).1
+
+private theorem plan_first_fin_span (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   unfold output.Conn.plan_first at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
@@ -277,13 +301,19 @@ theorem plan_first_fin (c : conn.Conn B E) (pl : output.Plan)
   split at h
   · cases ok_inj h
   · obtain rfl := Option.some.inj (ok_inj h)
-    exact plan_again_fin iR iM eR eM c start t p hsab.1
+    exact plan_again_fin_span iR iM eR eM c start t p hsab.1
       (fun hpos => by have := hsab.2 (by omega); omega) finAt hp
 
-theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
+theorem plan_first_fin (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) : FinOk c pl := by
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) : FinOk c pl :=
+  (plan_first_fin_span iR iM eR eM c pl finAt h).1
+
+private theorem plan_lost_fin_span (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   unfold output.Conn.plan_lost at h
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
   have hfrv := TcpLayerSegmentOut.max64_val _ _ _ hfr
@@ -317,15 +347,21 @@ theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
       obtain rfl := Option.some.inj (ok_inj h)
       have hcast := TcpLayerArrive.cast_usize_u64 c.send.buffer.len
       rw [hcast] at hremv
-      exact plan_again_fin iR iM eR eM c hs t p (by omega)
+      exact plan_again_fin_span iR iM eR eM c hs t p (by omega)
         (fun hpos => by omega) finAt hp
+
+theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) : FinOk c pl :=
+  (plan_lost_fin_span iR iM eR eM c pl finAt h).1
 
 /-- The fast retransmit / SACK loss retransmit's FIN (RFC 5681 section 3.2,
 RFC 6675 section 4): only once the FIN was sent, at its place. -/
-theorem plan_resend_fin (c : conn.Conn B E) (pl : output.Plan)
+theorem plan_resend_fin_span (c : conn.Conn B E) (pl : output.Plan)
     (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
       c.send.una.val + c.send.buffer.len.val ≤ at'.val)
-    (h : output.Conn.plan_resend iR iM eR eM c = ok (some pl)) : FinOk c pl := by
+    (h : output.Conn.plan_resend iR iM eR eM c = ok (some pl)) : FinOk c pl ∧ PlanTextSpan c pl := by
   unfold output.Conn.plan_resend at h
   obtain ⟨⟨r, b⟩, hrb, h⟩ := bind_ok_inv h
   have hr : r = c.resend := by
@@ -333,8 +369,16 @@ theorem plan_resend_fin (c : conn.Conn B E) (pl : output.Plan)
   subst hr
   simp only [uncurry_apply_pair] at h
   split at h
-  · exact plan_lost_fin iR iM eR eM c pl finAt h
-  · exact plan_first_fin iR iM eR eM c pl finAt h
+  · exact plan_lost_fin_span iR iM eR eM c pl finAt h
+  · exact plan_first_fin_span iR iM eR eM c pl finAt h
+
+#print axioms plan_resend_fin_span
+
+theorem plan_resend_fin (c : conn.Conn B E) (pl : output.Plan)
+    (finAt : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.una.val ≤ at'.val →
+      c.send.una.val + c.send.buffer.len.val ≤ at'.val)
+    (h : output.Conn.plan_resend iR iM eR eM c = ok (some pl)) : FinOk c pl :=
+  (plan_resend_fin_span iR iM eR eM c pl finAt h).1
 
 theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :
     u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by

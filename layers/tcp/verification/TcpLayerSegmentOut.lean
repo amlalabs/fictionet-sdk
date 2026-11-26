@@ -67,9 +67,10 @@ private theorem data_mss_le (c : conn.Conn B E) (dm : U64)
 
 /-- RFC 9293 section 3.8.6.2.1, RFC 5681 section 3.1: what `fits` allows
 lies in the send window and cwnd from SND.UNA and within one segment. -/
-theorem fits_val (c : conn.Conn B E) (u mss v : U64) (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
-    c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∨
-      v.val = 0 := by
+theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
+    (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
+    (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∨
+      v.val = 0) ∧ v.val ≤ mss.val ∧ v.val ≤ u.val := by
   unfold output.Conn.fits at h
   obtain ⟨w, hw, h⟩ := bind_ok_inv h
   have hwv := min64_val _ _ _ hw
@@ -83,25 +84,30 @@ theorem fits_val (c : conn.Conn B E) (u mss v : U64) (h : output.Conn.fits iR iM
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hi1v := min64_val _ _ _ hi1
   have hv := min64_val _ _ _ h
+  refine ⟨?_, by omega, by omega⟩
   by_cases h0 : v.val = 0
   · exact Or.inr h0
   · left; omega
 
-theorem fits_mss (c : conn.Conn B E) (u mss v : U64) (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
-    v.val ≤ mss.val := by
-  unfold output.Conn.fits at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  have hv := min64_val _ _ _ h
-  omega
+theorem fits_val (c : conn.Conn B E) (u mss v : U64)
+    (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
+    c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∨
+      v.val = 0 :=
+  (fits_bounds iR iM eR eM c u mss v h).1
+
+theorem fits_mss (c : conn.Conn B E) (u mss v : U64)
+    (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
+    v.val ≤ mss.val :=
+  (fits_bounds iR iM eR eM c u mss v h).2.1
 
 /-- The text `sendable_unsent` allows: none, or text within the send window
 and cwnd from SND.UNA (RFC 5681 section 2: no data "with a sequence number
 higher than the sum of the highest acknowledged sequence number and the
 minimum of cwnd and rwnd") and within one segment. -/
-theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
+theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok v) :
-    v.val = 0 ∨ (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
-      v.val ≤ mss.val) := by
+    (v.val = 0 ∨ (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
+      v.val ≤ mss.val)) ∧ v.val ≤ unsent.val := by
   unfold output.Conn.sendable_unsent at h
   split at h
   · rename_i hfast
@@ -111,7 +117,7 @@ theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := min64_val _ _ _ hi
     have hv := min64_val _ _ _ h
-    exact Or.inr ⟨by omega, by omega⟩
+    exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
   · obtain ⟨window, hwin, h⟩ := bind_ok_inv h
     have hwv := min64_val _ _ _ hwin
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
@@ -128,9 +134,19 @@ theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
     split at h
     · have hv := min64_val _ _ _ h
       by_cases h0 : v.val = 0
-      · exact Or.inl h0
-      · exact Or.inr ⟨by omega, by omega⟩
-    · left; rw [← ok_inj h]; rfl
+      · exact ⟨Or.inl h0, by omega⟩
+      · exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
+    · obtain rfl := ok_inj h
+      exact ⟨Or.inl rfl, Nat.zero_le _⟩
+
+theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
+    (h : output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok v) :
+    v.val = 0 ∨ (c.send.next.val + v.val ≤ c.send.una.val + min c.send.window.val c.congestion.cwnd.val ∧
+      v.val ≤ mss.val) :=
+  (sendable_unsent_bounds iR iM eR eM c unsent mss v h).1
+
+#print axioms fits_bounds
+#print axioms sendable_unsent_bounds
 
 private theorem initial_window_segments_val (mss limit : U64)
     (run : congestion.initial_window_segments mss = ok limit) :
