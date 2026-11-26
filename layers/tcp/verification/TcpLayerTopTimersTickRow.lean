@@ -146,14 +146,14 @@ theorem timers_settle_spec (t : conn.Timers) :
 
 private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
     ∃ i2 : U8, (UScalar.cast_fromBool .U8 brx) <<< 1#i32 = ok i2 ∧
-      ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& conn.COLD_DEFERRED)).val) &&&
+      ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))).val) &&&
         conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 brx) 1#i32
       (UScalar.size .U8) (by decide) (by decide) rfl)
   refine ⟨i2, hi2, ?_⟩
   set i0 := UScalar.cast_fromBool .U8 btx
-  set i5 : U8 := (i0 ||| i2) ||| (m &&& conn.COLD_DEFERRED)
+  set i5 : U8 := (i0 ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))
   have hdef : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
   have hi2_le : i2.val = (UScalar.cast_fromBool .U8 brx).val * 2 := by
     have hsz : UScalar.size .U8 = 256 := by simp only [UScalar.size, UScalarTy.numBits]; decide
@@ -170,9 +170,11 @@ private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
   have hbit : ((i0 ||| i2).val &&& 4) = 0 := by
     have : ∀ n < 4, n &&& 4 = 0 := by decide
     exact this _ hi3_lt
-  have hval : i5.val = ((i0 ||| i2).val ||| (m.val &&& 4)) := by
-    simp only [i5, UScalar.val_or, UScalar.val_and, hdef]
-  rw [hval, hdef, Nat.and_or_distrib_right, hbit, Nat.zero_or, Nat.and_assoc, Nat.and_self]
+  have hkept : (conn.COLD_DEFERRED ||| conn.COLD_IW).val &&& conn.COLD_DEFERRED.val =
+      conn.COLD_DEFERRED.val := by decide
+  unfold i5
+  simp only [UScalar.val_or, UScalar.val_and]
+  rw [Nat.and_or_distrib_right, hdef, hbit, Nat.zero_or, Nat.and_assoc, ← hdef, hkept]
 
 theorem refresh_cold_mask_eval {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -181,8 +183,8 @@ theorem refresh_cold_mask_eval {B E : Type}
     ∃ i2 : U8,
       (UScalar.cast_fromBool .U8 (coldRx c)) <<< 1#i32 = ok i2 ∧
       conn.Conn.refresh_cold_mask bR bM eR eM c =
-        ok { c with cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED) } ∧
-      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)).val &&&
+        ok { c with cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) } ∧
+      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))).val &&&
         conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   unfold conn.Conn.refresh_cold_mask
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
@@ -334,7 +336,7 @@ theorem close_row_spec {B E : Type}
         ack_owed := false,
         changed := true,
         keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+        cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
         timers := conn.Timers.NONE,
         send := { row.send with fin := conn.Fin.None },
         keep_alive_at := seq.FAR,
@@ -345,11 +347,17 @@ theorem close_row_spec {B E : Type}
       rs.from_tw = false ∧
       row'.timers.wake = seq.FAR := by
   obtain ⟨rs, hrs_eq, htw, hftw⟩ := reopenState_none_total
-  have hcm_zero : ((row.cold_mask &&& ~~~ conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
-    have hval : (row.cold_mask &&& ~~~ conn.COLD_DEFERRED).val =
-        (row.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv).toNat := rfl
-    have hbv : (row.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv) &&& conn.COLD_DEFERRED.bv = 0#8 := by
-      rw [BitVec.and_assoc, BitVec.not_and_self]; simp
+  have hcm_zero : ((row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
+      conn.COLD_DEFERRED.val) = 0 := by
+    have hval : (row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+        (row.cold_mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
+    have hbv : (row.cold_mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&&
+        conn.COLD_DEFERRED.bv = 0#8 := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro k hk
+      simp
+      intro _ _ h _
+      exact h
     rw [hval]
     have hnat := congrArg BitVec.toNat hbv
     simpa [BitVec.toNat_and] using hnat
@@ -359,7 +367,7 @@ theorem close_row_spec {B E : Type}
         ack_owed := false,
         changed := true,
         keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+        cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
         timers := conn.Timers.NONE,
         send := { row.send with fin := conn.Fin.None },
         keep_alive_at := seq.FAR,
@@ -938,7 +946,7 @@ theorem idle_due_spec {B E : Type}
             ack_owed := false,
             changed := true,
             keep_alive_owed := conn.KeepAlive.No,
-            cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+            cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
             timers := conn.Timers.NONE,
             send := { row.send with
               buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
@@ -1043,7 +1051,7 @@ theorem idle_due_spec {B E : Type}
               ack_owed := false,
               changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+              cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
               timers := conn.Timers.NONE,
               send := { row.send with
                 buffer := { row.send.buffer with start := 0#usize, len := 0#usize },

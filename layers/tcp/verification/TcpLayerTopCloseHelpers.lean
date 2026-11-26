@@ -392,6 +392,36 @@ theorem coldMask_clear_deferred (m : U8) :
     rw [Nat.and_assoc]; have : (251 &&& 2) = 2 := by decide
     rw [this]; exact hne
 
+/-- As `coldMask_clear_deferred` for the mask `close_row` leaves, with
+`COLD_IW` cleared too. -/
+theorem coldMask_clear_deferred_iw (m : U8) :
+    (((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0) ∧
+    ((m.val &&& conn.COLD_TX.val) ≠ 0 →
+      ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) ≠ 0) ∧
+    ((m.val &&& conn.COLD_RX.val) ≠ 0 →
+      ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) ≠ 0) := by
+  have h1 : conn.COLD_TX = 1#u8 := by unfold conn.COLD_TX; rfl
+  have h2 : conn.COLD_RX = 2#u8 := by unfold conn.COLD_RX; rfl
+  have h4 : conn.COLD_DEFERRED = 4#u8 := by unfold conn.COLD_DEFERRED; rfl
+  have h8 : conn.COLD_IW = 8#u8 := by unfold conn.COLD_IW; rfl
+  rw [h1, h2, h4, h8]
+  have h1v : (1#u8).val = 1 := rfl
+  have h2v : (2#u8).val = 2 := rfl
+  have h4v : (4#u8).val = 4 := rfl
+  have hbv : (m &&& ~~~(4#u8 ||| 8#u8)).val = m.val &&& 243 := by
+    have : (~~~(4#u8 ||| 8#u8) : U8) = 243#u8 := by decide
+    rw [this]; exact UScalar.val_and m 243#u8
+  rw [hbv, h1v, h2v, h4v]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Nat.and_assoc]; have : (243 &&& 4) = 0 := by decide
+    rw [this, Nat.and_zero]
+  · intro hne
+    rw [Nat.and_assoc]; have : (243 &&& 1) = 1 := by decide
+    rw [this]; exact hne
+  · intro hne
+    rw [Nat.and_assoc]; have : (243 &&& 2) = 2 := by decide
+    rw [this]; exact hne
+
 theorem tos_mask_div4 (tos : U8) :
     (tos &&& 252#u8).val / 4 = tos.val / 4 := by
   rw [UScalar.val_and]

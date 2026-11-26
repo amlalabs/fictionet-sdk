@@ -1,4 +1,4 @@
-import TcpLayerTopTimersTickRow
+import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopDataRing
 
 /-! # Per-function `*_spec` lemmas for `user.Conn` and `Tcp.{host_send, host_receive}`
@@ -859,64 +859,13 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
 
 /-! ## Companion `ColdMaskSound`, `recv_cold`, and `Tcp.step_clock` specs -/
 
-private theorem cold_mask_bits_sound (btx brx : Bool) (m : U8) :
-    ∃ i2 : U8, (UScalar.cast_fromBool .U8 brx) <<< 1#i32 = ok i2 ∧
-      (btx = true → ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& conn.COLD_DEFERRED)).val) &&&
-        conn.COLD_TX.val) ≠ 0) ∧
-      (brx = true → ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& conn.COLD_DEFERRED)).val) &&&
-        conn.COLD_RX.val) ≠ 0) := by
-  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 brx) 1#i32
-      (UScalar.size .U8) (by decide) (by decide) rfl)
-  have hi2_eq : i2.val = (UScalar.cast_fromBool .U8 brx).val * 2 := by
-    have hsz : UScalar.size .U8 = 256 := by simp only [UScalar.size, UScalarTy.numBits]; decide
-    have hto : (1#i32).toNat = 1 := by decide
-    have h1 : (UScalar.cast_fromBool .U8 brx).val ≤ 1 := by cases brx <;> decide
-    have h2 : (UScalar.cast_fromBool .U8 brx).val <<< 1 < 256 := by
-      rw [Nat.shiftLeft_eq]; omega
-    rw [hi2v, hsz, hto, Nat.mod_eq_of_lt h2, Nat.shiftLeft_eq]
-  have htx_v : conn.COLD_TX.val = 1 := by unfold conn.COLD_TX; decide
-  have hrx_v : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
-  refine ⟨i2, hi2, ?_, ?_⟩
-  · intro hbtx
-    subst hbtx
-    rw [htx_v, UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right, Nat.and_or_distrib_right]
-    have h1 : (UScalar.cast_fromBool .U8 true).val &&& 1 = 1 := by decide
-    rw [h1]
-    intro h0
-    have hge : 1 ≤ (1 ||| (i2.val &&& 1)) ||| ((m &&& conn.COLD_DEFERRED).val &&& 1) := by
-      have : ((1 ||| (i2.val &&& 1)) ||| ((m &&& conn.COLD_DEFERRED).val &&& 1)) % 2 = 1 := by
-        simp [Nat.or_mod_two_eq_one]
-      omega
-    omega
-  · intro hbrx
-    subst hbrx
-    have hi2_two : i2.val = 2 := by simp [hi2_eq]
-    rw [hrx_v, UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right, Nat.and_or_distrib_right, hi2_two]
-    have h2 : 2 &&& 2 = 2 := by decide
-    rw [h2]
-    intro h0
-    have hbit : (((((UScalar.cast_fromBool .U8 btx).val &&& 2) ||| 2) |||
-        ((m &&& conn.COLD_DEFERRED).val &&& 2)) &&& 2) = 2 := by
-      apply Nat.eq_of_testBit_eq
-      intro i
-      simp only [Nat.testBit_and, Nat.testBit_or]
-      cases h2i : Nat.testBit 2 i <;> simp [h2i]
-    rw [h0] at hbit; simp at hbit
-
 theorem refresh_cold_mask_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask bR bM eR eM c = ok c') :
     ColdMaskSound c' := by
-  obtain ⟨i2, hi2, hev, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
-  rw [hev] at h
-  obtain rfl := ok_inj h
-  obtain ⟨i2', hi2', htx, hrx⟩ := cold_mask_bits_sound (coldTx c) (coldRx c) c.cold_mask
-  rw [hi2] at hi2'
-  obtain rfl := ok_inj hi2'
-  exact ⟨htx, hrx⟩
+  exact (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM c c' h).2
 
 theorem user_consume_cold_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -944,14 +944,18 @@ theorem close_report_rfc {B E : Type}
     have hgt : c.send.buffer.len > 0#usize := hpos
     simp only [bind_ok, hgt, ↓reduceIte, ring.Ring.clear] at h_close
     obtain ⟨self1, hcr, h_close⟩ := bind_ok_inv h_close
+    obtain ⟨_, -, h_close⟩ := bind_ok_inv h_close
     unfold arrive.Conn.close_row at hcr
     simp only [lift, bind_ok] at hcr
     obtain ⟨rs, -, hcr⟩ := bind_ok_inv hcr
     cases hr : c.reset <;> rw [hr] at hcr <;> simp only [bind_ok, uncurry_apply_pair] at hcr
     all_goals
       have hc1 := ok_inj hcr
-      have e := Prod.mk.inj (ok_inj h_close)
-      exact ⟨e.1.symm, by rw [← e.2, ← hc1], by rw [← e.2, ← hc1], by rw [← e.2, ← hc1]⟩
+      split at h_close
+      all_goals
+        try simp only [lift, bind_ok] at h_close
+        have e := Prod.mk.inj (ok_inj h_close)
+        exact ⟨e.1.symm, by rw [← e.2, ← hc1], by rw [← e.2, ← hc1], by rw [← e.2, ← hc1]⟩
 
 /-- RFC 9293 §3.8.5 (MUST-32, MUST-33, `UrgentReportOk`) and §3.10.7.4 Sixth
 Check: `arrive.Conn.note_urgent` advances `recv.urgent = max recv.urgent up`,
