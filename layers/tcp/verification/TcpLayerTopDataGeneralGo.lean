@@ -1258,7 +1258,9 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [procEv nm inc.pair x m]))
-      (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) := by
+      (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
   have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
   rw [hnet] at hnet'
@@ -1274,7 +1276,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
     (fun e he => by cases he) hrest hfits hdispatch
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact htr'.1)
-  exact h
+  exact ⟨h, htr'.2⟩
 
 end SliceTrace
 
@@ -1361,6 +1363,8 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       let t := (tcpHostForm config.receive_bytes key).clock l now;
       let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+        (entries inc'.log) inc'.start.isReopened ∧
       (((tcpHostForm config.receive_bytes key).Recoverable l t →
         AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
           ∀ idx r, inc'.proto[idx]? = some (.received r) →
@@ -1382,7 +1386,6 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x inc' t l'
   have hrecvx := hx.1
-  refine ⟨hrecvx, fun hacks hok => ?_⟩
   have hxt : x.t = t := hnow
   -- `SND.ISS < SND.UNA` on an ESTABLISHED row.
   have hiu : c.send.iss.val < c.send.una.val := by
@@ -1403,10 +1406,16 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     go_slice_row (bufLaw laws) (runsLaw laws) (t := t) hk hx.2.2.2.2 hurg' hncl (by rw [hnow])
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  have hreads := go_slice_reads config.receive_bytes key net (bufLaw laws) (runsLaw laws) hR
+  obtain ⟨hreads, hnp⟩ := go_slice_reads config.receive_bytes key net (bufLaw laws) (runsLaw laws) hR
     hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn hurg
     (by show arv.segment.header.ack = _; rw [hak, env.snd_una]) (hports _) htimeH hlocal hret
     hfits hdispatch
+  have hnp' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+      (entries inc'.log) inc'.start.isReopened := by
+    rw [show inc' = procInc inc [Entry.received x m] from rfl,
+      TcpLayerTopDataGeneralGoLog.procInc_entries]
+    exact hnp
+  refine ⟨hrecvx, hnp', fun hacks hok => ?_⟩
   refine
     { time := hxt
       rest_internal := fun e he => by cases he
@@ -1639,12 +1648,15 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       let t := (tcpHostForm config.receive_bytes key).clock l now;
       let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+        (entries inc'.log) inc'.start.isReopened ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch
   refine ⟨c5, c6, h6, hk, he, ?_⟩
   intro x inc' t l'
-  exact ⟨hx.1, fun hok => hx.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
+  exact ⟨hx.1, hx.2.1,
+    fun hok => hx.2.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
 
 end SliceFresh
 
@@ -1775,6 +1787,8 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       let t := (tcpHostForm config.receive_bytes key).clock l now;
       let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+        (entries inc'.log) inc'.start.isReopened ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
