@@ -751,8 +751,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Some(r) => r,
             None => self.rto_ms(),
         };
-        let timed = matches!(self.congestion.repair, Repair::Sack)
-            & (self.now >= self.send_cold.ep_last_at.saturating_add(srtt));
+        let elapsed = self.now.saturating_sub(self.send_cold.ep_last_at);
+        let timed = matches!(self.congestion.repair, Repair::Sack) & (elapsed >= max64(srtt, 1));
         if covered | timed {
             self.send_cold.ep_seg_sent = 0;
         }

@@ -878,6 +878,36 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
         .expect("retransmit the lost segment");
     assert!(text_of(&sim.out[..n]) > 0);
     assert_eq!(seq_of(&sim.out[..n]), wire(una));
+
+    // Keep the recovery flight and its real sent repair, and give the RTT
+    // estimator identical send and ACK clock readings.
+    let row = &mut sim.a.rows[0];
+    row.rtt = fictionet_core::rtt::Tcp::new(&row.rtt_config);
+    fictionet_core::rtt::Tcp::observe(
+        &row.rtt_config,
+        &mut row.rtt,
+        &fictionet_core::rtt::TcpSample {
+            sent_at: now,
+            acknowledged_at: now,
+            retransmitted: false,
+            timestamp_disambiguated: false,
+        },
+    );
+    assert_eq!(row.rtt.smoothed_rtt(), Some(0));
+    let previous = row.send_cold.ep_seg_sent;
+    assert!(previous > 0);
+
+    let elapsed_ack = Outgoing {
+        options: Summary::absent(),
+        ..ack
+    };
+    let n = segment::header_len(&BA, &elapsed_ack, 0, 0).expect("ACK header");
+    assert!(segment::write(&BA, &elapsed_ack, &[], n, &mut sim.out[..n]));
+    sim.a.take(&BA, &sim.out[..n], Syns::Taken, now);
+    assert_eq!(sim.a.rows[0].send_cold.ep_seg_sent, previous);
+
+    sim.a.take(&BA, &sim.out[..n], Syns::Taken, now + 1);
+    assert_eq!(sim.a.rows[0].send_cold.ep_seg_sent, 0);
 }
 
 /// The budget exactly spent on the holes, new data waiting: every other
