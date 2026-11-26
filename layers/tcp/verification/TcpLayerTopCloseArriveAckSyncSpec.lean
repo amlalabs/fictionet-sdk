@@ -1121,7 +1121,9 @@ private theorem arrive_ack_with_sync_take_spec
           (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
             (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
              TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
-          c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) := by
+          c'.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
+            else c.send.window.val - (ack.val - c.send.una.val)) ∧
+          c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) := by
     intro hle
     obtain ⟨pos', hpos', hT, -⟩ := hup hle
     have hpp : pos' = pos := by
