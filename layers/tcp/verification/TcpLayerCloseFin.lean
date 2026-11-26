@@ -75,30 +75,30 @@ listening (`heldR`), and a CLOSE in the log means the row's FIN is queued
 or sent (`closeR`). -/
 theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
-    (hs : c.state = conn.State.SynReceived ∨ c.state = conn.State.Established ∨
-      c.state = conn.State.CloseWait)
+    (hs : c.incarnation.state = conn.State.SynReceived ∨ c.incarnation.state = conn.State.Established ∨
+      c.incarnation.state = conn.State.CloseWait)
     (prior : TcpProtoSpec.UserCallsStateOk a tr)
-    (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
+    (heldR : c.incarnation.state ≠ conn.State.Closed → c.incarnation.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
-    (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None)
+    (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.incarnation.send.fin ≠ conn.Fin.None)
     (hclose : user.Conn.close iR iM eR eM c = ok (core.result.Result.Ok (), c')) :
     TcpProtoSpec.UserCallsStateOk a (tr ++ [TcpProtoSpec.Entry.user t TcpProtoSpec.UserCall.close]) ∧
-    c'.send.fin = conn.Fin.Queued ∧
+    c'.incarnation.send.fin = conn.Fin.Queued ∧
     (List.any (tr ++ [TcpProtoSpec.Entry.user t TcpProtoSpec.UserCall.close])
-        TcpProtoSpec.Entry.closeCall = true ↔ c'.send.fin ≠ conn.Fin.None) ∧
-    c'.send.buffer = c.send.buffer ∧ c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
-    c'.send.max = c.send.max ∧
-    (c.state = conn.State.Established → c'.state = conn.State.FinWait1) ∧
-    (c.state = conn.State.CloseWait → c'.state = conn.State.CloseWait) ∧
-    (c.state = conn.State.SynReceived → c'.state = conn.State.SynReceived) := by
-  have hnc : c.state ≠ conn.State.Closed := by rcases hs with h | h | h <;> rw [h] <;> simp
-  have hnl : c.state ≠ conn.State.Listen := by rcases hs with h | h | h <;> rw [h] <;> simp
+        TcpProtoSpec.Entry.closeCall = true ↔ c'.incarnation.send.fin ≠ conn.Fin.None) ∧
+    c'.send_buffer = c.send_buffer ∧ c'.incarnation.send.una = c.incarnation.send.una ∧ c'.incarnation.send.next = c.incarnation.send.next ∧
+    c'.incarnation.send.max = c.incarnation.send.max ∧
+    (c.incarnation.state = conn.State.Established → c'.incarnation.state = conn.State.FinWait1) ∧
+    (c.incarnation.state = conn.State.CloseWait → c'.incarnation.state = conn.State.CloseWait) ∧
+    (c.incarnation.state = conn.State.SynReceived → c'.incarnation.state = conn.State.SynReceived) := by
+  have hnc : c.incarnation.state ≠ conn.State.Closed := by rcases hs with h | h | h <;> rw [h] <;> simp
+  have hnl : c.incarnation.state ≠ conn.State.Listen := by rcases hs with h | h | h <;> rw [h] <;> simp
   unfold user.Conn.close at hclose
   simp only [TcpLayerTopCloseSpec.close_finish_spec] at hclose
   obtain ⟨o, ho, hclose⟩ := bind_ok_inv hclose
   -- A CLOSE taken was not refused: no FIN was queued or sent before it.
-  have hnone : c.send.fin = conn.Fin.None := by
-    cases hf : c.send.fin with
+  have hnone : c.incarnation.send.fin = conn.Fin.None := by
+    cases hf : c.incarnation.send.fin with
     | None => rfl
     | Queued =>
       unfold user.Conn.close_refusal at ho
@@ -176,53 +176,54 @@ segment at SND.NXT with no text and the FIN bit. The pull is not one held
 for another segment: the SYN,ACK not yet sent (SND.NXT = ISS), a fast
 retransmit owed, or the ECN timer hold. -/
 theorem fin_queued_goes (c : conn.Conn B E)
-    (hst : c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen ∧
-      c.state ≠ conn.State.SynSent ∧ c.state ≠ conn.State.SynReceived ∧
-      c.state ≠ conn.State.TimeWait)
-    (hfin : c.send.fin = conn.Fin.Queued)
-    (hsent : c.send.una.val + c.send.buffer.len.val ≤ c.send.next.val)
-    (hiss : c.send.next ≠ c.send.iss)
-    (hres : c.resend = conn.Resend.No)
-    (hmss : c.congestion.mss.val ≤ 65535)
+    (hst : c.incarnation.state ≠ conn.State.Closed ∧ c.incarnation.state ≠ conn.State.Listen ∧
+      c.incarnation.state ≠ conn.State.SynSent ∧ c.incarnation.state ≠ conn.State.SynReceived ∧
+      c.incarnation.state ≠ conn.State.TimeWait)
+    (hfin : c.incarnation.send.fin = conn.Fin.Queued)
+    (hsent : c.incarnation.send.una.val + c.send_buffer.len.val ≤ c.incarnation.send.next.val)
+    (hiss : c.incarnation.send.next ≠ c.incarnation.send.iss)
+    (hres : c.incarnation.resend = conn.Resend.No)
+    (hmss : c.incarnation.congestion.mss.val ≤ 65535)
     (he : c.ecn.timer_hold = false)
-    (hbud : c.congestion.recovery ≠ congestion.Recovery.Fast ∨
-      c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val) :
+    (hbud : c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∨
+      c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val) :
     ∃ pl : output.Plan, output.Conn.plan iR iM eR eM c = ok (.Segment pl) ∧
-      pl.flags.val.testBit 0 = true ∧ pl.seq = c.send.next ∧ pl.text.val = 0 := by
-  have hu_any : ∀ X : conn.Conn B E, X.send = c.send → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
-    intro X hX
+      pl.flags.val.testBit 0 = true ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val = 0 := by
+  have hu_any : ∀ X : conn.Conn B E, X.incarnation.send = c.incarnation.send →
+      X.send_buffer = c.send_buffer → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
+    intro X hX buffer
     unfold conn.Conn.unsent
-    obtain ⟨s1, hs1, hs1v⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.send.next X.send.una)
+    obtain ⟨s1, hs1, hs1v⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.incarnation.send.next X.incarnation.send.una)
     rw [hs1]; simp only [bind_ok, lift]
     obtain ⟨s2, hs2, hs2v⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.sub0_spec (UScalar.cast .U64 X.send.buffer.len) s1)
+      (TcpLayerAcceptable.sub0_spec (UScalar.cast .U64 X.send_buffer.len) s1)
     rw [hs2]
     congr 1
     apply UScalar.eq_of_val_eq
-    rw [hs2v, TcpLayerArrive.cast_usize_u64, hs1v, hX]; simp; omega
+    rw [hs2v, TcpLayerArrive.cast_usize_u64, hs1v, hX, buffer]; simp; omega
   obtain ⟨h1, h2, h3, h4, h5⟩ := hst
   have hdm_cold : ∀ X : conn.Conn B E, ∃ dm, output.Conn.data_mss_cold iR iM eR eM X = ok dm := by
     intro X
     have hcap : ∃ blk : Usize, output.Conn.sack_blocks_cap iR iM eR eM X true = ok blk ∧ blk.val ≤ 4 := by
       unfold output.Conn.sack_blocks_cap
-      cases hsk : X.agreed.sack
+      cases hsk : X.incarnation.agreed.sack
       · simp only [bind_ok, not_false_eq_true, Bool.true_or, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
       · simp only [bind_ok, not_true_eq_false, Bool.false_or]
-        by_cases he0 : X.recv.early.len = 0#usize
+        by_cases he0 : X.early.len = 0#usize
         · simp only [he0, decide_true, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
         · simp only [he0, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-          cases hst_x : X.agreed.stamps <;>
+          cases hst_x : X.incarnation.agreed.stamps <;>
             (simp only [bind_ok, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-             by_cases hm0 : X.agreed.send_mss = 0#u64
+             by_cases hm0 : X.incarnation.agreed.send_mss = 0#u64
              · simp only [hm0, decide_true, Bool.true_and, ↓reduceIte]
                split <;> (simp only [bind_ok]; exact ⟨0#usize, rfl, by decide⟩)
              · simp only [hm0, decide_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-               have hmpos : 1 ≤ X.agreed.send_mss.val := by
-                 by_contra hz; apply hm0; apply UScalar.eq_of_val_eq; show X.agreed.send_mss.val = 0; omega
+               have hmpos : 1 ≤ X.incarnation.agreed.send_mss.val := by
+                 by_contra hz; apply hm0; apply UScalar.eq_of_val_eq; show X.incarnation.agreed.send_mss.val = 0; omega
                obtain ⟨avail, hav, havv⟩ := TcpLayerAcceptable.ok_of_spec
-                 (UScalar.sub_spec (x := X.agreed.send_mss) (y := 1#u64) (by scalar_tac))
+                 (UScalar.sub_spec (x := X.incarnation.agreed.send_mss) (y := 1#u64) (by scalar_tac))
                have hfit : ∃ fit : U64,
-                   (if (match X.agreed.stamps with | .Off => false | .On => true) = true then avail / 8#u64
+                   (if (match X.incarnation.agreed.stamps with | .Off => false | .On => true) = true then avail / 8#u64
                     else if avail >= 12#u64 then do let a4 ← avail - 4#u64; a4 / 8#u64 else ok 0#u64) = ok fit := by
                  rw [hst_x]
                  first
@@ -241,15 +242,15 @@ theorem fin_queued_goes (c : conn.Conn B E)
                split
                · rename_i hlt
                  rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
-                 have hlen4 : X.recv.early.len.val ≤ 4 := by
+                 have hlen4 : X.early.len.val ≤ 4 := by
                    first
-                   | (have h4 : X.recv.early.len.val < 4 := hlt; omega)
-                   | (have h3 : X.recv.early.len.val < 3 := hlt; omega)
+                   | (have h4 : X.early.len.val < 4 := hlt; omega)
+                   | (have h3 : X.early.len.val < 3 := hlt; omega)
                  split
-                 · exact ⟨X.recv.early.len, rfl, hlen4⟩
+                 · exact ⟨X.early.len, rfl, hlen4⟩
                  · rename_i hge
                    have hfl : fit.val ≤ 4 := by
-                     have : ¬ ((UScalar.cast .U64 X.recv.early.len).val < fit.val) := hge
+                     have : ¬ ((UScalar.cast .U64 X.early.len).val < fit.val) := hge
                      rw [TcpLayerArrive.cast_usize_u64] at this
                      omega
                    refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
@@ -268,7 +269,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
     obtain ⟨blk, hblk, hblkle⟩ := hcap
     rw [hblk, bind_ok]; simp only [lift, bind_ok]
     by_cases hb0 : UScalar.cast .U64 blk = 0#u64
-    · simp only [hb0, ↓reduceIte]; exact ⟨X.agreed.send_mss, rfl⟩
+    · simp only [hb0, ↓reduceIte]; exact ⟨X.incarnation.agreed.send_mss, rfl⟩
     · simp only [hb0, ↓reduceIte]
       have hm_ok : (8#u64).val * (UScalar.cast .U64 blk).val ≤ UScalar.max .U64 := by
         rw [TcpLayerArrive.cast_usize_u64]
@@ -277,7 +278,7 @@ theorem fin_queued_goes (c : conn.Conn B E)
         rw [h8v]; omega
       obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 8#u64) (y := UScalar.cast .U64 blk) hm_ok)
       have hm' : (8#u64 : U64) * UScalar.cast .U64 blk = ok m := hm
-      cases hst_x : X.agreed.stamps
+      cases hst_x : X.incarnation.agreed.stamps
       · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hm']
         have ha_ok : (4#u64).val + m.val ≤ UScalar.max .U64 := by
           rw [hmv, TcpLayerArrive.cast_usize_u64]
@@ -287,24 +288,24 @@ theorem fin_queued_goes (c : conn.Conn B E)
         obtain ⟨ex, hex, -⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 4#u64) (y := m) ha_ok)
         have hex' : (4#u64 : U64) + m = ok ex := hex
         simp only [hex', bind_ok]
-        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss ex)
+        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.incarnation.agreed.send_mss ex)
         exact ⟨z, hz⟩
       · simp only [bind_ok, ↓reduceIte, hm']
-        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss m)
+        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.incarnation.agreed.send_mss m)
         exact ⟨z, hz⟩
   have hts_room : ∀ X : conn.Conn B E, ∃ r, output.Conn.ts_byte_room iR iM eR eM X = ok r := by
     intro X
     unfold output.Conn.ts_byte_room
-    cases X.agreed.stamps
+    cases X.incarnation.agreed.stamps
     · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨seq.FAR, rfl⟩
     · simp only [bind_ok, ↓reduceIte]
       split <;> (simp only [bind_ok]; obtain ⟨r, hr, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec 2147483647#u64 _); exact ⟨r, hr⟩)
-  have noLimited : ∀ X : conn.Conn B E, X.congestion.mss = c.congestion.mss →
+  have noLimited : ∀ X : conn.Conn B E, X.incarnation.congestion.mss = c.incarnation.congestion.mss →
       output.Conn.plan_limited_transmit iR iM eR eM X 0#u64 = ok none := by
     intro X hmssEq
     unfold output.Conn.plan_limited_transmit
     obtain ⟨flight, flightRun, _⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.sub0_spec X.send.max X.send.una)
+      (TcpLayerAcceptable.sub0_spec X.incarnation.send.max X.incarnation.send.una)
     rw [flightRun, bind_ok]
     split
     · rfl
@@ -314,35 +315,35 @@ theorem fin_queued_goes (c : conn.Conn B E)
         rwa [hz] at hzero
       obtain ⟨mss, mssRun⟩ := hdm_cold X
       obtain ⟨room, roomRun⟩ := hts_room X
-      have doubleFits : (2#u64).val * X.congestion.mss.val ≤ UScalar.max .U64 := by
+      have doubleFits : (2#u64).val * X.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
         rw [hmssEq]
         have width : UScalar.max .U64 = 2 ^ 64 - 1 := by
           rw [UScalar.max_def]; simp [UScalarTy.numBits]
         rw [width]
-        change 2 * c.congestion.mss.val ≤ 2 ^ 64 - 1
+        change 2 * c.incarnation.congestion.mss.val ≤ 2 ^ 64 - 1
         omega
       obtain ⟨bonus, bonusRun, _⟩ := TcpLayerAcceptable.ok_of_spec
-        (UScalar.mul_spec (x := 2#u64) (y := X.congestion.mss) doubleFits)
-      obtain ⟨lim, limRun, _⟩ := TcpLayerTopCloseSpec.min64_spec X.send.window
-        (core.num.U64.saturating_add X.congestion.cwnd bonus)
+        (UScalar.mul_spec (x := 2#u64) (y := X.incarnation.congestion.mss) doubleFits)
+      obtain ⟨lim, limRun, _⟩ := TcpLayerTopCloseSpec.min64_spec X.incarnation.send.window
+        (core.num.U64.saturating_add X.incarnation.congestion.cwnd bonus)
       obtain ⟨slack, slackRun, _⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.sub0_spec lim flight)
       simp [mssRun, minZero, roomRun, bonusRun, lift, limRun, slackRun]
   have hholds : ∀ X : conn.Conn B E, output.Conn.ep_holds_new iR iM eR eM X =
-      ok ((X.send_cold.ep_seg_sent >= X.send_cold.ep_seg_budget) ||
-        ((match X.congestion.repair with | .Partial => true | .Sack => false) &&
-         (match X.send_cold.ep_partial with | .NotYet => false | .Seen => true))) := by
+      ok ((X.incarnation.send_cold.ep_seg_sent >= X.incarnation.send_cold.ep_seg_budget) ||
+        ((match X.incarnation.congestion.repair with | .Partial => true | .Sack => false) &&
+         (match X.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true))) := by
     intro X
-    cases hr : X.congestion.repair <;> cases hp : X.send_cold.ep_partial <;>
+    cases hr : X.incarnation.congestion.repair <;> cases hp : X.incarnation.send_cold.ep_partial <;>
       simp [output.Conn.ep_holds_new, hr, hp]
   have hopen : output.Conn.plan_open iR iM eR eM c =
-      ok (.Segment { seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
+      ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
     unfold output.Conn.plan_open output.Conn.plan_new
     simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
-    rw [hu_any { c with resend := conn.Resend.No } rfl]
+    rw [hu_any { c with incarnation.resend := conn.Resend.No } rfl rfl]
     choose dmf hdmf using hdm_cold
     choose tsf htsf using hts_room
-    cases hk : c.keep_alive_owed
+    cases hk : c.incarnation.keep_alive_owed
     all_goals
       simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
         Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
@@ -359,14 +360,14 @@ theorem fin_queued_goes (c : conn.Conn B E)
           split
           · rename_i htx
             unfold output.Conn.plan_new_tx
-            cases hrec : c.congestion.recovery
+            cases hrec : c.incarnation.congestion.recovery
             · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
-            · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+            · have hlt : ¬ (c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget) := by
                 rcases hbud with hne | hlt
                 · exact absurd hrec hne
-                · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
-              have hcredit : c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget := by
-                show c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val
+                · show ¬ (c.incarnation.send_cold.ep_seg_budget.val ≤ c.incarnation.send_cold.ep_seg_sent.val); omega
+              have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
+                show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
                 exact Nat.lt_of_not_ge hlt
               simp [he, hdmf, htsf, hrec, hholds, hlt, hcredit, output.Conn.fin_goes, lift]
             · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
@@ -374,22 +375,22 @@ theorem fin_queued_goes (c : conn.Conn B E)
             simp [output.Conn.fin_goes, lift]
         · rename_i hiw
           unfold output.Conn.plan_new_tx
-          cases hrec : c.congestion.recovery
+          cases hrec : c.incarnation.congestion.recovery
           · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
-          · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+          · have hlt : ¬ (c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget) := by
               rcases hbud with hne | hlt
               · exact absurd hrec hne
-              · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
-            have hcredit : c.send_cold.ep_seg_sent < c.send_cold.ep_seg_budget := by
-              show c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val
+              · show ¬ (c.incarnation.send_cold.ep_seg_budget.val ≤ c.incarnation.send_cold.ep_seg_sent.val); omega
+            have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
+              show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
               exact Nat.lt_of_not_ge hlt
             simp [he, hdmf, htsf, hrec, hholds, hlt, hcredit, output.Conn.fin_goes, lift]
           · simp [he, hdmf, htsf, hrec, hholds, output.Conn.fin_goes, lift]
       · unfold output.Conn.plan_new_text
         simp [output.Conn.fin_goes, lift]
-  refine ⟨{ seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
+  refine ⟨{ seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan
-    cases hs : c.state <;> simp_all
+    cases hs : c.incarnation.state <;> simp_all
   · simp [arrive.ACK, arrive.FIN]
 
 end close
