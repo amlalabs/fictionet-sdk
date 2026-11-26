@@ -156,8 +156,8 @@ impl World {
     fn handshake(&mut self, drop: &mut dyn FnMut(Dir, u8) -> bool) {
         for _ in 0..10_000 {
             self.pass(drop);
-            let done = self.a.rows[0].state == State::Established
-                && self.b.rows[0].state == State::Established
+            let done = self.a.rows[0].incarnation.state == State::Established
+                && self.b.rows[0].incarnation.state == State::Established
                 && self.flight.is_empty();
             if done {
                 return;
@@ -221,7 +221,7 @@ fn syn_ack(flags: u8) -> bool {
 /// The application on `host` writes four full segments; answers the text
 /// lengths of the segments it sends before any ACK reaches it.
 fn burst(host: &mut Host, now: u64) -> (u64, Vec<usize>) {
-    let smss = host.rows[0].agreed.send_mss;
+    let smss = host.rows[0].incarnation.agreed.send_mss;
     let data = vec![7u8; 4 * smss as usize];
     assert_eq!(host.rows[0].send(&data).unwrap(), data.len());
     let mut out = vec![0u8; 70_000];
@@ -334,8 +334,8 @@ fn no_syn_loss_keeps_the_initial_window() {
             Dir::BtoA => &mut w.b,
         };
         assert_eq!(
-            host.rows[0].congestion.cwnd,
-            initial_window(host.rows[0].agreed.send_mss)
+            host.rows[0].incarnation.congestion.cwnd,
+            initial_window(host.rows[0].incarnation.agreed.send_mss)
         );
         let (smss, sizes) = burst(host, now);
         let segments = (initial_window(smss) / smss) as usize;
@@ -365,7 +365,7 @@ fn lost_syn_small_writes_with_nagle_send_one_segment() {
     active_open(&mut w);
     w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
     let now = w.now;
-    let smss = w.a.rows[0].agreed.send_mss;
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
     let sizes = small_writes(&mut w.a, now, 4, true);
     assert_one_segment("A", smss, &sizes);
 }
@@ -380,7 +380,7 @@ fn lost_syn_small_writes_send_one_segment() {
     active_open(&mut w);
     w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
     let now = w.now;
-    let smss = w.a.rows[0].agreed.send_mss;
+    let smss = w.a.rows[0].incarnation.agreed.send_mss;
     let sizes = small_writes(&mut w.a, now, 4, false);
     assert_one_segment("A", smss, &sizes);
 }
@@ -393,7 +393,7 @@ fn lost_syn_ack_small_writes_send_one_segment() {
     active_open(&mut w);
     w.handshake(&mut lose_first(Dir::BtoA, syn_ack));
     let now = w.now;
-    let smss = w.b.rows[0].agreed.send_mss;
+    let smss = w.b.rows[0].incarnation.agreed.send_mss;
     let sizes = small_writes(&mut w.b, now, 4, false);
     assert_one_segment("B", smss, &sizes);
 }

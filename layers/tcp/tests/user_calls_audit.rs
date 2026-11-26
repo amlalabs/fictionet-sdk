@@ -123,7 +123,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     let mut out = vec![0u8; 1600];
     let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
     let _ = b.take(&net, &out[..n], Syns::Taken, 1);
-    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 
     assert_eq!(
         call(
@@ -143,14 +143,14 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
     let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
 
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     settle(&mut c, &mut b, 4);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].generation, nb.generation);
-    assert_eq!(b.rows[0].nagle, Nagle::Off);
+    assert_eq!(b.rows[0].settings.nagle, Nagle::Off);
 
     assert_eq!(
         call(
@@ -209,7 +209,7 @@ fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
         panic!("active OPEN refused");
     };
     settle(&mut a, &mut b, 0);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(
         call(
             &mut a,
@@ -222,7 +222,7 @@ fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
         ),
         TcpHostAnswer::Taken
     );
-    assert_eq!(a.rows[0].retrans.r2_ms, 2000, "R2 is the value set");
+    assert_eq!(a.rows[0].settings.r2_ms, 2000, "R2 is the value set");
     assert_eq!(
         call(
             &mut a,
@@ -252,7 +252,7 @@ fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
         while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
             reports.push(r.report);
         }
-        if a.rows[0].state == State::Closed {
+        if a.rows[0].incarnation.state == State::Closed {
             closed_at = Some(t);
         }
         t += 10;
@@ -270,7 +270,7 @@ fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
         "original data and three retransmissions preceded the final timeout"
     );
     assert_eq!(
-        a.rows[0].retrans.retransmissions,
+        a.rows[0].incarnation.retrans.retransmissions,
         fictionet_layer_tcp::R1_RETRANSMISSIONS + 1
     );
     assert_eq!(
@@ -299,7 +299,7 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
     let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     settle(&mut c, &mut b, 4);
@@ -336,10 +336,10 @@ fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
     assert_eq!(b.rows[0].send(&[3; 10]).unwrap(), 10);
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 1);
-    assert_eq!(a.rows[0].state, State::CloseWait);
+    assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 2);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     let got = a.call(3, &na, &Call::<SendParams>::Receive { count: 10 });
     assert!(
         !matches!(got, Called::Taken),
@@ -384,7 +384,7 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
     let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     let (n, net) = c.pull(&mut out, 4).expect("C's SYN");
@@ -421,7 +421,7 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
         panic!("active OPEN refused");
     };
     settle(&mut a, &mut b, 0);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(
         call(
             &mut a,
@@ -451,7 +451,7 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
         None
     };
     let first = stall(&mut a, 0).expect("R1 reported in the first stall");
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     // B acknowledges nothing new and closes its window, then opens it.
     let b_to_a = Network::V4 {
         source: B_IP,
@@ -461,8 +461,8 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
         let seg = Outgoing {
             source_port: 80,
             destination_port: 10000,
-            sequence: fictionet_layer_tcp::wire(b.rows[0].send.next),
-            acknowledgment: fictionet_layer_tcp::wire(b.rows[0].recv.next),
+            sequence: fictionet_layer_tcp::wire(b.rows[0].incarnation.send.next),
+            acknowledgment: fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next),
             flags: 0x10,
             window,
             urgent: 0,
@@ -473,15 +473,15 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
     };
     let at = first + 10;
     let _ = a.take(&b_to_a, &ack(0), Syns::Taken, at);
-    assert_eq!(a.rows[0].send.window, 0);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
     assert_eq!(
-        a.rows[0].retrans.probe_since,
+        a.rows[0].incarnation.retrans.probe_since,
         fictionet_layer_tcp::FAR,
         "the peer closed its window before the first probe"
     );
-    assert_eq!(a.rows[0].retrans.retransmissions, 0);
+    assert_eq!(a.rows[0].incarnation.retrans.retransmissions, 0);
     let _ = a.take(&b_to_a, &ack(65535), Syns::Taken, at);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(
         stall(&mut a, at).is_some(),
         "the new stall reached R1 again and was not reported"

@@ -122,7 +122,7 @@ fn pair(v6: bool, bytes: usize) -> (Host, Host) {
         .unwrap();
     a.connect(0, ends(v6), 1).unwrap();
     settle(&mut a, &mut b, v6, 1);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     (a, b)
 }
 
@@ -184,7 +184,7 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
     let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 1);
     let (n, _) = b.pull(&mut out, 1).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
-    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 
     for seq in [syn_ack_seq.wrapping_add(1), syn_ack_seq] {
         let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, seq);
@@ -199,12 +199,12 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
             specific: Specific::Destination,
         });
         if seq != syn_ack_seq {
-            assert_eq!(b.rows[0].state, State::SynReceived);
+            assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
             assert!(!b.rows[0].reports.icmp.active);
         }
     }
-    assert_eq!(b.rows[0].state, State::Listen);
-    assert_eq!(b.rows[0].ends.local_port, 80);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.ends.local_port, 80);
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn hard_error_in_active_syn_received_closes_and_reports() {
     a.pull(&mut out, 1).expect("send initial SYN");
     let (n, _) = b.pull(&mut out, 1).expect("send crossing SYN");
     let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 2);
-    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let (n, _) = a.pull(&mut out, 2).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], A4, B4, 44, 10000, 80, syn_ack_seq);
@@ -240,7 +240,7 @@ fn hard_error_in_active_syn_received_closes_and_reports() {
         fragment_header: false,
         specific: Specific::Destination,
     });
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert!(a.reports_owed);
     assert!(a.rows[0].reports.icmp.active);
     assert_eq!(a.rows[0].reports.icmp.kind, 3);
@@ -285,8 +285,8 @@ fn hard_error_in_established_kept_as_soft() {
         a.rows[0].icmp_error(PORT_UNREACHABLE_V4, false, seq),
         Effect::Kept
     );
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(a.rows[0].soft_error, Some(PORT_UNREACHABLE_V4));
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(a.rows[0].incarnation.soft_error, Some(PORT_UNREACHABLE_V4));
 }
 
 /// RFC 1191 sections 5 and 6.4: a burst of segments that all hit one old
@@ -302,7 +302,7 @@ fn old_router_burst_steps_down_one_plateau() {
     // unchanged across all 3 notices of the burst.
     {
         let (mut a, _b) = pair(false, 65536);
-        assert_eq!(a.rows[0].agreed.send_mss, 1460);
+        assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
         a.rows[0].send(&[9; 3 * 1460]).unwrap();
         let mut out = vec![0u8; 1600];
         let mut seqs = Vec::new();
@@ -327,7 +327,7 @@ fn old_router_burst_steps_down_one_plateau() {
             a.report(errored);
         }
         assert_eq!(
-            a.rows[0].agreed.send_mss,
+            a.rows[0].incarnation.agreed.send_mss,
             1492 - 40,
             "three 4.2BSD old-router notices must stop at plateau 1492 (send_mss 1452)"
         );
@@ -339,7 +339,7 @@ fn old_router_burst_steps_down_one_plateau() {
     // MUST NOT step down further (never 508/468).
     {
         let (mut a, _b) = pair(false, 65536);
-        assert_eq!(a.rows[0].agreed.send_mss, 1460);
+        assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
         a.rows[0].send(&[9; 3 * 1460]).unwrap();
         let mut out = vec![0u8; 1600];
         let mut seqs = Vec::new();
@@ -364,7 +364,7 @@ fn old_router_burst_steps_down_one_plateau() {
             a.report(errored);
         }
         assert_eq!(
-            a.rows[0].agreed.send_mss,
+            a.rows[0].incarnation.agreed.send_mss,
             1006 - 40,
             "three standard old-router notices must stop at one plateau (1006 -> send_mss 966), not walk to 468"
         );
@@ -376,8 +376,8 @@ fn old_router_burst_steps_down_one_plateau() {
 #[test]
 fn ipv6_ptb_below_1280_discarded() {
     let (mut a, _b) = pair(true, 4096);
-    let before_send = a.rows[0].agreed.send_mss;
-    let before_path = a.rows[0].send_cold.path_mss;
+    let before_send = a.rows[0].incarnation.agreed.send_mss;
+    let before_path = a.rows[0].incarnation.send_cold.path_mss;
     a.rows[0].send(&[5; 200]).unwrap();
     let mut out = vec![0u8; 1600];
     let (n, _) = a.pull(&mut out, 2).unwrap();
@@ -388,16 +388,19 @@ fn ipv6_ptb_below_1280_discarded() {
         rest: 1000u32.to_be_bytes(),
     };
     assert_eq!(a.rows[0].icmp_error(ptb_1000, true, seq), Effect::Kept);
-    assert_eq!(a.rows[0].agreed.send_mss, before_send);
-    assert_eq!(a.rows[0].send_cold.path_mss, before_path);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, before_send);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, before_path);
 }
 
 #[test]
 fn packet_too_big_scales_the_initial_congestion_window() {
     let (mut a, _b) = pair(false, 16384);
-    let old = a.rows[0].congestion;
+    let old = a.rows[0].incarnation.congestion;
     assert!(old.cwnd > old.mss);
-    assert_eq!(a.rows[0].send.una, a.rows[0].send.iss + 1);
+    assert_eq!(
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.iss + 1
+    );
     a.rows[0].send(&[5; 1460]).expect("queue initial data");
     let mut out = [0; 1600];
     let (n, _) = a.pull(&mut out, 2).expect("send initial data");
@@ -405,8 +408,11 @@ fn packet_too_big_scales_the_initial_congestion_window() {
         a.rows[0].icmp_error(too_big_v4(576), false, seq_of(&out[..n])),
         Effect::Kept
     );
-    assert_eq!(a.rows[0].congestion.mss, 536);
-    assert_eq!(a.rows[0].congestion.cwnd, old.cwnd * 536 / old.mss);
+    assert_eq!(a.rows[0].incarnation.congestion.mss, 536);
+    assert_eq!(
+        a.rows[0].incarnation.congestion.cwnd,
+        old.cwnd * 536 / old.mss
+    );
 }
 
 #[test]
@@ -415,8 +421,8 @@ fn packet_too_big_after_a_data_ack_preserves_the_congestion_window() {
     a.rows[0].send(&[5; 1460]).expect("queue initial data");
     settle(&mut a, &mut b, false, 2);
     settle(&mut a, &mut b, false, 250);
-    assert!(a.rows[0].send.una > a.rows[0].send.iss + 1);
-    let old = a.rows[0].congestion;
+    assert!(a.rows[0].incarnation.send.una > a.rows[0].incarnation.send.iss + 1);
+    let old = a.rows[0].incarnation.congestion;
     a.rows[0].send(&[6; 1460]).expect("queue more data");
     let mut out = [0; 1600];
     let (n, _) = a.pull(&mut out, 251).expect("send another segment");
@@ -424,8 +430,8 @@ fn packet_too_big_after_a_data_ack_preserves_the_congestion_window() {
         a.rows[0].icmp_error(too_big_v4(576), false, seq_of(&out[..n])),
         Effect::Kept
     );
-    assert_eq!(a.rows[0].congestion.mss, 536);
-    assert_eq!(a.rows[0].congestion.cwnd, old.cwnd);
+    assert_eq!(a.rows[0].incarnation.congestion.mss, 536);
+    assert_eq!(a.rows[0].incarnation.congestion.cwnd, old.cwnd);
 }
 
 /// RFC 1191 section 6.4: after a Datagram Too Big the segment is sent
@@ -442,7 +448,7 @@ fn too_big_segment_goes_again_at_the_new_size() {
         a.rows[0].icmp_error(too_big_v4(576), false, seq),
         Effect::Kept
     );
-    assert_eq!(a.rows[0].agreed.send_mss, 536);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
     let mut longest = 0;
     for t in (3..5000).step_by(50) {
         a.tick(t);

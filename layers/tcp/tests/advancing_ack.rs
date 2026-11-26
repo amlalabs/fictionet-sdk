@@ -135,7 +135,7 @@ fn open(ecn: bool, bytes: usize) -> (Host, u32) {
     let flags = SYN | ACK | if ecn { ECE } else { 0 };
     let syn_ack = seg(IRS, iss.wrapping_add(1), flags, 65535, &[]);
     a.take(&FROM_B, &syn_ack, Syns::Taken, 10);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = pull_all(&mut a, 10);
     (a, iss)
 }
@@ -174,7 +174,7 @@ fn into_fast_recovery(ecn: bool, algorithm: Algorithm) -> (Host, u32) {
     for t in 50..53 {
         ack(&mut a, iss, base, 0, t);
     }
-    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let again = pull(&mut a, 53).expect("fast retransmit");
     assert_eq!(again.seq, iss.wrapping_add(base as u32));
     let _ = pull_all(&mut a, 53);
@@ -198,12 +198,12 @@ fn partial_ack_deflates(algorithm: Algorithm) {
     let mut cwnd_after = [0u64; 2];
     for (i, flags) in [0u8, ECE].into_iter().enumerate() {
         let (mut a, iss) = into_fast_recovery(true, algorithm);
-        let before = a.rows[0].congestion.cwnd;
+        let before = a.rows[0].incarnation.congestion.cwnd;
         let base = 1 + MSS;
         // Two of the four segments acknowledged: a partial ACK.
         ack(&mut a, iss, base + 2 * MSS, flags, 60);
-        assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
-        cwnd_after[i] = a.rows[0].congestion.cwnd;
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+        cwnd_after[i] = a.rows[0].incarnation.congestion.cwnd;
         assert_eq!(
             cwnd_after[i],
             before - 2 * MSS + MSS,
@@ -225,7 +225,7 @@ fn each_partial_ack_retransmits_the_next_hole() {
     // Grow cwnd in slow start until twelve segments fit.
     let mut acked = 1u64;
     let mut now = 20;
-    while a.rows[0].congestion.cwnd < 12 * MSS {
+    while a.rows[0].incarnation.congestion.cwnd < 12 * MSS {
         a.rows[0].send(&[1u8; MSS as usize]).expect("send");
         assert_eq!(pull_all(&mut a, now).len(), 1);
         acked += MSS;
@@ -245,7 +245,7 @@ fn each_partial_ack_retransmits_the_next_hole() {
         ack(&mut a, iss, base, 0, now);
         resent.extend(pull_all(&mut a, now));
     }
-    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     assert!(
         resent
             .iter()
@@ -256,7 +256,7 @@ fn each_partial_ack_retransmits_the_next_hole() {
         now += 10;
         let una = base + hole * MSS;
         ack(&mut a, iss, una, 0, now);
-        assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+        assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
         let out = pull_all(&mut a, now);
         assert!(
             out.iter()

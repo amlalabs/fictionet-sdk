@@ -359,9 +359,9 @@ impl<'c> Sim<'c> {
     fn pull_a(&mut self, now: u64) -> Result<bool, String> {
         let mut sent = false;
         loop {
-            let una = self.a.rows[0].send.una;
-            let iss1 = self.a.rows[0].send.iss + 1;
-            let fast = self.a.rows[0].congestion.recovery == Recovery::Fast;
+            let una = self.a.rows[0].incarnation.send.una;
+            let iss1 = self.a.rows[0].incarnation.send.iss + 1;
+            let fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
             let Some((n, _)) = self.a.pull(&mut self.out, now) else {
                 break;
             };
@@ -428,9 +428,9 @@ impl<'c> Sim<'c> {
 
     /// An ACK arrives at A: the wire's scoreboard and episode follow it.
     fn ack_to_a(&mut self, p: &[u8], now: u64) {
-        let iss1 = self.a.rows[0].send.iss + 1;
-        let una = self.a.rows[0].send.una;
-        let was_fast = self.a.rows[0].congestion.recovery == Recovery::Fast;
+        let iss1 = self.a.rows[0].incarnation.send.iss + 1;
+        let una = self.a.rows[0].incarnation.send.una;
+        let was_fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
         self.a.take(&BA, p, Syns::Taken, now);
         if !self.opened {
             return;
@@ -456,7 +456,7 @@ impl<'c> Sim<'c> {
             let r = lift_seq(una, r).saturating_sub(iss1);
             board.add(l.max(board.una), r);
         }
-        let fast = self.a.rows[0].congestion.recovery == Recovery::Fast;
+        let fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
         if fast && !was_fast {
             // Outstanding segments when the loss was detected.
             let segments = (self.wire_max - board.una).div_ceil(self.mss);
@@ -506,34 +506,34 @@ impl<'c> Sim<'c> {
     fn step(&mut self, now: u64) -> Result<bool, String> {
         self.a.tick(now);
         self.b.tick(now);
-        let recovery = self.a.rows[0].congestion.recovery;
+        let recovery = self.a.rows[0].incarnation.congestion.recovery;
         if recovery == Recovery::Timeout && !self.timed_out {
             self.o.timeouts += 1;
         }
         self.timed_out = recovery == Recovery::Timeout;
         if !self.opened
-            && self.a.rows[0].state == State::Established
-            && self.b.rows[0].state == State::Established
+            && self.a.rows[0].incarnation.state == State::Established
+            && self.b.rows[0].incarnation.state == State::Established
         {
             self.opened = true;
             if !self.c.sack {
                 for h in [&mut self.a, &mut self.b] {
-                    h.rows[0].agreed.sack = Sack::Off;
-                    h.rows[0].congestion.repair = Repair::Partial;
+                    h.rows[0].incarnation.agreed.sack = Sack::Off;
+                    h.rows[0].incarnation.congestion.repair = Repair::Partial;
                 }
             }
-            self.mss = self.a.rows[0].agreed.send_mss;
+            self.mss = self.a.rows[0].incarnation.agreed.send_mss;
             let total = (self.c.total * self.mss) as usize;
             self.data = (0..total).map(|i| (i * 7 + i / 251) as u8).collect();
             self.sends = vec![0; self.c.total as usize + 1];
-            self.a.rows[0].congestion.cwnd = self.c.flight * self.mss;
-            self.a.rows[0].congestion.ssthresh = u64::MAX / 4;
+            self.a.rows[0].incarnation.congestion.cwnd = self.c.flight * self.mss;
+            self.a.rows[0].incarnation.congestion.ssthresh = u64::MAX / 4;
         }
         if self.opened
             && self.written < self.data.len()
-            && self.a.rows[0].state == State::Established
+            && self.a.rows[0].incarnation.state == State::Established
         {
-            let room = self.a.rows[0].send.buffer.room();
+            let room = self.a.rows[0].send_buffer.room();
             let n = room.min(self.data.len() - self.written);
             if n > 0 {
                 let from = self.written;
@@ -565,7 +565,7 @@ impl<'c> Sim<'c> {
                 }
                 // Liveness, from what the ACKs told the sender, in an
                 // episode.
-                if sent_now || self.a.rows[0].congestion.recovery != Recovery::Fast {
+                if sent_now || self.a.rows[0].incarnation.congestion.recovery != Recovery::Fast {
                     self.owed_since = None;
                     continue;
                 }
@@ -612,8 +612,9 @@ impl<'c> Sim<'c> {
         if let Some(since) = self.owed_since
             && self.ab.is_empty()
             && self.ba.is_empty()
-            && self.a.rows[0].congestion.recovery == Recovery::Fast
-            && !(self.c.sack && self.a.rows[0].congestion.ssthresh < self.pipe() + self.mss)
+            && self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast
+            && !(self.c.sack
+                && self.a.rows[0].incarnation.congestion.ssthresh < self.pipe() + self.mss)
         {
             let a = &self.a.rows[0];
             return Err(format!(
@@ -622,9 +623,9 @@ impl<'c> Sim<'c> {
                  (una {}, cwnd {}, ssthresh {}, recovery {:?})",
                 self.owed(),
                 self.board.una,
-                a.congestion.cwnd,
-                a.congestion.ssthresh,
-                a.congestion.recovery
+                a.incarnation.congestion.cwnd,
+                a.incarnation.congestion.ssthresh,
+                a.incarnation.congestion.recovery
             ));
         }
         Ok(false)
@@ -839,17 +840,19 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     assert!(case.sack);
     let mut sim = Sim::new(&case);
     let mut now = 1;
-    while !sim.opened || sim.a.rows[0].send.max - sim.a.rows[0].send.una < 4 * sim.mss {
+    while !sim.opened
+        || sim.a.rows[0].incarnation.send.max - sim.a.rows[0].incarnation.send.una < 4 * sim.mss
+    {
         sim.step(now).expect("establish and send the flight");
         now += 1;
         assert!(now < 1_000);
     }
     let row = &sim.a.rows[0];
-    let una = row.send.una;
-    let mss = row.congestion.mss;
-    assert_eq!(row.agreed.sack, Sack::On);
-    assert_eq!(row.congestion.recovery, Recovery::None);
-    assert!(row.congestion.duplicate_acks < 3);
+    let una = row.incarnation.send.una;
+    let mss = row.incarnation.congestion.mss;
+    assert_eq!(row.incarnation.agreed.sack, Sack::On);
+    assert_eq!(row.incarnation.congestion.recovery, Recovery::None);
+    assert!(row.incarnation.congestion.duplicate_acks < 3);
     let mut options = Summary::absent();
     options.sack[0] = SackBlock {
         left: wire(una + mss),
@@ -859,10 +862,10 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     let ack = Outgoing {
         source_port: 80,
         destination_port: 10000,
-        sequence: wire(row.recv.next),
+        sequence: wire(row.incarnation.recv.next),
         acknowledgment: wire(una),
         flags: ACK,
-        window: row.last_rx_ack_window.saturating_sub(1),
+        window: row.incarnation.last_rx_ack_window.saturating_sub(1),
         urgent: 0,
         options,
     };
@@ -870,8 +873,8 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     assert!(segment::write(&BA, &ack, &[], n, &mut sim.out[..n]));
     sim.a.take(&BA, &sim.out[..n], Syns::Taken, now);
     let row = &sim.a.rows[0];
-    assert_eq!(row.congestion.recovery, Recovery::Fast);
-    assert!(row.congestion.duplicate_acks < 3);
+    assert_eq!(row.incarnation.congestion.recovery, Recovery::Fast);
+    assert!(row.incarnation.congestion.duplicate_acks < 3);
     let (n, _) = sim
         .a
         .pull(&mut sim.out, now)
@@ -882,10 +885,10 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     // Keep the recovery flight and its real sent repair, and give the RTT
     // estimator identical send and ACK clock readings.
     let row = &mut sim.a.rows[0];
-    row.rtt = fictionet_core::rtt::Tcp::new(&row.rtt_config);
+    row.incarnation.rtt = fictionet_core::rtt::Tcp::new(&row.incarnation.rtt_config);
     fictionet_core::rtt::Tcp::observe(
-        &row.rtt_config,
-        &mut row.rtt,
+        &row.incarnation.rtt_config,
+        &mut row.incarnation.rtt,
         &fictionet_core::rtt::TcpSample {
             sent_at: now,
             acknowledged_at: now,
@@ -893,8 +896,8 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
             timestamp_disambiguated: false,
         },
     );
-    assert_eq!(row.rtt.smoothed_rtt(), Some(0));
-    let previous = row.send_cold.ep_seg_sent;
+    assert_eq!(row.incarnation.rtt.smoothed_rtt(), Some(0));
+    let previous = row.incarnation.send_cold.ep_seg_sent;
     assert!(previous > 0);
 
     let elapsed_ack = Outgoing {
@@ -904,10 +907,10 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
     let n = segment::header_len(&BA, &elapsed_ack, 0, 0).expect("ACK header");
     assert!(segment::write(&BA, &elapsed_ack, &[], n, &mut sim.out[..n]));
     sim.a.take(&BA, &sim.out[..n], Syns::Taken, now);
-    assert_eq!(sim.a.rows[0].send_cold.ep_seg_sent, previous);
+    assert_eq!(sim.a.rows[0].incarnation.send_cold.ep_seg_sent, previous);
 
     sim.a.take(&BA, &sim.out[..n], Syns::Taken, now + 1);
-    assert_eq!(sim.a.rows[0].send_cold.ep_seg_sent, 0);
+    assert_eq!(sim.a.rows[0].incarnation.send_cold.ep_seg_sent, 0);
 }
 
 /// The budget exactly spent on the holes, new data waiting: every other

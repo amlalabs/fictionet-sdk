@@ -102,8 +102,8 @@ fn pair() -> (Host, Host) {
     )
     .unwrap();
     settle(&mut a, &mut b, 1);
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     (a, b)
 }
 
@@ -155,9 +155,9 @@ struct Seen {
 
 fn seen(h: &Host) -> Seen {
     Seen {
-        state: h.rows[0].state,
-        recv_next: h.rows[0].recv.next,
-        una: h.rows[0].send.una,
+        state: h.rows[0].incarnation.state,
+        recv_next: h.rows[0].incarnation.recv.next,
+        una: h.rows[0].incarnation.send.una,
         queue: h.rows[0].receive_queue(),
     }
 }
@@ -176,7 +176,10 @@ fn pulled(h: &mut Host, now: u64) -> Vec<Vec<u8>> {
 
 /// B's RCV.NXT and SND.NXT as wire numbers.
 fn wires(b: &Host) -> (u32, u32) {
-    (b.rows[0].recv.next as u32, b.rows[0].send.next as u32)
+    (
+        b.rows[0].incarnation.recv.next as u32,
+        b.rows[0].incarnation.send.next as u32,
+    )
 }
 
 /// Segments `rfc/tcp` does not decode (RFC 9293 section 3.1: Data Offset
@@ -230,7 +233,10 @@ fn odd_length_segment_with_a_good_checksum_is_taken() {
 #[test]
 fn illegal_option_lengths_never_break_the_connection() {
     let (_a, mut b) = pair();
-    let stamps = matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    let stamps = matches!(
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    );
     let areas: Vec<(&str, Vec<u8>)> = vec![
         ("MSS length 0", vec![2, 0, 0, 0]),
         ("MSS length 1", vec![2, 1, 0, 0]),
@@ -254,7 +260,7 @@ fn illegal_option_lengths_never_break_the_connection() {
         let bytes = raw(rcv, snd, ACK, offset, &area, b"x");
         let r = b.take(&UP, &bytes, Syns::Taken, 2);
         assert!(!matches!(r, Arrived::Dropped), "{name}: {r:?}");
-        assert_eq!(b.rows[0].state, State::Established, "{name}");
+        assert_eq!(b.rows[0].incarnation.state, State::Established, "{name}");
         for out in pulled(&mut b, 2) {
             let d = segment::decode(&DOWN, &out).expect("own segment decodes");
             assert_eq!(d.fields.flags & RST, 0, "{name}: a reset");
@@ -276,8 +282,8 @@ fn bogus_sack_blocks_change_nothing() {
     b.rows[0].send(&[1; 3000]).unwrap();
     let flight = pulled(&mut b, 2);
     assert!(!flight.is_empty());
-    let una = b.rows[0].send.una as u32;
-    let max = b.rows[0].send.max as u32;
+    let una = b.rows[0].incarnation.send.una as u32;
+    let max = b.rows[0].incarnation.send.max as u32;
     let (rcv, _) = wires(&b);
     let mut blocks = Vec::new();
     for (l, r) in [
@@ -295,7 +301,7 @@ fn bogus_sack_blocks_change_nothing() {
     let bytes = raw(rcv, una, ACK, 5 + (area.len() / 4) as u8, &area, &[]);
     let _ = b.take(&UP, &bytes, Syns::Taken, 3);
     assert_eq!(b.rows[0].sacked.len, before);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     let _ = &mut a;
 }
 
@@ -314,7 +320,11 @@ fn resets_to_no_connection_get_no_reply() {
         let bytes = raw(5, 9, flags, 5, &[], b"data");
         let _ = b.take(&UP, &bytes, Syns::Taken, 1);
         assert!(pulled(&mut b, 1).is_empty(), "flags {flags:#x}: a reply");
-        assert_eq!(b.rows[0].state, State::Listen, "flags {flags:#x}");
+        assert_eq!(
+            b.rows[0].incarnation.state,
+            State::Listen,
+            "flags {flags:#x}"
+        );
     }
 }
 
@@ -360,8 +370,11 @@ fn mutated_segments_never_panic() {
 #[test]
 fn bad_checksums_on_the_predicted_path_are_dropped() {
     let (_a, mut b) = pair();
-    let stamps = matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
-    let tsval = b.rows[0].ts_recent.wrapping_add(1);
+    let stamps = matches!(
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    );
+    let tsval = b.rows[0].incarnation.ts_recent.wrapping_add(1);
     let (rcv, snd) = wires(&b);
     let area: Vec<u8> = if stamps {
         let mut o = vec![1, 1, 8, 10];

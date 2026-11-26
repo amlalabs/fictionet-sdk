@@ -339,16 +339,16 @@ fn facade_helpers_and_wire_exports() {
         !sock.timestamp_enabled(),
         "RFC 7323 timestamps must be OFF by default"
     );
-    assert!(!sock.conn.offer_timestamps);
+    assert!(!sock.conn.settings.offer_timestamps);
     fn custom_tsval() -> u32 {
         42
     }
     sock.set_tsval_generator(Some(custom_tsval));
     assert!(sock.timestamp_enabled());
-    assert!(sock.conn.offer_timestamps);
+    assert!(sock.conn.settings.offer_timestamps);
     sock.set_tsval_generator(None);
     assert!(!sock.timestamp_enabled());
-    assert!(!sock.conn.offer_timestamps);
+    assert!(!sock.conn.settings.offer_timestamps);
 
     // Routes default IPv4 & IPv6 add/get/remove.
     let gw6 = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xff);
