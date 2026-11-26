@@ -1,4 +1,5 @@
 import TcpLayerTopCloseHelpers
+import TcpLayerTopCloseArriveSpec
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
@@ -1520,6 +1521,8 @@ private theorem call_close_sync
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    echo_negotiated := fun j r' hsl =>
+      TcpLayerTopCloseArriveSpec.tcp_host_close_echo laws.rows hcl_host hrows.count_ok.choose_spec.1 hrows.echo_negotiated j r' hsl
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -2628,6 +2631,8 @@ theorem call_close
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            echo_negotiated := fun j r' hsl =>
+              TcpLayerTopCloseArriveSpec.tcp_host_close_echo laws.rows hcl_host hrows.count_ok.choose_spec.1 hrows.echo_negotiated j r' hsl
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -3159,6 +3164,8 @@ theorem call_close
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            echo_negotiated := fun j r' hsl =>
+              TcpLayerTopCloseArriveSpec.tcp_host_close_echo laws.rows hcl_host hrows.count_ok.choose_spec.1 hrows.echo_negotiated j r' hsl
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI

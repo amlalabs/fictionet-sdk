@@ -446,6 +446,73 @@ theorem reset_rows_spec {B E R : Type}
   obtain ⟨hcnt', -, hhi'⟩ := reset_rows_loop_spec hRows rows rows' count 0#usize count.val (by simp) h
   exact ⟨hcnt'.trans hcnt, fun i hi row' hrow' => hhi' i (Nat.zero_le _) hi row' hrow'⟩
 
+theorem saved_none_echo {saved : conn.TimeWaitSaved}
+    (run : conn.TimeWaitSaved.NONE = ok saved) : EchoNegotiated saved.agreed saved.ecn := by
+  unfold conn.TimeWaitSaved.NONE at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain rfl := (Result.ok_injective run).symm
+  intro owed
+  exact absurd owed (by simp [conn.EcnState.OFF])
+
+theorem reopen_none_echo {reopen : conn.ReopenState}
+    (run : conn.ReopenState.NONE = ok reopen) :
+    SavedEcho reopen := by
+  unfold conn.ReopenState.NONE at run
+  obtain ⟨_, saved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain rfl := (Result.ok_injective run).symm
+  exact SavedEcho.inactive rfl
+
+section
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+theorem reset_closed_echo_row {c row : conn.Conn B E}
+    (run : conn.Conn.reset_closed_in_place iR iM eR eM c = ok row) : EchoRow row := by
+  unfold conn.Conn.reset_closed_in_place at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, clearSaved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain rfl := (Result.ok_injective run).symm
+  exact ⟨fun owed => absurd owed (by simp [conn.EcnState.OFF]), reopen_none_echo clearSaved⟩
+
+end
+
+/-- Successful host initialization clears both echo fields in every occupied row. -/
+theorem tcp_new_rows_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {config : memory.Config} {arenas : memory.Arenas M B E R O} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E R O} (created : Tcp.new mem config arenas key = ok (some s)) :
+    RowsEcho mem s := by
+  unfold Tcp.new at created
+  obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+  split at created
+  · cases Result.ok_injective created
+  · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+    obtain ⟨_, count, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+    split at created
+    · cases Result.ok_injective created
+    · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+      dsimp only at created
+      split at created
+      · cases Result.ok_injective created
+      · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+        split at created
+        · obtain ⟨_, reset, created⟩ := TcpLayerScoreboard.bind_ok_inv created
+          obtain rfl := (Option.some.inj (Result.ok_injective created)).symm
+          obtain ⟨count', allReset⟩ := reset_rows_spec rowLaw count reset
+          intro i row slot
+          obtain ⟨_, slots, hidx, lookup⟩ := slot
+          have same := Result.ok_injective (slots.symm.trans count')
+          obtain ⟨_, _, resetRow⟩ := allReset i (same ▸ hidx) row lookup
+          exact reset_closed_echo_row _ _ _ _ resetRow
+        · cases Result.ok_injective created
+
 /-! ## Main base-case theorem: `tcp_new_inv` -/
 
 /-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
@@ -473,6 +540,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
   let lwB := bufLaw laws
   let lwE := runsLaw laws
   let lwO := owedLaw laws
+  have echoNegotiated := tcp_new_rows_echo hRows start
   unfold Tcp.new at start
   obtain ⟨mh, hmh, start⟩ := bind_ok_inv start
   have hmhv := max_half_spec hmh
@@ -654,6 +722,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 est_fin_none := fun i row hslot established => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
                   cases established
+                echo_negotiated := echoNegotiated
                 rx_shift_eq := fun i row hslot =>
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 retrans_limits_wf := fun i row hslot => by

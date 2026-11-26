@@ -122,7 +122,8 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
         (by rw [hrow]) (by subst hrow; rfl) (by rw [hrow]) hdef
-        (by rw [hrow]; exact htwf) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))
+        (by rw [hrow]; exact htwf) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
+        (by rw [hrow]; exact ⟨hold.echo_negotiated.1, SavedEcho.inactive hftw⟩))
     (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
