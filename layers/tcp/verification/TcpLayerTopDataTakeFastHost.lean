@@ -1,7 +1,6 @@
 import TcpLayerTopDataTakeFastRow
 import TcpLayerTopDataGeneralGoHost
 import TcpLayerTopDataGeneralDefs
-import TcpLayerTopHandshakeArriveDiscarded
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
@@ -20,10 +19,17 @@ segment to `Conn::arrive_open`.
   `arrive_open` comes from `arrive_open`'s run on the row at the call's
   clock: with no reply, the row it answers is written back and the host owes
   reports when the row does.
+* `fast_options_true`: when the fast path's option step keeps a segment, the
+  decoder's Timestamps are the fast path's, there are no SACK blocks, PAWS
+  keeps it and Timestamps are present when agreed.
+* `FastRow`, `fastRow_of_slot`: what both paths read of an ESTABLISHED row,
+  from `RowsInv` and `NotBeforeInv.time_wait_only`.
 -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -90,7 +96,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     (hclk : s1.clock = now1)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
     (hsg : arrive.seg_of d (Slice.len bytes) = ok seg)
-    (hsyn : (seg.flags &&& arrive.SYN) = 0#u8)
+    (hsyn : arrive.has seg.flags arrive.SYN = ok false)
     (hfind : Tcp.find_for mem s1 net d.fields.source_port d.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s1 at_ row) (hest : row.state = .Established)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
@@ -135,8 +141,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     simp only [hclk, hng, ↓reduceIte]
   have hign : syn_ignored seg.flags sy net = ok false := by
     unfold syn_ignored
-    rw [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok]
-    simp [hsyn]
+    rw [hsyn, bind_ok]; rfl
   -- `arrive_row_with` hands the segment to `arrive_open`
   obtain ⟨ends, hends, -, -⟩ := TcpLayerTopDataTake.ends_of_spec net d.fields.source_port
     d.fields.destination_port
@@ -352,4 +357,60 @@ theorem fast_options_true {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
       · rfl
       · simp only [hsa, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
+/-- What the fast path and `arrive_open` read of an ESTABLISHED row, all from
+the host invariant (`fastRow_of_slot`). -/
+structure FastRow {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Prop where
+  rx_wf : RingWf (bufLaw laws) row.recv.buffer
+  tx_wf : RingWf (bufLaw laws) row.send.buffer
+  sacked : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked row.send.una.val row.send.max.val
+  cold : ColdMaskSound row
+  tw_far : row.reopen.tw_at_far = false
+  iss_lo : seq.CYCLE.val ≤ row.send.iss.val
+  iss_una : row.send.iss.val ≤ row.send.una.val
+  una_max : row.send.una.val ≤ row.send.max.val
+  max_lim : row.send.max.val < seq.LIMIT.val
+  flight : row.send.max.val - row.send.una.val ≤ 1073741826
+  send_shift : row.agreed.send_shift.val ≤ 14
+  next_lim : row.recv.next.val < seq.LIMIT.val
+  cong : CongestionWf row.congestion row.cc.cubic
+  rtt_v : (RttProofs.config row.rtt_config).Valid
+  rtt_b : (RttProofs.tcp row.rtt).Bounded
+  tx_cache : TxChecksumAndMtuOk row
+
+theorem fastRow_of_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
+    (hest : row.state = .Established) : FastRow laws row := by
+  have hft : HasFourTuple row.state := by rw [hest]; trivial
+  have hwf := hRows.slot_wf i row hslot
+  obtain ⟨hrx, htx, -, -, -, -, hsack, -, -, -, -, -, -, -, -, hY⟩ := hwf
+  obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, -, hsh, -,
+    -, -, hnxt_edge, -, -, hedge_lim, hrtt_v, hrtt_b, -, -, -, -, -, -, htx_ok, hcong, -⟩ := hY hft
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  exact
+    { rx_wf := hrx
+      tx_wf := htx
+      sacked := hsack
+      cold := hRows.cold_mask_sound i row hslot
+      tw_far := (hNB.time_wait_only i row hslot (by rw [hest]; intro h; cases h)).2
+      iss_lo := hiss_lo
+      iss_una := hiss_una
+      una_max := by omega
+      max_lim := hmax_lim
+      flight := hflight
+      send_shift := hsh
+      next_lim := by omega
+      cong := hcong
+      rtt_v := hrtt_v
+      rtt_b := hrtt_b
+      tx_cache := htx_ok }
+
 end TcpLayerTopDataTakeFastHost
+
+#print axioms TcpLayerTopDataTakeFastHost.tick_row_for_take_lag
+#print axioms TcpLayerTopDataTakeFastHost.take_general_open_run
+#print axioms TcpLayerTopDataTakeFastHost.fast_options_true
+#print axioms TcpLayerTopDataTakeFastHost.fastRow_of_slot
