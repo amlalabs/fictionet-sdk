@@ -1,6 +1,8 @@
 import TcpLayerTopCloseArriveCommon
 import TcpProtoSpec.SendStream
 import TcpLayerTopDataRfcRx
+import TcpLayerTopDataGeneralClassify
+import TcpLayerTopCloseArriveAckSyncSpec
 
 /-! # Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it
 
@@ -69,10 +71,7 @@ private theorem pos_toNat (s : UInt32) (k : Nat) :
 
 private theorem toNat_eq_of_eq {u v : UInt32} (h : u = v) : u.toNat = v.toNat := by rw [h]
 
-/-- **Our FIN, sent and not yet acknowledged, on a CLOSING or LAST-ACK row**
-(RFC 9293 §3.10.7.4): SND.UNA is at or below it, and SND.MAX is right after
-it (the FIN is the last octet sent). -/
-theorem fin_unacked_position {Bf Rn : Type}
+private theorem fin_unacked_position_of_log {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -80,7 +79,8 @@ theorem fin_unacked_position {Bf Rn : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (h4t : HasFourTuple c.state)
+    (hofa : ourFinAcked inc.agreed inc.proto = false)
     (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
@@ -92,10 +92,6 @@ theorem fin_unacked_position {Bf Rn : Type}
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
       ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
-  have h4t : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
-  have hofa : ourFinAcked inc.agreed inc.proto = false := by
-    have hss := (hm.state_sync h4t).2.2.2
-    rcases hst with h | h <;> rw [h] at hss <;> exact hss
   have hof : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff h4t).1 at' hsent
   -- the log's send positions from its ISS
   have hev : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net (cfgOf secret) inc.agreed pe :=
@@ -186,6 +182,35 @@ theorem fin_unacked_position {Bf Rn : Type}
       omega
     · unfold textStart at hmax_start
       omega
+
+/-- **Our FIN, sent and not yet acknowledged, on a CLOSING or LAST-ACK row**
+(RFC 9293 §3.10.7.4): SND.UNA is at or below it, and SND.MAX is right after
+it (the FIN is the last octet sent). -/
+theorem fin_unacked_position {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
+    (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
+    c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
+      ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
+  have h4t : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hofa : ourFinAcked inc.agreed inc.proto = false := by
+    have hss := (hm.state_sync h4t).2.2.2
+    rcases hst with h | h <;> rw [h] at hss <;> exact hss
+  exact fin_unacked_position_of_log hm h4t hofa at' hsent htr hiss_le_una huna_le_max hfin_wf hmax_buf
 
 /-- **Our FIN on a LAST-ACK row** (RFC 9293 §3.10.7.4): it went out at `at'`,
 SND.UNA is at or below it, and SND.MAX is right after it. -/
@@ -287,6 +312,93 @@ theorem finAcked_snoc_ack (a : Agreed) (p : List Event) (x : Rx)
     simp only [Bool.false_eq_true, ↓reduceIte] at hu
     simp only [hlt, ↓reduceIte]
     exact ⟨hu, hof', hfa una (le_refl _) (by omega) hu⟩
+
+/-- Link the actual accepted ACK to the post-arrival FIN decision on a
+FIN-WAIT-1 row. Both unchanged and advancing SND.UNA use the same lifted
+ACK readback. A queued but unsent FIN cannot be acknowledged. -/
+theorem finWait1_fin_acked_of_go {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (state : c.state = .FinWait1)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (native : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
+    (action : x.d.action = .process) (ackFlag : x.seg.header.flags.ack = true)
+    (wireAck : x.seg.header.ack = UInt32.ofNat seg.ack.val)
+    (finWf : ∀ at' : U64, c.send.fin = .Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (maxBuf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
+    ourFinAcked inc.agreed (inc.proto ++ [.received x]) =
+      (match c.send.fin with | .Sent at' => decide (at'.val < after.send.una.val) | _ => false) := by
+  have tuple : HasFourTuple c.state := by rw [state]; trivial
+  have before : ourFinAcked inc.agreed inc.proto = false := by
+    have synced := (hm.state_sync tuple).2.2.2
+    rw [state] at synced
+    exact synced
+  have noFin (unsent : c.send.fin = .None ∨ c.send.fin = .Queued) :
+      ourFinAcked inc.agreed (inc.proto ++ [.received x]) = false := by
+    apply TcpLayerTopCloseArriveRfc.ourFinAcked_false_of_ourFinSeq_none
+    rw [TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received]
+    exact (hm.fin_sent_iff tuple).2 unsent
+  cases fin : c.send.fin with
+  | None => exact noFin (Or.inl fin)
+  | Queued => exact noFin (Or.inr fin)
+  | Sent at' =>
+    obtain ⟨untilFin, maxAtFin, logFin⟩ := fin_unacked_position_of_log
+      hm tuple before at' fin trace env.iss_le_una env.una_le_max finWf maxBuf
+    have sent : c.send.iss.val < c.send.max.val := by
+      have := env.iss_le_una
+      omega
+    have snd := hm.snd_sync tuple sent
+    have iss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [snd.1]; rfl
+    have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+      rw [UScalarTy.Usize_numBits_eq]
+      have := env.flight_le
+      rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+    have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+    obtain ⟨ack, step, result, ran, lifted, outside, inside, _⟩ :=
+      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+        (iR := iR) (iM := iM) (eR := eR) (eM := eM) lwB lwE c seg sack sackLen
+        env.state env.cold env.send_buf env.sacked env.iss_lo
+        (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
+        (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
+        env.rtt_valid env.rtt_bounded flight
+    rw [native] at ran
+    obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ran)
+    subst step result
+    have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+      by_contra wrong
+      have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
+      cases dropped
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _⟩ := inside inRange
+    have unaLo : 4294967296 ≤ c.send.una.val := by
+      have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+      exact (cycle ▸ env.iss_lo).trans env.iss_le_una
+    have unaBound : c.send.una.val < 2 ^ 62 := by
+      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+      simpa only [limit] using unaLimit
+    obtain ⟨liftedAck, liftRead, liftValue⟩ := TcpLayerAcceptable.ok_of_spec
+      (TcpLayerAcceptable.lift_seq_spec c.send.una seg.ack unaBound)
+    have same := TcpLayerArrive.ok_inj (liftRead.symm.trans lifted)
+    subst liftedAck
+    have wireBound : seg.ack.val < 4294967296 := by have bound := seg.ack.hBounds; simpa using bound
+    have log := (finAcked_snoc_ack inc.agreed inc.proto x c.send.una.val c.send.max.val
+      c.send.max_window.val seg.ack.val ack.val at'.val action ackFlag iss env.snd_una env.snd_nxt
+      logFin wireAck wireBound unaLo liftValue inRange env.max_window_le untilFin maxAtFin
+      env.flight_le).2.2
+    rw [una, log]
+    split <;> rfl
+
+#print axioms finWait1_fin_acked_of_go
 
 /-- **The log of a LAST-ACK row after the arrival** (RFC 9293 §3.10.7.4): a
 `.process` arrival keeps the log in LAST-ACK (the peer's FIN taken, ours
