@@ -116,7 +116,7 @@ def output.Conn.plan_ecn_hold
             match self.keep_alive_owed with
             | conn.KeepAlive.No => ok false
             | conn.KeepAlive.Owed => ok true
-          if b2 && (self.send.max = self.send.una)
+          if (b2 && (self.send.max = self.send.una)) && (¬ self.ack_owed)
           then
             let i2 ← self.send.next - 1#u64
             ok (output.Planned.Segment
@@ -164,7 +164,7 @@ def output.Conn.plan_ecn_hold
           match self.keep_alive_owed with
           | conn.KeepAlive.No => ok false
           | conn.KeepAlive.Owed => ok true
-        if b2 && (self.send.max = self.send.una)
+        if (b2 && (self.send.max = self.send.una)) && (¬ self.ack_owed)
         then
           let i ← self.send.next - 1#u64
           ok (output.Planned.Segment
