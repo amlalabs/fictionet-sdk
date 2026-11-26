@@ -728,6 +728,35 @@ theorem seat_syn_iss_spec {B E : Type}
 
 /-! ## 3. `output.Conn.arm_persist` and `output.Conn.hold` -/
 
+/-- A zero window waits for the RTO. A positive window also has a bounded
+sender silly window avoidance override. -/
+def persistDelay {B E : Type} (row : conn.Conn B E) : Nat :=
+  min row.rtt.rto.val
+    (if row.send.window = 0#u64 then seq.FAR.val else output.SWS_OVERRIDE_MS.val)
+
+theorem persist_ms_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    ∃ delay, output.Conn.persist_ms bR bM eR eM row = ok delay ∧ delay.val = persistDelay row := by
+  obtain ⟨rto, read, value⟩ := conn_rto_ms_spec bR bM eR eM row
+  have ceiling : output.SWS_OVERRIDE_MS.val ≤ seq.FAR.val := u64_val_le_far _
+  unfold output.Conn.persist_ms
+  rw [read, bind_ok]
+  by_cases zero : row.send.window = 0#u64
+  · exact ⟨rto, by simp [zero], by simpa only [persistDelay, zero, ↓reduceIte] using value⟩
+  · by_cases override : rto > output.SWS_OVERRIDE_MS
+    · have higher : output.SWS_OVERRIDE_MS.val < rto.val := override
+      refine ⟨output.SWS_OVERRIDE_MS, by simp [zero, override], ?_⟩
+      simp only [persistDelay, zero, ↓reduceIte]
+      omega
+    · have lower : rto.val ≤ output.SWS_OVERRIDE_MS.val := Nat.le_of_not_gt override
+      refine ⟨rto, by simp [zero, override], ?_⟩
+      simp only [persistDelay, zero, ↓reduceIte]
+      omega
+
+#print axioms persist_ms_spec
+
 theorem arm_persist_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -741,7 +770,7 @@ theorem arm_persist_spec {B E : Type}
       (row.send.next = row.send.una ∧
         0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
         (row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val →
-          p'.val = min (now.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val) ∧
+          p'.val = min (now.val + persistDelay row) seq.FAR.val) ∧
         (row.timers.persist ≠ seq.FAR ∧ now.val < row.timers.persist.val → p' = row.timers.persist)) := by
   unfold output.Conn.arm_persist
   by_cases hne : row.send.next ≠ row.send.una
@@ -771,7 +800,7 @@ theorem arm_persist_spec {B E : Type}
                 omega
               simp [hle, hlt_f]
         rw [ite_eq_left hcond_b]
-        obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
+        obtain ⟨r, hr, hrv⟩ := persist_ms_spec bR bM eR eM row
         rw [hr, bind_ok]
         simp only [lift, bind_ok]
         exact ⟨core.num.U64.saturating_add now r, rfl,
@@ -791,6 +820,7 @@ theorem arm_persist_spec {B E : Type}
         exact ⟨row.timers.persist, rfl,
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
           fun _ => ⟨fun h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega, fun _ => rfl⟩⟩
+
 
 theorem hold_spec_with_timestamp_wake {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -815,6 +845,16 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
   unfold output.Conn.hold
   obtain ⟨p1, hp1, hp1_off, hp1_on⟩ := arm_persist_spec bR bM eR eM row now
   rw [hp1, bind_ok]
+  have delayPositive : 1 ≤ persistDelay row := by
+    unfold persistDelay
+    apply Nat.le_min.mpr
+    refine ⟨hrto_lo, ?_⟩
+    split
+    · rw [seq_FAR_nat]; decide
+    · unfold output.SWS_OVERRIDE_MS; decide
+  have delayBound : persistDelay row ≤ max 1000 row.rtt.rto.val := by
+    unfold persistDelay
+    exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
   set row1 : conn.Conn B E := { row with timers := { row.timers with persist := p1 } }
   set stOn : Bool := match row.agreed.stamps with | .On => true | .Off => false
   have hrow1_st : { row1 with agreed := { row1.agreed with stamps := row.agreed.stamps } } = row1 := rfl
@@ -956,6 +996,7 @@ theorem hold_timestamp_wake {B E : Type}
   obtain ⟨persist, wake, result, _, _, _, timestamp⟩ :=
     hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
   exact ⟨persist, wake, result, timestamp⟩
+
 
 /-- A denied retransmission falls back to the actual pure acknowledgment planner.
 The no-acknowledgment case clears the owed flag; a selected acknowledgment uses
