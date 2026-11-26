@@ -679,6 +679,74 @@ theorem timer_resent_range_received {row : conn.Conn Bf Rn} {l' : List (CallsEv 
   simp only [show proj (entries inc.log) = inc.proto from rfl, remaining, Bool.and_true, frontier]
   exact prior pos (una.trans start) (by rw [maxSent] at finish; exact finish)
 
+/-- A slot with no outstanding positions has an empty resend range. -/
+theorem timer_resent_range_no_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (empty : row.send.una = row.send.max) : TimerResentRange row inc := by
+  intro pos hstart hend
+  rw [empty] at hstart
+  exact (not_lt_of_ge hstart hend).elim
+
+private theorem resend_observers_append_reactions {Message : Type}
+    (a : Agreed) (prior reactions : List (Entry Message)) (y : UInt32)
+    (quiet : ∀ e ∈ reactions, e.isReaction = true) :
+    sndState a (proj (prior ++ reactions)) = sndState a (proj prior) ∧
+    (timerResentPosition a (prior ++ reactions) y).2 = (timerResentPosition a prior y).2 := by
+  induction reactions generalizing prior with
+  | nil => simp
+  | cons e tail ih =>
+    have head : e.isReaction = true := quiet e List.mem_cons_self
+    have rest : ∀ v ∈ tail, v.isReaction = true :=
+      fun v hv => quiet v (List.mem_cons_of_mem _ hv)
+    rw [show prior ++ e :: tail = (prior ++ [e]) ++ tail by simp]
+    obtain ⟨hsnd, hresent⟩ := ih (prior ++ [e]) rest
+    rw [hsnd, hresent]
+    refine ⟨?_, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_mark_unchanged _ _ _ _ ?_⟩
+    · cases e with
+      | rtt t r => rw [TcpLayerTopDataRfc.proj_snoc_none prior (.rtt t r) rfl]
+      | congestion t c => rw [TcpLayerTopDataRfc.proj_snoc_none prior (.congestion t c) rfl]
+      | report t report => rw [TcpLayerTopDataRfc.proj_snoc_none prior (.report t report) rfl]
+      | wire ev =>
+        cases ev <;> try (cases head)
+        rw [TcpLayerTopDataRfcLoss.proj_snoc_cwndReduced,
+          TcpLayerTopDataRfcLoss.sndState_snoc_cwndReduced]
+      | _ => cases head
+    · cases e <;> trivial
+
+/-- The actual ACK writer may append RTT, congestion and report entries
+before returning the row. Those entries retain the resend mark of each
+position that is still outstanding. -/
+theorem timer_resent_range_received_with_reactions {row : conn.Conn Bf Rn}
+    {l' : List (CallsEv Msg)} {after : Inc Msg}
+    (rx : Rx) (more : RecvMore) (reactions : List (Entry Msg))
+    (quiet : ∀ e ∈ reactions, e.isReaction = true)
+    (prior : TimerResentRange r inc)
+    (una : r.send.una.val ≤ row.send.una.val) (maxSent : row.send.max = r.send.max)
+    (frontier : row.send_cold.timer_resent_end = r.send_cold.timer_resent_end)
+    (log : entries after.log = entries inc.log ++ .received rx more :: reactions)
+    (settings : after.agreed = inc.agreed)
+    (four : HasFourTuple row.state) (issUna : row.send.iss.val ≤ row.send.una.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (matched : RowMatchesInc lwB lwE l' nm row after) : TimerResentRange row after := by
+  intro pos start finish
+  let y : UInt32 := UInt32.ofNat pos
+  let receivedLog := entries inc.log ++ [Entry.received rx more]
+  have splitLog : entries after.log = receivedLog ++ reactions := by
+    rw [log]
+    simp [receivedLog]
+  obtain ⟨sndSame, marksSame⟩ :=
+    resend_observers_append_reactions inc.agreed receivedLog reactions y quiet
+  have remaining := outstanding_pos_of_row matched four issUna flight start finish
+  change outstanding (sndState after.agreed (proj (entries after.log))) y = true at remaining
+  rw [settings, splitLog, sndSame] at remaining
+  dsimp only [receivedLog] at remaining
+  rw [TcpLayerTopDataRfcRx.proj_snoc_received] at remaining
+  change (timerResentPosition after.agreed (entries after.log) y).2 = _
+  rw [settings, splitLog, marksSame]
+  dsimp only [receivedLog]
+  rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+  simp only [remaining, Bool.and_true, frontier]
+  exact prior pos (una.trans start) (by rw [maxSent] at finish; exact finish)
+
 /-- The emitted sequence and length determine retransmission coverage
 on the lifted outstanding interval, including across a wire wrap. -/
 theorem retransmits_of_plan (hrm : RowMatchesInc lwB lwE l nm r inc)
