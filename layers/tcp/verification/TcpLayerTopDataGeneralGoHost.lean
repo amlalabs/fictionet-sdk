@@ -1727,14 +1727,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       h_pending_reset_tracked (fun h => False.elim (h hnp'))
   subst hx6 hinc' hl'
   have hout := himp hok
-  -- the reports and advice bits the host sets are the ones it had
-  have hpend : c'.reports.pending = c.reports.pending := (hout.reports_none rfl).1
-  have hrep : s'.reports_owed = s.reports_owed := by
-    show (s.reports_owed || c.reports.pending || c'.reports.pending) = s.reports_owed
-    rw [hpend]
-    cases hs : s.reports_owed
-    · rw [hrel.host_queue.reports_owed_sound hs at_ c hslot]; rfl
-    · rfl
+  -- The row produced no new negative advice.
   have hadv : s'.advice_owed = s.advice_owed := by
     show (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed
     cases hs : s.advice_owed
@@ -1743,7 +1736,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   refine ⟨rows', htake, hat, ?_⟩
   exact arrive_process_step_rel_of_out (s' := s') hrel hR hRows hNB hDue hslot
     (by rw [hest]; trivial) hcs_nm hmatch0 hb hout (by show c.now.val = _; exact hnow) rfl rfl rfl
-    rfl rfl hrep hadv rfl rfl hcnt hother hat
+    rfl rfl rfl hadv rfl rfl hcnt hother hat
 
 #print axioms take_general_go_slice
 

@@ -35,8 +35,8 @@ ACK check (`arrive_ack_with` answered `Go`) and ran the rest of
 `arrive_open_general_with`: the receiver's decision is `.process`, it meets
 `RecvOk`, and the processed row meets `ProcOut`.
 
-`arrive_process_step_rel_of_out`: `ProcOut` with no queued report gives the
-host step.
+`arrive_process_step_rel_of_out`: `ProcOut` and the host's actual row
+writeback give the host step, including a queued urgent report when present.
 
 `aogw_go_tail`: what `arrive_open_general_with` does after `arrive_ack_with`
 answered `Go`, read from the translated body: `heard`, `note_timestamp` on an
@@ -167,7 +167,7 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
+    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -180,14 +180,14 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hout : ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
-      at_ row row' init inc x m rest inc' none)
+      at_ row row' init inc x m rest inc' urg)
     (hs'_clk : s'.clock.val = max now.val s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len)
     (hs'_key : s'.key = s.key)
     (hs'_turn : s'.turn = s.turn)
-    (hs'_rep : s'.reports_owed = s.reports_owed)
+    (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row'.reports.pending))
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask)
     (hs'_da : s'.deferred_at = s.deferred_at)
@@ -208,15 +208,16 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
     change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
     rw [hlat]
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (cs' :=
-      Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init)
-    hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_
+      Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
+    hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns
     hout.acks hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
     hs'_cnt hs'_other hs'_at hout.gen hout.ends hout.not_closed hout.not_listen
-    (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred (hout.reports_none rfl)
+    (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred hout.reports_none hout.reports_some
     hout.advice hout.ok
-  intro e he r hr
+  intro hnone e he r hr
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
+  rw [hnone] at hn
   cases hn
 
 /-! ## `SegRel` from `Tcp.take_general`'s decode -/
