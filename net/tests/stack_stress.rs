@@ -741,3 +741,104 @@ fn a_busy_udp_socket_does_not_hold_up_another() {
         }
     }
 }
+
+/// A device that takes `budget` frames a poll; a bulk TCP sender on the
+/// same interface as a UDP socket with one datagram queued.
+fn udp_wait_behind_bulk_tcp(medium: Medium, budget: usize) -> (i64, usize) {
+    let o = Opts { medium, ..opts(1) };
+    let mut w = World::new(&o);
+    for _ in 0..3000 {
+        w.poll_both(&o);
+        match w.next() {
+            Some(t) if t > w.now => w.now = t,
+            Some(_) => w.now += 1,
+            None => break,
+        }
+        if w.now > 5000 {
+            break;
+        }
+    }
+    let mut s = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 1 << 20]),
+        tcp::SocketBuffer::new(vec![0; 1 << 20]),
+    );
+    s.listen(80).unwrap();
+    let b = w.sb.add(s);
+    let mut c = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 1 << 20]),
+        tcp::SocketBuffer::new(vec![0; 1 << 20]),
+    );
+    c.connect(w.a.context(), (v4(2), 80), 20000).unwrap();
+    let a = w.sa.add(c);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 2048]),
+        udp::PacketBuffer::new(meta(), vec![0; 2048]),
+    );
+    u.bind(5000).unwrap();
+    let ua = w.sa.add(u);
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 2048]),
+        udp::PacketBuffer::new(meta(), vec![0; 2048]),
+    );
+    u.bind(6000).unwrap();
+    let ub = w.sb.add(u);
+    for _ in 0..50 {
+        w.now += 1;
+        w.poll_both(&o);
+    }
+    assert_eq!(
+        w.sa.get::<tcp::Socket<'_>>(a).state(),
+        tcp::State::Established
+    );
+    let data = vec![7u8; 1 << 20];
+    let mut buf = vec![0u8; 1 << 20];
+    w.sa.get_mut::<tcp::Socket<'_>>(a)
+        .send_slice(&data)
+        .unwrap();
+    // A few polls so the bulk transfer is under way.
+    for _ in 0..20 {
+        w.now += 1;
+        w.da.budget = budget;
+        w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+        w.db.budget = usize::MAX;
+        w.b.poll(Instant::from_millis(w.now), &mut w.db, &mut w.sb);
+        let _ = w.sb.get_mut::<tcp::Socket<'_>>(b).recv_slice(&mut buf);
+    }
+    w.sa.get_mut::<udp::Socket<'_>>(ua)
+        .send_slice(&[1; 32], (v4(2), 6000))
+        .unwrap();
+    let asked = w.now;
+    let mut polls = 0;
+    loop {
+        w.now += 1;
+        polls += 1;
+        w.da.budget = budget;
+        w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+        w.db.budget = usize::MAX;
+        w.b.poll(Instant::from_millis(w.now), &mut w.db, &mut w.sb);
+        let _ = w.sb.get_mut::<tcp::Socket<'_>>(b).recv_slice(&mut buf);
+        if w.sb
+            .get_mut::<udp::Socket<'_>>(ub)
+            .recv_slice(&mut buf)
+            .is_ok()
+        {
+            let left = w.sa.get::<tcp::Socket<'_>>(a).send_queue();
+            return (w.now - asked, left);
+        }
+        assert!(polls < 1_000_000);
+    }
+}
+
+#[test]
+fn a_udp_datagram_is_not_held_behind_a_bulk_tcp_transfer() {
+    for medium in [Medium::Ethernet, Medium::Ip] {
+        for budget in [1, 2, 4] {
+            let (waited, left) = udp_wait_behind_bulk_tcp(medium, budget);
+            assert!(
+                waited <= 2,
+                "{medium:?}, {budget} frames a poll: the datagram waited {waited} polls behind the bulk transfer ({left} octets still queued when it went)"
+            );
+        }
+    }
+}
