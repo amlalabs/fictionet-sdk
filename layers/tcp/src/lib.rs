@@ -139,8 +139,8 @@ pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
 ///
 /// It is when IP's verdicts `syns` say so, when either address is a
 /// multicast or limited broadcast address (a group source is invalid as a
-/// source), or when the source is unspecified: IPv4 {0, 0} or {0,
-/// <Host-number>}, a source only "as part of an initialization procedure by
+/// source), or when the source is unspecified: IPv4 `{0, 0}` or
+/// `{0, <Host-number>}`, a source only "as part of an initialization procedure by
 /// which the host learns its own IP address" (RFC 1122 section 3.2.1.3 (a),
 /// (b)), which IP lets through for that procedure and which no connection
 /// is; the IPv6 unspecified address, "the absence of an address" (RFC 4291
