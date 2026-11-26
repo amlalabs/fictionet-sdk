@@ -1245,6 +1245,89 @@ theorem sndState_una_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
       ↓reduceIte]
   · split <;> rfl
 
+/-- The receive history records a third duplicate ACK from the actual window
+and flight fields. The reported loss position remains outstanding and the
+wire flight agrees with the runtime flight even across a sequence wrap. -/
+theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
+    (hflight : c.send.una.val < c.send.max.val)
+    (hcount : c.congestion.duplicate_acks.val = 2)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hempty : x.seg.data.isEmpty = true)
+    (huna : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hseen : c.has_rx_ack_window = true)
+    (hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val) :
+    let tr := entries inc.log ++ [Entry.received x m]
+    let st := sndState inc.agreed (proj tr)
+    dupAcks inc.agreed tr = 3 ∧ st.una = UInt32.ofNat c.send.una.val ∧
+      outstanding st st.una = true ∧
+      flightSize inc.agreed (proj tr) = c.send.max.val - c.send.una.val := by
+  have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
+    have hlt : c.send.iss.val < c.send.max.val :=
+      Nat.lt_of_le_of_lt env.iss_le_una hflight
+    rw [(hm.snd_sync hft hlt).1]; rfl
+  have hwindow' := (hm.rx_ack_window_sync hft).symm
+  simp only [hseen, ite_true, ← hwindow] at hwindow'
+  have hdiff : (UInt32.ofNat c.send.max.val - UInt32.ofNat c.send.una.val).toNat =
+      c.send.max.val - c.send.una.val :=
+    TcpLayerTopDataProcPos.ofNat32_sub_toNat env.una_le_max
+      (by have := env.flight_le; omega)
+  have hne : (sndState inc.agreed inc.proto).una ≠ (sndState inc.agreed inc.proto).nxt := by
+    intro he
+    rw [env.snd_una, env.snd_nxt] at he
+    rw [he, UInt32.sub_self] at hdiff
+    simp at hdiff
+    omega
+  have hack_una := huna.trans env.snd_una.symm
+  have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
+    exact hne
+  have hold_count : dupAcks inc.agreed (entries inc.log) = 2 := by
+    have h := (hm.cong_sync hft hest).2.2.2.2.1 (by omega : c.congestion.duplicate_acks.val < 3)
+    exact h.symm.trans hcount
+  have huna' := sndState_una_snoc_rx_at_una inc.agreed inc.proto x hack_una
+  have hnew : acksNew inc.agreed inc.proto x = false := by
+    unfold acksNew
+    rw [huna', TcpProtoSpec.SendStream.lt32_self]
+  have hs :
+      (sndState inc.agreed (inc.proto ++ [.received x])).iss.isSome = true ∧
+      (sndState inc.agreed (inc.proto ++ [.received x])).nxt = UInt32.ofNat c.send.max.val := by
+    rw [TcpLayerTopDataUserHelpers.sndState_snoc]
+    unfold sndStep
+    simp only
+    split
+    · exact ⟨hiss, env.snd_nxt⟩
+    · split <;> exact ⟨hiss, env.snd_nxt⟩
+  have heq : proj (entries inc.log ++ [Entry.received x m]) =
+      inc.proto ++ [.received x] := by
+    exact TcpLayerTopDataRfcRx.proj_snoc_received _ _ _
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [TcpLayerTopDataProcSnd.dupAcks_snoc_rx]
+    change (if acksNew inc.agreed inc.proto x then 0
+      else if isDuplicateAck inc.agreed inc.proto x then
+        dupAcks inc.agreed (entries inc.log) + 1
+      else dupAcks inc.agreed (entries inc.log)) = _
+    simp [hnew, hdup, hold_count]
+  · rw [heq, huna', env.snd_una]
+  · rw [heq]
+    have he := huna'.trans env.snd_una
+    rw [he]
+    exact TcpLayerTopDataUserHelpers.outstanding_una_true _ _ _ hs.1 he hs.2 hflight env.flight_le
+  · rw [heq]
+    unfold flightSize
+    simp only [hs.1, ite_true, hs.2, huna', env.snd_una]
+    exact hdiff
+
+#print axioms third_duplicate_ack_history
+
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
