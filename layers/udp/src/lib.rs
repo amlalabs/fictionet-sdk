@@ -557,6 +557,8 @@ pub enum BootstrapRefusal {
     NotAnyIpv4,
     /// Another socket holds its port: the binding must be the port's alone.
     PortShared,
+    /// No socket in the layer's memory may hold it (`Memory::BOOTSTRAP`).
+    NotHere,
 }
 
 /// One socket: the port it is bound to (zero for none), the local address
@@ -1362,6 +1364,9 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn find_acquiring(&self, port: u16) -> Option<usize> {
+        if matches!(M::BOOTSTRAP, Bootstrap::Off) {
+            return None;
+        }
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
@@ -1380,10 +1385,54 @@ impl<M: Memory> Udp<M> {
     /// none (RFC 1122 4.1.3.1), unless no ICMP error may be sent about it.
     /// The entry keeps its IP options and specific destination (RFC 1122
     /// 4.1.3.2, 4.1.3.5). A unicast IP took only because the host acquires
-    /// its address (`Specific::Acquiring`) goes to the socket acquiring it
-    /// on its port and to no other; with none it is dropped, never refused.
+    /// its address (`Specific::Acquiring`) goes to `take_acquiring`.
     #[inline]
     pub fn take<'a>(
+        &mut self,
+        d: Datagram<&'a [u8]>,
+    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+        if matches!(d.specific, Specific::Acquiring) {
+            return self.take_acquiring(d);
+        }
+        let (source, destination) = d.addresses();
+        let bytes = d.datagram();
+        let Ok(u) = datagram::read(bytes) else {
+            return Arrival::Done;
+        };
+        let length = u.octets.len();
+        if !checksum_ok(&source, &destination, &bytes[..length]) {
+            return Arrival::Done;
+        }
+        if source_invalid(&source, d) {
+            return Arrival::Done;
+        }
+        let source_port = u.header.source.get();
+        let port = u.header.destination.get();
+        let specific = specific(&destination, d);
+        let Some(at) = self.find(port, specific, &source, source_port) else {
+            if unanswerable(&source, &destination, d) {
+                return Arrival::Done;
+            }
+            return Arrival::Refused(PortUnreachable { datagram: d });
+        };
+        self.queue_arrival(
+            at,
+            d,
+            &bytes[..length],
+            (source, destination),
+            source_port,
+            specific,
+        );
+        Arrival::Done
+    }
+
+    /// A unicast IP took only because the host acquires its address
+    /// (`Specific::Acquiring`), checked as `take` checks every datagram:
+    /// queued for the socket acquiring it on its port and for no other;
+    /// with none it is dropped, never refused.
+    #[cold]
+    #[inline(never)]
+    fn take_acquiring<'a>(
         &mut self,
         d: Datagram<&'a [u8]>,
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
@@ -1401,23 +1450,37 @@ impl<M: Memory> Udp<M> {
         }
         let source_port = u.header.source.get();
         let port = u.header.destination.get();
-        let specific = specific(&destination, d);
-        let acquiring = matches!(d.specific, Specific::Acquiring);
-        let found = if acquiring {
-            self.find_acquiring(port)
-        } else {
-            self.find(port, specific, &source, source_port)
-        };
-        let Some(at) = found else {
-            if acquiring | unanswerable(&source, &destination, d) {
-                return Arrival::Done;
-            }
-            return Arrival::Refused(PortUnreachable { datagram: d });
-        };
+        if let Some(at) = self.find_acquiring(port) {
+            self.queue_arrival(
+                at,
+                d,
+                &bytes[..length],
+                (source, destination),
+                source_port,
+                specific(&destination, d),
+            );
+        }
+        Arrival::Done
+    }
+
+    /// Queues the datagram `d`, whose `octets` are its header and data,
+    /// from `source_port`, on the socket at `at`, with its IP options and its
+    /// specific destination `specific` (RFC 1122 4.1.3.2, 4.1.3.5).
+    #[allow(clippy::inline_always, reason = "every datagram taken is queued here")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn queue_arrival(
+        &mut self,
+        at: usize,
+        d: Datagram<&[u8]>,
+        octets: &[u8],
+        (source, destination): (Address, Address),
+        source_port: u16,
+        specific: Option<Address>,
+    ) {
         let options = options_in(d);
         let entry = Entry::Datagram {
             specific,
-            checksummed: checksummed(bytes),
+            checksummed: checksummed(octets),
             options: options.len(),
         };
         let m = Meta {
@@ -1429,9 +1492,8 @@ impl<M: Memory> Udp<M> {
             entry,
         };
         if let Some(s) = self.rows.row_mut(at) {
-            let _ = s.rx.push_parts(m, options, &bytes[HEADER..length]);
+            let _ = s.rx.push_parts(m, options, &octets[HEADER..]);
         }
-        Arrival::Done
     }
 
     /// An ICMP error IP handed up about a datagram a socket sent, its
@@ -1710,25 +1772,6 @@ impl<M: Memory> Udp<M> {
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
-    /// The entry of the first datagram queued on the socket at `at`, and
-    /// whether it goes from the unspecified address (`bootstrap_send`, with
-    /// the socket's permission as it is now).
-    #[allow(
-        clippy::inline_always,
-        reason = "read on every datagram prepare chooses"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    fn first_boot(&self, at: usize) -> Option<(Meta, bool)> {
-        let Some(s) = self.rows.row(at) else {
-            return None;
-        };
-        let Some(m) = s.tx.front() else {
-            return None;
-        };
-        let boot = bootstrap_send(s.bootstrap, &m.local, &m.remote);
-        Some((m, boot))
-    }
-
     /// Whether the datagram queued with `m` on the socket at `at` goes from
     /// the unspecified address (`bootstrap_send`, with the socket's
     /// permission as it is now).
@@ -1738,6 +1781,9 @@ impl<M: Memory> Udp<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn boots(&self, at: usize, m: &Meta) -> bool {
+        if matches!(M::BOOTSTRAP, Bootstrap::Off) {
+            return false;
+        }
         match self.rows.row(at) {
             Some(s) => bootstrap_send(s.bootstrap, &m.local, &m.remote),
             None => false,
@@ -2113,14 +2159,18 @@ impl<M: Memory> Udp<M> {
 
     /// Turns on the socket at `at`'s permission to send from the
     /// unspecified address while the host acquires its address
-    /// ([`Bootstrap`]). Refused unless the socket is bound, to every IPv4
-    /// address (no address, or 0.0.0.0) and no remote, and no other socket
-    /// holds its port: the permission is that binding's alone.
+    /// ([`Bootstrap`]). Refused unless the layer's memory lets a socket hold
+    /// it (`Memory::BOOTSTRAP`), the socket is bound, to every IPv4 address
+    /// (no address, or 0.0.0.0) and no remote, and no other socket holds
+    /// its port: the permission is that binding's alone.
     ///
     /// # Errors
     ///
     /// The [`BootstrapRefusal`] that says which of those does not hold.
     pub fn permit_bootstrap(&mut self, at: usize) -> Result<(), BootstrapRefusal> {
+        if matches!(M::BOOTSTRAP, Bootstrap::Off) {
+            return Err(BootstrapRefusal::NotHere);
+        }
         let Some(s) = self.rows.row(at) else {
             return Err(BootstrapRefusal::NotBound);
         };
@@ -2425,10 +2475,11 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        let Some((m, boot)) = self.first_boot(at) else {
+        let Some(m) = self.first(at) else {
             self.chosen = usize::MAX;
             return None;
         };
+        let boot = self.boots(at, &m);
         if !self.sendable(&m, boot) {
             self.chosen = usize::MAX;
             return None;
@@ -2470,7 +2521,9 @@ impl<M: Memory> Layer for Udp<M> {
             Entry::Outbound { source_port, .. } => source_port,
             Entry::Datagram { .. } => s.port,
         };
-        let local = if bootstrap_send(s.bootstrap, &m.local, &m.remote) {
+        let local = if matches!(M::BOOTSTRAP, Bootstrap::Acquiring)
+            && bootstrap_send(s.bootstrap, &m.local, &m.remote)
+        {
             m.local
         } else {
             resolved(m.local, source4, source6)

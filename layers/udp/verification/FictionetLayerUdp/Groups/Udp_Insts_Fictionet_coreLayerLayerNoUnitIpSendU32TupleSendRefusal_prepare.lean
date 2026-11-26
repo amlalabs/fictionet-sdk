@@ -10,8 +10,9 @@ public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
+public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdp.Groups.Udp_first_boot
+public import FictionetLayerUdp.Groups.Udp_boots
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,11 +58,11 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     match «at» with
     | none => ok (none, { self1 with chosen := core.num.Usize.MAX })
     | some at1 =>
-      let o ← Udp.first_boot memoryMemoryInst self1 at1
+      let o ← Udp.first memoryMemoryInst self1 at1
       match o with
       | none => ok (none, { self1 with chosen := core.num.Usize.MAX })
-      | some p =>
-        let (m, boot) := p
+      | some m =>
+        let boot ← Udp.boots memoryMemoryInst self1 at1 m
         let b ← Udp.sendable memoryMemoryInst self1 m boot
         if b
         then

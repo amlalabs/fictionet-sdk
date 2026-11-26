@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.bootstrap_send
@@ -32,11 +33,19 @@ def Udp.boots
   («at» : Std.Usize) (m : Meta) :
   Result Bool
   := do
-  let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows
-      «at»
-  match o with
-  | none => ok false
-  | some s => bootstrap_send s.bootstrap m.local m.remote
+  let b ← memoryMemoryInst.BOOTSTRAP
+  let b1 ←
+    match b with
+    | Bootstrap.Off => ok true
+    | Bootstrap.Acquiring => ok false
+  if b1
+  then ok false
+  else
+    let o ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row 
+        self.rows «at»
+    match o with
+    | none => ok false
+    | some s => bootstrap_send s.bootstrap m.local m.remote
 
 end fictionet_layer_udp

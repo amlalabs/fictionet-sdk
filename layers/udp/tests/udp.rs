@@ -22,11 +22,24 @@ type Row = Socket<Vec<Meta>, Vec<u8>>;
 /// The layer's arenas in vectors, sized once when it is made.
 struct Heap;
 
+/// The same arenas in a memory whose sockets may never hold the bootstrap
+/// permission (`Memory::BOOTSTRAP` is `Off`).
+struct NoBootstrap;
+
+impl Memory for NoBootstrap {
+    type Meta = Vec<Meta>;
+    type Payload = Vec<u8>;
+    type Rows = Vec<Row>;
+    type Addresses = Addresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
+}
+
 impl Memory for Heap {
     type Meta = Vec<Meta>;
     type Payload = Vec<u8>;
     type Rows = Vec<Row>;
     type Addresses = Addresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Acquiring;
 }
 
 /// Two sockets of four entries and 1452 octets a queue (RFC 8200 section 5 minimum).
@@ -1973,6 +1986,65 @@ fn with_an_address_held_nothing_but_the_acquisition_goes_from_zero() {
     let mut frame = vec![0u8; h.len];
     u.emit(0, &mut frame);
     assert!(datagram::verify(&udp_addresses(unspec, bcast), &frame));
+}
+
+/// In a memory whose sockets may never hold the permission, it is refused,
+/// and a socket that says it holds it all the same sends nothing from
+/// 0.0.0.0 and takes no acquiring unicast.
+#[test]
+fn a_memory_without_the_permission_never_gives_it() {
+    let host = HostConfig {
+        source4: 0,
+        source6: 0,
+        size4_max: 1480,
+        size6_max: 1460,
+        ephemeral_seed: 7,
+    };
+    let mut u = Udp::<NoBootstrap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(0), row(0)],
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 68,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    assert_eq!(u.permit_bootstrap(0), Err(BootstrapRefusal::NotHere));
+    u.rows[0].bootstrap = Bootstrap::Acquiring;
+    let unspec = Address::V4([0; 4]);
+    let bcast = Address::V4([255; 4]);
+    let mut answer = [0u8; 8];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: 68,
+                source: Some(unspec),
+                destination: bcast,
+                dst_port: 67,
+                data: b"discover",
+                options: &[],
+                ttl: None,
+                tos: None,
+                dont_fragment: false,
+                checksum_off: false,
+            }),
+            &mut answer,
+        ),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    assert!(u.rows[0].tx.push(unspec, bcast, 67, out(68), b"discover"));
+    assert!(u.prepare(0).is_none());
 }
 
 /// The permission is a wildcard IPv4 binding's, and the port's alone.

@@ -222,6 +222,7 @@ mod direct {
         type Payload = Vec<u8>;
         type Rows = SingleUdpRow;
         type Addresses = fictionet_layer_udp::Addresses;
+        const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
     }
 
     type Stack = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<DirectTcp>, Udp<DirectUdp>>>;

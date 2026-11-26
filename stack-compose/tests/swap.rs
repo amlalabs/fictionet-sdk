@@ -72,6 +72,7 @@ impl UdpMemory for Datagrams {
     type Payload = Vec<u8>;
     type Rows = Vec<UdpRow<Vec<Meta>, Vec<u8>>>;
     type Addresses = fictionet_layer_udp::Addresses;
+    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
 }
 
 const fn v4(last: u8) -> [u8; 4] {

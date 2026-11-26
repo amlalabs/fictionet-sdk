@@ -73,35 +73,43 @@ def Udp.permit_bootstrap
   Result ((core.result.Result Unit BootstrapRefusal) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows
-      «at»
-  match o with
-  | none => ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
-  | some s =>
-    if s.port = 0#u16
-    then ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
-    else
-      let any4 ←
-        match s.address with
-        | none => ok true
-        | some a =>
-          match a with
-          | fictionet_core.addresses.Address.V4 a1 =>
-            do
-            let i ← lift (core.num.U32.from_be_bytes a1)
-            ok (i = 0#u32)
-          | fictionet_core.addresses.Address.V6 _ => ok false
-      let b := core.option.Option.is_some s.remote
-      if (¬ any4) || b
-      then ok (core.result.Result.Err BootstrapRefusal.NotAnyIpv4, self)
+  let b ← memoryMemoryInst.BOOTSTRAP
+  let b1 ←
+    match b with
+    | Bootstrap.Off => ok true
+    | Bootstrap.Acquiring => ok false
+  if b1
+  then ok (core.result.Result.Err BootstrapRefusal.NotHere, self)
+  else
+    let o ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row 
+        self.rows «at»
+    match o with
+    | none => ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
+    | some s =>
+      if s.port = 0#u16
+      then ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
       else
-        let count ←
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-            self.rows
-        let (r, t) ←
-          Udp.permit_bootstrap_loop memoryMemoryInst self.rows «at» 
-            s.port count 0#usize
-        ok (r, { self with rows := t })
+        let any4 ←
+          match s.address with
+          | none => ok true
+          | some a =>
+            match a with
+            | fictionet_core.addresses.Address.V4 a1 =>
+              do
+              let i ← lift (core.num.U32.from_be_bytes a1)
+              ok (i = 0#u32)
+            | fictionet_core.addresses.Address.V6 _ => ok false
+        let b2 := core.option.Option.is_some s.remote
+        if (¬ any4) || b2
+        then ok (core.result.Result.Err BootstrapRefusal.NotAnyIpv4, self)
+        else
+          let count ←
+            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+              self.rows
+          let (r, t) ←
+            Udp.permit_bootstrap_loop memoryMemoryInst self.rows «at» 
+              s.port count 0#usize
+          ok (r, { self with rows := t })
 
 end fictionet_layer_udp
