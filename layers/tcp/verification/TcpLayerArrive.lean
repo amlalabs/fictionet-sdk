@@ -574,9 +574,10 @@ theorem ep_round_check_result (x d : conn.Conn B E) (covered : Bool)
   unfold arrive.Conn.ep_round_check at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
   cases hrepair : x.congestion.repair <;> rw [hrepair, bind_ok] at h <;>
     simp only [lift, bind_ok, uncurry_apply_pair] at h <;>
-    (try dsimp only at h) <;> split at h <;> rw [← ok_inj h]
+    (obtain ⟨_, _, h⟩ := bind_ok_inv h) <;> split at h <;> rw [← ok_inj h]
   · exact ⟨0#u64, by rw [← hrepair]⟩
   · exact ⟨x.send_cold.ep_seg_sent, by rw [← hrepair]⟩
   · exact ⟨0#u64, by rw [← hrepair]⟩
