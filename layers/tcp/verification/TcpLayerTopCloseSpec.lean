@@ -616,12 +616,12 @@ def reportCount (r : conn.Reports) : Nat :=
   (match r.close with | .None => 0 | _ => 1) +
   (if r.urgent then 1 else 0) + (if r.icmp.active then 1 else 0) + (if r.r1 then 1 else 0)
 
-/-- The report `take_report` hands up first: the close report, then the
-urgent report, then the ICMP report, then R1. -/
+/-- An R1 report queued with an abort comes first. Otherwise the close,
+urgent, ICMP and R1 reports are read in that order. -/
 def firstReport (r : conn.Reports) : Option conn.Report :=
   match r.close with
   | .Normal => some .ClosedNormally
-  | .Aborted => some .Aborted
+  | .Aborted => if r.r1 then some .ExcessiveRetransmission else some .Aborted
   | .Refused => some .Refused
   | .UserTimeout => some .UserTimeout
   | .Closing => some .Closing

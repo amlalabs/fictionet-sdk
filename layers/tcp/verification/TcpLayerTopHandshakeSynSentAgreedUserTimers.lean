@@ -133,12 +133,29 @@ theorem effectiveTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)
   simp only [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
     transmissions_noProc a a' h]
 
+theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (y : UInt32) :
+    retransmissionTimeouts a tr y = retransmissionTimeouts a' tr y := by
+  unfold retransmissionTimeouts
+  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
+  cases e <;>
+    simp only [earliestOutstanding, sndState_agreed_noProc a a' _ h2,
+      zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2,
+      probeTransmissions_noProc a a' h1]
+
 theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) (now : Nat) (th : Threshold) : reached a tr y now th = reached a' tr y now th := by
   cases th with
   | count _ => simp only [reached, effectiveTransmissions_noProc a a' h]
   | elapsed _ =>
     simp only [reached, zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
+      stalledSince_noProc a a' h]
+  | timeouts _ => simp only [reached, retransmissionTimeouts_noProc a a' h]
+  | timeoutsAndElapsed _ _ =>
+    simp only [reached, retransmissionTimeouts_noProc a a' h,
+      zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
       stalledSince_noProc a a' h]
 
 theorem thresholds_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}

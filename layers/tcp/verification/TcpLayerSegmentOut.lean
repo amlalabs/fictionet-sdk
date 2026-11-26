@@ -786,10 +786,16 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
                 obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
                 simp only [lift, bind_ok] at hsi
                 obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
+                obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
                 obtain ⟨t1, ht1, hsi⟩ := bind_ok_inv hsi
-                have ht1v := min64_val _ _ _ ht1
+                have ht1v : t1.val ≤ raw.val := by
+                  split at ht1
+                  · rw [← ok_inj ht1]
+                    exact Nat.zero_le _
+                  · have hm := min64_val _ _ _ ht1
+                    omega
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
-                exact ⟨rfl, by omega⟩
+                exact ⟨rfl, ht1v⟩
               · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
                 exact ⟨rfl, le_refl _⟩
             simp only [uncurry_apply_pair] at htext
