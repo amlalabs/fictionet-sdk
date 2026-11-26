@@ -1110,6 +1110,105 @@ private theorem crossing_offer_check {B E : Type} (c : conn.Conn B E) :
     have off : c.offer_timestamps = false := Bool.eq_false_iff.mpr disabled
     simp [off]
 
+/-- Row facts from processing a peer SYN without an ACK in SYN-SENT. -/
+abbrev SynSentCrossingRow {B E : Type} (c c' : conn.Conn B E)
+    (seg : arrive.Seg) : Prop :=
+  c'.state = .SynReceived ∧ c'.ack_owed = true ∧ c'.owes = true ∧
+  c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.bound = c.bound ∧
+  c'.opened = c.opened ∧ c'.reopen = c.reopen ∧ c'.now = c.now ∧
+  c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
+  c'.rtt_config = c.rtt_config ∧ (RttProofs.tcp c'.rtt).Bounded ∧
+  c'.send.iss = c.send.iss ∧ c'.send.una = c.send.una ∧
+  c'.send.next = c.send.iss ∧ c'.send.max = c.send.max ∧
+  c'.send.window.val = seg.window.val ∧ c'.send.fin = c.send.fin ∧
+  c'.send.buffer = c.send.buffer ∧
+  c'.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+  c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+  c'.recv.edge = c'.recv.next ∧
+  c'.recv.buffer = c.recv.buffer ∧ c'.recv.early = c.recv.early ∧
+  c'.recv.fin = c.recv.fin ∧ c'.sacked = c.sacked ∧
+  c'.agreed.send_mss.val ≤ 1460 ∧
+  c'.agreed.send_shift.val ≤ 14 ∧ c'.agreed.receive_shift.val ≤ 14 ∧
+  c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recover = c.send.iss ∧
+  c'.congestion.recovery = .None ∧
+  c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist ∧
+  c'.timers.time_wait = c.timers.time_wait ∧ c'.timers.ack = c.timers.ack ∧
+  c'.reports = c.reports ∧
+  (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+    (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
+
+/-- The native simultaneous-open receive enters SYN-RECEIVED when the peer
+SYN carries neither ACK nor RST. The receive does not run the text path. -/
+theorem arrive_syn_sent_crossing_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8)
+    (hshift : shift.val ≤ 14) (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (noAck : arrive.has seg.flags arrive.ACK = ok false)
+    (noRst : arrive.has seg.flags arrive.RST = ok false)
+    (syn : arrive.has seg.flags arrive.SYN = ok true) :
+    ∃ after,
+      arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift = ok (.None, after) ∧
+      SynSentCrossingRow c after seg := by
+  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have hack32 : (core.convert.num.FromU64U32.from seg.ack).val = seg.ack.val :=
+    fromU64U32_val seg.ack
+  have hwn : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val :=
+    fromU64U16_val seg.window
+  unfold arrive.Conn.arrive_syn_sent
+  simp only [noAck, noRst, syn, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+  let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self3 i3 => do
+    let (agreed, pending) ← crossingOfferCheck self3
+    let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
+      { self3 with
+        state := conn.State.SynReceived, agreed := agreed,
+        send := { self3.send with
+          window := i3, wl1 := self3.recv.irs, max_window := i3 },
+        send_cold := { self3.send_cold with crossing_ts_offer := pending } }
+    let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
+    let i5 ← seq.CYCLE + i4
+    ok (arrive.Reply.None,
+      { self4 with
+        ack_owed := true,
+        send := { self4.send with next := self4.send.iss, wl2 := i5 } })
+  obtain ⟨s3, i3, hs3_eq, hi3_eq, h3_gen, h3_ends, h3_bnd, h3_op, h3_reop, h3_now, h3_owes,
+      h3_txb, h3_txm, h3_snd, h3_rtt, h3_rc, h3_sck, h3_tr, h3_tp, h3_ttw, h3_ta, h3_rep,
+      h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr,
+      h3_cgry, h3_cd⟩ :=
+    arrive_syn_sent_setup bR bM eR eM c mss ws sack_perm seg shift hshift (fun b3 b4 =>
+      ((b3 && (¬ b4)) && false) || ((b3 && b4) && decide (¬ False))) k
+  obtain ⟨m4, hm4, hcd4⟩ := refresh_cold_mask_spec bR bM eR eM
+    { s3 with
+      state := conn.State.SynReceived,
+      send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 },
+          send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }
+  obtain ⟨i5, hi5, -⟩ := ok_of_spec
+    (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
+  have hcd4_v : (m4.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    have h1 := congrArg UScalar.val hcd4
+    simp only [UScalar.val_and] at h1
+    exact h1.trans h3_cd
+  have hk_eq : k s3 i3 = ok (.None,
+      { s3 with
+        state := conn.State.SynReceived, ack_owed := true, cold_mask := m4,
+        send := { s3.send with
+          next := s3.send.iss, window := i3,
+          wl1 := s3.recv.irs, wl2 := i5, max_window := i3 },
+            send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }) := by
+    dsimp only [k]
+    simp only [crossing_offer_check, uncurry_apply_pair, hm4, lift, bind_ok, hi5]
+  refine ⟨_, hs3_eq.trans hk_eq,
+    ⟨rfl, rfl, h3_owes, h3_gen, h3_ends, h3_bnd, h3_op,
+      h3_reop, h3_now, h3_txb, h3_txm, h3_rc, by rw [h3_rtt]; exact hbnd,
+      by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
+      by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
+      by rw [hi3_eq, hwn], by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
+      h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_sck,
+      h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr, h3_cgry, h3_tr, h3_tp, h3_ttw, h3_ta,
+      h3_rep, hcd4_v⟩⟩
+
 /-- Total, named-projection specification for `arrive.Conn.arrive_syn_sent` covering all branches
 (leaving any trailing `arrive_text` call on `Established` parameterized by `htext`). -/
 theorem arrive_syn_sent_spec {B E : Type}
@@ -1176,29 +1275,7 @@ theorem arrive_syn_sent_spec {B E : Type}
               (min s5.timers.time_wait.val (min s5.timers.ack.val s5.timers.idle.val))) ∧
           (s5.cold_mask.val &&& conn.COLD_DEFERRED.val) =
             (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∨
-       (rep = .None ∧ c'.state = .SynReceived ∧ c'.ack_owed = true ∧ c'.owes = true ∧
-        c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.bound = c.bound ∧
-        c'.opened = c.opened ∧ c'.reopen = c.reopen ∧ c'.now = c.now ∧
-        c'.tx_base_sum = c.tx_base_sum ∧ c'.tx_max_len = c.tx_max_len ∧
-        c'.rtt_config = c.rtt_config ∧ (RttProofs.tcp c'.rtt).Bounded ∧
-        c'.send.iss = c.send.iss ∧ c'.send.una = c.send.una ∧
-        c'.send.next = c.send.iss ∧ c'.send.max = c.send.max ∧
-        c'.send.window.val = seg.window.val ∧ c'.send.fin = c.send.fin ∧
-        c'.send.buffer = c.send.buffer ∧
-        c'.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
-        c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
-        c'.recv.edge = c'.recv.next ∧
-        c'.recv.buffer = c.recv.buffer ∧ c'.recv.early = c.recv.early ∧
-        c'.recv.fin = c.recv.fin ∧ c'.sacked = c.sacked ∧
-        c'.agreed.send_mss.val ≤ 1460 ∧
-        c'.agreed.send_shift.val ≤ 14 ∧ c'.agreed.receive_shift.val ≤ 14 ∧
-        c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recover = c.send.iss ∧
-        c'.congestion.recovery = .None ∧
-        c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist ∧
-        c'.timers.time_wait = c.timers.time_wait ∧ c'.timers.ack = c.timers.ack ∧
-        c'.reports = c.reports ∧
-        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (c.cold_mask.val &&& conn.COLD_DEFERRED.val))) := by
+       (rep = .None ∧ SynSentCrossingRow c c' seg)) := by
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   have hwn : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val :=
     fromU64U16_val seg.window
@@ -1434,55 +1511,12 @@ theorem arrive_syn_sent_spec {B E : Type}
         exact ⟨.None, { c with owes := true }, rfl, Or.inl rfl⟩
       | true =>
         simp only [↓reduceIte]
-        let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self3 i3 => do
-          let (agreed, pending) ← crossingOfferCheck self3
-          let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
-            { self3 with
-              state := conn.State.SynReceived, agreed := agreed,
-              send := { self3.send with
-                window := i3, wl1 := self3.recv.irs, max_window := i3 },
-              send_cold := { self3.send_cold with crossing_ts_offer := pending } }
-          let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
-          let i5 ← seq.CYCLE + i4
-          ok (arrive.Reply.None,
-            { self4 with
-              ack_owed := true,
-              send := { self4.send with next := self4.send.iss, wl2 := i5 } })
-        obtain ⟨s3, i3, hs3_eq, hi3_eq, h3_gen, h3_ends, h3_bnd, h3_op, h3_reop, h3_now, h3_owes,
-            h3_txb, h3_txm, h3_snd, h3_rtt, h3_rc, h3_sck, h3_tr, h3_tp, h3_ttw, h3_ta, h3_rep,
-            h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr,
-            h3_cgry, h3_cd⟩ :=
-          arrive_syn_sent_setup bR bM eR eM c mss ws sack_perm seg shift hshift (fun b3 b4 =>
-            ((b3 && (¬ b4)) && false) || ((b3 && b4) && decide (¬ False))) k
-        obtain ⟨m4, hm4, hcd4⟩ := refresh_cold_mask_spec bR bM eR eM
-          { s3 with
-            state := conn.State.SynReceived,
-            send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 },
-                send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }
-        obtain ⟨i5, hi5, -⟩ := ok_of_spec
-          (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
-        have hcd4_v : (m4.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-          have h1 := congrArg UScalar.val hcd4
-          simp only [UScalar.val_and] at h1
-          exact h1.trans h3_cd
-        have hk_eq : k s3 i3 = ok (.None,
-            { s3 with
-              state := conn.State.SynReceived, ack_owed := true, cold_mask := m4,
-              send := { s3.send with
-                next := s3.send.iss, window := i3,
-                wl1 := s3.recv.irs, wl2 := i5, max_window := i3 },
-                  send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }) := by
-          dsimp only [k]
-          simp only [crossing_offer_check, uncurry_apply_pair, hm4, lift, bind_ok, hi5]
-        refine ⟨.None, _, hs3_eq.trans hk_eq,
-          Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl, h3_owes, h3_gen, h3_ends, h3_bnd, h3_op,
-            h3_reop, h3_now, h3_txb, h3_txm, h3_rc, by rw [h3_rtt]; exact hbnd,
-            by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
-            by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
-            by rw [hi3_eq, hwn], by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
-            h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_sck,
-            h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr, h3_cgry, h3_tr, h3_tp, h3_ttw, h3_ta,
-            h3_rep, hcd4_v⟩))⟩
+        obtain ⟨after, received, fields⟩ := arrive_syn_sent_crossing_spec
+          bR bM eR eM c mss ws sack_perm seg bytes shift hshift hbnd hba hbr hbs
+        unfold arrive.Conn.arrive_syn_sent at received
+        simp only [hba, hbr, hbs, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at received
+        exact ⟨.None, after, received, Or.inr (Or.inr (Or.inr ⟨rfl, fields⟩))⟩
+
 
 theorem time_wait_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1640,5 +1674,7 @@ theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
         exact Or.inr ⟨(by rw [hst]; intro hc; cases hc),
           (fun hc => by rw [hst] at hc; cases hc), (fun hc => by rw [hst] at hc; cases hc),
           (fun hc => by rw [hst] at hc; cases hc)⟩
+
+#print axioms arrive_syn_sent_crossing_spec
 
 end TcpLayerTopHandshakeSynSentSpecs
