@@ -22,9 +22,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::MTU_MIN]
     Source: 'layers/ip/src/v6.rs'
@@ -51,10 +48,14 @@ def Host.link_parameters
   let i ← lift (UScalar.cast .Usize l.link_mtu)
   if i >= v6.MTU_MIN
   then
-    let i1 ← Host.mtu6 memoryMemoryInst { self with link_mtu6 := l.link_mtu }
+    let cap ← lift (UScalar.cast .U32 self.config.mtu)
+    let cap1 ← if l.link_mtu > cap
+                 then ok cap
+                 else ok l.link_mtu
+    let i1 ← Host.mtu6 memoryMemoryInst { self with link_mtu6 := cap1 }
     let (_, i2) ← payload_limits i1
     let (i3, _) := self.payload_max
-    ok { self with payload_max := (i3, i2), link_mtu6 := l.link_mtu }
+    ok { self with payload_max := (i3, i2), link_mtu6 := cap1 }
   else ok self
 
 end fictionet_layer_ip

@@ -431,7 +431,7 @@ impl<M: Memory> Host<M> {
         host
     }
 
-    /// The IPv6 link MTU: the last the link handed up, else `config.mtu`.
+    /// The last IPv6 link MTU, capped at `config.mtu`, or `config.mtu` before any notice.
     #[must_use]
     pub const fn mtu6(&self) -> usize {
         if self.link_mtu6 == 0 {
@@ -451,7 +451,8 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     pub const fn link_parameters(&mut self, l: LinkParameters) {
         if l.link_mtu as usize >= v6::MTU_MIN {
-            self.link_mtu6 = l.link_mtu;
+            let cap = self.config.mtu as u32;
+            self.link_mtu6 = if l.link_mtu > cap { cap } else { l.link_mtu };
             self.payload_max.1 = payload_limits(self.mtu6()).1;
         }
     }

@@ -10,7 +10,6 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_Quoted
-public import FictionetLayerIp.Groups.core_array_iter_IntoIter
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host
@@ -41,9 +40,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::fragmentation_needed]: loop 0:
     Source: 'layers/ip/src/v4.rs' -/
@@ -55,24 +51,26 @@ def v4.fragmentation_needed_loop
   {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (iter : core.array.iter.IntoIter Std.U16 9#usize)
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U32) (corrected : Std.U16) :
+  Clause0_MessageBytes) (destination : Std.U32) (corrected : Std.U16)
+  (plateaus : Array Std.U16 9#usize) (index : Std.Usize) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let (o, iter1) ←
-    core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next iter
-  match o with
-  | none => Host.lower_pmtu4 memoryMemoryInst host destination 68#u16
-  | some plateau =>
+  let s ← lift (Array.to_slice plateaus)
+  let i := Slice.len s
+  if index < i
+  then
+    let plateau ← Array.index_usize plateaus index
     if plateau < corrected
     then Host.lower_pmtu4 memoryMemoryInst host destination plateau
     else
-      v4.fragmentation_needed_loop memoryMemoryInst iter1 host destination
-        corrected
+      let index1 ← index + 1#usize
+      v4.fragmentation_needed_loop memoryMemoryInst host destination corrected
+        plateaus index1
+  else Host.lower_pmtu4 memoryMemoryInst host destination 68#u16
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::fragmentation_needed]:
@@ -146,14 +144,12 @@ def v4.fragmentation_needed
                   let i16 ← lift (UScalar.cast .U16 original.header_len)
                   ok (core.num.U16.saturating_sub total i16)
                 else ok total
-              let iter ←
-                Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
-                  (Array.make 9#usize [
-                    32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16,
-                    1492#u16, 1006#u16, 508#u16, 296#u16
-                    ])
-              v4.fragmentation_needed_loop memoryMemoryInst iter host
-                destination corrected
+              v4.fragmentation_needed_loop memoryMemoryInst host destination
+                corrected
+                (Array.make 9#usize [
+                  32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16, 1492#u16,
+                  1006#u16, 508#u16, 296#u16
+                  ]) 0#usize
             else
               if announced < total
               then
