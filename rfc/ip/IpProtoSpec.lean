@@ -119,6 +119,11 @@ RFC 1122 3.2.1.8:
 
   This option is obsolete; it SHOULD NOT be sent, and it
   MUST be silently ignored if received.
+
+RFC 2131 4.1:
+  DHCP messages broadcast by a client prior to that client obtaining
+  its IP address must have the source address field in the IP header
+  set to 0.
 -/
 /-- Host send rules beyond the format (RFC 1122), for datagram `d` handed to an
 interface (`toNetwork = true`) or looped back inside the host (`false`).
@@ -129,7 +134,12 @@ interface (`toNetwork = true`) or looped back inside the host (`false`).
   broadcast or multicast address)" (3.2.1.3). The one exception: {0, 0} and
   {0, Host-number} "MUST NOT be sent, except as a source address as part of an
   initialization procedure by which the host learns its own IP address" (3.2.1.3
-  (a), (b)), so while `initializing` such a source is allowed.
+  (a), (b)). This host's one such procedure is DHCP's acquisition, which
+  broadcasts from {0, 0} over UDP (RFC 2131 4.1), so a this-network source is
+  allowed only for an `initializing` UDP datagram from 0.0.0.0 exactly to the
+  limited broadcast address. Strengthened: before, any this-network source was
+  allowed while `initializing`, to any destination and over any protocol. The
+  rule names no port.
 * Destination: {0, 0} and {0, Host-number} are never a destination (the same
   (a), (b): only as a source).
 * "{ 127, <any> } ... Addresses of this form MUST NOT appear outside a host"
@@ -149,7 +159,8 @@ def Ipv4HostMaySend (cfg : Ipv4HostConfig) (initializing toNetwork toLinkBroadca
   ((cfg.ownAddress src ∧ ¬ v4IsThisNetwork src ∧
      ¬ v4IsLimitedBroadcast src ∧ ¬ cfg.directedBroadcast src ∧
      ¬ v4IsMulticast src) ∨
-   (initializing = true ∧ v4IsThisNetwork src)) ∧
+   (initializing = true ∧ src.toNat = 0 ∧ v4IsLimitedBroadcast dst ∧
+     d.header.protocol.toNat = 17)) ∧
   ¬ v4IsThisNetwork dst ∧
   (toNetwork = true → ¬ v4IsLoopback src ∧ ¬ v4IsLoopback dst) ∧
   (toLinkBroadcast = true →
@@ -213,6 +224,36 @@ def Ipv4HostAccepts (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (d : Ipv4
   Ipv4DestinedForHost cfg arrivedFromNetwork d.header.dst ∧
   ¬ Ipv4SourceInvalid cfg arrivedFromNetwork d.header.src ∧
   ¬ Ipv4IncompleteSourceRoute d
+
+/- RFC text (verbatim):
+RFC 2131 4.1:
+  If the broadcast bit is not set and 'giaddr' is zero and
+  'ciaddr' is zero, then the server unicasts DHCPOFFER and DHCPACK
+  messages to the client's hardware address and 'yiaddr' address.
+
+RFC 1122 3.2.1.3:
+  A host MUST silently discard an incoming datagram that is
+  not destined for the host.
+-/
+/-- A datagram not destined for the host (`Ipv4HostAccepts` does not hold)
+that a host acquiring its IPv4 address takes for the acquisition alone: a
+binding of its own acquires the host's address on a link that addresses its
+frames (`acquiring`), the frame came to this interface's own link address
+(`linkUnicast`), and the datagram is UDP, whole (no fragment), to a unicast
+destination (not this network, loopback, multicast, broadcast or Class E),
+from a valid source. RFC 2131 4.1 has the server send exactly that while the
+client holds no address. The host hands it to the acquiring binding alone,
+answers it with no ICMP error, and does not take the destination as one of
+its addresses (`Ipv4HostAccepts` is unchanged). -/
+def Ipv4AcquiringTakes (cfg : Ipv4HostConfig) (acquiring linkUnicast : Bool)
+    (d : Ipv4Datagram) : Prop :=
+  acquiring = true ∧ linkUnicast = true ∧ d.header.protocol.toNat = 17 ∧
+  d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
+  ¬ Ipv4DestinedForHost cfg true d.header.dst ∧
+  ¬ v4IsThisNetwork d.header.dst ∧ ¬ v4IsLoopback d.header.dst ∧
+  ¬ v4IsMulticast d.header.dst ∧ ¬ v4IsLimitedBroadcast d.header.dst ∧
+  ¬ v4IsClassE d.header.dst ∧
+  ¬ Ipv4SourceInvalid cfg true d.header.src
 
 /- RFC text (verbatim):
 RFC 1122 3.2.1.3:
