@@ -53,13 +53,13 @@ theorem closing_ack_timeWait {B E : Type} (a : Agreed) (p : List Event) (x : Rx)
     (hofa : ourFinAcked a (p ++ [.received x]) = true)
     (hxt : x.t = c.now.val)
     (htw : c'.timers.time_wait.val = min (c.now.val + 2 * mslMs) seq.FAR.val)
-    (hfar : c'.reopen.tw_at_far = decide (c.now.val + 2 * mslMs = seq.FAR.val)) :
+    (hfar : c'.incarnation.tw_at_far = decide (c.now.val + 2 * mslMs = seq.FAR.val)) :
     timeWait a (p ++ [.received x]) = true ∧
     closing a (p ++ [.received x]) = false ∧
     lastAck a (p ++ [.received x]) = false ∧
     twAnchor a (p ++ [.received x]) = x.t ∧
     c'.timers.time_wait.val = min (twAnchor a (p ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
-    c'.reopen.tw_at_far = decide (twAnchor a (p ++ [.received x]) + 2 * mslMs = seq.FAR.val) := by
+    c'.incarnation.tw_at_far = decide (twAnchor a (p ++ [.received x]) + 2 * mslMs = seq.FAR.val) := by
   obtain ⟨htw', hcl', hla', hanc⟩ := closing_to_timeWait a p x hcl hofa
   refine ⟨htw', hcl', hla', hanc, ?_, ?_⟩
   · rw [hanc, hxt]; exact htw

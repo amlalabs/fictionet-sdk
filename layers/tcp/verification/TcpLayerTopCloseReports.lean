@@ -8,7 +8,7 @@ Bridges `Conn::take_report` (`TcpLayerTopCloseSpec.firstReport`) to the frozen
 invariant's `rowPendingReports` and `HostCalls.pendingReports`:
 
 * `firstReport_none_iff`: `firstReport r.reports = none ↔ rowPendingReports r = []`.
-* `take_report_pending`: taking a report from a pending row preserves `enabled`,
+* `take_report_pending`: taking a report from a pending row preserves the typed report setting,
   peels the exact head of `rowPendingReports` (translated via `tcp_report_of` and
   `tcpReportOf`), never leaves a duplicate of that report on the row, and updates
   `pending` to match `rowPendingReports ≠ []`.
@@ -48,13 +48,13 @@ theorem take_report_pending
     (hpend : c.reports.pending = true)
     (htake : conn.Conn.take_report iR iM eR eM c = ok (some rep, { c with reports := rs }))
     (htr : tcp_report_of rep = ok tr') :
-    rs.enabled = c.reports.enabled ∧
+    ({ c with reports := rs } : conn.Conn Bf Rn).settings.reports = c.settings.reports ∧
     rowPendingReports c = tcpReportOf tr' :: rowPendingReports { c with reports := rs } ∧
     tcpReportOf tr' ∉ rowPendingReports { c with reports := rs } ∧
     (rs.pending = true ↔ rowPendingReports { c with reports := rs } ≠ []) := by
   have haux : ∃ o rs', conn.Conn.take_report iR iM eR eM c = ok (o, { c with reports := rs' }) ∧
       ∀ rep' tr'', o = some rep' → tcp_report_of rep' = ok tr'' →
-        rs'.enabled = c.reports.enabled ∧
+        ({ c with reports := rs' } : conn.Conn Bf Rn).settings.reports = c.settings.reports ∧
         rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
         tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
         (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
@@ -508,7 +508,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     OnTime (tcpHostForm rb key) l [.pullReport t nm r] t t := by
   intro hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
-  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog⟩ := hfin
+  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle⟩ := hfin
   have hpendExt : pendingReportsFrom prs ext = some [] := by
     unfold pendingReports at hprs hpend
     rw [pendingReportsFrom_append, hprs] at hpend
@@ -548,8 +548,20 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     rw [pendingReportsFrom_append, pendingReportsFrom_append, hprs]
     simp only [Option.bind_some, pendingReportsFrom, reportsStep, hrem]
     exact hpend'
+  have hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+      (l ++ ([CallsEv.pullReport t nm r] ++ ext')) := by
+    have prefixSafe := (TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp hicmp).1
+    apply unmatchedIcmpOk_append prefixSafe
+    intro e member t' error same
+    rw [List.singleton_append, List.mem_cons] at member
+    rcases member with first | rest
+    · rw [first] at same
+      cases same
+    · have owned := (hown e (hsub.subset rest)).1
+      subst e
+      cases owned
   simp only [List.append_assoc] at hlogEq hdefSub hndIns howedEq hpendEq ⊢
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, howedEq, hpendEq, hndIns⟩
+  refine ⟨⟨cs, ?_, ?_, ?_⟩, howedEq, hpendEq, hndIns, hicmp', ?_⟩
   · rw [hlogEq]; exact hreads
   · rw [hlogEq]
     intro n hn c hc
@@ -557,6 +569,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
   · rw [hlogEq]
     intro n hn
     exact incLive_mono (fun c hc => incFinishedCalls_mono hdefSub hc) _ (hlive n hn)
+  · simpa only [HostChallengeThrottleOk, hlogEq] using hthrottle
 
 /-- Dropping a `pullReport` at `t ≥ latest l` preserves `Recoverable`: any
 finishing suffix of `l ++ [.pullReport t nm r]` gives a finishing suffix of `l`
