@@ -1,9 +1,7 @@
 import TcpLayerTopInv
-import TcpLayerTier1
 import TcpLayerScoreboard
 import TcpLayerTopTimersUserTimeout
 import TcpLayerTopTimersCloseRfc
-import TcpLayerTopTimersAuxRfc
 
 /-! # Phase 4 row-level timer helpers (`TcpLayerTopTimersTickRow`)
 
@@ -103,7 +101,7 @@ theorem conn_rto_ms_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
-    ∃ r, conn.Conn.rto_ms bR bM eR eM row = ok r ∧ r.val = min row.rtt.rto.val seq.FAR.val := by
+    ∃ r, conn.Conn.rto_ms bR bM eR eM row = ok r ∧ r.val = min row.incarnation.rtt.rto.val seq.FAR.val := by
   unfold conn.Conn.rto_ms fictionet_core.rtt.Tcp.impl.rto
   simp only [lift, bind_ok]
   have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
@@ -111,19 +109,19 @@ theorem conn_rto_ms_spec {B E : Type}
     have hlt : seq.FAR.val < 2 ^ UScalarTy.U128.numBits := by
       rw [seq_FAR_nat]; decide
     exact Nat.mod_eq_of_lt hlt
-  by_cases hgt : row.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < row.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < row.rtt.rto.val := by
+  by_cases hgt : row.incarnation.rtt.rto > UScalar.cast .U128 seq.FAR
+  · have hgtv : seq.FAR.val < row.incarnation.rtt.rto.val := by
+      have : (UScalar.cast .U128 seq.FAR).val < row.incarnation.rtt.rto.val := by
         simpa [uscalar_gt_iff] using hgt
       omega
     exact ⟨seq.FAR, by simp [hgt], by omega⟩
-  · have hlev : row.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ (UScalar.cast .U128 seq.FAR).val < row.rtt.rto.val := by
+  · have hlev : row.incarnation.rtt.rto.val ≤ seq.FAR.val := by
+      have : ¬ (UScalar.cast .U128 seq.FAR).val < row.incarnation.rtt.rto.val := by
         simpa [uscalar_gt_iff] using hgt
       omega
-    refine ⟨UScalar.cast .U64 row.rtt.rto, by simp [hgt], ?_⟩
+    refine ⟨UScalar.cast .U64 row.incarnation.rtt.rto, by simp [hgt], ?_⟩
     rw [UScalar.cast_val_eq]
-    have hlt264 : row.rtt.rto.val < 2 ^ UScalarTy.U64.numBits := by
+    have hlt264 : row.incarnation.rtt.rto.val < 2 ^ UScalarTy.U64.numBits := by
       have : seq.FAR.val < 2 ^ UScalarTy.U64.numBits := by rw [seq_FAR_nat]; decide
       omega
     rw [Nat.mod_eq_of_lt hlt264]
@@ -196,90 +194,90 @@ theorem refresh_cold_mask_eval {B E : Type}
     ∃ i2 : U8,
       (UScalar.cast_fromBool .U8 (coldRx c)) <<< 1#i32 = ok i2 ∧
       conn.Conn.refresh_cold_mask bR bM eR eM c =
-        ok { c with cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
-          (c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) } ∧
+        ok { c with incarnation.cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
+          (c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) } ∧
       ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
-        (c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))).val &&&
-        conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        (c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))).val &&&
+        conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
-        (c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) &&&
+        (c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) &&&
         ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
-        c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED) := by
+        c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED) := by
   unfold conn.Conn.refresh_cold_mask
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]
-  rw [hstep (a := (c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false))
-    (by cases c.congestion.recovery <;> rfl)]
+  rw [hstep (a := (c.incarnation.congestion.recovery, match c.incarnation.congestion.recovery with | .Fast => true | _ => false))
+    (by cases c.incarnation.congestion.recovery <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (match c.congestion.recovery with | .Timeout => true | _ => false))
-    (by cases c.congestion.recovery <;> rfl)]
-  rw [hstep (a := (c.hop_limit, c.hop_limit.isSome)) (by cases c.hop_limit <;> rfl)]
+  rw [hstep (a := (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false))
+    (by cases c.incarnation.congestion.recovery <;> rfl)]
+  rw [hstep (a := (c.settings.hop_limit, c.settings.hop_limit.isSome)) (by cases c.settings.hop_limit <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (c.ecn.enabled, match c.ecn.enabled with | .On => true | .Off => false))
-    (by cases c.ecn.enabled <;> rfl)]
+  rw [hstep (a := (c.incarnation.ecn.enabled, match c.incarnation.ecn.enabled with | .On => true | .Off => false))
+    (by cases c.incarnation.ecn.enabled <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (c.agreed.ecn, match c.agreed.ecn with | .On => true | .Off => false))
-    (by cases c.agreed.ecn <;> rfl)]
+  rw [hstep (a := (c.incarnation.agreed.ecn, match c.incarnation.agreed.ecn with | .On => true | .Off => false))
+    (by cases c.incarnation.agreed.ecn <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false))
-    (by cases c.state <;> rfl)]
+  rw [hstep (a := (c.incarnation.state, match c.incarnation.state with | .Closed | .Listen | .SynSent => true | _ => false))
+    (by cases c.incarnation.state <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (c.agreed.stamps, match c.agreed.stamps with | .On => true | .Off => false))
-    (by cases c.agreed.stamps <;> rfl)]
+  rw [hstep (a := (c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .On => true | .Off => false))
+    (by cases c.incarnation.agreed.stamps <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false))
-    (by cases c.cc.algorithm <;> rfl)]
+  rw [hstep (a := (c.settings.algorithm, match c.settings.algorithm with | .Reno => true | .Cubic => false))
+    (by cases c.settings.algorithm <;> rfl)]
   simp only [uncurry_apply_pair]
-  rw [hstep (a := (match c.agreed.ecn with | .On => true | .Off => false))
-    (by cases c.agreed.ecn <;> rfl)]
-  rw [hstep (a := (match c.cc.algorithm with | .Reno => true | .Cubic => false))
-    (by cases c.cc.algorithm <;> rfl)]
+  rw [hstep (a := (match c.incarnation.agreed.ecn with | .On => true | .Off => false))
+    (by cases c.incarnation.agreed.ecn <;> rfl)]
+  rw [hstep (a := (match c.settings.algorithm with | .Reno => true | .Cubic => false))
+    (by cases c.settings.algorithm <;> rfl)]
   have htx_eq :
-      (((((((((((((((c.tos != 0#u8) || c.hop_limit.isSome) ||
-        (match c.ecn.enabled with | .On => true | .Off => false)) ||
-        (match c.agreed.ecn with | .On => true | .Off => false)) ||
-        c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
-        c.send_cold.urgent_active) || (c.send_cold.prev_loss_end != 0#u64)) ||
-        (match c.congestion.recovery with | .Fast => true | _ => false)) ||
-        (match c.congestion.recovery with | .Timeout => true | _ => false)) ||
-        (decide (¬ (match c.state with | .Closed | .Listen | .SynSent => true | _ => false) = true) &&
-          decide (c.send.window = 0#u64))) ||
-        decide (c.recv.early.len > 0#usize)) ||
-        (match c.agreed.stamps with | .On => true | .Off => false)) ||
-        decide (¬ (match c.cc.algorithm with | .Reno => true | .Cubic => false) = true)) = coldTx c := by
+      (((((((((((((((c.settings.tos != 0#u8) || c.settings.hop_limit.isSome) ||
+        (match c.incarnation.ecn.enabled with | .On => true | .Off => false)) ||
+        (match c.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
+        c.incarnation.ecn.timer_hold) || c.incarnation.ecn.ece_owed) || c.incarnation.ecn.cwr_owed) ||
+        c.incarnation.send_cold.urgent_active) || (c.incarnation.send_cold.prev_loss_end != 0#u64)) ||
+        (match c.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
+        (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false)) ||
+        (decide (¬ (match c.incarnation.state with | .Closed | .Listen | .SynSent => true | _ => false) = true) &&
+          decide (c.incarnation.send.window = 0#u64))) ||
+        decide (c.early.len > 0#usize)) ||
+        (match c.incarnation.agreed.stamps with | .On => true | .Off => false)) ||
+        decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true)) = coldTx c := by
     have hst_not :
-        decide (¬ (match c.state with | .Closed | .Listen | .SynSent => true | _ => false) = true) =
-        (match c.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
-      cases c.state <;> rfl
+        decide (¬ (match c.incarnation.state with | .Closed | .Listen | .SynSent => true | _ => false) = true) =
+        (match c.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) := by
+      cases c.incarnation.state <;> rfl
     have halg_not :
-        decide (¬ (match c.cc.algorithm with | .Reno => true | .Cubic => false) = true) =
-        (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-      cases c.cc.algorithm <;> rfl
-    have hwin_eq : decide (c.send.window = 0#u64) = (c.send.window == 0#u64) := by
-      cases c.send.window; simp [BEq.beq]; exact ⟨fun h => congrArg UScalar.bv h, fun h => by rw [h]; rfl⟩
-    have hearly_eq : decide (c.recv.early.len > 0#usize) = decide (0 < c.recv.early.len.val) := by
-      show decide ((0#usize).val < c.recv.early.len.val) = decide (0 < c.recv.early.len.val); rfl
+        decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true) =
+        (match c.settings.algorithm with | .Reno => false | .Cubic => true) := by
+      cases c.settings.algorithm <;> rfl
+    have hwin_eq : decide (c.incarnation.send.window = 0#u64) = (c.incarnation.send.window == 0#u64) := by
+      cases c.incarnation.send.window; simp [BEq.beq]; exact ⟨fun h => congrArg UScalar.bv h, fun h => by rw [h]; rfl⟩
+    have hearly_eq : decide (c.early.len > 0#usize) = decide (0 < c.early.len.val) := by
+      show decide ((0#usize).val < c.early.len.val) = decide (0 < c.early.len.val); rfl
     rw [hst_not, halg_not, hwin_eq, hearly_eq]
     unfold coldTx
-    cases c.agreed.stamps <;> cases c.congestion.recovery <;>
+    cases c.incarnation.agreed.stamps <;> cases c.incarnation.congestion.recovery <;>
       simp [Bool.or_assoc]
     congr 8
   have hrx_eq :
-      (((((((((c.send_cold.urgent_active || (c.send_cold.prev_loss_end != 0#u64)) ||
-        (match c.congestion.recovery with | .Fast => true | _ => false)) ||
-        decide (c.sacked.len > 0#usize)) || c.reopen.from_tw) || c.retrans.r1_advised) ||
-        c.ecn.timer_hold) ||
-        (match c.agreed.ecn with | .On => true | .Off => false)) ||
-        decide (¬ (match c.cc.algorithm with | .Reno => true | .Cubic => false) = true)) ||
-        c.recv_cold.urgent_signaled) = coldRx c := by
+      (((((((((c.incarnation.send_cold.urgent_active || (c.incarnation.send_cold.prev_loss_end != 0#u64)) ||
+        (match c.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
+        decide (c.sacked.len > 0#usize)) || c.reopen.from_tw) || c.incarnation.retrans.r1_advised) ||
+        c.incarnation.ecn.timer_hold) ||
+        (match c.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
+        decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true)) ||
+        c.incarnation.recv_cold.urgent_signaled) = coldRx c := by
     have halg_not :
-        decide (¬ (match c.cc.algorithm with | .Reno => true | .Cubic => false) = true) =
-        (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-      cases c.cc.algorithm <;> rfl
+        decide (¬ (match c.settings.algorithm with | .Reno => true | .Cubic => false) = true) =
+        (match c.settings.algorithm with | .Reno => false | .Cubic => true) := by
+      cases c.settings.algorithm <;> rfl
     have hsack_eq : decide (c.sacked.len > 0#usize) = decide (0 < c.sacked.len.val) := by
       show decide ((0#usize).val < c.sacked.len.val) = decide (0 < c.sacked.len.val); rfl
     rw [halg_not, hsack_eq]; rfl
-  obtain ⟨i2, hi2, hdef, hkept⟩ := cold_mask_shl_preserved (coldTx c) (coldRx c) c.cold_mask
+  obtain ⟨i2, hi2, hdef, hkept⟩ := cold_mask_shl_preserved (coldTx c) (coldRx c) c.incarnation.cold_mask
   simp only [htx_eq, hrx_eq, lift, bind_ok, hi2]
   exact ⟨i2, rfl, rfl, hdef, hkept⟩
 
@@ -288,9 +286,9 @@ theorem refresh_cold_mask_stored_bits {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
-    ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with cold_mask := mask } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      (mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val) := by
+    ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with incarnation.cold_mask := mask } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
   obtain ⟨_, _, run, deferred, kept⟩ := refresh_cold_mask_eval bR bM eR eM row
   have iw :
       ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val =
@@ -307,8 +305,8 @@ theorem refresh_cold_mask_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
-    ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with cold_mask := mask } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with incarnation.cold_mask := mask } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, run, deferred, _⟩ := refresh_cold_mask_stored_bits bR bM eR eM row
   exact ⟨mask, run, deferred⟩
 
@@ -329,68 +327,42 @@ theorem runs_clear_spec {E : Type}
     TcpLayerSackInv.RunsInv lw { r with len := 0#usize } lo hi :=
   ⟨rfl, TcpLayerSackInv.runs_clear_inv lw r { r with len := 0#usize } lo hi rfl⟩
 
-/-! ## 3. `conn.TimeWaitSaved.NONE`, `conn.ReopenState.NONE`, and `arrive.Conn.close_row` -/
-
-theorem timeWaitSaved_none_total :
-    ∃ tws, conn.TimeWaitSaved.NONE = ok tws := by
-  unfold conn.TimeWaitSaved.NONE
-  have hc : ∃ c, congestion.Congestion.new conn.DEFAULT_MSS_V4 = ok c := by
-    unfold congestion.Congestion.new congestion.initial_window congestion.LARGEST_WINDOW
-    have hdm : conn.DEFAULT_MSS_V4 = 536#u64 := by unfold conn.DEFAULT_MSS_V4; rfl
-    rw [hdm]
-    have h1 : ¬ ((536#u64 : U64) > 2190#u64) := by decide
-    have h2 : ¬ ((536#u64 : U64) > 1095#u64) := by decide
-    simp only [h1, h2, ↓reduceIte]
-    obtain ⟨iw, hiw, -⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := 536#u64)
-      (by simp only [UScalar.max, UScalarTy.numBits]; decide))
-    obtain ⟨lw, hlw, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec 65535#u64 14#i32
-      (UScalar.size .U64) (by decide) (by decide) rfl)
-    rw [hiw, bind_ok, hlw, bind_ok]
-    exact ⟨_, rfl⟩
-  have ht : ∃ t, fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT = ok t := by
-    unfold fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT
-    simp only [lift, bind_ok]
-    exact ⟨_, rfl⟩
-  obtain ⟨c, hc⟩ := hc
-  obtain ⟨t, ht⟩ := ht
-  rw [hc, bind_ok, ht, bind_ok]
-  exact ⟨_, rfl⟩
+/-! ## 3. The empty reopen state and `arrive.Conn.close_row`. -/
 
 theorem reopenState_none_total :
-    ∃ rs, conn.ReopenState.NONE = ok rs ∧ rs.tw_at_far = false ∧ rs.from_tw = false := by
-  obtain ⟨tws, htws⟩ := timeWaitSaved_none_total
+    ∃ rs, conn.ReopenState.NONE = rs ∧ rs.saved = none ∧ rs.from_tw = false := by
   unfold conn.ReopenState.NONE
-  rw [htws, bind_ok]
   exact ⟨_, rfl, rfl, rfl⟩
 
 theorem close_row_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
-    ∃ rs row', conn.ReopenState.NONE = ok rs ∧
+    ∃ rs row', conn.ReopenState.NONE = rs ∧
       arrive.Conn.close_row bR bM eR eM row = ok row' ∧
       row' = { row with
-        state := conn.State.Closed,
+        incarnation.state := conn.State.Closed,
         owes := match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-        ack_owed := false,
+        incarnation.ack_owed := false,
         changed := true,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { row.send with fin := conn.Fin.None },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
+        incarnation.keep_alive_owed := conn.KeepAlive.No,
+        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
+        incarnation.timers := conn.Timers.NONE,
+        incarnation.send := { row.incarnation.send with fin := conn.Fin.None },
+        incarnation.keep_alive_at := seq.FAR,
+        incarnation.user_timeout_at := seq.FAR,
+        incarnation.tw_at_far := false,
         reopen := rs } ∧
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      rs.tw_at_far = false ∧
+      (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      rs.saved = none ∧
       rs.from_tw = false ∧
-      row'.timers.wake = seq.FAR := by
+      row'.incarnation.timers.wake = seq.FAR := by
   obtain ⟨rs, hrs_eq, htw, hftw⟩ := reopenState_none_total
-  have hcm_zero : ((row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
+  have hcm_zero : ((row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
       conn.COLD_DEFERRED.val) = 0 := by
-    have hval : (row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
-        (row.cold_mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
-    have hbv : (row.cold_mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&&
+    have hval : (row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+        (row.incarnation.cold_mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
+    have hbv : (row.incarnation.cold_mask.bv &&& ~~~ (conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&&
         conn.COLD_DEFERRED.bv = 0#8 := by
       apply BitVec.eq_of_getLsbD_eq
       intro k hk
@@ -401,20 +373,20 @@ theorem close_row_spec {B E : Type}
     have hnat := congrArg BitVec.toNat hbv
     simpa [BitVec.toNat_and] using hnat
   refine ⟨rs, { row with
-        state := conn.State.Closed,
+        incarnation.state := conn.State.Closed,
         owes := match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-        ack_owed := false,
+        incarnation.ack_owed := false,
         changed := true,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { row.send with fin := conn.Fin.None },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
+        incarnation.keep_alive_owed := conn.KeepAlive.No,
+        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
+        incarnation.timers := conn.Timers.NONE,
+        incarnation.send := { row.incarnation.send with fin := conn.Fin.None },
+        incarnation.keep_alive_at := seq.FAR,
+        incarnation.user_timeout_at := seq.FAR,
+        incarnation.tw_at_far := false,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE]⟩
   unfold arrive.Conn.close_row
-  rw [hrs_eq, bind_ok]
-  simp only [lift, bind_ok]
+  simp only [hrs_eq, lift, bind_ok]
   cases hr : row.reset <;> simp only [bind_ok] <;> rfl
 
 /-! ## 4. `conn.Conn.time_wait_due` -/
@@ -424,16 +396,16 @@ theorem time_wait_due_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) :
     ∃ b, conn.Conn.time_wait_due bR bM eR eM row now = ok b ∧
-      (b = true ↔ row.state = conn.State.TimeWait ∧
-        ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-         (now = seq.FAR ∧ row.reopen.tw_at_far = true))) := by
+      (b = true ↔ row.incarnation.state = conn.State.TimeWait ∧
+        ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
+         (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
   unfold conn.Conn.time_wait_due
-  cases hs : row.state with
+  cases hs : row.incarnation.state with
   | TimeWait =>
     simp only [bind_ok, ↓reduceIte, seq_reached_eq]
-    by_cases h1 : row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val
+    by_cases h1 : row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val
     · refine ⟨true, by simp [h1], by simp [h1]⟩
-    · refine ⟨(now = seq.FAR) && row.reopen.tw_at_far, by simp [h1], ?_⟩
+    · refine ⟨(now = seq.FAR) && row.incarnation.tw_at_far, by simp [h1], ?_⟩
       simp [h1]
   | Closed | Listen | SynSent | SynReceived | Established
   | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
@@ -443,11 +415,11 @@ theorem time_wait_due_iff_rfc {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) (a : Agreed) (p : List Event)
-    (htw : row.state = .TimeWait →
-      row.timers.time_wait.val = min (twAnchor a p + 2 * mslMs) seq.FAR.val ∧
-      row.reopen.tw_at_far = decide (twAnchor a p + 2 * mslMs = seq.FAR.val)) :
+    (htw : row.incarnation.state = .TimeWait →
+      row.incarnation.timers.time_wait.val = min (twAnchor a p + 2 * mslMs) seq.FAR.val ∧
+      row.incarnation.tw_at_far = decide (twAnchor a p + 2 * mslMs = seq.FAR.val)) :
     ∃ b, conn.Conn.time_wait_due bR bM eR eM row now = ok b ∧
-      (b = true ↔ row.state = .TimeWait ∧ twAnchor a p + 2 * mslMs ≤ now.val) := by
+      (b = true ↔ row.incarnation.state = .TimeWait ∧ twAnchor a p + 2 * mslMs ≤ now.val) := by
   obtain ⟨b, hb, hiff⟩ := time_wait_due_spec bR bM eR eM row now
   refine ⟨b, hb, hiff.trans ?_⟩
   constructor
@@ -476,114 +448,117 @@ theorem user_timeout_deadline_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E)
-    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
+    (hiss : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
     ∃ ut, alive.Conn.user_timeout_deadline bR bM eR eM row = ok ut ∧
       ut.val = userTimeoutDeadline row := by
   unfold alive.Conn.user_timeout_deadline userTimeoutDeadline
-  by_cases hms : row.user_timeout_ms = seq.FAR
+  simp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.outstanding_since,
+    conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+  by_cases hms : row.settings.user_timeout_ms = seq.FAR
   · exact ⟨seq.FAR, by simp [hms], by simp [hms]⟩
   · simp only [hms, ↓reduceIte, false_or]
-    have hactive : HasFourTuple row.state →
+    have hactive : HasFourTuple row.incarnation.state →
         ∃ ut,
           (if false = true then ok seq.FAR
            else do
-             let b1 ← match row.probe_answered with | .No => ok false | .Yes => ok true
-             if ((decide (row.send.window = 0#u64) && b1) && decide (row.send.una > row.send.iss)) = true
+             let b1 ← match row.incarnation.probe_answered with | .No => ok false | .Yes => ok true
+             if ((decide (row.incarnation.send.window = 0#u64) && b1) && decide (row.incarnation.send.una > row.incarnation.send.iss)) = true
              then ok seq.FAR
-             else if row.send.max > row.send.una
-             then ok (core.num.U64.saturating_add row.outstanding_since row.user_timeout_ms)
-             else if (decide (row.keep_alive_ms != seq.FAR) && decide (row.probes_unanswered >= 2#u8)) = true
+             else if row.incarnation.send.max > row.incarnation.send.una
+             then ok (core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms)
+             else if (decide (row.settings.keep_alive_ms != seq.FAR) && decide (row.incarnation.probes_unanswered >= 2#u8)) = true
              then do
-               let by_idle ← lift (core.num.U64.saturating_add row.last_heard row.user_timeout_ms)
+               let by_idle ← lift (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
                let i ← conn.Conn.rto_ms bR bM eR eM row
-               let by_rto ← lift (core.num.U64.saturating_add row.keep_alive_from i)
+               let by_rto ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
                seq.max64 by_idle by_rto
              else ok seq.FAR) = ok ut ∧
           ut.val =
-            (if row.send.window = 0#u64 ∧
-                (match row.probe_answered with | .Yes => true | .No => false) = true ∧
-                (row.send.una == row.send.iss) = false
+            (if row.incarnation.send.window = 0#u64 ∧
+                (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
+                (row.incarnation.send.una == row.incarnation.send.iss) = false
              then seq.FAR.val
-             else if row.send.una.val < row.send.max.val
-             then min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
-             else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val
-             then max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
-                      (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+             else if row.incarnation.send.una.val < row.incarnation.send.max.val
+             then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+             else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
+             then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+                      (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
              else seq.FAR.val) := by
       intro hft
-      have hissv : row.send.iss.val ≤ row.send.una.val := hiss hft
+      have hissv : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hiss hft
       simp only [Bool.false_eq_true, ↓reduceIte]
-      have hgt_iff : (row.send.una > row.send.iss) ↔ (row.send.una == row.send.iss) = false := by
+      have hgt_iff : (row.incarnation.send.una > row.incarnation.send.iss) ↔ (row.incarnation.send.una == row.incarnation.send.iss) = false := by
         constructor
         · intro hgt
-          have : row.send.iss.val < row.send.una.val := by simpa [uscalar_gt_iff] using hgt
+          have : row.incarnation.send.iss.val < row.incarnation.send.una.val := by simpa [uscalar_gt_iff] using hgt
           simp only [beq_eq_false_iff_ne, ne_eq]
           intro heq; rw [heq] at this; omega
         · intro hne
           simp only [beq_eq_false_iff_ne, ne_eq] at hne
-          have hnev : row.send.una.val ≠ row.send.iss.val := fun h => hne (UScalar.eq_of_val_eq h)
-          have hlt : row.send.iss.val < row.send.una.val := by omega
+          have hnev : row.incarnation.send.una.val ≠ row.incarnation.send.iss.val := fun h => hne (UScalar.eq_of_val_eq h)
+          have hlt : row.incarnation.send.iss.val < row.incarnation.send.una.val := by omega
           simpa [uscalar_gt_iff] using hlt
-      have hcont : ∀ pa : Bool, pa = (match row.probe_answered with | .Yes => true | .No => false) →
+      have hcont : ∀ pa : Bool, pa = (match row.incarnation.probe_answered with | .Yes => true | .No => false) →
           ∃ ut,
-            (if ((decide (row.send.window = 0#u64) && pa) && decide (row.send.una > row.send.iss)) = true
+            (if ((decide (row.incarnation.send.window = 0#u64) && pa) && decide (row.incarnation.send.una > row.incarnation.send.iss)) = true
              then ok seq.FAR
-             else if row.send.max > row.send.una
-             then ok (core.num.U64.saturating_add row.outstanding_since row.user_timeout_ms)
-             else if (decide (row.keep_alive_ms != seq.FAR) && decide (row.probes_unanswered >= 2#u8)) = true
+             else if row.incarnation.send.max > row.incarnation.send.una
+             then ok (core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms)
+             else if (decide (row.settings.keep_alive_ms != seq.FAR) && decide (row.incarnation.probes_unanswered >= 2#u8)) = true
              then do
-               let by_idle ← lift (core.num.U64.saturating_add row.last_heard row.user_timeout_ms)
+               let by_idle ← lift (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
                let i ← conn.Conn.rto_ms bR bM eR eM row
-               let by_rto ← lift (core.num.U64.saturating_add row.keep_alive_from i)
+               let by_rto ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
                seq.max64 by_idle by_rto
              else ok seq.FAR) = ok ut ∧
             ut.val =
-              (if row.send.window = 0#u64 ∧ pa = true ∧ (row.send.una == row.send.iss) = false
+              (if row.incarnation.send.window = 0#u64 ∧ pa = true ∧ (row.incarnation.send.una == row.incarnation.send.iss) = false
                then seq.FAR.val
-               else if row.send.una.val < row.send.max.val
-               then min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
-               else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val
-               then max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
-                        (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+               else if row.incarnation.send.una.val < row.incarnation.send.max.val
+               then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+               else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
+               then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+                        (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
                else seq.FAR.val) := by
         intro pa hpa
-        by_cases hzw : row.send.window = 0#u64 ∧ pa = true ∧ (row.send.una == row.send.iss) = false
-        · have hgt : row.send.una > row.send.iss := hgt_iff.mpr hzw.2.2
-          have hcond : ((decide (row.send.window = 0#u64) && pa) && decide (row.send.una > row.send.iss)) = true := by
+        by_cases hzw : row.incarnation.send.window = 0#u64 ∧ pa = true ∧ (row.incarnation.send.una == row.incarnation.send.iss) = false
+        · have hgt : row.incarnation.send.una > row.incarnation.send.iss := hgt_iff.mpr hzw.2.2
+          have hcond : ((decide (row.incarnation.send.window = 0#u64) && pa) && decide (row.incarnation.send.una > row.incarnation.send.iss)) = true := by
             simp [hzw.1, hzw.2.1, hgt]
           exact ⟨seq.FAR, by simp only [hcond, ↓reduceIte],
             by simp only [hzw.1, hzw.2.1, hzw.2.2, and_self, ↓reduceIte]⟩
-        · have hcond : ¬ (((decide (row.send.window = 0#u64) && pa) && decide (row.send.una > row.send.iss)) = true) := by
+        · have hcond : ¬ (((decide (row.incarnation.send.window = 0#u64) && pa) && decide (row.incarnation.send.una > row.incarnation.send.iss)) = true) := by
             simp only [Bool.and_eq_true, decide_eq_true_eq, hgt_iff]
             rintro ⟨⟨h1, h2⟩, h3⟩; exact hzw ⟨h1, h2, h3⟩
           simp only [hcond, hzw, ↓reduceIte]
-          by_cases hmax : row.send.una.val < row.send.max.val
-          · have hgt : row.send.max > row.send.una := by simpa [uscalar_gt_iff] using hmax
-            refine ⟨core.num.U64.saturating_add row.outstanding_since row.user_timeout_ms,
+          by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
+          · have hgt : row.incarnation.send.max > row.incarnation.send.una := by simpa [uscalar_gt_iff] using hmax
+            refine ⟨core.num.U64.saturating_add row.incarnation.outstanding_since row.settings.user_timeout_ms,
               by simp only [hgt, Bool.false_eq_true, ↓reduceIte],
               by simp only [hmax, ↓reduceIte, u64_sat_add_val]⟩
-          · have hngt : ¬ (row.send.max > row.send.una) := by simpa [uscalar_gt_iff] using hmax
+          · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by simpa [uscalar_gt_iff] using hmax
             simp only [hngt, hmax, ↓reduceIte]
-            by_cases hka : row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val
-            · have hka_b : (decide (row.keep_alive_ms != seq.FAR) && decide (row.probes_unanswered >= 2#u8)) = true := by
+            by_cases hka : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
+            · have hka_b : (decide (row.settings.keep_alive_ms != seq.FAR) && decide (row.incarnation.probes_unanswered >= 2#u8)) = true := by
                 simp [hka.1, uscalar_ge_iff, hka.2]
               simp only [hka_b, hka.1, hka.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte, lift, bind_ok]
               obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
               rw [hr, bind_ok]
               obtain ⟨m, hm, hmv⟩ := seq_max64_spec
-                (core.num.U64.saturating_add row.last_heard row.user_timeout_ms)
-                (core.num.U64.saturating_add row.keep_alive_from r)
+                (core.num.U64.saturating_add row.incarnation.last_heard row.settings.user_timeout_ms)
+                (core.num.U64.saturating_add row.incarnation.keep_alive_from r)
               refine ⟨m, hm, ?_⟩
               rw [hmv, u64_sat_add_val, u64_sat_add_val, hrv]
-            · have hka_b : ¬ ((decide (row.keep_alive_ms != seq.FAR) && decide (row.probes_unanswered >= 2#u8)) = true) := by
+            · have hka_b : ¬ ((decide (row.settings.keep_alive_ms != seq.FAR) && decide (row.incarnation.probes_unanswered >= 2#u8)) = true) := by
                 simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, uscalar_ge_iff]
                 exact hka
               exact ⟨seq.FAR, by simp only [hka_b, Bool.false_eq_true, ↓reduceIte],
                 by simp only [hka, ↓reduceIte]⟩
-      cases hpa : row.probe_answered with
+      cases hpa : row.incarnation.probe_answered with
       | No => simp only [bind_ok]; simpa only [Bool.false_eq_true] using hcont false (by simp [hpa])
       | Yes => simp only [bind_ok]; simpa only [eq_self] using hcont true (by simp [hpa])
-    cases hs : row.state with
+    cases hs : row.incarnation.state with
     | Closed | Listen | TimeWait =>
       simp only [bind_ok, ↓reduceIte]
       exact ⟨seq.FAR, rfl, rfl⟩
@@ -595,168 +570,175 @@ theorem arm_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E)
-    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
+    (hiss : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
     ∃ ka ut idle_t wake_t : U64,
       alive.Conn.arm_idle bR bM eR eM row = ok
         { row with
-          timers := { row.timers with idle := idle_t, wake := wake_t },
-          keep_alive_at := ka,
-          user_timeout_at := ut } ∧
+          incarnation.timers := { row.incarnation.timers with idle := idle_t, wake := wake_t },
+          incarnation.keep_alive_at := ka,
+          incarnation.user_timeout_at := ut } ∧
       ka.val = keepAliveDeadline row ∧
       ut.val = userTimeoutDeadline row ∧
       idle_t.val = min ka.val ut.val ∧
-      wake_t.val = min row.timers.retransmit.val
-        (min row.timers.ack.val (min row.timers.time_wait.val (min row.timers.persist.val idle_t.val))) := by
+      wake_t.val = min row.incarnation.timers.retransmit.val
+        (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min row.incarnation.timers.persist.val idle_t.val))) := by
   unfold alive.Conn.arm_idle
   -- Step 1: reduce the state match directly via `cases` after factoring the continuation.
-  set elig : Bool := match row.state with
+  set elig : Bool := match row.incarnation.state with
     | .Established | .CloseWait | .FinWait2 => true
     | _ => false
-  have hrow_st : { row with state := row.state } = row := rfl
+  have hrow_st : { row with incarnation.state := row.incarnation.state } = row := rfl
   have hka_pre : ∃ ka0 : U64,
-      (if ((row.keep_alive_ms = seq.FAR) || (¬ elig)) || (row.send.max != row.send.una)
+      (if ((row.settings.keep_alive_ms = seq.FAR) || (¬ elig)) || (row.incarnation.send.max != row.incarnation.send.una)
        then ok seq.FAR
        else do
-         let by_idle ← lift (core.num.U64.saturating_add row.keep_alive_from row.keep_alive_ms)
-         if row.probes_unanswered > 0#u8 then
-           let i ← conn.Conn.rto_ms bR bM eR eM { row with state := row.state }
-           let i1 ← lift (core.num.U64.saturating_add row.keep_alive_from i)
+         let by_idle ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
+         if row.incarnation.probes_unanswered > 0#u8 then
+           let i ← conn.Conn.rto_ms bR bM eR eM { row with incarnation.state := row.incarnation.state }
+           let i1 ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
            seq.max64 by_idle i1
          else ok by_idle) = ok ka0 ∧
       ka0.val =
-        (if row.keep_alive_ms = seq.FAR ∨ elig = false ∨ row.send.max ≠ row.send.una
+        (if row.settings.keep_alive_ms = seq.FAR ∨ elig = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una
          then seq.FAR.val
          else
-           let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
-           if 0 < row.probes_unanswered.val then
-             max byIdle (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+           let byIdle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
+           if 0 < row.incarnation.probes_unanswered.val then
+             max byIdle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
            else byIdle) := by
-    by_cases hskip : row.keep_alive_ms = seq.FAR ∨ elig = false ∨ row.send.max ≠ row.send.una
-    · have hcond : (((decide (row.keep_alive_ms = seq.FAR) || decide (¬ elig = true)) ||
-          (row.send.max != row.send.una)) = true) := by
+    by_cases hskip : row.settings.keep_alive_ms = seq.FAR ∨ elig = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una
+    · have hcond : (((decide (row.settings.keep_alive_ms = seq.FAR) || decide (¬ elig = true)) ||
+          (row.incarnation.send.max != row.incarnation.send.una)) = true) := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq]
         rcases hskip with h1 | h2 | h3
         · exact Or.inl (Or.inl h1)
         · exact Or.inl (Or.inr (by simp [h2]))
         · exact Or.inr h3
       refine ⟨seq.FAR, by simp only [hcond, ↓reduceIte], by simp only [hskip, ↓reduceIte]⟩
-    · have hcond : ¬ ((((decide (row.keep_alive_ms = seq.FAR) || decide (¬ elig = true)) ||
-          (row.send.max != row.send.una)) = true)) := by
+    · have hcond : ¬ ((((decide (row.settings.keep_alive_ms = seq.FAR) || decide (¬ elig = true)) ||
+          (row.incarnation.send.max != row.incarnation.send.una)) = true)) := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq]
         rintro ((h1 | h2) | h3)
         · exact hskip (Or.inl h1)
         · exact hskip (Or.inr (Or.inl (by cases elig <;> simp_all)))
         · exact hskip (Or.inr (Or.inr h3))
       simp only [hcond, hskip, ↓reduceIte, lift, bind_ok]
-      by_cases hp : 0 < row.probes_unanswered.val
-      · have hpgt : row.probes_unanswered > 0#u8 := by simpa [uscalar_gt_iff] using hp
+      by_cases hp : 0 < row.incarnation.probes_unanswered.val
+      · have hpgt : row.incarnation.probes_unanswered > 0#u8 := by simpa [uscalar_gt_iff] using hp
         simp only [hpgt, hp, ↓reduceIte]
         rw [hrow_st]
         obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
         rw [hr, bind_ok]
         obtain ⟨m, hm, hmv⟩ := seq_max64_spec
-          (core.num.U64.saturating_add row.keep_alive_from row.keep_alive_ms)
-          (core.num.U64.saturating_add row.keep_alive_from r)
+          (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
+          (core.num.U64.saturating_add row.incarnation.keep_alive_from r)
         refine ⟨m, hm, ?_⟩
         rw [hmv, u64_sat_add_val, u64_sat_add_val, hrv]
-      · have hpngt : ¬ (row.probes_unanswered > 0#u8) := by simpa [uscalar_gt_iff] using hp
-        refine ⟨core.num.U64.saturating_add row.keep_alive_from row.keep_alive_ms,
+      · have hpngt : ¬ (row.incarnation.probes_unanswered > 0#u8) := by simpa [uscalar_gt_iff] using hp
+        refine ⟨core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms,
           by simp [hpngt], by simp [hp, u64_sat_add_val]⟩
   obtain ⟨ka0, hka0_eq, hka0_val⟩ := hka_pre
-  set owed : Bool := match row.keep_alive_owed with | .Owed => true | .No => false
+  set owed : Bool := match row.incarnation.keep_alive_owed with | .Owed => true | .No => false
   set ka : U64 := if owed then seq.FAR else ka0
   have hka_val : ka.val = keepAliveDeadline row := by
     unfold keepAliveDeadline
-    by_cases ho : row.keep_alive_owed = conn.KeepAlive.Owed
+    by_cases ho : row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
     · simp only [ka, owed, ho, ↓reduceIte, or_true]
-    · have hno : row.keep_alive_owed = conn.KeepAlive.No := by
-        cases h : row.keep_alive_owed with
+    · have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := by
+        cases h : row.incarnation.keep_alive_owed with
         | No => rfl
         | Owed => exact absurd h ho
       simp only [ka, owed, hno, Bool.false_eq_true, ↓reduceIte, or_false]
       exact hka0_val
-  set row1 : conn.Conn B E := { row with state := row.state, keep_alive_at := ka }
+  set row1 : conn.Conn B E := { row with incarnation.state := row.incarnation.state, incarnation.keep_alive_at := ka }
   have hut_eq : userTimeoutDeadline row1 = userTimeoutDeadline row := by
     unfold userTimeoutDeadline; rfl
   obtain ⟨ut, hut, hutv⟩ := user_timeout_deadline_spec bR bM eR eM row1 hiss
   rw [hut_eq] at hutv
   obtain ⟨idle_t, hidle, hidlev⟩ := seq_min64_spec ka ut
-  obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { row.timers with idle := idle_t }
+  obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { row.incarnation.timers with idle := idle_t }
   refine ⟨ka, ut, idle_t, wake_t, ?_, hka_val, hutv, hidlev, hwakev⟩
   have hstep : (do
       let ka0_v ←
-        if ((row.keep_alive_ms = seq.FAR) || (¬ elig)) || (row.send.max != row.send.una)
+        if ((row.settings.keep_alive_ms = seq.FAR) || (¬ elig)) || (row.incarnation.send.max != row.incarnation.send.una)
         then ok seq.FAR
         else do
-          let by_idle ← lift (core.num.U64.saturating_add row.keep_alive_from row.keep_alive_ms)
-          if row.probes_unanswered > 0#u8 then
-            let i ← conn.Conn.rto_ms bR bM eR eM { row with state := row.state }
-            let i1 ← lift (core.num.U64.saturating_add row.keep_alive_from i)
+          let by_idle ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms)
+          if row.incarnation.probes_unanswered > 0#u8 then
+            let i ← conn.Conn.rto_ms bR bM eR eM { row with incarnation.state := row.incarnation.state }
+            let i1 ← lift (core.num.U64.saturating_add row.incarnation.keep_alive_from i)
             seq.max64 by_idle i1
           else ok by_idle
-      let b1 ← match row.keep_alive_owed with | .No => ok false | .Owed => ok true
+      let b1 ← match row.incarnation.keep_alive_owed with | .No => ok false | .Owed => ok true
       let ka_v ← if b1 = true then ok seq.FAR else ok ka0_v
-      let ut_v ← alive.Conn.user_timeout_deadline bR bM eR eM { row with state := row.state, keep_alive_at := ka_v }
+      let ut_v ← alive.Conn.user_timeout_deadline bR bM eR eM { row with incarnation.state := row.incarnation.state, incarnation.keep_alive_at := ka_v }
       let idle_v ← seq.min64 ka_v ut_v
-      let t ← conn.Timers.settle { row.timers with idle := idle_v }
-      ok { row with state := row.state, timers := t, keep_alive_at := ka_v, user_timeout_at := ut_v }) =
+      let t ← conn.Timers.settle { row.incarnation.timers with idle := idle_v }
+      ok { row with incarnation.state := row.incarnation.state, incarnation.timers := t, incarnation.keep_alive_at := ka_v, incarnation.user_timeout_at := ut_v }) =
       ok { row with
-        timers := { row.timers with idle := idle_t, wake := wake_t },
-        keep_alive_at := ka,
-        user_timeout_at := ut } := by
+        incarnation.timers := { row.incarnation.timers with idle := idle_t, wake := wake_t },
+        incarnation.keep_alive_at := ka,
+        incarnation.user_timeout_at := ut } := by
     rw [hka0_eq, bind_ok]
-    have hka_no : row.keep_alive_owed = conn.KeepAlive.No → ka = ka0 := fun h => by
+    have hka_no : row.incarnation.keep_alive_owed = conn.KeepAlive.No → ka = ka0 := fun h => by
       simp only [ka, owed, h]; rfl
-    have hka_ow : row.keep_alive_owed = conn.KeepAlive.Owed → ka = seq.FAR := fun h => by
+    have hka_ow : row.incarnation.keep_alive_owed = conn.KeepAlive.Owed → ka = seq.FAR := fun h => by
       simp only [ka, owed, h]; rfl
-    cases ho : row.keep_alive_owed with
+    cases ho : row.incarnation.keep_alive_owed with
     | No =>
       have hk := hka_no ho
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      have hrow1_no : { row with state := row.state, keep_alive_owed := conn.KeepAlive.No, keep_alive_at := ka0 } = row1 := by
-        dsimp only [row1]; rw [← ho, hk]
+      have hrow1_no : { row with incarnation.state := row.incarnation.state, incarnation.keep_alive_at := ka0 } = row1 := by
+        dsimp only [row1]; rw [hk]
       rw [hrow1_no, hut, bind_ok, ← hk, hidle, bind_ok, hwake, bind_ok]
     | Owed =>
       have hk := hka_ow ho
       simp only [bind_ok, ↓reduceIte]
-      have hrow1_ow : { row with state := row.state, keep_alive_owed := conn.KeepAlive.Owed, keep_alive_at := seq.FAR } = row1 := by
-        dsimp only [row1]; rw [← ho, hk]
+      have hrow1_ow : { row with incarnation.state := row.incarnation.state, incarnation.keep_alive_at := seq.FAR } = row1 := by
+        dsimp only [row1]; rw [hk]
       rw [hrow1_ow, hut, bind_ok, ← hk, hidle, bind_ok, hwake, bind_ok]
-  cases hs : row.state <;> simp only [bind_ok] <;>
-    (have hstep' := hstep; simp only [elig, hs] at hstep'; exact hstep')
+  cases hs : row.incarnation.state <;>
+    cases ho : row.incarnation.keep_alive_owed <;>
+    simp only [bind_ok, uncurry_apply_pair] <;>
+    (simpa only [elig, hs, ho, bind_ok] using hstep)
 
 private theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
-    (hft : HasFourTuple row.state) (hntw : row.state ≠ conn.State.TimeWait) :
+    (hft : HasFourTuple row.incarnation.state) (hntw : row.incarnation.state ≠ conn.State.TimeWait) :
     userTimeoutDeadline row =
-      if row.user_timeout_ms = seq.FAR then seq.FAR.val
-      else if row.send.window = 0#u64 ∧
-          (match row.probe_answered with | .Yes => true | .No => false) = true ∧
-          (row.send.una == row.send.iss) = false
+      if row.settings.user_timeout_ms = seq.FAR then seq.FAR.val
+      else if row.incarnation.send.window = 0#u64 ∧
+          (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
+          (row.incarnation.send.una == row.incarnation.send.iss) = false
       then seq.FAR.val
-      else if row.send.una.val < row.send.max.val
-      then min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
-      else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val
-      then max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
-               (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+      else if row.incarnation.send.una.val < row.incarnation.send.max.val
+      then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+      else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
+      then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+               (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
       else seq.FAR.val := by
   unfold userTimeoutDeadline
-  cases hs : row.state with
+  simp only [conn.Conn.state, conn.Conn.send, conn.Conn.probe_answered,
+    conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.outstanding_since,
+    conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+  cases hs : row.incarnation.state with
   | Closed | Listen => simp [hs, HasFourTuple] at hft
   | TimeWait => exact absurd hs hntw
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     simp only [Bool.false_eq_true, or_false]; rfl
 
 private theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
-    (hst : row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2)
-    (hms : row.keep_alive_ms ≠ seq.FAR)
-    (hmax : row.send.max = row.send.una)
-    (howed : row.keep_alive_owed = conn.KeepAlive.No) :
+    (hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2)
+    (hms : row.settings.keep_alive_ms ≠ seq.FAR)
+    (hmax : row.incarnation.send.max = row.incarnation.send.una)
+    (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     keepAliveDeadline row =
-      if 0 < row.probes_unanswered.val then
-        max (min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val)
-            (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
-      else min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val := by
+      if 0 < row.incarnation.probes_unanswered.val then
+        max (min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
+            (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+      else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val := by
   unfold keepAliveDeadline
+  simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+    conn.Conn.probes_unanswered, conn.Conn.keep_alive_from, conn.Conn.rtt]
   rcases hst with hs | hs | hs <;> simp [hs, hms, hmax, howed]
 
 /-- After `arm_idle` on an `idle = .On` row satisfying `slot_wf` bounds, any armed
@@ -765,67 +747,67 @@ above some timestamp `t_arm ≤ row.now`. -/
 theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     (ka ut idle_t wake_t : U64)
     (hrow' : row' = { row with
-      timers := { row.timers with idle := idle_t, wake := wake_t },
-      keep_alive_at := ka,
-      user_timeout_at := ut })
-    (hidle_on : row.idle = conn.Idle.On)
+      incarnation.timers := { row.incarnation.timers with idle := idle_t, wake := wake_t },
+      incarnation.keep_alive_at := ka,
+      incarnation.user_timeout_at := ut })
+    (hidle_on : row.incarnation.idle = conn.Idle.On)
     (hka_val : ka.val = keepAliveDeadline row)
     (hut_val : ut.val = userTimeoutDeadline row)
     (hidle_val : idle_t.val = min ka.val ut.val)
-    (hka_ms : row.keep_alive_ms = seq.FAR ∨ (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4))
-    (hut_ms : row.user_timeout_ms = seq.FAR ∨ (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hft_bounds : HasFourTuple row.state →
-      row.send.iss.val ≤ row.send.una.val ∧
-      row.keep_alive_from.val ≤ row.now.val ∧
-      row.outstanding_since.val ≤ row.now.val ∧
-      row.last_heard.val ≤ row.now.val ∧
-      1000 ≤ row.rtt.rto.val) :
-    (row'.user_timeout_at ≠ seq.FAR →
-      row'.user_timeout_ms ≠ seq.FAR ∧
-      HasFourTuple row'.state ∧
-      (row'.send.una.val < row'.send.max.val ∨
-        (row'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.probes_unanswered.val))) ∧
-    (row'.timers.idle ≠ seq.FAR →
+    (hka_ms : row.settings.keep_alive_ms = seq.FAR ∨ (1 ≤ row.settings.keep_alive_ms.val ∧ row.settings.keep_alive_ms.val ≤ seq.FAR.val / 4))
+    (hut_ms : row.settings.user_timeout_ms = seq.FAR ∨ (1 ≤ row.settings.user_timeout_ms.val ∧ row.settings.user_timeout_ms.val ≤ seq.FAR.val / 4))
+    (hft_bounds : HasFourTuple row.incarnation.state →
+      row.incarnation.send.iss.val ≤ row.incarnation.send.una.val ∧
+      row.incarnation.keep_alive_from.val ≤ row.now.val ∧
+      row.incarnation.outstanding_since.val ≤ row.now.val ∧
+      row.incarnation.last_heard.val ≤ row.now.val ∧
+      1000 ≤ row.incarnation.rtt.rto.val) :
+    (row'.incarnation.user_timeout_at ≠ seq.FAR →
+      row'.settings.user_timeout_ms ≠ seq.FAR ∧
+      HasFourTuple row'.incarnation.state ∧
+      (row'.incarnation.send.una.val < row'.incarnation.send.max.val ∨
+        (row'.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row'.incarnation.probes_unanswered.val))) ∧
+    (row'.incarnation.timers.idle ≠ seq.FAR →
       IdleEligibleOrUserTimeoutActive row' ∧
-      ∃ t_arm, t_arm ≤ row'.now.val ∧ t_arm < row'.timers.idle.val) := by
+      ∃ t_arm, t_arm ≤ row'.now.val ∧ t_arm < row'.incarnation.timers.idle.val) := by
   subst hrow'
   have hut_valid : ut ≠ seq.FAR →
-      row.user_timeout_ms ≠ seq.FAR ∧
-      HasFourTuple row.state ∧
-      row.state ≠ conn.State.TimeWait ∧
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.una ≠ row.send.iss) ∧
-      (row.send.una.val < row.send.max.val ∨
-        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val)) := by
+      row.settings.user_timeout_ms ≠ seq.FAR ∧
+      HasFourTuple row.incarnation.state ∧
+      row.incarnation.state ≠ conn.State.TimeWait ∧
+      ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.una ≠ row.incarnation.send.iss) ∧
+      (row.incarnation.send.una.val < row.incarnation.send.max.val ∨
+        (row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val)) := by
     intro hne
     have hlt : ut.val < seq.FAR.val := by
       have hle := u64_val_le_far ut
       have hnv : ut.val ≠ seq.FAR.val := fun h => hne (UScalar.eq_of_val_eq h)
       omega
     rw [hut_val] at hlt
-    by_cases hms : row.user_timeout_ms = seq.FAR
+    by_cases hms : row.settings.user_timeout_ms = seq.FAR
     · unfold userTimeoutDeadline at hlt; simp [hms] at hlt
-    have hft : HasFourTuple row.state := by
+    have hft : HasFourTuple row.incarnation.state := by
       unfold userTimeoutDeadline at hlt
-      cases hs : row.state <;> simp [hs, HasFourTuple] at hlt ⊢
-    have hntw : row.state ≠ conn.State.TimeWait := by
+      cases hs : row.incarnation.state <;> simp [hs, HasFourTuple] at hlt ⊢
+    have hntw : row.incarnation.state ≠ conn.State.TimeWait := by
       intro h; unfold userTimeoutDeadline at hlt; simp [h] at hlt
     rw [userTimeoutDeadline_of_hasFourTuple row hft hntw] at hlt
     simp only [hms, ↓reduceIte] at hlt
-    have hnz : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.una ≠ row.send.iss) := by
+    have hnz : ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.una ≠ row.incarnation.send.iss) := by
       rintro ⟨hw, hp, hsyn⟩
-      have hsyn_f : (row.send.una == row.send.iss) = false := by
+      have hsyn_f : (row.incarnation.send.una == row.incarnation.send.iss) = false := by
         simp [beq_eq_false_iff_ne, hsyn]
       simp [hw, hp, hsyn_f] at hlt
-    by_cases hcond : row.send.window = 0#u64 ∧
-        (match row.probe_answered with | .Yes => true | .No => false) = true ∧
-        (row.send.una == row.send.iss) = false
+    by_cases hcond : row.incarnation.send.window = 0#u64 ∧
+        (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
+        (row.incarnation.send.una == row.incarnation.send.iss) = false
     · simp only [hcond.1, hcond.2.1, hcond.2.2, and_self, ↓reduceIte] at hlt; omega
     simp only [hcond, ↓reduceIte] at hlt
     refine ⟨hms, hft, hntw, hnz, ?_⟩
-    by_cases hmax : row.send.una.val < row.send.max.val
+    by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
     · exact Or.inl hmax
     · simp only [hmax, ↓reduceIte] at hlt
-      by_cases hka2 : row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val
+      by_cases hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       · exact Or.inr hka2
       · simp only [hka2, ↓reduceIte] at hlt; omega
   refine ⟨fun h => let ⟨h1, h2, _, _, h4⟩ := hut_valid h; ⟨h1, h2, h4⟩, ?_⟩
@@ -838,35 +820,35 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
   have hka_or_ut : ka.val < seq.FAR.val ∨ ut.val < seq.FAR.val := by omega
   -- Helper: if `ka.val < FAR`, then keep-alive is eligible and `keep_alive_from < ka.val`.
   have hka_info : ka.val < seq.FAR.val →
-      ka ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR ∧ row.keep_alive_owed = conn.KeepAlive.No ∧
-      (row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
-      row.send.max = row.send.una ∧ row.keep_alive_from.val ≤ row.now.val ∧
-      row.keep_alive_from.val < ka.val := by
+      ka ≠ seq.FAR ∧ row.settings.keep_alive_ms ≠ seq.FAR ∧ row.incarnation.keep_alive_owed = conn.KeepAlive.No ∧
+      (row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2) ∧
+      row.incarnation.send.max = row.incarnation.send.una ∧ row.incarnation.keep_alive_from.val ≤ row.now.val ∧
+      row.incarnation.keep_alive_from.val < ka.val := by
     intro hlt
     have hne : ka ≠ seq.FAR := fun h => by rw [h] at hlt; omega
     have hlt' := hlt
     rw [hka_val] at hlt'
-    by_cases hms : row.keep_alive_ms = seq.FAR
+    by_cases hms : row.settings.keep_alive_ms = seq.FAR
     · unfold keepAliveDeadline at hlt'; simp [hms] at hlt'
-    have hst : row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2 := by
+    have hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2 := by
       unfold keepAliveDeadline at hlt'
-      cases hs : row.state <;> simp [hs] at hlt' ⊢
-    have hft : HasFourTuple row.state := by
+      cases hs : row.incarnation.state <;> simp [hs] at hlt' ⊢
+    have hft : HasFourTuple row.incarnation.state := by
       rcases hst with h | h | h <;> rw [h] <;> trivial
-    have hmax : row.send.max = row.send.una := by
+    have hmax : row.incarnation.send.max = row.incarnation.send.una := by
       by_contra hneq; unfold keepAliveDeadline at hlt'; simp [hneq] at hlt'
-    have howed : row.keep_alive_owed = conn.KeepAlive.No := by
+    have howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No := by
       unfold keepAliveDeadline at hlt'
-      cases ho : row.keep_alive_owed <;> simp [ho] at hlt' ⊢
-    have hms_pos : 1 ≤ row.keep_alive_ms.val := by
+      cases ho : row.incarnation.keep_alive_owed <;> simp [ho] at hlt' ⊢
+    have hms_pos : 1 ≤ row.settings.keep_alive_ms.val := by
       rcases hka_ms with h | ⟨h1, _⟩
       · exact absurd h hms
       · exact h1
     have hka_eq := keepAliveDeadline_of_eligible row hst hms hmax howed
     rw [hka_eq] at hlt'
-    have hpos_ka : row.keep_alive_from.val < ka.val := by
+    have hpos_ka : row.incarnation.keep_alive_from.val < ka.val := by
       rw [hka_val, hka_eq]
-      by_cases hp : 0 < row.probes_unanswered.val
+      by_cases hp : 0 < row.incarnation.probes_unanswered.val
       · simp only [hp, ↓reduceIte] at hlt' ⊢; omega
       · simp only [hp, ↓reduceIte] at hlt' ⊢; omega
     exact ⟨hne, hms, howed, hst, hmax, (hft_bounds hft).2.1, hpos_ka⟩
@@ -875,7 +857,7 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     intro hlt
     have hne : ut ≠ seq.FAR := fun h => by rw [h] at hlt; omega
     obtain ⟨hms, hft, hntw, _, hdisj⟩ := hut_valid hne
-    have hms_pos : 1 ≤ row.user_timeout_ms.val := by
+    have hms_pos : 1 ≤ row.settings.user_timeout_ms.val := by
       rcases hut_ms with h | ⟨h1, _⟩
       · exact absurd h hms
       · exact h1
@@ -883,24 +865,24 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     have hlt' := hlt
     rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw] at hlt'
     simp only [hms, ↓reduceIte] at hlt'
-    by_cases hcond : row.send.window = 0#u64 ∧
-        (match row.probe_answered with | .Yes => true | .No => false) = true ∧
-        (row.send.una == row.send.iss) = false
+    by_cases hcond : row.incarnation.send.window = 0#u64 ∧
+        (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
+        (row.incarnation.send.una == row.incarnation.send.iss) = false
     · simp only [hcond.1, hcond.2.1, hcond.2.2, and_self, ↓reduceIte] at hlt'; omega
     simp only [hcond, ↓reduceIte] at hlt'
-    by_cases hmax : row.send.una.val < row.send.max.val
+    by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
     · simp only [hmax, ↓reduceIte] at hlt'
-      refine ⟨row.outstanding_since.val, hout_le, ?_⟩
+      refine ⟨row.incarnation.outstanding_since.val, hout_le, ?_⟩
       rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw]
       simp only [hms, hcond, hmax, ↓reduceIte]
       omega
     · simp only [hmax, ↓reduceIte] at hlt'
-      have hka2 : row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val := by
+      have hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val := by
         rcases hdisj with h | h
         · exact absurd h hmax
         · exact h
       simp only [hka2.1, hka2.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte] at hlt'
-      refine ⟨row.last_heard.val, hlh_le, ?_⟩
+      refine ⟨row.incarnation.last_heard.val, hlh_le, ?_⟩
       rw [hut_val, userTimeoutDeadline_of_hasFourTuple row hft hntw]
       simp only [hms, hcond, hmax, hka2.1, hka2.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
       omega
@@ -917,7 +899,7 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
     · have hidle_eq : idle_t.val = ka.val := by rw [hidle_val, Nat.min_eq_left hle]
       have hka_lt : ka.val < seq.FAR.val := by rwa [Nat.min_eq_left hle] at hidle_lt
       obtain ⟨_, _, _, _, _, h1, h2⟩ := hka_info hka_lt
-      exact ⟨row.keep_alive_from.val, h1, by rw [hidle_eq]; exact h2⟩
+      exact ⟨row.incarnation.keep_alive_from.val, h1, by rw [hidle_eq]; exact h2⟩
     · have hle' : ut.val ≤ ka.val := Nat.le_of_not_le hle
       have hidle_eq : idle_t.val = ut.val := by rw [hidle_val, Nat.min_eq_right hle']
       have hut_lt : ut.val < seq.FAR.val := by rwa [Nat.min_eq_right hle'] at hidle_lt
@@ -928,28 +910,28 @@ theorem keep_alive_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) :
-    let eligible : Bool := match row.state with
+    let eligible : Bool := match row.incarnation.state with
       | .Established | .CloseWait | .FinWait2 => true
       | _ => false
     alive.Conn.keep_alive_due bR bM eR eM row now =
-      ok (if eligible && (row.send.max = row.send.una)
-          then { row with keep_alive_owed := conn.KeepAlive.Owed }
-          else { row with keep_alive_from := now }) := by
+      ok (if eligible && (row.incarnation.send.max = row.incarnation.send.una)
+          then { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+          else { row with incarnation.keep_alive_from := now }) := by
   dsimp only
   unfold alive.Conn.keep_alive_due
-  cases hs : row.state <;> by_cases h : row.send.max = row.send.una <;> simp [hs, h]
+  cases hs : row.incarnation.state <;> by_cases h : row.incarnation.send.max = row.incarnation.send.una <;> simp [hs, h]
 
 /-! ## 6. `alive.Conn.idle_due` (totality, field equations, and RFC bridge) -/
 
 /-- The `now = seq.FAR` user-timeout expiry branch in `alive.Conn.idle_due` (`#375`). -/
 def idleUtAtFar {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   now = seq.FAR ∧
-  row.user_timeout_ms.val < seq.FAR.val ∧
-  HasFourTuple row.state ∧ row.state ≠ conn.State.TimeWait ∧
-  ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
-     row.send.iss.val < row.send.una.val) ∧
-  row.send.una.val < row.send.max.val ∧
-  row.user_timeout_ms.val ≤ now.val - row.outstanding_since.val
+  row.settings.user_timeout_ms.val < seq.FAR.val ∧
+  HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ conn.State.TimeWait ∧
+  ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+     row.incarnation.send.iss.val < row.incarnation.send.una.val) ∧
+  row.incarnation.send.una.val < row.incarnation.send.max.val ∧
+  row.settings.user_timeout_ms.val ≤ now.val - row.incarnation.outstanding_since.val
 
 /-- Exact specification of `alive.Conn.idle_due` when `NotBeforeInv.idle_deadlines_exact`
 holds on `row` (making the dead `window = 0 ∧ probe_answered = Yes ∧ una > iss` branch
@@ -958,188 +940,187 @@ theorem idle_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
-    (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (hiss : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (hidle_exact :
-      row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
-      (row.idle = conn.Idle.Off →
-        row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
-      (row.idle = conn.Idle.On →
-        row.keep_alive_at.val = keepAliveDeadline row ∧
-        row.user_timeout_at.val = userTimeoutDeadline row)) :
+      row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
+      (row.incarnation.idle = conn.Idle.Off →
+        row.incarnation.keep_alive_at = seq.FAR ∧ row.incarnation.user_timeout_at = seq.FAR) ∧
+      (row.incarnation.idle = conn.Idle.On →
+        row.incarnation.keep_alive_at.val = keepAliveDeadline row ∧
+        row.incarnation.user_timeout_at.val = userTimeoutDeadline row)) :
     ∃ closed row',
       alive.Conn.idle_due bR bM eR eM row now = ok (closed, row') ∧
       (closed = true →
-        ((row.idle = conn.Idle.On ∧
-          row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val ∧
-          row.user_timeout_at.val = userTimeoutDeadline row ∧
-          row.user_timeout_ms ≠ seq.FAR ∧
-          HasFourTuple row.state ∧
-          row.state ≠ conn.State.TimeWait ∧
-          ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
-             row.send.una ≠ row.send.iss)) ∨
+        ((row.incarnation.idle = conn.Idle.On ∧
+          row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val ∧
+          row.incarnation.user_timeout_at.val = userTimeoutDeadline row ∧
+          row.settings.user_timeout_ms ≠ seq.FAR ∧
+          HasFourTuple row.incarnation.state ∧
+          row.incarnation.state ≠ conn.State.TimeWait ∧
+          ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+             row.incarnation.send.una ≠ row.incarnation.send.iss)) ∨
          idleUtAtFar row now) ∧
-        (∃ rs, conn.ReopenState.NONE = ok rs ∧
+        (∃ rs, conn.ReopenState.NONE = rs ∧
           row' = { row with
-            state := conn.State.Closed,
+            incarnation.state := conn.State.Closed,
             owes := match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-            ack_owed := false,
+            incarnation.ack_owed := false,
             changed := true,
-            keep_alive_owed := conn.KeepAlive.No,
-            cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-            timers := conn.Timers.NONE,
-            send := { row.send with
-              buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-              fin := conn.Fin.None },
-            recv := { row.recv with
-              buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-              early := { row.recv.early with len := 0#usize } },
+            incarnation.keep_alive_owed := conn.KeepAlive.No,
+            incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
+            incarnation.timers := conn.Timers.NONE,
+            incarnation.send.fin := conn.Fin.None,
+            send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+            recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+            early := { row.early with len := 0#usize },
             sacked := { row.sacked with len := 0#usize },
             reports := { row.reports with
-              close := if row.send.una.val < row.send.max.val
+              close := if row.incarnation.send.una.val < row.incarnation.send.max.val
                 then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
               pending := true },
-            keep_alive_at := seq.FAR,
-            user_timeout_at := seq.FAR,
+            incarnation.keep_alive_at := seq.FAR,
+            incarnation.user_timeout_at := seq.FAR,
+            incarnation.tw_at_far := false,
             reopen := rs })) ∧
       (closed = false →
-        (¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
+        (¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∧
          ¬ idleUtAtFar row now) ∧
-        ((¬ (row.timers.idle.val ≤ now.val ∧ row.timers.idle.val < seq.FAR.val) ∧ row' = row) ∨
-         (row.idle = conn.Idle.On ∧
+        ((¬ (row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val) ∧ row' = row) ∨
+         (row.incarnation.idle = conn.Idle.On ∧
           ∃ row1 ka ut idle_t wake_t,
             (row1 = row ∨
-             (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
-              ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
-                row.send.max = row.send.una ∧
-                row1 = { row with keep_alive_owed := conn.KeepAlive.Owed } ∨
-               row1 = { row with keep_alive_from := now }))) ∧
+             (row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val ∧
+              ((row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2) ∧
+                row.incarnation.send.max = row.incarnation.send.una ∧
+                row1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
+               row1 = { row with incarnation.keep_alive_from := now }))) ∧
             row' = { row1 with
-              timers := { row1.timers with idle := idle_t, wake := wake_t },
-              keep_alive_at := ka,
-              user_timeout_at := ut } ∧
+              incarnation.timers := { row1.incarnation.timers with idle := idle_t, wake := wake_t },
+              incarnation.keep_alive_at := ka,
+              incarnation.user_timeout_at := ut } ∧
             ka.val = keepAliveDeadline row1 ∧
             ut.val = userTimeoutDeadline row1 ∧
             idle_t.val = min ka.val ut.val ∧
-            wake_t.val = min row1.timers.retransmit.val
-              (min row1.timers.ack.val (min row1.timers.time_wait.val
-                (min row1.timers.persist.val idle_t.val)))))) := by
+            wake_t.val = min row1.incarnation.timers.retransmit.val
+              (min row1.incarnation.timers.ack.val (min row1.incarnation.timers.time_wait.val
+                (min row1.incarnation.timers.persist.val idle_t.val)))))) := by
   unfold alive.Conn.idle_due
-  set pa : Bool := match row.probe_answered with | .No => false | .Yes => true
-  set inact : Bool := match row.state with | .Closed | .Listen | .TimeWait => true | _ => false
+  set pa : Bool := match row.incarnation.probe_answered with | .No => false | .Yes => true
+  set inact : Bool := match row.incarnation.state with | .Closed | .Listen | .TimeWait => true | _ => false
   have hbind_ok : ∀ {α β : Type _} (m : Result α) (v : α) (f : α → Result β),
       m = ok v → (do let x ← m; f x) = f v := fun _ _ _ hm => by rw [hm, bind_ok]
-  rw [hbind_ok _ pa _ (by cases h : row.probe_answered <;> simp [pa, h])]
-  rw [hbind_ok _ (row.state, inact) _ (by cases h : row.state <;> simp [inact, h])]
+  rw [hbind_ok _ pa _ (by cases h : row.incarnation.probe_answered <;> simp [pa, h])]
+  rw [hbind_ok _ (row.incarnation.state, inact) _ (by cases h : row.incarnation.state <;> simp [inact, h])]
   simp only [uncurry_apply_pair]
-  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.outstanding_since
+  obtain ⟨el, hel, helv⟩ := seq_sub0_spec now row.incarnation.outstanding_since
   rw [hel, bind_ok, seq_reached_eq, bind_ok, seq_reached_eq, bind_ok]
-  have hrow_st : { row with state := row.state } = row := rfl
-  have hb_iff : pa = true ↔ row.probe_answered = conn.Answered.Yes := by
-    cases h : row.probe_answered <;> simp [pa, h]
-  have hb1_iff : ¬ (inact = true) ↔ HasFourTuple row.state ∧ row.state ≠ conn.State.TimeWait := by
-    cases h : row.state <;> simp [inact, h, HasFourTuple]
+  have hrow_st : { row with incarnation.state := row.incarnation.state } = row := rfl
+  have hb_iff : pa = true ↔ row.incarnation.probe_answered = conn.Answered.Yes := by
+    cases h : row.incarnation.probe_answered <;> simp [pa, h]
+  have hb1_iff : ¬ (inact = true) ↔ HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ conn.State.TimeWait := by
+    cases h : row.incarnation.state <;> simp [inact, h, HasFourTuple]
   have hutFar_iff :
-      ((((((decide (now = seq.FAR) && decide (row.user_timeout_ms < seq.FAR)) &&
+      ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
           decide (¬ inact = true)) &&
-          decide (¬ (((decide (row.send.window = 0#u64) && pa) &&
-            decide (row.send.una > row.send.iss)) = true))) &&
-          decide (row.send.max > row.send.una)) &&
-          decide (el ≥ row.user_timeout_ms)) = true) ↔ idleUtAtFar row now := by
+          decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
+            decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
+          decide (row.incarnation.send.max > row.incarnation.send.una)) &&
+          decide (el ≥ row.settings.user_timeout_ms)) = true) ↔ idleUtAtFar row now := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, idleUtAtFar, UScalar.lt_equiv, uscalar_gt_iff,
       uscalar_ge_iff, helv, hb_iff, hb1_iff]
     tauto
-  have hclose : ((row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+  have hclose : ((row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row now) →
       ∃ closed row',
-        (if ((decide (row.send.window = 0#u64) && pa) && decide (row.send.una > row.send.iss)) = true then (do
-          let b4 ← seq.reached row.keep_alive_at now
+        (if ((decide (row.incarnation.send.window = 0#u64) && pa) && decide (row.incarnation.send.una > row.incarnation.send.iss)) = true then (do
+          let b4 ← seq.reached row.incarnation.keep_alive_at now
           let self1 ← (if b4 then alive.Conn.keep_alive_due bR bM eR eM
-              { row with state := row.state, outstanding_since := now } now
-            else ok { row with state := row.state, outstanding_since := now })
+              { row with incarnation.state := row.incarnation.state, incarnation.outstanding_since := now } now
+            else ok { row with incarnation.state := row.incarnation.state, incarnation.outstanding_since := now })
           let self2 ← alive.Conn.arm_idle bR bM eR eM self1
           ok (false, self2))
         else (do
-          let cr ← (if row.send.max > row.send.una then ok conn.CloseReport.UserTimeout
+          let cr ← (if row.incarnation.send.max > row.incarnation.send.una then ok conn.CloseReport.UserTimeout
             else ok conn.CloseReport.Aborted)
-          let r ← ring.Ring.clear bR bM row.send.buffer
-          let r1 ← ring.Ring.clear bR bM row.recv.buffer
-          let r2 ← assemble.Runs.clear eR eM row.recv.early
+          let r ← ring.Ring.clear bR bM row.send_buffer
+          let r1 ← ring.Ring.clear bR bM row.recv_buffer
+          let r2 ← assemble.Runs.clear eR eM row.early
           let r3 ← assemble.Runs.clear eR eM row.sacked
           let self1 ← arrive.Conn.close_row bR bM eR eM
             { row with
-              state := row.state
-              send := { row.send with buffer := r }
-              recv := { row.recv with buffer := r1, early := r2 }
+              incarnation.state := row.incarnation.state
+              send_buffer := r
+              recv_buffer := r1
+              early := r2
               reports := { row.reports with close := cr, pending := true }
               sacked := r3 }
           ok (true, self1))) = ok (closed, row') ∧
         (closed = true →
-          ((row.idle = conn.Idle.On ∧
-            row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val ∧
-            row.user_timeout_at.val = userTimeoutDeadline row ∧
-            row.user_timeout_ms ≠ seq.FAR ∧
-            HasFourTuple row.state ∧
-            row.state ≠ conn.State.TimeWait ∧
-            ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
-               row.send.una ≠ row.send.iss)) ∨
+          ((row.incarnation.idle = conn.Idle.On ∧
+            row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val ∧
+            row.incarnation.user_timeout_at.val = userTimeoutDeadline row ∧
+            row.settings.user_timeout_ms ≠ seq.FAR ∧
+            HasFourTuple row.incarnation.state ∧
+            row.incarnation.state ≠ conn.State.TimeWait ∧
+            ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+               row.incarnation.send.una ≠ row.incarnation.send.iss)) ∨
            idleUtAtFar row now) ∧
-          (∃ rs, conn.ReopenState.NONE = ok rs ∧
+          (∃ rs, conn.ReopenState.NONE = rs ∧
             row' = { row with
-              state := conn.State.Closed,
+              incarnation.state := conn.State.Closed,
               owes := match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true,
-              ack_owed := false,
+              incarnation.ack_owed := false,
               changed := true,
-              keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := row.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
-              timers := conn.Timers.NONE,
-              send := { row.send with
-                buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-                fin := conn.Fin.None },
-              recv := { row.recv with
-                buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-                early := { row.recv.early with len := 0#usize } },
+              incarnation.keep_alive_owed := conn.KeepAlive.No,
+              incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ (conn.COLD_DEFERRED ||| conn.COLD_IW),
+              incarnation.timers := conn.Timers.NONE,
+              incarnation.send.fin := conn.Fin.None,
+              send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+              recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+              early := { row.early with len := 0#usize },
               sacked := { row.sacked with len := 0#usize },
               reports := { row.reports with
-                close := if row.send.una.val < row.send.max.val
+                close := if row.incarnation.send.una.val < row.incarnation.send.max.val
                   then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
                 pending := true },
-              keep_alive_at := seq.FAR,
-              user_timeout_at := seq.FAR,
+              incarnation.keep_alive_at := seq.FAR,
+              incarnation.user_timeout_at := seq.FAR,
+              incarnation.tw_at_far := false,
               reopen := rs })) ∧
         (closed = false → False) := by
     intro htrig
     have hpost_and_dead :
-        ((row.idle = conn.Idle.On ∧
-          row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val ∧
-          row.user_timeout_at.val = userTimeoutDeadline row ∧
-          row.user_timeout_ms ≠ seq.FAR ∧
-          HasFourTuple row.state ∧
-          row.state ≠ conn.State.TimeWait ∧
-          ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
-             row.send.una ≠ row.send.iss)) ∨
+        ((row.incarnation.idle = conn.Idle.On ∧
+          row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val ∧
+          row.incarnation.user_timeout_at.val = userTimeoutDeadline row ∧
+          row.settings.user_timeout_ms ≠ seq.FAR ∧
+          HasFourTuple row.incarnation.state ∧
+          row.incarnation.state ≠ conn.State.TimeWait ∧
+          ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+             row.incarnation.send.una ≠ row.incarnation.send.iss)) ∨
          idleUtAtFar row now) ∧
-        ¬ (((decide (row.send.window = 0#u64) && pa) && decide (row.send.una > row.send.iss)) = true) := by
+        ¬ (((decide (row.incarnation.send.window = 0#u64) && pa) && decide (row.incarnation.send.una > row.incarnation.send.iss)) = true) := by
       rcases htrig with hut_r | hfar
-      · have hidle_on : row.idle = conn.Idle.On := by
-          cases ho : row.idle with
+      · have hidle_on : row.incarnation.idle = conn.Idle.On := by
+          cases ho : row.incarnation.idle with
           | On => rfl
           | Off =>
             obtain ⟨_, hut⟩ := hidle_exact.2.1 ho
             rw [hut] at hut_r; omega
         obtain ⟨_, hut_eq⟩ := hidle_exact.2.2 hidle_on
         have hut_lt : userTimeoutDeadline row < seq.FAR.val := by rw [← hut_eq]; exact hut_r.2
-        have hms_ne : row.user_timeout_ms ≠ seq.FAR := by
+        have hms_ne : row.settings.user_timeout_ms ≠ seq.FAR := by
           intro h; unfold userTimeoutDeadline at hut_lt; simp [h] at hut_lt
-        have hft : HasFourTuple row.state := by
+        have hft : HasFourTuple row.incarnation.state := by
           unfold userTimeoutDeadline at hut_lt
-          cases hs' : row.state <;> simp [hs', HasFourTuple] at hut_lt ⊢
-        have hntw : row.state ≠ conn.State.TimeWait := by
+          cases hs' : row.incarnation.state <;> simp [hs', HasFourTuple] at hut_lt ⊢
+        have hntw : row.incarnation.state ≠ conn.State.TimeWait := by
           intro h; unfold userTimeoutDeadline at hut_lt; simp [h] at hut_lt
-        have hnz : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
-            row.send.una ≠ row.send.iss) := by
+        have hnz : ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+            row.incarnation.send.una ≠ row.incarnation.send.iss) := by
           rintro ⟨hw, hp, hsyn⟩
           rw [userTimeoutDeadline_of_hasFourTuple row hft hntw] at hut_lt
-          have hsyn_f : (row.send.una == row.send.iss) = false := by
+          have hsyn_f : (row.incarnation.send.una == row.incarnation.send.iss) = false := by
             simp [beq_eq_false_iff_ne, hsyn]
           simp [hms_ne, hw, hp, hsyn_f] at hut_lt
         refine ⟨Or.inl ⟨hidle_on, hut_r.1, hut_r.2, hut_eq, hms_ne, hft, hntw, hnz⟩, ?_⟩
@@ -1152,21 +1133,20 @@ theorem idle_due_spec {B E : Type}
         exact hfar.2.2.2.2.1 ⟨hw, hp, hlt⟩
     obtain ⟨hpost, hdead⟩ := hpost_and_dead
     set cr : conn.CloseReport :=
-      if row.send.una.val < row.send.max.val
+      if row.incarnation.send.una.val < row.incarnation.send.max.val
       then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted
-    have hcr_eq : (if row.send.max > row.send.una
+    have hcr_eq : (if row.incarnation.send.max > row.incarnation.send.una
         then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted) = ok cr := by
-      by_cases h : row.send.una.val < row.send.max.val
-      · have hgt : row.send.max > row.send.una := by simpa [uscalar_gt_iff] using h
+      by_cases h : row.incarnation.send.una.val < row.incarnation.send.max.val
+      · have hgt : row.incarnation.send.max > row.incarnation.send.una := by simpa [uscalar_gt_iff] using h
         simp [cr, h, hgt]
-      · have hngt : ¬ (row.send.max > row.send.una) := by simpa [uscalar_gt_iff] using h
+      · have hngt : ¬ (row.incarnation.send.max > row.incarnation.send.una) := by simpa [uscalar_gt_iff] using h
         simp [cr, h, hngt]
     set rowMid : conn.Conn B E :=
       { row with
-        send := { row.send with buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
-        recv := { row.recv with
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          early := { row.recv.early with len := 0#usize } },
+        send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+        recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+        early := { row.early with len := 0#usize },
         reports := { row.reports with close := cr, pending := true },
         sacked := { row.sacked with len := 0#usize } }
     obtain ⟨rs, row', hrs_eq, hcl_eq, hrow'_eq, _, _, _, _⟩ := close_row_spec bR bM eR eM rowMid
@@ -1175,50 +1155,50 @@ theorem idle_due_spec {B E : Type}
       ring.Ring.clear, assemble.Runs.clear]
     exact by change (do let self1 ← arrive.Conn.close_row bR bM eR eM rowMid; ok (true, self1)) = ok (true, row')
              rw [hcl_eq, bind_ok]
-  by_cases hidle_r : row.timers.idle.val ≤ now.val ∧ row.timers.idle.val < seq.FAR.val
+  by_cases hidle_r : row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val
   · simp only [decide_eq_true hidle_r, ↓reduceIte]
-    by_cases hut_any : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+    by_cases hut_any : (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∨
         idleUtAtFar row now
-    · have hcond_t : (decide (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ||
-          ((((((decide (now = seq.FAR) && decide (row.user_timeout_ms < seq.FAR)) &&
+    · have hcond_t : (decide (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ||
+          ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
             decide (¬ inact = true)) &&
-            decide (¬ (((decide (row.send.window = 0#u64) && pa) &&
-              decide (row.send.una > row.send.iss)) = true))) &&
-            decide (row.send.max > row.send.una)) &&
-            decide (el ≥ row.user_timeout_ms)))) = true := by
+            decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
+              decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
+            decide (row.incarnation.send.max > row.incarnation.send.una)) &&
+            decide (el ≥ row.settings.user_timeout_ms)))) = true := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, hutFar_iff]; exact hut_any
       simp only [hcond_t, ↓reduceIte]
       obtain ⟨cl, r', h1, h2, h3⟩ := hclose hut_any
       exact ⟨cl, r', h1, h2, fun hf => False.elim (h3 hf)⟩
-    · have hcond_f : ¬ ((decide (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ||
-          ((((((decide (now = seq.FAR) && decide (row.user_timeout_ms < seq.FAR)) &&
+    · have hcond_f : ¬ ((decide (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ||
+          ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
             decide (¬ inact = true)) &&
-            decide (¬ (((decide (row.send.window = 0#u64) && pa) &&
-              decide (row.send.una > row.send.iss)) = true))) &&
-            decide (row.send.max > row.send.una)) &&
-            decide (el ≥ row.user_timeout_ms)))) = true) := by
+            decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
+              decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
+            decide (row.incarnation.send.max > row.incarnation.send.una)) &&
+            decide (el ≥ row.settings.user_timeout_ms)))) = true) := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, hutFar_iff]; exact hut_any
       simp only [hcond_f, ↓reduceIte]
-      have hidle_on : row.idle = conn.Idle.On := by
-        cases ho : row.idle with
+      have hidle_on : row.incarnation.idle = conn.Idle.On := by
+        cases ho : row.incarnation.idle with
         | On => rfl
         | Off =>
           obtain ⟨hka, hut⟩ := hidle_exact.2.1 ho
           have := hidle_exact.1
           rw [hka, hut] at this
           omega
-      have hut_nr : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) :=
+      have hut_nr : ¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) :=
         fun h => hut_any (Or.inl h)
       have hfar_nr : ¬ idleUtAtFar row now := fun h => hut_any (Or.inr h)
       rw [seq_reached_eq, bind_ok]
-      by_cases hka_r : row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val
+      by_cases hka_r : row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val
       · simp only [decide_eq_true hka_r, ↓reduceIte, hrow_st, keep_alive_due_spec, bind_ok]
-        set elig : Bool := match row.state with | .Established | .CloseWait | .FinWait2 => true | _ => false
+        set elig : Bool := match row.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false
         set row1 : conn.Conn B E :=
-          if elig && (row.send.max = row.send.una)
-          then { row with keep_alive_owed := conn.KeepAlive.Owed }
-          else { row with keep_alive_from := now }
-        have hiss1 : HasFourTuple row1.state → row1.send.iss.val ≤ row1.send.una.val := by
+          if elig && (row.incarnation.send.max = row.incarnation.send.una)
+          then { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+          else { row with incarnation.keep_alive_from := now }
+        have hiss1 : HasFourTuple row1.incarnation.state → row1.incarnation.send.iss.val ≤ row1.incarnation.send.una.val := by
           dsimp only [row1]; split <;> exact hiss
         obtain ⟨ka, ut, idle_t, wake_t, harm, hka1, hut1, hidle1, hwake1⟩ :=
           arm_idle_spec bR bM eR eM row1 hiss1
@@ -1227,15 +1207,15 @@ theorem idle_due_spec {B E : Type}
           (fun _ => ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨hidle_on, row1, ka, ut, idle_t, wake_t, ?_, rfl, hka1, hut1, hidle1, hwake1⟩⟩)⟩
         right
         refine ⟨hka_r.1, hka_r.2, ?_⟩
-        by_cases hcond : elig = true ∧ row.send.max = row.send.una
+        by_cases hcond : elig = true ∧ row.incarnation.send.max = row.incarnation.send.una
         · left
-          have hst : row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2 := by
+          have hst : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2 := by
             dsimp only [elig] at hcond
-            cases hs' : row.state <;> simp [hs'] at hcond ⊢
+            cases hs' : row.incarnation.state <;> simp [hs'] at hcond ⊢
           refine ⟨hst, hcond.2, ?_⟩
           simp [row1, hcond.1, hcond.2]
         · right
-          have hcond_f' : (elig && decide (row.send.max = row.send.una)) = false := by
+          have hcond_f' : (elig && decide (row.incarnation.send.max = row.incarnation.send.una)) = false := by
             simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
             by_cases he : elig = true
             · right; exact fun h => hcond ⟨he, h⟩
@@ -1248,26 +1228,26 @@ theorem idle_due_spec {B E : Type}
         exact ⟨false, _, rfl, (fun h => by cases h), (fun _ =>
           ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨hidle_on, row, ka, ut, idle_t, wake_t, Or.inl rfl, rfl, hka1, hut1, hidle1, hwake1⟩⟩)⟩
   · simp only [decide_eq_false hidle_r, Bool.false_eq_true, ↓reduceIte]
-    by_cases hut_any : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+    by_cases hut_any : (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∨
         idleUtAtFar row now
-    · have hcond_t : (decide (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ||
-          ((((((decide (now = seq.FAR) && decide (row.user_timeout_ms < seq.FAR)) &&
+    · have hcond_t : (decide (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ||
+          ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
             decide (¬ inact = true)) &&
-            decide (¬ (((decide (row.send.window = 0#u64) && pa) &&
-              decide (row.send.una > row.send.iss)) = true))) &&
-            decide (row.send.max > row.send.una)) &&
-            decide (el ≥ row.user_timeout_ms)))) = true := by
+            decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
+              decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
+            decide (row.incarnation.send.max > row.incarnation.send.una)) &&
+            decide (el ≥ row.settings.user_timeout_ms)))) = true := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, hutFar_iff]; exact hut_any
       simp only [hcond_t, ↓reduceIte]
       obtain ⟨cl, r', h1, h2, h3⟩ := hclose hut_any
       exact ⟨cl, r', h1, h2, fun hf => False.elim (h3 hf)⟩
-    · have hcond_f : ¬ ((decide (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ||
-          ((((((decide (now = seq.FAR) && decide (row.user_timeout_ms < seq.FAR)) &&
+    · have hcond_f : ¬ ((decide (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ||
+          ((((((decide (now = seq.FAR) && decide (row.settings.user_timeout_ms < seq.FAR)) &&
             decide (¬ inact = true)) &&
-            decide (¬ (((decide (row.send.window = 0#u64) && pa) &&
-              decide (row.send.una > row.send.iss)) = true))) &&
-            decide (row.send.max > row.send.una)) &&
-            decide (el ≥ row.user_timeout_ms)))) = true) := by
+            decide (¬ (((decide (row.incarnation.send.window = 0#u64) && pa) &&
+              decide (row.incarnation.send.una > row.incarnation.send.iss)) = true))) &&
+            decide (row.incarnation.send.max > row.incarnation.send.una)) &&
+            decide (el ≥ row.settings.user_timeout_ms)))) = true) := by
         simp only [Bool.or_eq_true, decide_eq_true_eq, hutFar_iff]; exact hut_any
       simp only [hcond_f, ↓reduceIte, hrow_st]
       exact ⟨false, row, rfl, (fun h => by cases h), (fun _ =>
@@ -1348,28 +1328,29 @@ theorem earliestOutstanding_of_row {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hft : HasFourTuple row.state)
-    (hiss : row.send.iss.val ≤ row.send.una.val)
-    (huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    (hft : HasFourTuple row.incarnation.state)
+    (hiss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (huna : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
+    (hdiff : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
     earliestOutstanding inc.agreed inc.proto =
-      if row.send.una.val < row.send.max.val
-      then some (UInt32.ofNat row.send.una.val) else none := by
+      if row.incarnation.send.una.val < row.incarnation.send.max.val
+      then some (UInt32.ofNat row.incarnation.send.una.val) else none := by
   unfold earliestOutstanding
-  by_cases hlt : row.send.una.val < row.send.max.val
+  by_cases hlt : row.incarnation.send.una.val < row.incarnation.send.max.val
   · simp only [hlt, ↓reduceIte]
-    have hss := hrm.snd_sync hft (by omega)
-    have hne : UInt32.ofNat row.send.una.val ≠ UInt32.ofNat row.send.max.val :=
+    have hsent : row.incarnation.send.iss.val < row.incarnation.send.max.val := by omega
+    have hss := hrm.snd_sync hft hsent
+    have hne : UInt32.ofNat row.incarnation.send.una.val ≠ UInt32.ofNat row.incarnation.send.max.val :=
       uint32_ofNat_ne_of_lt_sub hlt (by omega)
     rw [hss.1, hss.2.1, hss.2.2.1]
     simp [hne]
   · simp only [hlt, ↓reduceIte]
-    have heq : row.send.una.val = row.send.max.val := by omega
-    by_cases him : row.send.iss.val < row.send.max.val
+    have heq : row.incarnation.send.una.val = row.incarnation.send.max.val := by omega
+    by_cases him : row.incarnation.send.iss.val < row.incarnation.send.max.val
     · have hss := hrm.snd_sync hft him
       rw [hss.1, hss.2.1, hss.2.2.1, heq]
       simp
-    · have hmeq : row.send.max.val = row.send.iss.val := by omega
+    · have hmeq : row.incarnation.send.max.val = row.incarnation.send.iss.val := by omega
       have hnosyn := hrm.unsent_syn_no_syns hft hmeq
       have hiss_n := sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnosyn
       rw [hiss_n]; simp
@@ -1384,52 +1365,52 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hft : HasFourTuple row.state)
-    (hnot_tw : row.state ≠ conn.State.TimeWait)
-    (hiss : row.send.iss.val ≤ row.send.una.val)
-    (huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hidle_off : row.idle = conn.Idle.Off ↔
-      (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
-    (hut_exact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)
-    (hout_sync : row.idle = conn.Idle.On → row.send.una.val < row.send.max.val →
-      row.outstanding_since = row.retrans.una_since)
-    (hnr : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val))
-    (hfar_guard : now = seq.FAR → row.user_timeout_ms ≠ seq.FAR →
-      row.send.una.val < row.send.max.val →
-      row.outstanding_since.val + row.user_timeout_ms.val ≠ seq.FAR.val) :
+    (hft : HasFourTuple row.incarnation.state)
+    (hnot_tw : row.incarnation.state ≠ conn.State.TimeWait)
+    (hiss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (huna : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
+    (hdiff : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
+    (hidle_off : row.incarnation.idle = conn.Idle.Off ↔
+      (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR))
+    (hut_exact : row.incarnation.idle = conn.Idle.On → row.incarnation.user_timeout_at.val = userTimeoutDeadline row)
+    (hout_sync : row.incarnation.idle = conn.Idle.On → row.incarnation.send.una.val < row.incarnation.send.max.val →
+      row.incarnation.outstanding_since = row.incarnation.retrans.una_since)
+    (hnr : ¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val))
+    (hfar_guard : now = seq.FAR → row.settings.user_timeout_ms ≠ seq.FAR →
+      row.incarnation.send.una.val < row.incarnation.send.max.val →
+      row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val ≠ seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
-  by_cases hms : row.user_timeout_ms = seq.FAR
+  by_cases hms : row.settings.user_timeout_ms = seq.FAR
   · apply userTimeoutExpiredAt_eq_false_of_none_timeout
     have hset := hrm.settings_sync.2.2.2.1
-    rw [hms] at hset; simpa using hset
-  by_cases hmax : row.send.una.val < row.send.max.val
+    rw [show row.user_timeout_ms = seq.FAR from hms] at hset; simpa using hset
+  by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
   · by_cases hpa : probesAnswered inc.agreed inc.proto = true
     · exact userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ hpa
     · have hpa_f : probesAnswered inc.agreed inc.proto = false := by
         cases h' : probesAnswered inc.agreed inc.proto <;> simp_all
-      have hidle_on : row.idle = conn.Idle.On := by
-        cases ho : row.idle with
+      have hidle_on : row.incarnation.idle = conn.Idle.On := by
+        cases ho : row.incarnation.idle with
         | On => rfl
         | Off => exact absurd (hidle_off.mp ho).2 hms
-      have hnot_zw : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) := by
+      have hnot_zw : ¬ (row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes) := by
         intro hzw
         have := ((hrm.alive_sync hft).2.2 hnot_tw).mp hzw
         rw [hpa_f] at this; cases this
-      have hut_eq : row.user_timeout_at.val =
-          min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val := by
+      have hut_eq : row.incarnation.user_timeout_at.val =
+          min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val := by
         rw [hut_exact hidle_on, userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
-        have hnz : ¬ (row.send.window = 0#u64 ∧
-            (match row.probe_answered with | .Yes => true | .No => false) = true ∧
-            (row.send.una == row.send.iss) = false) := by
+        have hnz : ¬ (row.incarnation.send.window = 0#u64 ∧
+            (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
+            (row.incarnation.send.una == row.incarnation.send.iss) = false) := by
           rintro ⟨hw, hp, _⟩
-          have hp' : row.probe_answered = conn.Answered.Yes := by
-            cases h' : row.probe_answered <;> simp [h'] at hp ⊢
+          have hp' : row.incarnation.probe_answered = conn.Answered.Yes := by
+            cases h' : row.incarnation.probe_answered <;> simp [h'] at hp ⊢
           exact hnot_zw ⟨hw, hp'⟩
         simp only [hms, hnz, hmax, ↓reduceIte]
-      have hlt : now.val < row.outstanding_since.val + row.user_timeout_ms.val := by
+      have hlt : now.val < row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val := by
         have hnow_le : now.val ≤ seq.FAR.val := u64_val_le_far now
-        by_cases hlt_far : row.outstanding_since.val + row.user_timeout_ms.val < seq.FAR.val
+        by_cases hlt_far : row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val < seq.FAR.val
         · rw [hut_eq] at hnr; omega
         · by_cases hnow_eq : now = seq.FAR
           · have hneq := hfar_guard hnow_eq hms hmax
@@ -1439,14 +1420,14 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
               omega
             omega
       have hset := hrm.settings_sync.2.2.2.1
-      simp only [hms, ↓reduceIte] at hset
+      simp only [conn.Conn.user_timeout_ms, hms, ↓reduceIte] at hset
       have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
       simp only [hmax, ↓reduceIte] at heo
       have hst := (hrm.retrans_sync hft hmax).1
       have hos := hout_sync hidle_on hmax
       rw [← hos] at hst
       exact userTimeoutExpiredAt_eq_false_of_lt inc.agreed (entries inc.log) now.val
-        row.user_timeout_ms.val row.outstanding_since.val (UInt32.ofNat row.send.una.val)
+        row.settings.user_timeout_ms.val row.incarnation.outstanding_since.val (UInt32.ofNat row.incarnation.send.una.val)
         hset heo hst hlt
   · apply userTimeoutExpiredAt_eq_false_of_none_outstanding
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
@@ -1462,88 +1443,90 @@ theorem idle_due_true_rfc {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hidle_on : row.idle = conn.Idle.On)
-    (hut_le : row.user_timeout_at.val ≤ now.val)
-    (hut_lt : row.user_timeout_at.val < seq.FAR.val)
-    (hut_eq : row.user_timeout_at.val = userTimeoutDeadline row)
-    (hms_ne : row.user_timeout_ms ≠ seq.FAR)
-    (hft : HasFourTuple row.state)
-    (hiss : row.send.iss.val ≤ row.send.una.val)
-    (huna : row.send.una.val ≤ row.send.max.val)
-    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
-    (hnot_tw : row.state ≠ conn.State.TimeWait)
-    (hout_sync : row.idle = conn.Idle.On → row.send.una.val < row.send.max.val →
-      row.outstanding_since = row.retrans.una_since)
-    (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false) :
+    (hidle_on : row.incarnation.idle = conn.Idle.On)
+    (hut_le : row.incarnation.user_timeout_at.val ≤ now.val)
+    (hut_lt : row.incarnation.user_timeout_at.val < seq.FAR.val)
+    (hut_eq : row.incarnation.user_timeout_at.val = userTimeoutDeadline row)
+    (hms_ne : row.settings.user_timeout_ms ≠ seq.FAR)
+    (hft : HasFourTuple row.incarnation.state)
+    (hiss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (huna : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
+    (hdiff : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
+    (hnot_tw : row.incarnation.state ≠ conn.State.TimeWait)
+    (hout_sync : row.incarnation.idle = conn.Idle.On → row.incarnation.send.una.val < row.incarnation.send.max.val →
+      row.incarnation.outstanding_since = row.incarnation.retrans.una_since)
+    (hsyn_no_pa : row.incarnation.send.una = row.incarnation.send.iss → probesAnswered inc.agreed inc.proto = false) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val
-      (if row.send.una.val < row.send.max.val
+      (if row.incarnation.send.una.val < row.incarnation.send.max.val
        then TimerCloseKind.idleUserTimeout else TimerCloseKind.idleKeepAlive) := by
   have htw_f : timeWait inc.agreed inc.proto = false := by
     have hst := (hrm.state_sync hft).1
-    cases hs : row.state <;> simp [hs, HasFourTuple] at hft hnot_tw hst <;> exact hst
+    cases hs : row.incarnation.state <;> simp [hs, HasFourTuple] at hft hnot_tw hst <;> exact hst
   refine ⟨htw_f, ?_⟩
   have hut_dl : userTimeoutDeadline row < seq.FAR.val := by rw [← hut_eq]; exact hut_lt
   rw [userTimeoutDeadline_of_hasFourTuple row hft hnot_tw] at hut_dl
   simp only [hms_ne, ↓reduceIte] at hut_dl
-  have hnz_cond : ¬ (row.send.window = 0#u64 ∧
-      (match row.probe_answered with | .Yes => true | .No => false) = true ∧
-      (row.send.una == row.send.iss) = false) := by
+  have hnz_cond : ¬ (row.incarnation.send.window = 0#u64 ∧
+      (match row.incarnation.probe_answered with | .Yes => true | .No => false) = true ∧
+      (row.incarnation.send.una == row.incarnation.send.iss) = false) := by
     intro h; simp only [h.1, h.2.1, h.2.2, and_self, ↓reduceIte] at hut_dl; omega
   simp only [hnz_cond, ↓reduceIte] at hut_dl
-  by_cases hmax : row.send.una.val < row.send.max.val
+  by_cases hmax : row.incarnation.send.una.val < row.incarnation.send.max.val
   · simp only [hmax, ↓reduceIte] at hut_dl ⊢
     have hpa_f : probesAnswered inc.agreed inc.proto = false := by
-      by_cases hsyn : row.send.una = row.send.iss
+      by_cases hsyn : row.incarnation.send.una = row.incarnation.send.iss
       · exact hsyn_no_pa hsyn
       · cases hpa : probesAnswered inc.agreed inc.proto with
         | false => rfl
         | true =>
           obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
-          have hsyn_f : (row.send.una == row.send.iss) = false := by
+          have hsyn_f : (row.incarnation.send.una == row.incarnation.send.iss) = false := by
             simp [beq_eq_false_iff_ne, hsyn]
+          change row.incarnation.probe_answered = .Yes at hp
           exact absurd ⟨hw, by rw [hp], hsyn_f⟩ hnz_cond
     have hset := hrm.settings_sync.2.2.2.1
-    simp only [hms_ne, ↓reduceIte] at hset
+    simp only [conn.Conn.user_timeout_ms, hms_ne, ↓reduceIte] at hset
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
     have hst := (hrm.retrans_sync hft hmax).1
     have hos := hout_sync hidle_on hmax
     rw [← hos] at hst
-    have hle : row.outstanding_since.val + row.user_timeout_ms.val ≤ now.val := by
-      have : row.user_timeout_at.val =
-          min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val := by
+    have hle : row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val ≤ now.val := by
+      have : row.incarnation.user_timeout_at.val =
+          min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val := by
         rw [hut_eq, userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
         simp only [hms_ne, hnz_cond, hmax, ↓reduceIte]
       omega
     exact userTimeoutExpiredAt_eq_true_of inc.agreed (entries inc.log) now.val
-      row.user_timeout_ms.val row.outstanding_since.val (UInt32.ofNat row.send.una.val)
+      row.settings.user_timeout_ms.val row.incarnation.outstanding_since.val (UInt32.ofNat row.incarnation.send.una.val)
       hpa_f hset heo hst hle
   · simp only [hmax, ↓reduceIte] at hut_dl ⊢
-    have hka2 : row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val := by
+    have hka2 : row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val := by
       by_contra hc; simp only [hc, ↓reduceIte] at hut_dl; omega
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
     have hka_on : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
       have hset := hrm.settings_sync.2.2.2.2.1
-      rw [hset]; simp [hka2.1]
+      rw [hset]; simp [conn.Conn.keep_alive_ms, hka2.1]
     have hprobes : 2 ≤ keepAlivesUnanswered inc.agreed inc.proto := by
-      have := (hrm.alive_sync hft).1
+      have hcounts := (hrm.alive_sync hft).1
+      simp only [conn.Conn.probes_unanswered] at hcounts
       omega
     refine ⟨heo, hka_on, hprobes, ?_⟩
     intro tk htk
-    have htk_le : tk ≤ row.keep_alive_from.val :=
+    have htk_le : tk ≤ row.incarnation.keep_alive_from.val :=
       ((hrm.alive_sync hft).2.1 hidle_on).2.2 tk htk
     have hrto_le : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
-        (row.rtt.rto.val : Rat) := (hrm.rto_sync hft).1
-    have hby_rto : min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
-        row.user_timeout_at.val := by
+        (row.incarnation.rtt.rto.val : Rat) := (hrm.rto_sync hft).1
+    have hby_rto : min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
+        row.incarnation.user_timeout_at.val := by
       rw [hut_eq, userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
       simp only [hms_ne, hnz_cond, hmax, hka2.1, hka2.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
       exact le_max_right _ _
-    have hsum_le : row.keep_alive_from.val + row.rtt.rto.val ≤ now.val := by omega
-    have hnat_rat : ((tk : Rat) + (row.rtt.rto.val : Rat)) ≤ (now.val : Rat) := by
-      exact_mod_cast (show tk + row.rtt.rto.val ≤ now.val by omega)
+    have hsum_le : row.incarnation.keep_alive_from.val + row.incarnation.rtt.rto.val ≤ now.val := by omega
+    have hnat_rat : ((tk : Rat) + (row.incarnation.rtt.rto.val : Rat)) ≤ (now.val : Rat) := by
+      exact_mod_cast (show tk + row.incarnation.rtt.rto.val ≤ now.val by omega)
     linarith
 
 /-! ## 8. `arrive.Conn.check_retrans_r1_r2` -/
@@ -1552,54 +1535,55 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) :
-    let syn : Bool := decide (row.send.una = row.send.iss)
-    let zwp : Bool := !syn && (row.send.window == 0#u64)
+    let syn : Bool := decide (row.incarnation.send.una = row.incarnation.send.iss)
+    let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
     let zwpAnswered : Prop :=
-      row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
-    let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
-    let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes
+    let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.una_since
+    let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
     let blocked := ¬ zwpAnswered ∧ since ≠ seq.FAR ∧
       r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-      conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val
+      conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
     ∃ allow row',
       arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (allow, row') ∧
-      (allow = false → blocked ∧ row' = { row with resend := conn.Resend.No }) ∧
+      (allow = false → blocked ∧ row' = { row with incarnation.resend := conn.Resend.No }) ∧
       (allow = true → row' = row ∧ ¬ blocked) := by
   dsimp only
   set since : U64 :=
-    if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
-    then row.retrans.probe_since else row.retrans.una_since
-  set r2 : U64 := if decide (row.send.una = row.send.iss) = true
-    then row.retrans.r2_syn_ms else row.retrans.r2_ms
-  have hsince_eq : (if (decide (row.send.una ≠ row.send.iss) &&
-      decide (row.send.window = 0#u64)) = true
-      then ok row.retrans.probe_since else ok row.retrans.una_since) = ok since := by
-    by_cases syn : row.send.una = row.send.iss <;>
-      by_cases window : row.send.window = 0#u64 <;> simp [since, syn, window]
-  have hr2_eq : (if row.send.una = row.send.iss
-      then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
-    by_cases syn : row.send.una = row.send.iss <;> simp [r2, syn]
+    if (!decide (row.incarnation.send.una = row.incarnation.send.iss) && (row.incarnation.send.window == 0#u64)) = true
+    then row.incarnation.retrans.probe_since else row.incarnation.retrans.una_since
+  set r2 : U64 := if decide (row.incarnation.send.una = row.incarnation.send.iss) = true
+    then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
+  have hsince_eq : (if (decide (row.incarnation.send.una ≠ row.incarnation.send.iss) &&
+      decide (row.incarnation.send.window = 0#u64)) = true
+      then ok row.incarnation.retrans.probe_since else ok row.incarnation.retrans.una_since) = ok since := by
+    by_cases syn : row.incarnation.send.una = row.incarnation.send.iss <;>
+      by_cases window : row.incarnation.send.window = 0#u64 <;> simp [since, syn, window]
+  have hr2_eq : (if row.incarnation.send.una = row.incarnation.send.iss
+      then ok (row.settings, row.incarnation.retrans.r2_syn_ms)
+      else ok (row.settings, row.settings.r2_ms)) = ok (row.settings, r2) := by
+    by_cases syn : row.incarnation.send.una = row.incarnation.send.iss <;> simp [r2, syn]
   unfold arrive.Conn.check_retrans_r1_r2
-  by_cases below : row.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS
+  by_cases below : row.incarnation.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS
   · exact ⟨true, row, by simp [below], Bool.noConfusion,
       fun _ => ⟨rfl, fun hit => (Nat.not_lt_of_le below) hit.2.2.2.2⟩⟩
   rw [ite_eq_right below]
-  have count : conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val := by
+  have count : conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val := by
     exact Nat.lt_of_not_le below
-  by_cases answered : row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.probe_answered = .Yes
+  by_cases answered : row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧
+      row.incarnation.probe_answered = .Yes
   · refine ⟨true, row, ?_, Bool.noConfusion,
       fun _ => ⟨rfl, fun hit => hit.1 answered⟩⟩
-    have guard : (decide (row.send.una ≠ row.send.iss) &&
-        decide (row.send.window = 0#u64)) = true := by
+    have guard : (decide (row.incarnation.send.una ≠ row.incarnation.send.iss) &&
+        decide (row.incarnation.send.window = 0#u64)) = true := by
       simp [answered.1, answered.2.1]
     simp only [answered.2.2, bind_ok, uncurry_apply_pair, Bool.and_true, guard, ite_true]
     rw [← answered.2.2]
-  cases probe : row.probe_answered <;> simp only [bind_ok, uncurry_apply_pair]
+  cases probe : row.incarnation.probe_answered <;> simp only [bind_ok, uncurry_apply_pair]
   case' No => simp only [Bool.and_false, Bool.false_eq_true, ite_false]
   case' Yes =>
-    have notExempt : ¬ ((decide (row.send.una ≠ row.send.iss) &&
-        decide (row.send.window = 0#u64)) = true) := by
+    have notExempt : ¬ ((decide (row.incarnation.send.una ≠ row.incarnation.send.iss) &&
+        decide (row.incarnation.send.window = 0#u64)) = true) := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact fun h => answered ⟨h.1, h.2, probe⟩
     rw [Bool.and_true, ite_eq_right notExempt]
@@ -1611,10 +1595,11 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     rw [ite_eq_right stopped]
     obtain ⟨elapsed, elapsedRead, elapsedValue⟩ := seq_sub0_spec now since
     rw [elapsedRead, bind_ok, hr2_eq, bind_ok]
+    simp only [uncurry_apply_pair]
     by_cases due : r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val
     · have ready : (decide (r2 < seq.FAR) && decide (elapsed >= r2)) = true := by
         simp [UScalar.lt_equiv, uscalar_ge_iff, elapsedValue, due.1, due.2]
-      exact ⟨false, { row with resend := .No }, by rw [ite_eq_left ready, ← probe],
+      exact ⟨false, { row with incarnation.resend := .No }, by rw [ite_eq_left ready, ← probe],
         fun _ => ⟨⟨by simpa only [probe] using answered, stopped, due.1, due.2, count⟩,
           by rw [← probe]⟩, Bool.noConfusion⟩
     · have notReady : ¬ ((decide (r2 < seq.FAR) && decide (elapsed >= r2)) = true) := by
