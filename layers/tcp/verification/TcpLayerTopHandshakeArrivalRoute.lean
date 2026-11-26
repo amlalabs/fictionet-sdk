@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveListenSyn
+import TcpLayerTopHandshakeArriveDiscarded
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,5 +197,46 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
       pairNet below (fun r s' => finish host s' now r)
 
 #print axioms arrive_phase_one_transport_decoded
+
+/-- Route every transport datagram through the total decoder. A rejection
+carries the exact native error into the discarded-arrival proof. -/
+theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (rel : TcpTopRel mem laws config key host log events)
+    (decoded : ∀ (src dst : fictionet_core.addresses.Address)
+      (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+      (d : fictionet_proto_tcp.segment.Decoded),
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d) →
+      ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg))) :
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
+  obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
+    _, _, inputBytes, inputLocal, _, _, pairNet, below, finish⟩ :=
+      arrive_transport_setup mem proto dg events
+  obtain ⟨read, decode, _⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+  cases read with
+  | Ok d => exact decoded src dst net bytes d addresses network datagram decode
+  | Err e =>
+    have reason : TcpSegmentRfc.errOf e = decodeErrorOf e := by cases e <;> rfl
+    have wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf e)) := by
+      rw [← reason]
+      have checked := TcpLayerCalls.decode_received_rfc_detailed net bytes (.Err e) decode
+      cases net <;> exact checked
+    have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
+        time ≤ (tcpHostForm config.receive_bytes key).clock log now := by
+      intro event member time recorded
+      have before := rel.clock_inv.host_time_le event member time recorded
+      rw [rel.clock_inv.clock_eq] at before
+      exact Nat.le_trans before (Nat.le_max_right _ _)
+    exact TcpLayerTopHandshakeArriveDiscarded.arrive_transport_discarded now proto dg src dst
+      net bytes sy ce input e rel hostTime decode inputBytes inputLocal pairNet below wire
+      (fun r s' => finish host s' now r)
+
+#print axioms arrive_transport_of_decoded
 
 end TcpLayerTopHandshakeArrivalRoute

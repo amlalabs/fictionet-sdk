@@ -689,11 +689,11 @@ private theorem optionsTolerated_exists : ∀ bs : TcpProtoSpec.Bytes,
                 exact ⟨TcpProtoSpec.decodeOption k (body.take (l.toNat - 2)) :: os,
                   .option heol hnop hill.1 hill.2 hw hos⟩
 
-theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.Network)
+theorem decode_received_rfc_detailed (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (r : core.result.Result fictionet_proto_tcp.segment.Decoded fictionet_proto_tcp.segment.DecodeError)
     (hdec : fictionet_proto_tcp.segment.decode_received network bytes = ok r) :
     match r with
-    | .Err _ => ∃ e, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)
+    | .Err e => TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop (TcpSegmentRfc.errOf e))
     | .Ok d =>
         ∃ seg, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.accept seg) ∧
           seg.header = {
@@ -718,7 +718,7 @@ theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.
       simp only [TcpProtoSpec.fixedHeaderLen, hlen_tb]
       have : bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] using h20
       omega
-    exact ⟨.tooShort, hlt20⟩
+    exact hlt20
   · simp only [h20, ↓reduceIte] at hdec
     have hge20 : 20 ≤ bytes.length := by
       have : ¬ bytes.length < 20 := by simpa [fictionet_proto_tcp.segment.FIXED_LEN, Slice.len_val] using h20
@@ -734,7 +734,7 @@ theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.
       have hgt : TcpProtoSpec.maxSegmentLen net⟦network⟧ < ⟪bytes.val⟫.length := by
         have : m.val < bytes.length := by simpa [Slice.len_val] using hmax
         omega
-      exact ⟨.tooLong, hgt⟩
+      exact hgt
     · simp only [hmax, ↓reduceIte] at hdec
       have hle_max : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network) := by
         have : ¬ m.val < bytes.length := by simpa [Slice.len_val] using hmax
@@ -760,7 +760,7 @@ theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.
         have hlt5 : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset < 5 := by
           have : doff.val < 5 := hdo5
           omega
-        exact ⟨.dataOffsetTooSmall, hge20_tb, hlt5⟩
+        exact ⟨hge20_tb, hlt5⟩
       · simp only [hdo5, ↓reduceIte] at hdec
         have hge5 : 5 ≤ (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset := by
           have : ¬ doff.val < 5 := hdo5
@@ -783,7 +783,7 @@ theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.
           have hlt_hl : ⟪bytes.val⟫.length < 4 * (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset := by
             have : bytes.length < hl.val := by simpa [Slice.len_val] using hbey
             omega
-          exact ⟨.dataOffsetBeyondSegment, hge20_tb, hlt_hl⟩
+          exact ⟨hge20_tb, hlt_hl⟩
         · simp only [hbey, ↓reduceIte] at hdec
           have hge_hl : 4 * (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset ≤ ⟪bytes.val⟫.length := by
             have : ¬ bytes.length < hl.val := by simpa [Slice.len_val] using hbey
@@ -795,7 +795,7 @@ theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.
             simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdec; subst hdec
             have hckf : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = false := by
               rw [← hnet_eq, ← htb_eq]; exact hck_eq.symm
-            exact ⟨.badChecksum, hge20_tb, hckf⟩
+            exact ⟨hge20_tb, hckf⟩
           | true =>
             simp only [↓reduceIte] at hdec
             obtain ⟨flds, hflds, hfok⟩ := TcpSegmentRfc.ok_of_spec (TcpSegmentRfc.fields_spec bytes hge20)
@@ -845,6 +845,29 @@ theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.
             · simp only [TcpProtoSpec.parseHeader, ← htb_eq]
               rw [← hfok.src, ← hfok.dst, ← hfok.seq, ← hfok.ack, ← hfok.off,
                   ← hfok.res, ← hfok.flags, ← hfok.win, ← hfok.sum, ← hfok.urg]
+
+theorem decode_received_rfc_with_options (network : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (r : core.result.Result fictionet_proto_tcp.segment.Decoded fictionet_proto_tcp.segment.DecodeError)
+    (hdec : fictionet_proto_tcp.segment.decode_received network bytes = ok r) :
+    match r with
+    | .Err _ => ∃ e, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)
+    | .Ok d =>
+        ∃ seg, TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.accept seg) ∧
+          seg.header = {
+            srcPort := UInt16.ofNat d.fields.source_port.val,
+            dstPort := UInt16.ofNat d.fields.destination_port.val,
+            seq := UInt32.ofNat d.fields.sequence.val,
+            ack := UInt32.ofNat d.fields.acknowledgment.val,
+            dataOffset := d.fields.data_offset.val,
+            reserved := d.fields.reserved.val,
+            flags := TcpProtoSpec.Flags.ofNat d.fields.flags.val,
+            window := UInt16.ofNat d.fields.window.val,
+            checksum := UInt16.ofNat d.fields.checksum.val,
+            urgent := UInt16.ofNat d.fields.urgent.val } ∧
+          TcpSegmentRfc.Rep d.options seg.options := by
+  cases r with
+  | Ok d => exact decode_received_rfc_detailed network bytes (.Ok d) hdec
+  | Err e => exact ⟨TcpSegmentRfc.errOf e, decode_received_rfc_detailed network bytes (.Err e) hdec⟩
 
 theorem decode_received_total_rfc (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) :
     ∃ r, fictionet_proto_tcp.segment.decode_received network bytes = ok r ∧
