@@ -3,7 +3,7 @@ import RfcFormTcpHost
 /-! # Pure `EndpointTraceUntimed` preservation for `STATUS` and setting calls
 
 Proves that appending `Entry.user t c` (where `c` is `.status` on a live
-connection or any of the 7 RFC-visible `UserCall.set*` calls) to an endpoint
+connection or any RFC-visible `UserCall.set*` call) to an endpoint
 trace `tr` with `NoPendingEndpointObligations` preserves:
 * `EndpointTraceUntimed` (all 44 conjuncts), and
 * `NoPendingEndpointObligations` (all 12 conjuncts).
@@ -21,10 +21,10 @@ namespace TcpLayerTopHandshakeUserTrace
 /-! ## Predicate for `STATUS` / setting user calls -/
 
 /-- A user call that is either `STATUS` (requiring `connectionLive`) or one of
-the 7 RFC-visible per-connection setting calls. -/
+an RFC-visible per-connection setting call. -/
 def IsStatusOrSetting : UserCall → Prop
   | .status | .setNagle _ | .setCubic _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
-  | .setReports _ | .setDiffserv _ | .setTtl _ => True
+  | .setReports _ | .setDiffserv _ | .setTtl _ | .setTimestampOffer _ => True
   | _ => False
 
 /-! ## Snoc helper lemmas on `List (Entry M)` -/
@@ -245,7 +245,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
       · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], i, s, n, hij,
           by rwa [getElem?_snoc_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout _
+    · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi
@@ -253,7 +253,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
       rw [take_snoc_le tr e (by omega)] at hss
       rw [take_snoc_le tr e (by omega)] at honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_user tr t c hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     -- R1Ok
@@ -585,7 +586,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         apply List.filter_congr
         intro k hk
         have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_snoc_lt hklt, take_snoc_le tr (Entry.user t c) (by omega)]
+        rw [getElem?_snoc_lt hklt, take_snoc_le tr (Entry.user t c) (show k ≤ tr.length by omega),
+          take_snoc_le tr (Entry.user t c) (show i ≤ tr.length by omega)]
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hrep
@@ -890,14 +892,15 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_user tr t c hilt],
         by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout
+    · intro i j s n x m hij hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss
       rw [take_snoc_le tr e (by omega)] at honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_user tr t c hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i ti hi hexp
