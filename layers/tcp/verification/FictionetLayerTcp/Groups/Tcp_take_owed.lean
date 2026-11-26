@@ -233,11 +233,17 @@ def Tcp.unsent_chosen
           {
             conn1
               with
-              send_cold :=
+              incarnation :=
                 {
-                  conn1.send_cold
+                  conn1.incarnation
                     with
-                    timer_resent_end := conn.send_cold.timer_resent_end
+                    send_cold :=
+                      {
+                        conn1.incarnation.send_cold
+                          with
+                          timer_resent_end :=
+                            conn.incarnation.send_cold.timer_resent_end
+                      }
                 }
           }))
     let next ← row + 1#usize
@@ -273,21 +279,30 @@ def Tcp.refused_chosen
       Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
     | some conn =>
       let (i, i1, n, mtu) ←
-        match conn.ends.network with
+        match conn.incarnation.ends.network with
         | fictionet_proto_tcp.segment.Network.V4 _ _ =>
           let (mtu1, i2) := self.link_mtu
-          ok (mtu1, i2, conn.ends.network, mtu1)
+          ok (mtu1, i2, conn.incarnation.ends.network, mtu1)
         | fictionet_proto_tcp.segment.Network.V6 _ _ =>
           let (i2, mtu1) := self.link_mtu
-          ok (i2, mtu1, conn.ends.network, mtu1)
+          ok (i2, mtu1, conn.incarnation.ends.network, mtu1)
       let conn1 ←
         icmp.Conn.path_mtu
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-          { conn with ends := { conn.ends with network := n } } mtu 0#u16 0#u16
-      if conn1.agreed.send_mss < conn.agreed.send_mss
+          {
+            conn
+              with
+              incarnation :=
+                {
+                  conn.incarnation
+                    with
+                    ends := { conn.incarnation.ends with network := n }
+                }
+          } mtu 0#u16 0#u16
+      if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
       then
         let t := row_mut_back (some conn1)
         ok

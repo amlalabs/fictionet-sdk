@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -48,7 +49,7 @@ def arrive.Conn.time_wait_syn_freshness
   Result (Option Bool)
   := do
   let b ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok false
     | conn.State.Listen => ok false
     | conn.State.SynSent => ok false
@@ -62,15 +63,18 @@ def arrive.Conn.time_wait_syn_freshness
     | conn.State.TimeWait => ok true
   if b
   then
-    if self.ack_owed || (self.timers.ack != seq.FAR)
+    if self.incarnation.ack_owed || (self.incarnation.timers.ack != seq.FAR)
     then ok none
     else
-      if self.recv.buffer.len > 0#usize
+      let i ← lift (self.recv_buffer.len ||| self.send_buffer.len)
+      let i1 ← lift (i ||| self.early.len)
+      let i2 ← lift (i1 ||| self.sacked.len)
+      if i2 != 0#usize
       then ok none
       else
-        let i ← 1#u64 <<< 33#i32
-        let i1 ← seq.LIMIT - i
-        if self.send.max >= i1
+        let i3 ← 1#u64 <<< 33#i32
+        let i4 ← seq.LIMIT - i3
+        if self.incarnation.send.max >= i4
         then ok none
         else
           let b1 ← arrive.has seg.flags arrive.SYN
@@ -80,22 +84,22 @@ def arrive.Conn.time_wait_syn_freshness
           if (((¬ b1) || b2) || b3) || b4
           then ok none
           else
-            let i2 ← seq.wire self.recv.next
-            let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
-            let seq_gt ← seq.lt32 i3 seg.seq
-            if self.offer_timestamps
+            let i5 ← seq.wire self.incarnation.recv.next
+            let i6 ← lift (core.num.U32.wrapping_sub i5 1#u32)
+            let seq_gt ← seq.lt32 i6 seg.seq
+            if self.settings.offer_timestamps
             then
               match seg.stamps with
               | none => ok (some seq_gt)
               | some p =>
                 let (tsval, _) := p
                 let b5 ←
-                  match self.agreed.stamps with
+                  match self.incarnation.agreed.stamps with
                   | conn.Stamps.Off => ok false
                   | conn.Stamps.On => ok true
-                let b6 ← seq.lt32 self.ts_recent tsval
-                ok (some (((¬ b5) || b6) || ((tsval = self.ts_recent) &&
-                  seq_gt)))
+                let b6 ← seq.lt32 self.incarnation.ts_recent tsval
+                ok (some (((¬ b5) || b6) || ((tsval =
+                  self.incarnation.ts_recent) && seq_gt)))
             else ok (some seq_gt)
   else ok none
 

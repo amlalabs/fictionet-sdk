@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
 public import FictionetLayerTcp.Groups.congestion_Repair
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,14 +33,14 @@ def output.Conn.ep_holds_new
   Result Bool
   := do
   let b ←
-    match self.congestion.repair with
+    match self.incarnation.congestion.repair with
     | congestion.Repair.Partial => ok true
     | congestion.Repair.Sack => ok false
   let b1 ←
-    match self.send_cold.ep_partial with
+    match self.incarnation.send_cold.ep_partial with
     | conn.PartialAck.NotYet => ok false
     | conn.PartialAck.Seen => ok true
-  ok ((self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget) || (b &&
-    b1))
+  ok ((self.incarnation.send_cold.ep_seg_sent >=
+    self.incarnation.send_cold.ep_seg_budget) || (b && b1))
 
 end fictionet_layer_tcp

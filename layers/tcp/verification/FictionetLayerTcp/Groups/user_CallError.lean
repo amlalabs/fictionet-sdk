@@ -3,20 +3,19 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
+public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Opened
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_CloseReport
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Bound
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
-public import FictionetLayerTcp.Groups.congestion_Congestion_opened
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
-public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
@@ -25,6 +24,7 @@ public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_listen_conflicts_loop
+public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 public import FictionetLayerTcp.Groups.user_invalid_remote
@@ -66,7 +66,7 @@ def user.Conn.open_active_refusal
   Result (Option user.CallError)
   := do
   let b ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok true
     | conn.State.Listen => ok true
     | conn.State.SynSent => ok false
@@ -122,12 +122,17 @@ def user.Conn.open_active
         {
           self1
             with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  ends,
+                  tx_base_sum := i4,
+                  tx_max_len := i5,
+                  opened := conn.Opened.Active
+              },
             owes := true,
             now,
-            ends,
-            tx_base_sum := i4,
-            tx_max_len := i5,
-            opened := conn.Opened.Active,
             generation := i6
         }
     let (i7, i8) ←
@@ -135,8 +140,8 @@ def user.Conn.open_active
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst ends.network
     let c ←
-      congestion.Congestion.opened i8 self2.send.iss congestion.Repair.Partial
-    let rs ← conn.ReopenState.NONE
+      congestion.Congestion.opened i8 self2.incarnation.send.iss
+        congestion.Repair.Partial
     let self3 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -144,15 +149,28 @@ def user.Conn.open_active
         {
           self2
             with
-            state := conn.State.SynSent,
-            agreed := { self2.agreed with send_mss := i8, receive_mss := i7 },
-            recv :=
+            incarnation :=
               {
-                self2.recv
+                self2.incarnation
                   with
-                  next := seq.CYCLE, edge := seq.CYCLE, irs := seq.CYCLE
+                  state := conn.State.SynSent,
+                  agreed :=
+                    {
+                      self2.incarnation.agreed
+                        with
+                        send_mss := i8, receive_mss := i7
+                    },
+                  recv :=
+                    {
+                      self2.incarnation.recv
+                        with
+                        next := seq.CYCLE, edge := seq.CYCLE, irs := seq.CYCLE
+                    },
+                  congestion := c,
+                  recv_cold :=
+                    { self2.incarnation.recv_cold with consumed := seq.CYCLE },
+                  tw_at_far := false
               },
-            congestion := c,
             reports :=
               {
                 self2.reports
@@ -163,8 +181,7 @@ def user.Conn.open_active
                   r1 := false,
                   pending := false
               },
-            reopen := rs,
-            recv_cold := { self2.recv_cold with consumed := seq.CYCLE }
+            reopen := conn.ReopenState.NONE
         }
     ok (core.result.Result.Ok (), { self3 with changed := true })
   | some e => ok (core.result.Result.Err e, self)
@@ -218,7 +235,14 @@ def Tcp.connect
               {
                 row1
                   with
-                  send_cold := { row1.send_cold with ts_offset := ts_off }
+                  incarnation :=
+                    {
+                      row1.incarnation
+                        with
+                        send_cold :=
+                          { row1.incarnation.send_cold with ts_offset := ts_off
+                          }
+                    }
               })
           ok (core.result.Result.Ok
             { row := «at», generation := row1.generation },
@@ -234,7 +258,7 @@ def user.Conn.open_passive_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) :
   Result (Option user.CallError)
   := do
-  match self.state with
+  match self.incarnation.state with
   | conn.State.Closed => ok none
   | conn.State.Listen => ok (some user.CallError.RemoteSocketUnspecified)
   | conn.State.SynSent => ok (some user.CallError.ConnectionAlreadyExists)
@@ -273,9 +297,18 @@ def user.Conn.open_passive
         {
           self1
             with
-            ends :=
-              { self1.ends with local_port := port, remote_port := 0#u16 },
-            opened := conn.Opened.Passive,
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  ends :=
+                    {
+                      self1.incarnation.ends
+                        with
+                        local_port := port, remote_port := 0#u16
+                    },
+                  opened := conn.Opened.Passive
+              },
             bound,
             generation := i
         }

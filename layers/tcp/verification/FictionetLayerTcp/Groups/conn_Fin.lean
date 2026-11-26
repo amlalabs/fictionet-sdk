@@ -27,4 +27,18 @@ inductive conn.Fin where
 | Queued : conn.Fin
 | Sent : Std.U64 → conn.Fin
 
+/-- [fictionet_layer_tcp::conn::Sending]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+structure conn.Sending where
+  iss : Std.U64
+  una : Std.U64
+  next : Std.U64
+  max : Std.U64
+  window : Std.U64
+  wl1 : Std.U64
+  wl2 : Std.U64
+  max_window : Std.U64
+  fin : conn.Fin
+
 end fictionet_layer_tcp

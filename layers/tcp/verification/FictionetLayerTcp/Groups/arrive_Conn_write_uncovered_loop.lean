@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -107,11 +107,11 @@ def arrive.Conn.write_uncovered
   let (r, cur) ←
     arrive.Conn.write_uncovered_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      self.recv.buffer self.recv.early.rows start_pos data self.recv.next
-      end_pos start_pos 0#usize self.recv.early.len
+      self.recv_buffer self.early.rows start_pos data
+      self.incarnation.recv.next end_pos start_pos 0#usize self.early.len
   if cur < end_pos
   then
-    let i2 ← cur - self.recv.next
+    let i2 ← cur - self.incarnation.recv.next
     let off ← lift (UScalar.cast .Usize i2)
     let i3 ← cur - start_pos
     let d_from ← lift (UScalar.cast .Usize i3)
@@ -122,8 +122,8 @@ def arrive.Conn.write_uncovered
     let r1 ←
       ring.Ring.write_at coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst r off s
-    ok { self with recv := { self.recv with buffer := r1 } }
-  else ok { self with recv := { self.recv with buffer := r } }
+    ok { self with recv_buffer := r1 }
+  else ok { self with recv_buffer := r }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::hold_early]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -136,38 +136,46 @@ def arrive.Conn.hold_early
   (bytes : Slice Std.U8) (position : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let offset ← position - self.recv.next
+  let offset ← position - self.incarnation.recv.next
   let window ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with ack_owed := true }
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with ack_owed := true } }
   let room ←
     conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-      { self with ack_owed := true }
+      { self with incarnation := { self.incarnation with ack_owed := true } }
   let i ← seq.min64 window room
   let i1 ←
     arrive.Conn.fin_room coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with ack_owed := true }
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with ack_owed := true } }
   let limit ← seq.min64 i i1
   if offset >= limit
-  then ok { self with ack_owed := true }
+  then
+    ok { self with incarnation := { self.incarnation with ack_owed := true } }
   else
     let i2 ← lift (UScalar.cast .U64 text)
     let i3 ← limit - offset
     let count ← seq.min64 i2 i3
     let count_usize ← lift (UScalar.cast .Usize count)
-    if self.recv.early.len = 0#usize
+    if self.early.len = 0#usize
     then
       let i4 ← position + count
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self.recv.early position i4
+          coreconvertAsMutESliceRunInst self.early position i4
       match o with
       | none =>
         ok
-          { self with ack_owed := true, recv := { self.recv with early := r } }
+          {
+            self
+              with
+              incarnation := { self.incarnation with ack_owed := true },
+              early := r
+          }
       | some idx =>
         let s ← coreconvertAsRefESliceRunInst.as_ref r.rows
         let run ← Slice.index_usize s idx
@@ -178,9 +186,15 @@ def arrive.Conn.hold_early
             {
               self
                 with
-                ack_owed := true,
-                recv := { self.recv with early := r },
-                recv_cold := { self.recv_cold with early_last := idx }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      ack_owed := true,
+                      recv_cold :=
+                        { self.incarnation.recv_cold with early_last := idx }
+                  },
+                early := r
             } run.start run.end
         let i5 ← lift (UScalar.cast .Usize offset)
         let i6 ← «at» + count_usize
@@ -190,11 +204,10 @@ def arrive.Conn.hold_early
             { start := «at», «end» := i6 }
         let r1 ←
           ring.Ring.write_at coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1.recv.buffer i5 s1
+            coreconvertAsMutBSliceU8Inst self1.recv_buffer i5 s1
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          { self1 with recv := { self1.recv with buffer := r1 } }
+          coreconvertAsMutESliceRunInst { self1 with recv_buffer := r1 }
     else
       let i4 ← «at» + count_usize
       let s ←
@@ -204,205 +217,76 @@ def arrive.Conn.hold_early
       let self1 ←
         arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with ack_owed := true } position
-          s
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with ack_owed := true }
+          } position s
       let i5 ← position + count
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1.recv.early position i5
-      let (s1, b, b1, b2, n, i6, r1, ka, i7, i8, b3, i9, i10, i11, i12, i13, e,
-        i14, i15, a, t, s2, i16, i17, r2, i18, i19, i20, b4, r3, c, t1, tc, o1,
-        i21, i22, a1, b5, r4, i23, i24, i25, i26, i27, i28, i29, o2, i30, rl,
-        kr, i31, o3, r5, cl, rs, es, sc, r6, rc, c1, b6, added) ←
+          coreconvertAsMutESliceRunInst self1.early position i5
+      let (i6, s1, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added) ←
         match o with
         | none =>
           do
           let self2 ←
             arrive.Conn.evict_highest_run coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self1 with recv := { self1.recv with early := r } }
+              coreconvertAsMutESliceRunInst { self1 with early := r }
           let (added1, r7) ←
             assemble.Runs.add_at coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self2.recv.early position i5
-          ok (self2.state, self2.owes, self2.ack_owed, self2.changed,
-            self2.nagle, self2.idle, self2.resend, self2.keep_alive_owed,
-            self2.ts_recent, self2.cold_mask, self2.has_rx_ack_window,
-            self2.last_rx_ack_window, self2.now, self2.last_ack_sent,
-            self2.last_send, self2.ack_delay_ms, self2.ends, self2.tx_base_sum,
-            self2.tx_max_len, self2.agreed, self2.timers, self2.send,
-            self2.recv.next, self2.recv.edge, self2.recv.buffer,
-            self2.recv.irs, self2.recv.urgent, self2.recv.unacknowledged,
-            self2.recv.fin, r7, self2.congestion, self2.rtt, self2.rtt_config,
-            self2.opened, self2.isn, self2.probes_unanswered,
-            self2.probe_answered, self2.bound, self2.reset,
-            self2.keep_alive_ms, self2.user_timeout_ms, self2.last_heard,
-            self2.keep_alive_from, self2.outstanding_since,
-            self2.keep_alive_at, self2.user_timeout_at, self2.soft_error,
-            self2.generation, self2.retrans, self2.karn, self2.tos,
-            self2.hop_limit, self2.reports, self2.challenge, self2.reopen,
-            self2.ecn, self2.send_cold, self2.sacked, self2.recv_cold,
-            self2.cc, self2.offer_timestamps, added1)
+              coreconvertAsMutESliceRunInst self2.early position i5
+          ok (self2.incarnation, self2.settings, self2.owes, self2.changed,
+            self2.now, self2.bound, self2.reset, self2.generation,
+            self2.reports, self2.reopen, self2.sacked, self2.send_buffer,
+            self2.recv_buffer, r7, added1)
         | some _ =>
-          ok (self1.state, self1.owes, self1.ack_owed, self1.changed,
-            self1.nagle, self1.idle, self1.resend, self1.keep_alive_owed,
-            self1.ts_recent, self1.cold_mask, self1.has_rx_ack_window,
-            self1.last_rx_ack_window, self1.now, self1.last_ack_sent,
-            self1.last_send, self1.ack_delay_ms, self1.ends, self1.tx_base_sum,
-            self1.tx_max_len, self1.agreed, self1.timers, self1.send,
-            self1.recv.next, self1.recv.edge, self1.recv.buffer,
-            self1.recv.irs, self1.recv.urgent, self1.recv.unacknowledged,
-            self1.recv.fin, r, self1.congestion, self1.rtt, self1.rtt_config,
-            self1.opened, self1.isn, self1.probes_unanswered,
-            self1.probe_answered, self1.bound, self1.reset,
-            self1.keep_alive_ms, self1.user_timeout_ms, self1.last_heard,
-            self1.keep_alive_from, self1.outstanding_since,
-            self1.keep_alive_at, self1.user_timeout_at, self1.soft_error,
-            self1.generation, self1.retrans, self1.karn, self1.tos,
-            self1.hop_limit, self1.reports, self1.challenge, self1.reopen,
-            self1.ecn, self1.send_cold, self1.sacked, self1.recv_cold,
-            self1.cc, self1.offer_timestamps, o)
+          ok (self1.incarnation, self1.settings, self1.owes, self1.changed,
+            self1.now, self1.bound, self1.reset, self1.generation,
+            self1.reports, self1.reopen, self1.sacked, self1.send_buffer,
+            self1.recv_buffer, r, o)
       match added with
       | none =>
         ok
           {
-            state := s1,
+            incarnation := i6,
+            settings := s1,
             owes := b,
-            ack_owed := b1,
-            changed := b2,
-            nagle := n,
-            idle := i6,
-            resend := r1,
-            keep_alive_owed := ka,
-            ts_recent := i7,
-            cold_mask := i8,
-            has_rx_ack_window := b3,
-            last_rx_ack_window := i9,
-            now := i10,
-            last_ack_sent := i11,
-            last_send := i12,
-            ack_delay_ms := i13,
-            ends := e,
-            tx_base_sum := i14,
-            tx_max_len := i15,
-            agreed := a,
-            timers := t,
-            send := s2,
-            recv :=
-              {
-                next := i16,
-                edge := i17,
-                buffer := r2,
-                irs := i18,
-                urgent := i19,
-                unacknowledged := i20,
-                fin := b4,
-                early := r3
-              },
-            congestion := c,
-            rtt := t1,
-            rtt_config := tc,
-            opened := o1,
-            isn := i21,
-            probes_unanswered := i22,
-            probe_answered := a1,
-            bound := b5,
-            reset := r4,
-            keep_alive_ms := i23,
-            user_timeout_ms := i24,
-            last_heard := i25,
-            keep_alive_from := i26,
-            outstanding_since := i27,
-            keep_alive_at := i28,
-            user_timeout_at := i29,
-            soft_error := o2,
-            generation := i30,
-            retrans := rl,
-            karn := kr,
-            tos := i31,
-            hop_limit := o3,
-            reports := r5,
-            challenge := cl,
+            changed := b1,
+            now := i7,
+            bound := b2,
+            reset := r1,
+            generation := i8,
+            reports := r2,
             reopen := rs,
-            ecn := es,
-            send_cold := sc,
-            sacked := r6,
-            recv_cold := rc,
-            cc := c1,
-            offer_timestamps := b6
+            sacked := r3,
+            send_buffer := r4,
+            recv_buffer := r5,
+            early := r6
           }
       | some idx =>
-        let s3 ← coreconvertAsRefESliceRunInst.as_ref r3.rows
-        let run ← Slice.index_usize s3 idx
+        let s2 ← coreconvertAsRefESliceRunInst.as_ref r6.rows
+        let run ← Slice.index_usize s2 idx
         let self2 ←
           arrive.Conn.record_sack_recent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              state := s1,
-              owes := b,
-              ack_owed := b1,
-              changed := b2,
-              nagle := n,
-              idle := i6,
-              resend := r1,
-              keep_alive_owed := ka,
-              ts_recent := i7,
-              cold_mask := i8,
-              has_rx_ack_window := b3,
-              last_rx_ack_window := i9,
-              now := i10,
-              last_ack_sent := i11,
-              last_send := i12,
-              ack_delay_ms := i13,
-              ends := e,
-              tx_base_sum := i14,
-              tx_max_len := i15,
-              agreed := a,
-              timers := t,
-              send := s2,
-              recv :=
-                {
-                  next := i16,
-                  edge := i17,
-                  buffer := r2,
-                  irs := i18,
-                  urgent := i19,
-                  unacknowledged := i20,
-                  fin := b4,
-                  early := r3
+              incarnation :=
+                { i6 with recv_cold := { i6.recv_cold with early_last := idx }
                 },
-              congestion := c,
-              rtt := t1,
-              rtt_config := tc,
-              opened := o1,
-              isn := i21,
-              probes_unanswered := i22,
-              probe_answered := a1,
-              bound := b5,
-              reset := r4,
-              keep_alive_ms := i23,
-              user_timeout_ms := i24,
-              last_heard := i25,
-              keep_alive_from := i26,
-              outstanding_since := i27,
-              keep_alive_at := i28,
-              user_timeout_at := i29,
-              soft_error := o2,
-              generation := i30,
-              retrans := rl,
-              karn := kr,
-              tos := i31,
-              hop_limit := o3,
-              reports := r5,
-              challenge := cl,
+              settings := s1,
+              owes := b,
+              changed := b1,
+              now := i7,
+              bound := b2,
+              reset := r1,
+              generation := i8,
+              reports := r2,
               reopen := rs,
-              ecn := es,
-              send_cold := sc,
-              sacked := r6,
-              recv_cold := { rc with early_last := idx },
-              cc := c1,
-              offer_timestamps := b6
+              sacked := r3,
+              send_buffer := r4,
+              recv_buffer := r5,
+              early := r6
             } run.start run.end
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -419,7 +303,7 @@ def arrive.Conn.take_text
   (bytes : Slice Std.U8) (position : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
-  if position > self.recv.next
+  if position > self.incarnation.recv.next
   then
     let self1 ←
       arrive.Conn.hold_early coreconvertAsRefBSliceU8Inst
@@ -427,10 +311,12 @@ def arrive.Conn.take_text
         coreconvertAsMutESliceRunInst self seg.at seg.text bytes position
     ok (false, self1)
   else
-    let i ← self.recv.next - position
+    let i ← self.incarnation.recv.next - position
     let skip ← lift (UScalar.cast .Usize i)
     if skip >= seg.text
-    then ok (skip = seg.text, { self with ack_owed := true })
+    then
+      ok (skip = seg.text,
+        { self with incarnation := { self.incarnation with ack_owed := true } })
     else
       let window ←
         conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
@@ -447,7 +333,7 @@ def arrive.Conn.take_text
       let count ← lift (UScalar.cast .Usize i4)
       let «from» ← seg.at + skip
       let (self1, taken) ←
-        if self.recv.early.len = 0#usize
+        if self.early.len = 0#usize
         then
           do
           let i5 ← «from» + count
@@ -457,11 +343,21 @@ def arrive.Conn.take_text
               { start := «from», «end» := i5 }
           let (n, r) ←
             ring.Ring.write coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self.recv.buffer s
+              coreconvertAsMutBSliceU8Inst self.recv_buffer s
           let i6 ← lift (UScalar.cast .U64 n)
-          let i7 ← self.recv.next + i6
-          ok ({ self with recv := { self.recv with next := i7, buffer := r } },
-            n)
+          let i7 ← self.incarnation.recv.next + i6
+          ok
+            ({
+               self
+                 with
+                 incarnation :=
+                   {
+                     self.incarnation
+                       with
+                       recv := { self.incarnation.recv with next := i7 }
+                   },
+                 recv_buffer := r
+             }, n)
         else
           do
           let i5 ← lift (UScalar.cast .U64 count)
@@ -479,21 +375,27 @@ def arrive.Conn.take_text
           let self2 ←
             arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self self.recv.next s
+              coreconvertAsMutESliceRunInst self self.incarnation.recv.next s
           let r ←
             ring.Ring.extend coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self2.recv.buffer count1
+              coreconvertAsMutBSliceU8Inst self2.recv_buffer count1
           let i9 ← lift (UScalar.cast .U64 count1)
-          let i10 ← self2.recv.next + i9
+          let i10 ← self2.incarnation.recv.next + i9
           let b ← arrive.has seg.flags arrive.FIN
           let c ←
-            if (b && (count1 = offered)) && (i10 < self2.recv.edge)
+            if (b && (count1 = offered)) && (i10 < self2.incarnation.recv.edge)
             then
               ok
                 {
                   self2
                     with
-                    recv := { self2.recv with next := i10, buffer := r }
+                    incarnation :=
+                      {
+                        self2.incarnation
+                          with
+                          recv := { self2.incarnation.recv with next := i10 }
+                      },
+                    recv_buffer := r
                 }
             else
               arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst
@@ -502,7 +404,13 @@ def arrive.Conn.take_text
                 {
                   self2
                     with
-                    recv := { self2.recv with next := i10, buffer := r }
+                    incarnation :=
+                      {
+                        self2.incarnation
+                          with
+                          recv := { self2.incarnation.recv with next := i10 }
+                      },
+                    recv_buffer := r
                 }
           ok (c, count1)
       let self2 ←

@@ -116,9 +116,9 @@ def Tcp.host_receive
       | user.Receive.Ready =>
         let i1 := Slice.len out
         let n ←
-          if i1 < row.recv.buffer.len
+          if i1 < row.recv_buffer.len
           then ok (Slice.len out)
-          else ok row.recv.buffer.len
+          else ok row.recv_buffer.len
         let (s, index_mut_back) ←
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
@@ -127,7 +127,7 @@ def Tcp.host_receive
           ring.Ring.read_at
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            row.recv.buffer 0#usize s
+            row.recv_buffer 0#usize s
         let row1 ←
           user.Conn.consume
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst

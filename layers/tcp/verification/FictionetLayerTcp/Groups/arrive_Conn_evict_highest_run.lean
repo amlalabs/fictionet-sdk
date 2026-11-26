@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,26 +31,24 @@ def arrive.Conn.evict_highest_run
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let last ← self.recv.early.len - 1#usize
-  let s ← coreconvertAsRefESliceRunInst.as_ref self.recv.early.rows
+  let last ← self.early.len - 1#usize
+  let s ← coreconvertAsRefESliceRunInst.as_ref self.early.rows
   let r ← Slice.index_usize s last
-  if r.end = self.recv_cold.early_fin
+  if r.end = self.incarnation.recv_cold.early_fin
   then
     ok
       {
         self
           with
-          recv :=
-            { self.recv with early := { self.recv.early with len := last } },
-          recv_cold := { self.recv_cold with early_fin := seq.FAR }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                recv_cold :=
+                  { self.incarnation.recv_cold with early_fin := seq.FAR }
+            },
+          early := { self.early with len := last }
       }
-  else
-    ok
-      {
-        self
-          with
-          recv :=
-            { self.recv with early := { self.recv.early with len := last } }
-      }
+  else ok { self with early := { self.early with len := last } }
 
 end fictionet_layer_tcp

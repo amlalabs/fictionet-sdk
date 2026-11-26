@@ -39,6 +39,6 @@ def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.room
   | none => ok 0#usize
   | some row =>
     ring.Ring.room memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.send.buffer
+      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer
 
 end fictionet_layer_tcp

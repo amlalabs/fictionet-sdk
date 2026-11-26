@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,9 +31,10 @@ def output.Conn.fin_goes
   assemble.Run)) (self : conn.Conn B E) (text : Std.U64) (unsent : Std.U64) :
   Result Bool
   := do
-  match self.send.fin with
+  match self.incarnation.send.fin with
   | conn.Fin.None => ok false
   | conn.Fin.Queued => ok (true && (text = unsent))
-  | conn.Fin.Sent «at» => ok ((self.send.next <= «at») && (text = unsent))
+  | conn.Fin.Sent «at» =>
+    ok ((self.incarnation.send.next <= «at») && (text = unsent))
 
 end fictionet_layer_tcp

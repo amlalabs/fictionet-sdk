@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_CloseReport
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
@@ -46,23 +47,74 @@ def arrive.Conn.after_ack
   Result (arrive.Step × (conn.Conn B E))
   := do
   let (f, fin_acked) ←
-    match self.send.fin with
+    match self.incarnation.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, false)
     | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-    | conn.Fin.Sent «at» => ok (self.send.fin, self.send.una > «at»)
+    | conn.Fin.Sent «at» =>
+      ok (self.incarnation.send.fin, self.incarnation.send.una > «at»)
   if fin_acked
   then
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.Listen =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.SynSent =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.SynReceived =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.Established =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.FinWait1 =>
       let b ←
         alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
@@ -71,7 +123,13 @@ def arrive.Conn.after_ack
           {
             self
               with
-              state := conn.State.FinWait2, send := { self.send with fin := f }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    state := conn.State.FinWait2,
+                    send := { self.incarnation.send with fin := f }
+                }
           }
       if b
       then
@@ -82,8 +140,13 @@ def arrive.Conn.after_ack
             {
               self
                 with
-                state := conn.State.FinWait2,
-                send := { self.send with fin := f }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      state := conn.State.FinWait2,
+                      send := { self.incarnation.send with fin := f }
+                  }
             }
         ok (arrive.Step.Go, { self1 with changed := true })
       else
@@ -91,20 +154,54 @@ def arrive.Conn.after_ack
           {
             self
               with
-              state := conn.State.FinWait2,
-              changed := true,
-              send := { self.send with fin := f }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    state := conn.State.FinWait2,
+                    send := { self.incarnation.send with fin := f }
+                },
+              changed := true
           })
     | conn.State.FinWait2 =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.CloseWait =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
     | conn.State.Closing =>
       let self1 ←
         conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with send := { self.send with fin := f } } self.now
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send := { self.incarnation.send with fin := f }
+                }
+          } self.now
       ok (arrive.Step.Go, self1)
     | conn.State.LastAck =>
       let self1 ←
@@ -114,7 +211,12 @@ def arrive.Conn.after_ack
           {
             self
               with
-              send := { self.send with fin := f },
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send := { self.incarnation.send with fin := f }
+                },
               reports :=
                 {
                   self.reports
@@ -124,7 +226,28 @@ def arrive.Conn.after_ack
           }
       ok (arrive.Step.Drop, self1)
     | conn.State.TimeWait =>
-      ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
-  else ok (arrive.Step.Go, { self with send := { self.send with fin := f } })
+      ok (arrive.Step.Go,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := { self.incarnation.send with fin := f }
+              }
+        })
+  else
+    ok (arrive.Step.Go,
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                send := { self.incarnation.send with fin := f }
+            }
+      })
 
 end fictionet_layer_tcp

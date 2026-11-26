@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_IcmpReport
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_ReportSwitch
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
@@ -71,17 +71,17 @@ def icmp.Conn.path_mtu
   Result (conn.Conn B E)
   := do
   let (n, v6) ←
-    match self.ends.network with
+    match self.incarnation.ends.network with
     | fictionet_proto_tcp.segment.Network.V4 _ _ =>
-      ok (self.ends.network, false)
+      ok (self.incarnation.ends.network, false)
     | fictionet_proto_tcp.segment.Network.V6 _ _ =>
-      ok (self.ends.network, true)
+      ok (self.incarnation.ends.network, true)
   let (ip, floor) ←
     if v6
     then ok (40#u64, icmp.MTU_MIN_V6)
     else ok (20#u64, icmp.MTU_MIN_V4)
   let (s, options) ←
-    match self.agreed.stamps with
+    match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, 0#u64)
     | conn.Stamps.On => ok (conn.Stamps.On, arrive.TIMESTAMPS_LEN)
   if v6
@@ -92,8 +92,13 @@ def icmp.Conn.path_mtu
         {
           self
             with
-            ends := { self.ends with network := n },
-            agreed := { self.agreed with stamps := s }
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  ends := { self.incarnation.ends with network := n },
+                  agreed := { self.incarnation.agreed with stamps := s }
+              }
         }
     else
       if mtu < floor
@@ -102,8 +107,13 @@ def icmp.Conn.path_mtu
           {
             self
               with
-              ends := { self.ends with network := n },
-              agreed := { self.agreed with stamps := s }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    ends := { self.incarnation.ends with network := n },
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
           }
       else
         let room ← lift (core.convert.num.FromU64U32.from mtu)
@@ -115,42 +125,69 @@ def icmp.Conn.path_mtu
             {
               self
                 with
-                ends := { self.ends with network := n },
-                agreed := { self.agreed with stamps := s }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      ends := { self.incarnation.ends with network := n },
+                      agreed := { self.incarnation.agreed with stamps := s }
+                  }
             }
         else
           let i2 ← room - ip
           let raw_mss ← i2 - 20#u64
           let i3 ←
-            if raw_mss < self.send_cold.path_mss
+            if raw_mss < self.incarnation.send_cold.path_mss
             then ok raw_mss
-            else ok self.send_cold.path_mss
+            else ok self.incarnation.send_cold.path_mss
           let mss ← raw_mss - options
-          let (b, i4) ←
-            if mss < self.agreed.send_mss
-            then ok (true, mss)
-            else ok (self.owes, self.agreed.send_mss)
-          if mss < self.congestion.mss
+          let (i4, b) ←
+            if mss < self.incarnation.agreed.send_mss
+            then ok (mss, true)
+            else ok (self.incarnation.agreed.send_mss, self.owes)
+          if mss < self.incarnation.congestion.mss
           then
             ok
               {
                 self
                   with
-                  owes := b,
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with send_mss := i4, stamps := s },
-                  congestion := { self.congestion with mss },
-                  send_cold := { self.send_cold with path_mss := i3 }
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        ends := { self.incarnation.ends with network := n },
+                        agreed :=
+                          {
+                            self.incarnation.agreed
+                              with
+                              send_mss := i4, stamps := s
+                          },
+                        congestion := { self.incarnation.congestion with mss },
+                        send_cold :=
+                          { self.incarnation.send_cold with path_mss := i3 }
+                    },
+                  owes := b
               }
           else
             ok
               {
                 self
                   with
-                  owes := b,
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with send_mss := i4, stamps := s },
-                  send_cold := { self.send_cold with path_mss := i3 }
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        ends := { self.incarnation.ends with network := n },
+                        agreed :=
+                          {
+                            self.incarnation.agreed
+                              with
+                              send_mss := i4, stamps := s
+                          },
+                        send_cold :=
+                          { self.incarnation.send_cold with path_mss := i3 }
+                    },
+                  owes := b
               }
   else
     if mtu = 0#u32
@@ -161,13 +198,19 @@ def icmp.Conn.path_mtu
           {
             self
               with
-              ends := { self.ends with network := n },
-              agreed := { self.agreed with stamps := s }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    ends := { self.incarnation.ends with network := n },
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
           }
       else
         let i ←
-          lift (core.num.U64.saturating_add self.agreed.send_mss options)
-        let cur_raw ← seq.min64 self.send_cold.path_mss i
+          lift (core.num.U64.saturating_add self.incarnation.agreed.send_mss
+            options)
+        let cur_raw ← seq.min64 self.incarnation.send_cold.path_mss i
         let i1 ← ip + 20#u64
         let cur_pmtu ← lift (core.num.U64.saturating_add cur_raw i1)
         let total ← lift (core.convert.num.FromU64U16.from quoted_total_len)
@@ -185,8 +228,13 @@ def icmp.Conn.path_mtu
             {
               self
                 with
-                ends := { self.ends with network := n },
-                agreed := { self.agreed with stamps := s }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      ends := { self.incarnation.ends with network := n },
+                      agreed := { self.incarnation.agreed with stamps := s }
+                  }
             }
         else
           let room ← lift (core.convert.num.FromU64U32.from reported)
@@ -197,42 +245,70 @@ def icmp.Conn.path_mtu
               {
                 self
                   with
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with stamps := s }
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        ends := { self.incarnation.ends with network := n },
+                        agreed := { self.incarnation.agreed with stamps := s }
+                    }
               }
           else
             let i3 ← room - ip
             let raw_mss ← i3 - 20#u64
             let i4 ←
-              if raw_mss < self.send_cold.path_mss
+              if raw_mss < self.incarnation.send_cold.path_mss
               then ok raw_mss
-              else ok self.send_cold.path_mss
+              else ok self.incarnation.send_cold.path_mss
             let mss ← raw_mss - options
-            let (b, i5) ←
-              if mss < self.agreed.send_mss
-              then ok (true, mss)
-              else ok (self.owes, self.agreed.send_mss)
-            if mss < self.congestion.mss
+            let (i5, b) ←
+              if mss < self.incarnation.agreed.send_mss
+              then ok (mss, true)
+              else ok (self.incarnation.agreed.send_mss, self.owes)
+            if mss < self.incarnation.congestion.mss
             then
               ok
                 {
                   self
                     with
-                    owes := b,
-                    ends := { self.ends with network := n },
-                    agreed := { self.agreed with send_mss := i5, stamps := s },
-                    congestion := { self.congestion with mss },
-                    send_cold := { self.send_cold with path_mss := i4 }
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          ends := { self.incarnation.ends with network := n },
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i5, stamps := s
+                            },
+                          congestion :=
+                            { self.incarnation.congestion with mss },
+                          send_cold :=
+                            { self.incarnation.send_cold with path_mss := i4 }
+                      },
+                    owes := b
                 }
             else
               ok
                 {
                   self
                     with
-                    owes := b,
-                    ends := { self.ends with network := n },
-                    agreed := { self.agreed with send_mss := i5, stamps := s },
-                    send_cold := { self.send_cold with path_mss := i4 }
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          ends := { self.incarnation.ends with network := n },
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i5, stamps := s
+                            },
+                          send_cold :=
+                            { self.incarnation.send_cold with path_mss := i4 }
+                      },
+                    owes := b
                 }
     else
       if mtu < floor
@@ -241,8 +317,13 @@ def icmp.Conn.path_mtu
           {
             self
               with
-              ends := { self.ends with network := n },
-              agreed := { self.agreed with stamps := s }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    ends := { self.incarnation.ends with network := n },
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
           }
       else
         let room ← lift (core.convert.num.FromU64U32.from mtu)
@@ -254,42 +335,69 @@ def icmp.Conn.path_mtu
             {
               self
                 with
-                ends := { self.ends with network := n },
-                agreed := { self.agreed with stamps := s }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      ends := { self.incarnation.ends with network := n },
+                      agreed := { self.incarnation.agreed with stamps := s }
+                  }
             }
         else
           let i2 ← room - ip
           let raw_mss ← i2 - 20#u64
           let i3 ←
-            if raw_mss < self.send_cold.path_mss
+            if raw_mss < self.incarnation.send_cold.path_mss
             then ok raw_mss
-            else ok self.send_cold.path_mss
+            else ok self.incarnation.send_cold.path_mss
           let mss ← raw_mss - options
-          let (b, i4) ←
-            if mss < self.agreed.send_mss
-            then ok (true, mss)
-            else ok (self.owes, self.agreed.send_mss)
-          if mss < self.congestion.mss
+          let (i4, b) ←
+            if mss < self.incarnation.agreed.send_mss
+            then ok (mss, true)
+            else ok (self.incarnation.agreed.send_mss, self.owes)
+          if mss < self.incarnation.congestion.mss
           then
             ok
               {
                 self
                   with
-                  owes := b,
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with send_mss := i4, stamps := s },
-                  congestion := { self.congestion with mss },
-                  send_cold := { self.send_cold with path_mss := i3 }
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        ends := { self.incarnation.ends with network := n },
+                        agreed :=
+                          {
+                            self.incarnation.agreed
+                              with
+                              send_mss := i4, stamps := s
+                          },
+                        congestion := { self.incarnation.congestion with mss },
+                        send_cold :=
+                          { self.incarnation.send_cold with path_mss := i3 }
+                    },
+                  owes := b
               }
           else
             ok
               {
                 self
                   with
-                  owes := b,
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with send_mss := i4, stamps := s },
-                  send_cold := { self.send_cold with path_mss := i3 }
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        ends := { self.incarnation.ends with network := n },
+                        agreed :=
+                          {
+                            self.incarnation.agreed
+                              with
+                              send_mss := i4, stamps := s
+                          },
+                        send_cold :=
+                          { self.incarnation.send_cold with path_mss := i3 }
+                    },
+                  owes := b
               }
 
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error_with_quote]:
@@ -316,37 +424,44 @@ def icmp.Conn.icmp_error_with_quote
   if b
   then ok (icmp.Effect.Kept, self)
   else
-    let position ← seq.lift_seq self.send.una quoted_seq
-    if position < self.send.una
+    let position ← seq.lift_seq self.incarnation.send.una quoted_seq
+    if position < self.incarnation.send.una
     then ok (icmp.Effect.Kept, self)
     else
-      if position >= self.send.max
+      if position >= self.incarnation.send.max
       then ok (icmp.Effect.Kept, self)
       else
         match said with
         | icmp.Reading.Quench =>
           let b1 ←
-            match self.reports.enabled with
+            match self.settings.reports with
             | conn.ReportSwitch.Off => ok false
             | conn.ReportSwitch.On => ok true
-          let (ir, b2) ←
+          let r ←
             if b1
             then
               ok
-                (({
-                    active := true,
-                    ipv6 := v6,
-                    kind := message.kind,
-                    code := message.code
-                  } : conn.IcmpReport), true)
-            else ok (self.reports.icmp, self.reports.pending)
+                {
+                  self.reports
+                    with
+                    icmp :=
+                      {
+                        active := true,
+                        ipv6 := v6,
+                        kind := message.kind,
+                        code := message.code
+                      },
+                    pending := true
+                }
+            else ok self.reports
           ok (icmp.Effect.Kept,
             {
               self
                 with
+                incarnation :=
+                  { self.incarnation with soft_error := (some message) },
                 changed := true,
-                soft_error := (some message),
-                reports := { self.reports with icmp := ir, pending := b2 }
+                reports := r
             })
         | icmp.Reading.TooBig mtu =>
           let self1 ←
@@ -354,28 +469,42 @@ def icmp.Conn.icmp_error_with_quote
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self mtu quoted_total_len
               quoted_ihl_bytes
-          if self1.congestion.mss < self.congestion.mss
+          if self1.incarnation.congestion.mss < self.incarnation.congestion.mss
           then
-            let i ← lift (core.num.U64.saturating_add self1.send.iss 1#u64)
-            if self1.send.una = i
+            let i ←
+              lift (core.num.U64.saturating_add self1.incarnation.send.iss
+                1#u64)
+            if self1.incarnation.send.una = i
             then
               let i1 ←
-                lift (core.convert.num.FromU128U64.from self1.congestion.cwnd)
+                lift (core.convert.num.FromU128U64.from
+                  self1.incarnation.congestion.cwnd)
               let i2 ←
-                lift (core.convert.num.FromU128U64.from self1.congestion.mss)
+                lift (core.convert.num.FromU128U64.from
+                  self1.incarnation.congestion.mss)
               let i3 ← i1 * i2
               let i4 ←
-                lift (core.convert.num.FromU128U64.from self.congestion.mss)
+                lift (core.convert.num.FromU128U64.from
+                  self.incarnation.congestion.mss)
               let i5 ← i3 / i4
               let i6 ← lift (UScalar.cast .U64 i5)
               ok (icmp.Effect.Kept,
-                { self1 with congestion := { self1.congestion with cwnd := i6 }
+                {
+                  self1
+                    with
+                    incarnation :=
+                      {
+                        self1.incarnation
+                          with
+                          congestion :=
+                            { self1.incarnation.congestion with cwnd := i6 }
+                      }
                 })
             else ok (icmp.Effect.Kept, self1)
           else ok (icmp.Effect.Kept, self1)
         | icmp.Reading.Hard =>
           let (s, abort) ←
-            match self.state with
+            match self.incarnation.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, true)
@@ -387,68 +516,82 @@ def icmp.Conn.icmp_error_with_quote
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let o ← if abort
-                    then ok self.soft_error
-                    else ok (some message)
+          let o ←
+            if abort
+            then ok self.incarnation.soft_error
+            else ok (some message)
           let b1 ←
-            match self.reports.enabled with
+            match self.settings.reports with
             | conn.ReportSwitch.Off => ok false
             | conn.ReportSwitch.On => ok true
-          let (ir, b2) ←
+          let r ←
             if b1
             then
               ok
-                (({
-                    active := true,
-                    ipv6 := v6,
-                    kind := message.kind,
-                    code := message.code
-                  } : conn.IcmpReport), true)
-            else ok (self.reports.icmp, self.reports.pending)
+                {
+                  self.reports
+                    with
+                    icmp :=
+                      {
+                        active := true,
+                        ipv6 := v6,
+                        kind := message.kind,
+                        code := message.code
+                      },
+                    pending := true
+                }
+            else ok self.reports
           if abort
           then
             ok (icmp.Effect.Abort,
               {
                 self
                   with
-                  state := s,
+                  incarnation :=
+                    { self.incarnation with state := s, soft_error := o },
                   changed := true,
-                  soft_error := o,
-                  reports := { self.reports with icmp := ir, pending := b2 }
+                  reports := r
               })
           else
             ok (icmp.Effect.Kept,
               {
                 self
                   with
-                  state := s,
+                  incarnation :=
+                    { self.incarnation with state := s, soft_error := o },
                   changed := true,
-                  soft_error := o,
-                  reports := { self.reports with icmp := ir, pending := b2 }
+                  reports := r
               })
         | icmp.Reading.Soft =>
           let b1 ←
-            match self.reports.enabled with
+            match self.settings.reports with
             | conn.ReportSwitch.Off => ok false
             | conn.ReportSwitch.On => ok true
-          let (ir, b2) ←
+          let r ←
             if b1
             then
               ok
-                (({
-                    active := true,
-                    ipv6 := v6,
-                    kind := message.kind,
-                    code := message.code
-                  } : conn.IcmpReport), true)
-            else ok (self.reports.icmp, self.reports.pending)
+                {
+                  self.reports
+                    with
+                    icmp :=
+                      {
+                        active := true,
+                        ipv6 := v6,
+                        kind := message.kind,
+                        code := message.code
+                      },
+                    pending := true
+                }
+            else ok self.reports
           ok (icmp.Effect.Kept,
             {
               self
                 with
+                incarnation :=
+                  { self.incarnation with soft_error := (some message) },
                 changed := true,
-                soft_error := (some message),
-                reports := { self.reports with icmp := ir, pending := b2 }
+                reports := r
             })
 
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error]:

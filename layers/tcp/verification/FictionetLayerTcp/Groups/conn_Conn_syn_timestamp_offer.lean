@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,8 +31,8 @@ def conn.Conn.syn_timestamp_offer
   assemble.Run)) (self : conn.Conn B E) :
   Result Bool
   := do
-  match self.send_cold.active_ts_offer with
-  | conn.SynTimestampOffer.Current => ok self.offer_timestamps
+  match self.incarnation.send_cold.active_ts_offer with
+  | conn.SynTimestampOffer.Current => ok self.settings.offer_timestamps
   | conn.SynTimestampOffer.Off => ok false
   | conn.SynTimestampOffer.On => ok true
 

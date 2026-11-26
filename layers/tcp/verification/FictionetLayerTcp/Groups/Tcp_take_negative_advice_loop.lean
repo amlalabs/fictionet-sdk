@@ -47,7 +47,7 @@ def Tcp.take_negative_advice_loop
       let t1 := row_mut_back none
       Tcp.take_negative_advice_loop memoryMemoryInst t1 b count at1
     | some row =>
-      if row.retrans.negative_advice_owed
+      if row.incarnation.retrans.negative_advice_owed
       then
         let (_, row1) ←
           conn.Conn.take_negative_advice
@@ -55,10 +55,11 @@ def Tcp.take_negative_advice_loop
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-        let (local_address, remote) ← addresses_of row1.ends.network
+        let (local_address, remote) ←
+          addresses_of row1.incarnation.ends.network
         let t1 := row_mut_back (some row1)
         ok (some (fictionet_interface_datagrams.Query.Advise false
-          local_address remote row1.tos), t1, b)
+          local_address remote row1.settings.tos), t1, b)
       else
         let at1 ← «at» + 1#usize
         let t1 := row_mut_back o

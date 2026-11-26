@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
@@ -37,7 +38,7 @@ def arrive.Conn.crossing_syn_ack_timestamp
   Result (conn.Conn B E)
   := do
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -51,45 +52,68 @@ def arrive.Conn.crossing_syn_ack_timestamp
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    if self.send_cold.crossing_ts_offer
+    if self.incarnation.send_cold.crossing_ts_offer
     then
-      let i ← seq.wire self.recv.irs
+      let i ← seq.wire self.incarnation.recv.irs
       if seg.seq != i
-      then ok { self with state := s }
+      then ok { self with incarnation := { self.incarnation with state := s } }
       else
-        let ack ← seq.lift_seq self.send.iss seg.ack
-        if ack <= self.send.iss
-        then ok { self with state := s }
+        let ack ← seq.lift_seq self.incarnation.send.iss seg.ack
+        if ack <= self.incarnation.send.iss
+        then
+          ok { self with incarnation := { self.incarnation with state := s } }
         else
-          if ack > self.send.max
-          then ok { self with state := s }
+          if ack > self.incarnation.send.max
+          then
+            ok
+              { self with incarnation := { self.incarnation with state := s } }
           else
             match seg.stamps with
-            | none => ok { self with state := s }
+            | none =>
+              ok
+                { self with incarnation := { self.incarnation with state := s }
+                }
             | some p =>
               let (value, _) := p
-              let i1 ← seq.sub0 self.agreed.send_mss arrive.TIMESTAMPS_LEN
-              let i2 ← seq.sub0 self.congestion.mss arrive.TIMESTAMPS_LEN
+              let i1 ←
+                seq.sub0 self.incarnation.agreed.send_mss arrive.TIMESTAMPS_LEN
+              let i2 ←
+                seq.sub0 self.incarnation.congestion.mss arrive.TIMESTAMPS_LEN
               ok
                 {
                   self
                     with
-                    state := s,
-                    ts_recent := value,
-                    agreed :=
+                    incarnation :=
                       {
-                        self.agreed
+                        self.incarnation
                           with
-                          send_mss := i1, stamps := conn.Stamps.On
-                      },
-                    congestion := { self.congestion with mss := i2 },
-                    karn := { self.karn with active := false },
-                    send_cold :=
-                      { self.send_cold with crossing_ts_offer := false },
-                    recv_cold :=
-                      { self.recv_cold with ts_recent_at := self.now }
+                          state := s,
+                          ts_recent := value,
+                          agreed :=
+                            {
+                              self.incarnation.agreed
+                                with
+                                send_mss := i1, stamps := conn.Stamps.On
+                            },
+                          congestion :=
+                            { self.incarnation.congestion with mss := i2 },
+                          karn :=
+                            { self.incarnation.karn with active := false },
+                          send_cold :=
+                            {
+                              self.incarnation.send_cold
+                                with
+                                crossing_ts_offer := false
+                            },
+                          recv_cold :=
+                            {
+                              self.incarnation.recv_cold
+                                with
+                                ts_recent_at := self.now
+                            }
+                      }
                 }
-    else ok { self with state := s }
-  else ok { self with state := s }
+    else ok { self with incarnation := { self.incarnation with state := s } }
+  else ok { self with incarnation := { self.incarnation with state := s } }
 
 end fictionet_layer_tcp

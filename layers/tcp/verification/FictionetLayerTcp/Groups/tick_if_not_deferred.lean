@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Reset
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.Prepared
@@ -41,12 +42,12 @@ def tick_if_not_deferred
   assemble.Run)) (row : conn.Conn B E) (now : Std.U64) :
   Result ((Bool × Bool × Bool) × (conn.Conn B E))
   := do
-  let i ← lift (row.cold_mask &&& conn.COLD_DEFERRED)
+  let i ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
   if i != 0#u8
   then ok ((false, false, false), row)
   else
     let (s, was_syn_recv) ←
-      match row.state with
+      match row.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, false)
       | conn.State.Listen => ok (conn.State.Listen, false)
       | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -61,9 +62,10 @@ def tick_if_not_deferred
     let row1 ←
       output.Conn.tick coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { row with state := s } now
+        coreconvertAsMutESliceRunInst
+        { row with incarnation := { row.incarnation with state := s } } now
     let (s1, b) ←
-      match row1.state with
+      match row1.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, false)
       | conn.State.Listen => ok (conn.State.Listen, true)
       | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -75,8 +77,9 @@ def tick_if_not_deferred
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    ok ((row1.reports.pending, row1.retrans.negative_advice_owed, was_syn_recv
-      && b), { row1 with state := s1 })
+    ok ((row1.reports.pending, row1.incarnation.retrans.negative_advice_owed,
+      was_syn_recv && b),
+      { row1 with incarnation := { row1.incarnation with state := s1 } })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::offer_after_tick]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -195,12 +198,12 @@ def Tcp.offer
   | none => let t := row_mut_back none
             ok (none, { self with rows := t })
   | some row =>
-    if row.timers.wake < seq.FAR
+    if row.incarnation.timers.wake < seq.FAR
     then
       let eff ← if now < self.clock
                   then ok self.clock
                   else ok now
-      if row.timers.wake <= eff
+      if row.incarnation.timers.wake <= eff
       then
         let t := row_mut_back o
         Tcp.offer_after_tick memoryMemoryInst { self with rows := t } «at»

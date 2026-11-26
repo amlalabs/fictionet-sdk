@@ -8,8 +8,9 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_original_
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Bound
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_plateau_below
@@ -61,10 +62,10 @@ def row_listen_conflicts
   (bound : conn.Bound) :
   Result Bool
   := do
-  if row.ends.local_port != port
+  if row.incarnation.ends.local_port != port
   then ok false
   else
-    match row.state with
+    match row.incarnation.state with
     | conn.State.Closed => ok false
     | conn.State.Listen => bounds_overlap row.bound bound
     | conn.State.SynSent => ok false
@@ -147,8 +148,8 @@ def Tcp.settle_listen
   | none => ok (false, self)
   | some row =>
     let b ←
-      Tcp.has_listen_conflict memoryMemoryInst self «at» row.ends.local_port
-        row.bound
+      Tcp.has_listen_conflict memoryMemoryInst self «at»
+        row.incarnation.ends.local_port row.bound
     if b
     then
       let (o1, row_mut_back) ←

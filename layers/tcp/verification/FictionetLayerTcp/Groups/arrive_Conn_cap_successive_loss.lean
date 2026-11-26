@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -35,35 +35,43 @@ def arrive.Conn.cap_successive_loss
   (prev_ssthresh : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if ((self.send_cold.prev_loss_end = 0#u64) || (una <
-    self.send_cold.prev_loss_start)) || (una >= self.send_cold.prev_loss_end)
+  if ((self.incarnation.send_cold.prev_loss_end = 0#u64) || (una <
+    self.incarnation.send_cold.prev_loss_start)) || (una >=
+    self.incarnation.send_cold.prev_loss_end)
   then ok self
   else
     let i ← seq.sub0 prev_ssthresh 1#u64
-    let i1 ← 2#u64 * self.congestion.mss
+    let i1 ← 2#u64 * self.incarnation.congestion.mss
     let threshold ← seq.max64 i i1
     let (a, cwnd) ←
-      match self.cc.algorithm with
+      match self.settings.algorithm with
       | congestion.Algorithm.Reno =>
         do
         let i2 ← prev_cwnd / 2#u64
-        let cwnd1 ← seq.max64 i2 self.congestion.mss
+        let cwnd1 ← seq.max64 i2 self.incarnation.congestion.mss
         ok (congestion.Algorithm.Reno, cwnd1)
       | congestion.Algorithm.Cubic =>
         do
         let i2 ←
-          if prev_cwnd > self.congestion.mss
+          if prev_cwnd > self.incarnation.congestion.mss
           then prev_cwnd - 1#u64
           else ok prev_cwnd
         ok (congestion.Algorithm.Cubic, i2)
-    let i2 ← seq.min64 self.congestion.ssthresh threshold
+    let i2 ← seq.min64 self.incarnation.congestion.ssthresh threshold
     let i3 ← seq.min64 i2 cwnd
     ok
       {
         self
           with
-          congestion := { self.congestion with cwnd := i3, ssthresh := i2 },
-          cc := { self.cc with algorithm := a }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                congestion :=
+                  { self.incarnation.congestion with cwnd := i3, ssthresh := i2
+                  }
+            },
+          settings := { self.settings with algorithm := a }
       }
 
 end fictionet_layer_tcp

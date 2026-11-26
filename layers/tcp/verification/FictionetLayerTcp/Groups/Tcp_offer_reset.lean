@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
@@ -58,7 +58,7 @@ def Tcp.offer_reset
         ok (none, { self1 with rows := t })
       | conn.Reset.Owed ends seq tos hop_limit ts_present ts_val ts_ecr =>
         let (s1, b) ←
-          match row.state with
+          match row.incarnation.state with
           | conn.State.Closed => ok (conn.State.Closed, true)
           | conn.State.Listen => ok (conn.State.Listen, false)
           | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -75,7 +75,13 @@ def Tcp.offer_reset
                    else ok row.owes
         let t :=
           row_mut_back (some
-            { row with state := s1, owes := b1, reset := conn.Reset.None })
+            {
+              row
+                with
+                incarnation := { row.incarnation with state := s1 },
+                owes := b1,
+                reset := conn.Reset.None
+            })
         let self2 ←
           Tcp.owe_with_ts memoryMemoryInst { self1 with rows := t } ends
             (arrive.Reply.Reset seq) tos hop_limit ts_present ts_val ts_ecr

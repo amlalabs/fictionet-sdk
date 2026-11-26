@@ -53,7 +53,7 @@ def
       user.CallError.ConnectionDoesNotExist, self2)
   | some row =>
     let (s, b) ←
-      match row.state with
+      match row.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, true)
       | conn.State.Listen => ok (conn.State.Listen, false)
       | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -67,7 +67,9 @@ def
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
     if b
     then
-      let self2 := named_mut_back (some { row with state := s })
+      let self2 :=
+        named_mut_back (some
+          { row with incarnation := { row.incarnation with state := s } })
       ok (fictionet_interface_streams.Called.Refused
         user.CallError.ConnectionDoesNotExist, self2)
     else
@@ -80,7 +82,11 @@ def
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with state := s, now := i } settings
+          {
+            row
+              with
+              incarnation := { row.incarnation with state := s }, now := i
+          } settings
       let self2 := named_mut_back (some row1)
       ok (fictionet_interface_streams.Called.Taken, self2)
 

@@ -5,6 +5,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.seq_reached
@@ -53,7 +54,7 @@ def seat_syn_iss
   (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let iss ← isn key row.ends now
+  let iss ← isn key row.incarnation.ends now
   let iss1 ←
     if row.reopen.from_tw
     then
@@ -71,8 +72,18 @@ def seat_syn_iss
     user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row iss1
-  let i ← ts_offset key row1.ends
-  ok { row1 with send_cold := { row1.send_cold with ts_offset := i } }
+  let i ← ts_offset key row1.incarnation.ends
+  ok
+    {
+      row1
+        with
+        incarnation :=
+          {
+            row1.incarnation
+              with
+              send_cold := { row1.incarnation.send_cold with ts_offset := i }
+          }
+    }
 
 /-- [fictionet_layer_tcp::arrive_row_with]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -91,7 +102,7 @@ def arrive_row_with
   let i ← if now > row.now
             then ok now
             else ok row.now
-  let b ← seq.reached row.timers.wake now
+  let b ← seq.reached row.incarnation.timers.wake now
   let row1 ←
     if b
     then
@@ -99,7 +110,7 @@ def arrive_row_with
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst { row with now := i } now
     else ok { row with now := i }
-  match row1.state with
+  match row1.incarnation.state with
   | conn.State.Closed => let r ← arrive.reset_for seg
                          ok (r, row1)
   | conn.State.Listen =>
@@ -127,7 +138,7 @@ def arrive_row_with
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row2 decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg bytes
-      row2.agreed.receive_shift
+      row2.incarnation.agreed.receive_shift
   | conn.State.SynReceived =>
     let ends ← ends_of network source_port destination_port
     arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
@@ -164,7 +175,7 @@ def arrive_row_with
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
   | conn.State.TimeWait =>
-    if (now = seq.FAR) && row1.reopen.tw_at_far
+    if (now = seq.FAR) && row1.incarnation.tw_at_far
     then
       let row2 ←
         output.Conn.tick coreconvertAsRefBSliceU8Inst

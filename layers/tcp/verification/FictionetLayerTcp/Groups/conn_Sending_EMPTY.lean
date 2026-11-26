@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_Sending
-public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,29 +20,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Sending<B>}::reset_empty]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Sending}::EMPTY]
     Source: 'layers/tcp/src/conn.rs' -/
-def conn.Sending.reset_empty
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Sending B) :
-  Result (conn.Sending B)
-  := do
-  let r ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.buffer
-  ok
-    {
-      iss := seq.CYCLE,
-      una := seq.CYCLE,
-      next := seq.CYCLE,
-      max := seq.CYCLE,
-      window := 0#u64,
-      wl1 := seq.CYCLE,
-      wl2 := seq.CYCLE,
-      max_window := 0#u64,
-      buffer := r,
-      fin := conn.Fin.None
-    }
+@[global_simps, irreducible]
+def conn.Sending.EMPTY : conn.Sending :=
+  {
+    iss := seq.CYCLE,
+    una := seq.CYCLE,
+    next := seq.CYCLE,
+    max := seq.CYCLE,
+    window := 0#u64,
+    wl1 := seq.CYCLE,
+    wl2 := seq.CYCLE,
+    max_window := 0#u64,
+    fin := conn.Fin.None
+  }
 
 end fictionet_layer_tcp

@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Reset
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
@@ -35,7 +36,7 @@ def user.Conn.abort_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) :
   Result (Option user.CallError)
   := do
-  match self.state with
+  match self.incarnation.state with
   | conn.State.Closed => ok (some user.CallError.ConnectionDoesNotExist)
   | conn.State.Listen => ok none
   | conn.State.SynSent => ok none
@@ -63,7 +64,7 @@ def user.Conn.abort
   match o with
   | none =>
     let sends ←
-      match self.state with
+      match self.incarnation.state with
       | conn.State.Closed => ok false
       | conn.State.Listen => ok false
       | conn.State.SynSent => ok false
@@ -75,13 +76,13 @@ def user.Conn.abort
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    let (a, s, r) ←
+    let (a, s, s1, r) ←
       if sends
       then
         do
-        let tos ← lift (self.tos &&& 252#u8)
-        let (s1, ts_present) ←
-          match self.agreed.stamps with
+        let tos ← lift (self.settings.tos &&& 252#u8)
+        let (s2, ts_present) ←
+          match self.incarnation.agreed.stamps with
           | conn.Stamps.Off => ok (conn.Stamps.Off, false)
           | conn.Stamps.On => ok (conn.Stamps.On, true)
         let ts_val ←
@@ -90,36 +91,50 @@ def user.Conn.abort
             conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              { self with agreed := { self.agreed with stamps := s1 } }
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        agreed := { self.incarnation.agreed with stamps := s2 }
+                    }
+              }
           else ok 0#u32
         let i ←
-          if self.send.max > self.send.iss
-          then seq.wire self.send.max
+          if self.incarnation.send.max > self.incarnation.send.iss
+          then seq.wire self.incarnation.send.max
           else ok 0#u32
-        ok ({ self.agreed with stamps := s1 }, self.send, conn.Reset.Owed
-          self.ends i tos self.hop_limit ts_present ts_val 0#u32)
-      else ok (self.agreed, self.send, self.reset)
+        ok ({ self.incarnation.agreed with stamps := s2 },
+          self.incarnation.send, self.settings, conn.Reset.Owed
+          self.incarnation.ends i tos self.settings.hop_limit ts_present ts_val
+          0#u32)
+      else
+        ok (self.incarnation.agreed, self.incarnation.send, self.settings,
+          self.reset)
     let self1 ←
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self with agreed := a, send := s, reset := r }
+        {
+          self
+            with
+            incarnation := { self.incarnation with agreed := a, send := s },
+            settings := s1,
+            reset := r
+        }
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self1.send.buffer
+        self1.send_buffer
     let r2 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self1.recv.buffer
+        self1.recv_buffer
     let r3 ←
       assemble.Runs.clear coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self1.recv.early
+        coreconvertAsMutESliceRunInst self1.early
     ok (core.result.Result.Ok (),
-      {
-        self1
-          with
-          send := { self1.send with buffer := r1 },
-          recv := { self1.recv with buffer := r2, early := r3 }
-      })
+      { self1 with send_buffer := r1, recv_buffer := r2, early := r3 })
   | some e => ok (core.result.Result.Err e, self)
 
 end fictionet_layer_tcp

@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
-public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle
@@ -45,7 +46,7 @@ def conn.Conn.set_timestamps
   Result (conn.Conn B E)
   := do
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, true)
@@ -59,56 +60,87 @@ def conn.Conn.set_timestamps
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    if self.send.iss < self.send.max
+    if self.incarnation.send.iss < self.incarnation.send.max
     then
       let (sto, b1) ←
-        match self.send_cold.active_ts_offer with
+        match self.incarnation.send_cold.active_ts_offer with
         | conn.SynTimestampOffer.Current =>
           ok (conn.SynTimestampOffer.Current, true)
         | conn.SynTimestampOffer.Off => ok (conn.SynTimestampOffer.Off, false)
         | conn.SynTimestampOffer.On => ok (conn.SynTimestampOffer.On, false)
       if b1
       then
-        if self.offer_timestamps
+        if self.settings.offer_timestamps
         then
           ok
             {
               self
                 with
-                state := s,
-                send_cold :=
+                incarnation :=
                   {
-                    self.send_cold
+                    self.incarnation
                       with
-                      active_ts_offer := conn.SynTimestampOffer.On
+                      state := s,
+                      send_cold :=
+                        {
+                          self.incarnation.send_cold
+                            with
+                            active_ts_offer := conn.SynTimestampOffer.On
+                        }
                   },
-                offer_timestamps := enabled
+                settings := { self.settings with offer_timestamps := enabled }
             }
         else
           ok
             {
               self
                 with
-                state := s,
-                send_cold :=
+                incarnation :=
                   {
-                    self.send_cold
+                    self.incarnation
                       with
-                      active_ts_offer := conn.SynTimestampOffer.Off
+                      state := s,
+                      send_cold :=
+                        {
+                          self.incarnation.send_cold
+                            with
+                            active_ts_offer := conn.SynTimestampOffer.Off
+                        }
                   },
-                offer_timestamps := enabled
+                settings := { self.settings with offer_timestamps := enabled }
             }
       else
         ok
           {
             self
               with
-              state := s,
-              send_cold := { self.send_cold with active_ts_offer := sto },
-              offer_timestamps := enabled
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    state := s,
+                    send_cold :=
+                      { self.incarnation.send_cold with active_ts_offer := sto
+                      }
+                },
+              settings := { self.settings with offer_timestamps := enabled }
           }
-    else ok { self with state := s, offer_timestamps := enabled }
-  else ok { self with state := s, offer_timestamps := enabled }
+    else
+      ok
+        {
+          self
+            with
+            incarnation := { self.incarnation with state := s },
+            settings := { self.settings with offer_timestamps := enabled }
+        }
+  else
+    ok
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := s },
+          settings := { self.settings with offer_timestamps := enabled }
+      }
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::apply_setting]:
     Source: 'layers/tcp/src/conn.rs'
@@ -169,8 +201,11 @@ def conn.Conn.apply_setting
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self on
   | fictionet_interface_streams.tcp.TcpSetting.AckDelayMs ms =>
     if ms > 200#u64
-    then ok { self with ack_delay_ms := 200#u64 }
-    else ok { self with ack_delay_ms := ms }
+    then
+      ok
+        { self with settings := { self.settings with ack_delay_ms := 200#u64 }
+        }
+    else ok { self with settings := { self.settings with ack_delay_ms := ms } }
   | fictionet_interface_streams.tcp.TcpSetting.Cubic on =>
     if on
     then

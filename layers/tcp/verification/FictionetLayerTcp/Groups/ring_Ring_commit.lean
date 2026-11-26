@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
@@ -70,17 +70,18 @@ def user.Conn.send_written_urgent
   | none =>
     let i ←
       ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self.send.buffer
+        self.send_buffer
     if count > i
     then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
     else
       let r ←
         ring.Ring.commit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self.send.buffer count
+          coreconvertAsMutBSliceU8Inst self.send_buffer count
       if urgent
       then
-        let i1 ← lift (core.num.U64.saturating_add self.send.iss 1#u64)
-        let text_start ← seq.max64 self.send.una i1
+        let i1 ←
+          lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
+        let text_start ← seq.max64 self.incarnation.send.una i1
         let i2 ← lift (UScalar.cast .U64 r.len)
         let «end» ← lift (core.num.U64.saturating_add text_start i2)
         let self1 ←
@@ -90,19 +91,25 @@ def user.Conn.send_written_urgent
             {
               self
                 with
-                owes := true,
-                send := { self.send with buffer := r },
-                send_cold :=
+                incarnation :=
                   {
-                    self.send_cold
+                    self.incarnation
                       with
-                      urgent := «end», urgent_active := (r.len > 0#usize)
-                  }
+                      send_cold :=
+                        {
+                          self.incarnation.send_cold
+                            with
+                            urgent := «end»,
+                            urgent_active := (r.len > 0#usize)
+                        }
+                  },
+                owes := true,
+                send_buffer := r
             }
         ok (core.result.Result.Ok (), self1)
       else
         ok (core.result.Result.Ok (),
-          { self with owes := true, send := { self.send with buffer := r } })
+          { self with owes := true, send_buffer := r })
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::call]:

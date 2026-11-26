@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -36,18 +36,18 @@ def conn.Conn.tx_tos
   Result Std.U8
   := do
   let b ←
-    match self.agreed.ecn with
+    match self.incarnation.agreed.ecn with
     | conn.Ecn.Off => ok false
     | conn.Ecn.On => ok true
   if b
   then
     let i ← lift (arrive.SYN ||| arrive.RST)
     let i1 ← lift (flags &&& i)
-    if (((text > 0#u64) && (¬ (i1 != 0#u8))) && (seq >= self.send.max)) &&
-      (self.send.window > 0#u64)
-    then let i2 ← lift (self.tos &&& 252#u8)
+    if (((text > 0#u64) && (¬ (i1 != 0#u8))) && (seq >=
+      self.incarnation.send.max)) && (self.incarnation.send.window > 0#u64)
+    then let i2 ← lift (self.settings.tos &&& 252#u8)
          ok (i2 ||| 2#u8)
-    else ok (self.tos &&& 252#u8)
-  else ok (self.tos &&& 252#u8)
+    else ok (self.settings.tos &&& 252#u8)
+  else ok (self.settings.tos &&& 252#u8)
 
 end fictionet_layer_tcp

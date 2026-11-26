@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 @[expose] public section
@@ -33,8 +34,11 @@ def conn.Conn.set_ecn
   assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
   Result (conn.Conn B E)
   := do
+  let e ← if enabled
+            then ok conn.Ecn.On
+            else ok conn.Ecn.Off
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, true)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -48,13 +52,20 @@ def conn.Conn.set_ecn
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    let e ← if enabled
-              then ok conn.Ecn.On
-              else ok conn.Ecn.Off
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      { self with state := s, ecn := { self.ecn with enabled := e } }
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                state := s, ecn := { self.incarnation.ecn with enabled := e }
+            },
+          settings := { self.settings with offer_ecn := e }
+      }
   else
     let b1 ←
       match s with
@@ -71,16 +82,38 @@ def conn.Conn.set_ecn
       | conn.State.TimeWait => ok false
     if b1
     then
-      if self.send.max = self.send.iss
+      if self.incarnation.send.max = self.incarnation.send.iss
       then
-        let e ← if enabled
-                  then ok conn.Ecn.On
-                  else ok conn.Ecn.Off
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with state := s, ecn := { self.ecn with enabled := e } }
-      else ok { self with state := s }
-    else ok { self with state := s }
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    state := s,
+                    ecn := { self.incarnation.ecn with enabled := e }
+                },
+              settings := { self.settings with offer_ecn := e }
+          }
+      else
+        ok
+          {
+            self
+              with
+              incarnation := { self.incarnation with state := s },
+              settings := { self.settings with offer_ecn := e }
+          }
+    else
+      ok
+        {
+          self
+            with
+            incarnation := { self.incarnation with state := s },
+            settings := { self.settings with offer_ecn := e }
+        }
 
 end fictionet_layer_tcp
