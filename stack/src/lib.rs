@@ -694,7 +694,7 @@ impl Stack {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub fn udp_max_sizes(
+    pub const fn udp_max_sizes(
         &self,
         local: fictionet_core::Address,
         remote: fictionet_core::Address,
