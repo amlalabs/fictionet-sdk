@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentRecv
+import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopHandshakeSynSentTake
@@ -526,6 +527,81 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
   exact other j ne
 
 #print axioms take_general_synSent_reply_reset
+
+/-- The selected quiet writer for simultaneous open. The already-sent
+SYN keeps its ISS and processing the peer SYN installs SYN-RECEIVED. -/
+theorem take_general_synSent_crossing {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
+    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (clock = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (sent : row.send.iss.val < row.send.max.val)
+    (shift : row.agreed.receive_shift.val ≤ 14) (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (noAck : arrive.has sg.flags arrive.ACK = ok false)
+    (noRst : arrive.has sg.flags arrive.RST = ok false)
+    (syn : arrive.has sg.flags arrive.SYN = ok true) :
+    ∃ after rowsFinal,
+      TcpLayerTopHandshakeSynSentSpecs.SynSentCrossingRow { row with now := clock } after sg ∧
+      Tcp.take_general mem s net bytes sy ce now =
+        ok (.Row i, { s with
+          clock := clock
+          rows := rowsFinal
+          reports_owed := after.reports.pending || (row.reports.pending || s.reports_owed)
+          advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsFinal =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal i = ok (some after) ∧
+      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+  let stepped : conn.Conn Bf Rn := { row with now := clock }
+  have maxNe : stepped.send.max ≠ stepped.send.iss := by
+    intro same
+    have value := congrArg UScalar.val same
+    change row.send.max.val = row.send.iss.val at value
+    omega
+  have noSeat : TcpLayerTopHandshakeSynSentTake.seatsIss stepped sg = false := by
+    unfold TcpLayerTopHandshakeSynSentTake.seatsIss
+    cases stepped.isn <;> simp [maxNe]
+  have wakeNotReached : seq.reached stepped.timers.wake clock = ok false := by
+    unfold seq.reached
+    apply congrArg ok
+    apply Bool.eq_false_iff.mpr
+    intro due
+    exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
+  obtain ⟨after, crossing, fields⟩ :=
+    TcpLayerTopHandshakeSynSentSpecs.arrive_syn_sent_crossing_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg bytes stepped.agreed.receive_shift shift bounded noAck noRst syn
+  have arrived := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+    ce clock rfl wakeNotReached hst
+  rw [noSeat] at arrived
+  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, crossing] at arrived
+  have noReply (ticked : Tcp M Bf Rn Rw Ow)
+      (lookup : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i = ok (some stepped)) :
+      Tcp.row_would_owe_reset mem ticked i sg = ok false := by
+    unfold Tcp.row_would_owe_reset
+    rw [lookup, bind_ok]
+    simp only [noRst, noAck, show stepped.state = .SynSent from hst, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨rowsFinal, take, count, atRow, other⟩ := take_general_synSent_quiet_none
+    mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst hnow oldClock hwake htw noReply arrived
+  exact ⟨after, rowsFinal, fields, take, count, atRow, other⟩
+
+#print axioms take_general_synSent_crossing
 
 /-- The phase of a SYN-SENT row whose SYN was sent is SYN-SENT. -/
 theorem phase_synSent_of_row {Bf Rn : Type}
