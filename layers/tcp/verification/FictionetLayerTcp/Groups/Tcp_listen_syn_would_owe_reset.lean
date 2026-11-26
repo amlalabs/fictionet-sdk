@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -52,8 +53,23 @@ def Tcp.listen_syn_would_owe_reset
         match o with
         | none => ok false
         | some row =>
-          let b2 ←
-            match row.incarnation.state with
+          let (row1, no_room) ←
+            if mss1 = 0#u16
+            then ok (row, true)
+            else
+              do
+              let i ← lift (core.convert.num.FromU64U16.from mss1)
+              if i <= arrive.TIMESTAMPS_LEN
+              then
+                let b2 ←
+                  if row.settings.offer_timestamps
+                  then ok (core.option.Option.is_some seg.stamps)
+                  else ok false
+                ok (row, b2)
+              else ok (row, false)
+          if no_room
+          then
+            match row1.incarnation.state with
             | conn.State.Closed => ok false
             | conn.State.Listen => ok true
             | conn.State.SynSent => ok false
@@ -64,19 +80,12 @@ def Tcp.listen_syn_would_owe_reset
             | conn.State.CloseWait => ok false
             | conn.State.Closing => ok false
             | conn.State.LastAck => ok false
-            | conn.State.TimeWait => ok false
-          if b2
-          then
-            if mss1 = 0#u16
-            then ok true
-            else
-              let i ← lift (core.convert.num.FromU64U16.from mss1)
-              if i <= arrive.TIMESTAMPS_LEN
-              then
-                if row.settings.offer_timestamps
-                then ok (core.option.Option.is_some seg.stamps)
-                else ok false
-              else ok false
+            | conn.State.TimeWait =>
+              arrive.Conn.can_reopen_time_wait
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1 seg
           else ok false
     else ok false
 
