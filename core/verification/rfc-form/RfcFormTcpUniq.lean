@@ -1577,7 +1577,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 rw [hfilt _ _ (fun x _ hx en hxe => by
                   subst hxe
                   cases en with
-                  | user _ uc => cases uc <;> simp [isListenerSetting] at hx <;> rfl
+                  | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
                   | _ => simp at hx), List.append_nil]
               have hns_listen_none : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen →
                   nextStart c₁.toConn none = .listen := by
@@ -2266,7 +2266,7 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
             rw [hfilt _ _ (fun x _ hx en hxe => by
               subst hxe
               cases en with
-              | user _ uc => cases uc <;> simp [isListenerSetting] at hx <;> rfl
+              | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
               | _ => simp at hx), List.append_nil]
           rw [hlc_proj] at hev
           have hsub : ev ∈ c.proto := by

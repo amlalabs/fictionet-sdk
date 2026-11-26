@@ -123,6 +123,8 @@ inductive UserAsk where
   | setNagle (on : Bool)
   | setCubic (on : Bool)
   | setTimestampOffer (on : Bool)
+  | setEcnOffer (on : Bool)
+  | setAckDelay (ms : Nat)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
@@ -131,8 +133,7 @@ inductive UserAsk where
   | setTtl (value : Nat)
   | setChallengeLimit (n : Nat)
   | setChallengeInterval (ms : Nat)
-  /-- Implementation-local tuning setting (e.g. R1, ECN offer, delayed-ACK
-  interval). -/
+  /-- An implementation-local call without an endpoint setting effect. -/
   | setLocal
 deriving DecidableEq, Repr
 
@@ -148,6 +149,8 @@ def UserCall.toAsk : UserCall → UserAsk
   | .setNagle on => .setNagle on
   | .setCubic on => .setCubic on
   | .setTimestampOffer on => .setTimestampOffer on
+  | .setEcnOffer on => .setEcnOffer on
+  | .setAckDelay ms => .setAckDelay ms
   | .setR2 r2 => .setR2 r2
   | .setUserTimeout ms => .setUserTimeout ms
   | .setKeepAlive on ms => .setKeepAlive on ms
@@ -257,11 +260,7 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
 
 /-- Whether a `UserCall` is one of the per-connection settings that persist on a
 listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
-def isListenerSetting : UserCall → Bool
-  | .setNagle _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
-  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ | .setTimestampOffer _
-  | .setChallengeLimit _ | .setChallengeInterval _ => true
-  | _ => false
+abbrev isListenerSetting : UserCall → Bool := UserCall.isSetting
 
 /-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus
 any per-connection setting calls made after it on the listener's name. -/
