@@ -63,15 +63,8 @@ index of its first set bit. -/
   rw [plain.lowest]
   step
   simp only [fictionet_simd.core.num.U64.wrapping_neg, bind_ok, lift]
-  have fits : (core.num.U64.leading_zeros
-      (bits &&& U64.wrapping_sub 0#u64 bits)).val ≤ (63#u32).val := by
-    rw [hleading]
-    change 63 - bits.bv.ctz.toNat ≤ 63
-    omega
-  apply WP.spec_mono (UScalar.sub_spec fits)
-  intro r hr
-  rw [hr.1, hleading]
-  change 63 - (63 - bits.bv.ctz.toNat) = bits.bv.ctz.toNat
+  step as ⟨r, hr⟩
+  simp only [hr, hleading]
   omega
 
 end SimdSpec
