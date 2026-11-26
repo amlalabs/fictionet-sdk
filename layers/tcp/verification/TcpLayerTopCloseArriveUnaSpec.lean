@@ -743,7 +743,8 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           karn := { c.karn with active := ka },
           reopen := reop, send_cold := sc, sacked := sk,
           cc := { c.cc with cubic := cb } } ∧
-      (ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) := by
+      (ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      AckRttObservation iR iM eR eM c stamps ack rtt' hvalid := by
   unfold arrive.Conn.advance_una_cold
   set uact : Bool := if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then false else c.send_cold.urgent_active
   have huact : (if c.send_cold.urgent_active && (ack >= c.send_cold.urgent) then ok false else ok c.send_cold.urgent_active) =
@@ -778,8 +779,8 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     reopen := { c.reopen with saved := tws, from_tw := ftw },
     send_cold := { c.send_cold with urgent_active := uact },
     sacked := sk }
-  obtain ⟨rtt', ka1, hsamp, hbound', on, off⟩ :=
-    sample_from_ack_total_spec iR iM eR eM c0 stamps ack hvalid hbound
+  obtain ⟨rtt', ka1, hsamp, hbound', on, off, observed⟩ :=
+    sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound
   have sampleKeeps : ka1 = true → c.karn.active = true ∧ ack.val < c.karn.seq.val :=
     active_karn_after_sample (c := c0) (ack := ack) (fun h => (on h).1)
       (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
@@ -958,7 +959,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c_pre
   refine ⟨cm, rs2, cg3, rtt', ka2, { c.reopen with saved := tws, from_tw := ftw }, sc3, sk, cb2,
     ?_, hwf3, hbound', hsk_inv, hsk_cap, hdef, hftw_f, rfl, htws_act,
-    hu2, hua2, hrxt2, hpm2, htba2, htb2, hto2, hsound, fun h => sampleKeeps (recoveryKeeps h)⟩
+    hu2, hua2, hrxt2, hpm2, htba2, htb2, hto2, hsound, (fun h => sampleKeeps (recoveryKeeps h)), observed⟩
   simp only [huact, bind_ok, hsk_ok, hreop_ok, uncurry_apply_pair]
   change Std.bind (arrive.Conn.sample_from_ack iR iM eR eM c0 stamps ack) _ = _
   rw [hsamp, bind_ok]
@@ -1108,7 +1109,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           c'.timers.retransmit = core.num.U64.saturating_add c'.now (connRtoU64 c')
         else c'.timers.retransmit = c.timers.retransmit) ∧
       c'.karn.seq = c.karn.seq ∧ c'.karn.sent_at = c.karn.sent_at ∧
-      (c'.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) := by
+      (c'.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      (c.send.iss.val < c.send.una.val → AckRttObservation iR iM eR eM c stamps ack c'.rtt hvalid) := by
   intro finAt ackedNat
   unfold arrive.Conn.advance_una_inner
   set fin_at : U64 := match c.send.fin with | .None => seq.FAR | .Queued => seq.FAR | .Sent at' => at'
@@ -1160,14 +1162,15 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     dsimp only [nxt']; split <;> rfl
   have hrtt : ∃ t : fictionet_core.rtt.Tcp,
       (if c.send.una = c.send.iss then if ack > c.send.iss then fictionet_core.rtt.Tcp.begin_data c.rtt else ok c.rtt
-       else ok c.rtt) = ok t ∧ (RttProofs.tcp t).Bounded := by
+       else ok c.rtt) = ok t ∧ (RttProofs.tcp t).Bounded ∧
+      (c.send.iss.val < c.send.una.val → t = c.rtt) := by
     by_cases h1 : c.send.una = c.send.iss
     · by_cases h2 : ack > c.send.iss
       · obtain ⟨t, ht, hbt⟩ := begin_data_total c.rtt hbound
-        exact ⟨t, by simp [h1, h2, ht], hbt⟩
-      · exact ⟨c.rtt, by simp [h1, h2], hbound⟩
-    · exact ⟨c.rtt, by simp [h1], hbound⟩
-  obtain ⟨t, hrtt_ok, hbound_t⟩ := hrtt
+        exact ⟨t, by simp [h1, h2, ht], hbt, fun h => by rw [h1] at h; omega⟩
+      · exact ⟨c.rtt, by simp [h1, h2], hbound, fun _ => rfl⟩
+    · exact ⟨c.rtt, by simp [h1], hbound, fun _ => rfl⟩
+  obtain ⟨t, hrtt_ok, hbound_t, dataRtt⟩ := hrtt
   let c1 : conn.Conn B E := { c with
     send := { c.send with una := ack, next := nxt', buffer := r, fin := c.send.fin }, rtt := t }
   have hs1 : ∃ (self1 : conn.Conn B E),
@@ -1216,10 +1219,11 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       self1.send_cold.ts_bytes = c.send_cold.ts_bytes ∧
       self1.send_cold.ts_offset = c.send_cold.ts_offset ∧
       self1.karn.seq = c.karn.seq ∧ self1.karn.sent_at = c.karn.sent_at ∧
-      (self1.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) := by
+      (self1.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      AckRttObservation iR iM eR eM c1 stamps ack self1.rtt hvalid := by
     by_cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) || ece_block
     · obtain ⟨cm, rs, cg, rtt', ka, reop, sc, sk, cb, hrun, hwf', hbd', hsk', hcap', hdef',
-        hftw, htwf, hact, hu, _, hrxt, hpm, htba, htb, hto, hsound, keepsActive⟩ :=
+        hftw, htwf, hact, hu, _, hrxt, hpm, htba, htb, hto, hsound, keepsActive, observed⟩ :=
         advance_una_cold_total_spec iR iM eR eM lwE c1 c.send.una ack acked stamps ece_block
           rfl hsacked (by omega) hack_le hmax_lim hwf hvalid hbound_t
       refine ⟨{ c1 with
@@ -1232,7 +1236,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdef', hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        hftw, htwf, hact, hsk', hcap', hu, hrxt, hpm, htba, htb, hto, rfl, rfl, keepsActive⟩
+        hftw, htwf, hact, hsk', hcap', hu, hrxt, hpm, htba, htb, hto, rfl, rfl, keepsActive, observed⟩
     · have hrx0 : (c.cold_mask &&& conn.COLD_RX) = 0#u8 := by
         simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hcold
         exact hcold.1
@@ -1245,8 +1249,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         hcrx.1.1.1.1.1.1.1.2
       have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked ack.val c.send.max.val :=
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
-      obtain ⟨rtt', ka, hsamp, hbd', on, off⟩ :=
-        sample_from_ack_total_spec iR iM eR eM c1 stamps ack hvalid hbound_t
+      obtain ⟨rtt', ka, hsamp, hbd', on, off, observed⟩ :=
+        sample_from_ack_observation_spec iR iM eR eM c1 stamps ack hvalid hbound_t
       have keepsActive : ka = true → c.karn.active = true ∧ ack.val < c.karn.seq.val :=
         active_karn_after_sample (c := c1) (ack := ack) (fun h => (on h).1)
           (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
@@ -1266,7 +1270,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive⟩
+          hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed⟩
   obtain ⟨self1, hs1_t, hs1_f,
     h_st, h_ow, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,
     h_hrx, h_lrx, h_now, h_las, h_ls, h_ad, h_en, h_tbs, h_tml, h_ag,
@@ -1274,7 +1278,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, h_kaa, h_uta, h_se, h_gen,
     h_r1m, h_r2m, h_r2sm, h_ps, h_nao, h_tos, h_hl, h_rep, h_ch, h_ecn, h_rcold,
     h_alg, h_ots, h_ftw, h_twf, h_sact, h_sk1, h_skcap1,
-    h_scu, h_scr, h_scpm, h_sctba, h_sctb, h_scto, karnSeq, karnTime, karnActive⟩ := hs1
+    h_scu, h_scr, h_scpm, h_sctba, h_sctb, h_scto, karnSeq, karnTime, karnActive, observed⟩ := hs1
   have hs1_max : self1.send.max = c.send.max := by rw [h_snd]
   have htail : ∃ c' : conn.Conn B E,
       (if ack >= self1.send.max then do
@@ -1552,7 +1556,11 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       rw [hc'_eq]
       simpa only [h_tm, connRtoU64] using tail
     · rw [hc'_eq]
-      exact ⟨karnSeq, karnTime, karnActive⟩
+      refine ⟨karnSeq, karnTime, karnActive, ?_⟩
+      intro data
+      dsimp only [c1] at observed
+      rw [dataRtt data] at observed
+      exact observed
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -1705,7 +1713,8 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
       (ack.val < c.send.max.val → row.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) ∧
       row.karn.seq = c.karn.seq ∧ row.karn.sent_at = c.karn.sent_at ∧
-      (row.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) := by
+      (row.karn.active = true → c.karn.active = true ∧ ack.val < c.karn.seq.val) ∧
+      (c.send.iss.val < c.send.una.val → AckRttObservation iR iM eR eM c stamps ack row.rtt hvalid) := by
   obtain ⟨row, facts, armed, _, karn⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, armed, karn⟩
