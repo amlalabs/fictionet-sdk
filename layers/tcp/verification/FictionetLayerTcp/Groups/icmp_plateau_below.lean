@@ -6,6 +6,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.conn_IcmpReport
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
@@ -433,70 +434,61 @@ def icmp.Conn.icmp_error_with_quote
       else
         match said with
         | icmp.Reading.Quench =>
-          let (s, opening) ←
-            match self.state with
-            | conn.State.Closed => ok (conn.State.Closed, false)
-            | conn.State.Listen => ok (conn.State.Listen, false)
-            | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-            | conn.State.Established => ok (conn.State.Established, false)
-            | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-            | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-            | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-            | conn.State.Closing => ok (conn.State.Closing, false)
-            | conn.State.LastAck => ok (conn.State.LastAck, false)
-            | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          if false && opening
-          then ok (icmp.Effect.Abort, { self with state := s })
-          else
-            let b1 ←
-              match self.reports.enabled with
-              | conn.ReportSwitch.Off => ok false
-              | conn.ReportSwitch.On => ok true
+          let b1 ←
+            match self.reports.enabled with
+            | conn.ReportSwitch.Off => ok false
+            | conn.ReportSwitch.On => ok true
+          let (ir, b2) ←
             if b1
             then
-              ok (icmp.Effect.Kept,
-                {
-                  self
-                    with
-                    state := s,
-                    changed := true,
-                    soft_error := (some message),
-                    reports :=
-                      {
-                        self.reports
-                          with
-                          icmp :=
-                            {
-                              active := true,
-                              ipv6 := v6,
-                              kind := message.kind,
-                              code := message.code
-                            },
-                          pending := true
-                      }
-                })
-            else
-              ok (icmp.Effect.Kept,
-                {
-                  self
-                    with
-                    state := s, changed := true, soft_error := (some message)
-                })
+              ok
+                (({
+                    active := true,
+                    ipv6 := v6,
+                    kind := message.kind,
+                    code := message.code
+                  } : conn.IcmpReport), true)
+            else ok (self.reports.icmp, self.reports.pending)
+          ok (icmp.Effect.Kept,
+            {
+              self
+                with
+                changed := true,
+                soft_error := (some message),
+                reports := { self.reports with icmp := ir, pending := b2 }
+            })
         | icmp.Reading.TooBig mtu =>
           let self1 ←
             icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self mtu quoted_total_len
               quoted_ihl_bytes
-          ok (icmp.Effect.Kept, self1)
+          if self1.congestion.mss < self.congestion.mss
+          then
+            let i ← lift (core.num.U64.saturating_add self1.send.iss 1#u64)
+            if self1.send.una = i
+            then
+              let i1 ←
+                lift (core.convert.num.FromU128U64.from self1.congestion.cwnd)
+              let i2 ←
+                lift (core.convert.num.FromU128U64.from self1.congestion.mss)
+              let i3 ← i1 * i2
+              let i4 ←
+                lift (core.convert.num.FromU128U64.from self.congestion.mss)
+              let i5 ← i3 / i4
+              let i6 ← lift (UScalar.cast .U64 i5)
+              ok (icmp.Effect.Kept,
+                { self1 with congestion := { self1.congestion with cwnd := i6 }
+                })
+            else ok (icmp.Effect.Kept, self1)
+          else ok (icmp.Effect.Kept, self1)
         | icmp.Reading.Hard =>
-          let (s, opening) ←
+          let (s, abort) ←
             match self.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
             | conn.State.Established => ok (conn.State.Established, false)
             | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
             | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
@@ -504,94 +496,69 @@ def icmp.Conn.icmp_error_with_quote
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          if true && opening
-          then ok (icmp.Effect.Abort, { self with state := s })
-          else
-            let b1 ←
-              match self.reports.enabled with
-              | conn.ReportSwitch.Off => ok false
-              | conn.ReportSwitch.On => ok true
+          let o ← if abort
+                    then ok self.soft_error
+                    else ok (some message)
+          let b1 ←
+            match self.reports.enabled with
+            | conn.ReportSwitch.Off => ok false
+            | conn.ReportSwitch.On => ok true
+          let (ir, b2) ←
             if b1
             then
-              ok (icmp.Effect.Kept,
-                {
-                  self
-                    with
-                    state := s,
-                    changed := true,
-                    soft_error := (some message),
-                    reports :=
-                      {
-                        self.reports
-                          with
-                          icmp :=
-                            {
-                              active := true,
-                              ipv6 := v6,
-                              kind := message.kind,
-                              code := message.code
-                            },
-                          pending := true
-                      }
-                })
-            else
-              ok (icmp.Effect.Kept,
-                {
-                  self
-                    with
-                    state := s, changed := true, soft_error := (some message)
-                })
+              ok
+                (({
+                    active := true,
+                    ipv6 := v6,
+                    kind := message.kind,
+                    code := message.code
+                  } : conn.IcmpReport), true)
+            else ok (self.reports.icmp, self.reports.pending)
+          if abort
+          then
+            ok (icmp.Effect.Abort,
+              {
+                self
+                  with
+                  state := s,
+                  changed := true,
+                  soft_error := o,
+                  reports := { self.reports with icmp := ir, pending := b2 }
+              })
+          else
+            ok (icmp.Effect.Kept,
+              {
+                self
+                  with
+                  state := s,
+                  changed := true,
+                  soft_error := o,
+                  reports := { self.reports with icmp := ir, pending := b2 }
+              })
         | icmp.Reading.Soft =>
-          let (s, opening) ←
-            match self.state with
-            | conn.State.Closed => ok (conn.State.Closed, false)
-            | conn.State.Listen => ok (conn.State.Listen, false)
-            | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-            | conn.State.Established => ok (conn.State.Established, false)
-            | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-            | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-            | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-            | conn.State.Closing => ok (conn.State.Closing, false)
-            | conn.State.LastAck => ok (conn.State.LastAck, false)
-            | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          if false && opening
-          then ok (icmp.Effect.Abort, { self with state := s })
-          else
-            let b1 ←
-              match self.reports.enabled with
-              | conn.ReportSwitch.Off => ok false
-              | conn.ReportSwitch.On => ok true
+          let b1 ←
+            match self.reports.enabled with
+            | conn.ReportSwitch.Off => ok false
+            | conn.ReportSwitch.On => ok true
+          let (ir, b2) ←
             if b1
             then
-              ok (icmp.Effect.Kept,
-                {
-                  self
-                    with
-                    state := s,
-                    changed := true,
-                    soft_error := (some message),
-                    reports :=
-                      {
-                        self.reports
-                          with
-                          icmp :=
-                            {
-                              active := true,
-                              ipv6 := v6,
-                              kind := message.kind,
-                              code := message.code
-                            },
-                          pending := true
-                      }
-                })
-            else
-              ok (icmp.Effect.Kept,
-                {
-                  self
-                    with
-                    state := s, changed := true, soft_error := (some message)
-                })
+              ok
+                (({
+                    active := true,
+                    ipv6 := v6,
+                    kind := message.kind,
+                    code := message.code
+                  } : conn.IcmpReport), true)
+            else ok (self.reports.icmp, self.reports.pending)
+          ok (icmp.Effect.Kept,
+            {
+              self
+                with
+                changed := true,
+                soft_error := (some message),
+                reports := { self.reports with icmp := ir, pending := b2 }
+            })
 
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error]:
     Source: 'layers/tcp/src/icmp.rs'

@@ -64,27 +64,40 @@ def arrive.Conn.ingest_sack_blocks_loop
   E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E
   (Slice assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (limit : Std.Usize) (i : Std.Usize) :
-  Result (conn.Conn B E)
+  (inspect_new : Bool) (limit : Std.Usize) (i : Std.Usize) (learned : Bool) :
+  Result ((conn.Conn B E) × Bool)
   := do
   if i < limit
   then
     let block ← Array.index_usize sack i
     let left ← seq.lift_seq self.send.una block.left
     let right ← seq.lift_seq self.send.una block.right
-    let r ←
+    let (r, learned1) ←
       if ((left > self.send.una) && (left < right)) && (right <= self.send.max)
       then
         do
-        let (_, r1) ←
+        let is_new ←
+          if inspect_new
+          then
+            if learned
+            then ok false
+            else
+              do
+              let (i1, i2) ←
+                assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self.sacked left right
+              ok (i1 < i2)
+          else ok false
+        let (b, r1) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self.sacked left right
-        ok r1
-      else ok self.sacked
+        ok (r1, learned || (b && is_new))
+      else ok (self.sacked, learned)
     let i1 ← i + 1#usize
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with sacked := r } sack limit i1
-  else ok self
+      coreconvertAsMutESliceRunInst { self with sacked := r } sack inspect_new
+      limit i1 learned1
+  else ok (self, learned)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ingest_sack_blocks]:
@@ -96,19 +109,21 @@ def arrive.Conn.ingest_sack_blocks
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) :
-  Result (conn.Conn B E)
+  (sack_len : Std.U8) (inspect_new : Bool) :
+  Result (Bool × (conn.Conn B E))
   := do
   let count ← lift (UScalar.cast .Usize sack_len)
   let limit ← if count <= 4#usize
                 then ok count
                 else ok 4#usize
-  let self1 ←
+  let (self1, learned) ←
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self sack limit 0#usize
-  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self1
+      coreconvertAsMutESliceRunInst self sack inspect_new limit 0#usize false
+  let self2 ←
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self1
+  ok (learned, self2)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_ack]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -157,28 +172,32 @@ def arrive.Conn.accept_ack
       match self.agreed.sack with
       | conn.Sack.Off => ok (conn.Sack.Off, false)
       | conn.Sack.On => ok (conn.Sack.On, true)
-    let self1 ←
+    let (self1, new_sack) ←
       if (sack_len > 0#u8) && b1
       then
-        arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              state := s,
-              agreed := { self.agreed with sack := s1 },
-              send := { self.send with max_window := i1 }
-          } sack sack_len
+        do
+        let (new_sack1, self2) ←
+          arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                state := s,
+                agreed := { self.agreed with sack := s1 },
+                send := { self.send with max_window := i1 }
+            } sack sack_len ((ack = self.send.una) &&
+            (self.congestion.duplicate_acks < 2#u64))
+        ok (self2, new_sack1)
       else
         ok
-          {
-            self
-              with
-              state := s,
-              agreed := { self.agreed with sack := s1 },
-              send := { self.send with max_window := i1 }
-          }
+          ({
+             self
+               with
+               state := s,
+               agreed := { self.agreed with sack := s1 },
+               send := { self.send with max_window := i1 }
+           }, false)
     let (e, b2) ←
       match self1.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)
@@ -206,7 +225,7 @@ def arrive.Conn.accept_ack
         then
           arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3)
+            coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3) new_sack
         else ok self2
     let self4 ←
       if (self2.send.una <= ack) && (ack <= self3.send.max)

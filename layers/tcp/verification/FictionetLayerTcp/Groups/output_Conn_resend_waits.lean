@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -278,9 +279,10 @@ def output.Conn.sent
           let i66 ←
             seq.max64 self5.send_cold.largest_flight_segment plan.text
           let i67 ← lift (conn.COLD_TX ||| conn.COLD_IW)
-          let i68 ← lift (self5.cold_mask &&& i67)
+          let i68 ← lift (i67 ||| conn.COLD_LIMITED)
+          let i69 ← lift (self5.cold_mask &&& i68)
           let self6 ←
-            if i68 != 0#u8
+            if i69 != 0#u8
             then
               output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -299,17 +301,17 @@ def output.Conn.sent
                     send_cold :=
                       { self5.send_cold with largest_flight_segment := i66 }
                 }
-          let i69 ← seq.sub0 now self6.last_send
+          let i70 ← seq.sub0 now self6.last_send
           let self7 ←
-            if i69 > rto
+            if i70 > rto
             then
               do
-              let i70 ← now - self6.last_send
+              let i71 ← now - self6.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6 i70 rto
+                coreconvertAsMutESliceRunInst self6 i71 rto
             else ok self6
-          let (i70, b14) ←
+          let (i71, b14) ←
             if self7.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self7.timers.persist, timer_changed)
@@ -318,7 +320,7 @@ def output.Conn.sent
             self7.ts_recent, self7.cold_mask, self7.has_rx_ack_window,
             self7.last_rx_ack_window, self7.now, self7.last_ack_sent, now,
             self7.ack_delay_ms, self7.ends, self7.tx_base_sum,
-            self7.tx_max_len, self7.agreed, self7.timers.retransmit, i70,
+            self7.tx_max_len, self7.agreed, self7.timers.retransmit, i71,
             self7.timers.time_wait, self7.timers.ack, self7.timers.idle,
             self7.timers.wake, self7.send, self7.recv, self7.congestion,
             self7.rtt, self7.rtt_config, self7.opened, self7.isn,
