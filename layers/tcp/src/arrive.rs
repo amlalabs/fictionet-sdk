@@ -1359,6 +1359,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     }
                     self.resend = Resend::No;
                 } else {
+                    // A partial ACK still deflates cwnd (RFC 6582 section
+                    // 3.2 step 3); ECE only keeps it from growing.
+                    let c = congestion::recovery_ack(self.congestion, acked, ack);
+                    self.congestion.cwnd = min64(self.congestion.cwnd, c.cwnd);
                     self.recovery_acked();
                 }
             } else {
