@@ -66,7 +66,8 @@ def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
   row'.ecn.ece_owed = row.ecn.ece_owed ∧ row'.ecn.timer_hold = false ∧
     row'.ecn.cwr_owed =
       (if zwp then row.ecn.cwr_owed else
-        match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true)
+        match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) ∧
+    (row.agreed.ecn = .Off → row'.ecn.reduced_until = row.ecn.reduced_until)
 
 /-- The congestion state after the timer expires. A zero-window probe
 keeps the window sizes and an ordinary timeout applies the loss rule. -/
@@ -389,7 +390,7 @@ theorem tick_rto_shape_with_estimate
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
+  obtain ⟨cg, cb, _, mask, cwr, reduced, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
     lossWindow, zeroWindow, openWindow, persistValue, afterRto, coldSound⟩ :=
     backoff noR2AfterIdle
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
@@ -430,6 +431,13 @@ theorem tick_rto_shape_with_estimate
     | true =>
       have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
       exact actual.2.2.2.1.trans (congrArg (·.cwr_owed) f12)
+  have reducedOff (off : row.agreed.ecn = .Off) : reduced = row.ecn.reduced_until := by
+    have offIdle : rowI.agreed.ecn = .Off := by rw [ecnSame, off]
+    have current : reduced = rowI.ecn.reduced_until := by
+      cases hzwp : zwp with
+      | false => exact ((openWindow (by simpa only [f10, zwp] using hzwp)).2.1 offIdle).2
+      | true => exact (zeroWindow (by simpa only [f10, zwp] using hzwp)).2.2.2.2
+    exact current.trans (congrArg (·.reduced_until) f12)
   have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
   have ackSettled : (at' = seq.FAR ∨ at' = row2.timers.ack) ∧
       (row2.ack_owed = true → a' = true) ∧
@@ -539,7 +547,7 @@ theorem tick_rto_shape_with_estimate
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
-      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
+      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter, reducedOff⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
@@ -576,7 +584,7 @@ theorem tick_rto_shape_with_estimate
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
-      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
+      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter, reducedOff⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · exact ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
