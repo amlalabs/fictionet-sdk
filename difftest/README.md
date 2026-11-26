@@ -117,15 +117,16 @@ DNS clients are not built.
   below SND.WL1, sends window updates alone, duplicate ACK storms,
   partial, reordered and impossible ACKs, reneges on SACKed data, goes
   dark, loses the FIN, closes at once with the stack, offers a 100-octet
-  window (sender SWS avoidance), and shuts its window in the middle of
-  timeout recovery. Cases with Nagle and small writes, a full send buffer,
-  writes during recovery, a pause (the restart window), an ISS just below
-  2^32 (found by host seed), and random receivers (losses, ACK losses, and
-  a "chaos" receiver that does all of the above at random) run over
-  `--seeds` seeds. Each case checks that the stream arrives whole, its own
-  RFC requirement, and every monitor rule. They run on each in-process
-  stack and on Linux (column `linux`). Every case runs by default,
-  including those that find a bug not fixed yet.
+  window (sender SWS avoidance), shuts its window in the middle of timeout
+  recovery, and loses the stack's first SYN or its own first SYN,ACK (one
+  segment until the first ACK of data). Cases with Nagle and small writes,
+  a full send buffer, writes during recovery, a pause (the restart
+  window), an ISS just below 2^32 (found by host seed), and random
+  receivers (losses, ACK losses, and a "chaos" receiver that does all of
+  the above at random) run over `--seeds` seeds. Each case checks that the
+  stream arrives whole, its own RFC requirement, and every monitor rule.
+  They run on each in-process stack and on Linux (column `linux`). Every
+  case runs by default, including those that find a bug not fixed yet.
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),
   timestamps, Nagle, delayed ACK (default, off, 200 ms), Reno and CUBIC,
   keep-alives, hop limit, IPv4 and IPv6. In-process the full product (768
@@ -149,7 +150,9 @@ after FIN, retransmission and zero-window probe backoff, sequence numbers
 that never skip octets that were never sent, no new data past the window
 the peer gave last (`window-now`, RFC 9293 3.8.6 SHLD-15), the initial
 window (RFC 5681 3.1: at most 2, 3 or 4 segments by SMSS,
-`initial-window-segments`, and that many SMSS octets, `initial-window`) and
+`initial-window-segments`, and that many SMSS octets, `initial-window`;
+one segment after a side sent its SYN or SYN,ACK again,
+`initial-window-syn-lost`) and
 one segment after a retransmission timeout (`loss-window`, RFC 5681 3.1).
 The sender's SMSS is known when its largest segment equals the peer's MSS;
 otherwise it lies between the two, only what no SMSS there allows is a
