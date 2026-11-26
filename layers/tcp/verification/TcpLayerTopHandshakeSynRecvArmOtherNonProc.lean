@@ -85,7 +85,8 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         act ceHon rs.queued none))
     (hrow : NonProcRow { row with now := eff } c')
     (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
-    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) :
+    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+    (hce_ecn : ceHon = true → row.agreed.ecn = .On) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
@@ -138,7 +139,14 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     hrow.challenge_le
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
-    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece
+    (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece ?echo
+  case echo =>
+    have prior := hRows.echo_negotiated at_ row hslot
+    refine ⟨?_, prior.2⟩
+    intro owed
+    change ece = true at owed
+    rw [show ece = (row.ecn.ece_owed || ceHon) from hece, Bool.or_eq_true] at owed
+    exact owed.elim prior.1 hce_ecn
   case hts =>
     -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
     intro hst tc htc
