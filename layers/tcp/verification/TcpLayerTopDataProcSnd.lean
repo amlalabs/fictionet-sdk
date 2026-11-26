@@ -314,6 +314,14 @@ theorem ecn_observers_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
 
 /-! ## `sentBefore` preservation across an advancing `.process` ACK -/
 
+theorem sentOctets_snoc_receive (a : Agreed) (p : List Event) (x : Rx) :
+    sentOctets a (p ++ [.received x]) =
+      if lt32 (sndState a p).una (sndState a (p ++ [.received x])).una then
+        (sentOctets a p).filter (fun h => !le32 h.keepUntil (sndState a (p ++ [.received x])).una)
+      else sentOctets a p := by
+  unfold sentOctets
+  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
 theorem sentBefore_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
     (V : Nat → UInt8 → Prop) (s : UInt32) (N U : Nat)
     (hiss : TcpProtoSpec.SendStream.HasIss V a p s N U)
@@ -323,14 +331,8 @@ theorem sentBefore_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
     (huna_le : una0 ≤ ack)
     (y : Nat) (hy_lo : ack ≤ y) (hy_hi : y < una0 + 2147483648) :
     sentBefore a (p ++ [.received x]) (UInt32.ofNat y) = sentBefore a p (UInt32.ofNat y) := by
-  have hso : sentOctets a (p ++ [.received x]) =
-      if lt32 (sndState a p).una (sndState a (p ++ [.received x])).una then
-        (sentOctets a p).filter (fun h => !le32 h.keepUntil (sndState a (p ++ [.received x])).una)
-      else sentOctets a p := by
-    unfold sentOctets
-    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   unfold sentBefore
-  rw [hso]
+  rw [sentOctets_snoc_receive]
   split
   · cases hsb : (sentOctets a p).any (fun h => h.seq == UInt32.ofNat y) with
     | false =>
