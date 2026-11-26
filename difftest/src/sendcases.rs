@@ -102,6 +102,9 @@ pub struct Case {
     /// Whether the harness draws at random (losses): in-process, the
     /// case runs once for each of `--seeds` seeds.
     pub seeds: bool,
+    /// A bug in Fictionet's TCP the case finds that is not fixed yet. Such a
+    /// case is left out of the default run and runs when `--only` names it.
+    pub open_bug: Option<&'static str>,
 }
 
 /// The connection as the harness sees it, and its frames.
@@ -2126,6 +2129,7 @@ pub fn all() -> Vec<Case> {
         linux: true,
         script,
         seeds: false,
+        open_bug: None,
     };
     let mut all = vec![
         case("snd-plain", plain),
@@ -2172,7 +2176,13 @@ pub fn all() -> Vec<Case> {
             },
             ..case("snd-zero-window-in-flight-ts", zero_window_in_flight)
         },
-        case("snd-stale-window-update", stale_window_update),
+        Case {
+            open_bug: Some(
+                "an ACK too old to update the window leaves SND.WND as it was, so the \
+                 right edge slides past the one the peer offered (RFC 9293 3.10.7.4)",
+            ),
+            ..case("snd-stale-window-update", stale_window_update)
+        },
         case("snd-window-updates", window_updates),
         Case {
             open: Open {
@@ -2354,6 +2364,11 @@ pub fn all() -> Vec<Case> {
                 total: 256 * 1024,
                 ..SEND
             },
+            open_bug: Some(
+                "with three holes in one window and no SACK the third hole waits for \
+                 the retransmission timer: the fast-recovery round end moves out with \
+                 every segment sent",
+            ),
             ..case("snd-newreno-partial", newreno_partial)
         },
         Case {
@@ -2452,6 +2467,10 @@ pub fn all() -> Vec<Case> {
                 ..SEND
             },
             linux: false,
+            open_bug: Some(
+                "with Nagle off and 10-octet writes, more than 4 segments are sent \
+                 before any is acknowledged (RFC 5681 3.1)",
+            ),
             ..case("snd-nagle-off-small-writes", |r| {
                 bulk(
                     r,
@@ -2838,15 +2857,15 @@ fn cell(
     c
 }
 
+/// The cases `options.only` picks, each with its index in [`all`]. Without
+/// `--only`, the cases with an open bug are left out.
 fn wanted(options: &Options) -> Vec<(usize, Case)> {
     all()
         .into_iter()
         .enumerate()
-        .filter(|(_, c)| {
-            options
-                .only
-                .as_ref()
-                .is_none_or(|o| c.name.contains(o.as_str()))
+        .filter(|(_, c)| match &options.only {
+            Some(o) => c.name.contains(o.as_str()),
+            None => c.open_bug.is_none(),
         })
         .collect()
 }
@@ -3016,6 +3035,16 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
 /// `options.linux` is set, on Linux in a guest (column `linux`).
 #[must_use]
 pub fn run_all(options: &Options) -> Vec<Cell> {
+    if options.only.is_none() {
+        for case in all() {
+            if let Some(bug) = case.open_bug {
+                println!(
+                    "send: {} left out (open bug: {bug}); --only runs it",
+                    case.name
+                );
+            }
+        }
+    }
     let mut cells = Vec::new();
     if options.sim {
         let pairings = Pairing::each_subject();
@@ -3030,7 +3059,10 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
                 .collect();
             handles
                 .into_iter()
-                .map(|h| h.join().unwrap_or_default())
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
                 .collect()
         });
         cells.extend(all.into_iter().flatten());

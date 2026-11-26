@@ -601,7 +601,10 @@ pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
                 .map(|pairing| scope.spawn(move || run_linux_cases(pairing, options, config)))
                 .collect();
             for h in handles {
-                cells.extend(h.join().unwrap_or_default());
+                cells.extend(
+                    h.join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                );
             }
         });
     }
