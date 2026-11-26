@@ -158,11 +158,13 @@ theorem sndState_snoc_received_process_ack (a : Agreed) (p : List Event) (x : Rx
     let newer : Bool := (!st.synAcked && advances) || match st.wnd with
       | none => true
       | some (wl1, wl2, _) => lt32 wl1 x.seg.header.seq || (wl1 == x.seg.header.seq && le32 wl2 ak)
+    let adopt := le32 st.una ak && le32 ak st.nxt && newer
     sndState a (p ++ [.received x]) =
       { st with
         una := if advances then ak else st.una
         synAcked := st.synAcked || (st.iss == some st.una && advances)
-        wnd := if le32 st.una ak && le32 ak st.nxt && newer then some (x.seg.header.seq, ak, w) else st.wnd
+        wnd := if adopt then some (x.seg.header.seq, ak, w) else st.wnd
+        effWnd := if adopt then w else if advances then st.effWnd - (ak - st.una).toNat else st.effWnd
         maxWnd := max st.maxWnd w } := by
   dsimp only
   conv_lhs => unfold sndState
@@ -368,6 +370,7 @@ theorem stalledSince_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M))
       else stalledSince a tr y := by
   rw [TcpLayerTopTimersUserTimeout.stalledSince_snoc]
   simp only [proj_snoc_received]
+  rfl
 
 theorem stalledSince_snoc_reaction {M : Type} (a : Agreed) (tr : List (Entry M))
     (e : Entry M) (y : UInt32)

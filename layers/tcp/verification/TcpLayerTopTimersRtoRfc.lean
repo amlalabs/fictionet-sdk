@@ -87,6 +87,98 @@ theorem sndState_wnd_isSome_of_synAcked (a : Agreed) (p : List Event)
   unfold sndState at h ⊢
   exact hfold (withPrefix p) SndState.init (fun h0 => by cases h0) h
 
+/-- Before our SYN is acknowledged, SND.UNA is our ISS (or nothing is sent
+yet and no window is known), and the adopted width is the literal SND.WND:
+`sndStep` adopts every window before its first SND.UNA advance. -/
+def PreSyn (st : SndState) : Prop :=
+  st.synAcked = false →
+    (st.iss = none ∧ st.wnd = none) ∨
+      (st.iss = some st.una ∧ ∀ w, st.wnd = some w → st.effWnd = w.2.2)
+
+theorem sndStep_preSyn (a : Agreed) (st : SndState) (pe : List Event × Event)
+    (h : PreSyn st) : PreSyn (sndStep a st pe) := by
+  obtain ⟨pre, e⟩ := pe
+  intro hs
+  cases e with
+  | sent t =>
+    unfold sndStep at hs ⊢
+    dsimp only at hs ⊢
+    by_cases hc : (t.seg.header.flags.rst || keepAliveForm st t.seg) = true
+    · simp only [hc, ↓reduceIte] at hs ⊢; exact h hs
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hs ⊢
+      cases hi : st.iss with
+      | none =>
+        simp only [hi] at hs ⊢
+        by_cases hsy : t.seg.isSyn = true
+        · simp only [hsy, ↓reduceIte] at hs ⊢
+          rcases h hs with ⟨-, hw⟩ | ⟨hi', -⟩
+          · right; exact ⟨by simp, fun w hw' => by rw [hw] at hw'; cases hw'⟩
+          · rw [hi] at hi'; cases hi'
+        · simp only [hsy, Bool.false_eq_true, ↓reduceIte] at hs ⊢
+          rcases h hs with ⟨-, hw⟩ | ⟨hi', -⟩
+          · left; exact ⟨hi, hw⟩
+          · rw [hi] at hi'; cases hi'
+      | some i =>
+        simp only [hi] at hs ⊢
+        rcases h hs with ⟨hi', -⟩ | ⟨hi', hw⟩
+        · rw [hi] at hi'; cases hi'
+        · right; exact ⟨hi ▸ hi', hw⟩
+  | received r =>
+    unfold sndStep at hs ⊢
+    dsimp only at hs ⊢
+    by_cases hc : (r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome) = true
+    · simp only [hc, ↓reduceIte] at hs ⊢
+      simp only [Bool.or_eq_false_iff] at hs
+      obtain ⟨hs0, hadv⟩ := hs
+      rcases h hs0 with ⟨hi, -⟩ | ⟨hi, hw⟩
+      · simp [hi] at hc
+      · have hadvf : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = false := by
+          rw [hi] at hadv
+          simpa using hadv
+        right
+        simp only [hadvf, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨hi, fun w hw' => ?_⟩
+        split at hw' <;>
+          (split <;> rename_i hcond <;> simp only [hcond, ↓reduceIte] at hw' <;>
+            first | (cases hw'; rfl) | exact hw w hw')
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hs ⊢
+      by_cases hc2 : (r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone) = true
+      · simp only [hc2, ↓reduceIte] at hs ⊢
+        rcases h hs with ⟨hi, -⟩ | ⟨hi, -⟩
+        · simp [hi] at hc2
+        · right; exact ⟨hi, fun w hw' => by cases hw'; rfl⟩
+      · simp only [hc2, Bool.false_eq_true, ↓reduceIte] at hs ⊢
+        exact h hs
+  | _ => exact h hs
+
+theorem preSyn_sndState (a : Agreed) (p : List Event) : PreSyn (sndState a p) := by
+  have hfold : ∀ (xs : List (List Event × Event)) (st : SndState),
+      PreSyn st → PreSyn (xs.foldl (sndStep a) st) := by
+    intro xs; induction xs with
+    | nil => intro st hst; exact hst
+    | cons pe rest ih =>
+      intro st hst
+      simp only [List.foldl_cons]
+      exact ih _ (sndStep_preSyn a st pe hst)
+  unfold sndState
+  exact hfold _ _ (fun _ => Or.inl ⟨rfl, rfl⟩)
+
+/-- Before our SYN is acknowledged the adopted width is the literal SND.WND,
+so the effective zero test is the literal one. -/
+theorem adoptedZero_of_not_synAcked (a : Agreed) (p : List Event)
+    (h : (sndState a p).synAcked = false) :
+    adoptedZero a p = (match peerAckWindow a p with | some (_, 0) => true | _ => false) := by
+  unfold adoptedZero effectiveWindow peerAckWindow
+  dsimp only
+  rcases preSyn_sndState a p h with ⟨-, hw⟩ | ⟨-, hw⟩
+  · rw [hw]; rfl
+  · cases hwv : (sndState a p).wnd with
+    | none => rfl
+    | some w =>
+      rw [hw w hwv]
+      simp only [Option.map_some, Option.any_some]
+      cases w.2.2 <;> rfl
+
 /-! ## 2. `thresholds_of_row` and `reached_of_row` -/
 
 theorem thresholds_of_row {Bf Rn : Type}
@@ -189,13 +281,13 @@ theorem reached_of_row {Bf Rn : Type}
     | none => rw [hw] at hwnd_some; cases hwnd_some
     | some w =>
       obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
-      have hpaw_eq : peerAckWindow inc.agreed inc.proto =
-          some ((sndState inc.agreed inc.proto).una, row.send.window.val) := by
-        unfold peerAckWindow
+      have hadz : adoptedZero inc.agreed inc.proto = (row.send.window.val == 0) := by
+        unfold adoptedZero effectiveWindow
+        dsimp only
         rw [hw]
-        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq]
-        exact ⟨trivial, hw_eq⟩
-      rw [hpaw_eq]
+        simp only [Option.map_some, Option.any_some]
+        rw [hw_eq]
+      rw [hadz]
       by_cases hwz : row.send.window = 0#u64
       · have hwzv : row.send.window.val = 0 := by rw [hwz]; rfl
         simp only [hsyn, decide_false, Bool.not_false, hwz, beq_self_eq_true, Bool.and_true,
@@ -213,11 +305,9 @@ theorem reached_of_row {Bf Rn : Type}
         have hbz : (row.send.window == 0#u64) = false := by simp [hwz]
         simp only [hsyn, decide_false, Bool.not_false, hbz, Bool.and_false, Bool.false_eq_true,
           ↓reduceIte]
-        cases hval : row.send.window.val with
-        | zero => exact absurd hval hwzn
-        | succ k =>
-          simp only [hrs.1, Option.any_some]
-          exact haux row.retrans.una_since huna_since_le
+        have hb0 : (row.send.window.val == 0) = false := by simp [hwzn]
+        simp only [hb0, Bool.false_eq_true, ↓reduceIte, hrs.1, Option.any_some]
+        exact haux row.retrans.una_since huna_since_le
 
 /-- The unacknowledged SYN's source stall clock is its first transmission. -/
 theorem first_transmission_eq_una_since_of_syn {Bf Rn : Type}
@@ -578,8 +668,8 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         | _ => rfl
       have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
         unfold thresholds; rw [hsnd, hr2_s]
-      have hpaw_s : peerAckWindow a (proj (xs ++ [e])) = peerAckWindow a (proj xs) := by
-        unfold peerAckWindow; rw [hsnd]
+      have hpaw_s : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
+        unfold adoptedZero effectiveWindow; rw [hsnd]
       have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout_x
       have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
         unfold probeTransmissions

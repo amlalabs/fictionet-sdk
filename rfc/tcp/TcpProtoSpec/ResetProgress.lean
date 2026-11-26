@@ -358,7 +358,7 @@ theorem reset_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (net :
   have hect : (resetTx net o t).ect = false := rfl
   simp [hf, hopt, hdata, hwin, hloc, hect, Segment.mssValues, Segment.wsValues, Segment.tsValues,
     Segment.sackValues, Segment.hasSackPermitted, Segment.isSynAck, Segment.isEcnSetupSynAck,
-    SendSequenceOk, DataWindowOk, keepAliveForm, newData, hform]
+    SendSequenceOk, DataWindowOk, OfferedEdgeOk, keepAliveForm, newData, hform]
 
 /-- The reset meets every rule of a sent segment (`SendOk`): its encoding,
 the sending rules, the path MTU, the sizes. -/

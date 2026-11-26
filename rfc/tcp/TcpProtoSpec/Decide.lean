@@ -133,6 +133,10 @@ instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (DataWindowOk a
   unfold DataWindowOk
   cases peerAckWindow a p <;> infer_instance
 
+instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (OfferedEdgeOk a p s) := by
+  unfold OfferedEdgeOk
+  cases maxOfferedEdge a p <;> infer_instance
+
 instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (SendSequenceOk a p s) := by
   unfold SendSequenceOk
   exact inferInstanceAs (Decidable (if keepAliveForm (sndState a p) s then True else

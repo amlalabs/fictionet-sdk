@@ -897,10 +897,7 @@ in this regime is a zero-window probe expiry: probing a zero window is not
 loss (RFC 1122 §4.2.2.17), so it is not a congestion event
 (`rtoRecoveryPoint`, `lossEpisode`). -/
 def zeroWindowRegime (a : Agreed) (p : List Event) : Bool :=
-  (sndState a p).synAcked &&
-  match peerAckWindow a p with
-  | some (_, 0) => true
-  | _ => false
+  (sndState a p).synAcked && adoptedZero a p
 
 /- RFC 9293 §3.8.6.2.1, verbatim:
 
@@ -2544,8 +2541,9 @@ theorem probeTransmissions_snoc_outside_regime (a : Agreed) (tr : List (Entry Me
   simp [hregime]
 
 /-- Effective transmissions of position `y` for R1/R2 thresholds: counts only
-unanswered probes since the last processed ACK when the peer's window is
-zero (MUST-37), and all transmissions since `y` became outstanding otherwise. -/
+unanswered probes since the last processed ACK when the effective send window
+is zero (`adoptedZero`, MUST-37), and all transmissions since `y` became
+outstanding otherwise. -/
 def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat × Option Nat :=
   if zeroWindowRegime a (proj tr) then probeTransmissions a tr y else transmissions a tr y
 
@@ -6299,6 +6297,31 @@ def ProbeTimingOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
         | last :: before :: _ => cfg.probeBackoff * ((last - before : Nat) : Rat) ≤ ((x.t - last : Nat) : Rat)
     | _ => True
 
+/-- The time the effective window (`effectiveWindow`: SND.UNA to the
+last adopted edge) last became zero, while it still is. -/
+def zeroSinceEff (a : Agreed) (p : List Event) : Option Nat :=
+  (withPrefix p).foldl (fun z pe =>
+    if adoptedZero a (pe.1 ++ [pe.2]) then z.or (some pe.2.time) else none) none
+
+/-- Zero-window probe timing (RFC 9293 §3.8.6.1, SHLD-29, SHLD-30) stated on
+the effective window: the counterpart of `ProbeTimingOk` for the probes
+`OfferedEdgeOk` admits past the highest offered edge (`isEffProbe`). The
+first such probe after the effective window closed comes at least one RTO
+after it closed; each later interval is at least `probeBackoff` times the
+last. `ProbeTimingOk` stays as is, on the literal window. -/
+def ProbeTimingEffOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .sent x _ =>
+      let p := proj pe.1
+      isEffProbe a p x.seg = true →
+      ∀ z, zeroSinceEff a p = some z →
+        let probes := ((txs p).filter fun t => decide (z ≤ t.t) && !t.seg.data.isEmpty).map (·.t)
+        match probes.reverse with
+        | [] => (z : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ x.t
+        | [_] => True
+        | last :: before :: _ => cfg.probeBackoff * ((last - before : Nat) : Rat) ≤ ((x.t - last : Nat) : Rat)
+    | _ => True
+
 /- RFC 9293 §3.8.4, verbatim:
 
   An implementation SHOULD send a keep-alive segment with no data
@@ -6735,6 +6758,7 @@ def EndpointRecommended {Secret : Type} (cfgOf : Secret → LocalConfig)
   RecommendedTrace cfgOf secret net tolPpm a (proj tr) ∧
   cfg.Recommended ∧ R2LongOk a tr ∧ TimerManagedOk cfg.rto a tr ∧
   SenderSwsOk cfg net a tr ∧ ReceiverSwsOk cfg net a tr ∧ ProbeTimingOk cfg a tr ∧
+  ProbeTimingEffOk cfg a tr ∧
   KeepAliveEmptyOk cfg a tr ∧ DeliveryReportOk cfg a tr ∧ FastRetransmitUsedOk a tr ∧
   IdleRestartOk cfg.rto a tr ∧ TimeWaitReuseOk cfg a tr ∧ QuietTimeOk tr ∧
   EcnNoIncreaseOk a tr ∧ IpFieldsRecommendedOk cfg tr ∧ IcmpRecommendedOk cfg a tr ∧

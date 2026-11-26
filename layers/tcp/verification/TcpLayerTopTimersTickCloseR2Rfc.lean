@@ -53,8 +53,6 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt hnut⟩
   have hth : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
     unfold thresholds; rw [hsnd, hr2_eq]
-  have hpaw : peerAckWindow a (proj (xs ++ [e])) = peerAckWindow a (proj xs) := by
-    unfold peerAckWindow; rw [hsnd]
   have hst := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
   have hpt : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
     unfold probeTransmissions
@@ -75,7 +73,7 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     | received r m => exact absurd rfl (hnt.2.1 r m)
     | _ => simp
   have hregime : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
-    simp only [zeroWindowRegime, hsnd, hpaw]
+    simp only [zeroWindowRegime, adoptedZero, effectiveWindow, hsnd]
   refine ⟨hth, htx, fun th => ?_⟩
   unfold reached
   cases th with

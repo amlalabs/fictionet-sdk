@@ -65,8 +65,8 @@ private theorem r2_step_inv {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : 
     TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_snoc_nonTxRx a xs e t hnt hnut⟩
   have hth : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
     unfold thresholds; rw [hsnd, hr2_eq]
-  have hpaw : peerAckWindow a (proj (xs ++ [e])) = peerAckWindow a (proj xs) := by
-    unfold peerAckWindow; rw [hsnd]
+  have hpaw : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
+    unfold adoptedZero effectiveWindow; rw [hsnd]
   have hst := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
   have hpt : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
     unfold probeTransmissions

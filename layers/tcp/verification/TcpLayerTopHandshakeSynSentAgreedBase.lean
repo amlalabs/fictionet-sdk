@@ -65,7 +65,7 @@ theorem sndState_agreed_noProc (a a' : Agreed) :
 /-- The zero-window regime reads the send state only. -/
 theorem zeroWindowRegime_agreed_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     zeroWindowRegime a p = zeroWindowRegime a' p := by
-  simp only [zeroWindowRegime, peerAckWindow, sndState_agreed_noProc a a' p h]
+  simp only [zeroWindowRegime, adoptedZero, effectiveWindow, sndState_agreed_noProc a a' p h]
 
 theorem peerSyn_none_of_noProc {p : List Event} (h : NoProc p) : peerSyn p = none := by
   unfold peerSyn
