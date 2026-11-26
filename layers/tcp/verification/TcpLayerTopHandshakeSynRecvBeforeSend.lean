@@ -1,0 +1,90 @@
+import TcpLayerTopHandshakeSynRecvClassifyAck
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopHandshakeSynRecvClassifyAck
+
+set_option autoImplicit false
+
+namespace TcpLayerTopHandshakeSynRecvBeforeSend
+
+/-- Before the local SYN is sent, an ACK outside the native range is dropped
+with an ACK owed. An ACK inside the range produces the native reset reply. -/
+def beforeSendAck {B E : Type} (row : conn.Conn B E) (segment : arrive.Seg) (ack : U64) :
+    arrive.Step × conn.Conn B E :=
+  if row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.una.val then
+    (.Reset (.Reset segment.ack), row)
+  else
+    (.Drop, { row with ack_owed := true })
+
+/-- The ACK stage completes before any local SYN was sent, using the actual
+lifted wire ACK. No ACK can advance SND.UNA while SND.MAX equals SND.ISS. -/
+theorem arrive_ack_before_send_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (segment : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
+    (state : row.state = .SynReceived) (una : row.send.una = row.send.iss)
+    (unsent : row.send.max.val = row.send.iss.val)
+    (sendLimit : row.send.una.val < 2 ^ 62) (recvLimit : row.recv.next.val < 2 ^ 62)
+    (shift : row.agreed.send_shift.val ≤ 14) :
+    ∃ ack, seq.lift_seq row.send.una segment.ack = ok ack ∧
+      arrive.Conn.arrive_ack_with bR bM eR eM row segment sack sackLen =
+        ok (beforeSendAck row segment ack) := by
+  have edge : row.send.max.val = row.send.una.val := by rw [una, unsent]
+  obtain ⟨ack, lifted, drop, reset, _⟩ :=
+    arrive_ack_with_syn_recv_spec bR bM eR eM row segment sack sackLen
+      state sendLimit recvLimit shift
+  refine ⟨ack, lifted, ?_⟩
+  unfold beforeSendAck
+  split
+  · rename_i inside
+    exact reset inside.1 (by rw [edge]; exact inside.2) inside.2
+  · rename_i outside
+    exact drop (by omega)
+
+theorem beforeSendAck_ne_go {B E : Type} (row final : conn.Conn B E)
+    (segment : arrive.Seg) (ack : U64) :
+    beforeSendAck row segment ack ≠ (.Go, final) := by
+  unfold beforeSendAck
+  split <;> intro same <;> cases same
+
+/-- Partition the selected SYN-RECEIVED slot by the sender edge. The unsent
+case returns the concrete ACK equation at the stepped row clock. -/
+theorem syn_received_slot_ack_partition {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
+    {log : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn}
+    (rows : RowsInv mem laws config key s cs log) (selected : SlotSome mem s slot row)
+    (state : row.state = .SynReceived) (now : U64) (segment : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) :
+    row.send.iss.val < row.send.max.val ∨
+      row.send.max.val = row.send.iss.val ∧
+      ∃ ack, seq.lift_seq row.send.una segment.ack = ok ack ∧
+        arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now } segment sack sackLen =
+            ok (beforeSendAck { row with now := now } segment ack) := by
+  have fourTuple : HasFourTuple row.state := by rw [state]; trivial
+  have una := (rows.syn_una_iss_sync slot row selected fourTuple).1 (Or.inr state)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rows.slot_wf slot row selected
+  obtain ⟨_, issUna, unaNext, nextMax, maxLimit, _, _, _, shift, _, _, _, nextEdge,
+    _, _, edgeLimit, _⟩ := bounds fourTuple
+  by_cases sent : row.send.iss.val < row.send.max.val
+  · exact Or.inl sent
+  · have unsent : row.send.max.val = row.send.iss.val := by omega
+    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    rw [limit] at maxLimit edgeLimit
+    exact Or.inr ⟨unsent, arrive_ack_before_send_spec _ _ _ _
+      { row with now := now } segment sack sackLen state una unsent
+      (by change row.send.una.val < 2 ^ 62; omega)
+      (by change row.recv.next.val < 2 ^ 62; omega) shift⟩
+
+#print axioms arrive_ack_before_send_spec
+#print axioms beforeSendAck_ne_go
+#print axioms syn_received_slot_ack_partition
+
+end TcpLayerTopHandshakeSynRecvBeforeSend

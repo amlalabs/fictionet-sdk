@@ -566,6 +566,7 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvBeforeSend
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyRfc
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassify
