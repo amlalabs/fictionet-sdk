@@ -46,6 +46,7 @@ segment sent or received, and no ICMP error. Timer entries are quiet:
 `.negativeAdvice`, `.congestion`, `.rttCleared`, `.lossDetected`. -/
 def QuietEntry : Entry Message → Prop
   | .user .. | .refused .. | .sent .. | .received .. | .icmp .. => False
+  | .wire (.closed _ (.hardIcmp _)) => False
   | _ => True
 
 /-- The record's event for the entry `e` of a connection log for `p`: a
@@ -70,7 +71,10 @@ theorem openCall_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry
 theorem evOk_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry e) (nm : Nat)
     (cs₀ : Nat → List (Inc Message)) (P : List (HostEv Message)) :
     EvOk cs₀ P (HostEv.conn nm (tickTag p e)) := by
-  cases e <;> simp_all [QuietEntry, EvOk, tickTag]
+  cases e <;> try simp_all [QuietEntry, EvOk, tickTag]
+  case wire ev =>
+    cases ev <;> try trivial
+    case closed t cause => cases cause <;> simp_all [QuietEntry, EvOk, tickTag]
 
 theorem entry_mem_entries {e : Entry Message} :
     ∀ {l : List (Ev Message)}, Ev.entry e ∈ l → e ∈ entries l
@@ -360,7 +364,7 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
                     unfold Conn.proto Conn.log
                     rw [show (extendMany c es).toConn.carried = c.carried from rfl, hc_car,
                       TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                      proj_entries_dropLast_of_getLast_received ha_last]
+                      resumeCarried_proj, proj_entries_dropLast_of_getLast_received ha_last]
                     rfl
                   rwa [hpeq] at h1
                 obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro

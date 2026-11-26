@@ -376,7 +376,11 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
             | reopened =>
               have hc := hfol.2.2; rw [hst] at hc
               obtain ⟨x, y, m, hlast, hcb⟩ := hc
-              rw [hcb, List.mem_singleton] at hev; subst hev
+              rw [hcb, reopenCarried, List.mem_append] at hev
+              rcases hev with hsetting | hreceived
+              · exact ha_log ev (List.mem_of_mem_filter hsetting) ta hta
+              rw [List.mem_singleton] at hreceived
+              subst ev
               obtain ⟨net, hnet, _, _⟩ := hok_x a List.mem_cons_self
               have hro := hre_x.1 hst net hnet
               obtain ⟨_, _, ⟨x', y', _, hx', _, hopen', hyt, _, _⟩, _, _⟩ := hro
@@ -392,8 +396,9 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
               have hy_eq : y' = y := by
                 have hp_b : b.proto = .received y :: proj (entries b.own) := by
                   unfold Conn.proto Conn.log
-                  rw [hcb, List.singleton_append]
-                  simp [entries, proj, Entry.event?]
+                  rw [hcb, TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
+                    reopenCarried_proj]
+                  rfl
                 rw [hp_b] at hopen'
                 exact Event.received.inj (List.cons.inj hopen').1.symm
               have hta_eq : ta = y.t := by
@@ -408,8 +413,10 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
               | some p0 =>
                 simp only [Option.map_some, Option.some.injEq] at hprev_eq
                 have hlog_eq : b0.log = p0.log := by rw [← hprev_eq]
-                rw [hcb, hlog_eq] at hev
-                exact hprev_le p0 rfl ev (List.mem_of_mem_dropLast hev) ta hta
+                rw [hcb, hlog_eq, resumeCarried, List.mem_append] at hev
+                rcases hev with hold | hsetting
+                · exact hprev_le p0 rfl ev (List.mem_of_mem_dropLast hold) ta hta
+                · exact ha_log ev (List.mem_append_right _ (List.mem_of_mem_filter hsetting)) ta hta
           exact ih (some a) (by simpa using hlk_x.2) hre_x.2
             (fun u hu => hok_x u (List.mem_cons_of_mem a hu))
             (fun p hp => by cases hp; exact ha_log)
@@ -575,7 +582,7 @@ theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {
                       a.proto.dropLast ++ proj (entries (extendLast c (.entry e)).own) := by
                     unfold Conn.proto Conn.log extendLast; dsimp only
                     rw [hc_car, TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                      proj_entries_dropLast_of_getLast_received ha_last]
+                      resumeCarried_proj, proj_entries_dropLast_of_getLast_received ha_last]
                     rfl
                   rwa [hpeq] at h1
                 obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
@@ -623,7 +630,8 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
     (he_nends : (Ev.entry e).ends = none)
     (he_nt : ∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
     (he_not_toListen : ∀ t0, e.event? ≠ some (.closed t0 .toListenTimeout))
-    (he_evok : (∀ x m, e ≠ .received x m) ∧ (∀ t0 ie, e ≠ .icmp t0 ie))
+    (he_evok : (∀ x m, e ≠ .received x m) ∧ (∀ t0 ie, e ≠ .icmp t0 ie) ∧
+      (∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))))
     (hnext : ended (extendLast c (.entry e)).toConn.proto = true →
       nextStart (extendLast c (.entry e)).toConn = .fresh)
     (hok : (extendLast c (.entry e)).Ok cfgOf secret tolPpm cfg) :
@@ -657,7 +665,12 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
     unfold EvOk
     cases he : e with
     | received x m => exact absurd he (he_evok.1 x m)
-    | icmp t0 ie => exact absurd he (he_evok.2 t0 ie)
+    | icmp t0 ie => exact absurd he (he_evok.2.1 t0 ie)
+    | wire ev =>
+      cases ev <;> try trivial
+      case closed t0 cause =>
+        cases cause <;> try trivial
+        case hardIcmp passive => exact absurd he (he_evok.2.2 t0 passive)
     | _ => simp
   have htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry e)]) (total pre + c.own.length + 1)
       (awaitsAt nm L)).tcbs →
@@ -1030,7 +1043,7 @@ theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {
     unfold stateOf
     rw [current_reincarnate_new]
     dsimp only
-    rw [hcb, hab, hpd, hph']
+    rw [hcb, resumeCarried_proj, hab, hpd, hph']
     simp only [Bool.false_eq_true, ↓reduceIte]
     split_ifs <;> rfl
 
@@ -1226,7 +1239,9 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
     refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
     · intro i e he
       by_cases hi : i < L.length
-      · rw [hgetL i hi] at he; rw [htakeL i (by omega), evOk_congr (hrecAt i) (htsAt i) e]; exact hev i e he
+      · rw [hgetL i hi] at he
+        rw [htakeL i (by omega), evOk_congr (hrecAt i) (htsAt i) (hcurr i) e]
+        exact hev i e he
       · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi; trivial
     · intro i n y he hop j hj y'
       by_cases hi : i < L.length

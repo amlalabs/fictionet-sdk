@@ -305,7 +305,7 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
         rw [htakeL i (by omega), evOk_congr (hrecAt i)
-          (fun n => tsForNewAt_eq_of_current_key (hcurr i n)) e]
+          (fun n => tsForNewAt_eq_of_current_key (hcurr i n)) (hcurr i) e]
         exact hev i e he
       · obtain ⟨x, hx, rfl⟩ := hgetNew i e he hi
         exact hevok x hx cs' _
