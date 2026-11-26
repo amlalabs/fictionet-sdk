@@ -319,7 +319,8 @@ private theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         pos < slotBase r0.data_max.val (j + 1) → bs4.val[pos]? = bs0.val[pos]?) ∧
       (∀ (h5 : atIdx.val < ss5.val.length),
         SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new) ∧
-      (∀ z, r_new.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z) := by
+      (∀ z, r_new.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z) ∧
+      (∀ z, r_new.zero = some z → destination6 z.header = destination6 (wire p.val)) := by
   have hvl3 : atIdx.val < ss3.val.length := by simp only [Slice.length] at hss3_len; omega
   have hsl3_eq : ss3.val[atIdx.val]'hvl3 =
       { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach } := by
@@ -528,18 +529,9 @@ private theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop] at hg1 hg2
         exact Option.some.inj (hg1.symm.trans ((h1 (8 + j) (by omega) (by omega)).trans hg2))
     have hhdr_dst : destination6 (((wire p.val).take at_f.val).set h.field.val (UInt8.ofNat (fragNext (wire p.val) at_f.val))) =
-        destination6 (wire p.val) := by
-      have h1 : ∀ j, 24 ≤ j → j < 40 →
-          (((wire p.val).take at_f.val).set h.field.val (UInt8.ofNat (fragNext (wire p.val) at_f.val)))[j]? =
-            (wire p.val)[j]? := fun j hlo hhi => by
-        rw [List.getElem?_set_ne (by rcases hfld_pos with h6 | ⟨h40f, _⟩ <;> omega), List.getElem?_take_of_lt (by omega)]
-      unfold destination6 slice; apply List.ext_getElem
-      · rw [List.length_take, List.length_drop, List.length_set, htake_len, List.length_take, List.length_drop, hwl]; omega
-      · intro j hj1 hj2
-        have hj16 : j < 16 := by simp [List.length_take, List.length_drop, List.length_set, htake_len] at hj1; omega
-        have hg1 := List.getElem?_eq_getElem hj1; have hg2 := List.getElem?_eq_getElem hj2
-        rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop] at hg1 hg2
-        exact Option.some.inj (hg1.symm.trans ((h1 (24 + j) (by omega) (by omega)).trans hg2))
+        destination6 (wire p.val) :=
+      zero6of_destination (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
+        (cast != .Unicast) h40_atf (by rw [wire_length]; change at_f.val ≤ p.length; omega) hfld_pos
     have hinv_src : source6 ((wire p.val).take (limit6 (wire p.val))) = source6 (wire p.val) := by
       have h40l : 40 ≤ (wire p.val).length := by omega
       rw [source6_eq _ (by omega), source6_eq _ h40l, hpre_inv.2.1]
@@ -570,7 +562,7 @@ private theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact hinv_shift }
   refine ⟨r5, ss5, bs4, ?_, hwf5, hcnt4.trans hcnt3, hdm4.trans hdm3, hearl4.trans hearl3, hhold4.trans hhold3,
     hss5_ref, hbs4, hss5_len.trans (hss4_len.trans hss3_len), hbs4_len.trans hbs3_len,
-    ?_, ?_, ?_, ?_, hzok_new⟩
+    ?_, ?_, ?_, ?_, hzok_new, ?_⟩
   · intro a' s' k_fin hkfin
     refine v6_step_bind hss3 (v6_step_bind hsl3_idx ?_)
     simp only [hsl3_hd0, ↓reduceIte]
@@ -589,6 +581,13 @@ private theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · intro h5
     have hg5 : ss5.val[atIdx.val]'h5 = sl5 := by simp only [hss5_val, List.getElem_set_self]
     rw [hg5]; exact hmatch5_sl5
+  · intro z stored
+    rw [hrnew_z, Option.some.injEq] at stored
+    subst z
+    exact zero6of_destination (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val h.field.val
+      (cast != .Unicast) h40_atf (by rw [wire_length]; change at_f.val ≤ p.length; omega) hfld_pos
+
+#print axioms v6_gather_keep_zero_spec
 
 private theorem v6_gather_nonfirst_slot_match {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -1700,7 +1699,7 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                       if pos < data.length then data.val[pos]?
                       else bs0.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? := fun pos hpos => by
                   have := hbs3_dt pos hpos; rw [hstart0] at this; simp [hend_eq, hstart0] at this; exact this
-                obtain ⟨r5, ss5, bs4, hstep_z, hwf5, hcnt5, hdm5, hearl5, hhold5, hss5_ref, hbs4, hss5_len, hbs4_len, hss5_ne, hat5, hbs4_ot, hmatch5, hzok5⟩ :=
+                obtain ⟨r5, ss5, bs4, hstep_z, hwf5, hcnt5, hdm5, hearl5, hhold5, hss5_ref, hbs4, hss5_len, hbs4_len, hss5_ne, hat5, hbs4_ot, hmatch5, hzok5, zeroDestination5⟩ :=
                   v6_gather_keep_zero_spec mem c e4 e6 g4 g6 cast p h at_f i1 f h40_atf hatf_128 hi1_val hatf8_le hend_le
                     hlim_eq hfld_pos hv6 haddr hf_next hfm_t hinv_insp hinv_fext hinv_shift
                     data hdata_val hdata_len atIdx r0 r3 (by rw [hdm0, hdmx]; exact hdl_le_dm)
@@ -1716,11 +1715,25 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp) hss3_set hbs3_dt0_0 hbs3_ot
                     htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix hq_nab hmatch0.deadlineEq
                     hmatch0.firstEq hmatch0.timeoutEq
+                have zeroKeyDestination5 : ∀ z, r_new.zero = some z → ∀ source destination ident,
+                    k = Key.v6 source destination ident → destination6 z.header = destination := by
+                  intro z stored source destination ident keyed
+                  have packetKey : Key.v6 (source6 (wire p.val)) (destination6 (wire p.val))
+                      (fragId (wire p.val) at_f.val) = Key.v6 source destination ident := keyed
+                  have destinationEq := (Key.v6.inj packetKey).2.1
+                  exact (zeroDestination5 z stored).trans destinationEq
+                have hzok5_current : ∀ z, r_new.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z := by
+                  intro z stored
+                  have zeroOk := hzok5 z stored
+                  refine { zeroOk with headerAddr := ?_ }
+                  exact addressed6_of_current_destination c e4 e6 g4 g6 hinv.cfgOk
+                    (hostOf c e4 e6 g4 g6) z.header (wire p.val) zeroOk.head40 zeroOk.headerAddr haddr
+                    (zeroKeyDestination5 z stored _ _ _ rfl)
                 have hrinv5 : ReasmInv mem (hostOf c e4 e6 g4 g6) r5 q1.reasm :=
                   hmk_rinv r5 ss5 bs4 hwf5 hcnt5 hdm5 hearl5 hss5_ref hbs4 hss5_len hbs4_len (hss5_ne hss5_len)
                     (fun h => ⟨by rw [(hat5 h).1]; rfl, (hat5 h).2.1, (hat5 h).2.2, by rw [hrnext_eq]; exact hmatch5 h⟩) hbs4_ot
                 obtain ⟨a', s', hfin_op, hcore', hres'⟩ :=
-                  v6_gather_finish_spec mem c e4 e6 g4 g6 s q hinv hinv6 eff t heff_val heff_ge key rfl k hk_v6 r_new hzok5 hpos_new
+                  v6_gather_finish_spec mem c e4 e6 g4 g6 s q hinv hinv6 eff t heff_val heff_ge key rfl k hk_v6 r_new hzok5_current hpos_new
                     atIdx r5 (by rw [hcnt5]; exact hat_lt0) (hcnt5.trans hcnt0) (hdm5.trans hdm0) (hhold5.trans hhold0) q1
                     (by simp only [q1, hrnext_eq, qrRest]) hrinv5
                     (fun ssc bsc hssc hbsc => by

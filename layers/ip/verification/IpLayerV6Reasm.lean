@@ -85,6 +85,57 @@ theorem reasmV6Inv_append_v6 {cfg : HostConfig}
   · exact h k0 r0 hm hv6
   · have hr_eq := (Prod.mk.inj hpair).2; subst hr_eq; exact ⟨hzok, hpos⟩
 
+/-- Saving the per-fragment header changes no destination octet. -/
+theorem zero6of_destination (cfg : HostConfig) (p : Bytes)
+    (limit position field : Nat) (group : Bool)
+    (head40 : 40 ≤ position) (headFits : position ≤ p.length)
+    (fieldPos : field = 6 ∨ (40 ≤ field ∧ field < position)) :
+    destination6 (zero6of cfg p limit position field group).header = destination6 p := by
+  have saved : ∀ j, 24 ≤ j → j < 40 →
+      ((p.take position).set field (UInt8.ofNat (fragNext p position)))[j]? = p[j]? := by
+    intro j low high
+    rw [List.getElem?_set_ne (by rcases fieldPos with h6 | ⟨h40, _⟩ <;> omega),
+      List.getElem?_take_of_lt (by omega)]
+  dsimp only [zero6of]
+  unfold destination6 slice
+  apply List.ext_getElem
+  · simp only [List.length_take, List.length_drop, List.length_set]
+    omega
+  · intro j hj1 hj2
+    have h16 : j < 16 := by simp only [List.length_take, List.length_drop] at hj2; omega
+    have first := List.getElem?_eq_getElem hj1
+    have second := List.getElem?_eq_getElem hj2
+    rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop] at first second
+    exact Option.some.inj (first.symm.trans ((saved (24 + j) (by omega) (by omega)).trans second))
+
+/-- The formal gather update either retains its old zero or saves this
+packet's zero. A retained destination fact therefore follows that update. -/
+theorem zeroIf6_destination_frame (cfg : HostConfig) (p : Bytes)
+    (limit position field : Nat) (group : Bool) (g : Fragment)
+    (previous : Option FictionetSpec.Ip.Host.Zero) (destination : Bytes)
+    (head40 : 40 ≤ position) (headFits : position ≤ p.length)
+    (fieldPos : field = 6 ∨ (40 ≤ field ∧ field < position))
+    (packetDestination : destination6 p = destination)
+    (old : ∀ z, previous = some z → destination6 z.header = destination) :
+    ∀ z, (match previous with
+      | some prior => some prior
+      | none => zeroIf6 cfg p limit position field group g) = some z →
+      destination6 z.header = destination := by
+  intro z stored
+  cases previous with
+  | some prior =>
+    cases stored
+    exact old z rfl
+  | none =>
+    dsimp only [zeroIf6] at stored
+    split at stored
+    · cases stored
+      exact (zero6of_destination cfg p limit position field group head40 headFits fieldPos).trans packetDestination
+    · cases stored
+
+#print axioms zero6of_destination
+#print axioms zeroIf6_destination_frame
+
 /-! ## `v6.held` specification on a rejoined IPv6 datagram -/
 
 private theorem v6_held_icmp_dispatch (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
