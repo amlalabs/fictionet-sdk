@@ -486,7 +486,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let Some(saved) = self.reopen.saved else {
             return;
         };
+        let deferred = self.incarnation.cold_mask & crate::conn::COLD_DEFERRED;
         self.incarnation = saved;
+        self.incarnation.cold_mask = (saved.cold_mask & !crate::conn::COLD_DEFERRED) | deferred;
+        self.incarnation.timers = crate::conn::Timers {
+            time_wait: saved.timers.time_wait,
+            wake: saved.timers.time_wait,
+            ..crate::conn::Timers::NONE
+        };
+        self.incarnation.keep_alive_at = FAR;
+        self.incarnation.user_timeout_at = FAR;
         self.reopen.saved = None;
         self.reopen.from_tw = false;
         self.send_buffer.clear();
@@ -499,7 +508,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.challenge.count = self.settings.challenge_limit;
         }
         self.settle_idle();
-        self.arm_idle();
         self.refresh_cold_mask();
         self.changed = true;
     }
@@ -521,7 +529,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         // An eligible TIME-WAIT incarnation has no live queue entries, so
         // the tentative handshake can reuse the backing allocations.
-        if (self.recv_buffer.len | self.send_buffer.len | self.early.len | self.sacked.len) != 0 {
+        if (self.recv_buffer.len != 0)
+            | (self.send_buffer.len != 0)
+            | (self.early.len != 0)
+            | (self.sacked.len != 0)
+        {
             return None;
         }
         if self.incarnation.send.max >= LIMIT - (1u64 << 33) {
