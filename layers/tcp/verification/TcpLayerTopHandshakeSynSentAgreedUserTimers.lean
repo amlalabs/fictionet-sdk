@@ -91,14 +91,26 @@ theorem isProbe_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segm
 theorem probesAnswered_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     probesAnswered a p = probesAnswered a' p := by
   unfold probesAnswered
-  rw [peerAckWindow_noProc a a' h]
-  congr 1
-  congr 1
-  congr 1
-  refine List.filter_congr (fun pe hm => ?_)
-  obtain ⟨q, e⟩ := pe
-  have h1 := (noProc_mem_withPrefix h hm).1
-  simp only [isProbe_noProc a a' h1]
+  rw [adoptedZero_noProc a a' h]
+  have probeFilters :
+      (withPrefix p).filter (fun pe => match pe.2 with
+        | .sent x => isEffProbe a pe.1 x.seg
+        | _ => false) =
+      (withPrefix p).filter (fun pe => match pe.2 with
+        | .sent x => isEffProbe a' pe.1 x.seg
+        | _ => false) := by
+    apply List.filter_congr
+    intro pe hm
+    obtain ⟨q, e⟩ := pe
+    have h1 := (noProc_mem_withPrefix h hm).1
+    simp only [effectiveProbe_noProc a a' h1]
+  exact congrArg (fun xs : List (List Event × Event) => adoptedZero a' p &&
+    match xs.getLast? with
+    | none => false
+    | some last => ((withPrefix p).drop (last.1.length + 1)).any fun pe =>
+        match pe.2 with
+        | .received r => r.seg.header.flags.ack && r.d.action == .process
+        | _ => false) probeFilters
 
 theorem transmissions_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) : transmissions a tr y = transmissions a' tr y := by

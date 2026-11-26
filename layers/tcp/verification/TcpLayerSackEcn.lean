@@ -2616,7 +2616,7 @@ theorem arrive_open_with_ce_ece_rfc
     (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (now : U64)
     (reply : arrive.Reply)
-    (hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
+    (_hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
     (hno_rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
     (hno_syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
     (hno_missing_ts : ¬ (c.agreed.stamps = .On ∧ seg.stamps = none))
@@ -2632,9 +2632,11 @@ theorem arrive_open_with_ce_ece_rfc
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → c'.ecn.ece_owed = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → c' = c) := by
   intro hc_ecn
+  have hscope : TcpLayerTier1.timeWaitSynScope c seg = false := by
+    simp [TcpLayerTier1.timeWaitSynScope, hno_syn]
   unfold arrive.Conn.arrive_open_with at h
-  rw [hno_reopen, bind_ok] at h
-  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  simp only [TcpLayerTier1.time_wait_syn_freshness_rfc, hscope, Bool.false_eq_true,
+    ↓reduceIte, bind_ok] at h
   obtain ⟨has_ack, hack_eq, h⟩ := bind_ok_inv h
   rw [hc_ecn] at h
   simp only [bind_ok, uncurry_apply_pair, Bool.true_and, Bool.or_true, ↓reduceIte] at h
