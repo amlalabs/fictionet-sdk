@@ -8,6 +8,7 @@ import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopTimersEmitRow
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopHandshakeSynSentDropRow
+import TcpLayerTopTimersReset
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -960,6 +961,77 @@ theorem offer_tail_planned_nothing_records
     simpa only [List.append_nil] using recoverable
 
 #print axioms offer_tail_planned_nothing_records
+
+/-- A non-due offer that finds no output advances only the host clock and
+clears the selected row's owes flag. Its only possible event is the clock tick. -/
+theorem offer_planned_nothing_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok .Nothing)
+    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let after := { s with rows := back (some { row with owes := false }), clock := effNow s now }
+    Tcp.offer mem s i now = ok (none, after) ∧
+    TcpTopRel mem laws config key after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
+    RowsInv mem laws config key after cs (l ++ es) ∧
+    NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have call := (offer_of_not_due mem now mutable notDue).trans
+    (offer_tail_planned_nothing mem now owes noReset seated nothing)
+  obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows, nextNotBefore, nextDue, atClock, timely⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now relation reads rows notBefore due
+  have nextSlot : SlotSome mem (stepped s now) i row := by
+    unfold SlotSome
+    rw [sameRows]
+    exact slot
+  have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
+  have clockAdvance : s.clock.val ≤ (stepped s now).clock.val := by
+    rw [nextClock, effNow_val]
+    exact Nat.le_max_right _ _
+  have clockSettled : effNow (stepped s now) now = (stepped s now).clock := by
+    have clockGe : now.val ≤ (stepped s now).clock.val := by
+      rw [nextClock, effNow_val]
+      exact Nat.le_max_left _ _
+    unfold effNow
+    exact ite_eq_right (Nat.not_lt_of_ge clockGe)
+  have nextRto (hold : row.ecn.timer_hold = false) (flight : row.send.una.val < row.send.max.val) :
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨ row.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ (stepped s now).clock.val + max 1000 row.rtt.rto.val :=
+    (rto hold flight).imp_right (fun timer => timer.imp_right
+      (fun saturated => saturated.trans (Nat.add_le_add_right clockAdvance _)))
+  obtain ⟨_, rel', rows', notBefore', due', _, _⟩ :=
+    offer_tail_planned_nothing_records mem now nextRel nextReads nextRows nextNotBefore nextDue
+      nextSlot nextMutable clockSettled owes noReset seated nothing nextRto
+  have afterEq : ({ (stepped s now) with rows := back (some { row with owes := false }) } :
+      Tcp M Bf Rn Rw Ow) =
+      { s with rows := back (some { row with owes := false }), clock := effNow s now } := by
+    unfold stepped effNow
+    split <;> rfl
+  rw [afterEq] at rel' rows' notBefore' due'
+  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩
+
+#print axioms offer_planned_nothing_records
 
 
 #print axioms plan_owed_empty_fin_nothing_cap
