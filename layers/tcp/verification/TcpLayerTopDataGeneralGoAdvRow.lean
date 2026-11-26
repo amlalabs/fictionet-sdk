@@ -105,11 +105,13 @@ What is not proved here is named, each as its own premise:
   sent FIN would make `ourFinAcked` true on a row that stays ESTABLISHED);
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`:
   `no_pending_obl` (given by `TcpLayerTopDataGeneralGoAdvReact.goStep_adv`),
-  `cong_sync`, `ecn_sync`, `owed_sync`, `urgent_sync`, `alive_sync`,
-  `retrans_sync`. Proved here:
+  `cong_sync`, `ecn_sync`, `owed_sync`, `urgent_sync`, `alive_sync`. Proved here:
   `ack_allowance_sync` (`go_slice_unack`, `ack_allowance_sync_react`),
   `sent_before` (`advancing_ack_sent_before`, carried over the reaction's
-  `cwndReduced` events), `rto_sync` and `retrans_timer_ge_lastSend`;
+  `cwndReduced` events), `rto_sync`, `retrans_timer_ge_lastSend`, and
+  `retrans_sync` (`TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_sync`:
+  on a partial ACK SND.UNA's stall clock is now, R1 is cleared, and with the
+  window zero the ACK restarted the zero-window probe count);
 * `pending_report_pullable` (given by `goStep_adv`).
 -/
 
@@ -171,6 +173,14 @@ theorem ofNat32_bne {u v : Nat} (h1 : u < v) (h2 : v - u < 4294967296) :
 
 theorem flight_sub_lt {una ack max : Nat} (hadv : una < ack) (hfl : max - una ≤ 1073741826) :
     max - ack < 4294967296 := by
+  omega
+
+theorem ack_sub_lt {una ack max : Nat} (hle : ack ≤ max) (hfl : max - una ≤ 1073741826) :
+    ack - una < 4294967296 := by
+  omega
+
+theorem flight_after {una ack max : Nat} (hadv : una < ack) (hfl : max - una ≤ 1073741826) :
+    max - ack ≤ 1073741826 := by
   omega
 
 private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
@@ -558,7 +568,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
-      f ≠ .retrans_timer_ge_lastSend →
+      f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -632,7 +642,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have a_una' : c2.send.una = ack := by rw [a_una]; simp [hadv]
   -- The ACK stage's timers (`accept_ack` through `advance_una_inner`, `take_window`,
   -- `zwp_acked`, `arm_idle`, `after_ack`).
-  obtain ⟨⟨a_us, a_ps, a_os, a_rt⟩, w_idle_off, w_from_tw⟩ :=
+  obtain ⟨⟨a_us, a_ps, a_os, a_rt, a_part⟩, w_idle_off, w_from_tw, w_probe⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_timers _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -918,6 +928,52 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
           unfold TcpLayerTopCloseSpec.connRtoU64; rw [t_rtt]]
         exact deadline
       · right; right; rw [k_una, k_max, full]
+  -- `retrans_sync`: on a partial ACK the run restarts SND.UNA's stall clock, clears R1,
+  -- and with the window zero the probe clock (`AckAdvancingTimers`).
+  have hretrans_sync : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ c') c' inc' := by
+    by_cases hpart : ack.val < c.send.max.val
+    · obtain ⟨p_us, p_r1, p_os⟩ := a_part hpart
+      have hold := (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hsa env.una_le_max)).2.1
+      have hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+          (procInc inc (Entry.received x m :: es)) := by
+        have h := hsnd
+        rw [hinc'] at h
+        exact h
+      have hnew := (hsnd' hft' (by
+        rw [k_iss, k_max]; exact Nat.lt_of_lt_of_le hsa env.una_le_max)).2.1
+      rw [sndState_react inc x m es hes, k_una,
+        show (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] by
+          rw [proto_procInc inc x m []]; exact List.append_nil _] at hnew
+      have hnew' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
+          UInt32.ofNat ack.val := hnew
+      have hmoved : ((sndState inc.agreed inc.proto).una !=
+          (sndState inc.agreed (inc.proto ++ [.received x])).una) = true := by
+        rw [hold, hnew']
+        exact ofNat32_bne hadv (ack_sub_lt hrange.2 env.flight_le)
+      have r_iss : c'.send.iss.val < c'.send.una.val := by
+        rw [k_iss, k_una]; exact Nat.lt_trans hsa hadv
+      have r_flight : c'.send.max.val - c'.send.una.val ≤ 1073741826 := by
+        rw [k_una, k_max]; exact flight_after hadv env.flight_le
+      have r_tw : c'.state ≠ .TimeWait := by rw [t_st]; intro h; cases h
+      have r_ack : x.seg.header.flags.ack = true := by rw [hx]; exact hack
+      have r_since : c'.retrans.una_since.val = x.t := by rw [t_retrans, p_us, hx]; rfl
+      have r_r1 : c'.retrans.r1_advised = false := by rw [t_retrans]; exact p_r1
+      have r_os : c'.idle = .On → c'.outstanding_since = c'.retrans.una_since := by
+        intro hon
+        rw [t_os, t_retrans, p_us]
+        exact p_os (by rw [← k_idle]; exact hon)
+      have r_probe : c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR := by
+        intro hw
+        rw [t_retrans]
+        exact w_probe (by rw [← t_send]; exact hw)
+      have h := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_sync hes hsnd' hmoved r_iss
+        r_flight r_tw r_ack hact_x r_since r_r1 r_os r_probe
+      rw [hinc']
+      exact h
+    · intro _ hlt
+      rw [k_una, k_max] at hlt
+      exact absurd hlt hpart
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     apply rowMatchesInc_ofFields
     intro f
@@ -1248,9 +1304,12 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     by_cases h50 : f = .retrans_timer_ge_lastSend
     · subst h50
       exact hretrans
+    by_cases h51 : f = .retrans_sync
+    · subst h51
+      exact hretrans_sync
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
       h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45
-      h46 h47 h48 h49 h50
+      h46 h47 h48 h49 h50 h51
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
