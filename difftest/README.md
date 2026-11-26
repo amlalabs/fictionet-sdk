@@ -125,15 +125,16 @@ DNS clients are not built.
   cwnd RFC 5681 3.2 and RFC 6582 3.2 give, replayed from the wire). With
   ECN asked for (Linux is set to ask; the in-process stacks here cannot,
   so these cases note `not-exercised` there) the harness marks ECN-Echo on
-  every ACK after a loss (a partial ACK with ECE still deflates cwnd).
-  Cases with Nagle and small writes, a full send buffer, writes during
-  recovery, a pause (the restart window), an ISS just below 2^32 (found by
-  host seed), and random receivers (losses, ACK losses, and a "chaos"
-  receiver that does all of the above at random) run over `--seeds` seeds.
-  Each case checks that the stream arrives whole, its own RFC requirement,
-  and every monitor rule. They run on each in-process stack and on Linux
-  (column `linux`). Every case runs by default, including those that find
-  a bug not fixed yet.
+  every ACK after a loss (a partial ACK with ECE still deflates cwnd), and
+  sends a CE-marked data segment without ACK, which must set no ECN-Echo,
+  then one with ACK, which must. Cases with Nagle and small writes, a full
+  send buffer, writes during recovery, a pause (the restart window), an
+  ISS just below 2^32 (found by host seed), and random receivers (losses,
+  ACK losses, and a "chaos" receiver that does all of the above at random)
+  run over `--seeds` seeds. Each case checks that the stream arrives
+  whole, its own RFC requirement, and every monitor rule. They run on each
+  in-process stack and on Linux (column `linux`). Every case runs by
+  default, including those that find a bug not fixed yet.
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),
   timestamps, Nagle, delayed ACK (default, off, 200 ms), Reno and CUBIC,
   keep-alives, hop limit, IPv4 and IPv6. In-process the full product (768
