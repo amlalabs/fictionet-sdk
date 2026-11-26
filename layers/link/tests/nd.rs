@@ -1334,3 +1334,45 @@ fn a_recreated_entry_waits_for_a_retrans_timer_raised_after_the_eviction() {
     }
     assert!(solicited(drain(&mut l, 8100)).contains(&GONE));
 }
+
+/// RFC 4861 section 4.6: "Nodes MUST silently discard an ND packet that
+/// contains an option with length zero"; and section 7.1.1/7.1.2: every
+/// included option has a length greater than zero. Wherever the bad
+/// option sits, and whatever message carries it, nothing is learned and
+/// nothing is answered.
+#[test]
+fn a_message_with_a_zero_length_option_changes_nothing() {
+    let g = solicited_node(ME);
+    let mut zero_first = ns(ME, None);
+    zero_first.extend_from_slice(&[1, 0, 0, 0, 0, 0, 0, 0]);
+    zero_first.extend(link_option(1, PEER));
+    let mut zero_after = ns(ME, Some(PEER));
+    zero_after.extend_from_slice(&[14, 0, 0, 0, 0, 0, 0, 0]);
+    let mut overrun = ns(ME, Some(PEER));
+    overrun.extend_from_slice(&[14, 2, 0, 0, 0, 0, 0, 0]);
+    let mut short = ns(ME, Some(PEER));
+    short.extend_from_slice(&[14, 1, 0, 0]);
+    for (name, message) in [
+        ("zero-length option first", zero_first),
+        ("zero-length option after SLLA", zero_after),
+        ("option past the message", overrun),
+        ("option header cut short", short),
+    ] {
+        let mut l = assigned();
+        let f = icmp6(group_mac(g), PEER, YOU, g, 255, &message);
+        l.arrive(3000, Wire { bytes: &f });
+        assert_eq!(l.nd.entry(YOU), None, "{name}: an entry");
+        assert!(not_rs(drain(&mut l, 3000)).is_empty(), "{name}: a reply");
+    }
+    let ra_good = ra(64, 1800, 0, 0, Some(PEER), Some(1400));
+    let mut l = assigned();
+    let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &ra_good);
+    l.arrive(3000, Wire { bytes: &f });
+    assert!(l.nd.entry(ROUTER).is_some(), "the control RA is taken");
+    let mut ra_zero = ra_good.clone();
+    ra_zero.extend_from_slice(&[3, 0, 0, 0, 0, 0, 0, 0]);
+    let mut l = assigned();
+    let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &ra_zero);
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(ROUTER), None, "RA: an entry");
+}
