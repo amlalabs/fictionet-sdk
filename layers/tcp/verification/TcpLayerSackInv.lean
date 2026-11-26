@@ -1,5 +1,4 @@
 import TcpLayerScoreboard
-import TcpLayerSackEcn
 import StorageLaws
 
 /-! # SACK scoreboard `Runs<E>` invariant and preservation (`ingest_sack`, `prune_below`, `clear`)
@@ -16,7 +15,7 @@ Proves the SACK scoreboard invariant required by `TcpTopInv.rows` and
 * `runs_add_inv`: `assemble.Runs.add` preserves `RunsInv` for any inserted range
   inside `[lo, hi]`.
 * `ingest_sack_inv`: `arrive.Conn.ingest_sack` preserves `SackBoardInv`
-  (`RunsInv lw c.sacked c.send.una.val c.send.max.val`).
+  (`RunsInv lw c.sacked c.incarnation.send.una.val c.incarnation.send.max.val`).
 * `hlost_of_sack_inv`: discharges the exact `hlost` hypothesis of
   `TcpLayerSegmentOut.plan_ok` / `segment_out_rfc` and
   `TcpLayerSegmentFin.segment_fin_rfc` / `fin_after_close_rfc` in one line.
@@ -990,19 +989,19 @@ theorem runs_add_inv {E : Type}
 /-! ## `arrive.Conn.ingest_sack` preserves `SackBoardInv` -/
 
 /-- Per-connection SACK scoreboard invariant (`c.sacked` on lawful storage `lw`,
-discontiguous `Apart`, every run inside `[c.send.una, c.send.max]`). -/
+discontiguous `Apart`, every run inside `[c.incarnation.send.una, c.incarnation.send.max]`). -/
 abbrev SackBoardInv {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) : Prop :=
-  RunsInv lw c.sacked c.send.una.val c.send.max.val
+  RunsInv lw c.sacked c.incarnation.send.una.val c.incarnation.send.max.val
 
-private theorem ingest_sack_loop_inv {B E : Type}
+private theorem ingest_sack_loop_inv {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM)
     (a : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-    (limit : Usize) (fuel : Nat) (s s' : conn.Sending B) (r r' : assemble.Runs E)
+    (limit : Usize) (fuel : Nat) (s s' : conn.Sending) (r r' : assemble.Runs E)
     (inspectNew : Bool) (last first : U64) (covered learned covered' learned' : Bool)
     (i : Usize) (hfuel : limit.val - i.val ≤ fuel)
     (hinv : RunsInv lw r s.una.val s.max.val)
@@ -1063,27 +1062,43 @@ private theorem refresh_cold_mask_preserves {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
-    c'.sacked = c.sacked ∧ c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state := by
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
-  exact ⟨rfl, rfl, rfl, rfl⟩
+    c'.sacked = c.sacked ∧ c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = c.incarnation.state := by
+  unfold conn.Conn.refresh_cold_mask at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨state, _⟩, selected, h⟩ := bind_ok_inv h
+  have same : state = c.incarnation.state := by
+    cases st : c.incarnation.state <;> rw [st] at selected <;>
+      exact (Prod.mk.inj (ok_inj selected)).1.symm
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  cases (ok_inj h)
+  exact ⟨rfl, rfl, rfl, same⟩
 
 private theorem ep_round_check_preserves {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (covered : Bool)
     (h : arrive.Conn.ep_round_check iR iM eR eM c covered = ok c') :
-    c'.sacked = c.sacked ∧ c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state := by
+    c'.sacked = c.sacked ∧ c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = c.incarnation.state := by
   unfold arrive.Conn.ep_round_check at h
   obtain ⟨smoothed, -, h⟩ := bind_ok_inv h
   obtain ⟨srtt, -, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
-  cases hc : c.congestion.repair <;> simp [hc] at h
+  cases hc : c.incarnation.congestion.repair <;> simp [hc] at h
   all_goals
     obtain ⟨deadline, -, h⟩ := bind_ok_inv h
     split at h <;> obtain rfl := ok_inj h <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `arrive.Conn.ingest_sack_blocks` preserves `SackBoardInv` (`RunsInv lw c.sacked
-c.send.una.val c.send.max.val`) and leaves `send`, `recv`, `state`, and the
+c.incarnation.send.una.val c.incarnation.send.max.val`) and leaves `send`, `recv`, `state`, and the
 scoreboard backing capacity unchanged. -/
 theorem ingest_sack_inv {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1097,17 +1112,17 @@ theorem ingest_sack_inv {B E : Type}
     (h : arrive.Conn.ingest_sack_blocks iR iM eR eM c sack sack_len inspectNew =
       ok (learned, c')) :
     SackBoardInv lw c' ∧
-    c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state ∧
+    c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = c.incarnation.state ∧
     (lw.view c'.sacked.rows).length = (lw.view c.sacked.rows).length := by
   unfold arrive.Conn.ingest_sack_blocks at h
   obtain ⟨cnt, -, h⟩ := bind_ok_inv h
   obtain ⟨limit, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨s, r, covered, wasLearned⟩, hloop, h⟩ := bind_ok_inv h
   obtain ⟨rfl, hinv1, hcap⟩ :=
-    ingest_sack_loop_inv lw sack limit limit.val c.send s c.sacked r inspectNew
-      c.send_cold.ep_last_seq c.send_cold.ep_first_seq false false covered wasLearned
+    ingest_sack_loop_inv lw sack limit limit.val c.incarnation.send s c.sacked r inspectNew
+      c.incarnation.send_cold.ep_last_seq c.incarnation.send_cold.ep_first_seq false false covered wasLearned
       0#usize (by simp) hinv hloop
-  cases hc : c.congestion.recovery <;> simp [hc] at h
+  cases hc : c.incarnation.congestion.recovery <;> simp [hc] at h
   · obtain ⟨out, hout, h⟩ := bind_ok_inv h
     have hEq := (Prod.mk.inj (ok_inj h)).2
     subst out
@@ -1121,7 +1136,7 @@ theorem ingest_sack_inv {B E : Type}
     obtain ⟨hr1, hs1, hrecv1, hstate1⟩ := ep_round_check_preserves iR iM eR eM _ _ covered hround
     obtain ⟨hr2, hs2, hrecv2, hstate2⟩ := refresh_cold_mask_preserves iR iM eR eM _ _ hout
     have hr : c'.sacked = r := hr2.trans hr1
-    have hs : c'.send = c.send := hs2.trans hs1
+    have hs : c'.incarnation.send = c.incarnation.send := hs2.trans hs1
     exact ⟨by unfold SackBoardInv; rw [hr, hs]; exact hinv1, hs, hrecv2.trans hrecv1, hstate2.trans hstate1,
       by rw [hr]; exact hcap⟩
   · obtain ⟨out, hout, h⟩ := bind_ok_inv h
@@ -1142,10 +1157,10 @@ theorem hlost_of_sack_inv {B E : Type}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) {c : conn.Conn B E}
     (hinv : SackBoardInv lw c) :
-    c.resend = conn.Resend.Lost →
+    c.incarnation.resend = conn.Resend.Lost →
       ∃ lw' : PoolProofs.Lawful eR eM,
         Apart (boardOf (lw'.view c.sacked.rows) c.sacked.len) ∧
-        ∀ r ∈ boardOf (lw'.view c.sacked.rows) c.sacked.len, r.2 ≤ c.send.max.val :=
+        ∀ r ∈ boardOf (lw'.view c.sacked.rows) c.sacked.len, r.2 ≤ c.incarnation.send.max.val :=
   fun _ => ⟨lw, hinv.apart, fun r hr => (hinv.within r hr).2⟩
 
 #print axioms runs_clear_inv
