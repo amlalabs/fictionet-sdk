@@ -105,6 +105,7 @@ private theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Sl
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
+  rw [TcpLayerUser.syn_timestamp_offer_readback, bind_ok] at h
   obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -503,7 +504,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hrep : TcpSegmentRfc.Rep d.options x.seg.options)
     (hsg : arrive.seg_of d len = ok sg)
     (hpath : 12 < c.send_cold.path_mss.val)
-    (hours : c.offer_timestamps = true → TcpProtoSpec.ourTsOffered p = true)
+    (hours : TcpLayerUser.connSynTimestampOffer c = true → TcpProtoSpec.ourTsOffered p = true)
     (h : arrive.Conn.arrive_syn_sent iR iM eR eM c d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : TcpProtoSpec.RxAction,
@@ -785,6 +786,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
+        rw [TcpLayerUser.syn_timestamp_offer_readback, bind_ok] at h
         obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
