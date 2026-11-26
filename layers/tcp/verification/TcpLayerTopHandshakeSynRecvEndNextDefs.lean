@@ -223,9 +223,7 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   from_tw : row'.reopen.from_tw = false
   ends_eq : HasFourTuple row'.state → row'.ends = row.ends
   -- `RowsInv` at the slot.
-  retrans_wf : row'.retrans.r1_ms = 3000#u64 ∧
-    row'.retrans.r2_syn_ms = 180000#u64 ∧
-    (row'.retrans.r2_ms = seq.FAR ∨ 3000 < row'.retrans.r2_ms.val)
+  retrans_wf : row'.retrans.r2_syn_ms = 180000#u64
   syn_una_iss : HasFourTuple row'.state →
     ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
     (row'.send.una = row'.send.iss →

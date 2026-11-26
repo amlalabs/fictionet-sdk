@@ -3108,7 +3108,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
 queues or pulls no report. -/
 private theorem neutral_localSetting (t : Nat) (nm : Nat) :
     TcpLayerTopCloseLog.Neutral (.localSetting t nm) :=
-  ⟨rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
 
 theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
