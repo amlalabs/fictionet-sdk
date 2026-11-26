@@ -3358,8 +3358,7 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
           have hcl : c_cl.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
             unfold arrive.Conn.close_row at hc_cl
             obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
-            obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
-            obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
+            simp only [lift, bind_ok] at hc_cl
             obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
             rw [← ok_inj hc_cl]
           obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
@@ -4582,8 +4581,7 @@ private theorem reset_closed {c d : conn.Conn B E} (hst : c.state = .Established
   have hcl : c_cl.state = .Closed := by
     unfold arrive.Conn.close_row at hc_cl
     obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
-    obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
-    obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl
+    simp only [lift, bind_ok] at hc_cl
     obtain ⟨⟨_, _⟩, -, hc_cl⟩ := bind_ok_inv hc_cl
     rw [← ok_inj hc_cl]
   obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
