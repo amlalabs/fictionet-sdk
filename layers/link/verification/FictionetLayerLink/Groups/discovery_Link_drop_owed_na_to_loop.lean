@@ -8,11 +8,11 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.discovery_active_at
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.UNREACHABLE_MS

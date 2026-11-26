@@ -8,7 +8,6 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
@@ -19,6 +18,7 @@ public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.when_latest

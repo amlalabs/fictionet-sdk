@@ -42,7 +42,7 @@ def discovery.Link.drop_oldest_unresolved_loop
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
   (i2 : Std.Usize) (i3 : Std.Usize) (a2 : Array OwedUp 16#usize)
   (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (w : When)
-  (i8 : Std.U64) (size : Std.Usize) (k : Std.Usize) :
+  (i8 : Std.U64) (destination : Std.U128) (size : Std.Usize) (k : Std.Usize) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
@@ -51,14 +51,17 @@ def discovery.Link.drop_oldest_unresolved_loop
     let idx ← ring_at i2 k size
     let s ← memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t2
     let item ← Slice.index_usize s idx
-    let is_res ←
+    let pending ←
       match item with
       | Owed.Arp _ => ok false
       | Owed.Nd out =>
-        match out.target_link with
-        | ndwire.TargetLink.Known => ok false
-        | ndwire.TargetLink.Resolve => ok true
-    if is_res
+        do
+        let b ←
+          match out.target_link with
+          | ndwire.TargetLink.Known => ok false
+          | ndwire.TargetLink.Resolve => ok true
+        ok ((out.destination = destination) && b)
+    if pending
     then
       let (_, self) ←
         Link.pop_owed memoryMemoryInst
@@ -86,7 +89,7 @@ def discovery.Link.drop_oldest_unresolved_loop
     else
       let k1 ← k + 1#usize
       discovery.Link.drop_oldest_unresolved_loop memoryMemoryInst m a t i a1 t1
-        i1 n t2 i2 i3 a2 i4 i5 i6 i7 w i8 size k1
+        i1 n t2 i2 i3 a2 i4 i5 i6 i7 w i8 destination size k1
   else
     ok
       {
@@ -120,7 +123,7 @@ def discovery.Link.drop_oldest_unresolved
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (destination : Std.U128) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
@@ -131,6 +134,6 @@ def discovery.Link.drop_oldest_unresolved
     self.address self.addresses self.addresses_len self.ipv4_broadcasts
     self.neighbours self.keep_ms self.nd self.owed self.owed_start
     self.owed_len self.owed_up self.owed_up_start self.owed_up_len self.now
-    self.due self.unheld_since self.arp_due size 0#usize
+    self.due self.unheld_since self.arp_due destination size 0#usize
 
 end fictionet_layer_link
