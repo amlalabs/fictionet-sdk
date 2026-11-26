@@ -409,50 +409,28 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
   · intro i e0 hi
     by_cases hlt : i < log.length
     · rw [getElem?_snoc_lt hlt] at hi
-      have h0 := hevok i e0 hi
-      have hh : held cs' ((log ++ [ev]).take i) = held cs (log.take i) := hheld_le i (Nat.le_of_lt hlt)
-      have hholds : ∀ n w, Holds cs' ((log ++ [ev]).take i) n w ↔ Holds cs (log.take i) n w := by
-        intro n w; cases w <;> simp [Holds, hrecAt_le i n (Nat.le_of_lt hlt)]
-      cases e0 with
-      | conn n x =>
-        simp only [EvOk] at h0 ⊢
-        cases hx : x.ev with
-        | entry en =>
-          cases en with
-          | received r m =>
-            cases hp : x.pair with
-            | none => simp only [hx, hp]
-            | some p =>
-              simp only [hx, hp] at h0 ⊢
-              obtain ⟨w, hd, hho, hl⟩ := h0
-              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho,
-                by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
-          | icmp t0 ic =>
-            simp only [hx] at h0 ⊢
-            obtain ⟨p, h1, h2, hho, h3⟩ := h0
-            exact ⟨p, h1, h2, (hholds n (.tcb p)).mpr hho, h3⟩
-          | _ => simp only [hx]
-        | dropped t0 s err =>
-          cases hp : x.pair with
-          | none => simp only [hx, hp]
-          | some p =>
-            simp only [hx, hp] at h0 ⊢
-            exact (hholds n (.tcb p)).mpr h0
-        | reset t0 s err =>
-          cases hp : x.pair with
-          | none => simp only [hx, hp]
-          | some p =>
-            simp only [hx, hp] at h0 ⊢
-            exact (hholds n (.tcb p)).mpr h0
-      | closed t0 a rep => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
-      | listen t0 n a rep =>
-        simp only [EvOk] at h0 ⊢
-        obtain ⟨ha, hb, hc, l, hd, hho, hl⟩ := h0
-        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho,
-          by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
-      | ignored t0 a => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
-      | discarded t0 src dst s err => exact h0
-      | refused t0 l la why => exact h0
+      have hi_le := Nat.le_of_lt hlt
+      have prefixEq : (log ++ [ev]).take i = log.take i := take_snoc_of_le hi_le
+      rw [prefixEq]
+      have hrec (n : Nat) : recordAt cs (log.take i) n = recordAt cs' (log.take i) n := by
+        simpa only [prefixEq] using (hrecAt_le i n hi_le).symm
+      have hts (n : Nat) : tsForNewAt cs (log.take i) n = tsForNewAt cs' (log.take i) n := by
+        simpa only [prefixEq] using (htsAt_le i n hi_le).symm
+      refine TcpLayerTopHandshakeHostLog.evOk_congr
+        (by simpa only [prefixEq] using (hheld_le i hi_le).symm)
+        (fun n _ => hrec n) (fun n _ _ => hrec n)
+        (fun n _ => hts n) (fun n _ _ => hts n) ?_ (hevok i e0 hi)
+      intro n _ _
+      by_cases hn : n = nm
+      · subst n
+        simp only [cs', ↓reduceIte, hcs_nm]
+        have hle : (subLog nm (log.take i)).length ≤ TcpLayerTopHandshakeHostLog.totalOwn (init ++ [last]) := by
+          have hp := hsub_le i hi_le
+          rw [hsub_len] at hp
+          simpa [TcpLayerTopHandshakeHostLog.totalOwn, List.map_append, List.flatten_append, List.flatten_singleton] using hp
+        exact (TcpLayerTopHandshakeHostLog.hardIcmpKey_current_snoc_own_extend_le
+          init last (.entry (.lossDetected t y)) hle).symm
+      · simp [cs', hn]
     · by_cases heq : i = log.length
       · subst heq; simp at hi; subst hi; trivial
       · have : (log ++ [ev]).length ≤ i := by simp; omega
@@ -1853,50 +1831,28 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
   · intro i e0 hi
     by_cases hlt : i < log.length
     · rw [getElem?_snoc_lt hlt] at hi
-      have h0 := hevok i e0 hi
-      have hh : held cs' ((log ++ [ev]).take i) = held cs (log.take i) := hheld_le i (Nat.le_of_lt hlt)
-      have hholds : ∀ n w, Holds cs' ((log ++ [ev]).take i) n w ↔ Holds cs (log.take i) n w := by
-        intro n w; cases w <;> simp [Holds, hrecAt_le i n (Nat.le_of_lt hlt)]
-      cases e0 with
-      | conn n x =>
-        simp only [EvOk] at h0 ⊢
-        cases hx : x.ev with
-        | entry en =>
-          cases en with
-          | received r m =>
-            cases hp : x.pair with
-            | none => simp only [hx, hp]
-            | some p =>
-              simp only [hx, hp] at h0 ⊢
-              obtain ⟨w, hd, hho, hl⟩ := h0
-              exact ⟨w, by rw [hh]; exact hd, (hholds n w).mpr hho,
-                by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
-          | icmp t0 ic =>
-            simp only [hx] at h0 ⊢
-            obtain ⟨p, h1, h2, hho, h3⟩ := h0
-            exact ⟨p, h1, h2, (hholds n (.tcb p)).mpr hho, h3⟩
-          | _ => simp only [hx]
-        | dropped t0 s err =>
-          cases hp : x.pair with
-          | none => simp only [hx, hp]
-          | some p =>
-            simp only [hx, hp] at h0 ⊢
-            exact (hholds n (.tcb p)).mpr h0
-        | reset t0 s err =>
-          cases hp : x.pair with
-          | none => simp only [hx, hp]
-          | some p =>
-            simp only [hx, hp] at h0 ⊢
-            exact (hholds n (.tcb p)).mpr h0
-      | closed t0 a rep => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
-      | listen t0 n a rep =>
-        simp only [EvOk] at h0 ⊢
-        obtain ⟨ha, hb, hc, l, hd, hho, hl⟩ := h0
-        exact ⟨ha, hb, hc, l, by rw [hh]; exact hd, (hholds n (.listen l)).mpr hho,
-          by rw [htsAt_le i n (Nat.le_of_lt hlt)]; exact hl⟩
-      | ignored t0 a => simp only [EvOk] at h0 ⊢; rw [hh]; exact h0
-      | discarded t0 src dst s err => exact h0
-      | refused t0 l la why => exact h0
+      have hi_le := Nat.le_of_lt hlt
+      have prefixEq : (log ++ [ev]).take i = log.take i := take_snoc_of_le hi_le
+      rw [prefixEq]
+      have hrec (n : Nat) : recordAt cs (log.take i) n = recordAt cs' (log.take i) n := by
+        simpa only [prefixEq] using (hrecAt_le i n hi_le).symm
+      have hts (n : Nat) : tsForNewAt cs (log.take i) n = tsForNewAt cs' (log.take i) n := by
+        simpa only [prefixEq] using (htsAt_le i n hi_le).symm
+      refine TcpLayerTopHandshakeHostLog.evOk_congr
+        (by simpa only [prefixEq] using (hheld_le i hi_le).symm)
+        (fun n _ => hrec n) (fun n _ _ => hrec n)
+        (fun n _ => hts n) (fun n _ _ => hts n) ?_ (hevok i e0 hi)
+      intro n _ _
+      by_cases hn : n = nm
+      · subst n
+        simp only [cs', ↓reduceIte, hcs_nm]
+        have hle : (subLog nm (log.take i)).length ≤ TcpLayerTopHandshakeHostLog.totalOwn (init ++ [last]) := by
+          have hp := hsub_le i hi_le
+          rw [hsub_len] at hp
+          simpa [TcpLayerTopHandshakeHostLog.totalOwn, List.map_append, List.flatten_append, List.flatten_singleton] using hp
+        exact (TcpLayerTopHandshakeHostLog.hardIcmpKey_current_snoc_own_extend_le
+          init last (.entry (.wire (.cwndReduced t))) hle).symm
+      · simp [cs', hn]
     · by_cases heq : i = log.length
       · subst heq; simp at hi; subst hi; trivial
       · have : (log ++ [ev]).length ≤ i := by simp; omega
