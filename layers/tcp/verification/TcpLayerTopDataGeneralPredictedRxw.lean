@@ -32,7 +32,7 @@ open TcpLayerArrive (ok_inj bind_ok_inv)
 
 /-- The row with the last ACK's window field recorded as `a`, `b`. -/
 @[reducible] def rxw {B E : Type} (a : Bool) (b : U16) (x : conn.Conn B E) : conn.Conn B E :=
-  { x with has_rx_ack_window := a, last_rx_ack_window := b }
+  { x with incarnation := { x.incarnation with has_rx_ack_window := a, last_rx_ack_window := b } }
 
 theorem rxw_self {B E : Type} (x : conn.Conn B E) :
     rxw x.has_rx_ack_window x.last_rx_ack_window x = x := by
@@ -319,9 +319,6 @@ private theorem ep_round_check_rxw (x d : conn.Conn B E) (covered a : Bool) (b :
   obtain ⟨_, found, h⟩ := bind_ok_inv h
   refine bind_ok_step found ?_
   obtain ⟨_, rtt, h⟩ := bind_ok_inv h
-  have sameRto : conn.Conn.rto_ms iR iM eR eM (rxw a b x) =
-      conn.Conn.rto_ms iR iM eR eM x := rfl
-  simp only [sameRto, rxw]
   refine bind_ok_step rtt ?_
   simp only [lift, bind_ok] at h ⊢
   obtain ⟨⟨_, _⟩, repair, h⟩ := bind_ok_inv h
@@ -430,7 +427,7 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
         simp only [hece, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
         refine bind_ok_step (v := rxw a b x3) ?_ ?_
-        · cases hca : ep.cc.algorithm <;> simp only [hca] at hx3 ⊢
+        · cases hca : ep.settings.algorithm <;> simp only [hca] at hx3 ⊢
           · obtain ⟨cn, hcn, hx3⟩ := bind_ok_inv hx3
             refine bind_ok_step hcn ?_
             obtain rfl := ok_inj hx3
@@ -491,9 +488,13 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
   have hx0' : (if x.send.una <= i then
       arrive.Conn.left_handshake_edge iR iM eR eM
-        (rxw a b { x with send := { x.send with una := ack, next := i2, buffer := r, fin := f } })
+        (rxw a b { x with
+          incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
+          send_buffer := r })
         x.send.una ack
-    else ok (rxw a b { x with send := { x.send with una := ack, next := i2, buffer := r, fin := f } })) =
+    else ok (rxw a b { x with
+          incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
+          send_buffer := r })) =
       ok (rxw a b x0) := by
     split at hx0
     · rename_i hc
