@@ -16,7 +16,7 @@
 use core::task::Waker;
 
 use fictionet_core::Address;
-use fictionet_interface_datagrams::{IcmpMessage, PathNotice};
+use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row};
 
@@ -128,8 +128,6 @@ pub struct Socket<'a> {
     peeked: UdpMetadata,
     /// Last verified ICMP error routed to this socket.
     pub(crate) icmp_error: Option<IcmpMessage>,
-    /// Last Path MTU notice routed to this socket.
-    pub(crate) path_mtu: Option<PathNotice>,
     #[cfg(feature = "async")]
     rx_waker: WakerRegistration,
     #[cfg(feature = "async")]
@@ -185,7 +183,6 @@ impl<'a> Socket<'a> {
             hop_limit: None,
             peeked: UdpMetadata::from(IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 0)),
             icmp_error: None,
-            path_mtu: None,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
             #[cfg(feature = "async")]
@@ -197,12 +194,6 @@ impl<'a> Socket<'a> {
     /// section 4.1.3.3). smoltcp has no such call.
     pub const fn take_icmp_error(&mut self) -> Option<IcmpMessage> {
         self.icmp_error.take()
-    }
-
-    /// Takes the last Path MTU notice delivered to this socket. smoltcp has
-    /// no such call.
-    pub const fn take_path_mtu(&mut self) -> Option<PathNotice> {
-        self.path_mtu.take()
     }
 
     /// Registers a waker for receive operations.
@@ -282,7 +273,6 @@ impl<'a> Socket<'a> {
         self.row.close();
         self.row.tx.clear();
         self.icmp_error = None;
-        self.path_mtu = None;
         #[cfg(feature = "async")]
         {
             self.rx_waker.wake();
