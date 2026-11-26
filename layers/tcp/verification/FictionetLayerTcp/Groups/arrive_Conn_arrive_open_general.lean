@@ -445,36 +445,22 @@ def arrive.Conn.arrive_open_with
   (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
-  let b ←
-    arrive.Conn.can_reopen_time_wait coreconvertAsRefBSliceU8Inst
+  let o ←
+    arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self seg
-  if b
-  then
-    let self1 ←
-      arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self decoded seg ends now
-    if self1.agreed.send_mss = 0#u64
-    then
-      let self2 ←
-        arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1
-      let r ← arrive.reset_for seg
-      ok (r, self2)
-    else ok (arrive.Reply.None, self1)
-  else
+  match o with
+  | none =>
     let has_ack ← arrive.has seg.flags arrive.ACK
-    let (e, b1) ←
+    let (e, b) ←
       match self.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)
       | conn.Ecn.On => ok (conn.Ecn.On, true)
-    let (s, b2) ←
+    let (s, b1) ←
       match self.agreed.sack with
       | conn.Sack.Off => ok (conn.Sack.Off, false)
       | conn.Sack.On => ok (conn.Sack.On, true)
-    if ((b2 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b1)
+    if ((b1 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b)
     then
       arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -487,5 +473,22 @@ def arrive.Conn.arrive_open_with
         coreconvertAsMutESliceRunInst
         { self with agreed := { self.agreed with sack := s, ecn := e } } seg
         bytes
+  | some fresh =>
+    if fresh
+    then
+      let self1 ←
+        arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self decoded seg ends now
+      if self1.agreed.send_mss = 0#u64
+      then
+        let self2 ←
+          arrive.Conn.reset coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1
+        let r ← arrive.reset_for seg
+        ok (r, self2)
+      else ok (arrive.Reply.None, self1)
+    else ok (arrive.Reply.None, self)
 
 end fictionet_layer_tcp
