@@ -1245,36 +1245,40 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                     exact ⟨_, _, rfl⟩
                   · simp only [h4, ↓reduceIte]; exact ⟨0#u16, 0#u16, rfl⟩
               obtain ⟨qtl, qihl, hqt_eq⟩ := hqt_ok
-              -- Factor the unfolded `Tcp.report` up to `Tcp.connection`!
               have hrep_prefix : Tcp.report mem s1 e =
                   (match o2 with
                   | none => ok s1
                   | some at_ => do
                     let message ← fictionet_interface_datagrams.ErroredSharedASliceU8.message e
                     let (o3, row_mut_back) ← mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_
-                    let (t, reported) ←
-                      match o3 with
-                      | none => ok (row_mut_back none, false)
-                      | some row => do
-                        let (e1, row1) ← icmp.Conn.icmp_error_with_quote
-                          mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                          mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                          mem.coreconvertAsRefSelf_RunsSliceRunInst
-                          mem.coreconvertAsMutSelf_RunsSliceRunInst
-                          row message v6 qseq qtl qihl
-                        let b1 ← match e1 with | .Kept => ok false | .Abort => ok true
-                        if b1 then
-                          let (_, row2) ← user.Conn.abort
+                    match o3 with
+                    | none => ok { s1 with rows := row_mut_back none }
+                    | some row => do
+                      let (effect, row1) ← icmp.Conn.icmp_error_with_quote
+                        mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                        mem.coreconvertAsRefSelf_RunsSliceRunInst
+                        mem.coreconvertAsMutSelf_RunsSliceRunInst
+                        row message v6 qseq qtl qihl
+                      let abort ← match effect with | .Kept => ok false | .Abort => ok true
+                      let (row2, returnedToListen) ←
+                        if abort then do
+                          let (returned, row) ← icmp.Conn.hard_icmp_close
                             mem.coreconvertAsRefSelf_BufferSliceU8Inst
                             mem.coreconvertAsMutSelf_BufferSliceU8Inst
                             mem.coreconvertAsRefSelf_RunsSliceRunInst
                             mem.coreconvertAsMutSelf_RunsSliceRunInst
                             row1
-                          ok (row_mut_back (some row2), row2.reports.pending)
-                        else
-                          ok (row_mut_back (some row1), row1.reports.pending)
-                    if reported then ok { s1 with rows := t, reports_owed := true }
-                    else ok { s1 with rows := t }) := by
+                          ok (row, returned)
+                        else ok (row1, false)
+                      let s2 := { s1 with rows := row_mut_back (some row2) }
+                      let settled ←
+                        if returnedToListen then do
+                          let (_, s3) ← Tcp.settle_listen mem s2 at_
+                          ok s3
+                        else ok s2
+                      if row2.reports.pending then ok { settled with reports_owed := true }
+                      else ok settled) := by
                 unfold Tcp.report
                 simp only [lift, bind_ok] at hi7_eq hi13_eq hqseq_eq hqt_eq
                 obtain ⟨v1, h1, hi7_eq⟩ := TcpLayerScoreboard.bind_ok_inv hi7_eq
@@ -1291,6 +1295,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                   simp only [hv6b, Bool.false_eq_true, ↓reduceIte, hqt_eq, bind_ok, uncurry_apply_pair,
                     hb0, lift, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn]
                   cases o2 <;> rfl
+              obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
+              have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length := by
+                rw [← hbs_read]
+                simpa [tcpOcts] using hbs_ge2
+              obtain ⟨hqpair, hqseq_spec⟩ := icmp_quoted_pair_and_seq e quoted orig src dst net v6 i7 i13 qseq
+                hcontrol hq_ge8 hq_val horig_full hqe_len hqe_v4 hqe_v6 rfl
+                hv6_eq_b (hv6_eq_b.trans hquoteFamily.symm)
+                (by rw [hi7_val, hv0, hv1]; rfl) (by rw [hi13_val, hv2, hv3]; rfl)
+                (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
               cases o2 with
               | none =>
                 exact hnoop hrep_prefix
@@ -1306,15 +1319,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                   exact (Nat.lt_irrefl _ inFlight).elim
                 obtain ⟨msg, hmsg, hmsg_eq⟩ := errored_message_spec e
                 obtain ⟨hkind_eq, hcode_eq⟩ := hmsg_eq (hbs_bounds hbs_ge2)
-                obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
-                have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length := by
-                  rw [← hbs_read]
-                  simpa [tcpOcts] using hbs_ge2
-                obtain ⟨hqpair, hqseq_spec⟩ := icmp_quoted_pair_and_seq e quoted orig src dst net v6 i7 i13 qseq
-                  hcontrol hq_ge8 hq_val horig_full hqe_len hqe_v4 hqe_v6 rfl
-                  hv6_eq_b (hv6_eq_b.trans hquoteFamily.symm)
-                  (by rw [hi7_val, hv0, hv1]; rfl) (by rw [hi13_val, hv2, hv3]; rfl)
-                  (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
                 have hqpair_row : icmpQuotedPair (tcpErroredOf e) = some (endsToPair row.ends) := by
                   rw [hends_eq]; exact hqpair
                 have ⟨n_cnt, hcnt', hat_lt, hrow_at⟩ := hslot
