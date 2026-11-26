@@ -326,3 +326,62 @@ fn a_removed_socket_s_connection_is_reset() {
     assert_eq!(w.ca(c).state(), tcp::State::Closed);
     assert_eq!(w.sb_(server2).state(), tcp::State::Listen);
 }
+
+/// The ephemeral port `connect` takes for a local port of zero is one no
+/// other connection to the same remote uses (RFC 6056 section 3.3.1,
+/// Algorithm 1: the port drawn is used only when `check_suitable_port`
+/// finds the four-tuple free). `connect` cannot see the socket set, so
+/// the port is settled at the first poll, before the SYN goes.
+#[test]
+fn an_ephemeral_port_is_not_one_a_connection_to_the_remote_uses() {
+    // The port a fresh interface draws first.
+    let mut probe = World::new();
+    let first = probe.client(0);
+    let drawn = probe.ca(first).local_endpoint().unwrap().port;
+    // The same interface, with a connection already on that port.
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    w.sb.add(s);
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    w.sb.add(s);
+    let a = w.client(drawn);
+    let b = w.client(0);
+    w.settle();
+    let pa = w.ca(a).local_endpoint().unwrap();
+    let pb = w.ca(b).local_endpoint().unwrap();
+    assert_ne!(pa, pb, "two connections on one four-tuple");
+    assert_eq!(pa.port, drawn);
+    assert_eq!(w.ca(a).state(), tcp::State::Established);
+    assert_eq!(w.ca(b).state(), tcp::State::Established);
+}
+
+/// The same when the second connection is made after its socket joined
+/// the set, smoltcp's usual order: `add`, then `get_mut(..).connect(..)`.
+#[test]
+fn an_ephemeral_port_drawn_in_the_set_is_not_one_in_use() {
+    let mut probe = World::new();
+    let first = probe.client(0);
+    let drawn = probe.ca(first).local_endpoint().unwrap().port;
+    let mut w = World::new();
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    w.sb.add(s);
+    let mut s = tcp_socket();
+    s.listen(80).unwrap();
+    w.sb.add(s);
+    let a = w.client(drawn);
+    let b = w.sa.add(tcp_socket());
+    let cx = w.a.context();
+    w.sa.get_mut::<tcp::Socket<'static>>(b)
+        .connect(cx, (SERVER, 80), 0)
+        .unwrap();
+    w.settle();
+    assert_ne!(
+        w.ca(a).local_endpoint().unwrap(),
+        w.ca(b).local_endpoint().unwrap()
+    );
+    assert_eq!(w.ca(a).state(), tcp::State::Established);
+    assert_eq!(w.ca(b).state(), tcp::State::Established);
+}

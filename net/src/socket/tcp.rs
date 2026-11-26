@@ -240,6 +240,10 @@ pub struct Socket<'a> {
     ack_delay: Option<Duration>,
     hop_limit: Option<u8>,
     tsval_generator: Option<TcpTimestampGenerator>,
+    /// Whether `connect` drew this socket's local port and its set has not
+    /// yet checked it against the set's connections (RFC 6056 section
+    /// 3.3.1).
+    pub(crate) port_drawn: bool,
     #[cfg(feature = "async")]
     rx_waker: WakerRegistration,
     #[cfg(feature = "async")]
@@ -350,6 +354,7 @@ impl<'a> Socket<'a> {
             ack_delay: None,
             hop_limit: None,
             tsval_generator: None,
+            port_drawn: false,
             #[cfg(feature = "async")]
             rx_waker: WakerRegistration::new(),
             #[cfg(feature = "async")]
@@ -726,6 +731,14 @@ impl<'a> Socket<'a> {
     /// ephemeral port; a local address of none, the interface's source for
     /// the remote.
     ///
+    /// `connect` cannot see the socket set, so an ephemeral port is checked
+    /// against the set's connections when the socket's set is next polled
+    /// (or when the socket is added to a set), before the SYN goes: when
+    /// another connection holds the same four-tuple, the socket steps to
+    /// the next ephemeral port whose four-tuple is free (RFC 6056 section
+    /// 3.3.1, Algorithm 1), and when none is free it is closed. Until then
+    /// `local_endpoint` gives the port drawn; from then on it is final.
+    ///
     /// # Errors
     ///
     /// `InvalidState` when the socket has a connection; `Unaddressable`
@@ -782,10 +795,30 @@ impl<'a> Socket<'a> {
         match self.conn.open_active(ends, cx.now_ms()) {
             Ok(()) => {
                 self.restore_socket_settings(nagle, tos, algorithm);
+                self.port_drawn = local.port == 0;
+                cx.due |= self.port_drawn;
                 Ok(())
             }
             Err(CallError::ConnectionAlreadyExists) => Err(ConnectError::InvalidState),
             Err(_) => Err(ConnectError::Unaddressable),
+        }
+    }
+
+    /// Takes the ends its set settled for its drawn port (`connect`): the
+    /// connection's ends with a free ephemeral port, or none, when every
+    /// one is taken, and the socket is closed. Before the SYN goes, so the
+    /// ISS and every segment use the ends taken.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn take_ends(&mut self, ends: Option<Ends>) {
+        match ends {
+            Some(ends) => {
+                self.conn.ends = ends;
+                self.conn.tx_base_sum = fictionet_proto_tcp::segment::pseudo_const(&ends.network)
+                    + u64::from(ends.local_port)
+                    + u64::from(ends.remote_port);
+            }
+            None => self.abort(),
         }
     }
 

@@ -124,6 +124,7 @@ impl Interface {
                 routes: Routes::default(),
                 tcp_key: key_of_seed(config.random_seed),
                 draw: config.random_seed | 1,
+                due: false,
                 #[cfg(feature = "socket-dns")]
                 dns_stream: fictionet_core::Stream::new(types::dns_key(config.random_seed)),
             },
@@ -231,6 +232,7 @@ impl Interface {
 
     /// The routes, to change; the change takes effect at the next poll.
     pub const fn routes_mut(&mut self) -> &mut Routes {
+        self.inner.due = true;
         &mut self.inner.routes
     }
 
@@ -965,8 +967,8 @@ impl Interface {
         sockets: &mut SocketSet<'_>,
     ) -> PollResult {
         let eff_ts = self.advance_time(timestamp);
-        if self.inner.routes.changed {
-            self.configure();
+        if self.inner.due {
+            self.routes_or_ports_due(sockets);
         }
         if sockets.config_gen != self.stack.config_gen() {
             if sockets.has_aux() {
@@ -1006,6 +1008,20 @@ impl Interface {
         poll_result_of(changed)
     }
 
+    /// The poll's work before its frames (`Context::due`): applies changed
+    /// routes, and settles the ephemeral ports `connect` drew against the
+    /// connections in `sockets` (`SocketSet::settle_drawn_ports`), before
+    /// any SYN goes.
+    #[cold]
+    #[inline(never)]
+    fn routes_or_ports_due(&mut self, sockets: &mut SocketSet<'_>) {
+        self.inner.due = false;
+        if self.inner.routes.changed {
+            self.configure();
+        }
+        sockets.settle_drawn_ports();
+    }
+
     /// Medium-specialized poll body so IP and Ethernet each keep their own
     /// compact register allocation and stack frame.
     #[inline(never)]
@@ -1016,8 +1032,8 @@ impl Interface {
         sockets: &mut SocketSet<'_>,
     ) -> PollResult {
         let eff_ts = self.advance_time(timestamp);
-        if self.inner.routes.changed {
-            self.configure();
+        if self.inner.due {
+            self.routes_or_ports_due(sockets);
         }
         if sockets.config_gen != self.stack.config_gen() {
             if sockets.has_aux() {
@@ -1536,6 +1552,52 @@ impl<'a> SocketSet<'a> {
         self.config_gen = aux_gen_set(self.config_gen, any);
     }
 
+    /// Settles the ephemeral port of every TCP socket whose `connect` drew
+    /// one and whose SYN has not gone (RFC 6056 section 3.3.1, Algorithm
+    /// 1): when another connection holds the same four-tuple, the socket
+    /// steps to the next ephemeral port whose four-tuple is free, and
+    /// closes when there is none. Its port is final from here.
+    #[cold]
+    #[inline(never)]
+    fn settle_drawn_ports(&mut self) {
+        let count = self.tcp.rows.tcp_end;
+        for at in 0..count {
+            let Some(SocketStorage {
+                socket: Some(Socket::Tcp(s)),
+            }) = self.tcp.rows.storage.get_mut(at)
+            else {
+                continue;
+            };
+            if !s.port_drawn {
+                continue;
+            }
+            s.port_drawn = false;
+            if !(s.conn.syn_unsent() & matches!(s.conn.state, fictionet_layer_tcp::State::SynSent))
+            {
+                continue;
+            }
+            let mut ends = s.conn.ends;
+            if !self.tcp.connect_conflicts(at, &ends) {
+                continue;
+            }
+            let range = 0x1_0000 - u32::from(fictionet_layer_tcp::EPHEMERAL_FIRST);
+            let first =
+                u32::from(ends.local_port) - u32::from(fictionet_layer_tcp::EPHEMERAL_FIRST);
+            let mut free = None;
+            for step in 1..range {
+                ends.local_port =
+                    fictionet_layer_tcp::EPHEMERAL_FIRST + ((first + step) % range) as u16;
+                if !self.tcp.connect_conflicts(at, &ends) {
+                    free = Some(ends);
+                    break;
+                }
+            }
+            if let Some(Socket::Tcp(s)) = &mut self.tcp.rows.storage[at].socket {
+                s.take_ends(free);
+            }
+        }
+    }
+
     /// Gives every UDP socket the most data octets a datagram carries under
     /// the interface's MTU, for `send_slice` to refuse a larger one.
     #[cold]
@@ -1652,12 +1714,16 @@ impl<'a> SocketSet<'a> {
             #[cfg(feature = "socket-dns")]
             Socket::Dns(_) => AddedKind::Dns,
         };
+        let drawn = matches!(&socket, Socket::Tcp(s) if s.port_drawn);
         let index = if matches!(kind, AddedKind::Udp) {
             self.insert_udp_slot(socket)
         } else {
             self.insert_front_slot(socket)
         };
         self.note_added(index, kind);
+        if drawn {
+            self.settle_drawn_ports();
+        }
         SocketHandle(index)
     }
 
