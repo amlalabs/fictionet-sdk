@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveRfc
 import TcpLayerTopDataRfc
+import TcpLayerTopHandshakeUserTrace
 
 /-! # Pure `TcpProtoSpec` endpoint lemmas for RFC 6191 §2 `TIME-WAIT` reopen (Phase 3)
 
@@ -1675,6 +1676,58 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
       exact False.elim (hno_closed_in_tr i ti .timeout hi)
 
 /-! ## `EndpointTraceUntimed` and `RowMatchesInc` facts on the fresh reopened incarnation -/
+
+/-- Carried application settings form a valid prefix of the reopened log. -/
+theorem endpoint_reopen_settings_prefix {Secret M : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
+    (hcfg : cfg.Valid) (hts : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
+    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [])
+    (hsettings : ∀ e ∈ tr, e.setting = true) (htimes : EntryTimesOk tr) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr true ∧
+      NoPendingEndpointObligations cfg a tr true := by
+  induction tr using List.reverseRecOn with
+  | nil =>
+    constructor
+    · simp [EndpointTraceUntimed, ShapeOk, EntryTimesOk, proj, hcfg, hts, hvalid,
+        RttClearOk, RetransmitTimingOk, TimeoutResendOk, RttSamplesOk, RttPerRttOk,
+        R1Ok, R2Ok, TimeoutCloseOk, KeepAliveOk, CongestionRecordsOk, CaPerRttOk,
+        CwndBoundOk, EceTimerOk, EcnResponseOk, CwndReducedOk, CloseReportOk,
+        UrgentReportOk, SendUrgentOk, WindowUpdateBackedOk, UserCallsStateOk, OpenOk,
+        PushOk, IcmpOk, IcmpPathMtuOk, IpFieldsOk, LossRecoveryOk, RecoveryRoundOk, LocalAddressOk,
+        ReturnRouteFromOptionOk, SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk,
+        ReceiveDataOk, AbortCloseOk, RefusedOk, CloseCallOk, LossDetectedOk, SynRequiresOpenOk,
+        UserTimeoutOk, ReportSoundOk, TimestampOfferOk, ChallengeThrottleOk, IsnClockDrivenOk,
+        prefixes, prefixesAux]
+    · simp [NoPendingEndpointObligations, PendingRttSamplesOk]
+  | append_singleton tr e ih =>
+    have hprev : ∀ x ∈ tr, x.setting = true :=
+      fun x h => hsettings x (List.mem_append_left _ h)
+    have htimes_prev : EntryTimesOk tr := by
+      intro i j hij x y hi hj
+      have hjlt := (List.getElem?_eq_some_iff.mp hj).1
+      exact htimes i j hij x y
+        (by rwa [List.getElem?_append_left (Nat.lt_trans hij hjlt)])
+        (by rwa [List.getElem?_append_left hjlt])
+    have hwhen : ∀ x ∈ tr, x.time ≤ e.time := by
+      intro x hx
+      obtain ⟨i, hilt, hi⟩ := List.mem_iff_getElem.mp hx
+      exact htimes i tr.length hilt x e
+        (by rw [List.getElem?_append_left hilt, List.getElem?_eq_getElem hilt, hi])
+        (by simp)
+    have hsetting := hsettings e (List.mem_append_right _ List.mem_cons_self)
+    obtain ⟨htr, hno⟩ := ih hprev htimes_prev
+    cases e with
+    | user t c =>
+      have hc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting c := by
+        cases c <;> simp_all [Entry.setting, UserCall.isSetting,
+          TcpLayerTopHandshakeUserTrace.IsStatusOrSetting]
+      exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
+        cfgOf secret net tolPpm cfg a tr true t c htr hno hwhen hc (by
+          intro h
+          subst c
+          simp [Entry.setting, UserCall.isSetting] at hsetting)
+    | _ => simp [Entry.setting] at hsetting
 
 /-- Complete endpoint-trace and protocol facts for the 1-entry fresh reopened
 incarnation `[Entry.received y m]` (`reopened = true`). -/
