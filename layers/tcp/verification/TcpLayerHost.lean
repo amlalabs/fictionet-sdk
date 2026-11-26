@@ -127,7 +127,10 @@ theorem unspecified_source_eq (n : fictionet_proto_tcp.segment.Network) :
     syn_source_unspecified n = ok (TcpProtoSpec.unspecifiedSource (sourceAddress n)) := by
   cases n with
   | V4 src dst =>
-    unfold syn_source_unspecified
+    change (do
+      let i ← src >>> 24#i32
+      ok (decide (i = 0#u32))) =
+      ok (TcpProtoSpec.unspecifiedSource (.v4 src.bv))
     obtain ⟨shifted, run, val, -⟩ :=
       ok_of_spec (UScalar.ShiftRight_IScalar_spec src 24#i32 (by decide) (by decide))
     rw [run, bind_ok]
@@ -167,7 +170,9 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
       (connNet n).remoteGroup || (connNet n).localGroup) := by
   cases n with
   | V4 s d =>
-    rw [addresses_of_v4, bind_ok, unspecified_source_eq, bind_ok]
+    rw [addresses_of_v4, bind_ok]
+    dsimp only
+    rw [unspecified_source_eq, bind_ok]
     show (do
         let b1 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes s))
@@ -177,7 +182,9 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
     rw [group_v4, group_v4]
     simp [TcpProtoSpec.Network.remoteGroup, TcpProtoSpec.Network.localGroup]
   | V6 s d =>
-    rw [addresses_of_v6, bind_ok, unspecified_source_eq, bind_ok]
+    rw [addresses_of_v6, bind_ok]
+    dsimp only
+    rw [unspecified_source_eq, bind_ok]
     show (do
         let b1 ← fictionet_core.endpoints.Address.is_group
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes s))
