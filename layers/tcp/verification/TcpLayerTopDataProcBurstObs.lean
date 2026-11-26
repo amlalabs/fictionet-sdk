@@ -1,6 +1,7 @@
 import TcpLayerTopDataRfcLossHost
 import TcpLayerTopDataRfcTick
 import TcpLayerTopDataProcSnd
+import RttSpec
 
 /-! # Pure `TcpProtoSpec` observer snoc lemmas for reaction, loss, and ECN burst entries (`TcpLayerTopDataProcBurstObs`)
 
@@ -439,6 +440,78 @@ theorem rtoAfter_snoc_rtt_est (p : RtoProfile) (a : Agreed)
   unfold rtoStep
   simp only [hest, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   rfl
+
+/-- A real eligible estimator observation preserves the endpoint history's
+estimate containment and conservative timeout through one established sample. -/
+theorem rtoAfter_snoc_rtt_observe (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry Message)) (t r : Nat) (cfg : RttSpec.Tcp.Config.Checked)
+    (before after : RttSpec.FiniteTcp.State) (observation : RttSpec.Tcp.Sample)
+    (established : established a (proj tr) = true)
+    (alpha : p.alpha = 1 / 8) (beta : p.beta = 1 / 4)
+    (granularity : p.granularity = (cfg.val.granularity : Rat))
+    (floor : p.floor = (cfg.val.minimum : Rat))
+    (cap : p.cap = cfg.val.maximum.map (fun n => (n : Rat)))
+    (contains : RttSpec.Precision.ContainsEstimate before.estimate (rtoAfter p a tr).estimate)
+    (short : before.shortSynTimeout = (rtoAfter p a tr).shortSyn)
+    (eligible : observation.Eligible)
+    (delta : observation.acknowledgedAt - observation.sentAt = r)
+    (observed : after = RttSpec.FiniteTcp.observe cfg before observation)
+    (horizon : (rtoAfter p a (tr ++ [.rtt t r])).rto ≤ (RttSpec.clockLimit : Rat)) :
+    RttSpec.Precision.ContainsEstimate after.estimate (rtoAfter p a (tr ++ [.rtt t r])).estimate ∧
+      after.shortSynTimeout = (rtoAfter p a (tr ++ [.rtt t r])).shortSyn ∧
+      (rtoAfter p a (tr ++ [.rtt t r])).rto ≤ (after.rto : Rat) := by
+  let exactBefore : RttSpec.Tcp.State := { estimate := (rtoAfter p a tr).estimate }
+  let exactAfter := RttSpec.Tcp.measure cfg exactBefore r
+  have history := rtoAfter_snoc_rtt_est p a tr t r established
+  have estimates : (rtoAfter p a (tr ++ [.rtt t r])).estimate = exactAfter.estimate := by
+    rw [history]
+    dsimp only [exactAfter, exactBefore, RttSpec.Tcp.measure]
+    cases h : (rtoAfter p a tr).estimate with
+    | none => rfl
+    | some pair =>
+      rcases pair with ⟨mean, variation⟩
+      simp only [alpha, beta]
+      congr 2 <;> ring
+  have retained := RttSpec.Precision.measure_contains cfg exactBefore before.estimate r contains
+  have native : after = RttSpec.FiniteTcp.measure cfg before r := by
+    simp only [observed, RttSpec.FiniteTcp.observe, eligible, ↓reduceIte, delta]
+  have boundCompatible (duration : Rat) : p.bound duration = RttSpec.Tcp.bound cfg duration := by
+    unfold RtoProfile.bound RttSpec.Tcp.bound
+    rw [floor, cap]
+    cases cfg.val.maximum <;> rfl
+  obtain ⟨mean, variation, pair⟩ : ∃ mean variation, exactAfter.estimate = some (mean, variation) := by
+    dsimp only [exactAfter, exactBefore, RttSpec.Tcp.measure]
+    cases (rtoAfter p a tr).estimate <;> exact ⟨_, _, rfl⟩
+  have historyTimeout : (rtoAfter p a (tr ++ [.rtt t r])).rto =
+      RttSpec.Tcp.bound cfg (RttSpec.Tcp.rawRto cfg mean variation) := by
+    have exactPair := estimates.trans pair
+    rw [history] at exactPair ⊢
+    cases h : (rtoAfter p a tr).estimate <;>
+      simp only [h, Option.some.injEq, Prod.mk.injEq] at exactPair ⊢
+    all_goals obtain ⟨rfl, rfl⟩ := exactPair
+    all_goals rw [boundCompatible, granularity]
+    all_goals rfl
+  have contained : (RttSpec.Precision.update before.estimate r).Contains mean variation := by
+    change RttSpec.Precision.ContainsEstimate
+      (some (RttSpec.Precision.update before.estimate r)) exactAfter.estimate at retained
+    rw [pair] at retained
+    exact retained
+  have conservative := RttSpec.Precision.timeout_conservative cfg
+    (RttSpec.Precision.update before.estimate r) mean variation contained
+  refine ⟨?_, ?_, ?_⟩
+  · rw [estimates, native]
+    exact retained
+  · rw [native, history]
+    exact short
+  · rw [historyTimeout] at horizon ⊢
+    rw [native]
+    change RttSpec.Tcp.bound cfg (RttSpec.Tcp.rawRto cfg mean variation) ≤
+      ((min RttSpec.clockLimit (RttSpec.Precision.timeout cfg
+        (RttSpec.Precision.update before.estimate r)) : Nat) : Rat)
+    rw [RttSpec.Precision.cast_min]
+    exact le_min horizon conservative
+
+#print axioms rtoAfter_snoc_rtt_observe
 
 theorem rtoAfter_snoc_timerExpired_est (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (t : Nat)
