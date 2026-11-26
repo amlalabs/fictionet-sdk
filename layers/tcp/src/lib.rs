@@ -2873,7 +2873,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
                 if d.destination_unicast {
-                    let network = if d.ipv6() {
+                    let network = if d.has_ipv6_header() {
                         let (source, destination) = d.ipv6_endpoints();
                         Network::V6 {
                             source,
