@@ -64,7 +64,7 @@ private theorem saved_none_echo {saved : conn.TimeWaitSaved}
   intro owed
   exact absurd owed (by simp [conn.EcnState.OFF])
 
-private theorem reopen_none_echo {reopen : conn.ReopenState}
+theorem reopen_none_echo {reopen : conn.ReopenState}
     (run : conn.ReopenState.NONE = ok reopen) :
     EchoNegotiated reopen.saved.agreed reopen.saved.ecn := by
   unfold conn.ReopenState.NONE at run
@@ -83,6 +83,25 @@ theorem RowsEcho.frame {M B E R O : Type} {mem : memory.Memory M B E R O}
   unfold SlotSome at slot
   rw [rows] at slot
   exact echo i row slot
+
+theorem RowsEcho.picked {M B E R O : Type} {mem : memory.Memory M B E R O}
+    {s : Tcp M B E R O} {i n : Usize} {row : conn.Conn B E}
+    {back : Option (conn.Conn B E) → R}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (echo : RowsEcho mem s)
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (selected :
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back)) :
+    EchoRow row := by
+  obtain ⟨_, _, read, actual⟩ := rowLaw.1 s.rows i
+  have stored := (Prod.mk.inj (Result.ok_injective (actual.symm.trans selected))).1
+  rw [stored] at read
+  have inside : i.val < n.val := by
+    apply Nat.lt_of_not_ge
+    intro outside
+    rw [rowLaw.2.2.1 s.rows n i count outside] at read
+    cases Result.ok_injective read
+  exact echo i row ⟨n, count, inside, read⟩
 
 /-- The actual arena setter replaces the selected echo facts with those of
 the row written, and leaves every other slot covered by the old host. -/
@@ -852,10 +871,15 @@ theorem agree_echo {c row : conn.Conn B E} {mss : Option U16} {scale : Option U8
   simp only [uncurry_apply_pair] at run
   obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  exact refresh_cold_mask_echo iR iM eR eM
-    (by
-      repeat (obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run)
-      exact run) echo
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  exact refresh_cold_mask_echo iR iM eR eM run echo
 
 theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c = ok c' ∧
@@ -1217,6 +1241,26 @@ theorem reset_settings_echo_row {c row : conn.Conn B E}
   have same := Result.ok_injective (run.symm.trans selected)
   rw [same]
   exact ⟨fun owed => absurd owed (by simp [conn.EcnState.OFF]), saved⟩
+
+theorem open_passive_echo {c row : conn.Conn B E} {port : U16} {bound : conn.Bound}
+    {reply : core.result.Result Unit user.CallError}
+    (run : user.Conn.open_passive iR iM eR eM c port bound = ok (reply, row))
+    (echo : EchoRow c) : EchoRow row := by
+  unfold user.Conn.open_passive at run
+  obtain ⟨refusal, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  cases refusal with
+  | some _ =>
+    have same := (Prod.mk.inj (Result.ok_injective run)).2
+    rw [← same]
+    exact echo
+  | none =>
+    obtain ⟨_, reset, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, listening, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    have same := (Prod.mk.inj (Result.ok_injective run)).2
+    rw [← same]
+    exact listen_again_echo iR iM eR eM listening
+      (reset_settings_echo_row iR iM eR eM reset echo.2).1
 
 /-! ## `reopen_from_time_wait_spec` -/
 
@@ -2555,6 +2599,39 @@ theorem tcp_new_rows_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
           obtain ⟨_, _, resetRow⟩ := allReset i (same ▸ hidx) row lookup
           exact reset_closed_echo_row _ _ _ _ resetRow
         · cases Result.ok_injective created
+
+/-- LISTEN preserves the host echo facts on every successful native run,
+including requests that return a call error. -/
+theorem tcp_listen_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
+    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s next : Tcp M B E R O} {i n : Usize} {port : U16} {bound : conn.Bound}
+    {reply : core.result.Result Name user.CallError}
+    (run : Tcp.listen mem s i port bound = ok (reply, next))
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (echo : RowsEcho mem s) : RowsEcho mem next := by
+  unfold Tcp.listen at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  dsimp only at run
+  split at run
+  · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+    exact echo
+  · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    split at run
+    · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+      exact echo
+    · obtain ⟨⟨selected, back⟩, pick, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      cases selected with
+      | none =>
+        rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+        exact echo.frame (rowLaw.2.2.2 s.rows i back pick)
+      | some _ =>
+        obtain ⟨⟨status, _⟩, opened, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
+        have after := open_passive_echo _ _ _ _ opened (echo.picked rowLaw count pick)
+        cases status <;>
+          rw [← (Prod.mk.inj (Result.ok_injective run)).2] <;>
+          exact echo.store rowLaw pick rfl after
 
 section host
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
