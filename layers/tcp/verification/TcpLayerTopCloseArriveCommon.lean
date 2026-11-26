@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopCloseArriveReopenRfc
 import TcpLayerHost
+import TcpLayerCalls
 
 /-! # Phase 3 (close): shared arrival bridge lemmas (`TcpLayerTopCloseArriveCommon`)
 
@@ -8,8 +9,8 @@ Reusable across all Phase 3 live-row arrival cases (`Reopen`, `TimeWait`,
 `Closing`/`LastAck`, `OpenFin`):
 * `checksumOk_netSwap` & `received_netSwap`: `TcpProtoSpec.checksumOk` and
   `Received` are invariant under swapping local/remote addresses (`netSwap`).
-* `decode_ok_spec_facts`: lifts `segment.decode net bytes = ok (.Ok decoded)`
-  through `TcpSegmentRfc.decode_spec` to a `TcpProtoSpec.Segment` `segSpec`
+* `decode_received_ok_spec_facts`: lifts the runtime receive decoder result
+  through the checked option summary to a `TcpProtoSpec.Segment` `segSpec`
   with `Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec)`,
   `hdrOf decoded.fields = segSpec.header`, `Rep decoded.options segSpec.options`,
   and exact `arrive.Seg` field equalities.
@@ -172,7 +173,7 @@ theorem received_netSwap {net : TcpProtoSpec.Network} {bs : Bytes} {seg : Segmen
   exact ⟨h1, by rw [maxSegmentLen_netSwap]; exact h2, h3, h4,
     by rw [checksumOk_netSwap]; exact h5, h6, h7, h8⟩
 
-/-! ## `decode_ok_spec_facts` and `below_transport_exact` -/
+/-! ## `decode_received_ok_spec_facts` and `below_transport_exact` -/
 
 /-- Exact `TcpProtoSpec.Segment` and `TcpSegmentRfc.Rep` facts extracted from
 `segment.decode net bytes = ok (.Ok decoded)` and `arrive.seg_of`. -/
@@ -236,6 +237,65 @@ theorem decode_ok_spec_facts {net : fictionet_proto_tcp.segment.Network} {bytes 
       by rw [hack]; exact hhdr_fields.2.2.1,
       by rw [hwin]; exact hhdr_fields.2.2.2.1,
       hhdr_fields.2.2.2.2.1, hhdr_fields.2.2.2.2.2⟩
+
+/-- The runtime received segment, its option summary and the exact arrival fields. -/
+theorem decode_received_ok_spec_facts {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg) :
+    ∃ segSpec : TcpProtoSpec.Segment,
+      Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec) ∧
+      TcpSegmentRfc.hdrOf decoded.fields = segSpec.header ∧
+      TcpSegmentRfc.Rep decoded.options segSpec.options ∧
+      segSpec.data = tcpOcts (bytes.val.drop (4 * decoded.fields.data_offset.val)) ∧
+      seg.flags = decoded.fields.flags ∧
+      seg.seq = decoded.fields.sequence ∧
+      seg.ack = decoded.fields.acknowledgment ∧
+      seg.window = decoded.fields.window ∧
+      seg.text.val = segSpec.data.length ∧
+      seg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)) ∧
+      segSpec.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val ∧
+      segSpec.header.seq = UInt32.ofNat seg.seq.val ∧
+      segSpec.header.ack = UInt32.ofNat seg.ack.val ∧
+      segSpec.header.window = UInt16.ofNat seg.window.val ∧
+      segSpec.header.srcPort = UInt16.ofNat decoded.fields.source_port.val ∧
+      segSpec.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val := by
+  obtain ⟨segSpec, received, header, hrep⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) hdec
+  have hrec0 : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept segSpec) := by
+    cases net <;> exact received
+  have hhdr : TcpSegmentRfc.hdrOf decoded.fields = segSpec.header := header.symm
+  have hdata : segSpec.data = tcpOcts (bytes.val.drop (4 * decoded.fields.data_offset.val)) := by
+    have offset := congrArg TcpProtoSpec.Header.dataOffset hrec0.2.2.2.2.2.1
+    rw [header] at offset
+    change decoded.fields.data_offset.val = TcpProtoSpec.byteAt (tcpOcts bytes.val) 12 / 16 at offset
+    rw [hrec0.2.2.2.2.2.2.1]
+    unfold TcpProtoSpec.payload TcpProtoSpec.headerLen
+    rw [← offset]
+    simp only [List.map_drop, tcpOcts]
+  obtain ⟨_, _, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
+  obtain ⟨seg0, hseg0, hseq, hack, hfl, hwin, _, _, htxt, hstmp⟩ := seg_of_spec decoded bytes h4do
+  rw [hseg] at hseg0
+  obtain rfl := Result.ok_injective hseg0
+  have hdlen : segSpec.data.length = bytes.val.length - 4 * decoded.fields.data_offset.val := by
+    rw [hdata]; simp [tcpOcts, List.length_drop]
+  have hhdr_fields :
+      segSpec.header.flags = TcpProtoSpec.Flags.ofNat decoded.fields.flags.val ∧
+      segSpec.header.seq = UInt32.ofNat decoded.fields.sequence.val ∧
+      segSpec.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val ∧
+      segSpec.header.window = UInt16.ofNat decoded.fields.window.val ∧
+      segSpec.header.srcPort = UInt16.ofNat decoded.fields.source_port.val ∧
+      segSpec.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val := by
+    rw [← hhdr]; simp [TcpSegmentRfc.hdrOf]
+  have hstmp' : seg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)) := by
+    rw [hstmp]; cases decoded.options.timestamps <;> rfl
+  exact ⟨segSpec, received_netSwap hrec0, hhdr, hrep, hdata,
+    hfl, hseq, hack, hwin, by rw [htxt, hdlen], hstmp',
+    by rw [hfl]; exact hhdr_fields.1,
+    by rw [hseq]; exact hhdr_fields.2.1,
+    by rw [hack]; exact hhdr_fields.2.2.1,
+    by rw [hwin]; exact hhdr_fields.2.2.2.1,
+    hhdr_fields.2.2.2.2.1, hhdr_fields.2.2.2.2.2⟩
 
 /-- Exact ECN CE bit computed by `ce_of` and `tcpReading.below`. -/
 def dgCeBit (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Bool :=
@@ -1718,7 +1778,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
 (`send.una = send.max`, `send.next = send.una`, `send.buffer.len = 0`),
 `keep_alive_at = FAR`, `timers.idle = user_timeout_at`, `recv.fin = true`, and
 `le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true`. -/
-theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
+theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -1734,7 +1794,10 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
     row.keep_alive_at = seq.FAR ∧
     row.timers.idle = row.user_timeout_at ∧
     row.recv.fin = true ∧
-    le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true := by
+    le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true ∧
+    row.send.iss.val < row.send.una.val ∧
+    ∃ at', row.send.fin = conn.Fin.Sent at' ∧
+      ourFinSeq inc.proto = some (UInt32.ofNat at'.val) ∧ at'.val < row.send.una.val := by
   have hslot := hact.1
   have hrmi := hact.2.2.2
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
@@ -1840,7 +1903,29 @@ theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
     rw [← hpf_eq]; exact hpf_some
   have hsnd_le : le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true := by
     rw [hsnd.2.1, hsnd.2.2.1, huna_eq_max_val]; unfold le32; simp
-  exact ⟨huna_eq_max, hnxt_eq_una, hbuf_eq0, hka_far, hidle_eq, hrecv_fin, hsnd_le⟩
+  exact ⟨huna_eq_max, hnxt_eq_una, hbuf_eq0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
+    hiss_lt_una, at', hfin_sent, hof_eq, hat_lt_una⟩
+
+theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l)
+    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (htw : row.state = .TimeWait) :
+    row.send.una = row.send.max ∧
+    row.send.next = row.send.una ∧
+    row.send.buffer.len = 0#usize ∧
+    row.keep_alive_at = seq.FAR ∧
+    row.timers.idle = row.user_timeout_at ∧
+    row.recv.fin = true ∧
+    le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true := by
+  obtain ⟨una, next, empty, keepAlive, idle, fin, ordered, _, _⟩ :=
+    timeWait_send_facts hR hRows hNb hact htw
+  exact ⟨una, next, empty, keepAlive, idle, fin, ordered⟩
 
 /-! ## `output.Conn.tick`, `alive.Conn.heard`, and `Tcp.tick_row_for_take` on live `TimeWait` -/
 
@@ -1893,6 +1978,11 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   ecn_ece : r1.ecn.ece_owed = r0.ecn.ece_owed
   ecn_cwr : r1.ecn.cwr_owed = r0.ecn.cwr_owed
   ecn_red : r1.ecn.reduced_until = r0.ecn.reduced_until
+  has_rx_ack_window : r1.has_rx_ack_window = r0.has_rx_ack_window
+  last_rx_ack_window : r1.last_rx_ack_window = r0.last_rx_ack_window
+  probe_answered : r1.probe_answered = r0.probe_answered
+  ack_inactive : (r1.ack_owed = false ∧ r1.timers.ack = seq.FAR) ↔
+    (r0.ack_owed = false ∧ r0.timers.ack = seq.FAR)
 
 theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     (h1 : TwPreserved r0 r1 now1) (h2 : TwPreserved r1 r2 now1) :
@@ -1933,7 +2023,63 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     ecn_enabled := h2.ecn_enabled.trans h1.ecn_enabled,
     ecn_ece := h2.ecn_ece.trans h1.ecn_ece,
     ecn_cwr := h2.ecn_cwr.trans h1.ecn_cwr,
-    ecn_red := h2.ecn_red.trans h1.ecn_red }
+    ecn_red := h2.ecn_red.trans h1.ecn_red,
+    has_rx_ack_window := h2.has_rx_ack_window.trans h1.has_rx_ack_window,
+    last_rx_ack_window := h2.last_rx_ack_window.trans h1.last_rx_ack_window,
+    probe_answered := h2.probe_answered.trans h1.probe_answered,
+    ack_inactive := h2.ack_inactive.trans h1.ack_inactive }
+
+theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
+    (tw : row.state = .TimeWait) (seg : arrive.Seg) (can : canReopenTw row seg = true) :
+    row.ack_owed = false ∧ row.timers.ack = seq.FAR := by
+  constructor
+  · cases owed : row.ack_owed
+    · rfl
+    · simp [canReopenTw, tw, owed] at can
+  · apply UScalar.eq_of_val_eq
+    by_contra armed
+    simp [canReopenTw, tw, armed] at can
+
+theorem TwPreserved.can_reopen {r0 r1 : conn.Conn B E} {now1 : U64}
+    (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg)
+    (can : canReopenTw r0 seg = true) : canReopenTw r1 seg = true := by
+  obtain ⟨quiet, unarmed⟩ := reopen_ack_inactive tw seg can
+  obtain ⟨quiet', unarmed'⟩ := pres.ack_inactive.mpr ⟨quiet, unarmed⟩
+  unfold canReopenTw at can ⊢
+  rw [pres.state, quiet', unarmed', pres.send, pres.recv, pres.agreed, pres.ts_recent]
+  simpa only [tw, quiet, unarmed] using can
+
+theorem TwPreserved.cannot_reopen {r0 r1 : conn.Conn B E} {now1 : U64}
+    (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg)
+    (cannot : canReopenTw r0 seg = false) : canReopenTw r1 seg = false := by
+  cases can' : canReopenTw r1 seg
+  · rfl
+  · obtain ⟨quiet', unarmed'⟩ := reopen_ack_inactive pres.state seg can'
+    obtain ⟨quiet, unarmed⟩ := pres.ack_inactive.mp ⟨quiet', unarmed'⟩
+    unfold canReopenTw at can' cannot
+    rw [pres.state, quiet', unarmed', pres.send, pres.recv, pres.agreed, pres.ts_recent] at can'
+    rw [tw, quiet, unarmed] at cannot
+    rw [cannot] at can'
+    cases can'
+
+theorem tickAck_inactive (owed : Bool) (timer now : U64) :
+    let due := decide (timer.val < seq.FAR.val ∧ timer.val ≤ now.val)
+    (((if due then true else owed) = false) ∧
+      ((if due then seq.FAR else timer) = seq.FAR)) ↔
+    (owed = false ∧ timer = seq.FAR) := by
+  by_cases due : timer.val < seq.FAR.val ∧ timer.val ≤ now.val
+  · have armed : timer ≠ seq.FAR := by
+      intro equal
+      rw [equal] at due
+      exact Nat.lt_irrefl _ due.1
+    simp [due, armed]
+  · simp [due]
+
+theorem timeWaitFarGuard_false {B E : Type} {row : conn.Conn B E} {now : U64}
+    (tw : row.state = .TimeWait) (notDue : isTimeWaitDue row now = false) :
+    (decide (now = seq.FAR) && row.reopen.tw_at_far) = false := by
+  simp only [isTimeWaitDue, tw, Bool.true_and, Bool.or_eq_false_iff] at notDue
+  exact notDue.2
 
 private theorem seq_reached_eq (a now : U64) :
     seq.reached a now = ok (decide (a.val < seq.FAR.val ∧ a.val ≤ now.val)) := by
@@ -1943,6 +2089,25 @@ private theorem seq_reached_eq (a now : U64) :
   · have h2v : ¬ (a.val ≤ now.val) := h2; simp [h1, h2, h2v]
   · have h1v : ¬ (a.val < seq.FAR.val) := h1; simp [h1, h2, h1v]
   · have h1v : ¬ (a.val < seq.FAR.val) := h1; simp [h1, h2, h1v]
+
+theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
+    (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
+    (ends : conn.Ends) (ce : Bool) (now : U64)
+    (time : row.now = now) (state : live.state = .TimeWait)
+    (notDue : isTimeWaitDue live now = false)
+    (findEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (tick : (if decide (row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now.val)
+      then output.Conn.tick iR iM eR eM { row with now := now } now
+      else ok { row with now := now }) = ok live) :
+    arrive_row_with iR iM eR eM row key decoded seg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce now =
+    arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ends ce now := by
+  unfold arrive_row_with
+  have clock : (if now > row.now then ok now else ok row.now) = ok now := by
+    rw [time]; simp
+  rw [clock, bind_ok, seq_reached_eq, bind_ok, tick, bind_ok, state]
+  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte, findEnds, bind_ok]
 
 theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.state = conn.State.TimeWait)
@@ -1996,11 +2161,11 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
         obtain ⟨cm, hcm, -, -⟩ := refresh_cold_mask_spec iR iM eR eM c_rto_clr
         exact ⟨_, hcm, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl⟩
       · simp only [hrt, decide_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨_, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl⟩
     obtain ⟨s2, hs2, htp2, hka2, hut2, hid2⟩ := hself2
     rw [hs2, bind_ok]
     set b4 := if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then true else s2.ack_owed
@@ -2035,16 +2200,18 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
        htp2.time_wait, htp2.sacked, htp2.idle, htp2.ack_delay_ms, htp2.challenge, htp2.rtt,
        htp2.rtt_config, htp2.congestion, htp2.karn, htp2.send_cold, htp2.last_ack_sent,
        htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
-       htp2.ecn_cwr, htp2.ecn_red⟩,
+       htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
+       htp2.probe_answered, ?_⟩,
       hka2, hut2, hid2, ?_, by rw [hid2]; exact hnot_idle⟩
-    unfold isTimeWaitDue at hnot_tw ⊢
-    rw [htw] at hnot_tw
-    rw [htp2.reopen, htp2.time_wait]
-    exact hnot_tw
+    · exact (tickAck_inactive s2.ack_owed s2.timers.ack now1).trans htp2.ack_inactive
+    · unfold isTimeWaitDue at hnot_tw ⊢
+      rw [htw] at hnot_tw
+      rw [htp2.reopen, htp2.time_wait]
+      exact hnot_tw
   · simp only [hwake, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
 
 private theorem idle_on_spec_local (c : conn.Conn B E) :
     alive.Conn.idle_on iR iM eR eM c =
@@ -2062,7 +2229,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨c, rfl, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩⟩
   | On =>
     simp only [↓reduceIte]
     let c_h : conn.Conn B E :=
@@ -2075,7 +2242,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     obtain ⟨idl, w, harm, -, -⟩ := arm_idle_general_spec iR iM eR eM c_h
     exact ⟨_, harm, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, hid.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩⟩
 
 end liveTw
 
@@ -2111,17 +2278,7 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
   obtain ⟨o, back, ho, hrm⟩ := laws.rows.1 s.rows at_
   rw [hrow] at ho; obtain rfl := Result.ok_injective ho
   have hupd := laws.rows.2.1 s.rows at_ row back hrm
-  have htw_far_f : ((now1 = seq.FAR) && row.reopen.tw_at_far) = false := by
-    unfold isTimeWaitDue at hnot_tw
-    simp only [htw, Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hnot_tw
-    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row.reopen.tw_at_far
-    · rfl
-    · rfl
-    · rfl
-    · simp only [decide_eq_true_eq] at h1
-      rcases hnot_tw.2 with hf | hf
-      · simp [h1] at hf
-      · rw [h2] at hf; cases hf
+  have htw_far_f := timeWaitFarGuard_false htw hnot_tw
   have hrow1 : ∃ row1,
       (do
         let b ← seq.reached row.timers.wake now1
@@ -2154,7 +2311,7 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
   obtain ⟨row1, hrun1, htp1, hka1, hut1, hid1, hntw1, hnidl1⟩ := hrow1
   obtain ⟨hcnt1, hrow_upd1⟩ := hupd row1
   refine ⟨row1, back (some row1), ?_, htp1, hka1, hut1, hid1, hntw1, hnidl1,
@@ -2202,6 +2359,7 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
       simp [heta, hpend, hadv, hs_owed, hs_adv]
 
 #print axioms TcpLayerTopCloseArriveCommon.decode_ok_spec_facts
+#print axioms TcpLayerTopCloseArriveCommon.decode_received_ok_spec_facts
 #print axioms TcpLayerTopCloseArriveCommon.below_transport_exact
 #print axioms TcpLayerTopCloseArriveCommon.timeWait_send_clean
 #print axioms TcpLayerTopCloseArriveCommon.tick_row_for_take_timeWait_live_spec
