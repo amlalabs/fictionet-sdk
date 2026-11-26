@@ -586,7 +586,7 @@ const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cub
 /// RFC 9438 sections 4.2-4.5, 4.10 and 5.8: CUBIC update on a new ACK.
 ///
 /// Acknowledges `acked` octets, up to `ack`, at `now` with smoothed RTT
-/// `rtt_ms`. In fast recovery the ACK is full or partial ([`recovery_ack`],
+/// `rtt_ms`. In fast recovery the ACK is full or partial (`recovery_ack`,
 /// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not increased and `epoch_active`
 /// resets so application-limited periods are excluded from `t` (section 4.2).
 #[cfg(feature = "cubic")]
