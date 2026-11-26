@@ -223,6 +223,40 @@ private theorem rtoAfter_listen_syn {M : Type} {bound : conn.Bound} (p : RtoProf
     · exact Or.inl (h e h1)
     · exact Or.inr (List.mem_singleton.mp h2))
 
+/-- The actual accepted-SYN row writer installs the newly initialized
+estimator for the listener's receive history. -/
+theorem accept_syn_write_containment {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (rows : Rw) (at_ : Usize) (row row' : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ts_off : U32)
+    (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (mutation : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rows at_ = ok (some row, back))
+    (listening : row.state = .Listen)
+    (accepted : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mss ws sack seg ends now = ok row')
+    (agreed : Agreed) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
+    (prefixOk : ∀ e ∈ tr, ListenEntryOk row.bound e) :
+    let written := { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some written)) at_ = ok (some written) ∧
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp written.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto agreed (tr ++ [.received rx more])).estimate := by
+  obtain ⟨_, empty⟩ := accept_syn_with_estimator_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) row row' mss ws sack seg ends now listening accepted
+  dsimp only
+  obtain ⟨_, read⟩ := laws.rows.2.1 rows at_ row back mutation
+    { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
+  refine ⟨by simpa only [↓reduceIte] using read at_, ?_⟩
+  rw [rtoAfter_listen_syn tcpEndpointConfig.rto agreed prefixOk rx more]
+  change RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate none
+  simp only [RttProofs.tcp, empty, Option.map_none, RttSpec.Precision.ContainsEstimate]
+
+#print axioms accept_syn_write_containment
+
 private theorem urgentEndOffset_listen_syn {M : Type} {bound : conn.Bound}
     {tr : List (Entry M)} (h : ∀ e ∈ tr, ListenEntryOk bound e) (rx : Rx) (more : RecvMore) :
     urgentEndOffset (tr ++ [.received rx more]) = none := by
